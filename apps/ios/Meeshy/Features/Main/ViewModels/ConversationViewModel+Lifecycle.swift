@@ -103,10 +103,9 @@ extension ConversationViewModel {
         collaborators.voiceConsentRefresher.refresh { [weak self] in self?.voiceConsentMissing = $0 }
     }
 
-    /// Validation du popup de traduction automatique à l'envoi d'un audio
-    /// sans consentement : accorde le clonage vocal par
-    /// `PUT /me/consents/voice-cloning` — la passerelle horodate et pose les
-    /// ancêtres manquants — puis active les features audio associées.
+    /// « Activer » à l'envoi d'un vocal sans accord : accorde le traitement de
+    /// la voix par `PUT /me/consents/voice-data`, puis active la transcription
+    /// et la traduction audio. Ni profil vocal, ni clonage (#26306).
     ///
     /// OPTIMISTE, jamais bloquant : le drapeau tombe avant la réponse, pour que
     /// l'envoi relancé par la vue parte aussitôt. Un octroi refusé RESTAURE le
@@ -130,11 +129,7 @@ extension ConversationViewModel {
                 try await grant()
             } catch {
                 self?.voiceConsentMissing = consentMissingBeforeGrant
-                toast.showError(
-                    String(localized: "conversation.voiceConsent.failed",
-                           defaultValue: "Impossible d'activer la traduction automatique des vocaux. Réessayez plus tard.",
-                           bundle: .main)
-                )
+                toast.showError(VoiceConsentCopy.failed)
             }
         }
     }
@@ -212,6 +207,7 @@ extension ConversationViewModel {
         subscribeToLanguagePreferenceChanges()
         subscribeToMessagesForAudioQueue()
         subscribeToAudioCoordinatorFinishedEvents()
+        collaborators.voiceTranscriptions.deliver(to: self)
         mirrorMessagesIntoStateStore()
         hydrateCurrentConversationFromCache()
         // Cross-conversation unread aggregator powers the back-button pill.

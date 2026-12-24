@@ -75,6 +75,9 @@ public struct AudioPlayerView: View {
 
     public var onFullscreen: (() -> Void)? = nil
     public var onRequestTranscription: (() -> Void)? = nil
+    /// Combien de demandes de transcription se sont terminées SANS texte
+    /// (refus, échec) : chaque hausse rend le bouton « Transcrire ».
+    public var endedTranscriptionRequests: Int = 0
     public var onDelete: (() -> Void)? = nil
     public var onEdit: (() -> Void)? = nil
     public var onPlayingChange: ((Bool) -> Void)? = nil
@@ -256,6 +259,7 @@ public struct AudioPlayerView: View {
         autoRevealTranscription: Bool = true,
         onFullscreen: (() -> Void)? = nil,
         onRequestTranscription: (() -> Void)? = nil,
+        endedTranscriptionRequests: Int = 0,
         onDelete: (() -> Void)? = nil, onEdit: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
@@ -283,6 +287,7 @@ public struct AudioPlayerView: View {
             initialValue: AudioPlayerView.resolveInitialTranscriptionLanguage(initialTranscriptionLanguage) != "orig"
         )
         self.onFullscreen = onFullscreen; self.onRequestTranscription = onRequestTranscription
+        self.endedTranscriptionRequests = endedTranscriptionRequests
         self.onDelete = onDelete; self.onEdit = onEdit
         self.onPlayingChange = onPlayingChange
         self.onPlayRequest = onPlayRequest
@@ -398,19 +403,10 @@ public struct AudioPlayerView: View {
             guard code != selectedAudioLanguage else { return }
             switchToLanguage(code)
         }
-        // Reset the in-flight flags as soon as a fresh transcription lands.
-        // Drives the fluid skeleton → text transition: the shimmer fades out
-        // and the transcribed segments fade in within the same animation
-        // window thanks to the `.transition(.opacity)` on each branch of
-        // `transcriptionBlock`. Uses the SDK-wide `adaptiveOnChange` compat
-        // shim so the iOS 17 two-param closure shape works back to iOS 16.
-        .adaptiveOnChange(of: transcription) { _, newValue in
-            if newValue != nil {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    isTranscribing = false
-                }
-            }
-        }
+        .modifier(TranscriptionRequestSettling(
+            isTranscribing: $isTranscribing, transcription: transcription,
+            endedRequests: endedTranscriptionRequests, reduceMotion: reduceMotion
+        ))
     }
 
     /// La langue affichée a changé : le moteur rapporte la nouvelle, et le spectre suit la piste jouée (#21694).

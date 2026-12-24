@@ -26,6 +26,7 @@ struct MessageTranscriptionDetailView: View {
             ) { _ in
                 isRequestingTranscription = false
             }
+            .modifier(VoiceTranscriptionConsentPrompt(surface: .details(messageId: message.id)))
     }
 
     @ViewBuilder
@@ -194,9 +195,10 @@ struct MessageTranscriptionDetailView: View {
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(theme.textMuted)
 
-                if let firstMedia = mediaAttachments.first {
+                if let firstMedia = mediaAttachments.first,
+                   VoiceTranscriptionDesk.shared.offers(TranscribableVoice(firstMedia, of: message)) {
                     Button {
-                        requestTranscription(for: firstMedia.id)
+                        requestTranscription(for: firstMedia)
                     } label: {
                         HStack(spacing: MeeshySpacing.xsPlus) {
                             if isRequestingTranscription {
@@ -304,19 +306,15 @@ struct MessageTranscriptionDetailView: View {
 
     // MARK: - Network Actions
 
-    private func requestTranscription(for attachmentId: String) {
+    private func requestTranscription(for media: MessageAttachment) {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
 
         Task {
-            do {
-                try await AttachmentService.shared.requestTranscription(attachmentId: attachmentId)
-                isRequestingTranscription = false
-                HapticFeedback.success()
-            } catch {
-                isRequestingTranscription = false
-                HapticFeedback.error()
-            }
+            let underway = await VoiceTranscriptionDesk.shared
+                .transcribe(TranscribableVoice(media, of: message), on: .details(messageId: message.id)).value
+            isRequestingTranscription = false
+            if underway { HapticFeedback.success() }
         }
     }
 

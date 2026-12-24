@@ -236,6 +236,14 @@ struct AudioFullscreenPage: View, Equatable {
                 .filter { $0.attachmentId == attachment.id }
                 .receive(on: DispatchQueue.main)
         ) { event in applyServerTranscription(event) }
+        .onReceive(VoiceTranscriptionDesk.shared.heard.filter { $0.transcription.attachmentId == attachment.id }) {
+            localTranscription = $0.transcription
+            HapticFeedback.success()
+        }
+        .onReceive(VoiceTranscriptionDesk.shared.ended.filter { $0 == attachment.id }) { _ in
+            isRequestingTranscription = false
+        }
+        .modifier(VoiceTranscriptionConsentPrompt(surface: .page(attachmentId: attachment.id)))
         // Audios traduits demandés depuis la feuille : arrivent en direct.
         .onReceive(
             MessageSocketManager.shared.audioTranslationReady

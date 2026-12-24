@@ -62,6 +62,7 @@ struct ConversationMediaHubView: View {
             .closesForConversationOpening(.mediaGallery)
         })
         .modifier(MediaZoomScope())
+        .modifier(VoiceTranscriptionConsentPrompt(surface: .mediaHub))
     }
 
     // MARK: - Recherche

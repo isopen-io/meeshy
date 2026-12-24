@@ -193,12 +193,25 @@ public final class UserPreferencesManager: ObservableObject {
     /// Traduction vocale utilisant le profil (clonage) CONFIRMÉE par la passerelle.
     public var voiceCloningConsentGranted: Bool { grantedConsents.contains(.voiceCloning) }
 
-    /// Accorde en un geste la traduction vocale :
-    /// 1. le consentement `voice-cloning` par `PUT /me/consents/voice-cloning`
-    ///    — la passerelle horodate et pose chaque ancêtre manquant (profil
-    ///    vocal, données vocales, traitement des données) ;
-    /// 2. PUIS les features audio (transcription, traduction audio, TTS,
-    ///    profil vocal), par `PATCH /me/preferences/audio`.
+    /// Traitement de la voix (transcrire, traduire) CONFIRMÉ par la passerelle.
+    public var voiceDataConsentGranted: Bool { grantedConsents.contains(.voiceData) }
+
+    /// Relit les consentements servis et dit si le traitement de la voix est
+    /// accordé. Un échec LÈVE : l'appelant ne prend pas une panne pour un refus.
+    public func refreshVoiceDataConsent() async throws -> Bool {
+        let served = try await consentService.consents()
+        recordGrantedConsents(Set(served.filter(\.granted).compactMap(\.consentPurpose)))
+        return voiceDataConsentGranted
+    }
+
+    /// Accorde le traitement de la voix, et rien de plus (#26306) :
+    /// 1. le consentement `voice-data` par `PUT /me/consents/voice-data` — la
+    ///    passerelle horodate et pose son ancêtre (traitement des données) ;
+    /// 2. PUIS la transcription et la traduction audio, par
+    ///    `PATCH /me/preferences/audio`.
+    ///
+    /// Ni le profil vocal, ni le clonage, ni la voix de synthèse : ils ont
+    /// leur propre parcours dans les Réglages.
     ///
     /// Plus rien ne passe par `PATCH /me/preferences/application` : la
     /// passerelle y refuse les clés de consentement (#4180), et leur envoi
@@ -207,14 +220,12 @@ public final class UserPreferencesManager: ObservableObject {
     /// Un octroi refusé LÈVE avant toute écriture locale : ni consentement
     /// supposé, ni feature audio activée.
     public func grantVoiceAutoTranslationConsent() async throws {
-        let entry = try await consentService.setConsent(.voiceCloning, granted: true)
-        guard entry.granted else { throw ConsentServiceError.notGranted(.voiceCloning) }
-        recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceCloning.lineage))
+        let entry = try await consentService.setConsent(.voiceData, granted: true)
+        guard entry.granted else { throw ConsentServiceError.notGranted(.voiceData) }
+        recordGrantedConsents(grantedConsents.union(ConsentPurpose.voiceData.lineage))
         updateAudio { audio in
             audio.transcriptionEnabled = true
             audio.audioTranslationEnabled = true
-            audio.ttsEnabled = true
-            audio.voiceProfileEnabled = true
         }
     }
 

@@ -146502,43 +146502,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تعذّر تفعيل الترجمة التلقائية للرسائل الصوتية. حاول مرة أخرى لاحقًا."
+            "value": "تعذّر تفعيل تفريغ الرسائل الصوتية. حاول مرة أخرى لاحقًا."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die automatische Übersetzung von Sprachnachrichten konnte nicht aktiviert werden. Bitte versuche es später erneut."
+            "value": "Die Transkription von Sprachnachrichten konnte nicht aktiviert werden. Bitte versuche es später erneut."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't turn on automatic voice message translation. Please try again later."
+            "value": "Couldn't turn on voice message transcription. Please try again later."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No se pudo activar la traducción automática de los mensajes de voz. Inténtalo de nuevo más tarde."
+            "value": "No se pudo activar la transcripción de los mensajes de voz. Inténtalo de nuevo más tarde."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossible d'activer la traduction automatique des vocaux. Réessayez plus tard."
+            "value": "Impossible d'activer la transcription des vocaux. Réessayez plus tard."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impossibile attivare la traduzione automatica dei messaggi vocali. Riprova più tardi."
+            "value": "Impossibile attivare la trascrizione dei messaggi vocali. Riprova più tardi."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não foi possível ativar a tradução automática das mensagens de voz. Tente novamente mais tarde."
+            "value": "Não foi possível ativar a transcrição das mensagens de voz. Tente novamente mais tarde."
           }
         }
       }
@@ -146596,43 +146596,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اسمح بإنشاء بصمتك الصوتية ليتم تفريغ رسائلك الصوتية وترجمتها تلقائيًا إلى لغة كل مستلم — بصوتك أيضًا."
+            "value": "اسمح بمعالجة صوتك لتفريغ الرسائل الصوتية وترجمتها. لا يؤدي ذلك إلى تفعيل استنساخ صوتك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erlaube die Erstellung deines Sprachprofils, damit deine Sprachnachrichten automatisch transkribiert und in die Sprache jedes Empfängers übersetzt werden — auch mit deiner Stimme."
+            "value": "Erlaube die Verarbeitung deiner Stimme, damit Sprachnachrichten transkribiert und übersetzt werden. Das Klonen deiner Stimme wird dadurch nicht aktiviert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow your voice profile to be created so your voice messages are automatically transcribed and translated into each recipient's language — in your own voice too."
+            "value": "Allow your voice to be processed so voice messages can be transcribed and translated. This does not turn on voice cloning."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permite crear tu perfil de voz para que tus mensajes de voz se transcriban y traduzcan automáticamente al idioma de cada destinatario, incluso con tu voz."
+            "value": "Permite el tratamiento de tu voz para transcribir y traducir los mensajes de voz. Esto no activa la clonación de tu voz."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autorisez la définition de votre profil vocal pour que vos messages vocaux soient transcrits et traduits automatiquement dans la langue de chaque destinataire — y compris avec votre voix."
+            "value": "Autorisez le traitement de votre voix pour transcrire et traduire les messages vocaux. Le clonage de votre voix n'est pas activé."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Consenti la creazione del tuo profilo vocale affinché i tuoi messaggi vocali vengano trascritti e tradotti automaticamente nella lingua di ogni destinatario — anche con la tua voce."
+            "value": "Consenti il trattamento della tua voce per trascrivere e tradurre i messaggi vocali. La clonazione della tua voce non viene attivata."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permita a criação do seu perfil de voz para que suas mensagens de voz sejam transcritas e traduzidas automaticamente no idioma de cada destinatário — inclusive com a sua voz."
+            "value": "Permita o tratamento da sua voz para transcrever e traduzir as mensagens de voz. A clonagem da sua voz não é ativada."
           }
         }
       }
@@ -146643,43 +146643,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "الترجمة التلقائية للرسائل الصوتية"
+            "value": "تفريغ الرسائل الصوتية وترجمتها"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatische Übersetzung von Sprachnachrichten"
+            "value": "Transkription und Übersetzung von Sprachnachrichten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic voice message translation"
+            "value": "Voice message transcription and translation"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Traducción automática de los mensajes de voz"
+            "value": "Transcripción y traducción de los mensajes de voz"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Traduction automatique des vocaux"
+            "value": "Transcription et traduction des vocaux"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Traduzione automatica dei messaggi vocali"
+            "value": "Trascrizione e traduzione dei messaggi vocali"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tradução automática das mensagens de voz"
+            "value": "Transcrição e tradução das mensagens de voz"
           }
         }
       }

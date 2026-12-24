@@ -128,20 +128,38 @@ extension AudioFullscreenPage {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
                 .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
 
-            // Tap = transcription LOCALE (on-device, instantané, sans réseau).
-            // Appui long = menu pour transcrire via le SERVEUR (segments
-            // horodatés + diarisation + lecture synchronisée).
-            MeeshyButton(
-                String(localized: "audio.fullscreen.transcription.action", defaultValue: "Transcrire", bundle: .main),
-                systemImage: "waveform.and.mic",
-                kind: .accent,
-                size: .s44,
-                tint: accent,
-                isPending: isRequestingTranscription,
-                action: { runLocalTranscription() }
-            )
-            .disabled(isRequestingTranscription)
-            .contextMenu {
+            if VoiceTranscriptionDesk.shared.offers(item.transcribable) {
+                transcribeButton
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, MeeshySpacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
+                .fill(MeeshyColors.surfaceFill(isDark: isDark))
+        )
+    }
+
+    /// Tap = transcription LOCALE (on-device, instantané, sans réseau). Appui
+    /// long = menu pour transcrire via le SERVEUR (segments horodatés,
+    /// diarisation, lecture synchronisée) — absent en bout en bout, où le
+    /// serveur n'entend pas le vocal (#26306).
+    @ViewBuilder
+    private var transcribeButton: some View {
+        let button = MeeshyButton(
+            String(localized: "audio.fullscreen.transcription.action", defaultValue: "Transcrire", bundle: .main),
+            systemImage: "waveform.and.mic",
+            kind: .accent,
+            size: .s44,
+            tint: accent,
+            isPending: isRequestingTranscription,
+            action: { runLocalTranscription() }
+        )
+        .disabled(isRequestingTranscription)
+        if VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable) {
+            button
+        } else {
+            button.contextMenu {
                 Button {
                     runLocalTranscription()
                 } label: {
@@ -154,12 +172,6 @@ extension AudioFullscreenPage {
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, MeeshySpacing.md)
-        .background(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-                .fill(MeeshyColors.surfaceFill(isDark: isDark))
-        )
     }
 
     /// Transcription on-device (Apple Speech via `EdgeTranscriptionService`) —
@@ -168,6 +180,10 @@ extension AudioFullscreenPage {
     func runLocalTranscription() {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
+        guard !VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable) else {
+            VoiceTranscriptionDesk.shared.transcribe(item.transcribable, on: .page(attachmentId: attachment.id))
+            return
+        }
         Task {
             do {
                 guard await EdgeTranscriptionService.shared.requestAuthorization() else {
@@ -215,19 +231,15 @@ extension AudioFullscreenPage {
         isRequestingTranscription = true
         let requestedAt = Date()
         Task {
-            do {
-                try await AttachmentService.shared.requestTranscription(attachmentId: attachment.id)
-                // Le résultat arrive via l'abonnement socket et lève l'attente
-                // (`applyServerTranscription`) ; le plafond ne vaut que pour le
-                // silence réel (#10759).
-                _ = await cancellableSleep(for: .seconds(ServerTranscriptionWait.silenceCeiling))
-                await MainActor.run {
-                    guard !ServerTranscriptionWait.isWaiting(requestedAt: requestedAt, now: Date(), hasArrived: localTranscription != nil) else { return }
-                    isRequestingTranscription = false
-                }
-            } catch {
-                await MainActor.run { isRequestingTranscription = false; HapticFeedback.error() }
-            }
+            // Refus faute d'accord ou échec : la porte unique ouvre l'invite ou
+            // rend le bouton (`ended`). Le résultat arrive par socket et lève
+            // l'attente (`applyServerTranscription`) ; le plafond ne vaut que
+            // pour le silence réel (#10759).
+            _ = await VoiceTranscriptionDesk.shared
+                .transcribe(item.transcribable, on: .page(attachmentId: attachment.id)).value
+            _ = await cancellableSleep(for: .seconds(ServerTranscriptionWait.silenceCeiling))
+            guard !ServerTranscriptionWait.isWaiting(requestedAt: requestedAt, now: Date(), hasArrived: localTranscription != nil) else { return }
+            isRequestingTranscription = false
         }
     }
 

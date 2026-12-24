@@ -72,8 +72,8 @@ extension BubbleStandardLayout {
             isMe: content.isMe,
             isDark: isDark,
             accentHex: contactColor,
-            transcription: transcription,
-            translatedAudios: translatedAudios,
+            transcription: transcription, translatedAudios: translatedAudios,
+            onRequestTranscription: VoiceTranscriptionDesk.shared.threadAction(for: attachment, of: message),
             onShareFile: { url in
                 shareURL = url
                 showShareSheet = true

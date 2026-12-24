@@ -19,12 +19,18 @@ public enum LocalMediaReadCage {
     /// bout ne gagne pas une copie dans un cache qui n'a pas sa protection. `nil` hors d'une racine déclarée, chemin
     /// standardisé et liens résolus : l'appel suit alors la règle http/https de `DiskCacheStore.remoteURL`.
     static func bytes(of urlString: String) -> Data? {
+        fileURL(of: urlString).flatMap { try? Data(contentsOf: $0) }
+    }
+
+    /// Le fichier lui-même, pour un lecteur système qui l'ouvre sur place (reconnaissance vocale) : même cage,
+    /// aucune copie. `nil` hors d'une racine déclarée ou si le fichier n'existe pas.
+    public static func fileURL(of urlString: String) -> URL? {
         guard let url = URL(string: urlString), url.isFileURL else { return nil }
         let path = canonicalPath(of: url)
         let allowed = roots.read { $0 }
         guard allowed.contains(where: { path.hasPrefix(canonicalPath(of: $0) + "/") }),
               FileManager.default.fileExists(atPath: path) else { return nil }
-        return try? Data(contentsOf: URL(fileURLWithPath: path))
+        return URL(fileURLWithPath: path)
     }
 
     private static func canonicalPath(of url: URL) -> String {

@@ -153,6 +153,22 @@ struct AudioMediaView: View, Equatable {
         message.isMe || UserPreferencesManager.shared.audio.autoTranscribeIncoming
     }
 
+    @Environment(\.voiceTranscriptionSurface) private var transcriptionSurface
+
+    /// Jamais en bout en bout : le serveur n'y entend rien, l'accord n'y change rien.
+    private var showsConsentNotice: Bool {
+        Self.shouldShowConsentNotice(isMe: parentIsMe, voiceConsentMissing: voiceConsentMissing)
+            && !VoiceTranscriptionDesk.shared.staysOnDevice(TranscribableVoice(attachment, of: message))
+    }
+
+    /// « Transcrire » (#26306) : `nil` ⇒ bouton absent.
+    private var requestTranscription: (() -> Void)? {
+        VoiceTranscriptionDesk.shared.action(
+            for: TranscribableVoice(attachment, of: message),
+            on: transcriptionSurface ?? .thread(conversationId: message.conversationId)
+        )
+    }
+
     static func == (lhs: AudioMediaView, rhs: AudioMediaView) -> Bool {
         lhs.attachment.id == rhs.attachment.id
             && lhs.attachment.fileUrl == rhs.attachment.fileUrl
@@ -393,7 +409,7 @@ struct AudioMediaView: View, Equatable {
                 .padding(.leading, MeeshySpacing.xs).padding(.top, MeeshySpacing.xxs)
                 .tint(Color(hex: contactColor))
             }
-            if Self.shouldShowConsentNotice(isMe: parentIsMe, voiceConsentMissing: voiceConsentMissing) {
+            if showsConsentNotice {
                 AudioConsentNotice(
                     message: NSLocalizedString("audio.consent.notice.message", bundle: .main, comment: ""),
                     actionTitle: NSLocalizedString("audio.consent.notice.action", bundle: .main, comment: ""),
@@ -631,13 +647,7 @@ struct AudioMediaView: View, Equatable {
                 initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
+                onRequestTranscription: requestTranscription,
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -656,13 +666,7 @@ struct AudioMediaView: View, Equatable {
                 initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
+                onRequestTranscription: requestTranscription,
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -680,13 +684,7 @@ struct AudioMediaView: View, Equatable {
                 initialTranscriptionLanguage: resolvedPreferredTranscriptionLanguage,
                 autoRevealTranscription: autoRevealTranscription,
                 onFullscreen: openFullscreen,
-                onRequestTranscription: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: false
-                        )
-                    }
-                },
+                onRequestTranscription: requestTranscription,
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },

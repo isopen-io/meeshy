@@ -68,7 +68,8 @@ extension ConversationView {
         if let url {
             voiceNoteTranscriber.beginTranscription(
                 attachmentId: audioAttachment.id, audioURL: url,
-                durationMs: durationMs, languageCode: composerState.selectedLanguage
+                durationMs: durationMs, languageCode: composerState.selectedLanguage,
+                onDeviceOnly: viewModel.endToEndSealer.requiresSeal
             )
         }
         return true
@@ -123,14 +124,14 @@ extension ConversationView {
         return true
     }
 
-    /// Un envoi contenant de l'audio sans consentement vocal validé propose UNE fois par
-    /// session la traduction automatique. L'interruption précède toute mutation du composer :
+    /// Un envoi contenant de l'audio sans accord vocal propose UNE fois par session de
+    /// transcrire et de traduire — jamais en bout en bout, où le serveur n'entend rien. L'interruption précède toute mutation du composer :
     /// la décision du popup relance ce même tap sur un état intact.
     private func promptsVoiceConsent(for plan: [MultiAttachmentSendPlanner.PlannedMessage]) -> Bool {
         guard OutgoingAttachmentRules.shouldPromptVoiceConsent(
             hasAudio: plan.contains { $0.kind == .audio },
             consentMissing: viewModel.voiceConsentMissing,
-            alreadyPrompted: composerState.voiceConsentPromptedThisSession
+            alreadyPrompted: composerState.voiceConsentPromptedThisSession, isEndToEnd: viewModel.endToEndSealer.requiresSeal
         ) else { return false }
         composerState.voiceConsentPromptedThisSession = true
         composerState.showVoiceAutoTranslateConsent = true

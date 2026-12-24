@@ -16,9 +16,10 @@ nonisolated enum OutgoingAttachmentRules {
     static func shouldPromptVoiceConsent(
         hasAudio: Bool,
         consentMissing: Bool,
-        alreadyPrompted: Bool
+        alreadyPrompted: Bool,
+        isEndToEnd: Bool = false
     ) -> Bool {
-        hasAudio && consentMissing && !alreadyPrompted
+        hasAudio && !isEndToEnd && consentMissing && !alreadyPrompted
     }
 
     /// Read a local attachment's bytes off the MainActor. `Data(contentsOf:)`

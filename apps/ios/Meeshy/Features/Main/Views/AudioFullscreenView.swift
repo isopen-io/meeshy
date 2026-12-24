@@ -41,6 +41,9 @@ struct AudioFullscreenSource: Identifiable {
     /// File « à suivre » fournie par la conversation (vocaux non écoutés
     /// après celui-ci) ; nil pour les surfaces standalone.
     let queueTailProvider: (() -> [QueuedAudio])?
+    /// Le message porteur est chiffré de bout en bout : son texte se fait sur
+    /// l'appareil, jamais par le serveur (#26306).
+    let isSealed: Bool
 
     var authorName: String { author.displayName ?? author.username }
     var authorAvatarURL: String? { author.avatarURL }
@@ -57,7 +60,8 @@ struct AudioFullscreenSource: Identifiable {
          messageId: String? = nil,
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
-         queueTailProvider: (() -> [QueuedAudio])? = nil) {
+         queueTailProvider: (() -> [QueuedAudio])? = nil,
+         isSealed: Bool = false) {
         self.id = id
         self.attachment = attachment
         self.transcription = transcription
@@ -70,6 +74,7 @@ struct AudioFullscreenSource: Identifiable {
         self.conversationId = conversationId
         self.nowPlayingContextName = nowPlayingContextName ?? (author.displayName ?? author.username)
         self.queueTailProvider = queueTailProvider
+        self.isSealed = isSealed
     }
 
     /// Chemin conversation : dérive l'auteur et les métadonnées du `Message`.
@@ -94,7 +99,21 @@ struct AudioFullscreenSource: Identifiable {
             messageId: item.message.id,
             conversationId: conversationId ?? item.message.conversationId,
             nowPlayingContextName: nowPlayingContextName,
-            queueTailProvider: queueTailProvider
+            queueTailProvider: queueTailProvider,
+            isSealed: BubbleContent.LinkExposure.isReadOnlyOnDevice(item.message)
+        )
+    }
+
+    /// Ce vocal, vu par la demande de transcription.
+    var transcribable: TranscribableVoice {
+        TranscribableVoice(
+            attachmentId: attachment.id,
+            messageId: messageId ?? attachment.id,
+            conversationId: conversationId ?? "",
+            fileUrl: attachment.fileUrl,
+            durationMs: attachment.duration ?? 0,
+            languageCode: originalLanguage,
+            isSealed: isSealed
         )
     }
 

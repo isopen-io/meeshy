@@ -63,6 +63,18 @@ public final class EdgeTranscriptionService: ObservableObject {
     public func transcribe(audioURL: URL,
                            locale: Locale = Locale(identifier: "fr-FR"),
                            timeout: TimeInterval = 45) async throws -> OnDeviceTranscription {
+        try await transcribe(audioURL: audioURL, locale: locale, timeout: timeout, onDeviceOnly: false)
+    }
+
+    /// La même reconnaissance, IMPOSÉE sur l'appareil : si la langue ne s'y
+    /// reconnaît pas, elle échoue au lieu de confier le son au service d'Apple.
+    public func transcribeOnDeviceOnly(audioURL: URL, locale: Locale,
+                                       timeout: TimeInterval = 45) async throws -> OnDeviceTranscription {
+        try await transcribe(audioURL: audioURL, locale: locale, timeout: timeout, onDeviceOnly: true)
+    }
+
+    private func transcribe(audioURL: URL, locale: Locale, timeout: TimeInterval,
+                            onDeviceOnly: Bool) async throws -> OnDeviceTranscription {
         if !isAuthorized {
             let granted = await requestAuthorization()
             if !granted { throw EdgeTranscriptionError.notAuthorized }
@@ -73,7 +85,8 @@ public final class EdgeTranscriptionService: ObservableObject {
         }
 
         let resolvedLocale = Self.normalizedLocale(for: locale)
-        guard SFSpeechRecognizer(locale: resolvedLocale) != nil else {
+        guard let candidate = SFSpeechRecognizer(locale: resolvedLocale),
+              !onDeviceOnly || candidate.supportsOnDeviceRecognition else {
             throw EdgeTranscriptionError.unsupportedLocale(locale.identifier)
         }
 
@@ -87,7 +100,7 @@ public final class EdgeTranscriptionService: ObservableObject {
         do {
             return try await withThrowingTaskGroup(of: OnDeviceTranscription.self) { group in
                 group.addTask {
-                    try await self.runRecognition(audioURL: audioURL, localeIdentifier: identifier)
+                    try await self.runRecognition(audioURL: audioURL, localeIdentifier: identifier, onDeviceOnly: onDeviceOnly)
                 }
                 group.addTask {
                     try await Task.sleep(for: .seconds(max(1, timeout)))
@@ -108,7 +121,8 @@ public final class EdgeTranscriptionService: ObservableObject {
     /// is cancelled the `SFSpeechRecognitionTask` is cancelled, its callback
     /// fires, and the continuation is always resumed exactly once.
     private func runRecognition(audioURL: URL,
-                                localeIdentifier: String) async throws -> OnDeviceTranscription {
+                                localeIdentifier: String,
+                                onDeviceOnly: Bool) async throws -> OnDeviceTranscription {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier)) else {
             throw EdgeTranscriptionError.unsupportedLocale(localeIdentifier)
         }
@@ -119,7 +133,7 @@ public final class EdgeTranscriptionService: ObservableObject {
         let request = SFSpeechURLRecognitionRequest(url: audioURL)
         request.shouldReportPartialResults = false
         request.addsPunctuation = true
-        if recognizer.supportsOnDeviceRecognition {
+        if onDeviceOnly || recognizer.supportsOnDeviceRecognition {
             request.requiresOnDeviceRecognition = true
         }
 
@@ -226,6 +240,19 @@ public final class EdgeTranscriptionService: ObservableObject {
     public var availableLocales: [Locale] {
         supportedLocales.filter { locale in
             SFSpeechRecognizer(locale: locale)?.isAvailable == true
+        }
+    }
+
+    /// La locale qui reconnaît `languageCode` SUR CET APPAREIL, sans aucun
+    /// service distant : celle de la région courante d'abord, sinon une autre
+    /// région de la même langue. `nil` ⇒ l'appareil ne sait pas faire.
+    public func onDeviceLocale(for languageCode: String) -> Locale? {
+        let requested = Locale(identifier: languageCode)
+        guard let language = requested.language.languageCode?.identifier else { return nil }
+        let sameLanguage = supportedLocales.filter { $0.language.languageCode?.identifier == language }
+        let preferred = Self.normalizedLocale(for: requested)
+        return ([preferred] + sameLanguage).first { locale in
+            sameLanguage.contains(locale) && SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition == true
         }
     }
 

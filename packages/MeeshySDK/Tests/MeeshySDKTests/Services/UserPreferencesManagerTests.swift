@@ -220,25 +220,53 @@ final class UserPreferencesManagerTests: XCTestCase {
         XCTAssertFalse(manager.voiceCloningConsentGranted)
     }
 
-    func test_grantVoiceAutoTranslationConsent_grantsVoiceCloningThroughTheConsentRoute() async throws {
+    func test_grantVoiceAutoTranslationConsent_grantsVoiceDataOnlyThroughTheConsentRoute() async throws {
         let consents = MockConsentService()
         manager.consentService = consents
 
         try await manager.grantVoiceAutoTranslationConsent()
 
-        XCTAssertEqual(consents.setConsentCalls, [.init(purpose: .voiceCloning, granted: true)])
-        XCTAssertTrue(manager.voiceConsentGranted)
-        XCTAssertTrue(manager.voiceCloningConsentGranted)
+        XCTAssertEqual(consents.setConsentCalls, [.init(purpose: .voiceData, granted: true)])
+        XCTAssertTrue(manager.voiceDataConsentGranted)
+        XCTAssertFalse(manager.voiceConsentGranted, "le profil vocal garde son propre accord")
+        XCTAssertFalse(manager.voiceCloningConsentGranted, "le clonage garde son propre accord")
     }
 
-    func test_grantVoiceAutoTranslationConsent_turnsOnTheAudioFeatures() async throws {
+    func test_grantVoiceAutoTranslationConsent_turnsOnTranscriptionAndTranslationOnly() async throws {
+        let before = manager.audio
+
         try await manager.grantVoiceAutoTranslationConsent()
 
         XCTAssertTrue(manager.audio.transcriptionEnabled)
         XCTAssertTrue(manager.audio.audioTranslationEnabled)
-        XCTAssertTrue(manager.audio.ttsEnabled)
-        XCTAssertTrue(manager.audio.voiceProfileEnabled)
+        XCTAssertEqual(manager.audio.ttsEnabled, before.ttsEnabled)
+        XCTAssertEqual(manager.audio.voiceProfileEnabled, before.voiceProfileEnabled)
         XCTAssertTrue(manager.pendingCategories.contains(.audio))
+    }
+
+    func test_refreshVoiceDataConsent_readsTheServedConsents() async throws {
+        let consents = MockConsentService()
+        consents.consentsResult = .success([Self.servedConsent(.voiceData, granted: true)])
+        manager.consentService = consents
+
+        let granted = try await manager.refreshVoiceDataConsent()
+
+        XCTAssertTrue(granted)
+        XCTAssertTrue(manager.voiceDataConsentGranted)
+    }
+
+    func test_refreshVoiceDataConsent_whenReadFails_throwsAndKeepsTheKnownGrant() async throws {
+        try await manager.grantVoiceAutoTranslationConsent()
+        let consents = MockConsentService()
+        consents.consentsResult = .failure(MeeshyError.server(statusCode: 503, message: "indisponible"))
+        manager.consentService = consents
+
+        do {
+            _ = try await manager.refreshVoiceDataConsent()
+            XCTFail("une panne ne se lit pas comme un refus")
+        } catch {}
+
+        XCTAssertTrue(manager.voiceDataConsentGranted)
     }
 
     func test_grantVoiceAutoTranslationConsent_writesNothingIntoApplicationPreferences() async throws {
@@ -258,7 +286,7 @@ final class UserPreferencesManagerTests: XCTestCase {
             XCTFail("un consentement refusé par la passerelle ne doit jamais passer pour enregistré")
         } catch {}
 
-        XCTAssertFalse(manager.voiceConsentGranted)
+        XCTAssertFalse(manager.voiceDataConsentGranted)
         XCTAssertFalse(manager.voiceCloningConsentGranted)
         XCTAssertEqual(manager.audio, .defaults)
         XCTAssertTrue(manager.pendingCategories.isEmpty)
@@ -272,9 +300,9 @@ final class UserPreferencesManagerTests: XCTestCase {
             try await manager.grantVoiceAutoTranslationConsent()
             XCTFail("une réponse `granted: false` n'accorde rien")
         } catch {
-            XCTAssertEqual(error as? ConsentServiceError, .notGranted(.voiceCloning))
+            XCTAssertEqual(error as? ConsentServiceError, .notGranted(.voiceData))
         }
-        XCTAssertFalse(manager.voiceConsentGranted)
+        XCTAssertFalse(manager.voiceDataConsentGranted)
     }
 
     func test_fetchFromBackend_refreshesGrantedConsentsFromTheServer() async {
@@ -304,12 +332,12 @@ final class UserPreferencesManagerTests: XCTestCase {
         manager.service = prefs
         manager.isAuthenticatedOverride = { true }
         let consents = MockConsentService()
-        consents.consentsResult = .success([Self.servedConsent(.voiceProfile, granted: false)])
+        consents.consentsResult = .success([Self.servedConsent(.voiceData, granted: false)])
         manager.consentService = consents
 
         await manager.fetchFromBackend()
 
-        XCTAssertFalse(manager.voiceConsentGranted)
+        XCTAssertFalse(manager.voiceDataConsentGranted)
     }
 
     func test_fetchFromBackend_whenConsentsReadFails_keepsTheKnownGrant() async throws {
@@ -324,7 +352,7 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         await manager.fetchFromBackend()
 
-        XCTAssertTrue(manager.voiceConsentGranted)
+        XCTAssertTrue(manager.voiceDataConsentGranted)
     }
 
     func test_resetSession_forgetsTheGrantedConsents() async throws {
@@ -332,7 +360,7 @@ final class UserPreferencesManagerTests: XCTestCase {
 
         manager.resetSession()
 
-        XCTAssertFalse(manager.voiceConsentGranted)
+        XCTAssertFalse(manager.voiceDataConsentGranted)
         XCTAssertFalse(manager.voiceCloningConsentGranted)
     }
 

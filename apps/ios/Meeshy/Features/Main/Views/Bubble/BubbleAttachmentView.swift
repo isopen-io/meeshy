@@ -20,6 +20,8 @@ struct BubbleAttachmentView: View {
     let accentHex: String
     var transcription: MessageTranscription? = nil
     var translatedAudios: [MessageTranslatedAudio] = []
+    /// `nil` ⇒ bouton « Transcrire » absent (#26306).
+    var onRequestTranscription: (() -> Void)? = nil
     var onShareFile: ((URL) -> Void)? = nil
     var onTapLocation: ((MessageAttachment) -> Void)? = nil
     /// Phase 5: forwarded to the audio router so taps route through
@@ -81,13 +83,7 @@ struct BubbleAttachmentView: View {
                     transcription: transcription,
                     translatedAudios: translatedAudios.filter { $0.attachmentId == attachment.id },
                     autoRevealTranscription: isMe || UserPreferencesManager.shared.audio.autoTranscribeIncoming,
-                    onRequestTranscription: {
-                        Task {
-                            try? await AttachmentService.shared.requestTranscription(
-                                attachmentId: attachment.id, force: false
-                            )
-                        }
-                    },
+                    onRequestTranscription: onRequestTranscription,
                     availability: availability,
                     onDownload: onDownload,
                     onPlayRequest: { onPlayAudio?(attachment.id) }

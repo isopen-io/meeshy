@@ -7,14 +7,13 @@ protocol VoiceConsentGateProviding {
     func grant() async throws
 }
 
-/// Le consentement au clonage vocal, lu et octroyé : les consentements que la
-/// passerelle a CONFIRMÉS d'abord (`PUT /me/consents` à l'octroi, `GET
-/// /me/consents` à chaque relecture des préférences — #6624), le statut REST
-/// voice-profile en repli, pour un compte dont la relecture n'a pas encore eu
-/// lieu sur cet appareil.
+/// L'accord de traitement de la voix (`voice-data`), le seul que transcrire et
+/// traduire exigent (#26306) — jamais le profil vocal ni le clonage. Ce que la
+/// passerelle a CONFIRMÉ d'abord (#6624), sinon `GET /me/consents`, pour un
+/// compte dont la relecture n'a pas encore eu lieu sur cet appareil.
 struct VoiceConsentGate: VoiceConsentGateProviding {
-    var knownGranted: () -> Bool = { UserPreferencesManager.shared.voiceConsentGranted }
-    var fetchHasConsent: @MainActor () async throws -> Bool = { try await VoiceProfileService.shared.getConsentStatus().hasConsent }
+    var knownGranted: () -> Bool = { UserPreferencesManager.shared.voiceDataConsentGranted }
+    var fetchHasConsent: @MainActor () async throws -> Bool = { try await UserPreferencesManager.shared.refreshVoiceDataConsent() }
     var route: @MainActor () async throws -> Void = { try await UserPreferencesManager.shared.grantVoiceAutoTranslationConsent() }
 
     var isKnownGranted: Bool { knownGranted() }

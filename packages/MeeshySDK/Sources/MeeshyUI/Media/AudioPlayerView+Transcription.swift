@@ -582,3 +582,29 @@ public nonisolated enum AudioTranscriptionCTA: Equatable, Sendable {
         String(localized: "media.audio.transcribe", defaultValue: "Transcrire", bundle: .module)
     }
 }
+
+// MARK: - Fin d'une demande
+
+/// Rend la main quand une demande « Transcrire » est finie : une transcription
+/// arrive, ou l'appelant dit qu'elle s'est terminée sans texte (#26306). Le
+/// squelette s'efface et le texte — ou le bouton — paraît dans la même fenêtre
+/// d'animation, grâce au `.transition(.opacity)` de chaque branche de
+/// `transcriptionBlock`.
+struct TranscriptionRequestSettling: ViewModifier {
+    @Binding var isTranscribing: Bool
+    let transcription: MessageTranscription?
+    let endedRequests: Int
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: transcription) { _, newValue in
+                if newValue != nil { settle() }
+            }
+            .adaptiveOnChange(of: endedRequests) { _, _ in settle() }
+    }
+
+    private func settle() {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isTranscribing = false }
+    }
+}

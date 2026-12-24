@@ -29,13 +29,23 @@ public final class AttachmentService: AttachmentTranslationProviding, Sendable {
         self.api = api
     }
 
+    /// Le refus de `POST /attachments/:id/transcribe` faute d'accord du
+    /// demandeur (`error` du corps 403).
+    static let transcriptionConsentCode = "AUDIO_TRANSCRIPTION_NOT_ENABLED"
+
+    /// Un refus faute d'accord LÈVE `AttachmentConsentError`, comme `translate`.
     public func requestTranscription(attachmentId: String, force: Bool = false) async throws {
         let bodyData = try JSONEncoder().encode(TranscribeRequest(force: force))
-        let _: SimpleAPIResponse = try await api.request(
-            AttachmentsEndpoint.byAttachmentIdTranscribe(attachmentId: attachmentId),
-            method: "POST",
-            body: bodyData
-        )
+        do {
+            let _: SimpleAPIResponse = try await api.request(
+                AttachmentsEndpoint.byAttachmentIdTranscribe(attachmentId: attachmentId),
+                method: "POST",
+                body: bodyData
+            )
+        } catch let meeshyError as MeeshyError {
+            if let consent = AttachmentService.consentError(from: meeshyError) { throw consent }
+            throw meeshyError
+        }
     }
 
     public func getStatusDetails(attachmentId: String) async throws -> [AttachmentStatusUser] {
@@ -87,8 +97,12 @@ public final class AttachmentService: AttachmentTranslationProviding, Sendable {
     static func consentError(from meeshyError: MeeshyError) -> AttachmentConsentError? {
         guard case .forbidden(_, let body) = meeshyError,
               let data = body,
-              let decoded = try? JSONDecoder().decode(AttachmentConsentErrorBody.self, from: data),
-              let consents = decoded.requiredConsents else { return nil }
+              let decoded = try? JSONDecoder().decode(AttachmentConsentErrorBody.self, from: data)
+        else { return nil }
+        // Le refus de transcription ne nomme pas l'accord manquant : c'est
+        // toujours le traitement de la voix.
+        let implied = decoded.error == transcriptionConsentCode ? [ConsentPurpose.voiceData.rawValue] : nil
+        guard let consents = decoded.requiredConsents ?? implied else { return nil }
         return AttachmentConsentError(
             code: decoded.error,
             message: decoded.message ?? "Consent required",

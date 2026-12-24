@@ -189,6 +189,22 @@ final class EdgeTranscriptionServiceTests: XCTestCase {
         XCTAssertTrue(available.isSubset(of: supported))
     }
 
+    // MARK: - onDeviceLocale
+
+    func test_onDeviceLocale_unknownOrEmptyLanguage_isAbsent() {
+        let service = EdgeTranscriptionService.shared
+        XCTAssertNil(service.onDeviceLocale(for: ""))
+        XCTAssertNil(service.onDeviceLocale(for: "xx"))
+    }
+
+    func test_onDeviceLocale_whenOffered_neverNeedsARemoteService() {
+        for code in ["fr", "en", "es", "de", "fr-CM"] {
+            guard let locale = EdgeTranscriptionService.shared.onDeviceLocale(for: code) else { continue }
+            XCTAssertEqual(SFSpeechRecognizer(locale: locale)?.supportsOnDeviceRecognition, true)
+            XCTAssertEqual(locale.language.languageCode?.identifier, Locale(identifier: code).language.languageCode?.identifier)
+        }
+    }
+
     // MARK: - cancel (smoke test — should be safe to call when idle)
 
     func test_cancel_whenIdle_doesNotCrash() {

@@ -24,4 +24,10 @@ final class VoiceConsentPromptGatingTests: XCTestCase {
         XCTAssertFalse(OutgoingAttachmentRules.shouldPromptVoiceConsent(
             hasAudio: true, consentMissing: true, alreadyPrompted: true))
     }
+
+    /// #26306 — le serveur n'entend pas un vocal chiffré de bout en bout.
+    func test_shouldPromptVoiceConsent_endToEnd_neverPrompts() {
+        XCTAssertFalse(OutgoingAttachmentRules.shouldPromptVoiceConsent(
+            hasAudio: true, consentMissing: true, alreadyPrompted: false, isEndToEnd: true))
+    }
 }

@@ -115,6 +115,33 @@ final class AttachmentServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.bodyJSON?["force"] as? Bool, false)
     }
 
+    func test_requestTranscription_refusedForConsent_throwsAttachmentConsentError() async {
+        let body = Data(#"{"success":false,"error":"AUDIO_TRANSCRIPTION_NOT_ENABLED"}"#.utf8)
+        mock.errorToThrow = MeeshyError.forbidden(reason: "refus", body: body)
+
+        do {
+            try await service.requestTranscription(attachmentId: "att_1")
+            XCTFail("Expected error to be thrown")
+        } catch let refusal as AttachmentConsentError {
+            XCTAssertEqual(refusal.code, "AUDIO_TRANSCRIPTION_NOT_ENABLED")
+            XCTAssertEqual(refusal.requiredConsents, ["voice-data"])
+        } catch {
+            XCTFail("Expected AttachmentConsentError, got \(error)")
+        }
+    }
+
+    func test_requestTranscription_forbiddenForAnotherReason_staysAMeeshyError() async {
+        let body = Data(#"{"success":false,"error":"Accès refusé"}"#.utf8)
+        mock.errorToThrow = MeeshyError.forbidden(reason: "refus", body: body)
+
+        do {
+            try await service.requestTranscription(attachmentId: "att_1")
+            XCTFail("Expected error to be thrown")
+        } catch {
+            XCTAssertFalse(error is AttachmentConsentError)
+        }
+    }
+
     // MARK: - getStatusDetails
 
     func test_getStatusDetails_callsCorrectEndpoint() async throws {

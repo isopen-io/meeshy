@@ -84,6 +84,8 @@ struct AudioBubbleRouter: View {
     let reserveTranscriptionRemaining: TimeInterval?
     var reserveTranscriptionHeight: Bool { reserveTranscriptionRemaining != nil }
     @State private var reservationExpired = false
+    /// Demandes de transcription terminées sans texte : le bouton revient (#26306).
+    @State private var endedTranscriptionRequests = 0
 
     /// #21889 — un talkie ne dit que son avancement (décompte, pourcentage,
     /// durée totale) et anime son onde sur le son joué. La décision « c'est un
@@ -191,6 +193,7 @@ struct AudioBubbleRouter: View {
             autoRevealTranscription: autoRevealTranscription,
             onFullscreen: onFullscreen,
             onRequestTranscription: onRequestTranscription,
+            endedTranscriptionRequests: endedTranscriptionRequests,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
             availability: availability,
@@ -203,6 +206,9 @@ struct AudioBubbleRouter: View {
         .onReceive(activeForThisBubblePublisher) { newIsActive in
             isActive = newIsActive
             externalEngine = newIsActive ? coordinator.engineForBubble : nil
+        }
+        .onReceive(VoiceTranscriptionDesk.shared.ended.filter { $0 == attachmentId }) { _ in
+            endedTranscriptionRequests += 1
         }
         .task(id: attachmentId) { await expireReservation() }
     }
@@ -237,6 +243,7 @@ private struct AudioBubbleContent: View {
     let autoRevealTranscription: Bool
     let onFullscreen: (() -> Void)?
     let onRequestTranscription: (() -> Void)?
+    let endedTranscriptionRequests: Int
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
     let availability: AudioAvailability
@@ -281,6 +288,7 @@ private struct AudioBubbleContent: View {
             autoRevealTranscription: autoRevealTranscription,
             onFullscreen: onFullscreen,
             onRequestTranscription: onRequestTranscription,
+            endedTranscriptionRequests: endedTranscriptionRequests,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
             availability: availability,

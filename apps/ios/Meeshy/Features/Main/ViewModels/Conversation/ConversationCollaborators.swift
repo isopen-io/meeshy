@@ -8,6 +8,8 @@ struct ConversationCollaborators {
     let readReceipts: any ConversationReadReceiptSenderProviding
     let voiceConsent: any VoiceConsentGateProviding
     let voiceConsentRefresher: VoiceConsentRefresher
+    /// Les textes que « Transcrire » fait sur l'appareil, remis à ce fil (#26306).
+    let voiceTranscriptions = VoiceTranscriptionInbox()
     let cacheReader: any ConversationCacheReaderProviding
     let windowFetcher: any ConversationWindowFetcherProviding
     let stager: any OptimisticMessageStagerProviding
