@@ -323,7 +323,8 @@ export const CreatePostSchema = z.object({
   editedInApp: z.boolean().optional(),
   // Status/mood-specific
   moodEmoji: z.string().max(10).optional(),
-  audioUrl: z.url().optional(),
+  // Gardé pour les clients publiés : la voix d'une republication vient de sa source.
+  audioUrl: z.string().optional(),
   audioDuration: z.number().int().positive().optional(),
   // Original language override (ISO 639-1/639-3, optional BCP-47 region, e.g. "fr", "bas-CM").
   // `.max(6)` : parité avec la SSOT `CommonSchemas.language`.

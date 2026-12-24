@@ -987,7 +987,7 @@ describe('PostService', () => {
           { id: 'm2', fileUrl: '/api/v1/attachments/file/m2.mp4', mimeType: 'video/mp4', filePath: '2026/05/user/m2.mp4', fileName: 'm2.mp4', originalName: 'm2.mp4', fileSize: 5000 },
         ],
         storyEffects: { someEffect: 'value' },
-        audioUrl: '/api/v1/attachments/file/audio.mp3',
+        audioUrl: '/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a00.mp3',
       });
       prisma.post.findFirst.mockResolvedValue(original);
       prisma.post.create.mockResolvedValue(makePost({ id: 'repost-snap' }));
@@ -1002,7 +1002,7 @@ describe('PostService', () => {
 
       expect(duplicateMediaSpy).toHaveBeenCalledWith('/api/v1/attachments/file/m1.jpg');
       expect(duplicateMediaSpy).toHaveBeenCalledWith('/api/v1/attachments/file/m2.mp4');
-      expect(duplicateMediaSpy).toHaveBeenCalledWith('/api/v1/attachments/file/audio.mp3');
+      expect(duplicateMediaSpy).toHaveBeenCalledWith('/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a00.mp3');
 
       expect(prisma.post.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1026,7 +1026,7 @@ describe('PostService', () => {
         moodEmoji: '🔥',
         content: 'feeling great',
         originalLanguage: 'en',
-        audioUrl: '/api/v1/attachments/file/mood.mp3',
+        audioUrl: '/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a01.mp3',
       });
       prisma.post.findFirst.mockResolvedValue(original);
       prisma.post.create.mockResolvedValue(makePost({ id: 'status-repost' }));
@@ -1037,7 +1037,7 @@ describe('PostService', () => {
 
       await service.repostPost('status-1', 'user-reposter', { targetType: PostType.STATUS });
 
-      expect(duplicateSpy).toHaveBeenCalledWith('/api/v1/attachments/file/mood.mp3');
+      expect(duplicateSpy).toHaveBeenCalledWith('/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a01.mp3');
       expect(prisma.post.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1061,7 +1061,7 @@ describe('PostService', () => {
           { id: 'm1', fileUrl: '/api/v1/attachments/file/s1.jpg', mimeType: 'image/jpeg', filePath: 'p/s1.jpg', fileName: 's1.jpg', originalName: 's1.jpg', fileSize: 1000 },
         ],
         storyEffects: { canvas: 'fx' },
-        audioUrl: '/api/v1/attachments/file/bg.mp3',
+        audioUrl: '/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a02.mp3',
       });
       prisma.post.findFirst.mockResolvedValue(original);
       prisma.post.create.mockResolvedValue(makePost({ id: 'story-repost' }));
@@ -1074,7 +1074,7 @@ describe('PostService', () => {
       await service.repostPost('story-2', 'user-reposter', { targetType: PostType.STORY });
 
       expect(duplicateSpy).toHaveBeenCalledWith('/api/v1/attachments/file/s1.jpg');
-      expect(duplicateSpy).toHaveBeenCalledWith('/api/v1/attachments/file/bg.mp3');
+      expect(duplicateSpy).toHaveBeenCalledWith('/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a02.mp3');
       expect(prisma.post.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -1133,7 +1133,7 @@ describe('PostService', () => {
         id: 'story-x',
         type: PostType.STORY,
         media: [{ id: 'm1', fileUrl: '/api/v1/attachments/file/m1.jpg', mimeType: 'image/jpeg' }],
-        audioUrl: '/api/v1/attachments/file/audio.mp3',
+        audioUrl: '/api/v1/attachments/file/snapshots/snapshot_0b6f3a52-6d0c-4d35-9d4e-2b8f6f1c7a00.mp3',
       });
       prisma.post.findFirst.mockResolvedValue(original);
 
