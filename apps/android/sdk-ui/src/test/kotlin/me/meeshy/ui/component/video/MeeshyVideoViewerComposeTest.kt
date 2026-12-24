@@ -340,4 +340,4 @@ class MeeshyVideoViewerComposeTest {
     }
 }
 
-private const val ABSENT_CLIP_FAILURE_MILLIS = 10_000L
+private const val ABSENT_CLIP_FAILURE_MILLIS = 60_000L

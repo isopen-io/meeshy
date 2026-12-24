@@ -197,7 +197,8 @@ const STRIP_ROW = 'riv-18';
 const rowBodyHeight = (node) => {
   const li = node.closest('li');
   const line = li?.querySelector('[data-row-bottom-line]') ?? li?.querySelector('[data-focus-reserve]')?.parentElement;
-  return Math.round((li?.getBoundingClientRect().height ?? 0) - (line?.getBoundingClientRect().height ?? 0));
+  /* Au centième : arrondir au pixel faisait basculer 80,5 entre 80 et 81. */
+  return Math.round(((li?.getBoundingClientRect().height ?? 0) - (line?.getBoundingClientRect().height ?? 0)) * 100) / 100;
 };
 
 /**
