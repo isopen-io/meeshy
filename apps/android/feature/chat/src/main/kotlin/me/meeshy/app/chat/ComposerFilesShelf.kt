@@ -1,0 +1,182 @@
+package me.meeshy.app.chat
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import java.io.File
+import kotlinx.coroutines.CancellationException
+import me.meeshy.core.kernel.scenes.SceneFreshness
+import me.meeshy.feature.chat.R
+import me.meeshy.sdk.composer.ComposerFileCopy
+import me.meeshy.sdk.composer.ComposerFilesSource
+import me.meeshy.sdk.model.composer.ComposerFilesFilter
+import me.meeshy.sdk.model.composer.ComposerPanelQuery
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
+import me.meeshy.sdk.model.composer.PendingAttachment
+import me.meeshy.sdk.model.composer.ShareableFile
+import me.meeshy.ui.component.composer.ComposerDrawerTab
+import me.meeshy.ui.component.composer.LocalComposerFiles
+import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
+import me.meeshy.ui.component.kit.MeeshyAddPanelSearch
+import me.meeshy.ui.component.kit.MeeshyChip
+import me.meeshy.ui.component.kit.MeeshyChipKind
+
+/**
+ * Les pièces de la zone, telles que le panneau les reconnaît : un élément joint d'une page porte la place de sa pièce, et un
+ * second toucher la retire. [keys] : la clé d'origine de chaque pièce, dans l'ordre de la zone, `null` pour une pièce d'ailleurs.
+ */
+internal class ComposerJoinedPieces(
+    private val keys: List<String?>,
+    val join: (file: File, name: String, mimeType: String?, sourceKey: String) -> Unit,
+    val remove: (sourceKey: String) -> Unit,
+) {
+    fun rank(sourceKey: String): Int? = keys.indexOf(sourceKey).takeIf { it >= 0 }?.plus(1)
+}
+
+@Composable
+internal fun rememberJoinedPieces(pending: List<PendingAttachment>, actions: ChatHostActions): ComposerJoinedPieces = remember(pending, actions) {
+    ComposerJoinedPieces(
+        keys = pending.map { it.sourceKey },
+        join = actions.joinFile,
+        remove = { key -> pending.firstOrNull { it.sourceKey == key }?.let { actions.removePendingAttachment(it.id) } },
+    )
+}
+
+/**
+ * Ce que l'onglet Meeshy sait et montre (#23090, iOS `ComposerRecentFilesModel`) : les fichiers déjà passés par Meeshy, la puce
+ * choisie et la recherche qui s'y ajoute. Il vit avec la barre, au-dessus de la page : les puces du panneau en dépendent, et
+ * une copie commencée finit panneau refermé. La liste servie reste à l'écran pendant qu'elle se relit.
+ */
+@Stable
+internal class ComposerFilesState(
+    val searches: ComposerPanelSearches,
+    private val source: ComposerFilesSource?,
+    private val now: () -> Long = System::currentTimeMillis,
+) {
+    var chosen by mutableStateOf(ComposerFilesFilter.RECENTS)
+        private set
+    private var files by mutableStateOf<List<ShareableFile>>(emptyList())
+    var isLoaded by mutableStateOf(false)
+        private set
+
+    /** Le fichier dont la copie se prépare. */
+    var preparing by mutableStateOf<String?>(null)
+        private set
+    private var gone = emptySet<String>()
+    private var readAt: Long? = null
+
+    val offered: Boolean get() = source != null
+    val me: String? get() = source?.me
+
+    private val query by derivedStateOf { ComposerPanelQuery(searches.text(TAB)) }
+    private val matching by derivedStateOf { files.filter { query.matches(it.folded) } }
+    val found: List<ShareableFile> by derivedStateOf { matching.filter(chosen::admits) }
+    val outcome: ComposerPanelSearchOutcome by derivedStateOf {
+        ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { matching.size }
+    }
+    val servesSearch: Boolean by derivedStateOf { files.isNotEmpty() || !query.isEmpty }
+
+    fun choose(filter: ComposerFilesFilter) {
+        chosen = filter
+    }
+
+    /** Récents les contient tous : chercher partout y mène, le texte gardé. */
+    fun searchEverywhere() = choose(ComposerFilesFilter.RECENTS)
+
+    fun clearSearch() = searches.clear(TAB)
+
+    fun reset() = choose(ComposerFilesFilter.RECENTS)
+
+    suspend fun refresh() {
+        val served = source ?: return
+        if (SceneFreshness.isFresh(readAt, now())) return
+        try {
+            files = served.recent().filterNot { it.attachmentId in gone }
+            readAt = now()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // La base occupée : la liste servie reste, et la prochaine ouverture la relit.
+        }
+        isLoaded = true
+    }
+
+    /** La copie locale de [file] ; `null` quand une autre se prépare déjà. Une pièce que le serveur ne sert plus quitte la liste. */
+    suspend fun copy(file: ShareableFile): ComposerFileCopy? {
+        val served = source ?: return null
+        if (preparing != null) return null
+        preparing = file.attachmentId
+        val copy = try {
+            served.copy(file)
+        } finally {
+            preparing = null
+        }
+        if (copy == ComposerFileCopy.Gone) {
+            gone = gone + file.attachmentId
+            files = files.filterNot { it.attachmentId == file.attachmentId }
+        }
+        return copy
+    }
+
+    private companion object {
+        val TAB = ComposerDrawerTab.Meeshy
+    }
+}
+
+@Composable
+internal fun rememberComposerFiles(searches: ComposerPanelSearches): ComposerFilesState {
+    val source = LocalComposerFiles.current
+    return remember(searches, source) { ComposerFilesState(searches, source) }
+}
+
+/** Un toucher : la pièce jointe se retire ; sinon sa copie se prépare et rejoint la zone. Un échec se dit. */
+internal suspend fun ComposerFilesState.toggle(
+    file: ShareableFile,
+    joined: ComposerJoinedPieces?,
+    onPickFile: (File, String, String?) -> Unit,
+    context: Context,
+) {
+    if (joined?.rank(file.sourceKey) != null) return joined.remove(file.sourceKey)
+    when (val copy = copy(file) ?: return) {
+        is ComposerFileCopy.Ready ->
+            if (joined == null) onPickFile(copy.file, file.name, file.mimeType) else joined.join(copy.file, file.name, file.mimeType, file.sourceKey)
+        ComposerFileCopy.Gone, ComposerFileCopy.Unreachable ->
+            Toast.makeText(context, context.getString(R.string.chat_tray_import_failed, file.name), Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
+internal fun ComposerFilesFilter.label(): String = stringResource(
+    when (this) {
+        ComposerFilesFilter.RECENTS -> R.string.composer_files_filter_recents
+        ComposerFilesFilter.PDF -> R.string.composer_files_filter_pdf
+        ComposerFilesFilter.ARCHIVES -> R.string.composer_files_filter_archives
+    },
+)
+
+@Composable
+internal fun ComposerFilesState.search(): MeeshyAddPanelSearch? =
+    if (servesSearch) searches.field(ComposerDrawerTab.Meeshy, stringResource(R.string.composer_files_search)) else null
+
+/** Les puces de l'onglet, puis « Parcourir… » ([onBrowse]), qui ouvre les fichiers du téléphone sans changer de puce. */
+@Composable
+internal fun ComposerFilesState.filters(onBrowse: () -> Unit): MeeshyAddPanelFilters? {
+    if (!offered) return null
+    val browse = MeeshyChip(id = BROWSE_CHIP, title = stringResource(R.string.composer_files_browse), kind = MeeshyChipKind.Action)
+    return MeeshyAddPanelFilters(
+        chips = ComposerFilesFilter.entries.map { MeeshyChip(id = it.name, title = it.label()) } + browse,
+        selection = setOf(chosen.name),
+        label = stringResource(R.string.composer_files_filter_row),
+        onChange = { _, tapped -> ComposerFilesFilter.entries.firstOrNull { it.name == tapped }?.let(::choose) },
+        onAction = { onBrowse() },
+    )
+}
+
+private const val BROWSE_CHIP = "browse"

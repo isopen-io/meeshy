@@ -48,6 +48,8 @@ data class PendingAttachment(
     val height: Int? = null,
     val thumbnailColorHex: String? = null,
     val mediaStoreId: String? = null,
+    /** L'élément du panneau d'ajout dont elle vient (#23090) : il s'y numérote et s'y retire ; `null` pour toute autre pièce. */
+    val sourceKey: String? = null,
     /** La pièce sort de la caméra de l'application : déclaré au téléversement et à la publication. */
     val capturedInApp: Boolean = false,
     /** Comment la pièce est née (#21177) : caméra du fil, photothèque, fichiers, partage ou collage ; `null` = non déclaré. */

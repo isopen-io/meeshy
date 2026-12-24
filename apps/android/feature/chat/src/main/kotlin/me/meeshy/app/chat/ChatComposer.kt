@@ -170,6 +170,8 @@ internal fun ChatComposer(
     onPanelOpenChange: (Boolean) -> Unit = {},
     /** #26142 — l'écran qui cède toute sa fenêtre à l'onglet ouvert ; `null` : le panneau s'arrête sous la barre. */
     panelLink: ComposerPanelHostLink? = null,
+    /** #23090 — les pièces de la zone, reconnues par l'onglet dont elles viennent ; `null` : il joint sans numéroter. */
+    joinedPieces: ComposerJoinedPieces? = null,
 ) {
     val context = LocalContext.current
     var guestSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -224,6 +226,7 @@ internal fun ChatComposer(
     if (panelLink != null) ComposerPanelHostLinkEffect(panelSize, open = attachmentTrayOpen, link = panelLink, onClose = dock::closePanels)
     val panelSearches = remember { ComposerPanelSearches() }
     val panelContacts = rememberComposerContacts(panelSearches)
+    val panelFiles = rememberComposerFiles(panelSearches)
     // L'onglet Emoji ne vient que demandé (#23181), le temps que le panneau reste ouvert (#26281).
     var tabRequest by remember { mutableStateOf<MeeshyAddPanelRequest<ComposerDrawerTab>?>(null) }
     val panelRoom = remember(panelSize) { panelSize.searchRoom() }
@@ -232,6 +235,7 @@ internal fun ChatComposer(
         panelSize.reset()
         panelSearches.reset()
         panelContacts.reset()
+        panelFiles.reset()
         tabRequest = null
     }
     BackHandler(enabled = attachmentTrayOpen) {
@@ -638,6 +642,23 @@ internal fun ChatComposer(
                 }
                 // Le panneau reste ouvert pendant qu'on choisit (#22110) : chaque porte rend sa pièce au panneau ouvert,
                 // seuls la poignée tirée vers le bas et le clavier le referment.
+                val browseFiles = {
+                    interact()
+                    if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
+                }
+                val filesPage: @Composable (Boolean) -> Unit = { current ->
+                    ComposerFilesPage(
+                        current = current,
+                        accent = accentColor,
+                        state = panelFiles,
+                        rank = { file -> joinedPieces?.rank(file.sourceKey) },
+                        onToggle = { file ->
+                            interact()
+                            ioScope.launch { panelFiles.toggle(file, joinedPieces, onPickFile, context) }
+                        },
+                        onBrowse = browseFiles,
+                    )
+                }
                 CompositionLocalProvider(LocalFocusManager provides focusManager) {
                     ComposerAttachmentTray(
                         tabs = drawerTabs,
@@ -655,6 +676,7 @@ internal fun ChatComposer(
                             poll = pollPage,
                             stickers = stickerPage?.let { page -> { current -> page(current, pickSticker) } },
                             place = placePage,
+                            files = filesPage.takeIf { panelFiles.offered },
                             contact = { current ->
                                 ComposerContactsPage(
                                     current = current,
@@ -667,9 +689,13 @@ internal fun ChatComposer(
                             },
                             onDone = dock::closePanels,
                         ),
-                        tabFilters = panelContacts.filters()?.let { mapOf(ComposerDrawerTab.Contact to it) }.orEmpty(),
+                        tabFilters = listOfNotNull(
+                            panelContacts.filters()?.let { ComposerDrawerTab.Contact to it },
+                            panelFiles.filters(browseFiles)?.let { ComposerDrawerTab.Meeshy to it },
+                        ).toMap(),
                         search = panelSearches.fields(
                             contact = panelContacts.search(),
+                            files = panelFiles.search(),
                             pages = setOfNotNull(
                                 ComposerDrawerTab.Emoji,
                                 ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
@@ -692,8 +718,7 @@ internal fun ChatComposer(
                             interact()
                             when (kind) {
                                 AttachmentTileKind.Photo -> openPhotos()
-                                AttachmentTileKind.File ->
-                                    if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
+                                AttachmentTileKind.File -> browseFiles()
                                 AttachmentTileKind.Location -> Unit
                                 AttachmentTileKind.Contact -> contactCards.open()
                                 AttachmentTileKind.Poll -> Unit
