@@ -45,7 +45,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 
-import { flooredAudience, targetWithout } from '../flooredAudience';
+import { flooredAudience, flooredMessageContext, targetWithout } from '../flooredAudience';
 import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 
 /**
@@ -60,7 +60,8 @@ const adresse = (rooms: string | readonly string[]): readonly string[] =>
   typeof rooms === 'string' ? [rooms] : rooms;
 
 /** Un message SANS protection : le seul cas où l'audience s'élargit. */
-const NU = { isViewOnce: false, isBlurred: false, expiresAt: null, deletedAt: null, isEncrypted: false } as const;
+const SANS = { isViewOnce: false, isBlurred: false, expiresAt: null, deletedAt: null, isEncrypted: false } as const;
+const NU = { piece: SANS, carrier: SANS } as const;
 
 const CONV = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 const MSG = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -223,7 +224,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
       ['chiffré', { isEncrypted: true }],
     ] as const) {
       it(`${nom} : la room du fil SEULE`, async () => {
-        const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection });
+        const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: { piece: SANS, carrier: { ...SANS, ...protection } } });
 
         if (audience.kind !== 'ok') throw new Error('audience irrésolue');
         expect(adresse(audience.rooms)).toEqual([ROOMS.conversation(CONV)]);
@@ -240,10 +241,63 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     it('aucune lecture d’audience n’est payée sous protection', async () => {
       const prisma = prismaOf(participants());
 
-      await flooredAudience(prisma as never, CONV, MSG, undefined, { protection: { isViewOnce: true } });
+      await flooredAudience(prisma as never, CONV, MSG, undefined, { protection: { piece: SANS, carrier: { isViewOnce: true } } });
 
       // UNE seule : celle de la loi. L'audience n'est pas lue.
       expect((prisma.participant.findMany as jest.Mock).mock.calls.length).toBe(1);
+    });
+  });
+
+  /** #21818 — la pièce et le message qui la porte se jugent chacun pour ce qu'il est. */
+  describe('la pièce lue sur sa propre ligne (#21818)', () => {
+    const PIECE = 'cccccccccccccccccccccccc';
+    const audienceDe = async (message: MongoDocument | null, attachmentId = PIECE) => {
+      const prisma = prismaOf(participants());
+      const findUnique = async (args: any) => {
+        if (!args.select?.conversationId) return { createdAt: ECRIT };
+        if (!message) throw new Error('mongo down');
+        const { attachments: pieces, ...porteur } = message as { attachments: MongoDocument[] };
+        const demandees = args.select.attachments;
+        const servie = (row: MongoDocument, select: Record<string, unknown>) =>
+          Object.fromEntries(Object.entries(row).filter(([colonne]) => select[colonne]));
+        return {
+          ...servie(porteur, args.select),
+          ...(demandees ? { attachments: pieces.filter((p) => p.id === demandees.where.id).map((p) => servie(p, demandees.select)) } : {}),
+        };
+      };
+      prisma.message.findUnique = jest.fn(findUnique) as never;
+      const { protection } = await flooredMessageContext(prisma as never, { messageId: MSG, attachmentId });
+      const audience = await flooredAudience(prisma as never, CONV, MSG, undefined, { protection });
+      if (audience.kind !== 'ok') throw new Error('audience irrésolue');
+      return adresse(audience.rooms);
+    };
+    const messageDe = (porteur: MongoDocument, piece: MongoDocument = {}): MongoDocument => ({
+      ...SANS, id: MSG, conversationId: CONV, effectFlags: 0, encryptionMode: null, ...porteur,
+      attachments: [{ id: PIECE, isViewOnce: false, isBlurred: false, effectFlags: 0, isEncrypted: false, encryptionMode: null, ...piece }],
+    });
+    const ADMIS = [ROOMS.conversation(CONV), ROOMS.user('u-hote'), ROOMS.user('u-liste')];
+
+    it.each(['server', 'hybrid'])('un vocal avec légende, %s : l’audience admise', async (encryptionMode) => {
+      expect(await audienceDe(messageDe({ encryptionMode, isEncrypted: true }))).toEqual(ADMIS);
+    });
+
+    it.each<readonly [string, MongoDocument, MongoDocument]>([
+      ['message e2ee', { encryptionMode: 'e2ee', isEncrypted: true }, {}],
+      ['pièce chiffrée, message server', { encryptionMode: 'server', isEncrypted: true }, { isEncrypted: true, encryptionMode: 'server' }],
+      ['pièce e2ee, message server', { encryptionMode: 'server' }, { encryptionMode: 'e2ee' }],
+      ['pièce à vue unique', {}, { isViewOnce: true }],
+      ['pièce floutée', {}, { isBlurred: true }],
+      ['message à vue unique, server', { encryptionMode: 'server', isEncrypted: true, isViewOnce: true }, {}],
+    ])('%s : la room du fil SEULE', async (_nom, porteur, piece) => {
+      expect(await audienceDe(messageDe(porteur, piece))).toEqual([ROOMS.conversation(CONV)]);
+    });
+
+    it('une pièce qui n’est pas de ce message : la room du fil SEULE', async () => {
+      expect(await audienceDe(messageDe({}), 'eeeeeeeeeeeeeeeeeeeeeeee')).toEqual([ROOMS.conversation(CONV)]);
+    });
+
+    it('une lecture tombée : la room du fil SEULE', async () => {
+      expect(await audienceDe(null)).toEqual([ROOMS.conversation(CONV)]);
     });
   });
 });
