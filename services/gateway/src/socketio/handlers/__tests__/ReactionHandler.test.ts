@@ -79,8 +79,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findUnique: jest.fn<any>().mockResolvedValue({ conversationId: CONV_ID }),
     },
     participant: {
-      // La ligne DEMANDÉE quand la clause nomme un `Participant.id` (un invité), celle du compte sinon.
-      findFirst: jest.fn<any>(async ({ where }: any) => ({ id: where.id ?? PARTICIPANT_ID })),
+      findFirst: jest.fn<any>(async ({ where }: any) => ({ id: where.id ?? PARTICIPANT_ID })), // un invité est nommé par son `Participant.id`
       findMany: jest.fn<any>().mockResolvedValue([]),
     },
     conversation: {

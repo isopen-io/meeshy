@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import type { FastifyRequest } from 'fastify';
-import { CONV, FLOORED, MESSAGE, READER, USER, at, authenticate, database, expectHiddenAnswersAsUnknown, hidden, type Door, type Row, type World } from '../helpers/hidden-message-world';
+import { CONV, FLOORED, MESSAGE, PIECE, READER, USER, at, authenticate, database, expectHiddenAnswersAsUnknown, hidden, type Door, type Row, type World } from '../helpers/hidden-message-world';
 
 jest.mock('../../utils/conversation-id-cache', () => ({ resolveConversationId: jest.fn(async (_p: unknown, id: string) => id) }));
 jest.mock('../../middleware/auth', () => ({
@@ -20,10 +20,14 @@ jest.mock('../../routes/conversations/utils/access-control', () => ({
 
 import reactionRoutes from '../../routes/reactions';
 import userDeletionsRoutes from '../../routes/user-deletions';
+import { registerMetadataRoutes } from '../../routes/attachments/metadata';
+import { registerTranslationRoutes } from '../../routes/attachments/translation';
 import { registerUploadRoutes } from '../../routes/attachments/upload';
 import { registerMessageAfterReadRoutes } from '../../routes/conversations/messages-after-read';
 import { registerMessagePinRoutes } from '../../routes/conversations/messages-pin';
 import { registerMessageViewOnceRoutes } from '../../routes/conversations/messages-view-once';
+import { registerMessagesReadRoutes } from '../../routes/messages-reads';
+import { registerMessagesWriteRoutes } from '../../routes/messages-writes';
 import { verifierCible } from '../../routes/reports/target';
 import { ReactionHandler } from '../../socketio/handlers/ReactionHandler';
 import { resolveParticipantFromMessage } from '../../socketio/utils/participant-resolver';
@@ -39,14 +43,25 @@ const GESTURE_DOORS: readonly Door[] = [
   { name: 'dépingler', register: pins, request: { method: 'DELETE', url: `${at}/pin` } },
   { name: 'masquer pour soi', register: deletions, request: { method: 'DELETE', url: `/api/v1/messages/${MESSAGE}/delete-for-me` } },
   { name: 'masquer un lot pour soi', register: deletions, request: { method: 'DELETE', url: '/api/v1/messages/bulk/delete-for-me', payload: { messageIds: [MESSAGE] } } },
-  { name: 'ouvrir une vue unique', register: (app, prisma) => registerMessageViewOnceRoutes(app, prisma, authenticate as never), request: { method: 'POST', url: `${at}/consume` }, message: { isViewOnce: true } },
+  { name: 'ouvrir une vue unique', register: (app, prisma) => registerMessageViewOnceRoutes(app, prisma, authenticate as never, null), request: { method: 'POST', url: `${at}/consume` }, message: { isViewOnce: true } },
   { name: 'consommer après lecture', register: (app, prisma) => registerMessageAfterReadRoutes(app, prisma, authenticate), request: { method: 'POST', url: `/conversations/${CONV}/messages/after-read/consume`, payload: { messageIds: [MESSAGE] } }, message: { effectFlags: 9 } },
   { name: 'joindre un texte', register: (app, prisma) => registerUploadRoutes(app, authenticate as never, prisma, {} as never), request: { method: 'POST', url: '/attachments/upload-text', payload: { content: 'note', messageId: MESSAGE } } },
 ];
 
+/** Une pièce désignée par son identifiant suit le message qui la porte. */
+const translations: Door['register'] = (app, prisma) => { app.decorate('translationService', {}); return registerTranslationRoutes(app, authenticate, prisma, {} as never); };
+const PIECE_DOORS: readonly Door[] = [
+  { name: 'écoute rapportée', register: (app, prisma) => registerMessagesWriteRoutes(app, { prisma, requiredAuth: authenticate } as never), request: { method: 'POST', url: `/attachments/${PIECE}/status`, payload: { action: 'downloaded' } } },
+  { name: 'accusés d’une pièce', register: (app, prisma) => registerMessagesReadRoutes(app, { prisma, requiredAuth: authenticate } as never), request: { method: 'GET', url: `/attachments/${PIECE}/status-details` } },
+  { name: 'retirer une pièce', register: (app, prisma) => registerMetadataRoutes(app, authenticate, prisma), request: { method: 'DELETE', url: `/attachments/${PIECE}` } },
+  { name: 'traduire une pièce', register: translations, request: { method: 'POST', url: `/attachments/${PIECE}/translate`, payload: { targetLanguages: ['en'] } } },
+  { name: 'transcrire une pièce', register: translations, request: { method: 'POST', url: `/attachments/${PIECE}/transcribe`, payload: {} } },
+];
 
 describe('un message caché répond comme un message inconnu — geste (#26215)', () => {
   it.each(GESTURE_DOORS.map((door) => [door.name, door] as const))('%s', (_name, door) => expectHiddenAnswersAsUnknown(door));
+  it.each(PIECE_DOORS.map((door) => [door.name, door] as const))('%s', (_name, door) => expectHiddenAnswersAsUnknown(door));
+  it.each([...GESTURE_DOORS, ...PIECE_DOORS].map((door) => [door.name, door] as const))('%s, au rang de modérateur', (_name, door) => expectHiddenAnswersAsUnknown(door, { role: 'moderator' }));
 });
 
 describe('les autres portes (#26215)', () => {

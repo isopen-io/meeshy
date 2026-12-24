@@ -43,6 +43,9 @@
  * sans écran pour le dire. Voir `tasks/lessons.md`, leçon 88.
  */
 
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, type HistoryFloorJoin } from '../historyFloor.js';
+import { hiddenFromParticipation } from './messageReadAccess.js';
 import { isDeclaredMinor } from '@meeshy/shared/utils/age';
 import { AUTHOR_EDIT, type MessageEditorColumns } from '@meeshy/shared/utils/message-edit-attribution';
 import { editContentRefusal, type EditContentRefusal } from '@meeshy/shared/utils/message-action-policy';
@@ -86,6 +89,8 @@ export type ConversationEditStateRow = ConversationTerminalStateRow & {
 export const MESSAGE_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type MessageEditRefusal =
+  /** #26215 — l'historique de l'éditeur lui cache ce message : le transport répond comme à un identifiant inconnu. */
+  | 'hidden-by-history'
   | 'not-author'
   | 'not-a-member'
   | 'edit-window-expired'
@@ -165,9 +170,11 @@ export interface EditAdmissionReader {
   participant: {
     findFirst(args: {
       where: { conversationId: string; userId: string } & typeof PARTICIPATION_VIVANTE;
-      select: { id: true; user: { select: { role: true } } };
-    }): Promise<{ id: string; user?: { role?: string | null } | null } | null>;
+      select: { id: true } & typeof HISTORY_FLOOR_PARTICIPANT_SELECT;
+    }): Promise<(HistoryFloorJoin & { id: string }) | null>;
   };
+  /** Le plancher peut dépendre du lien d'entrée (#26215). */
+  conversationShareLink: PrismaClient['conversationShareLink'];
 }
 
 export interface MessageEditAdmissionParams {
@@ -252,25 +259,27 @@ function contentRefusalOf(message: MessageEditAdmissionParams['message']): EditC
   );
 }
 
-type LiveMembership = { readonly globalRole: string | undefined };
+type PlacedForEdit = Pick<MessageEditAdmissionParams['message'], 'conversationId' | 'createdAt'>;
+type LiveMembership = { readonly globalRole: string | undefined; readonly hidden: boolean };
 
 /** La participation VIVANTE de l'éditeur, son rôle global compris : active ET non bannie. */
-async function readLiveMembership(prisma: EditAdmissionReader, conversationId: string, userId: string): Promise<LiveMembership | null> {
+async function readLiveMembership(prisma: EditAdmissionReader, message: PlacedForEdit, userId: string): Promise<LiveMembership | null> {
   const membership = await prisma.participant.findFirst({
-    where: { conversationId, userId, ...PARTICIPATION_VIVANTE },
-    select: { id: true, user: { select: { role: true } } },
+    where: { conversationId: message.conversationId, userId, ...PARTICIPATION_VIVANTE },
+    select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
-  return membership ? { globalRole: membership.user?.role ?? undefined } : null;
+  if (!membership) return null;
+  return { globalRole: membership.user?.role ?? undefined, hidden: await hiddenFromParticipation(prisma, membership, message.createdAt) };
 }
 
 async function readLiveMembershipOrNone(
   prisma: EditAdmissionReader,
-  conversationId: string,
+  message: PlacedForEdit,
   userId: string,
   onError?: (error: unknown) => void
 ): Promise<LiveMembership | null> {
   try {
-    return await readLiveMembership(prisma, conversationId, userId);
+    return await readLiveMembership(prisma, message, userId);
   } catch (error) {
     onError?.(error);
     return null;
@@ -432,8 +441,9 @@ async function decideMessageEdit(
   }
 
   if (!isAuthor) {
-    const membership = await readLiveMembershipOrNone(prisma, message.conversationId, editorUserId, onError);
+    const membership = await readLiveMembershipOrNone(prisma, message, editorUserId, onError);
     if (!membership) return REFUSE('not-a-member');
+    if (membership.hidden) return REFUSE('hidden-by-history');
 
     const role = membership.globalRole;
     if (!isPrivilegedPlatformRole(role)) return REFUSE('not-author');
@@ -443,7 +453,7 @@ async function decideMessageEdit(
 
   // Parti ou banni, l'auteur ne réécrit plus rien dans la conversation. Sa lecture PROPAGE : une panne est une erreur à
   // rejouer (500), jamais un refus définitif qui ferait perdre l'édition à la file d'envoi du client.
-  const membership = await readLiveMembership(prisma, message.conversationId, editorUserId);
+  const membership = await readLiveMembership(prisma, message, editorUserId);
   if (!membership) return REFUSE('not-a-member');
 
   const ageMs = now - new Date(message.createdAt ?? NaN).getTime();

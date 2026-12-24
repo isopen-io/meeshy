@@ -20,7 +20,6 @@ import { applyMessageRemovalEffects } from '../../services/messaging/messageRemo
 import { broadcastMessageMutation } from '../../socketio/broadcastMessageMutation';
 import type { ConversationParams } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { sendSuccess, sendBadRequest, sendError, sendForbidden, sendNotFound, sendInternalError } from '../../utils/response';
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
@@ -123,6 +122,7 @@ export function registerDeleteMessageRoute(
         return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       }
 
+
       // Qui peut supprimer : `admitMessageDelete`, l'unique énoncé de la règle.
       // Cette copie-ci lisait `membership.user.role` — le rôle GLOBAL — alors
       // que le commentaire qu'elle portait annonçait « les modérateurs/admins de
@@ -130,20 +130,21 @@ export function registerDeleteMessageRoute(
       // global supprimait donc depuis Android et depuis le composer web, et
       // recevait 403 ici : c'est-à-dire depuis iOS et depuis la vue web, les
       // deux clients qui passent par cette route.
-      const { admitted: canDelete, actorParticipantId, byModeration } = await admitMessageDelete({
+      const { admitted: canDelete, hidden, actorParticipantId, byModeration } = await admitMessageDelete({
         prisma,
         deleterUserId: userId,
         message: {
           authorUserId: existingMessage.sender?.userId,
           conversationId,
+          createdAt: existingMessage.createdAt,
           messageType: existingMessage.messageType,
           metadata: existingMessage.metadata,
         },
         onError: (err) => logger.error('[CONVERSATIONS] delete admission read failed', err),
       });
 
+      if (hidden) return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       if (!canDelete) {
-        if (await hiddenFromMember(prisma, { kind: 'user', userId }, existingMessage)) return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
         return sendForbidden(reply, 'Vous n\'êtes pas autorisé à supprimer ce message');
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal

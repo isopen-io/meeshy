@@ -28,7 +28,8 @@ import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { createHash } from 'crypto';
 import { signAttachmentsForReader } from '../../services/attachments/signServedAttachments';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
-import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor } from '../../services/historyFloor';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, applyHistoryFloor, historyReaderFromAuthContext } from '../../services/historyFloor';
+import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from '../../services/attachments/carrierMessageLifecycle';
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from '../../services/attachments/readerAttachmentLifecycle';
@@ -517,11 +518,14 @@ export async function registerMetadataRoutes(
             await ownsAsUploader(prisma, attachment.uploadedBy, userId);
         }
 
+        const messageId = attachment.messageId ?? null;
         if (!hasPermission) {
+          // #26215 — une pièce que l'historique ne lui ouvre pas répond comme une pièce inconnue.
+          const placed = messageId ? await prisma.message.findUnique({ where: { id: messageId }, select: { conversationId: true, createdAt: true } }) : null;
+          if (placed && await hiddenFromMember(prisma, historyReaderFromAuthContext(authContext), placed)) return sendNotFound(reply, 'Attachment not found');
           return sendForbidden(reply, 'Insufficient permissions - You can only delete your own attachments');
         }
 
-        const messageId = attachment.messageId ?? null;
         // #13802 — la pièce d'un message scellé au serveur s'efface comme lui
         // (#13142), par signal chiffré ; jugée sur la LIGNE de son message,
         // après le contrôle du droit.

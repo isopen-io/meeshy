@@ -133,7 +133,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #20019 — la quatrième lecture (le `conversationId` du message porteur, pour
   // adresser `attachment:deleted`) a déménagé dans
   // `socketio/broadcastAttachmentDeleted.ts` avec le fan-out.
-  'attachments/metadata.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  'attachments/metadata.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   // #9927 — lit le TYPE de la conversation du message visé (règle des 13-17 ans), jamais son expéditeur.
   'attachments/upload.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-advanced-reads.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

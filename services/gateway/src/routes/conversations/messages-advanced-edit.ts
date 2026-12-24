@@ -32,7 +32,6 @@ import {
   editAttributionOf,
   CONVERSATION_CLOSED_EDIT_MESSAGE,
 } from '../../services/messaging/messageEditAdmission';
-import { hiddenFromMember } from '../../services/messaging/messageReadAccess';
 import { editAttributionReaderOf } from '../../services/messaging/editAttributionReader';
 import { withServedEditAttribution } from '@meeshy/shared/utils/message-edit-attribution';
 import { applyMessageEditEffects } from '../../services/messaging/messageEditEffects';
@@ -256,7 +255,7 @@ export function registerEditMessagePutRoute(
       });
 
       if (isEditRefused(admission)) {
-        if (existingMessage.sender?.userId !== userId && await hiddenFromMember(prisma, { kind: 'user', userId }, existingMessage)) {
+        if (admission.reason === 'hidden-by-history') {
           return sendNotFound(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
         }
         // 410 pour le fil terminé — le même statut et la même phrase que les
@@ -726,7 +725,7 @@ export function registerEditMessagePatchRoute(
       });
 
       if (isEditRefused(admission)) {
-        if (message.sender?.userId !== userId && await hiddenFromMember(prisma, { kind: 'user', userId }, message)) {
+        if (admission.reason === 'hidden-by-history') {
           return sendNotFound(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
         }
         if (admission.reason === 'conversation-closed') {

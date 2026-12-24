@@ -1627,11 +1627,7 @@ describe('MessagingService', () => {
         ...createMockMessage({ replyToId: parentMessageId }),
         sender: { id: testUserId },
         attachments: [],
-        replyTo: {
-          id: parentMessageId,
-          content: 'Parent message',
-          sender: { id: 'otherUser', username: 'other' }
-        }
+        replyTo: { id: parentMessageId, content: 'Parent message', sender: { id: 'otherUser', username: 'other' } }
       });
 
       const response = await service.handleMessage(

@@ -70,6 +70,7 @@ const admit = (params: {
     message: {
       authorUserId: params.authorUserId === undefined ? AUTHOR : params.authorUserId,
       conversationId: CONV,
+      createdAt: new Date(),
       messageType: 'text',
       metadata: null,
     },

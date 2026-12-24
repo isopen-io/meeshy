@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../../../services/historyFloor';
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import {
@@ -97,7 +98,7 @@ describe('admitMessageEdit — l\'auteur, dans sa fenêtre', () => {
     await admit({ prisma, editorUserId: AUTHOR });
     expect(prisma.participant.findFirst).toHaveBeenCalledWith({
       where: { conversationId: CONV, userId: AUTHOR, ...PARTICIPATION_VIVANTE },
-      select: { id: true, user: { select: { role: true } } },
+      select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     });
   });
 
@@ -179,7 +180,7 @@ describe('admitMessageEdit — quelqu\'un d\'autre que l\'auteur', () => {
     expect(decision).toEqual({ admitted: true, asModerator: true, windowBypassed: false, editorRole: 'MODERATOR' });
     expect(prisma.participant.findFirst).toHaveBeenCalledWith({
       where: { conversationId: CONV, userId: OTHER, ...PARTICIPATION_VIVANTE },
-      select: { id: true, user: { select: { role: true } } },
+      select: { id: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     });
     // Appartenance et rôle viennent de la MÊME lecture : l'unification
     // n'ajoute aucun aller-retour à la branche modérateur.

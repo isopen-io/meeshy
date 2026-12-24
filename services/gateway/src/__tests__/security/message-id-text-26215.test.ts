@@ -17,6 +17,8 @@ import { registerEditMessagePatchRoute, registerEditMessagePutRoute } from '../.
 import { registerPollRoutes } from '../../routes/conversations/polls';
 import { registerMessagesReadRoutes } from '../../routes/messages-reads';
 import { registerMessagesWriteRoutes } from '../../routes/messages-writes';
+import { admitMessageDelete } from '../../services/messaging/messageDeleteAdmission';
+import { admitMessageEdit } from '../../services/messaging/messageEditAdmission';
 import { idsOpenedByHistory, messageOpenedByHistory } from '../../services/messaging/messageReadAccess';
 import { pollEmitterFromIO } from '../../services/polls/pollService';
 import { MessageHandler } from '../../socketio/handlers/MessageHandler';
@@ -44,6 +46,54 @@ describe.each([['texte', TEXT_DOORS], ['message d’autrui', OTHERS_MESSAGE_DOOR
   it.each(doors.map((door) => [door.name, door] as const))('%s', (_name, door) => expectHiddenAnswersAsUnknown(door));
 });
 
+/** Le rang de modérateur DANS la conversation ne lève pas le plancher, et donne pourtant le droit de retirer le message d'autrui. */
+const MODERATOR = { role: 'moderator' };
+const MODERATED: readonly Door[] = [
+  ...OTHERS_MESSAGE_DOORS,
+  ...OTHERS_MESSAGE_DOORS.filter(({ request }) => request.method === 'DELETE').map((door) => ({ ...door, name: `${door.name}, motif donné`, request: { ...door.request, payload: { reason: 'hors sujet' } } })),
+];
+it.each(MODERATED.map((door) => [door.name, door] as const))('%s : un modérateur sous plancher reçoit la réponse d’un message inconnu (#26215)', (_name, door) => expectHiddenAnswersAsUnknown(door, MODERATOR));
+
+describe('l’admission partagée des modifications et des suppressions (#26215)', () => {
+  const sealed = { isViewOnce: false, effectFlags: 0, isEncrypted: false, encryptionMode: null, attachments: [], messageType: 'text', metadata: null, conversationId: CONV, authorUserId: 'u-author' };
+  const conversation = { isActive: true, closedAt: null, type: 'group', encryptionMode: null };
+  const edit = (reader: Row, createdAt: Date | null = WRITTEN_AT) =>
+    admitMessageEdit({ prisma: database({ reader, message: hidden() }).prisma, editorUserId: USER, message: { ...sealed, conversation, createdAt } });
+  const remove = (reader: Row, createdAt: Date | null = WRITTEN_AT) =>
+    admitMessageDelete({ prisma: database({ reader, message: hidden() }).prisma, deleterUserId: USER, message: { ...sealed, createdAt } });
+
+  it.each([{}, { role: 'moderator' }])('sous plancher, le message d’autrui est caché avant tout jugement du rôle — %j', async (rank) => {
+    expect(await edit({ ...FLOORED, ...rank })).toEqual({ admitted: false, reason: 'hidden-by-history' });
+    expect(await remove({ ...FLOORED, ...rank })).toEqual({ admitted: false, hidden: true });
+  });
+
+  it('un lien d’entrée échu ne lève pas le plancher', async () => {
+    const byDeadLink = { role: 'moderator', shareLinkId: 'l1', permissions: null };
+    const { prisma } = database({ reader: byDeadLink, message: hidden() });
+    const conversationShareLink = { findUnique: async () => ({ id: 'l1', allowViewHistory: false, expiresAt: new Date('2026-10-11T00:00:00.000Z') }) };
+    const base = { participant: prisma.participant, user: prisma.user, conversation: prisma.conversation, conversationShareLink } as never;
+    expect(await admitMessageDelete({ prisma: base, deleterUserId: USER, message: { ...sealed, createdAt: WRITTEN_AT } })).toEqual({ admitted: false, hidden: true });
+    expect(await admitMessageEdit({ prisma: base, editorUserId: USER, message: { ...sealed, conversation, createdAt: WRITTEN_AT } })).toEqual({ admitted: false, reason: 'hidden-by-history' });
+  });
+
+  it('un message sans date lisible est caché dès qu’un plancher existe', async () => {
+    expect(await edit(FLOORED, null)).toEqual({ admitted: false, reason: 'hidden-by-history' });
+    expect(await remove({ ...FLOORED, role: 'moderator' }, null)).toEqual({ admitted: false, hidden: true });
+  });
+
+  it('l’équipe de modération de la plateforme n’a pas de plancher : elle lit et modère ce message', async () => {
+    const staff = { ...FLOORED, user: { role: 'MODERATOR' } };
+    expect(await messageOpenedByHistory(database({ reader: staff, message: hidden() }).prisma, { kind: 'user', userId: USER }, MESSAGE)).not.toBeNull();
+    expect(await edit(staff)).toMatchObject({ admitted: true, asModerator: true });
+    expect(await remove(staff)).toMatchObject({ admitted: true, byModeration: true });
+  });
+
+  it('au-dessus du plancher, chaque rang retrouve ses droits', async () => {
+    expect(await edit({ ...FLOORED, role: 'moderator' }, new Date('2026-11-01T00:00:00.000Z'))).toEqual({ admitted: false, reason: 'not-author' });
+    expect(await remove({ ...FLOORED, role: 'moderator' }, new Date('2026-11-01T00:00:00.000Z'))).toMatchObject({ admitted: true });
+  });
+});
+
 describe('par la socket (#26215)', () => {
   it.each(['handleMessageEdit', 'handleMessageDelete'] as const)('socket, %s sur le message d’autrui : la réponse d’un message inconnu', async (gesture) => {
     const answer = async (world: World) => {
@@ -56,6 +106,7 @@ describe('par la socket (#26215)', () => {
     };
     const unknown = await answer({ reader: FLOORED, message: null });
     expect(await answer({ reader: FLOORED, message: hidden() })).toEqual(unknown);
+    expect(await answer({ reader: { ...FLOORED, ...MODERATOR }, message: hidden() })).toEqual(unknown);
     expect(unknown.ack).toHaveLength(1);
     if (gesture === 'handleMessageDelete') expect(await answer({ reader: {}, message: hidden() })).not.toEqual(unknown);
   });
@@ -115,8 +166,9 @@ describe('les décomptes d’un sondage (#26215)', () => {
     const io: any = { to: (rooms: unknown) => { const except: string[] = []; const target: any = { except: (room: string) => { except.push(room); return target; }, emit: (event: string) => { emitted.push({ rooms, except, event }); } }; return target; } };
     const { prisma } = database({ reader, message: hidden() });
     const emitter = pollEmitterFromIO({ message: prisma.message, participant: prisma.participant, conversationShareLink: prisma.conversationShareLink, userMessageDeletion: prisma.userMessageDeletion, messageStatusEntry: prisma.messageStatusEntry, ...prismaOver } as never, io);
-    await emitter.voted(CONV, results);
-    await emitter.closed(CONV, results);
+    const poll = { conversationId: CONV, messageId: MESSAGE };
+    await emitter.voted(poll, async () => results);
+    await emitter.closed(poll, async () => results);
     return emitted;
   };
 
@@ -130,6 +182,20 @@ describe('les décomptes d’un sondage (#26215)', () => {
     expect((await announce({})).map(({ except }) => except)).toEqual([[], []]);
   });
 
+  it('se lisent après l’audience, et un sondage fermé entre-temps ne s’annonce plus ouvert', async () => {
+    const order: string[] = [];
+    const io: any = { to: () => ({ emit: () => { order.push('emit'); } }) };
+    const { prisma } = database({ reader: {}, message: hidden() });
+    const participants = { findMany: async () => { order.push('audience'); return []; } };
+    const emitter = pollEmitterFromIO({ message: prisma.message, participant: participants, conversationShareLink: prisma.conversationShareLink, userMessageDeletion: prisma.userMessageDeletion, messageStatusEntry: prisma.messageStatusEntry } as never, io);
+    await emitter.voted({ conversationId: CONV, messageId: MESSAGE }, async () => { order.push('décompte'); return results; });
+    expect(order.slice(-2)).toEqual(['décompte', 'emit']);
+    expect(order.indexOf('audience')).toBeLessThan(order.indexOf('décompte'));
+    order.length = 0;
+    await emitter.voted({ conversationId: CONV, messageId: MESSAGE }, async () => null);
+    expect(order).not.toContain('emit');
+  });
+
   it('ne partent pas du tout quand l’audience ne se lit pas', async () => {
     expect(await announce({}, { participant: { findMany: async () => { throw new Error('base indisponible'); } } })).toEqual([]);
   });
@@ -139,7 +205,7 @@ describe('supprimer son message après être parti ou avoir été banni (#26215)
   it('la suppression passe, et la réponse ne rend aucun contenu', async () => {
     const door: Door = {
       name: 'supprimer', request: { method: 'DELETE', url: at },
-      register: (app, prisma) => registerDeleteMessageRoute(app, prisma, authenticate as never, { deleteAttachment: async () => undefined } as never, null as never),
+      register: (app, prisma) => registerDeleteMessageRoute(app, prisma, authenticate as never, { attachmentService: { deleteAttachment: async () => undefined } } as never),
     };
     const { statusCode, body, writes } = await knock(door, { reader: null, message: hidden({ sender: { id: AUTHOR, userId: USER } }) });
     expect(statusCode).toBe(200);

@@ -448,8 +448,7 @@ export class MessagingService {
       //      en 400 ; la seconde lecture est redondante mais inoffensive.
       const citation = await admitAttachmentReply(this.prisma, {
         conversationId,
-        senderParticipantId: participant.id,
-        replyToId: request.replyToId,
+        senderParticipantId: participant.id, replyToId: request.replyToId,
         attachmentReplyTo: request.attachmentReplyTo
       });
       if (!citation.ok) {

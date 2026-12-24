@@ -48,12 +48,21 @@ const socketReaction = (gesture: string): Guarded => ({ law: 'messageOpenedByHis
 const ATTACHMENT_REACTION: Guarded = { law: 'messageOpenedByHistory', at: 'socketio/utils/participant-resolver.ts#resolveParticipantFromMessage', via: 'resolveParticipantFromMessage', from: 'socketio/handlers/AttachmentReactionHandler.ts#_apply' };
 const RECEIPTS: Guarded = { law: 'loadReaderHistoryFloor', at: 'routes/conversations/receipts.ts' };
 const POLL: Guarded = { law: 'messageOpenedByHistory', at: 'routes/conversations/polls.ts#admitPoll', via: 'admitPoll' };
-const OWN_MESSAGE_OR_MODERATION: Exempt = { exempt: 'réservé à l’auteur : même phrase pour le message d’autrui et pour un identifiant inconnu' };
+/** Une pièce désignée par son identifiant suit le message qui la porte. */
+const PIECE_BYTES: Guarded = { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveAttachmentReadVerdict' };
+const PIECE_DETAIL: Guarded = { law: 'loadHistoryFloor', at: 'routes/attachments/metadata.ts#attachmentDetailReader', via: 'attachmentDetailReader' };
+const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice/translation.ts#ensureVoiceAttachmentAccessible' };
+const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
+const REPLIED_PIECE = reply(REST_SEND);
+const VOICE_ANALYSIS: Exempt = { exempt: 'pas encore alignée sur les droits du message : #26234' };
+/** Modifier et supprimer : le plancher se juge dans l'admission partagée, avant tout rôle ; sa date y est un champ exigé. */
+const EDIT: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageEditAdmission.ts#readLiveMembership', via: 'admitMessageEdit' };
+const DELETE: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageDeleteAdmission.ts#admitMessageDelete', via: 'admitMessageDelete' };
 
 const ROUTES: Readonly<Record<string, Declaration>> = {
-  'routes/conversations/messages-advanced-delete.ts DELETE /conversations/:id/messages/:messageId': { law: 'hiddenFromMember' },
-  'routes/conversations/messages-advanced-edit.ts PUT /conversations/:id/messages/:messageId': { law: 'hiddenFromMember' },
-  'routes/conversations/messages-advanced-edit.ts PATCH /messages/:messageId': { law: 'hiddenFromMember' },
+  'routes/conversations/messages-advanced-delete.ts DELETE /conversations/:id/messages/:messageId': DELETE,
+  'routes/conversations/messages-advanced-edit.ts PUT /conversations/:id/messages/:messageId': EDIT,
+  'routes/conversations/messages-advanced-edit.ts PATCH /messages/:messageId': EDIT,
   'routes/conversations/messages-pin.ts PUT /conversations/:id/messages/:messageId/pin': { law: 'openedByHistory' },
   'routes/conversations/messages-pin.ts DELETE /conversations/:id/messages/:messageId/pin': { law: 'openedByHistory' },
   'routes/conversations/messages-view-once.ts POST /conversations/:id/messages/:messageId/consume': { law: 'openedByHistory' },
@@ -70,8 +79,19 @@ const ROUTES: Readonly<Record<string, Declaration>> = {
   'routes/messages-reads.ts GET /messages/:messageId': { law: 'loadHistoryFloor' },
   'routes/messages-reads.ts GET /messages/:messageId/translations': { law: 'readerMayReadMessage' },
   'routes/messages-reads.ts GET /messages/:messageId/status-details': { law: 'loadReaderHistoryFloor' },
-  'routes/messages-writes.ts PUT /messages/:messageId': OWN_MESSAGE_OR_MODERATION,
-  'routes/messages-writes.ts DELETE /messages/:messageId': { law: 'hiddenFromMember' },
+  'routes/messages-writes.ts PUT /messages/:messageId': EDIT,
+  'routes/messages-writes.ts DELETE /messages/:messageId': DELETE,
+  'routes/messages-writes.ts POST /attachments/:attachmentId/status': { law: 'openedByHistory' },
+  'routes/messages-reads.ts GET /attachments/:attachmentId/status-details': { law: 'loadReaderHistoryFloor' },
+  'routes/attachments/download.ts GET /attachments/:attachmentId': PIECE_BYTES,
+  'routes/attachments/download.ts GET /attachments/:attachmentId/thumbnail': PIECE_BYTES,
+  'routes/attachments/translation.ts POST /attachments/:attachmentId/translate': PIECE_BYTES,
+  'routes/attachments/translation.ts POST /attachments/:attachmentId/transcribe': PIECE_BYTES,
+  'routes/attachments/metadata.ts GET /attachments/:attachmentId/metadata': PIECE_DETAIL,
+  'routes/attachments/metadata.ts GET /attachments/:attachmentId/subtitles/:lang': PIECE_DETAIL,
+  'routes/attachments/metadata.ts DELETE /attachments/:attachmentId': { law: 'hiddenFromMember' },
+  'routes/voice-analysis.ts POST /attachments/:attachmentId/analysis': VOICE_ANALYSIS,
+  'routes/voice-analysis.ts GET /attachments/:attachmentId/analysis': VOICE_ANALYSIS,
   'routes/reactions.ts DELETE /reactions/:messageId/:emoji': { law: 'messageOpenedByHistory' },
   'routes/reactions.ts GET /reactions/:messageId': { law: 'openedByHistory' },
   'routes/user-deletions.ts DELETE /messages/:messageId/delete-for-me': { law: 'openedByHistory', at: 'routes/user-deletions.ts#messageDeleteForMeHandler', via: 'messageDeleteForMeHandler' },
@@ -81,6 +101,21 @@ const ROUTES: Readonly<Record<string, Declaration>> = {
 };
 
 const FIELDS: Readonly<Record<string, Declaration>> = {
+  'routes/calls-recording.ts discardUpload.attachmentId': OWN_UPLOAD,
+  'routes/calls-recording.ts request.attachmentId': OWN_UPLOAD,
+  'routes/conversations/messages-send.ts SendMessageBodySchema.attachmentId': REPLIED_PIECE,
+  'routes/conversations/messages-send.ts SendMessageBodySchema.attachmentIds': OWN_UPLOAD,
+  'routes/conversations/types.ts SendMessageBody.attachmentId': REPLIED_PIECE,
+  'routes/conversations/types.ts SendMessageBody.attachmentIds': OWN_UPLOAD,
+  'routes/posts/types.ts CreateCommentSchema.attachmentIds': OWN_UPLOAD,
+  'routes/posts/types.ts PublishAttachmentSchema.attachmentId': { exempt: 'pas encore alignée sur les droits du message : #26239' },
+  'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.attachmentId': VOICE_ANALYSIS,
+  'routes/voice/translation.ts request.attachmentId': VOICE_TRANSLATION,
+  'validation/messages-schemas.ts AttachmentParamsSchema.attachmentId': SHAPE,
+  'validation/socket-event-schemas.ts SocketAttachmentReactionAddSchema.attachmentId': SHAPE,
+  'validation/socket-event-schemas.ts SocketAttachmentReactionRemoveSchema.attachmentId': SHAPE,
+  'validation/socket-event-schemas.ts SocketMessageSendWithAttachmentsSchema.attachmentIds': SHAPE,
+  'validation/socket-event-schemas.ts attachmentReplyToSchema.attachmentId': SHAPE,
   'routes/attachments/types.ts UploadTextBody.messageId': { law: 'messageOpenedByHistory', at: 'routes/attachments/upload.ts' },
   'routes/attachments/upload.ts request.messageId': { law: 'messageOpenedByHistory', at: 'routes/attachments/upload.ts' },
   'routes/conversations/messages-after-read.ts ConsumeAfterReadBodySchema.messageIds': { law: 'idsOpenedByHistory', at: 'routes/conversations/messages-after-read.ts' },
@@ -131,11 +166,15 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
 };
 
 const SOCKET: Readonly<Record<string, Declaration>> = {
+  'ATTACHMENT_REACTION_ADD.attachmentId': ATTACHMENT_REACTION,
+  'ATTACHMENT_REACTION_REMOVE.attachmentId': ATTACHMENT_REACTION,
+  'MESSAGE_SEND_WITH_ATTACHMENTS.attachmentIds': OWN_UPLOAD,
+  'TOGETHER_INVITE.attachmentId': { exempt: 'pas encore alignée sur les droits du message : #19756' },
   'ATTACHMENT_REACTION_ADD.messageId': ATTACHMENT_REACTION,
   'ATTACHMENT_REACTION_REMOVE.messageId': ATTACHMENT_REACTION,
   'MESSAGE_CAPTURE_DETECTED.messageIds': { law: 'readerMayReadMessages', at: 'services/messaging/contentCaptureNotices.ts' },
-  'MESSAGE_DELETE.messageId': { law: 'hiddenFromMember', at: 'socketio/handlers/MessageHandler.ts#handleMessageDelete' },
-  'MESSAGE_EDIT.messageId': OWN_MESSAGE_OR_MODERATION,
+  'MESSAGE_DELETE.messageId': { ...DELETE, from: 'socketio/handlers/MessageHandler.ts#handleMessageDelete' },
+  'MESSAGE_EDIT.messageId': { ...EDIT, from: 'socketio/handlers/MessageHandler.ts#handleMessageEdit' },
   'MESSAGE_SEND.copyAttachmentsFromMessageId': OWN_COPY,
   'MESSAGE_SEND.forwardedFromId': FORWARD,
   'MESSAGE_SEND.replyToId': reply(SERVICE),
@@ -165,13 +204,13 @@ const code = (file: string): string =>
   readFileSync(path.join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
 
 /** `clientMessageId` n'y est pas : c'est l'identifiant que l'appelant donne à SON envoi. */
-const FIELD = '(?!clientMessageId)(?:\\w*[mM]essageIds?|message_ids?|replyToId|forwardedFromId|around)';
+const FIELD = '(?!clientMessageId)(?:\\w*[mM]essageIds?|message_ids?|replyToId|forwardedFromId|around|attachmentIds?)';
 
 type RouteDoor = { readonly key: string; readonly segment: string };
 
 function routeDoors(file: string, text: string): RouteDoor[] {
   const verbs = [...text.matchAll(/\b(?:fastify|app|server)\.(get|put|post|patch|delete|route|all)\b/g)];
-  return [...text.matchAll(/[`'"]((?:\/|\$\{)[^`'"\n]*:messageId\b[^`'"\n]*)[`'"]/g)].flatMap((url) => {
+  return [...text.matchAll(/[`'"]((?:\/|\$\{)[^`'"\n]*:(?:messageId|attachmentId)\b[^`'"\n]*)[`'"]/g)].flatMap((url) => {
     const before = verbs.filter((verb) => verb.index < url.index).at(-1);
     const next = verbs.find((verb) => verb.index > url.index);
     return [{ key: `${file} ${(before?.[1] ?? '?').toUpperCase()} ${url[1]}`, segment: text.slice(url.index, next?.index) }];

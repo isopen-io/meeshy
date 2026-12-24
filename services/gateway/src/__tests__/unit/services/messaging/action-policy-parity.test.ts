@@ -153,7 +153,7 @@ describe('parité des actions sur un message — admitMessageEdit / admitMessage
     const admission = await admitMessageDelete({
       prisma: deleteReader(vector),
       deleterUserId: viewer.id,
-      message: { authorUserId: message.authorUserId, conversationId: CONVERSATION_ID, messageType: message.messageType, metadata: message.metadata },
+      message: { authorUserId: message.authorUserId, conversationId: CONVERSATION_ID, createdAt: new Date(), messageType: message.messageType, metadata: message.metadata },
     });
     const { deleteForEveryone, remove } = vector.expected.verdicts;
     const removes = remove !== null;

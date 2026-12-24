@@ -5,7 +5,7 @@
 import { expect } from '@jest/globals';
 import Fastify, { type FastifyRequest } from 'fastify';
 
-export const [CONV, USER, READER, AUTHOR, MESSAGE, POLL] = ['01', '22', '55', '44', '61', '77'].map((n) => `507f1f77bcf86cd7994391${n}`) as [string, string, string, string, string, string];
+export const [CONV, USER, READER, AUTHOR, MESSAGE, POLL, PIECE] = ['01', '22', '55', '44', '61', '77', '88'].map((n) => `507f1f77bcf86cd7994391${n}`) as [string, string, string, string, string, string, string];
 const AUTH = { type: 'registered', isAuthenticated: true, isAnonymous: false, userId: USER, registeredUser: { id: USER, role: 'USER' } };
 export const authenticate = async (request: FastifyRequest) => { (request as { authContext?: unknown }).authContext = AUTH; };
 
@@ -34,8 +34,10 @@ export function database(world: { readonly reader: Row | null; readonly message:
   const reader = world.reader && participant(world.reader);
   const message = world.message && { ...world.message, conversation: { ...conversation, participants: reader ? [reader] : [] } };
   const poll = { id: POLL, conversationId: CONV, messageId: MESSAGE, creatorParticipantId: AUTHOR, question: TEXT, options: [{ id: 'o1', text: 'Oui' }, { id: 'o2', text: 'Non' }], multipleChoice: false, anonymous: false, closesAt: null, closedAt: null };
+  const piece = message && { id: PIECE, messageId: MESSAGE, message, uploadedBy: AUTHOR, mimeType: 'audio/mpeg', fileName: '4271.mp3', fileUrl: '/f', fileSize: 1, createdAt: WRITTEN_AT, isAnonymous: false, isViewOnce: false };
   const models: Row = {
-    participant: { findFirst: async () => reader, findUnique: async () => reader, findMany: async () => (reader ? [reader] : []) },
+    messageAttachment: { findFirst: async () => piece, findUnique: async () => piece },
+    participant: { findFirst: async ({ where }: Row = {}) => (where?.id === AUTHOR ? null : reader), findUnique: async ({ where }: Row = {}) => (where?.id === AUTHOR ? null : reader), findMany: async () => (reader ? [reader] : []) },
     message: { findFirst: async () => message, findUnique: async () => message, findMany: async ({ where }: Row) => (message && (where?.id?.in ?? [MESSAGE]).includes(MESSAGE) ? [message] : []) },
     conversation: { findUnique: async () => conversation, findFirst: async () => conversation },
     poll: { findUnique: async () => (message ? poll : null) },
@@ -77,13 +79,13 @@ export async function knock(door: Door, world: Parameters<typeof database>[0]) {
 
 export type World = Parameters<typeof database>[0];
 
-/** Caché, il répond comme un inconnu et n'écrit rien ; ouvert, la porte répond autre chose. */
-export async function expectHiddenAnswersAsUnknown(door: Door): Promise<void> {
-  const unknown = await knock(door, { reader: FLOORED, message: null });
-  const below = await knock(door, { reader: FLOORED, message: hidden(door.message) });
+/** Caché, il répond comme un inconnu et n'écrit rien ; ouvert, la porte répond autre chose. `rank` : le rang du lecteur. */
+export async function expectHiddenAnswersAsUnknown(door: Door, rank: Row = {}): Promise<void> {
+  const unknown = await knock(door, { reader: { ...FLOORED, ...rank }, message: null });
+  const below = await knock(door, { reader: { ...FLOORED, ...rank }, message: hidden(door.message) });
   expect(below).toEqual(unknown);
   expect(below.writes).toEqual([]);
   expect(below.statusCode).not.toBe(500);
   expect(below.body).not.toMatch(/4271/);
-  expect(await knock(door, { reader: {}, message: hidden(door.message) })).not.toEqual(unknown);
+  expect(await knock(door, { reader: rank, message: hidden(door.message) })).not.toEqual(unknown);
 }

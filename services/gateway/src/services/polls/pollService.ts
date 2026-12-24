@@ -85,9 +85,12 @@ export type PollPrisma = {
   };
 };
 
+/** Où vit le sondage annoncé. Ses décomptes se lisent APRÈS l'audience, juste avant l'émission : lus avant, deux votes proches s'annonceraient dans le désordre. */
+type PollPlace = Pick<PollRecord, 'conversationId' | 'messageId'>;
+
 export type PollEmitter = {
-  voted(conversationId: string, data: PollVotedEventData): void | Promise<void>;
-  closed(conversationId: string, data: PollClosedEventData): void | Promise<void>;
+  voted(poll: PollPlace, results: () => Promise<PollVotedEventData | null>): void | Promise<void>;
+  closed(poll: PollPlace, results: () => Promise<PollClosedEventData>): void | Promise<void>;
 };
 
 export type PollDeps = {
@@ -113,23 +116,24 @@ export type PollAudiencePrisma = Parameters<typeof flooredAudience>[0];
  * (#26215). Best-effort : une diffusion manquée ne défait jamais un vote écrit, et une audience illisible se tait.
  */
 export function pollEmitterFromIO(prisma: PollAudiencePrisma, io: ServerEmitIO | null | undefined, onError?: (error: unknown) => void): PollEmitter {
-  const emitToReaders = async (
-    conversationId: string,
-    messageId: string,
-    send: (readers: ReturnType<ServerEmitIO['to']>) => unknown,
+  const emitToReaders = async <Results>(
+    { conversationId, messageId }: PollPlace,
+    results: () => Promise<Results | null>,
+    send: (readers: ReturnType<ServerEmitIO['to']>, data: Results) => unknown,
   ): Promise<void> => {
     if (!io) return;
     try {
       const audience = await flooredAudience(prisma, conversationId, messageId, onError);
       const readers = flooredTarget((rooms) => io.to(rooms), audience);
-      if (readers) send(readers);
+      const data = readers && (await results());
+      if (readers && data) send(readers, data);
     } catch (error) {
       onError?.(error);
     }
   };
   return {
-    voted: (conversationId, data) => emitToReaders(conversationId, data.messageId, (readers) => readers.emit(SERVER_EVENTS.POLL_VOTED, data)),
-    closed: (conversationId, data) => emitToReaders(conversationId, data.messageId, (readers) => readers.emit(SERVER_EVENTS.POLL_CLOSED, data)),
+    voted: (poll, results) => emitToReaders(poll, results, (readers, data) => readers.emit(SERVER_EVENTS.POLL_VOTED, data)),
+    closed: (poll, results) => emitToReaders(poll, results, (readers, data) => readers.emit(SERVER_EVENTS.POLL_CLOSED, data)),
   };
 }
 
@@ -192,7 +196,7 @@ const votesOf = (deps: PollDeps, poll: PollRecord): Promise<PollVoteRecord[]> =>
 async function closeOnce(deps: PollDeps, poll: PollRecord, closedAt: Date): Promise<PollRecord> {
   const { count } = await deps.prisma.poll.updateMany({ where: { id: poll.id, closedAt: null }, data: { closedAt } });
   const closed = { ...poll, closedAt: poll.closedAt ?? closedAt };
-  if (count === 1) await deps.emit.closed(poll.conversationId, tallyPoll(closed, await votesOf(deps, closed)));
+  if (count === 1) await deps.emit.closed(closed, async () => tallyPoll(closed, await votesOf(deps, closed)));
   return closed;
 }
 
@@ -201,9 +205,15 @@ async function settled(deps: PollDeps, poll: PollRecord): Promise<PollRecord> {
   return closeOnce(deps, poll, poll.closesAt);
 }
 
-async function announceVote(deps: PollDeps, poll: PollRecord, participantId: string): Promise<PollOutcome> {
+/** Le décompte à annoncer après un vote ; rien si le sondage s'est fermé entre-temps : `poll:closed` a le dernier mot. */
+async function openTally(deps: PollDeps, poll: PollRecord): Promise<PollVotedEventData | null> {
   const votes = await votesOf(deps, poll);
-  await deps.emit.voted(poll.conversationId, tallyPoll(poll, votes));
+  const current = await loadPoll(deps.prisma, poll);
+  return current && current.closedAt === null ? tallyPoll(current, votes) : null;
+}
+
+async function announceVote(deps: PollDeps, poll: PollRecord, participantId: string): Promise<PollOutcome> {
+  const [votes] = await Promise.all([votesOf(deps, poll), deps.emit.voted(poll, () => openTally(deps, poll))]);
   return { ok: true, results: pollResultsForViewer(poll, votes, participantId) };
 }
 

@@ -108,7 +108,7 @@ import {
   readEphemeralReaderResolution,
   type EphemeralReaderResolution,
 } from '../../routes/conversations/ephemeralReaderDeadlines';
-import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, type HistoryReader } from '../historyFloor';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor, type HistoryFloorJoin, type HistoryReader } from '../historyFloor';
 import { loadPersonalHistoryHiding, readPersonalHistoryHiding, type PersonalHistoryHiding } from '../personalHistoryFilter';
 import { shareLinkHasExpired } from '../shareLinkReadGate';
 import { readableByReader } from './messageStars/starredMessageVerdict';
@@ -288,13 +288,27 @@ async function historyFloorOfLivingReader(
 }
 
 /**
+ * La même question quand la participation VIVANTE est déjà lue ({@link HISTORY_FLOOR_PARTICIPANT_SELECT}) : c'est la
+ * forme des admissions de modification et de suppression. Un message sans date lisible est caché dès qu'un plancher
+ * existe, et un lien d'entrée échu ne lève pas le plancher. Au-dessus du plancher, l'échéance du lien n'est pas jugée ici.
+ */
+export async function hiddenFromParticipation(
+  prisma: Pick<PrismaClient, 'conversationShareLink'>,
+  participation: HistoryFloorJoin,
+  createdAt: Date | string | null | undefined,
+): Promise<boolean> {
+  const floor = await loadHistoryFloor(prisma, participation);
+  return floor !== null && !(new Date(createdAt ?? NaN).getTime() >= floor.getTime());
+}
+
+/**
  * Un membre VIVANT à qui ce message est caché : son refus (« pas le vôtre ») devient la réponse d'un message inconnu.
  * Qui n'est plus membre garde le refus de sa porte.
  */
 export async function hiddenFromMember(prisma: HistoryGatePrisma, reader: HistoryReader | null | undefined, message: PlacedMessage): Promise<boolean> {
   if (!reader) return false;
-  const floor = await historyFloorOfLivingReader(prisma, reader, message.conversationId, new Date());
-  return floor !== 'closed' && isBelow(message, floor.at);
+  const participation = await findReaderParticipation(prisma, reader, message.conversationId);
+  return participation !== null && hiddenFromParticipation(prisma, participation, message.createdAt);
 }
 
 /** {@link openedByHistory} pour un lot : ceux de ces messages que l'historique ouvre, une participation lue par conversation. */
