@@ -22,6 +22,9 @@ struct KernelPinPad: View {
     var rejection: Int = 0
     /// Ce que le titre, les points et la bascule prennent hors des touches, quand l'hôte l'a mesuré.
     var chromeHeight: CGFloat = KernelPinPadLook.chromeHeight
+    /// La hauteur que l'hôte lui laisse, quand il la partage lui-même : mesurée ici, elle arrive parfois après la dernière image,
+    /// et les touches restent à la taille d'avant.
+    var givenHeight: CGFloat?
     let onSubmit: (String) -> Void
 
     @State private var entry = KernelPinEntry()
@@ -39,12 +42,8 @@ struct KernelPinPad: View {
     @Environment(\.composerPanelTint) private var hostTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
 
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
-
-    /// Au-dessus de la liste de « Ajouter au Kernel », le pavé s'y pose : l'arrondi de ses rangées reste sous le coffre.
-    private var restsOnTheList: Bool { forKeeping && !alphanumeric }
 
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
     private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
@@ -52,7 +51,7 @@ struct KernelPinPad: View {
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
         ScrollView {
-            pinContent.frame(maxWidth: .infinity, minHeight: restsOnTheList ? viewport?.height : nil, alignment: .bottom)
+            pinContent.frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
@@ -162,7 +161,7 @@ struct KernelPinPad: View {
 
     private var pad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]
-        let side = viewport.map { KernelPinPadLook.keySide(in: $0, chrome: chromeHeight) } ?? KernelPinPadLook.restingKey
+        let side = viewport.map { KernelPinPadLook.keySide(in: CGSize(width: $0.width, height: givenHeight ?? $0.height), chrome: chromeHeight) } ?? KernelPinPadLook.restingKey
         // Le chiffre suit sa touche ET la taille du texte : il se réduit plutôt que de se rogner.
         let digit = MeeshyFont.relative(KernelPinPadLook.digitSize(side: side), weight: .medium, design: .rounded)
         let columns = Array(repeating: GridItem(.fixed(side), spacing: KernelPinPadLook.columnSpacing(side: side)), count: 3)

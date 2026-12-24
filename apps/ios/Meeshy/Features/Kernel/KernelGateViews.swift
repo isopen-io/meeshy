@@ -48,6 +48,7 @@ struct KernelUnlockView: View {
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
+                    givenHeight: available.height > 0 ? KernelVaultDoorLayout.padHeight(in: available.height, below: vaultSide) : nil,
                     onSubmit: submit)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -76,8 +77,12 @@ struct KernelUnlockView: View {
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
     }
 
+    private var vaultSide: CGFloat? {
+        KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil)
+    }
+
     @ViewBuilder private var vault: some View {
-        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
+        if let side = vaultSide {
             KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
                                 holdsConversations: model.servesMessages)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
