@@ -1,11 +1,12 @@
-import { useEffect, type RefObject } from 'react';
+import { useLayoutEffect, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { StreamVideo } from '@/components/call-media-elements';
 import { meeshyMotionRecipe } from '@/components/kit/meeshy-motion';
 import { PeerAvatar } from '@/components/peer-avatar';
+import { bannerFormArrived, takeForm } from '@/lib/calls/call-bubble-handoff';
 import { remoteSource } from '@/lib/calls/call-pip';
-import { arrivalKeyframes, takeForm, type ReducedShape } from '@/lib/calls/call-reduced-form';
+import { arrivalKeyframes, type ReducedShape } from '@/lib/calls/call-reduced-form';
 import { peerColor } from '@/lib/calls/call-speaker-color';
 import { hiddenInThread, visibleThreadStore, type ActiveCall } from '@/lib/calls/call-store';
 import { initialsOf } from '@/lib/view/conversation';
@@ -32,14 +33,18 @@ export function useHiddenInThread(call: ActiveCall): boolean {
   return useStore(visibleThreadStore, (state) => hiddenInThread(call, state.conversationId));
 }
 
-/** Après les effets qui montrent la forme (la couche supérieure de la vignette) : avant eux, elle n'a pas de cadre. */
-export function useFormArrival(element: RefObject<HTMLElement | null>, shape: ReducedShape): void {
-  useEffect(() => {
+/**
+ * Après les effets qui montrent la forme (la couche supérieure de la vignette) : avant eux, elle n'a pas de cadre. Avant
+ * la peinture : la forme ne paraît jamais à sa place avant d'en partir (#24401, « dans la même image »).
+ */
+export function useFormArrival(element: RefObject<HTMLElement | null>, shape: ReducedShape, callId: string | null): void {
+  useLayoutEffect(() => {
     const target = element.current;
-    const from = takeForm(shape);
+    const from = takeForm(shape, Date.now(), callId ?? undefined);
     if (target === null || from === null) return;
     const reduced = prefersReducedMotion();
     const recipe = meeshyMotionRecipe('morph', reduced);
     target.animate?.(arrivalKeyframes(from, target.getBoundingClientRect(), reduced), { duration: recipe.durationMs, easing: recipe.easing });
+    bannerFormArrived(callId);
   }, []);
 }

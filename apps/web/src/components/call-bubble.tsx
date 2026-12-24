@@ -1,6 +1,6 @@
 import '@/styles/call-button-press.css';
 import '@/styles/kit-motion.css';
-import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GlyphSvg } from '@/components/glyph';
@@ -124,7 +124,7 @@ function BubbleShare({ language }: { readonly language: InterfaceLanguage }) {
  * navigateur la refuse, elle reste à l'étage de l'appel (`CALL_LAYER_Z`), au-dessus de toute la page.
  */
 function useTopLayer(ref: RefObject<HTMLDivElement | null>, lifted: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = ref.current;
     if (!lifted) return undefined;
     if (element === null || typeof element.showPopover !== 'function' || typeof MutationObserver === 'undefined') {
@@ -233,6 +233,9 @@ function BubbleBody({ call, gestures, tier, title, ending, language, faceId }: {
 }) {
   const hintId = useId();
   const source = remoteSource(call);
+  /* Jamais de vignette vide (#24401) : l'avatar tient la place tant que la première image de CE flux n'est pas là. */
+  const [painted, setPainted] = useState<MediaStream | null>(null);
+  const waiting = source === null || painted !== source.stream;
   const { handlers, onEdge, vignetteShows } = gestures;
   return (
     <button
@@ -251,10 +254,9 @@ function BubbleBody({ call, gestures, tier, title, ending, language, faceId }: {
       data-call-bubble-body=""
       style={vignetteShows === 1 ? undefined : { opacity: vignetteShows }}
     >
-      {source === null ? (
-        <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={peerColor(call)} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} />
-      ) : (
-        <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className="absolute inset-0 size-full" label={title} />
+      {waiting ? <PeerAvatar presenceKey={call.peerKey ?? undefined} initials={initialsOf(call.title)} color={peerColor(call)} size={AVATAR[tier]} {...(call.avatar === null ? {} : { src: call.avatar })} /> : null}
+      {source === null ? null : (
+        <StreamVideo stream={source.stream} mirrored={source.mirrored} fit={source.fit} className={`absolute inset-0 size-full${waiting ? ' opacity-0' : ''}`} label={title} onFirstFrame={() => setPainted(source.stream)} />
       )}
       <span id={hintId} className="sr-only">
         {onEdge ? translateCallControls(language, 'callControls.edge.pillHint') : `${translate(language, 'call.bubble.moveHint')}. ${translate(language, 'call.bubble.resizeHint')}. ${translateCallControls(language, 'callControls.edge.stowHint')}`}
@@ -301,7 +303,7 @@ export function CallBubble({ call, away = false, held = false }: { readonly call
   const { placement, place } = useBubblePlacement();
   const frame = useRef<HTMLDivElement | null>(null);
   useTopLayer(frame, !held);
-  useFormArrival(frame, 'bubble');
+  useFormArrival(frame, 'bubble', call.callId);
   const farewell = endingFarewell(call);
   const exit = endingExit({ edge: placement.edge, reduce: prefersReducedMotion() });
   const { leaving, gone } = useFarewellExit(farewell !== null, exit.ms);
