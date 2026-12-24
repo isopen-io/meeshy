@@ -345,7 +345,7 @@ fun CallVignette(
     edgeProgress: Float = 0f,
     bandFace: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    // Une vidéo (surface) se dessine au-dessus de la fenêtre et ignore l'opacité : elle quitte la composition à mi-course.
+    // Ma vidéo est une surface au-dessus de la fenêtre qui ignore l'opacité : les images quittent la composition à mi-course.
     val imageAlpha = CallDockMorph.vignetteFaceOpacity(maxOf(dockProgress, edgeProgress))
     val atRest = dockProgress == 0f && edgeProgress == 0f
     val bandAlpha = CallDockMorph.bandFaceOpacity(dockProgress)
