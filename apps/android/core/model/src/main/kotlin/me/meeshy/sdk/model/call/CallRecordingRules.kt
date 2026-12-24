@@ -32,8 +32,6 @@ enum class CallRecordingRegime { Unread, Open, Refused }
 object CallRecordingRules {
     private const val LOST_ASK_LIFETIME_MILLIS = 30_000L + 5_000L
 
-    fun isEndToEnd(encryptionMode: String?): Boolean = encryptionMode?.trim()?.lowercase() == "e2ee"
-
     /** #22294 — fail-closed : seul un régime LU et sans bout en bout ([endToEnd] faux) ouvre l'enregistrement. */
     fun regimeOf(endToEnd: Boolean?): CallRecordingRegime =
         if (endToEnd == false) CallRecordingRegime.Open else CallRecordingRegime.Refused

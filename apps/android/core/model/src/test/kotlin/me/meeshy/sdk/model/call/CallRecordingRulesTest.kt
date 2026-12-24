@@ -409,13 +409,4 @@ class CallRecordingRulesTest {
         assertThat(CallRecordingRules.admission(connected = true, callId = "c1", endToEnd = true))
             .isEqualTo(CallRecordingAdmission.EndToEnd)
     }
-
-    @Test
-    fun `only the e2ee encryption mode is end to end`() {
-        assertThat(CallRecordingRules.isEndToEnd("e2ee")).isTrue()
-        assertThat(CallRecordingRules.isEndToEnd("E2EE")).isTrue()
-        assertThat(CallRecordingRules.isEndToEnd("hybrid")).isFalse()
-        assertThat(CallRecordingRules.isEndToEnd("server")).isFalse()
-        assertThat(CallRecordingRules.isEndToEnd(null)).isFalse()
-    }
 }

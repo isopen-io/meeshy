@@ -258,6 +258,17 @@ class CallRecordingControllerTest {
     }
 
     @Test
+    fun `the end of a call without conversation forgets its refusal too`() = runTest(UnconfinedTestDispatcher()) {
+        val rig = Rig(scope = this, host = FakeHost(conversationId = null), endToEnd = null)
+        rig.controller.verifyRegime()
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Refused)
+
+        rig.controller.callEnded()
+
+        assertThat(rig.controller.regime.value).isEqualTo(CallRecordingRegime.Unread)
+    }
+
+    @Test
     fun `a participant is asked and answering sends the consent once`() = runTest(UnconfinedTestDispatcher()) {
         val rig = rig()
         rig.signals.flow.emit(requested())

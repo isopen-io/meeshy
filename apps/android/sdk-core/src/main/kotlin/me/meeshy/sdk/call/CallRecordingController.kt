@@ -184,7 +184,8 @@ class CallRecordingController internal constructor(
 
     fun callEnded() {
         regimeRead?.cancel()
-        follow(null)
+        regimeConversationId = null
+        _regime.value = CallRecordingRegime.Unread
         reduce(CallRecordingRules::callEnded)
     }
 
