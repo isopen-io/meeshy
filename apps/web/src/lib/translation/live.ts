@@ -4,8 +4,8 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 import { apiDeps } from '../api/deps';
 import { findCachedThreadMessage } from '../api/messages';
 import { appQueryClient } from '../api/query-client';
-import { watchLiveSocket } from '../api/realtime';
 import { sessionStore } from '../api/session';
+import { watchRealtime } from '../api/watch-realtime';
 import { loadTranslationSheetCatalog, translateTranslationSheet } from '../i18n-translation-sheet-catalog';
 import { currentInterfaceLanguage } from '../interface-language';
 import { protectionOf } from '../reading-mode/protection';
@@ -110,7 +110,7 @@ followAccount();
 sessionStore.subscribe(followAccount);
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sync());
 
-watchLiveSocket((socket) => {
+watchRealtime((socket) => {
   socket.on<unknown>(SERVER_EVENTS.TRANSLATION_REQUEST_UPDATED, translationRequests.receive);
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, sync);
   return () => {
