@@ -343,6 +343,9 @@ import type {
   TypingActionData,
   TypingEvent,
   UserStatusEvent,
+  PeekingActionData,
+  PeekingEvent,
+  PeekingSnapshotEvent,
   ViewingActionData,
   ViewingActivityData,
   ViewingEvent,
@@ -390,6 +393,9 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.VIEWING_STOP]: (data: ViewingEvent) => void;
   [SERVER_EVENTS.VIEWING_SNAPSHOT]: (data: ViewingSnapshotEvent) => void;
   [SERVER_EVENTS.VIEWING_ACTIVITY]: (data: ViewingEvent) => void;
+  [SERVER_EVENTS.PEEKING_START]: (data: PeekingEvent) => void;
+  [SERVER_EVENTS.PEEKING_STOP]: (data: PeekingEvent) => void;
+  [SERVER_EVENTS.PEEKING_SNAPSHOT]: (data: PeekingSnapshotEvent) => void;
   [SERVER_EVENTS.ADMIN_METRICS_SAMPLE]: (sample: HostMetricsSample) => void;
   [SERVER_EVENTS.ENGAGEMENT_CONVERSATION_UPDATED]: (data: ConversationEngagementSnapshot) => void;
   [SERVER_EVENTS.ENGAGEMENT_POST_UPDATED]: (data: PostEngagementSnapshot) => void;
@@ -731,6 +737,8 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.VIEWING_START]: (data: ViewingActionData) => void;
   [CLIENT_EVENTS.VIEWING_STOP]: (data: ViewingActionData) => void;
   [CLIENT_EVENTS.VIEWING_ACTIVITY]: (data: ViewingActivityData) => void;
+  [CLIENT_EVENTS.PEEKING_START]: (data: PeekingActionData) => void;
+  [CLIENT_EVENTS.PEEKING_STOP]: (data: PeekingActionData) => void;
   [CLIENT_EVENTS.ADMIN_METRICS_SUBSCRIBE]: (data: Record<string, never> | undefined, ack?: (response: AdminMetricsSubscribeAck) => void) => void;
   [CLIENT_EVENTS.ADMIN_METRICS_UNSUBSCRIBE]: () => void;
   [CLIENT_EVENTS.AUTHENTICATE]: (data: AuthenticateData) => void;

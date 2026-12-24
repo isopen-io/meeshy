@@ -51,7 +51,7 @@ const HEADER_LINES = [
 
 const DOC_LINES = [
   'CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS (#22621) : point de présence, humeur, pastille de',
-  'cercle, batterie (et le téléphone injoignable qui prend son coin), orbite d\'écoute.',
+  'cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d\'épiage (#26255), orbite d\'écoute.',
   '',
   'UNE grandeur décide de tout : `nominal`, la taille que l\'hôte DEMANDE (44 dans une liste), l\'EMPREINTE de l\'avatar.',
   'Tailles ET ancres en découlent, jamais du visage tel qu\'il est peint : un anneau de story, un contour, un cadre',
@@ -77,6 +77,7 @@ const SWIFT_FORMULA = `    /// La taille PERÇUE d'un avatar, sur laquelle ses b
         let circleDrawn = size >= Law.circleMinAvatar
         let circleDiameter = sized(clamp(scale * Law.circleRatio, Law.circleMinDiameter, Law.circleMaxDiameter))
         let moodSide = sized(max(Law.moodMinSide, scale * Law.moodRatio, circleDrawn ? circleDiameter : 0))
+        let peekDiameter = sized(clamp(scale * Law.peekRatio, Law.peekMinDiameter, Law.peekMaxDiameter))
         let iconWidth = sized(clamp(scale * Law.batteryWidthRatio, Law.batteryMinWidth, Law.batteryMaxWidth))
         let corner = shown
             ? AvatarAdornmentPoint(x: scale * Law.batteryOffsetXRatio, y: scale * Law.batteryOffsetYRatio)
@@ -99,6 +100,12 @@ const SWIFT_FORMULA = `    /// La taille PERÇUE d'un avatar, sur laquelle ses b
                 diameter: circleDiameter,
                 glyph: circleDiameter * Law.circleGlyphRatio,
                 center: AvatarAdornmentPoint(x: size * nearAnchor, y: size * farAnchor)
+            ),
+            peek: Peek(
+                drawn: size >= Law.peekMinAvatar,
+                diameter: peekDiameter,
+                glyph: peekDiameter * Law.peekGlyphRatio,
+                center: AvatarAdornmentPoint(x: size * farAnchor, y: size * nearAnchor)
             ),
             battery: Battery(
                 drawn: cornerDrawn,
@@ -136,6 +143,7 @@ const KOTLIN_FORMULA = `        /** La taille PERÇUE d'un avatar, sur laquelle 
             val circleDrawn = size >= Law.circleMinAvatar
             val circleDiameter = sized(clamp(scale * Law.circleRatio, Law.circleMinDiameter, Law.circleMaxDiameter))
             val moodSide = sized(maxOf(Law.moodMinSide, scale * Law.moodRatio, if (circleDrawn) circleDiameter else 0.0))
+            val peekDiameter = sized(clamp(scale * Law.peekRatio, Law.peekMinDiameter, Law.peekMaxDiameter))
             val iconWidth = sized(clamp(scale * Law.batteryWidthRatio, Law.batteryMinWidth, Law.batteryMaxWidth))
             val corner = if (shown) {
                 AvatarAdornmentPoint(scale * Law.batteryOffsetXRatio, scale * Law.batteryOffsetYRatio)
@@ -160,6 +168,12 @@ const KOTLIN_FORMULA = `        /** La taille PERÇUE d'un avatar, sur laquelle 
                     diameter = circleDiameter,
                     glyph = circleDiameter * Law.circleGlyphRatio,
                     center = AvatarAdornmentPoint(size * NEAR_ANCHOR, size * FAR_ANCHOR),
+                ),
+                peek = Peek(
+                    drawn = size >= Law.peekMinAvatar,
+                    diameter = peekDiameter,
+                    glyph = peekDiameter * Law.peekGlyphRatio,
+                    center = AvatarAdornmentPoint(size * FAR_ANCHOR, size * NEAR_ANCHOR),
                 ),
                 battery = Battery(
                     drawn = cornerDrawn,
@@ -217,6 +231,14 @@ export function renderAvatarAdornmentsSwift(): GeneratedMirror {
     '        public let center: AvatarAdornmentPoint',
     '    }',
     '',
+    '    /// 👀 « quelqu\'un épie cette conversation » : coin haut, côté FIN ; `center` en est le milieu.',
+    '    public struct Peek: Equatable, Sendable {',
+    '        public let drawn: Bool',
+    '        public let diameter: Double',
+    '        public let glyph: Double',
+    '        public let center: AvatarAdornmentPoint',
+    '    }',
+    '',
     '    public struct Battery: Equatable, Sendable {',
     '        public let drawn: Bool',
     '        public let iconWidth: Double',
@@ -244,6 +266,7 @@ export function renderAvatarAdornmentsSwift(): GeneratedMirror {
     '    public let presence: Presence',
     '    public let mood: Mood',
     '    public let circle: CircleBadge',
+    '    public let peek: Peek',
     '    public let battery: Battery',
     '    public let phone: Phone',
     '    public let orbit: Orbit',
@@ -291,6 +314,7 @@ export function renderAvatarAdornmentsKotlin(): GeneratedMirror {
     '    val presence: Presence,',
     '    val mood: Mood,',
     '    val circle: CircleBadge,',
+    '    val peek: Peek,',
     '    val battery: Battery,',
     '    val phone: Phone,',
     '    val orbit: Orbit,',
@@ -300,6 +324,9 @@ export function renderAvatarAdornmentsKotlin(): GeneratedMirror {
     '    public data class Mood(val drawn: Boolean, val side: Double, val glyph: Double, val overhang: Double)',
     '',
     '    public data class CircleBadge(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: AvatarAdornmentPoint)',
+    '',
+    '    /** 👀 « quelqu\'un épie cette conversation » : coin haut, côté FIN ; [center] en est le milieu. */',
+    '    public data class Peek(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: AvatarAdornmentPoint)',
     '',
     '    public data class Battery(',
     '        val drawn: Boolean,',

@@ -13,7 +13,7 @@ public data class AvatarAdornmentPoint(val x: Double, val y: Double)
 
 /**
  * CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS (#22621) : point de présence, humeur, pastille de
- * cercle, batterie (et le téléphone injoignable qui prend son coin), orbite d'écoute.
+ * cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d'épiage (#26255), orbite d'écoute.
  *
  * UNE grandeur décide de tout : `nominal`, la taille que l'hôte DEMANDE (44 dans une liste), l'EMPREINTE de l'avatar.
  * Tailles ET ancres en découlent, jamais du visage tel qu'il est peint : un anneau de story, un contour, un cadre
@@ -29,6 +29,7 @@ public data class AvatarAdornments(
     val presence: Presence,
     val mood: Mood,
     val circle: CircleBadge,
+    val peek: Peek,
     val battery: Battery,
     val phone: Phone,
     val orbit: Orbit,
@@ -38,6 +39,9 @@ public data class AvatarAdornments(
     public data class Mood(val drawn: Boolean, val side: Double, val glyph: Double, val overhang: Double)
 
     public data class CircleBadge(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: AvatarAdornmentPoint)
+
+    /** 👀 « quelqu'un épie cette conversation » : coin haut, côté FIN ; [center] en est le milieu. */
+    public data class Peek(val drawn: Boolean, val diameter: Double, val glyph: Double, val center: AvatarAdornmentPoint)
 
     public data class Battery(
         val drawn: Boolean,
@@ -70,6 +74,11 @@ public data class AvatarAdornments(
         public const val CIRCLE_MAX_DIAMETER: Double = 30.0
         public const val CIRCLE_MIN_AVATAR: Double = 28.0
         public const val CIRCLE_GLYPH_RATIO: Double = 0.6
+        public const val PEEK_RATIO: Double = 0.4
+        public const val PEEK_MIN_DIAMETER: Double = 12.0
+        public const val PEEK_MAX_DIAMETER: Double = 32.0
+        public const val PEEK_MIN_AVATAR: Double = 28.0
+        public const val PEEK_GLYPH_RATIO: Double = 0.68
         public const val BATTERY_WIDTH_RATIO: Double = 0.46
         public const val BATTERY_MIN_WIDTH: Double = 18.0
         public const val BATTERY_MAX_WIDTH: Double = 34.0
@@ -104,6 +113,7 @@ public data class AvatarAdornments(
             val circleDrawn = size >= Law.CIRCLE_MIN_AVATAR
             val circleDiameter = sized(clamp(scale * Law.CIRCLE_RATIO, Law.CIRCLE_MIN_DIAMETER, Law.CIRCLE_MAX_DIAMETER))
             val moodSide = sized(maxOf(Law.MOOD_MIN_SIDE, scale * Law.MOOD_RATIO, if (circleDrawn) circleDiameter else 0.0))
+            val peekDiameter = sized(clamp(scale * Law.PEEK_RATIO, Law.PEEK_MIN_DIAMETER, Law.PEEK_MAX_DIAMETER))
             val iconWidth = sized(clamp(scale * Law.BATTERY_WIDTH_RATIO, Law.BATTERY_MIN_WIDTH, Law.BATTERY_MAX_WIDTH))
             val corner = if (shown) {
                 AvatarAdornmentPoint(scale * Law.BATTERY_OFFSET_X_RATIO, scale * Law.BATTERY_OFFSET_Y_RATIO)
@@ -128,6 +138,12 @@ public data class AvatarAdornments(
                     diameter = circleDiameter,
                     glyph = circleDiameter * Law.CIRCLE_GLYPH_RATIO,
                     center = AvatarAdornmentPoint(size * NEAR_ANCHOR, size * FAR_ANCHOR),
+                ),
+                peek = Peek(
+                    drawn = size >= Law.PEEK_MIN_AVATAR,
+                    diameter = peekDiameter,
+                    glyph = peekDiameter * Law.PEEK_GLYPH_RATIO,
+                    center = AvatarAdornmentPoint(size * FAR_ANCHOR, size * NEAR_ANCHOR),
                 ),
                 battery = Battery(
                     drawn = cornerDrawn,
