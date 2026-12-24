@@ -103925,43 +103925,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لم يسمح صاحب المحتوى بمعالجة صوته."
+            "value": "معالجة الصوت غير مفعّلة على هذا الحساب."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Verfasser hat die Verarbeitung seiner Stimme nicht erlaubt."
+            "value": "Die Stimmverarbeitung ist für dieses Konto nicht aktiviert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The author hasn’t allowed their voice to be processed."
+            "value": "Voice processing isn’t turned on for this account."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El autor no ha autorizado el tratamiento de su voz."
+            "value": "El tratamiento de la voz no está activado en esta cuenta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’auteur n’a pas autorisé le traitement de sa voix."
+            "value": "Le traitement de la voix n’est pas activé sur ce compte."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’autore non ha autorizzato il trattamento della sua voce."
+            "value": "Il trattamento della voce non è attivo su questo account."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O autor não autorizou o processamento da sua voz."
+            "value": "O processamento da voz não está ativado nesta conta."
           }
         }
       }
