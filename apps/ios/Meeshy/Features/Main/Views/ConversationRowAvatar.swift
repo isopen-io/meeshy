@@ -143,6 +143,8 @@ struct ConversationRowAvatar: View {
             .modifier(AvatarBatteryOverlay(userId: listenedUserId, avatarSize: style.context.size))
             // Le téléphone injoignable du pair d'un direct (#18737) : le glyphe tant qu'il ne répond pas.
             .modifier(AvatarPhoneReachabilityOverlay(userId: listenedUserId, avatarSize: style.context.size))
+            // 👀 quelqu'un épie la conversation (#26257), directe ou groupe : en haut côté fin, le temps que ça dure.
+            .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: style.context.size) }
 
             if showLastSeenTooltip, let text = conversation.lastSeenLabel {
                 Text(text)

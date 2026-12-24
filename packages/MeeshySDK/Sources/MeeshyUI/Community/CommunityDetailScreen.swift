@@ -617,6 +617,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                             conversationRow(conversation)
                         }
                         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .rectangle))
+                        .conversationPeekSpeech(conversationId: conversation.id)
 
                         if conversation.id != viewModel.conversations.last?.id {
                             Divider().padding(.leading, 60)
@@ -670,6 +671,7 @@ public struct CommunityDetailScreen<ViewModel: CommunityDetailModeling, Settings
                 .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
                 .background(MeeshyColors.brandPrimary.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: MeeshyControlSize.regular) }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(viewModel.conversationTitles[conversation.id] ?? String(localized: "community.detail.channel.fallbackName", defaultValue: "Conversation", bundle: .module))

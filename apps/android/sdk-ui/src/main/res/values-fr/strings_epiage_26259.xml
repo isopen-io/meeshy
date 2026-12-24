@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TalkBack : ce que dit 👀 sur une conversation que quelqu'un regarde sans l'ouvrir (#26259). -->
+    <string name="conversation_peek_a11y_named">%1$s épie la conversation</string>
+    <plurals name="conversation_peek_a11y_count">
+        <item quantity="one">%1$d personne épie la conversation</item>
+        <item quantity="many">%1$d personnes épient la conversation</item>
+        <item quantity="other">%1$d personnes épient la conversation</item>
+    </plurals>
+</resources>

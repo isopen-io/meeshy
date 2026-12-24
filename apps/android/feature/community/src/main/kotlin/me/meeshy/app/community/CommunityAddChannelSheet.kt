@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.community.R
+import me.meeshy.ui.component.avatar.ConversationPeekOverlay
+import me.meeshy.ui.component.conversationPeekSpoken
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -133,16 +136,23 @@ fun CommunityAddChannelSheet(
     }
 }
 
+/** L'empreinte du pictogramme d'une conversation proposée, sur laquelle se pose aussi 👀. */
+private val CandidateGlyph = 36.dp
+
 @Composable
 private fun CandidateRow(c: CommunityChannelCandidate, adding: Boolean, enabled: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val peekers = rememberConversationPeekers(c.id)
     val tokens = MeeshyTheme.tokens
     Row(
         modifier.fillMaxWidth().pressableScale(onClick = onClick, pressedScale = 0.98f, enabled = enabled).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
-            Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(18.dp))
+        Box {
+            Box(Modifier.size(CandidateGlyph).clip(RoundedCornerShape(8.dp)).background(MeeshyPalette.Indigo500.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) {
+                Icon(MeeshyIcons.Tag, null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(18.dp))
+            }
+            ConversationPeekOverlay(peeked = peekers.isNotEmpty(), footprint = CandidateGlyph, spoken = conversationPeekSpoken(peekers))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(c.title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)

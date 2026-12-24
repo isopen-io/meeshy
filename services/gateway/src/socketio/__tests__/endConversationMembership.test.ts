@@ -65,6 +65,7 @@ describe('endConversationMembership', () => {
       `end-call:${CONV_ID}:${USER_ID}`,
       `retract-viewing:${CONV_ID}:${USER_ID}`,
       `leave:socket-a:${ROOMS.conversation(CONV_ID)}`,
+      `leave:socket-a:${ROOMS.conversationClosed(CONV_ID)}`,
       `invalidate:${USER_ID}:${CONV_ID}`,
     ]);
   });
@@ -109,6 +110,7 @@ describe('endConversationMembership', () => {
       `end-call:${CONV_ID}:${USER_ID}`,
       `retract-viewing:${CONV_ID}:${USER_ID}`,
       `leave:socket-a:${ROOMS.conversation(CONV_ID)}`,
+      `leave:socket-a:${ROOMS.conversationClosed(CONV_ID)}`,
       `invalidate:${USER_ID}:${CONV_ID}`,
     ]);
   });
@@ -127,6 +129,7 @@ describe('endConversationMembership', () => {
       `end-live-location:${CONV_ID}:${USER_ID}`,
       `end-call:${CONV_ID}:${USER_ID}`,
       `leave:socket-a:${ROOMS.conversation(CONV_ID)}`,
+      `leave:socket-a:${ROOMS.conversationClosed(CONV_ID)}`,
       `invalidate:${USER_ID}:${CONV_ID}`,
     ]);
   });

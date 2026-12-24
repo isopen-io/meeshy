@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "conversation_peek_a11y_count",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversation_peek_a11y_named",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

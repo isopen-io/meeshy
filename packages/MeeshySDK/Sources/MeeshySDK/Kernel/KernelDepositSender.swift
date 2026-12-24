@@ -118,16 +118,16 @@ public struct KernelDepositSender: Sendable {
     /// Ce que l'appelant dit et apprend en route.
     public struct Steps: Sendable {
         /// Lève quand plus rien ne doit partir, pas même un abandon : le compte a changé.
-        let goOn: @Sendable () async throws -> Void
+        let goOn: @Sendable @concurrent () async throws -> Void
         /// `false` : on y a renoncé en route.
         let isWanted: @Sendable () -> Bool
         let started: @Sendable (KernelDepositTicket) -> Void
         /// Relu juste avant de valider. `false` : rien n'est gardé.
-        let mayCommit: @Sendable () async -> Bool
+        let mayCommit: @Sendable @concurrent () async -> Bool
 
-        public init(goOn: @escaping @Sendable () async throws -> Void = {}, isWanted: @escaping @Sendable () -> Bool = { true },
+        public init(goOn: @escaping @Sendable @concurrent () async throws -> Void = {}, isWanted: @escaping @Sendable () -> Bool = { true },
                     started: @escaping @Sendable (KernelDepositTicket) -> Void = { _ in },
-                    mayCommit: @escaping @Sendable () async -> Bool = { true }) {
+                    mayCommit: @escaping @Sendable @concurrent () async -> Bool = { true }) {
             self.goOn = goOn
             self.isWanted = isWanted
             self.started = started

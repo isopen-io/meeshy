@@ -577,6 +577,7 @@ export class MeeshySocketIOManager {
       connectedUsers: this.connectedUsers,
       socketToUser: this.socketToUser,
       onOpened: (opening) => this.conversationPeekingHandler.opened(opening),
+      onClosed: (conversationIds) => this.conversationPeekingHandler.closed(conversationIds),
     });
     this.conversationPeekingHandler = new ConversationPeekingHandler({ io: this.io, prisma: this.prisma, privacyPreferencesService: this.privacyPreferencesService, connectedUsers: this.connectedUsers, socketToUser: this.socketToUser, viewing: this.conversationViewingHandler });
 

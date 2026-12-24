@@ -63,6 +63,7 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
             AvatarAdornments.Law.batteryMaxWidth / AvatarAdornments.Law.batteryWidthRatio,
             AvatarAdornments.Law.phoneMaxGlyph / AvatarAdornments.Law.phoneRatio,
             AvatarAdornments.Law.circleMaxDiameter / AvatarAdornments.Law.circleRatio,
+            AvatarAdornments.Law.peekMaxDiameter / AvatarAdornments.Law.peekRatio,
             AvatarAdornments.Law.rimMax / AvatarAdornments.Law.rimRatio
         )
         let beyondKnee = max(0, scale - AvatarAdornments.Law.scaleKnee) / AvatarAdornments.Law.scaleSlopeBeyond
@@ -105,6 +106,18 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
     public var circleGlyph: CGFloat { CGFloat(law.circle.glyph) }
 
     public var circleCenter: CGPoint { Self.point(law.circle.center) }
+
+    // MARK: Épiage 👀 — haut, côté fin
+
+    /// Sous le seuil de la loi, 👀 ne se peint pas : la ligne le DIT quand même.
+    public var drawsPeek: Bool { law.peek.drawn }
+
+    public var peekDiameter: CGFloat { CGFloat(law.peek.diameter) }
+
+    public var peekGlyph: CGFloat { CGFloat(law.peek.glyph) }
+
+    /// Le centre de 👀 : sur le cercle de l'empreinte, à 45° — le coin que la pastille de cercle regarde.
+    public var peekCenter: CGPoint { Self.point(law.peek.center) }
 
     // MARK: Batterie et glyphes d'état — les coins
 

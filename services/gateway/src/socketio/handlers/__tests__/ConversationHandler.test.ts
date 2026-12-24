@@ -68,6 +68,7 @@ const SOCKET_ID = 'socket-xyz';
 function makeSocket(overrides: Record<string, any> = {}): Socket {
   return {
     id: SOCKET_ID,
+    rooms: new Set([SOCKET_ID]),
     emit: jest.fn(),
     join: jest.fn(),
     leave: jest.fn(),

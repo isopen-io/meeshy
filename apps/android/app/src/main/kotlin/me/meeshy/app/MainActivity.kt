@@ -78,6 +78,8 @@ import me.meeshy.sdk.sleep.SleepSettingsGateway
 import me.meeshy.sdk.sleep.SleepStore
 import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
 import me.meeshy.sdk.callavailability.CallAvailabilityStore
+import me.meeshy.sdk.socket.ConversationPeekReporting
+import me.meeshy.sdk.socket.ConversationPeekingBinding
 import me.meeshy.sdk.unwell.UnwellSettingsGateway
 import me.meeshy.sdk.unwell.UnwellStore
 import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
@@ -104,6 +106,8 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
 import me.meeshy.sdk.socket.RelationSocketEventsManager
+import me.meeshy.ui.component.LocalConversationPeekReporting
+import me.meeshy.ui.component.LocalConversationPeekers
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
@@ -325,6 +329,14 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
 
+    /** 👀 Qui épie quelle conversation : [LocalConversationPeekers] le fournit aux avatars de conversation. */
+    @Inject
+    lateinit var conversationPeeking: ConversationPeekingBinding
+
+    /** Ce qui dit au serveur qu'un aperçu est à l'écran : [LocalConversationPeekReporting] le fournit aux aperçus. */
+    @Inject
+    lateinit var conversationPeekReporting: ConversationPeekReporting
+
     /** Le Picture-in-Picture de l'appel vidéo : l'activité fournit le geste, le coordinateur la règle. */
     @Inject
     lateinit var callPictureInPicture: CallPictureInPictureCoordinator
@@ -478,6 +490,8 @@ class MainActivity : ComponentActivity() {
                         LocalStepCounterSource provides stepCounterSource,
                         LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
+                        LocalConversationPeekers provides conversationPeeking.peekers,
+                        LocalConversationPeekReporting provides conversationPeekReporting,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
                         LocalVideoPictureInPicture provides videoPictureInPicture,

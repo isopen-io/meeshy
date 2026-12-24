@@ -37,8 +37,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.profile.R
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.conversationPeekSlot
+import me.meeshy.ui.component.conversationPeekSpoken
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.kit.ProvideMeeshyGlassTone
+import me.meeshy.ui.component.rememberConversationPeekers
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.pressable
@@ -135,6 +138,8 @@ internal fun LazyListScope.profileConversationsTab(
 @Composable
 private fun SharedConversationRowItem(row: SharedConversationRow, index: Int, enabled: Boolean, onClick: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
+    val peekers = rememberConversationPeekers(row.id)
+    val spokenPeek = conversationPeekSpoken(peekers)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -155,6 +160,7 @@ private fun SharedConversationRowItem(row: SharedConversationRow, index: Int, en
             size = AVATAR_SIZE,
             containerColor = hexColor(row.accentHex, MeeshyPalette.Indigo500),
             imageUrl = row.avatarUrl,
+            badges = conversationPeekSlot(peekers.isNotEmpty(), spokenPeek),
         )
         Text(
             text = row.title,

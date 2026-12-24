@@ -21,6 +21,7 @@ import { retireDeletedAccountLater } from './account-deleted';
 import { bindAppStatePresence, documentVisibility } from './app-state-presence';
 import { apiConfig } from './config';
 import { bindConversationViewing, viewingStore } from './conversation-viewing';
+import { bindConversationPeeking, peekingStore } from './conversation-peeking';
 import { bindConversationEngagement, engagementStore } from './conversation-engagement';
 import { bindPostEngagement } from './publication-engagement';
 import { bindProfileDecorSync } from '../profile-decor/equip';
@@ -143,6 +144,8 @@ function bridgeCalls(next: RealtimeConnection | null): void {
       : bindAppStatePresence({ socket: next.socket, visibility: documentVisibility(document), onWake: () => relaunchConversationList(appQueryClient) });
   /* « est dans la conversation » (#8892) : l'écran de fil s'annonce, les pairs annoncés portent le point primaire. */
   const unview = typeof document === 'undefined' ? () => undefined : bindConversationViewing({ socket: next.socket, visibility: documentVisibility(document), store: viewingStore, viewerId: currentViewerId });
+  /* 👀 (#26258) : l'aperçu s'annonce, et chaque liste montre qui épie une conversation tant qu'il dure. */
+  const unpeek = typeof document === 'undefined' ? () => undefined : bindConversationPeeking({ socket: next.socket, visibility: documentVisibility(document), store: peekingStore, viewing: viewingStore, viewerId: currentViewerId });
   /* « N (M) 🔥 » (#8906) : la passerelle pousse l'état d'engagement au seul lecteur crédité. */
   const unengage = bindConversationEngagement({ socket: next.socket, store: engagementStore });
   /* « · +99 » (#9570) : ce qu'un post a rapporté au lecteur crédité, posé sur chaque caisse qui montre sa carte. */
@@ -186,6 +189,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unbridge();
     unwatch();
     unview();
+    unpeek();
     unengage();
     unengagePosts();
     undecor();

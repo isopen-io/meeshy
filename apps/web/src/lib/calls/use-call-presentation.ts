@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useStore } from 'zustand/react';
 
 import { carrierHost, moveCarrier, rememberFocus, watchModals } from '@/lib/view/top-modal-host';
-import { useConversationViewingSuspension } from '@/lib/view/use-conversation-viewing';
+import { useThreadPresenceSuspension } from '@/lib/view/use-conversation-peeking';
 
 import { callCoversScreen, interruptPlayback, presentationModeFor } from './call-presentation';
 import { bannerShown, callStore, incomingFormOf, isCallLive } from './call-store';
@@ -80,7 +80,7 @@ export function useCallPresentation(layer: RefObject<HTMLDialogElement | null>, 
   const banner = useStore(callStore, (state) => bannerShown(state.call, incomingFormOf(state.call)));
   const shown = covers || banner;
   const live = useStore(callStore, (state) => isCallLive(state.call));
-  useConversationViewingSuspension(covers);
+  useThreadPresenceSuspension(covers);
   /* Ce que la couche PRÉSENTE, pas ce que le magasin demande : entre les deux, l'ancienne valeur garde le porteur où la modale l'attend. */
   const presented = useRef(shown);
 

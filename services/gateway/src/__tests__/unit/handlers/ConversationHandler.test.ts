@@ -44,7 +44,7 @@ function makeSocket() {
   const join = jest.fn().mockResolvedValue(undefined);
   const leave = jest.fn().mockResolvedValue(undefined);
   const emit = jest.fn();
-  return { id: SOCKET_ID, join, leave, emit };
+  return { id: SOCKET_ID, rooms: new Set([SOCKET_ID]), join, leave, emit };
 }
 
 function makePrisma(overrides: Partial<{

@@ -13,6 +13,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import me.meeshy.sdk.model.ConversationDraft
+import me.meeshy.sdk.model.presence.ConversationPeekers
 import me.meeshy.sdk.model.search.ListMessageSearchState
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -48,13 +49,17 @@ class ConversationRowRecompositionTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun mountList(counter: RowCompositionCounter, count: Int = 6): MutableState<ConversationListUiState> {
+    private fun mountList(
+        counter: RowCompositionCounter,
+        count: Int = 6,
+        signals: MutableStateFlow<ConversationRowSignals> = MutableStateFlow(ConversationRowSignals()),
+    ): MutableState<ConversationListUiState> {
         val holder = mutableStateOf(
             ConversationListUiState(conversations = listBodyConversations(count), showSkeleton = false, currentUserId = "me"),
         )
         val viewModel = mockk<ConversationListViewModel>(relaxed = true) {
             every { state } returns MutableStateFlow(holder.value)
-            every { rowSignals } returns MutableStateFlow(ConversationRowSignals())
+            every { rowSignals } returns signals
             every { rememberedSections } returns MutableStateFlow(null)
             every { messageSearch } returns MutableStateFlow(ListMessageSearchState.Idle)
             every { pullRefreshSucceeded } returns emptyFlow()
@@ -116,5 +121,20 @@ class ConversationRowRecompositionTest {
         compose.waitForIdle()
 
         assertThat(counter.count).isEqualTo(first)
+    }
+
+    @Test
+    fun `seule la rangee de la conversation epiee se recompose, a l arrivee comme au depart`() = counted { counter ->
+        val signals = MutableStateFlow(ConversationRowSignals())
+        mountList(counter, signals = signals)
+        val first = counter.count
+
+        signals.value = ConversationRowSignals(peekers = ConversationPeekers(mapOf("c2" to setOf("u9"))))
+        compose.waitForIdle()
+        assertThat(counter.count - first).isEqualTo(1)
+
+        signals.value = ConversationRowSignals()
+        compose.waitForIdle()
+        assertThat(counter.count - first).isEqualTo(2)
     }
 }
