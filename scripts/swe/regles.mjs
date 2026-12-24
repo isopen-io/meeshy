@@ -131,10 +131,12 @@ export const nomDeBranche = ({ number, title }) => {
 
 // Les lots que la boucle peut mener seule, du plus pressé au moins pressé. L'étiquette
 // « agent-local » passe devant ; sans elle, un lot sensible ou sans porte locale attend un humain.
-const HORS_DE_PORTEE = [/traducteur|translator|whisper|nllb/i, /production|déploi|migration|purge|docker|traefik|\bCI\b|workflow|store/i];
-export const ordreDesLots = (issues, { choix, dejaVus }) => {
+const HORS_DE_PORTEE = [/traducteur|translator|whisper|nllb/i, /production|déploi|migration|purge|docker|traefik|\bCI\b|workflow|store/i, /appareils? réels?|est mesuré|sont mesurés|se mesure|téléphones? réels?/i];
+// Sans accord permanent, un lot natif s'arrêterait à chaque fois : seul un humain le met en tête.
+const NATIF = /\b(iOS|iPhone|iPad|Android|Kotlin|Swift\w*|MeeshySDK|Xcode|simulateur|widget|composeur?)\b|\b[A-Z]\w+(View|ViewModel|Sheet)\b/i;
+export const ordreDesLots = (issues, { choix, dejaVus, natif = 'accord' }) => {
   const etiquetee = (i) => i.labels.some((l) => l.name === 'agent-local');
-  const seule = (i) => !HORS_DE_PORTEE.some((r) => r.test(i.title)) && motifsSensibles([i.title]).length === 0
+  const seule = (i) => (natif === 'auto' || !(NATIF.test(i.title) || i.labels.some((l) => /^(ios|android)$/i.test(l.name)))) && !HORS_DE_PORTEE.some((r) => r.test(i.title)) && motifsSensibles([i.title]).length === 0
     && !/chiffr|connexion|mot de passe|présence|en ligne/i.test(i.title) && !i.labels.some((l) => /s[ée]curit|security|appels|translator|\bci\b/i.test(l.name));
   return issues
     .filter((i) => !dejaVus.has(i.number) && issuePrete(i).length === 0 && (etiquetee(i) || (choix === 'auto' && seule(i))))
