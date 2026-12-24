@@ -155,6 +155,8 @@ describe('PUT|PATCH /conversations/:id — la durée de vie des messages (#26334
     ['un simple membre de groupe', { type: 'group', role: 'member' }],
     ['un modérateur de groupe', { type: 'group', role: 'moderator' }],
     ['un étranger au groupe, même ADMIN de plateforme', { type: 'group', role: null, platformRole: 'ADMIN' }],
+    ['un administrateur de groupe banni', { type: 'group', role: 'admin', bannedAt: new Date(0) }],
+    ['un administrateur de plateforme banni du groupe', { type: 'group', role: 'member', platformRole: 'BIGBOSS', bannedAt: new Date(0) }],
     ['un pair banni d’une directe', { type: 'direct', role: 'member', bannedAt: new Date(0) }],
     ['un pair dont l’autre a bloqué le compte', { type: 'direct', role: 'member', blocked: true }],
   ] as ReadonlyArray<[string, Case]>)('%s est refusé (MESSAGE_LIFETIME_FORBIDDEN)', async (_who, c) => {

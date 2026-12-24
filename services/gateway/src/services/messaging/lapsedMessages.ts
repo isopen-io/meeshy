@@ -10,9 +10,11 @@ import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
  * requête répète son expression partielle, telle quelle.
  *
  * Une ligne annoncée quitte l'index : les échus conservés ne coûtent rien à
- * chaque passe. Témoin sur un vrai serveur : `sweep-on-mongo.test.ts`.
+ * chaque passe. Un message SUPPRIMÉ n'y entre pas non plus : le marquer échu le
+ * ferait passer pour conservé, et la conservation (#26336) rouvrirait ce que son
+ * auteur a retiré. Témoin sur un vrai serveur : `sweep-on-mongo.test.ts`.
  */
-export const LIFETIME_TO_ANNOUNCE = { lifetimeEndsAt: { $type: 'date' }, lifetimeAnnouncedAt: null } as const;
+export const LIFETIME_TO_ANNOUNCE = { lifetimeEndsAt: { $type: 'date' }, lifetimeAnnouncedAt: null, deletedAt: null } as const;
 
 const idOf = (row: Prisma.JsonValue): readonly string[] => {
   const id = row !== null && typeof row === 'object' && !Array.isArray(row) ? row._id : null;
