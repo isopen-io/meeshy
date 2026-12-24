@@ -159,7 +159,8 @@ describeWithMongod('le fichier d’un fond de conversation, sur un MongoDB et un
     await only([kept]);
   });
 
-  it('les fonds d’une conversation se trouvent par leur index, qui ne porte qu’eux', async () => {
+  it('les fonds d’une conversation se trouvent par leur index, qui ne porte qu’eux, même à côté de celui des messages', async () => {
+    await prisma.$runCommandRaw({ createIndexes: 'MessageAttachment', indexes: [{ key: { messageId: 1 }, name: 'MessageAttachment_messageId_idx' }] });
     const { ada, conversation } = await place();
     const elsewhere = await place();
     const found = [await background(ada.id, conversation.id), await background(ada.id, conversation.id)];

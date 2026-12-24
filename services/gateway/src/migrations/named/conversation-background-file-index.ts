@@ -5,8 +5,8 @@ import type { NamedMigration } from './types';
 /**
  * #26356 — l'index qui trouve les fichiers de fond d'une conversation, à poser AVANT de
  * livrer la passerelle qui les efface avec elle : sans lui, chaque conversation détruite
- * parcourt la collection `MessageAttachment`. Jamais par `prisma db push` (#9035), qui ne
- * sait pas dire un index PARTIEL.
+ * relit toutes les pièces sans message de la plateforme. Jamais par `prisma db push`
+ * (#9035), qui ne sait pas dire un index PARTIEL.
  *
  * Partiel : seules y entrent les pièces choisies comme fond, une poignée à côté de toutes
  * celles des messages. Son expression EST celle que la requête répète
