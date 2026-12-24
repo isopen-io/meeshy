@@ -512,15 +512,9 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "qu'un message effacé de l'historique personnel d'un lecteur ne serait " +
       'jamais marqué livré pour lui — donc compté non lu à vie.',
   },
-  'conversations/globalArrivalsNotice.ts': {
-    kind: 'exempt',
-    reads: 1,
-    why:
-      "Ligne d'arrivées de Meeshy Global (#7740) : relit les messages SYSTÈME " +
-      "de la fenêtre (`select: { id, metadata, deletedAt }`) pour retrouver la " +
-      "ligne ouverte et y ajouter un arrivant. Écriture serveur, sans lecteur : " +
-      "masquer ici ouvrirait une seconde ligne dès qu'un seul membre a effacé la sienne.",
-  },
+  // Écritures serveur, sans lecteur : masquer ici ouvrirait une seconde ligne dès qu'un seul membre a effacé la sienne.
+  'conversations/globalArrivalsNotice.ts': { kind: 'exempt', reads: 1, why: "Ligne d'arrivées de Meeshy Global (#7740) : relit les messages SYSTÈME de la fenêtre pour retrouver la ligne ouverte et y ajouter un arrivant." },
+  'conversations/repeatedNotice.ts': { kind: 'exempt', reads: 1, why: "Réglage répété (#26334) : relit la dernière ligne du fil pour savoir si elle se met à jour ou s'il en faut une neuve." },
   'game/MissionHabits.ts': {
     kind: 'exempt',
     reads: 1,
