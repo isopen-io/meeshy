@@ -5,13 +5,16 @@
  *
  * Une pièce protégée — vue unique, floutée, effet masquant, chiffrée, au
  * niveau de la PIÈCE ; vue unique, floutée, effet masquant, éphémère (échéance
- * POSÉE, pas seulement échue), supprimée, chiffrée, au niveau du MESSAGE qui la
- * porte — ne transporte rien de cela : une description dit ce que le flou
+ * POSÉE, pas seulement échue, ou effet éphémère), supprimée, chiffrée pour les
+ * seuls appareils, au niveau du MESSAGE qui la porte — ne transporte rien de
+ * cela, quel que soit le mode de chiffrement : une description dit ce que le flou
  * cache. Fail-closed : un drapeau absent du `select` ne lève pas la garde
  * qu'il porterait, puisque `maskedAttachment` ne regarde que les drapeaux
  * présents — d'où `MESSAGE_SIDE_PROTECTION_SELECT`, à charger avec la pièce.
  */
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
+import { SERVER_READABLE_ENCRYPTION_MODES, normalizedEncryptionMode } from '@meeshy/shared/utils/shared-translation-eligibility';
 
 import { servedAttachmentTranslations } from './servedAttachmentTranslations';
 
@@ -38,12 +41,43 @@ export type SideContentCarrier = Protection & {
   readonly deletedAt?: Date | string | null;
 };
 
-const encrypted = (p: Protection): boolean => p.isEncrypted === true || Boolean(p.encryptionMode);
+const DISAPPEARS = MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ;
 
+const disappears = (carrier: SideContentCarrier): boolean =>
+  Boolean(carrier.expiresAt) || ((carrier.effectFlags ?? 0) & DISAPPEARS) !== 0;
+
+const readByServer = (p: Protection): boolean =>
+  p.encryptionMode
+    ? SERVER_READABLE_ENCRYPTION_MODES.has(normalizedEncryptionMode(p.encryptionMode))
+    : p.isEncrypted !== true;
+
+/**
+ * Ce contenu latéral a-t-il le droit de voyager ?
+ *
+ * **Le mode de chiffrement (#21818).** Seul un contenu que la passerelle LIT
+ * voyage, et la liste des modes lus est BLANCHE
+ * (`SERVER_READABLE_ENCRYPTION_MODES`, la même que la traduction partagée) :
+ * `e2ee`, un mode inconnu et un `isEncrypted` sans mode restent fermés.
+ *
+ * - **`server`** : le texte est scellé au repos et la passerelle l'ouvre à la
+ *   lecture. `isEncrypted: true` y est la forme NORMALE d'un message qui porte
+ *   du texte ; un vocal sans texte garde `isEncrypted: false`. Les deux
+ *   voyagent.
+ * - **`hybrid`** : ouvert, comme `server`. L'enveloppe d'appareil (#14369)
+ *   coexiste avec la couche serveur et ne couvre que le TEXTE : une pièce
+ *   jointe n'a que la couche serveur, celle que la passerelle lit déjà pour
+ *   transcrire et traduire. Rien de ce qui est réservé aux appareils n'est lu ici.
+ *
+ * **La PIÈCE est jugée plus strictement que le message** : `isEncrypted: true`
+ * la ferme dans tous les modes. Le scellement au repos de ses fichiers (#13100)
+ * n'écrit pas cette colonne et écarte les pièces qui la portent
+ * (`sealAttachmentFiles`) : sur une pièce, elle dit des octets chiffrés avant
+ * d'être rangés.
+ */
 export function mediaSideContentMayTravel(attachment: Protection, carrier: SideContentCarrier | null | undefined): boolean {
-  if (maskedAttachment(attachment) || encrypted(attachment)) return false;
+  if (maskedAttachment(attachment) || attachment.isEncrypted === true || !readByServer(attachment)) return false;
   if (!carrier) return true;
-  return !maskedAttachment(carrier) && !encrypted(carrier) && !carrier.expiresAt && !carrier.deletedAt;
+  return !maskedAttachment(carrier) && readByServer(carrier) && !disappears(carrier) && !carrier.deletedAt;
 }
 
 export type ServedDescription = {
