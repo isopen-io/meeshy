@@ -97,6 +97,13 @@ export const nouveauxRouges = (lot, base) => {
   return lues.filter((s) => !connues.has(s));
 };
 
+// Un témoin prouvé rouge ne se retouche pas, mais la relecture peut en réclamer d'autres dans le même
+// fichier : seules des lignes ajoutées passent, et aucune qui puisse éteindre celles d'avant.
+export const ajoutPur = (diff) => {
+  const lignes = diff.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
+  return lignes.length > 0 && lignes.every((l) => l[0] === '+' && !/\/\*|\*\/|\.(only|skip|todo|failing)\b|\bx(it|test|describe)\b|^\+\s*return\b|process\.exit/.test(l));
+};
+
 export const lisVerdict = (sortie) => {
   const refus = (texte) => ({ accepte: false, constats: [{ gravite: 'bloquant', texte }] });
   const brut = [...sortie.matchAll(/^\s*VERDICT:\s*(\{.*\})\s*$/gm)].at(-1)?.[1];

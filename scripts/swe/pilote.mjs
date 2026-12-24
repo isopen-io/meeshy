@@ -22,7 +22,7 @@
 import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { decouvreZones, estTemoin, interrompue, issuePrete, lisVerdict, motifsSensibles, nomDeBranche, signatures } from './regles.mjs';
+import { ajoutPur, decouvreZones, estTemoin, interrompue, issuePrete, lisVerdict, motifsSensibles, nomDeBranche, signatures } from './regles.mjs';
 import { jugePortes, portesDesTemoins, remetsANeuf, separe, verifieForme } from './portes.mjs';
 import { boucle, metsEnPause, oublie, reprends, tableau } from './boucle.mjs';
 import { essaieAgent } from './essai.mjs';
@@ -155,7 +155,7 @@ const etapes = {
       if (!dejaEcrit) await demande(lot, retour === '' ? 'code' : 'correction', retour);
       // S'il a changé le code, ce sont les portes qui jugent, pas son avis.
       if (modifies().length === 0) bloque();
-      remets(modifies().filter((c) => lot.temoins.includes(c) && lot.rouge === 'prouvé'));
+      remets(modifies().filter((c) => lot.temoins.includes(c) && lot.rouge === 'prouvé' && !ajoutPur(git('diff', '--no-color', '-U0', 'HEAD', '--', c))));
       if (modifies().some((c) => /^(apps\/ios|packages\/MeeshySDK)\/.*\.swift$/.test(c) && (!existsSync(join(ARBRE, c)) || essaieGit('cat-file', '-e', `HEAD:${c}`).code !== 0))) {
         // La recette du projet peut lancer des commandes : elle est protégée, et elle reste au bac.
         verifieForme(lot.base, modifies());
