@@ -31,7 +31,7 @@ class KernelDepositSealGuardTest {
     }
 
     @Test
-    fun `aucun autre fichier ne scelle pour une cle de depot`() {
-        assertThat(naming("KernelDepositBox.seal(")).isEmpty()
+    fun `un seul fichier scelle pour une cle de depot, celle que l'epingle a prouvee`() {
+        assertThat(naming("KernelDepositBox.seal(")).containsExactly("KernelDepositor.kt")
     }
 }

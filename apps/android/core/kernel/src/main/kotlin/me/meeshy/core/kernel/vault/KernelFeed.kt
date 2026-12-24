@@ -55,7 +55,7 @@ public class KernelIncoming(
      */
     internal fun release(): Unit = itemKey.release()
 
-    internal val isReleased: Boolean get() = itemKey.isReleased
+    public val isReleased: Boolean get() = itemKey.isReleased
 
     override fun toString(): String = "KernelIncoming($mimeType, ${source.size} o)"
 }

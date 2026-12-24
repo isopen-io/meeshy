@@ -18,13 +18,17 @@ import me.meeshy.core.kernel.service.KernelDepositGrant
 import me.meeshy.core.kernel.service.KernelDepositPair
 import me.meeshy.core.kernel.service.KernelDepositServiceProviding
 import me.meeshy.core.kernel.service.KernelDepositSettingReply
+import me.meeshy.core.kernel.service.KernelDepositStarted
 import me.meeshy.core.kernel.service.KernelDepositStatus
+import me.meeshy.core.kernel.service.KernelDepositingServiceProviding
+import me.meeshy.core.kernel.service.KernelSealedDeposit
 import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnconvertedDeposit
 import me.meeshy.core.kernel.service.KernelWrappedCategory
+import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.sdk.model.security.InMemorySecureStore
@@ -175,6 +179,14 @@ internal class DepositKeepGateway(val inner: KeepGateway = KeepGateway()) : Kern
     }
 }
 
+/** Une passerelle qui ne garde pas sans code : l'appeler est une faute de la garde. */
+internal object NoDeposits : KernelDepositingServiceProviding {
+    override suspend fun startDeposit(deposit: KernelSealedDeposit): KernelDepositStarted = error("aucun ajout sans code ici")
+    override suspend fun uploadDepositPart(itemId: String, index: Int, bytes: ByteArray, token: String) = error("aucun ajout sans code ici")
+    override suspend fun commitDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
+    override suspend fun abandonDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
+}
+
 /** La garde de toute l'application, câblée sur une passerelle et un compte de témoin. */
 internal class KeepParts(
     val gateway: KernelServiceProviding,
@@ -183,15 +195,19 @@ internal class KeepParts(
     val fetcher: KernelKeepFetching = MapFetcher(emptyMap()),
     val clients: KernelClientProviding = HostClients(),
     val pins: KernelDepositPins = memoryPins(),
+    val stateEvents: KernelStateEvents = SilentStateEvents,
+    val clock: KernelClock = SystemKernelClock(),
 ) {
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
-    val coordinator = KernelKeepCoordinator(
-        gateway, clients, account, fetcher, PlainLabels, announcer, navigator, SystemKernelClock(), appScope,
+    val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
+    val deposits = KernelBackgroundDeposit(
+        KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
     )
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, appScope)
     val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(
-        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, appScope, SystemKernelClock(), pins, account,
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, deposits, appScope, clock, pins, account,
     )
 }

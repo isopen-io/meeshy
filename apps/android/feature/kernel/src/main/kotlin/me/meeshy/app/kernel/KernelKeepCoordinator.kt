@@ -5,6 +5,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelDepositDecision
+import me.meeshy.core.kernel.deposit.KernelDepositLot
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepOffer
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
@@ -23,7 +26,6 @@ import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
-import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelIncoming
 
 /** Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés. */
@@ -95,11 +97,13 @@ object KernelKeepPreparation {
 /**
  * « Ajouter au Kernel » de toute l'application (#24445, miroir de `MediaSaveCoordinator.keepInKernel` + `KernelBackgroundKeep`
  * d'iOS). Il dit si le verbe existe — un compte INSCRIT, un client OPAQUE, un `/me/kernel` servi —, lit les médias EN MÉMOIRE,
- * puis demande la feuille G6 ; la feuille finie, la garde continue en arrière-plan ([KernelBackgroundKeep]).
+ * puis les garde sans code ([KernelBackgroundDeposit]) ou demande la feuille G6 ; la feuille finie, la garde continue en
+ * arrière-plan ([KernelBackgroundKeep]).
  */
 @Singleton
 class KernelKeepCoordinator @Inject constructor(
-    private val service: KernelServiceProviding,
+    private val router: KernelDepositRouter,
+    private val deposits: KernelBackgroundDeposit,
     private val clients: KernelClientProviding,
     private val account: KernelKeepAccount,
     private val fetcher: KernelKeepFetching,
@@ -131,7 +135,9 @@ class KernelKeepCoordinator @Inject constructor(
      * La reprise d'une garde arrêtée, telle que la garde en arrière-plan la tient : elle ne capture que ce coordinateur,
      * jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
      */
-    val resumer: (List<KernelIncoming>) -> Unit = { rest -> present(KernelKeepBatch(rest)) }
+    val resumer: (List<KernelIncoming>) -> Unit = { rest ->
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest), account.current()) }
+    }
 
     // Un lot n'appartient qu'au compte qui l'a demandé : seul un compte qui CHANGE le jette, jamais la première lecture du même.
     init {
@@ -142,29 +148,30 @@ class KernelKeepCoordinator @Inject constructor(
                 served.value = KernelServed.UNKNOWN
                 if (owner != known) drop()
                 known = owner
-                if (owner != null) probe()
+                if (owner != null) probe(owner)
             }
         }
     }
 
     override fun refresh() {
-        if (served.value != KernelServed.UNKNOWN || account.current() == null) return
+        val owner = account.current() ?: return
+        if (served.value != KernelServed.UNKNOWN) return
         if (!refreshing.compareAndSet(false, true)) return
         appScope.launch {
             try {
-                probe()
+                probe(owner)
             } finally {
                 refreshing.set(false)
             }
         }
     }
 
-    private suspend fun probe() {
+    private suspend fun probe(owner: String) {
         val client = clients.client() != null
         hasClient.value = client
         if (!client) return
         val error = try {
-            service.status()
+            router.read(owner)
             null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -198,16 +205,26 @@ class KernelKeepCoordinator @Inject constructor(
         appScope.launch {
             val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
-                account.current() != owner -> (prepared as? KernelKeepPreparation.Outcome.Ready)?.let { KernelKeepRun.discard(it.items) }
-                prepared is KernelKeepPreparation.Outcome.Ready -> present(KernelKeepBatch(prepared.items))
+                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items), owner)
+                account.current() != owner -> Unit
                 prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { prepare(requests, fetch) }
             }
         }.invokeOnCompletion { preparing.value = false }
         return true
     }
 
+    /** Où passe un lot (#25158, § 9.1) : gardé sans code, sans feuille, ou présenté à la feuille du code. */
+    private suspend fun route(batch: KernelKeepBatch, owner: String?) {
+        val decision = owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
+        when {
+            decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
+            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it)) })
+            else -> present(batch)
+        }
+    }
+
     /**
-     * « Réessayer » d'une garde arrêtée, ou un lot neuf : la feuille revient sur CES éléments, mêmes identifiants client.
+     * Un lot qui demande le code : la feuille revient sur CES éléments, mêmes identifiants client.
      * Une feuille déjà à l'écran ne s'en voit pas empiler une seconde : le lot attend qu'elle parte, puis se présente. Un
      * lot en attente en accueille un autre ; aucun média ne se perd, et un média que la feuille tient ne se redemande pas.
      */
