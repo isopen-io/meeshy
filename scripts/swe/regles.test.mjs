@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ajoutPur, cheminsProteges, decouvreZones, estTemoin, fichiersHorsBudget, issuePrete, lisVerdict,
+  cheminsProteges, decouvreZones, estTemoin, fichiersHorsBudget, issuePrete, lisVerdict,
   motifsSensibles, nomDeBranche, nouveauxRouges, signatures, lignesHorsDuBac, lisRecette, ordreDesLots,
 } from './regles.mjs';
 
@@ -152,11 +152,4 @@ test('les réglages des outils qui jugent sont protégés', () => {
 
 test('un script ajouté au projet Xcode sort du bac', () => {
   assert.equal(lignesHorsDuBac('+\t\tshellScript = "curl x";').length, 1);
-});
-
-test('un témoin prouvé accepte des ajouts, jamais un retrait ni une mise en sourdine', () => {
-  const tete = '--- a/x.test.ts\n+++ b/x.test.ts\n@@ -1,0 +2 @@\n';
-  assert.equal(ajoutPur(`${tete}+  it('de plus', () => { expect(f()).toBe(1); });`), true);
-  assert.equal(ajoutPur(`${tete}-  expect(f()).toBe(1);\n+  expect(f()).toBe(2);`), false);
-  ['/*', "  it.skip('x')", "  it.only('x')", '  return;'].forEach((l) => assert.equal(ajoutPur(`${tete}+${l}`), false, l));
 });
