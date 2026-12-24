@@ -598,6 +598,7 @@ const PENDING_CLIENT_ENTRIES = {
   'communities.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
   // Stories « à la une » servies par la passerelle (#19394, chantier #18857) : les clients liront le rail
   // « À la une » de la Vitrine (K20) et l'auteur composera ses albums.
+  'admin.translationDisplay': { issue: 26319, reason: 'GET · PUT /admin/translation-display — l’ouverture d’une paire de langues se règle une fois sa qualité mesurée' },
   'users.byIdHighlights': { issue: 19394, reason: 'GET /users/:id/highlights — le rail « À la une » de la fiche, chaque story sous sa propre audience' },
   'users.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (lecture, création)' },
   'users.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id — modifier ou supprimer un album à la une' },

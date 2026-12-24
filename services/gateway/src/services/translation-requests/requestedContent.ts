@@ -36,7 +36,6 @@ import { readerKeySecret } from '../posts/readerKey';
 import { admitCommentThread } from '../posts/commentThreadGate';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from '../posts/storyContentComposition';
 import { storyTranslatableTexts } from '../posts/storyEffectsV3';
-import { userIdOfParticipant } from '../voice-cloning-gate';
 
 export const REQUEST_REFUSALS = [
   'gone',
@@ -46,7 +45,6 @@ export const REQUEST_REFUSALS = [
   'unsupported-target',
   'unsupported-pair',
   'requester-consent-required',
-  'author-consent-required',
 ] as const;
 export type RequestRefusal = (typeof REQUEST_REFUSALS)[number];
 
@@ -178,33 +176,13 @@ const loadMessage: Loader = async (prisma, params) => {
   );
 };
 
-/** L'auteur de la VOIX : un transfert garde celle de la première pièce de la chaîne. */
-async function voiceAuthorOf(prisma: PrismaClient, attachmentId: string): Promise<string | null> {
-  const climb = async (id: string, remaining: number): Promise<string | null> => {
-    const piece = await prisma.messageAttachment.findUnique({
-      where: { id },
-      select: { forwardedFromAttachmentId: true, message: { select: { senderId: true } } },
-    });
-    if (!piece) return null;
-    if (!piece.forwardedFromAttachmentId) {
-      return piece.message ? userIdOfParticipant(prisma, piece.message.senderId) : null;
-    }
-    return remaining === 0 ? null : climb(piece.forwardedFromAttachmentId, remaining - 1);
-  };
-  return climb(attachmentId, 10);
-}
-
-async function voiceConsentRefusal(
-  prisma: PrismaClient,
-  { requesterId, attachmentId }: { readonly requesterId: string; readonly attachmentId: string },
-): Promise<RequestRefusal | null> {
-  const consents = new ConsentValidationService(prisma);
-  const requester = await consents.getConsentStatus(requesterId);
-  if (!requester.canTranscribeAudio || !requester.canTranslateAudio) return 'requester-consent-required';
-  const authorId = await voiceAuthorOf(prisma, attachmentId);
-  if (!authorId) return 'author-consent-required';
-  if (authorId === requesterId) return null;
-  return (await consents.getConsentStatus(authorId)).hasVoiceDataConsent ? null : 'author-consent-required';
+/**
+ * Seul l'accord de la personne qui DEMANDE compte : transmettre un vocal donne le droit
+ * d'en demander la traduction (CGU, #26309). Le clonage suit l'accord de l'auteur, lu au lancement.
+ */
+async function voiceConsentRefusal(prisma: PrismaClient, requesterId: string): Promise<RequestRefusal | null> {
+  const requester = await new ConsentValidationService(prisma).getConsentStatus(requesterId);
+  return requester.canTranscribeAudio && requester.canTranslateAudio ? null : 'requester-consent-required';
 }
 
 const voiceStages = (transcription: unknown, translations: unknown, targetLanguage: string) => {
@@ -235,7 +213,7 @@ const loadAttachment: Loader = async (prisma, params) => {
   const refusal = carrierRefusal(row.message);
   if (refusal) return refused(refusal);
   if (!(await attachmentSideContentIsProducible(prisma, target.id))) return refused('protected');
-  const consent = await voiceConsentRefusal(prisma, { requesterId, attachmentId: target.id });
+  const consent = await voiceConsentRefusal(prisma, requesterId);
   if (consent) return refused(consent);
   if (!isServerTranslatableLanguage(targetLanguage)) return refused('unsupported-pair');
   const { spoken, stages } = voiceStages(row.transcription, row.translations, targetLanguage);

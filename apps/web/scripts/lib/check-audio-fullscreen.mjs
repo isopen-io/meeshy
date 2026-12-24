@@ -24,7 +24,7 @@
  *
  * `expect` et `setScheme` sont REMIS par l'hôte, jamais redéfinis.
  */
-import { allumeLaTraductionAutomatique } from './auto-translation.mjs';
+import { readTranslated } from './automatic-translation.mjs';
 import { waitForRowSettled } from './check-media.mjs';
 import { contrastOf } from './contrast.mjs';
 
@@ -77,7 +77,7 @@ export async function checkAudioFullscreen({ browser, BASE, expect, setScheme, s
   const label = `[plein écran audio/${scheme}]`;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, scheme);
-  await allumeLaTraductionAutomatique(context, BASE);
+  await readTranslated(context);
   const page = await context.newPage();
   await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await page.waitForSelector('[data-message]');

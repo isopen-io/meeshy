@@ -5,7 +5,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { resetFixtureCommentsForTests } from '@/lib/api/fixtures-comments';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { postQueryKey } from '@/lib/api/publication-detail';
 import { loadCommentRepliesAction } from '@/lib/api/query';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -90,7 +89,6 @@ const openComposition = async () => {
 
 describe('le fil exécute le menu « … » et en annonce l’issue', () => {
   test('« Copier » écrit le texte affiché dans le presse-papiers, et le dit', async () => {
-    appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
     const written: string[] = [];
     const previous = navigatorWithClipboard.clipboard;
     Object.defineProperty(navigator, 'clipboard', {
@@ -100,7 +98,7 @@ describe('le fil exécute le menu « … » et en annonce l’issue', () => {
     try {
       const host = await mountThread('st-amie-2');
       await pick(host, 'cm-st-2', 'copy');
-      expect(written).toEqual(['C’est quel lac ?']);
+      expect(written).toEqual(['Which lake is this?']);
       expect(notice(host)).toBe('Texte copié');
     } finally {
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: previous });

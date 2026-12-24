@@ -4,11 +4,10 @@
  * bouchon de fixtures (`src/lib/api/fixtures-realtime.ts` § `LIVE_SCHEDULE`)
  * sur la conversation dédiée `c-live` (§5 étape 6 de la spécification).
  *
- * Contexte Playwright : `locale: 'en-US'` — la locale est POSÉE, jamais
- * héritée du runner. La personne y a choisi l'interface FRANÇAISE et la
- * traduction automatique (#26314) : ce qui s'affiche descend [interface,
- * langues du lecteur], donc `['fr','en']` — c'est ce qui rend le RANG 2 (`en`)
- * OBSERVABLE avant que `fr` ne reprenne la main au rang 1.
+ * Contexte Playwright : `locale: 'en-US'`, interface en FRANÇAIS et
+ * « Traduire automatiquement » choisi (#26314) — un francophone sur un appareil
+ * anglais. Sa liste d'affichage est donc `['fr','en']` : c'est ce qui rend le
+ * RANG 2 (`en`) OBSERVABLE avant que `fr` ne reprenne la main au rang 1.
  *
  * Horloge : `pausedChronology` (`./paused-chronology.mjs`) — `install` PUIS
  * `pauseAt`, JAMAIS `install` seul. Sous `install` seul, l'horloge truquée de
@@ -39,9 +38,9 @@
  * déjà au-delà du seuil de 1000 lignes. `expect`, `setScheme`,
  * `AA_THRESHOLD` sont REMIS par l'hôte.
  */
+import { readTranslated } from './automatic-translation.mjs';
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 
-import { allumeLaTraductionAutomatique, choisitLaLangueDInterface } from './auto-translation.mjs';
 import { contrastOf } from './contrast.mjs';
 import { INSTANT } from './instant.mjs';
 import { pausedChronology } from './paused-chronology.mjs';
@@ -243,10 +242,8 @@ const holdCode = (context, latencyMs) =>
 
 export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA_THRESHOLD, scheme, codeLatencyMs = 0 }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-US' });
+  await readTranslated(context, { interfaceLanguage: 'fr' });
   await setScheme(context, scheme);
-  /* Le mode automatique sert d'abord la langue de l'INTERFACE (#26314) : le français au rang 1, l'anglais du navigateur au rang 2. */
-  await choisitLaLangueDInterface(context, 'fr');
-  await allumeLaTraductionAutomatique(context, BASE);
   if (codeLatencyMs > 0) await holdCode(context, codeLatencyMs);
   const page = await context.newPage();
   const chrono = await pausedChronology(page, { time: INSTANT });
@@ -300,16 +297,12 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
     `${label} live-3 : AUCUNE transcription au chargement — le pipeline n'a encore rien produit (obtenu « ${live3AtLoad} »)`,
   );
 
-  /**
-   * LA PRÉMISSE DES TROIS MESURES DE LANGUE CI-DESSOUS, POSÉE PLUTÔT QUE
-   * SUPPOSÉE. L'appareil est en `en-US`, la personne a choisi l'interface
-   * FRANÇAISE et la traduction automatique (#26314) : le français est le rang
-   * 1, l'anglais de l'appareil un rang de repli. C'est cet écart entre
-   * l'appareil et l'interface qui rend les deux rangs distinguables.
-   */
+  /* LA PRÉMISSE, POSÉE PLUTÔT QUE SUPPOSÉE (#7017) : l'interface est en français
+     sur un appareil anglais ; au rang 2, le texte servi (`en`) et le document
+     (`fr`) divergent, et la langue servie doit être annoncée. */
   expect(
     (await documentLangOf(page)) === 'fr',
-    `${label} le document est dans la langue d'INTERFACE choisie, le français, sur un appareil en-US (obtenu ${await documentLangOf(page)})`,
+    `${label} le document est en français, la langue d'INTERFACE choisie, sur un appareil en-US (obtenu ${await documentLangOf(page)})`,
   );
 
   await chrono.advanceTo(origin + 2500); // T+2,5 s
@@ -362,39 +355,8 @@ export async function checkRealtimeEvents({ browser, BASE, expect, setScheme, AA
     (await textOf(page, 'live-1')).includes('Bonjour, la revue reste bien jeudi ?'),
     `${label} live-1 : le fil ne change pas quand conversation:updated arrive (le fil OUVERT n'écoute que message:translation)`,
   );
-  /**
-   * LE RANG 1 REPREND LA MAIN — et la langue ANNONCÉE doit devenir « fr »,
-   * jamais se taire.
-   *
-   * CE TÉMOIN NE POUVAIT PAS TOMBER, et c'est la revue-correction #7017 qui
-   * l'a mesuré. Il exigeait `lang === null || lang === ''` : les DEUX seules
-   * valeurs que la règle de rendu d'alors pouvait produire à cet instant
-   * (`null` si le nœud naissait ici, `''` — la coquille Preact — parce qu'il
-   * avait porté « en » une seconde plus tôt). Une assertion satisfaite par
-   * l'ensemble des issues possibles ne garde rien.
-   *
-   * Pire, elle CONSACRAIT le défaut. `attachment-blocks.tsx` omettait
-   * l'attribut quand la langue servie valait `READER_LOCALE`, en le justifiant
-   * par « c'est la langue du document » — or le document est en `en` ici
-   * (assertion posée plus haut) et `READER_LOCALE` vaut TOUJOURS `'fr'`. Le
-   * cas où l'attribut disparaissait était donc exactement celui où il est
-   * INDISPENSABLE : un texte français dans un document anglais. Mesuré au
-   * navigateur sur le dist d'avant correctif — quatre instants, `closest
-   * ('[lang]')` :
-   *
-   *     T+0,3 « es »   T+2,5 « es »   T+4 « en »   T+5 « » (langue INCONNUE)
-   *
-   * Un lecteur d'écran lisait donc « Bonjour, on garde la revue jeudi ? » sans
-   * langue déclarée. La coquille `lang=""` sauvait la mise par accident (HTML
-   * la définit comme « langue explicitement inconnue », donc elle n'hérite pas
-   * de l'anglais) ; sur le chemin REST, où le nœud naît sans attribut, rien ne
-   * la sauvait — le français y héritait bel et bien du `<html lang="en">`.
-   *
-   * La règle appliquée désormais n'a plus de cas particulier : on ANNONCE la
-   * langue servie, à tous les rangs. C'est ce que la spécification §4.3 d
-   * demandait (`<p lang="fr">`), et ce que `attachment-blocks.test.tsx` garde
-   * à l'unité avec la divergence interface/Prisme qui la motive.
-   */
+  /* On ANNONCE la langue servie à tous les rangs, sans cas particulier : muette,
+     la transcription hériterait de la langue du document (#7017). */
   expect(
     (await transcriptOf(page, 'live-3')).includes('on garde la revue jeudi ?'),
     `${label} live-3 : la traduction FRANÇAISE (rang 1) reprend la main à T+4,2 s (obtenu « ${await transcriptOf(page, 'live-3')} »)`,

@@ -14,7 +14,6 @@ import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { deviceTranslationWanted } from './device-translation-request';
-import { displayPrism } from './display-prism';
 import { requestMessageTranslation } from './message-translation-request';
 import { messageCarriesVoice, offersMessageTranslation, type MessageTranslationHost } from './message-translation';
 import { translatedLanguagesOf } from './message';
@@ -36,11 +35,9 @@ export function useThreadTranslation(params: {
   readonly hasAccount: boolean;
   /** Pour les témoins : ce que l'appareil répond quand on lui demande s'il sait traduire. */
   readonly probe?: (() => Promise<DeviceTranslationCapability>) | undefined;
-}): { readonly host: MessageTranslationHost; readonly offers: (message: Message) => boolean; readonly displayLanguages: readonly string[] } {
+}): { readonly host: MessageTranslationHost; readonly offers: (message: Message) => boolean } {
   const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
   const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
-  /** Ce que ce fil MONTRE sans geste : le réglage de la conversation, puis celui du compte. */
-  const displayLanguages = useMemo(() => displayPrism(settings), [settings]);
   const capability = useDeviceTranslationCapability(probe);
   const chosen = useStore(translationChoiceStore, (state) => state.byContent);
   const encryptionMode = conversation?.encryptionMode ?? null;
@@ -88,5 +85,5 @@ export function useThreadTranslation(params: {
     (message: Message): boolean => offersMessageTranslation({ message, settings, chosen: chosen.get(message.id), canRequest: canRequest(message) }),
     [settings, chosen, canRequest],
   );
-  return { host, offers, displayLanguages };
+  return { host, offers };
 }

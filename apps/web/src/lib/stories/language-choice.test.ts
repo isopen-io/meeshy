@@ -4,17 +4,14 @@ import { served } from '@/lib/api/prism';
 
 import { AUTO_CHOICE, isActiveLanguage, originalStoryLanguageChoice, storyBadgeCode, storyPrism } from './language-choice';
 
-describe('storyPrism — le prisme du lecteur, ou le choix seul (#26314)', () => {
+describe('storyPrism — le prisme du lecteur, le choix en tête', () => {
   test('auto rend la chaîne du lecteur TELLE QUELLE — même identité de tableau', () => {
     const readerLanguages = ['fr', 'en'];
     expect(storyPrism({ readerLanguages, choice: AUTO_CHOICE })).toBe(readerLanguages);
   });
 
-  test('explore "de" sur ["fr", "en"] => ["de"], aucun autre rang', () => {
+  test('explore rend la seule langue choisie : elle ou l’original, jamais une troisième (#26314)', () => {
     expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'de' } })).toEqual(['de']);
-  });
-
-  test('explore "fr" sur ["fr", "en"] => ["fr"]', () => {
     expect(storyPrism({ readerLanguages: ['fr', 'en'], choice: { kind: 'explore', language: 'fr' } })).toEqual(['fr']);
   });
 
@@ -23,7 +20,7 @@ describe('storyPrism — le prisme du lecteur, ou le choix seul (#26314)', () =>
   });
 });
 
-describe('la descente sur st-amie-1 — un choix absent rend l’original', () => {
+describe('la descente sur st-amie-1 — le rang 0 n’est PAS un court-circuit', () => {
   const stAmie1 = {
     content: 'Hello from the park!',
     originalLanguage: 'en',
@@ -40,10 +37,10 @@ describe('la descente sur st-amie-1 — un choix absent rend l’original', () =
     });
   };
 
-  test('explore "de" (aucune traduction allemande) sur lecteur ["fr"] => l’original, jamais le français', () => {
+  test('explore "de" sans traduction allemande => l’original "Hello from the park!", langue "en"', () => {
     const result = servedFor({ kind: 'explore', language: 'de' });
     expect(result.text).toBe('Hello from the park!');
-    expect(result.translated).toBe(false);
+    expect(result.language).toBe('en');
   });
 
   test('explore "en" => l’ORIGINAL "Hello from the park!", langue "en", translated:false', () => {

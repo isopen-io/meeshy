@@ -126,24 +126,18 @@ const runProtectionSuite = async ({ browser, BASE, expect, skin }) => {
   let burnedNotice = null;
 
   /**
-   * 0 — LA BANDE DE DRAPEAUX, AVANT toute révélation et sur les DEUX peaux.
-   *
-   * LE TÉMOIN PORTE SUR `prot-3`, PAS SUR `prot-2` (revue) : `prot-2` n'a
-   * AUCUNE traduction, donc `languageBand` rend `[]` et `PrismPastille` se
-   * tait déjà quand la langue servie EST l'originale
-   * (`message-blocks.tsx:60`) — mesuré, ce témoin restait VERT avec la garde
-   * `isVeiled` RETIRÉE des deux peaux, c'est-à-dire qu'il ne prouvait rien.
-   * `prot-3` est voilé ET traduit : sans la garde, sa bande porterait le
-   * drapeau `en` de sa langue d'origine. Il faut le lire AVANT le § 5, qui
-   * le consomme.
+   * 0 — L'ACTION DE TRADUCTION, AVANT toute révélation et sur les DEUX peaux.
+   * Le témoin porte sur `prot-3`, voilé ET traduit : `prot-2` n'a aucune
+   * traduction, il se tairait même sans la garde. À lire AVANT le § 5, qui le
+   * consomme.
    */
   expect(
-    (await rowOf(VIEW_ONCE_WITNESS_ID).locator('[data-kit-translation-mark]').count()) === 0,
+    (await rowOf(VIEW_ONCE_WITNESS_ID).locator('.message-translation').count()) === 0,
     `[${skin}] aucune action de traduction sur la rangée voilée ET TRADUITE`,
   );
   expect(
-    (await rowOf(TRANSLATED_UNVEILED_WITNESS_ID).locator('[data-kit-translation-mark]').count()) > 0,
-    `[${skin}] l'action de traduction paraît sur une rangée traduite non voilée`,
+    (await rowOf(TRANSLATED_UNVEILED_WITNESS_ID).locator('.message-translation button').count()) > 0,
+    `[${skin}] une rangée traduite non voilée offre l'action de traduction`,
   );
 
   // 1 — au repos, aucune fuite du contenu flouté.

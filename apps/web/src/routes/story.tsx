@@ -89,7 +89,7 @@ import { useElementSize } from '@/lib/view/use-element-size';
 import { useStoryObjectZoom } from '@/lib/view/use-story-object-zoom';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { leaveDepartureNotice } from '@/lib/view/departure-notice';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useAccountDisplayLanguages } from '@/lib/view/use-reader';
 import { useParams, useSearch } from '@/lib/router';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -169,7 +169,7 @@ export default function StoryScreen() {
      (`requiredAuth`) ne se lit pas : il est VIDE d'office, ce qui arme la
      troisième marche (`useStoryPost`, `GET /posts/:id`) sur la story nommée. */
   const visitor = viewer.id === null || viewer.isAnonymous;
-  const displayLanguages = useDisplayLanguages();
+  const displayLanguages = useAccountDisplayLanguages();
   const online = useOnline();
   const interfaceLanguage = currentInterfaceLanguage();
   const feed = useStoryFeed({ enabled: !visitor });

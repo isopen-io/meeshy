@@ -54,7 +54,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -343,6 +343,7 @@ try {
          le composite et la CI n'en posent jamais. */
       if (process.env.ONLY !== undefined && process.env.ONLY !== slug) continue;
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR', hasTouch: true });
+      await readTranslated(context);
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       const errors = [];
@@ -813,7 +814,7 @@ try {
 
       // ------------------------------------------------ 10. lien profond avec graine
       const deep = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
-      await allumeLaTraductionAutomatique(deep, BASE);
+      await readTranslated(deep);
       const deepPage = await deep.newPage();
       deepPage.setDefaultTimeout(10_000);
       const deepErrors = [];

@@ -63,7 +63,7 @@
 import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { allumeLaTraductionAutomatique } from './lib/auto-translation.mjs';
+import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
@@ -978,7 +978,7 @@ try {
    * qui ouvre lui aussi un second contexte pour cette seule mesure.
    */
   const rangContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light', locale: 'en-US' });
-  await allumeLaTraductionAutomatique(rangContext, BASE);
+  await readTranslated(rangContext, { interfaceLanguage: 'fr' });
   const rangPage = await rangContext.newPage();
   rangPage.setDefaultTimeout(10_000);
   await rangPage.goto(`${BASE}/u/kwame-mensah?tab=posts`, { waitUntil: 'load' });

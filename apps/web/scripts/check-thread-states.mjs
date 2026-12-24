@@ -430,13 +430,12 @@ await checkProtectionStates({ browser, BASE, expect });
   const textBefore = await rows.nth(0).innerText();
   await openMenuOnRow(0);
   if (await clickMenuItem('translate')) {
-    /* LA FEUILLE DE TRADUCTION (#26314) a remplacé le sous-menu : une rangée par
-       version déjà là, la version lue portant `displayed`. */
-    const choices = menuPage.locator('[data-translation-sheet] [data-translation-row] button.kit-translate__choice');
-    await awaitFact(choices.first());
-    expect((await choices.count()) >= 2, 'la feuille de traduction offre au moins deux versions');
-    const target = menuPage.locator(`[data-translation-sheet] [data-translation-row]:not([data-language="${langBefore}"]) button.kit-translate__choice`).first();
-    await target.click();
+    const sheet = menuPage.locator('[data-translation-sheet]');
+    expect(await awaitFact(sheet), 'Traduire ouvre la feuille de traduction');
+    // La version NON montrée — un témoin de RANG ne se pose jamais sur le rang 1.
+    const choices = sheet.locator('[data-translation-row="original"] button, [data-translation-row="available"] button');
+    expect((await choices.count()) >= 2, "la feuille offre l'original et au moins une version prête");
+    await choices.and(menuPage.locator(':not([aria-current])')).first().click();
     /**
      * ON ATTEND LE CHANGEMENT, ON NE LE « STABILISE » PAS (revue-correction
      * #7054). `waitForValueSettled` rend la première valeur lue DEUX FOIS de
@@ -457,6 +456,7 @@ await checkProtectionStates({ browser, BASE, expect });
     const textAfter = await rows.nth(0).innerText();
     expect(langAfter !== langBefore, `Traduire change lang (${langBefore} → ${langAfter})`);
     expect(textAfter !== textBefore, 'Traduire change le TEXTE servi, pas seulement son étiquette');
+    await awaitFact(sheet, { state: 'detached' });
   }
 
   // 6.8 — UNE RÉACTION DU RAIL pousse une capsule OPTIMISTE sous la rangée.

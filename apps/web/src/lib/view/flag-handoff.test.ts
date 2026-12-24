@@ -4,7 +4,6 @@ import type { Message } from '@/lib/api/types';
 import { place } from '@/lib/grouping';
 
 import { FLAG_HANDOFF_IN_START, FLAG_HANDOFF_OUT_END, flagCarriersOf, flagHandoffsOf, flagMotionOf } from './flag-handoff';
-import { translatedLanguagesOf } from './message';
 
 const NOW = Date.parse('2026-12-18T12:00:00Z');
 
@@ -38,7 +37,7 @@ const translated = (id: string, overrides: Partial<Message> = {}): Message =>
     ...overrides,
   });
 
-const carriers = (messages: readonly Message[]) => flagCarriersOf(place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => translatedLanguagesOf(message).length > 0 }));
+const carriers = (messages: readonly Message[]) => flagCarriersOf(place(messages, { locale: 'fr', now: NOW, offersTranslation: (message) => (message.translations ?? []).length > 0 }));
 const handoffs = (before: readonly Message[], after: readonly Message[]) => flagHandoffsOf({ previous: carriers(before), next: carriers(after) });
 
 describe('le porteur des drapeaux d’une suite change (#25180)', () => {

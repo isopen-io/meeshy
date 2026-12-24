@@ -104165,13 +104165,13 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "محادثة مشفّرة: لا يستطيع هذا الجهاز الترجمة إلى لغات أخرى."
+            "value": "محادثة مشفّرة: لا يترجم هذا الجهاز إلى لغات أخرى."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verschlüsselt: Dieses Gerät übersetzt nicht in andere Sprachen."
+            "value": "Verschlüsselte Unterhaltung: Dieses Gerät übersetzt nicht in andere Sprachen."
           }
         },
         "en": {
@@ -104195,7 +104195,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conversazione cifrata: questo dispositivo non traduce in altre lingue."
+            "value": "Conversazione crittografata: questo dispositivo non traduce in altre lingue."
           }
         },
         "pt-BR": {

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
@@ -9,12 +9,12 @@ import { updateCardPost } from '@/lib/api/card-caches';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { pageOfComments, resetFixtureCommentsForTests } from '@/lib/api/fixtures-comments';
 import { commentsQueryKey, type CommentInfiniteData, type PostComment } from '@/lib/api/publication-comments';
-import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRealtimeConnection, type RealtimeConnection } from '@/lib/api/socket';
 import { createTypingStore } from '@/lib/api/typing-store';
 import { conversationStore } from '@/lib/conversation-store';
 import { createOutboxStore } from '@/lib/send/outbox-store';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { createFakeGatewaySocket, type FakeGatewaySocket } from '@/test-support/fake-gateway-socket';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -48,6 +48,8 @@ import { navigate, Router } from './route-table';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
+withAutomaticTranslation();
+
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/feed' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,11 +62,6 @@ afterAll(async () => {
 });
 
 type Mounted = { readonly container: HTMLDivElement; readonly root: Root };
-
-/* La traduction poussée en direct ne s'affiche d'elle-même que si la personne l'a voulu (#26314). */
-beforeEach(() => {
-  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
-});
 
 let screens: readonly Mounted[] = [];
 let realtime: RealtimeConnection | null = null;

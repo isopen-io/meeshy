@@ -280,18 +280,18 @@ describe('servedTranscript — la descente du texte d’une pièce', () => {
 });
 
 /**
- * `prismFor` — SITE UNIQUE de l'insertion au rang 0 (revue #5805). Le ternaire
+ * `prismFor` — SITE UNIQUE du choix fait sur un contenu (revue #5805). Le ternaire
  * qu'elle remplace vivait en QUATRE copies (`bubble.tsx`, `focal-row.tsx`,
- * `use-message-menu.ts`, `view/media.ts`) ; le témoin de RANG porte sur ce que
- * l'insertion CHANGE pour la descente, jamais sur la forme du tableau.
+ * `use-message-menu.ts`, `view/media.ts`). Depuis #26314, demander le français
+ * montre le français ou l'original, jamais une langue qu'on n'a pas demandée.
  */
-describe('prismFor — la langue choisie est servie seule, ou l’original (#5805, #26314)', () => {
+describe('prismFor — la langue choisie est la seule montrée (#26314)', () => {
   test('au repos, le prisme du lecteur passe INTACT — jamais une copie réordonnée', () => {
     const readerLanguages = ['fr', 'en'] as const;
     expect(prismFor({ readerLanguages })).toBe(readerLanguages);
   });
 
-  test('la langue choisie est SEULE : aucun autre rang ne prend sa place', () => {
+  test('un choix sur le contenu remplace les langues du lecteur', () => {
     expect(prismFor({ readerLanguages: ['fr', 'en'], displayLanguage: 'de' })).toEqual(['de']);
   });
 
@@ -299,7 +299,7 @@ describe('prismFor — la langue choisie est servie seule, ou l’original (#580
     expect(prismFor({ readerLanguages: ['fr', 'en'], displayLanguage: undefined })).toEqual(['fr', 'en']);
   });
 
-  test('la langue choisie SANS traduction laisse l’original, jamais une autre traduction que personne n’a demandée', () => {
+  test('la langue choisie n’est pas encore traduite : l’original reste, jamais une troisième langue', () => {
     const servedText = served({
       preferredLanguages: prismFor({ readerLanguages: ['en'], displayLanguage: 'de' }),
       originalLanguage: 'fr',

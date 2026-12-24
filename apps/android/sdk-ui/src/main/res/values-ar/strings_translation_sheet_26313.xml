@@ -29,7 +29,7 @@
     <string name="kit_translation_sheet_failure_content_gone">لم يعد هذا المحتوى موجودًا.</string>
     <string name="kit_translation_sheet_refusal_deleted">لم يعد هذا المحتوى موجودًا.</string>
     <string name="kit_translation_sheet_refusal_protected">هذا المحتوى محمي ولا يمكن ترجمته.</string>
-    <string name="kit_translation_sheet_refusal_encrypted">محادثة مشفّرة: لا يستطيع هذا الجهاز الترجمة إلى لغات أخرى.</string>
+    <string name="kit_translation_sheet_refusal_encrypted">محادثة مشفّرة: لا يترجم هذا الجهاز إلى لغات أخرى.</string>
     <string name="kit_translation_sheet_refusal_offline">أنت غير متصل. تبقى النسخ الجاهزة متاحة.</string>
     <string name="kit_translation_sheet_privacy_on_device">تُرجم على هذا الجهاز. لا يُرسل أي شيء.</string>
     <string name="kit_translation_sheet_privacy_meeshy_server">ترجمة Meeshy من دون خدمة خارجية. يُعالَج النص على خوادمنا.</string>

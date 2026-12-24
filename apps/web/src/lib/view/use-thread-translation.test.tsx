@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
+import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { createActMounter } from '@/test-support/act-mount';
@@ -22,6 +23,8 @@ beforeAll(() => {
 beforeEach(() => {
   document.documentElement.lang = 'fr';
   clearTranslationChoices();
+  /* Le réglage du compte se lit dans le cache de l'app : un autre fichier peut l'y avoir laissé. */
+  appQueryClient.clear();
 });
 const mounter = createActMounter();
 afterEach(() => mounter.unmountAll());

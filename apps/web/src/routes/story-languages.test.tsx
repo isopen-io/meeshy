@@ -1,14 +1,14 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
-import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { callStore } from '@/lib/calls/call-store';
 import { baseCall } from '@/lib/calls/engine-session';
 import { navigate } from '@/lib/router';
 import { mediaCoordinator } from '@/lib/view/media-coordinator';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Router } from './route-table';
@@ -103,19 +103,8 @@ const legendText = (host: HTMLDivElement): { readonly text: string; readonly lan
   return p === null ? null : { text: p.textContent ?? '', lang: p.getAttribute('lang') };
 };
 
-/** « Traduire automatiquement », le réglage volontaire que ces témoins supposent (#26314) : sans lui, l'original. */
-const translateAutomatically = () => void appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
-
-describe('/story/st-amie-1 — sans réglage, l’original (#26314)', () => {
-  test('la légende se lit dans la langue de son auteur, sans pastille', async () => {
-    const host = await mountAt('/story/st-amie-1');
-    expect(legendText(host)?.text).toBe('Hello from the park!');
-    expect(host.querySelector('[data-prism-toggle]')).toBeNull();
-  });
-});
-
 describe('/story/st-amie-1 — le lecteur français d’une story anglaise', () => {
-  beforeEach(translateAutomatically);
+  withAutomaticTranslation();
 
   test('les trois gardes vraies : le bouton Traductions est dans le DOM, nommé, badgé', async () => {
     const host = await mountAt('/story/st-amie-1');

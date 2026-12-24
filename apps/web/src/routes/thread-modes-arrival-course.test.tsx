@@ -13,7 +13,6 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { ThreadScene } from '@/lib/reading-mode/scene';
 import { ARRIVAL_COURSE_MIN_PX, ARRIVAL_MOTION_CURVE, ARRIVAL_MOTION_MS, ARRIVAL_REVEAL_FRACTION } from '@/lib/view/arrival-motion';
 import { FLAG_HANDOFF_IN_START, FLAG_HANDOFF_OUT_END } from '@/lib/view/flag-handoff';
-import { translatedLanguagesOf } from '@/lib/view/message';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { translationHostOf, WithTranslation } from '@/test-support/message-translation';
@@ -84,8 +83,8 @@ const scrollerOf = (stage: Stage) => {
 };
 
 const VIEWER = { id: 'u-viewer', username: 'viewer', displayName: 'Vous' } as unknown as Viewer;
-/** Un fil qui montre les traductions déjà là, sans pouvoir en demander une autre. */
-const HOST = translationHostOf([], { accountDisplay: 'translated', canRequest: () => false });
+/** Seul ce qui est déjà traduit porte l'action : la traduction qui arrive la fait paraître. */
+const TRANSLATION = translationHostOf([], { canRequest: () => false });
 const SCENE = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
 
 const view = (params: {
@@ -95,7 +94,7 @@ const view = (params: {
   readonly mode?: ConversationReadingMode;
   readonly starts?: readonly number[];
 }) => {
-  const placed = place(params.messages, { locale: 'fr', offersTranslation: (message) => translatedLanguagesOf(message).length > 0 });
+  const placed = place(params.messages, { locale: 'fr', offersTranslation: (message) => (message.translations ?? []).length > 0 });
   const starts = params.starts ?? placed.map((_unused, index) => index * ROW);
   params.stage.total = (starts.at(-1) ?? 0) + ROW;
   const virtualizer = {
@@ -105,7 +104,7 @@ const view = (params: {
     measureElement: () => {},
   } as unknown as Virtualizer<HTMLElement, Element>;
   return (
-    <WithTranslation host={HOST}>
+    <WithTranslation host={TRANSLATION}>
     <ThreadModes
       mode={params.mode ?? 'script'}
       viewer={VIEWER}

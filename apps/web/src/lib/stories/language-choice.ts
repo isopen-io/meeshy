@@ -32,7 +32,7 @@ export const originalStoryLanguageChoice = (): StoryLanguageChoice => ORIGINAL_C
 const EMPTY_CHAIN: readonly string[] = [];
 
 /**
- * @param readerLanguages le prisme du LECTEUR, ordonné (`useReaderLanguages`)
+ * @param readerLanguages ce que l'écran a le droit de montrer (`useAccountDisplayLanguages`)
  *   — jamais reconstruit ici : `auto` rend CETTE référence, telle quelle.
  * @param choice le choix ÉPHÉMÈRE du lecteur pour CETTE story (`auto` au
  *   repos, `original` ou `explore` après un geste sur la barre rapide).
@@ -44,7 +44,6 @@ export function storyPrism(params: {
   const { readerLanguages, choice } = params;
   if (choice.kind === 'auto') return readerLanguages;
   if (choice.kind === 'original') return EMPTY_CHAIN;
-  // `explore` — la langue choisie, seule : absente, l'original reste (#26314).
   return prismFor({ readerLanguages, displayLanguage: choice.language });
 }
 

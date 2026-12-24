@@ -7,13 +7,13 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names'
 
 import { updateCardPost } from '@/lib/api/card-caches';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
 import { appQueryClient } from '@/lib/api/query-client';
 import { createRealtimeConnection, type RealtimeConnection } from '@/lib/api/socket';
 import { createTypingStore } from '@/lib/api/typing-store';
 import { conversationStore } from '@/lib/conversation-store';
 import type { SocketClient, SocketHandler } from '@/lib/net/socket';
 import { createOutboxStore } from '@/lib/send/outbox-store';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { navigate, Router } from './route-table';
@@ -39,6 +39,8 @@ import { navigate, Router } from './route-table';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+withAutomaticTranslation();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/feed' });
@@ -124,8 +126,6 @@ async function mountAt(url: string, socket: ReturnType<typeof fakeSocket>): Prom
     },
   );
   mounted = { container, root, realtime };
-  /* « Traduire automatiquement » : sans ce réglage, l'écran garde l'original (#26314). */
-  appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
   await act(async () => {
     root.render(
       <QueryClientProvider client={appQueryClient}>
