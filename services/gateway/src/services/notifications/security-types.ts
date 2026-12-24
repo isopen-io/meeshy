@@ -18,4 +18,11 @@ export const SECURITY_EMAIL_NOTIFICATION_TYPES: ReadonlySet<string> = new Set<st
   'security_alert',
 ]);
 
+/**
+ * Son e-mail immédiat part même pendant « Ne pas déranger » : la sécurité du compte, et « Tout va bien ? »
+ * (#18738) — sans réponse dans la demi-heure, les Sangs de la personne sont prévenus qu'elle n'a pas répondu (#26130).
+ */
+export const emailsThroughDoNotDisturb = (type: string): boolean =>
+  SECURITY_EMAIL_NOTIFICATION_TYPES.has(type) || type === 'wellness_check';
+
 export const isSecurityEmailType = (type: string): boolean => SECURITY_EMAIL_NOTIFICATION_TYPES.has(type);

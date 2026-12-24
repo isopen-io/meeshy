@@ -33,6 +33,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { NotificationType } from '@meeshy/shared/types/notification';
+import { NOTIFICATION_PREFERENCE_DEFAULTS } from '@meeshy/shared/types/preferences';
 import {
   GAME_NOTIFICATION_DAILY_CAP,
   countsAgainstGameDailyCap,
@@ -51,6 +52,7 @@ import { notificationString, type NotificationStringKey } from '@meeshy/shared/u
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { getCacheStore } from '../CacheStore';
+import { isInDndNow } from '../notifications/dndClock';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import type { NotificationService } from '../notifications/NotificationService';
 import { FLAME_USER_SELECT, flameFactsOf, servedFlameDays, type FlameFacts } from './FlameService';
@@ -354,8 +356,8 @@ export class GameNotifier {
       return 'skipped:daily-cap';
     }
 
-    // Le créneau ne se prend que pour une notification CRÉÉE : un refus (Ne pas déranger) ou une
-    // panne le rend, sinon un résultat de ligue tombé la nuit taisait la notification du matin.
+    // Le créneau ne se prend que pour une notification ANNONCÉE : un refus, une panne ou un push coupé par
+    // « Ne pas déranger » (#26130) le rend, sinon un résultat de ligue tombé la nuit taisait la notification du matin.
     const release = async () => {
       if (dayKey !== null) await throttle.del?.(dayKey).catch(() => undefined);
     };
@@ -385,6 +387,7 @@ export class GameNotifier {
       if (plan.deferrable) await throttle.del?.(onceKey).catch(() => undefined);
       return 'skipped:declined';
     }
+    if (dayKey !== null && (await this.pushHeldByDnd(event.recipientId, now))) await release();
     return 'sent';
   }
 
@@ -409,6 +412,17 @@ export class GameNotifier {
     if (!user || user.isActive === false || user.deletedAt != null) return null;
     const full = [user.firstName, user.lastName].filter((part) => nonEmpty(part) !== null).join(' ');
     return { id: user.id, username: user.username, displayName: nonEmpty(user.displayName) ?? (full || user.username), avatar: user.avatar ?? null };
+  }
+
+  /** La ligne est dans la liste, mais son push est coupé par la fenêtre : elle n'a interrompu personne. */
+  private async pushHeldByDnd(userId: string, now: Date): Promise<boolean> {
+    try {
+      const row = await this.prisma.userPreferences.findFirst({ where: { userId }, select: { notification: true } });
+      const prefs = { ...NOTIFICATION_PREFERENCE_DEFAULTS, ...((row?.notification ?? {}) as Record<string, unknown>) };
+      return await isInDndNow(this.prisma, userId, prefs, now);
+    } catch {
+      return false;
+    }
   }
 
   /** `notification.gameEnabled === false` — l'absence vaut « reçu » (un document antérieur au réglage). */

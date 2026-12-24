@@ -150,7 +150,7 @@ import { consumePairNotificationBudget, pairNotificationBudgetAllows } from './p
 import { refusesActorContent } from './blocked-actor-content';
 import { blockerContentMatch } from './blockerContentMatch';
 import { isPushOnlyNotificationType } from './push-only-types';
-import { isSecurityEmailType } from './security-types';
+import { emailsThroughDoNotDisturb, isSecurityEmailType } from './security-types';
 import { bannerTextsWithoutActorName, pushActorOfRow, senderIdentityPushFields } from './senderIdentityPushFields';
 
 /** Budget APNs — au-delà, la charge est dégradée par étages (cf. `createNotification`). */
@@ -1261,8 +1261,8 @@ export class NotificationService {
           // by the bare user id is always empty, so a bare-id check would mark
           // every online user "offline" and fire spurious immediate emails.
           const sockets = this.io ? await this.io.in(ROOMS.user(params.userId)).fetchSockets() : [];
-          // #26130 — une ligne écrite pendant « Ne pas déranger » n'envoie pas d'e-mail social ; la sécurité, si.
-          const quiet = !isSecurityEmailType(params.type) && notifPrefs !== null && (await isInDndNow(this.prisma, params.userId, notifPrefs));
+          // #26130 — une ligne écrite pendant « Ne pas déranger » n'envoie pas d'e-mail social ; la sécurité et « Tout va bien ? », si.
+          const quiet = !emailsThroughDoNotDisturb(params.type) && notifPrefs !== null && (await isInDndNow(this.prisma, params.userId, notifPrefs));
           if (sockets.length === 0 && !quiet) {
             const { getCacheStore } = await import('../CacheStore');
             const cache = getCacheStore();

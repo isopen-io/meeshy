@@ -3,7 +3,7 @@
  *
  * Il décide si l'appareil sonne, jamais si l'on saura au réveil qu'on a manqué un appel ou reçu une demande d'ami.
  * L'e-mail immédiat d'une notification sociale garde le même silence que le push ; celui d'une alerte de sécurité
- * part toujours (#18910).
+ * (#18910) et celui de « Tout va bien ? » partent toujours.
  *
  * @jest-environment node
  */
@@ -221,6 +221,16 @@ describe('Ne pas déranger ne coupe que le push', () => {
 
     expect(email.sendNotificationEmail).not.toHaveBeenCalled();
     expect(mockSetnx).not.toHaveBeenCalled();
+  });
+
+  it("« Tout va bien ? » envoie son e-mail pendant la fenêtre : le push coupé, rien d'autre ne poserait la question à temps", async () => {
+    const { service, email } = makeWorld();
+
+    await service.createNotification({
+      userId: 'u1', type: 'wellness_check', priority: 'high', content: 'Tout va bien ?', context: {}, metadata: { action: 'none' } as never,
+    });
+
+    expect(email.sendNotificationEmail).toHaveBeenCalledTimes(1);
   });
 
   it("le même appel manqué hors de la fenêtre envoie son e-mail", async () => {
