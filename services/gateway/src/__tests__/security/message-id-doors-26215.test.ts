@@ -55,7 +55,7 @@ const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'r
 const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
 const REPLIED_PIECE = reply(REST_SEND);
 const PAGE_CURSOR: Exempt = { exempt: 'un curseur, qui ne sert pas ce qu’il désigne ; pas encore résolu dans les bornes de sa page : #26252' };
-const VOICE_ANALYSIS: Exempt = { exempt: 'pas encore alignée sur les droits du message : #26234' };
+const VOICE_ANALYSIS: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice-analysis.ts#lookupVoice', via: 'lookupVoice' };
 /** Modifier et supprimer : le plancher se juge dans l'admission partagée, avant tout rôle ; sa date y est un champ exigé. */
 const EDIT: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageEditAdmission.ts#readLiveMembership', via: 'admitMessageEdit' };
 const DELETE: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageDeleteAdmission.ts#admitMessageDelete', via: 'admitMessageDelete' };
@@ -146,7 +146,7 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/translation.ts TranslateRequestSchema.message_id': translation('routes/translation.ts'),
   'routes/translation.ts TranslateRequest.messageId': translation('routes/translation.ts'),
   'routes/user-deletions.ts request.messageIds': { law: 'idsOpenedByHistory', at: 'routes/user-deletions.ts#messagesBulkDeleteForMeHandler' },
-  'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.messageId': { exempt: 'rendu tel quel à l’appelant : aucun message n’est lu' },
+  'routes/voice-analysis.ts AnalyzeAttachmentsBatchBody.messageId': { exempt: 'accepté puis ignoré : le message est celui de la pièce' },
   'validation/mentions-schemas.ts MessageIdParamSchema.messageId': SHAPE,
   'validation/message-read-status-schemas.ts DeliveryReceiptParamsSchema.messageId': SHAPE,
   'validation/message-read-status-schemas.ts MessageIdParamSchema.messageId': SHAPE,

@@ -22,19 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,12 +51,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.LocalDate
 import me.meeshy.sdk.model.VoiceProfile
 import me.meeshy.sdk.model.VoiceProfileStatus
 import me.meeshy.sdk.model.voice.VoiceSample
 import me.meeshy.sdk.model.voice.VoiceWizardError
-import me.meeshy.sdk.model.voice.VoiceWizardRules
 import me.meeshy.sdk.model.voice.VoiceWizardState
 import me.meeshy.sdk.model.voice.VoiceWizardStep
 import me.meeshy.ui.R
@@ -76,7 +68,6 @@ public const val VOICE_WIZARD_PROGRESS_TAG: String = "voice_wizard_progress"
 public const val VOICE_WIZARD_CLOSE_TAG: String = "voice_wizard_close"
 public const val VOICE_WIZARD_CONSENT_TOGGLE_TAG: String = "voice_wizard_consent_toggle"
 public const val VOICE_WIZARD_CONSENT_CONTINUE_TAG: String = "voice_wizard_consent_continue"
-public const val VOICE_WIZARD_AGE_VERIFY_TAG: String = "voice_wizard_age_verify"
 public const val VOICE_WIZARD_FINISH_TAG: String = "voice_wizard_finish"
 public const val VOICE_WIZARD_ERROR_TAG: String = "voice_wizard_error"
 
@@ -90,7 +81,6 @@ private val MIN_TARGET = 48.dp
 @StringRes
 public fun voiceWizardStepTitle(step: VoiceWizardStep): Int = when (step) {
     VoiceWizardStep.CONSENT -> R.string.voiceProfile_wizard_title
-    VoiceWizardStep.AGE_VERIFICATION -> R.string.voiceProfile_age_title
     VoiceWizardStep.RECORDING -> R.string.voiceProfile_recording_title
     VoiceWizardStep.PROCESSING -> R.string.voiceProfile_processing_title
     VoiceWizardStep.COMPLETE -> R.string.voiceProfile_complete_title
@@ -98,7 +88,7 @@ public fun voiceWizardStepTitle(step: VoiceWizardStep): Int = when (step) {
 
 /**
  * L'assistant de création du profil vocal (iOS `VoiceProfileWizardView`) : barre de progression par segments, puis
- * consentement, âge, enregistrement, traitement et récapitulatif. Écran sans état propre : [state] vient du modèle de
+ * consentement, enregistrement, traitement et récapitulatif. Écran sans état propre : [state] vient du modèle de
  * vue, chaque geste remonte par un rappel. L'accent est un paramètre de l'appelant ; [recordingContent] reçoit
  * l'écran d'échantillons (par défaut [VoiceRecordingView]).
  */
@@ -108,8 +98,6 @@ public fun VoiceProfileWizardView(
     onClose: () -> Unit,
     onConsentChange: (Boolean) -> Unit,
     onContinueFromConsent: () -> Unit,
-    onBirthDateChange: (LocalDate) -> Unit,
-    onVerifyAge: () -> Unit,
     onSamplesReady: (List<VoiceSample>) -> Unit,
     onErrorDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -125,7 +113,6 @@ public fun VoiceProfileWizardView(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.step) {
                 VoiceWizardStep.CONSENT -> ConsentStep(state, accent, onConsentChange, onContinueFromConsent)
-                VoiceWizardStep.AGE_VERIFICATION -> AgeStep(state, accent, onBirthDateChange, onVerifyAge)
                 VoiceWizardStep.RECORDING -> RecordingStep(recordingContent, onSamplesReady)
                 VoiceWizardStep.PROCESSING -> ProcessingStep(state, accent)
                 VoiceWizardStep.COMPLETE -> CompleteStep(state.profile, accent, onClose)
@@ -263,35 +250,6 @@ private fun ConsentPoint(icon: ImageVector, @StringRes text: Int, accent: Color)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AgeStep(state: VoiceWizardState, accent: Color, onBirthDateChange: (LocalDate) -> Unit, onVerify: () -> Unit) {
-    val tokens = MeeshyTheme.tokens
-    val today = remember { LocalDate.now() }
-    val pickerState = rememberDatePickerState(
-        initialSelectedDateMillis = state.birthDate.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
-        selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                VoiceWizardRules.isSelectableBirthDate(VoiceWizardRules.dayFromPicker(utcTimeMillis), today)
-
-            override fun isSelectableYear(year: Int): Boolean = year <= VoiceWizardRules.voiceCloningBirthDateLimit(today).year
-        },
-    )
-    LaunchedEffect(pickerState.selectedDateMillis) {
-        pickerState.selectedDateMillis?.let { onBirthDateChange(VoiceWizardRules.dayFromPicker(it)) }
-    }
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = MeeshySpacing.xl, vertical = MeeshySpacing.lg),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-    ) {
-        Text(stringResource(R.string.voiceProfile_age_title), color = tokens.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-        Text(stringResource(R.string.voiceProfile_age_description), color = tokens.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center)
-        DatePicker(state = pickerState, title = null, headline = { Text(stringResource(R.string.voiceProfile_age_birthDate), color = tokens.textSecondary, fontSize = 13.sp) }, showModeToggle = false)
-        PrimaryButton(stringResource(R.string.voiceProfile_age_verify), accent, !state.isLoading, VOICE_WIZARD_AGE_VERIFY_TAG, onVerify)
-    }
-}
-
 @Composable
 private fun RecordingStep(content: @Composable (onSamplesReady: (List<VoiceSample>) -> Unit) -> Unit, onSamplesReady: (List<VoiceSample>) -> Unit) {
     val tokens = MeeshyTheme.tokens
@@ -396,7 +354,6 @@ private fun RecapRow(label: String, value: String) {
 @Composable
 private fun ErrorAlert(error: VoiceWizardError, accent: Color, onDismiss: () -> Unit) {
     val message = when (error) {
-        VoiceWizardError.UNDER_AGE -> R.string.voiceProfile_age_tooYoungError
         VoiceWizardError.CONSENT -> R.string.voiceProfile_wizard_error_consent
         VoiceWizardError.UPLOAD -> R.string.voiceProfile_wizard_error_upload
     }

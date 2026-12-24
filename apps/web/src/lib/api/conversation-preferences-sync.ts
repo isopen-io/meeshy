@@ -28,7 +28,7 @@ import type { Conversation } from './types';
  * de la liste jusqu'à sa relecture, un historique vidé restait dans le fil
  * ouvert, et un réglage d'application attendait sa fenêtre de trente minutes.
  *
- * - **Portée conversation** — l'instantané COMPLET et versionné : les onze
+ * - **Portée conversation** — l'instantané COMPLET et versionné : les douze
  *   champs que la ligne SERVIE déclare (`ROW_FIELDS` ; `mentionsOnly`,
  *   `orderInCategory` et `clearHistoryBefore` depuis #18925) se posent sur la
  *   ligne et la fiche du fil, avec la `version` de la diffusion. Rien d'autre
@@ -75,6 +75,7 @@ const SERVED_DEFAULTS: Payload = {
   reaction: null,
   appearance: null,
   clearHistoryBefore: null,
+  translationDisplay: 'inherit',
 };
 
 /** Les champs que la ligne SERVIE déclare (`userPreferences`,
@@ -92,6 +93,7 @@ const ROW_FIELDS: ReadonlyArray<readonly [string, (value: unknown) => boolean]> 
   ['customName', isTextOrNull],
   ['reaction', isTextOrNull],
   ['appearance', () => true],
+  ['translationDisplay', (value) => typeof value === 'string'],
 ];
 
 const rowFieldsOf = (served: Payload): Payload =>
@@ -100,7 +102,7 @@ const rowFieldsOf = (served: Payload): Payload =>
   );
 
 const FLAG_KEYS = ['isPinned', 'isMuted', 'isArchived'] as const satisfies readonly OverrideKey[];
-const PREFERENCE_KEYS = ['reaction', 'categoryId', 'customName'] as const satisfies readonly OverrideKey[];
+const PREFERENCE_KEYS = ['reaction', 'categoryId', 'customName', 'translationDisplay'] as const satisfies readonly OverrideKey[];
 
 /** Les overrides que la valeur servie CONFIRME — et eux seuls. */
 function confirmedOverrides(override: ConversationOverride | undefined, fields: Payload): readonly OverrideKey[] {

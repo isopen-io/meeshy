@@ -569,8 +569,8 @@ export async function meConsentsRoutes(fastify: FastifyInstance) {
           return sendNotFound(reply, 'USER_NOT_FOUND');
         }
 
-        // #17309 — le clonage vocal ne s'accorde qu'à 18 ans révolus, au jour
-        // près ; sans date de naissance, refusé. Le retrait reste toujours libre.
+        // Le clonage vocal ne demande pas l'âge (#26323) ; une date déjà déclarée
+        // de moins de 18 ans le refuse (#17309). Le retrait reste toujours libre.
         if (purpose === 'voice-cloning' && body.granted && !isVoiceCloningAgeAdmitted(existing.birthDate, new Date())) {
           return sendForbidden(reply, 'VOICE_CLONING_AGE_REQUIRED', {
             code: 'VOICE_CLONING_AGE_REQUIRED',

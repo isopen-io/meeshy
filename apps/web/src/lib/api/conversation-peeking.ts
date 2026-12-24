@@ -8,6 +8,7 @@ import type { SocketClient } from '@/lib/net/socket';
 
 import type { VisibilitySource } from './app-state-presence';
 import { isHereIn, type ViewingStoreApi } from './conversation-viewing';
+import { EMPTY_PEEK_JOURNAL, journalAfter, type PeekJournal } from './peek-journal';
 
 /**
  * L'ÉPIAGE D'UNE CONVERSATION (#26258) — miroir de la passerelle
@@ -22,12 +23,17 @@ import { isHereIn, type ViewingStoreApi } from './conversation-viewing';
  *
  * LA RÉCEPTION : les épieurs par conversation. Chacun s'oublie après
  * `clientExpiryMs` sans renouvellement, une coupure vide tout, et un compte que
- * `viewingStore` dit ICI n'épie pas, quel que soit l'ordre d'arrivée.
+ * `viewingStore` dit ICI n'épie pas, quel que soit l'ordre d'arrivée. Chaque
+ * changement s'écrit dans le journal de la session (`peek-journal.ts`).
  */
 
 export type PeekingState = {
   readonly byConversation: Readonly<Record<string, readonly string[]>>;
+  readonly journal: PeekJournal;
   replace(conversationId: string, userIds: readonly string[]): void;
+  /** NOTRE lien est tombé : plus aucun 👀, et des épiages que la même personne peut reprendre. */
+  cut(): void;
+  /** Le compte a changé : ni épieurs, ni journal. */
   clear(): void;
 };
 
@@ -40,17 +46,32 @@ export const peekersIn = (state: Pick<PeekingState, 'byConversation'>, conversat
 
 const sameList = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((id, index) => id === b[index]);
 
-export function createPeekingStore(): PeekingStoreApi {
+export function createPeekingStore(now: () => number = Date.now): PeekingStoreApi {
   return createStore<PeekingState>((set) => ({
     byConversation: {},
+    journal: EMPTY_PEEK_JOURNAL,
     replace: (conversationId, userIds) =>
       set((state) => {
         const next = [...new Set(userIds)];
-        if (sameList(peekersIn(state, conversationId), next)) return state;
+        const before = peekersIn(state, conversationId);
+        if (sameList(before, next)) return state;
         const { [conversationId]: _previous, ...others } = state.byConversation;
-        return { byConversation: next.length === 0 ? others : { ...others, [conversationId]: next } };
+        return {
+          byConversation: next.length === 0 ? others : { ...others, [conversationId]: next },
+          journal: journalAfter(state.journal, { conversationId, before, after: next, now: now(), cut: false }),
+        };
       }),
-    clear: () => set((state) => (Object.keys(state.byConversation).length === 0 ? state : { byConversation: {} })),
+    cut: () =>
+      set((state) => {
+        const shown = Object.entries(state.byConversation);
+        if (shown.length === 0) return state;
+        const at = now();
+        return {
+          byConversation: {},
+          journal: shown.reduce((journal, [conversationId, before]) => journalAfter(journal, { conversationId, before, after: NOBODY, now: at, cut: true }), state.journal),
+        };
+      }),
+    clear: () => set((state) => (Object.keys(state.byConversation).length === 0 && state.journal.size === 0 ? state : { byConversation: {}, journal: EMPTY_PEEK_JOURNAL })),
   }));
 }
 
@@ -174,10 +195,10 @@ export function bindConversationPeeking(params: {
   };
   const showable = (conversationId: string, userId: string): boolean =>
     userId !== viewerId() && !isHereIn(viewing.getState(), conversationId, userId);
-  const forgetAll = (): void => {
+  const cutAll = (): void => {
     for (const cancel of forgets.values()) cancel();
     forgets.clear();
-    store.getState().clear();
+    store.getState().cut();
   };
   const silence = (): void => {
     for (const stopBeat of beats.values()) stopBeat();
@@ -186,13 +207,13 @@ export function bindConversationPeeking(params: {
 
   const onAuthenticated = (): void => {
     authenticated = true;
-    forgetAll();
+    cutAll();
     silence();
     sync();
   };
   const onDisconnect = (): void => {
     authenticated = false;
-    forgetAll();
+    cutAll();
     silence();
   };
   const onStart = (payload: unknown): void => {
@@ -238,6 +259,8 @@ export function bindConversationPeeking(params: {
     unwatch();
     unyield();
     silence();
-    forgetAll();
+    /* La connexion se refait aussi pour un jeton renouvelé : une coupure. Le compte qui change efface le
+       journal lui-même (`identity-scoped-stores.ts`). */
+    cutAll();
   };
 }

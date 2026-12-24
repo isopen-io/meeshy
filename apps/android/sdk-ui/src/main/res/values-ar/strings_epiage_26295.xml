@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- « Qui épie ? » (#26295) : la ligne de l'en-tête, puis la feuille que 👀 ouvre. -->
+    <string name="conversation_peek_line_two">%1$s و%2$s يسترقان النظر إلى المحادثة</string>
+    <plurals name="conversation_peek_line_count">
+        <item quantity="zero">لا أحد يسترق النظر</item>
+        <item quantity="one">شخص واحد يسترق النظر</item>
+        <item quantity="two">شخصان يسترقان النظر</item>
+        <item quantity="few">%1$d أشخاص يسترقون النظر</item>
+        <item quantity="many">%1$d شخصًا يسترقون النظر</item>
+        <item quantity="other">%1$d شخص يسترقون النظر</item>
+    </plurals>
+    <!-- La feuille d'un groupe : le nombre s'écrit en grand, `_rest` est ce qui le suit ; TalkBack lit la phrase entière. -->
+    <plurals name="conversation_peek_sheet_count">
+        <item quantity="zero">لا أحد يسترق النظر الآن</item>
+        <item quantity="one">شخص واحد يسترق النظر الآن</item>
+        <item quantity="two">شخصان يسترقان النظر الآن</item>
+        <item quantity="few">%1$d أشخاص يسترقون النظر الآن</item>
+        <item quantity="many">%1$d شخصًا يسترقون النظر الآن</item>
+        <item quantity="other">%1$d شخص يسترقون النظر الآن</item>
+    </plurals>
+    <plurals name="conversation_peek_sheet_count_rest">
+        <item quantity="zero">لا أحد يسترق النظر الآن</item>
+        <item quantity="one">شخص يسترق النظر الآن</item>
+        <item quantity="two">شخصان يسترقان النظر الآن</item>
+        <item quantity="few">أشخاص يسترقون النظر الآن</item>
+        <item quantity="many">شخصًا يسترقون النظر الآن</item>
+        <item quantity="other">شخص يسترقون النظر الآن</item>
+    </plurals>
+    <string name="conversation_peek_sheet_nobody">لا أحد يسترق النظر الآن</string>
+    <string name="conversation_peek_sheet_unknown_member">عضو</string>
+    <!-- La feuille d'une conversation privée. -->
+    <string name="conversation_peek_sheet_peer_now">%1$s يسترق النظر الآن</string>
+    <string name="conversation_peek_sheet_peer_gone">%1$s لم يعد يسترق النظر</string>
+    <string name="conversation_peek_sheet_started">بدأ</string>
+    <string name="conversation_peek_sheet_stopped">توقف</string>
+    <string name="conversation_peek_sheet_ongoing">جارٍ</string>
+    <string name="conversation_peek_sheet_kept_here">محفوظ على هذا الهاتف فقط، ويُمحى عند مغادرة Meeshy.</string>
+</resources>

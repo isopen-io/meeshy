@@ -231,6 +231,13 @@ void Promise.all([
   }),
 );
 
+/* Les paires de langues traduites par défaut (#26314), relues à chaque connexion
+   et à chaque retour au premier plan : le serveur en ouvre ou en ferme une sans
+   nouvelle version. Sans réponse, l'original reste. */
+void import('@/lib/api/translation-rules').then(({ syncTranslationRules }) => {
+  if (apiDeps.source === 'gateway') syncTranslationRules({ sessionStore, queryClient: appQueryClient, deps: apiDeps, page: document });
+});
+
 /* Le clavier virtuel posé sur `<html>` (#10005) : Safari iOS le fait
    RECOUVRIR la page, `h-app` le retire des écrans d'application. Aucun clavier
    ne s'ouvre avant la première peinture : `import()` le tient hors d'elle. */
@@ -248,6 +255,8 @@ void import('@/lib/view/keyboard-viewport').then(({ installKeyboardViewport }) =
  */
 /* Une story ouverte à froid montre d'abord son média (#25632, `content-first.ts`). */
 void appContentFirst.shown.then(() => import('@/lib/api/realtime'));
+/* Les traductions demandées (#26314) se retrouvent au lancement et s'annoncent une fois. */
+void appContentFirst.shown.then(() => import('@/lib/translation/live'));
 
 /**
  * L'APPAREIL FINIT CE QU'UN RETRAIT RATÉ A LAISSÉ (audit #10237) — un compte

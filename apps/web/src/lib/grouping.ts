@@ -3,7 +3,6 @@ import { currentInterfaceLanguage } from './interface-language';
 import { protectionOf } from './reading-mode/protection';
 import { endToEndSealed } from './view/end-to-end-sealed';
 import { isSystemMessage } from './view/message-badges';
-import { translatedLanguagesOf } from './view/message';
 import { voicemailsUnderTheirCall } from './view/voicemail-placement';
 import type { StickerFusionView } from './stickers/sticker-duos';
 
@@ -90,6 +89,8 @@ export type PlaceOptions = {
   readonly timeZone?: string;
   /** L'horloge de la protection (un éphémère échu ne porte rien) ; `Date.now()` sinon. */
   readonly now?: number;
+  /** Ce message porte-t-il « Voir en français » pour ce lecteur (#26314) ? Absent : aucune action. */
+  readonly offersTranslation?: (message: Message) => boolean;
 };
 
 /** Cette rangée porte-t-elle la bande de drapeaux de sa suite ? (#24663) */
@@ -97,22 +98,21 @@ export const carriesGroupFlags = (row: PlacedMessage): boolean =>
   row.flagGroup === undefined ? row.tail : row.flagGroup !== null;
 
 /**
- * UN MESSAGE QUI MONTE DES DRAPEAUX — traduit (texte ou piste audio) et lu en
- * clair : la loi du pied (`mountsBottomLine`) vue d'avant le rendu. Un sticker,
- * un emoji seul, un média sans texte, un message voilé, supprimé ou scellé n'en
- * montre aucun, et ne peut donc pas porter ceux de sa suite.
+ * UN MESSAGE QUI PORTE L'ACTION DE TRADUCTION — la réponse du lecteur
+ * (`offersMessageTranslation`), et un contenu lu en clair : un message voilé,
+ * supprimé ou scellé n'en montre aucune, et ne porte donc pas celle de sa suite.
  */
-const offersLanguageFlags = (message: Message, now: number): boolean =>
-  translatedLanguagesOf(message).length > 0 && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
+const carriesAction = (message: Message, options: PlaceOptions, now: number): boolean =>
+  options.offersTranslation?.(message) === true && protectionOf(message, now) === 'standard' && !endToEndSealed(message);
 
 /** Les drapeaux d'une suite, sur son dernier message traduisible (#24663 ; iOS : `isLastInGroup` seul les perdait). */
-function withFlagGroups(rows: readonly PlacedMessage[], now: number): readonly PlacedMessage[] {
+function withFlagGroups(rows: readonly PlacedMessage[], options: PlaceOptions, now: number): readonly PlacedMessage[] {
   const runEnds = rows.flatMap((row, i) => (row.tail ? [i] : []));
   const carrierOf = new Map<number, readonly string[]>();
   runEnds.forEach((end, k) => {
     const start = k === 0 ? 0 : (runEnds[k - 1] ?? -1) + 1;
     const run = rows.slice(start, end + 1);
-    const last = run.map((row) => offersLanguageFlags(row.message, now)).lastIndexOf(true);
+    const last = run.map((row) => carriesAction(row.message, options, now)).lastIndexOf(true);
     if (last >= 0) carrierOf.set(start + last, run.map((row) => row.message.id));
   });
   return rows.map((row, i) => ({ ...row, flagGroup: carrierOf.get(i) ?? null }));
@@ -158,7 +158,7 @@ export function place(messages: readonly Message[], options: PlaceOptions): read
           : dayLabel(message.createdAt, options),
     };
   });
-  return withFlagGroups(rows, options.now ?? Date.now());
+  return withFlagGroups(rows, options, options.now ?? Date.now());
 }
 
 /**

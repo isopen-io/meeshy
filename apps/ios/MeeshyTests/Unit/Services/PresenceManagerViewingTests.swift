@@ -162,4 +162,22 @@ final class PresenceManagerViewingTests: XCTestCase {
         XCTAssertTrue(sut.isHere(userId: "peer", conversationId: "conv-direct"))
         XCTAssertEqual(sut.presenceState(for: "peer"), PresenceState.online)
     }
+
+    // MARK: - Le journal des épiages (#26295)
+
+    private func peek(_ userId: String) -> ConversationPeekingEvent {
+        .started(ConversationPeekingChange(userId: userId, conversationId: "conv-peek"))
+    }
+
+    func test_lostLink_keepsThePeekJournal_andLogoutErasesIt() {
+        sut.peekers.clear()
+        sut.peekers.apply(peek("peer"))
+
+        sut.clearConversationViewers()
+        XCTAssertEqual(sut.peekers.users(in: "conv-peek"), [])
+        XCTAssertEqual(sut.peekers.journal.sessions(in: "conv-peek").map(\.isOngoing), [false])
+
+        sut.resetForLogout()
+        XCTAssertTrue(sut.peekers.journal.conversationIds.isEmpty)
+    }
 }

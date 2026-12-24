@@ -22,7 +22,8 @@ import me.meeshy.sdk.model.SocketEventsPeeking
 import me.meeshy.sdk.model.presence.ConversationPeekers
 import me.meeshy.sdk.model.presence.PeekingChange
 import me.meeshy.sdk.model.presence.PeekingEvent
-import me.meeshy.sdk.model.presence.PeekingLedger
+import me.meeshy.sdk.model.presence.PeekingJournal
+import me.meeshy.sdk.model.presence.PeekingSession
 import me.meeshy.sdk.model.presence.PeekingTiming
 import me.meeshy.sdk.model.socket.SocketEventNames
 import me.meeshy.sdk.net.TokenStore
@@ -37,6 +38,8 @@ import javax.inject.Singleton
  *
  * - REÇOIT `peeking:start/stop/snapshot` et tient [peekers]. L'audience est décidée par la passerelle ; rien n'est
  *   fabriqué. Un épieur muet depuis [PeekingTiming.CLIENT_EXPIRY_MS] est oublié, tout l'est à la coupure ;
+ * - en DÉRIVE le [journal] des épiages de la session (#26295), à l'horloge du téléphone : en mémoire seulement, fermé à
+ *   la coupure de notre lien, effacé quand le compte s'en va ([detach]) ;
  * - ÉCOUTE `viewing:start/stop/snapshot` pour une seule raison : « est dans la conversation » l'emporte sur 👀 ;
  * - PILOTE le [ConversationPeekingReporter] : premier plan, renouvellement toutes les 10 s tant qu'un aperçu est
  *   affiché, ré-annonce à la (re)connexion.
@@ -51,6 +54,7 @@ class ConversationPeekingBinding internal constructor(
     private val rooms: ConversationRoomRegistry,
     private val currentUserId: () -> String?,
     private val dispatcher: CoroutineDispatcher,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : RealtimeBinding {
 
     @Inject
@@ -72,11 +76,16 @@ class ConversationPeekingBinding internal constructor(
     )
 
     private val lock = Any()
-    private var ledger = PeekingLedger()
+    private var peeking = PeekingSession()
     private val _peekers = MutableStateFlow(ConversationPeekers())
 
     /** Qui épie quelle conversation. Un renouvellement ne change pas la valeur : il n'émet donc rien. */
     val peekers: StateFlow<ConversationPeekers> = _peekers.asStateFlow()
+
+    private val _journal = MutableStateFlow(PeekingJournal())
+
+    /** Les épiages vus depuis l'ouverture de la session, par conversation. Jamais écrits, jamais envoyés. */
+    val journal: StateFlow<PeekingJournal> = _journal.asStateFlow()
 
     private var active = false
     private var scope: CoroutineScope? = null
@@ -90,9 +99,9 @@ class ConversationPeekingBinding internal constructor(
             val session = CoroutineScope(SupervisorJob() + dispatcher)
             scope = session
             session.launch { socketManager.connected.collect { reporter.renew() } }
-            session.launch { socketManager.disconnected.collect { apply(PeekingEvent.SessionEnded) } }
+            session.launch { socketManager.disconnected.collect { apply(PeekingEvent.LinkLost) } }
             session.launch {
-                socketManager.connectionState.collect { if (it != SocketConnectionState.CONNECTED) apply(PeekingEvent.SessionEnded) }
+                socketManager.connectionState.collect { if (it != SocketConnectionState.CONNECTED) apply(PeekingEvent.LinkLost) }
             }
             session.launch { rooms.left.collect { apply(PeekingEvent.RoomLeft(it)) } }
             session.launch { appState.foreground.collect { it?.let(reporter::setForeground) } }
@@ -109,9 +118,10 @@ class ConversationPeekingBinding internal constructor(
         if (socketManager.isConnected) reporter.renew()
     }
 
+    /** La session du compte se ferme (déconnexion, changement de compte), jamais une simple coupure de la socket. */
     override fun detach() {
         synchronized(lock) {
-            apply(PeekingEvent.SessionEnded)
+            apply(PeekingEvent.AccountLeft)
             active = false
             scope?.cancel()
             scope = null
@@ -129,9 +139,10 @@ class ConversationPeekingBinding internal constructor(
 
     private fun apply(event: PeekingEvent) = synchronized(lock) {
         if (!active) return@synchronized
-        ledger = ledger.applying(event, currentUserId())
-        renewExpiries(ledger.peekers, event.announced)
-        _peekers.value = ledger.peekers
+        peeking = peeking.applying(event, currentUserId(), now())
+        renewExpiries(peeking.ledger.peekers, event.announced)
+        _journal.value = peeking.journal
+        _peekers.value = peeking.ledger.peekers
     }
 
     /** Chaque nouvelle d'un épieur ([announced]) repousse son oubli ; qui n'épie plus n'a plus de minuterie. */

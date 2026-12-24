@@ -1592,3 +1592,16 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 **Écarté.** Un `LocalConversationPeekers` lu par `MeeshyAvatar` lui-même : l'atome ne sait pas si l'avatar est celui d'une conversation ou d'une personne, et 👀 serait apparu sur des profils.
 
 **Preuve.** `ConversationPeekingTest`, `PeekingReporterLawTest`, `SocketEventsPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest`, `ConversationPeekingReporterTest`, `ConversationPeekEntryTest` (`:sdk-core`) ; `ConversationPeekSurfacesTest` (`:sdk-ui`) ; `ConversationRowRecompositionTest`, `ConversationPeekViewModelTest` (`:feature:conversations`).
+
+## ADR-055 — Toucher 👀 dit qui épie ; l'historique d'une conversation privée vit dans la mémoire du téléphone (2026-12-24, #26295, suite d'ADR-054)
+
+**Décision.**
+- **Le journal est dérivé, jamais reçu.** `PeekingJournal` compare ce que l'écran montrait avant et après chaque événement, à l'horloge du téléphone : un renouvellement ne change rien, donc n'écrit rien. Il tient en mémoire (50 épiages par conversation, 200 conversations) ; ni disque, ni réseau, ni champ de contrat.
+- **`SessionEnded` devient deux événements.** `LinkLost` (notre socket coupe) ferme les épiages et laisse la même ligne se rouvrir si la personne revient dans les 45 s ; `AccountLeft` (déconnexion, changement de compte) efface tout.
+- **👀 est un bouton là où l'hôte le demande** (`onTap` de `AvatarPeekBadge` et `ConversationPeekOverlay`) : la liste et l'en-tête. Ailleurs il reste un signe, sans zone ni geste.
+- **48 dp centrés sur 👀, partagés avec le visage au plus proche des deux centres.** Sur un avatar de 44 dp, cette zone couvre le centre du visage ; la donner entière à 👀 volerait le profil. Le doigt posé n'est pas consommé : l'appui long et le balayage restent à l'avatar et à la ligne.
+- **La feuille vit au niveau de l'écran** (`ConversationListDialog.Peekers`, `ChatHeaderHost`) : une ligne qui remonte dans la liste, ou un en-tête qui se replie, ne la ferme pas.
+
+**Écarté.** Un historique servi par la passerelle (il deviendrait une trace de surveillance) ; un `combinedClickable` sur 👀, qui consomme le doigt posé et retire l'appui long à l'avatar.
+
+**Preuve.** `PeekingJournalTest`, `ConversationPeekSubjectTest`, `ConversationPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest` (`:sdk-core`) ; `ConversationPeekersSheetTest` (`:sdk-ui`) ; `ChatHeaderPeekTest`, `ChatHeaderAvatarDoorTest` (`:feature:chat`) ; `ConversationRowAvatarTest`, `ConversationListDialogsTest` (`:feature:conversations`).

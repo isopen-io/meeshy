@@ -49,7 +49,7 @@ import { useConversationPreview } from '@/lib/view/use-conversation-preview';
 import { navigate, useIsCurrentPath } from '@/lib/router';
 import { Link, href } from '@/routes/route-table';
 
-import { ConversationAvatar, PeekSpoken } from './conversation-avatar';
+import { AvatarPeekTarget, ConversationAvatar, PeekSpoken } from './conversation-avatar';
 import { Glyph } from './glyph';
 import { LensJoinCallButton, LensPreviewLine } from './lens-preview-line';
 import { LensCategoryPill } from './lens-category-pill';
@@ -556,6 +556,7 @@ function LensRowImpl({
             que sur un DIRECT, et un participant ANONYME n'a pas de compte —
             `identityTarget` range les deux cas sous la même absence de cible,
             et l'avatar ne paraît alors pas tapable (loi 4). */}
+        <span className="relative flex shrink-0">
         {avatarDoor.kind === 'details' && onOpenDetails !== undefined ? (
           /* LA FICHE DE LA CONVERSATION (#10300) — l'avatar d'une conversation
              non directe ouvre ses détails, comme celui d'un direct ouvre le
@@ -619,6 +620,8 @@ function LensRowImpl({
             {...(peerMoodAuthor === undefined ? {} : { moodAuthorId: peerMoodAuthor })}
           />
         )}
+        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} language={labelLanguage} outOfTabOrder />
+        </span>
 
         <div className="flex min-w-0 flex-1 flex-col justify-center">
           {/*

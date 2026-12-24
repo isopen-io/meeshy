@@ -97,7 +97,6 @@ const SKINS = [
         viewerId="u-viewer"
         ephemeralDeadline={{ state: 'none' }}
         onJumpToMessage={() => {}}
-        onPickLanguage={() => {}}
       />
     ),
   ],
@@ -113,7 +112,6 @@ const SKINS = [
             viewerId="u-viewer"
             ephemeralDeadline={{ state: 'none' }}
             onJumpToMessage={() => {}}
-            onPickLanguage={() => {}}
           />
         ),
       ] as const,

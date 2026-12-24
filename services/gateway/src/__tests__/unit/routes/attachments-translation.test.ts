@@ -244,13 +244,11 @@ describe('POST /attachments/:attachmentId/translate', () => {
     await app.close();
   });
 
-  it('returns 403 when generateVoiceClone requested but canUseVoiceCloning is false', async () => {
+  it('laisse passer un clonage demandé par une personne qui n’a pas activé le sien : seul l’accord de l’auteur compte (#26323)', async () => {
     mockGetConsentStatus.mockResolvedValue({ ...DEFAULT_CONSENT, canUseVoiceCloning: false });
     const app = await buildApp();
     const res = await injectTranslate(app, translateBody({ generateVoiceClone: true }));
-    expect(res.statusCode).toBe(403);
-    const body = res.json();
-    expect(body.error).toBe('VOICE_CLONING_NOT_ENABLED');
+    expect(res.statusCode).toBe(200);
     await app.close();
   });
 

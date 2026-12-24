@@ -48,8 +48,8 @@ describe('voiceCloningAllowedFor (#17309)', () => {
     expect(await voiceCloningAllowedFor(makePrisma({ m: { birthDate: MINOR } }), ['m'])).toBe(false);
   });
 
-  it('ferme sans date de naissance', async () => {
-    expect(await voiceCloningAllowedFor(makePrisma({ n: { birthDate: null } }), ['n'])).toBe(false);
+  it('ouvre sans date de naissance, sur le seul accord (#26323)', async () => {
+    expect(await voiceCloningAllowedFor(makePrisma({ n: { birthDate: null } }), ['n'])).toBe(true);
   });
 
   it('ferme à un adulte sans consentement au clonage', async () => {

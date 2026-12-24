@@ -1,0 +1,89 @@
+import { useCallback, useMemo } from 'react';
+import { useStore } from 'zustand/react';
+
+import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
+import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
+
+import type { Conversation, Message } from '@/lib/api/types';
+import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
+import { endToEndSealed } from './end-to-end-sealed';
+import { protectionOf } from '@/lib/reading-mode/protection';
+import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
+import { openTranslationSheet } from '@/lib/translation/sheet-opener';
+
+import { deviceTranslationWanted } from './device-translation-request';
+import { requestMessageTranslation } from './message-translation-request';
+import { messageCarriesVoice, offersMessageTranslation, type MessageTranslationHost } from './message-translation';
+import { translatedLanguagesOf } from './message';
+import { useConversationTranslationDisplay } from './use-conversation-display-languages';
+import { useTranslationSettings } from './use-display-languages';
+
+/**
+ * LA TRADUCTION, POUR TOUT UN FIL (#26314) — ce que chaque rangée peut offrir,
+ * et ce que fait le geste : montrer une version déjà là, ou la demander et la
+ * montrer dès qu'elle arrive. Un message chiffré de bout en bout ne se demande
+ * qu'à l'appareil ; un message protégé ne se demande à personne.
+ */
+export function useThreadTranslation(params: {
+  readonly conversationId: string;
+  readonly conversation: Conversation | undefined;
+  readonly messages: readonly Message[];
+  readonly viewerId: string;
+  /** Les demandes appartiennent à un compte ; un invité voit ce qui est déjà traduit. */
+  readonly hasAccount: boolean;
+  /** Pour les témoins : ce que l'appareil répond quand on lui demande s'il sait traduire. */
+  readonly probe?: (() => Promise<DeviceTranslationCapability>) | undefined;
+}): { readonly host: MessageTranslationHost; readonly offers: (message: Message) => boolean } {
+  const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
+  const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
+  const capability = useDeviceTranslationCapability(probe);
+  const chosen = useStore(translationChoiceStore, (state) => state.byContent);
+  const encryptionMode = conversation?.encryptionMode ?? null;
+
+  const serverReads = useCallback(
+    (message: Message): boolean =>
+      sharedTranslationServerReadsMessage({ conversationEncryptionMode: encryptionMode, messageIsEncrypted: message.isEncrypted, messageEncryptionMode: message.encryptionMode }),
+    [encryptionMode],
+  );
+  const canRequest = useCallback(
+    (message: Message): boolean => {
+      if (conversation === undefined || protectionOf(message, Date.now()) !== 'standard' || endToEndSealed(message)) return false;
+      const hasText = message.content.trim() !== '';
+      if (serverReads(message)) return hasAccount && isServerTranslatableLanguage(message.originalLanguage) && (hasText || messageCarriesVoice(message));
+      return (
+        hasText &&
+        capability === 'available' &&
+        deviceTranslationWanted(message, { viewerId, languages: [settings.interfaceLanguage], conversationEncryptionMode: encryptionMode })
+      );
+    },
+    [conversation, serverReads, hasAccount, capability, settings.interfaceLanguage, viewerId, encryptionMode],
+  );
+  const show = useCallback(
+    (message: Message, language: string, members?: readonly string[]): void => {
+      const run = members === undefined ? [message] : messages.filter((candidate) => candidate.id === message.id || members.includes(candidate.id));
+      run.forEach((member) => {
+        chooseContentLanguage(member.id, language);
+        const isThere = isSameLanguage(member.originalLanguage, language) || translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
+        if (isThere || !canRequest(member)) return;
+        void requestMessageTranslation({
+          message: member,
+          language,
+          conversationId,
+          viewerId,
+          encryptionMode,
+          mayLeaveDevice: serverReads(member),
+          hasDevice: capability === 'available',
+        });
+      });
+    },
+    [messages, canRequest, conversationId, viewerId, encryptionMode, serverReads, capability],
+  );
+  const host = useMemo<MessageTranslationHost>(() => ({ ...settings, canRequest, show, explore: openTranslationSheet }), [settings, canRequest, show]);
+  const offers = useCallback(
+    (message: Message): boolean => offersMessageTranslation({ message, settings, chosen: chosen.get(message.id), canRequest: canRequest(message) }),
+    [settings, chosen, canRequest],
+  );
+  return { host, offers };
+}

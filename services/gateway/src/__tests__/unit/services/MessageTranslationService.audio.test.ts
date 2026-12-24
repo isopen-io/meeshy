@@ -2184,11 +2184,11 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('includes existing voice profile when found', async () => {
-      const embeddingBuffer = Buffer.from('fake-embedding');
+      prisma.messageAttachment.findUnique.mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-voice' } } as any);
       prisma.userVoiceModel.findUnique.mockResolvedValue({
         userId: 'user-voice',
         profileId: 'prof-x',
-        embedding: embeddingBuffer,
+        embedding: Buffer.from('fake-embedding'),
         qualityScore: 0.9,
         fingerprint: null,
         voiceCharacteristics: null,
@@ -2217,13 +2217,13 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('includes chatterbox conditionals from existing voice profile', async () => {
-      const embeddingBuffer = Buffer.from('embed');
+      prisma.messageAttachment.findUnique.mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-voice' } } as any);
       const chatterboxBuffer = Buffer.from('chatterbox-data');
 
       prisma.userVoiceModel.findUnique.mockResolvedValue({
         userId: 'user-chatterbox-read',
         profileId: 'prof-chatter',
-        embedding: embeddingBuffer,
+        embedding: Buffer.from('embed'),
         qualityScore: 0.88,
         fingerprint: null,
         voiceCharacteristics: null,

@@ -170,6 +170,19 @@ describe('la caméra qui disparaît s’éteint pour le pair (#25568)', () => {
     expect(h.notices.getState().notice).toEqual({ kind: 'input-lost', input: 'camera' });
   });
 
+  test('une caméra morte pendant qu’on l’allume s’éteint pour le pair, jamais laissée « allumée » (#26344)', async () => {
+    const h = await connected();
+    const turningOn = h.engine.toggleCamera();
+    expect(h.call()?.cameraOn).toBe(true);
+    while (h.cameras[0] === undefined) await Promise.resolve();
+    (h.cameras[0] as FakeTrack).end();
+    await turningOn;
+    await flush();
+    expect(h.call()?.cameraOn).toBe(false);
+    expect(toggles(h, CLIENT_EVENTS.CALL_TOGGLE_VIDEO).at(-1)).toEqual([CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: 'call-1', enabled: false }]);
+    expect(h.notices.getState().notice).toEqual({ kind: 'input-lost', input: 'camera' });
+  });
+
   test('vaut pour chaque lien d’un groupe', async () => {
     const h = await connected({}, ['u-a', 'u-b']);
     await h.engine.toggleCamera();

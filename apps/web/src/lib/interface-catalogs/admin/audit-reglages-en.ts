@@ -55,6 +55,7 @@ const f = {
   'admin.audit.target.AgentLlmConfig': 'Agent model',
   'admin.audit.target.Agent': 'Agent',
   'admin.audit.target.EngagementScaleConfig': 'Points scale',
+  'admin.audit.target.TranslationDisplayConfig': 'Languages translated by default',
   'admin.audit.target.unknown': 'Item',
 
   // ── Audit log: action vocabulary ───────────────────────────────────────────
@@ -178,6 +179,8 @@ const f = {
   'admin.audit.action.ADMIN_REPORT_SELF_MODERATION_REFUSED.explain': 'A moderator tried to handle a report targeting their own account, publication or comment; nothing was written on the report.',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE': 'Points scale changed',
   'admin.audit.action.UPDATE_ENGAGEMENT_SCALE.explain': 'The engagement points scale — points per operation, multiplier and caps — was changed by an administrator.',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY': 'Languages translated by default changed',
+  'admin.audit.action.UPDATE_TRANSLATION_DISPLAY.explain': 'An administrator changed the list of languages translated automatically for accounts that have not chosen.',
   'admin.audit.action.TRIGGER_SERVER_OPERATION': 'Server operation triggered',
   'admin.audit.action.TRIGGER_SERVER_OPERATION.explain': 'A backup or a Docker image purge was requested from the Operations screen; the detail keeps the operation, environment and reason.',
   'admin.audit.action.SERVER_OPERATION_REFUSED': 'Server operation refused',

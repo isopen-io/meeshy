@@ -32,6 +32,7 @@ import { buildOwnerSubtitleWithDetail, targetPreviewBody } from '../notification
 import { resolvePostMedia } from '../post-media-thumbnail';
 import { loadServedPostExcerpt } from '../served-post-excerpt';
 import { commentContentSynthesis, textSynthesis } from '../content-synthesis';
+import type { RecipientPrism } from '../recipient-prism';
 import type { NotificationBuilderDependencies } from './dependencies';
 import { relayActivityToEntourage, relayRepostToEntourage } from '../fanout/activity-relay';
 
@@ -78,7 +79,7 @@ export async function createPostLikeNotification(
   // définition », #14318) — le destinataire identifie QUEL contenu sans que le
   // texte parte, et le push iOS attache la seule vignette. L'extrait servi
   // descend le Prisme du destinataire (#8731) et ne sert qu'à compter.
-  const trimmedPreview = await servedExcerpt(deps, params.postId, prism.ordered);
+  const trimmedPreview = await servedExcerpt(deps, params.postId, prism);
   const media = await resolvePostMedia(deps.prisma, params.postId);
   // Le sous-titre nomme la cible, le corps la MONTRE : le détail (texte /
   // média) descend dans le corps, que la phrase d'action n'occupe plus.
@@ -169,7 +170,7 @@ export async function createPostCommentNotification(
   // cadrage du destinataire.
   const prism = await deps.resolveRecipientPrism(params.postAuthorId);
   const lang = prism.lang;
-  const trimmedPostPreview = await servedExcerpt(deps, params.postId, prism.ordered);
+  const trimmedPostPreview = await servedExcerpt(deps, params.postId, prism);
   // Cible du commentaire : synthèse du post (texte puis média) + vignette
   // poussée au push iOS.
   const media = await resolvePostMedia(deps.prisma, params.postId);
@@ -270,7 +271,7 @@ async function notifyRepostedAuthorOnly(
 
   const prism = await deps.resolveRecipientPrism(params.postAuthorId);
   const lang = prism.lang;
-  const trimmedPostPreview = await servedExcerpt(deps, params.originalPostId, prism.ordered);
+  const trimmedPostPreview = await servedExcerpt(deps, params.originalPostId, prism);
   const media = await resolvePostMedia(deps.prisma, params.originalPostId);
   // Cf. `targetPreviewBody` : une republication n'apporte aucun contenu neuf,
   // le détail du contenu republié descend donc dans le corps.
@@ -359,7 +360,7 @@ export async function createCommentReplyNotification(
   const prism = await deps.resolveRecipientPrism(params.commentAuthorId);
   const lang = prism.lang;
   const trimmedParent = params.parentCommentPreview?.trim() ?? '';
-  const postExcerpt = await servedExcerpt(deps, params.postId, prism.ordered);
+  const postExcerpt = await servedExcerpt(deps, params.postId, prism);
   // POST_NOUN_CAP gère REEL distinctement (« Réel ») → pas de mapping vers POST.
   const subtitle = notificationString(lang, 'comment.subtitleBare', { postType: params.postType ?? 'POST' });
   // Vignette du contenu portant le commentaire → attachée au push iOS.
@@ -445,7 +446,7 @@ export async function createCommentLikeNotification(
   const prism = await deps.resolveRecipientPrism(params.commentAuthorId);
   const lang = prism.lang;
   const trimmedPreview = params.commentPreview?.trim() ?? '';
-  const postExcerpt = await servedExcerpt(deps, params.postId, prism.ordered);
+  const postExcerpt = await servedExcerpt(deps, params.postId, prism);
   // Vignette du post portant le commentaire → attachée au push iOS.
   const media = await resolvePostMedia(deps.prisma, params.postId);
   // La cible est LE COMMENTAIRE : sa SYNTHÈSE est ce que le corps dit (#14318),
@@ -510,9 +511,9 @@ export function postPreviewField(
 async function servedExcerpt(
   deps: Pick<NotificationBuilderDependencies, 'prisma'>,
   postId: string,
-  preferredLanguages: readonly string[],
+  prism: RecipientPrism,
 ): Promise<string> {
-  return (await loadServedPostExcerpt(deps.prisma, { postId, preferredLanguages })) ?? '';
+  return (await loadServedPostExcerpt(deps.prisma, { postId, preferredLanguages: prism.ordered, rules: prism.rules })) ?? '';
 }
 
 // ==============================================
@@ -583,7 +584,7 @@ export async function createCommentReactionNotification(
   // Vignette + nature du média du post (#8724) : la ligne montre DE QUOI il
   // s'agit — même source que les quatre bâtisseurs voisins.
   const media = await resolvePostMedia(deps.prisma, params.postId);
-  const postExcerpt = await servedExcerpt(deps, params.postId, prism.ordered);
+  const postExcerpt = await servedExcerpt(deps, params.postId, prism);
 
   await deps.createNotification({
     userId: params.commentAuthorId,

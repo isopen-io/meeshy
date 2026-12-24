@@ -97,7 +97,8 @@ class OperationHandlers:
         source_language: Optional[str],
         user_id: str,
         generate_voice_clone: bool,
-        mobile_transcription: Optional[dict] = None
+        mobile_transcription: Optional[dict] = None,
+        original_sender_id: Optional[str] = None
     ) -> VoiceAPIResult:
         """Handle synchronous voice translation"""
         try:
@@ -109,7 +110,8 @@ class OperationHandlers:
                     source_language=source_language,
                     user_id=user_id,
                     generate_voice_clone=generate_voice_clone,
-                    mobile_transcription=mobile_transcription
+                    mobile_transcription=mobile_transcription,
+                    original_sender_id=original_sender_id
                 )
 
                 return VoiceAPIResult(
@@ -122,7 +124,7 @@ class OperationHandlers:
                     audio_path=audio_path,
                     target_languages=target_languages,
                     source_language=source_language,
-                    user_id=user_id,
+                    user_id=original_sender_id or user_id,
                     generate_voice_clone=generate_voice_clone
                 )
 
@@ -143,7 +145,8 @@ class OperationHandlers:
         generate_voice_clone: bool,
         webhook_url: Optional[str],
         priority: int,
-        mobile_transcription: Optional[dict] = None
+        mobile_transcription: Optional[dict] = None,
+        original_sender_id: Optional[str] = None
     ) -> VoiceAPIResult:
         """Handle asynchronous voice translation"""
         try:
@@ -163,7 +166,8 @@ class OperationHandlers:
                 generate_voice_clone=generate_voice_clone,
                 webhook_url=webhook_url,
                 priority=priority,
-                mobile_transcription=mobile_transcription
+                mobile_transcription=mobile_transcription,
+                original_sender_id=original_sender_id
             )
 
             return VoiceAPIResult(

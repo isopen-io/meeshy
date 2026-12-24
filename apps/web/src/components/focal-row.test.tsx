@@ -74,12 +74,6 @@ const placeOf = (message: Message, tail = true, head = true): PlacedMessage => (
   opensDay: null,
 });
 
-/**
- * `onPickLanguage` EST FOURNI ICI, comme le fil le fournit toujours (#6862,
- * revue-correction) : c'est la CAPACITÉ d'explorer une autre langue, et les
- * contrôles du pied n'existent que par elle. Sans elle, ce témoin mesurerait
- * une surface qu'aucun hôte du produit ne monte — voir `renderSansPrise`.
- */
 const render = (message: Message, opts: { tail?: boolean; head?: boolean; now?: () => number } = {}) =>
   renderToStaticMarkup(
     <FocalRow
@@ -89,7 +83,6 @@ const render = (message: Message, opts: { tail?: boolean; head?: boolean; now?: 
       viewerId="u-viewer"
       ephemeralDeadline={{ state: 'none' }}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
       {...(opts.now ? { now: opts.now } : {})}
     />,
   );
@@ -104,21 +97,6 @@ const renderAvecEcheance = (message: Message, deadline: EphemeralDeadline) =>
       viewerId="u-viewer"
       ephemeralDeadline={deadline}
       onJumpToMessage={() => {}}
-      onPickLanguage={() => {}}
-    />,
-  );
-
-/** LA LECTURE SEULE — l'administration (#6862) : aucune langue à explorer. */
-const renderSansPrise = (message: Message, opts: { elected?: boolean } = {}) =>
-  renderToStaticMarkup(
-    <FocalRow
-      mode="focal"
-      place={placeOf(message, true, true)}
-      languages={['fr', 'en']}
-      viewerId="u-viewer"
-      ephemeralDeadline={{ state: 'none' }}
-      onJumpToMessage={() => {}}
-      {...(opts.elected === true ? { elected: true } : {})}
     />,
   );
 
@@ -201,29 +179,6 @@ describe('FocalRow — protection (D-23, #5676)', () => {
     expect(html).toContain('SECRET-PIXEL');
     expect(html).toContain('<img');
     expect(html).not.toContain('data-protected="hidden"');
-  });
-
-  test('traduit, tail, non voilé ⇒ au moins un drapeau (aria-pressed) ; le MÊME message tail:false ⇒ aucun (#3919)', () => {
-    const translated: Message = {
-      ...BASE_MESSAGE,
-      originalLanguage: 'en',
-      content: 'Hello there!',
-      translations: [
-        {
-          id: 't1',
-          messageId: BASE_MESSAGE.id,
-          targetLanguage: 'fr',
-          translatedContent: 'Bonjour !',
-          translationModel: 'medium',
-          createdAt: new Date('2026-09-08T09:00:00.000Z'),
-        },
-      ],
-    };
-    const tailHtml = render(translated, { tail: true });
-    expect(tailHtml).toContain('aria-pressed');
-
-    const headOnlyHtml = render(translated, { tail: false });
-    expect(headOnlyHtml).not.toContain('aria-pressed');
   });
 
   test('supprimé : le HTML ne contient PAS le contenu, contient « Message supprimé »', () => {
@@ -313,34 +268,6 @@ describe('FocalRow — protection (D-23, #5676)', () => {
    * que la loi du pied interdit précisément (« jamais de drapeau en clair sur
    * un message voilé »).
    */
-  test('voilé ET traduit, tail ⇒ AUCUN drapeau (la garde isVeiled de mountsBottomLine est bien appelée)', () => {
-    const veiledAndTranslated: Message = {
-      ...BASE_MESSAGE,
-      isBlurred: true,
-      originalLanguage: 'en',
-      content: 'Door code 5531',
-      translations: [
-        {
-          id: 't2',
-          messageId: BASE_MESSAGE.id,
-          targetLanguage: 'fr',
-          translatedContent: 'Code de la porte 5531',
-          translationModel: 'medium',
-          createdAt: new Date('2026-09-08T09:00:00.000Z'),
-        },
-      ],
-    };
-    const html = render(veiledAndTranslated, { tail: true });
-    expect(html).not.toContain('aria-pressed');
-    expect(html).not.toContain('Door code 5531');
-    expect(html).not.toContain('Code de la porte 5531');
-
-    /* LE MÊME message, voile RETIRÉ : la bande revient. Sans ce second volet
-       le premier passerait aussi sur un composant qui ne monterait JAMAIS de
-       drapeau — un témoin qui ne peut distinguer « gardé » de « absent ». */
-    const { isBlurred: _removed, ...unveiled } = veiledAndTranslated;
-    expect(render({ ...unveiled, isBlurred: false }, { tail: true })).toContain('aria-pressed');
-  });
 });
 
 /**
@@ -705,31 +632,6 @@ describe('FocalRow — un seul libellé au lecteur d’écran (revue #5935)', ()
     const ordinary = render(BASE_MESSAGE);
     const ordinaryStart = ordinary.indexOf('focal-meta');
     expect(ordinary.slice(ordinaryStart - 80, ordinaryStart + 20)).toContain('aria-hidden="true"');
-  });
-
-  test('les drapeaux restent HORS du masque (ce sont des CONTRÔLES ; la pastille se tait devant eux, #7599)', () => {
-    const translated: Message = {
-      ...BASE_MESSAGE,
-      originalLanguage: 'en',
-      content: 'Hello there!',
-      translations: [
-        {
-          id: 't1',
-          messageId: BASE_MESSAGE.id,
-          targetLanguage: 'fr',
-          translatedContent: 'Bonjour !',
-          translationModel: 'medium',
-          createdAt: new Date('2026-09-08T09:00:00.000Z'),
-        },
-      ],
-    };
-    const html = render(translated);
-    expect(html).toContain('data-prism-flag');
-    // La pastille et les drapeaux sont des `<button>` : aucun `aria-hidden`
-    // ne doit précéder leur `aria-label`/`aria-pressed` immédiat.
-    const buttonStart = html.indexOf('<button');
-    const buttonEnd = html.indexOf('>', buttonStart);
-    expect(html.slice(buttonStart, buttonEnd)).not.toContain('aria-hidden');
   });
 
   /**
@@ -1132,66 +1034,6 @@ describe('FocalRow — contenu retenu au serveur (#6862)', () => {
 });
 
 /**
- * **AUCUN CONTRÔLE DE LANGUE SANS CAPACITÉ DE LANGUE** (#6862,
- * revue-correction) — la pastille du Prisme et les drapeaux du pied sont de
- * vrais `<button aria-pressed>` ; ils étaient rendus dès que la ligne basse
- * monte, et leur `onClick` était un `onPickLanguage?.(…)` — c'est-à-dire
- * RIEN quand l'hôte n'a pas cette capacité.
- *
- * La lecture souveraine de l'administration est le premier hôte du dépôt qui
- * ne la porte pas (on ne change pas la langue lue au nom d'un tiers). Elle
- * peignait donc, sur chaque message traduit, un bouton focalisable, annoncé
- * « Afficher le message dans sa langue d'origine », et qui ne changeait PAS le
- * texte lu : le défaut de `PostCard` (CLAUDE.md § Prisme, cycle 123) à
- * l'identique, doublé d'une promesse faite au lecteur d'écran.
- *
- * Ce que le correctif NE fait pas : retirer l'INFORMATION. « Ce texte est une
- * traduction » reste dit — c'est l'indicateur discret du Prisme (§
- * Transparence). Seul le GESTE disparaît, faute de quelqu'un pour l'exécuter.
- */
-describe('FocalRow — la prise de langue absente retire le GESTE, pas le fait (#6862)', () => {
-  const TRADUIT: Message = {
-    ...BASE_MESSAGE,
-    originalLanguage: 'en',
-    content: 'Hello there!',
-    translations: [
-      {
-        id: 't1',
-        messageId: BASE_MESSAGE.id,
-        targetLanguage: 'fr',
-        translatedContent: 'Bonjour !',
-        translationModel: 'medium',
-        createdAt: new Date('2026-09-08T09:00:00.000Z'),
-      },
-    ],
-  };
-
-  test('sans `onPickLanguage` : AUCUN bouton de prise de langue', () => {
-    const html = renderSansPrise(TRADUIT);
-    expect(html).not.toContain('data-prism-toggle');
-    expect(html).not.toContain('data-prism-flag');
-    expect(html).not.toContain('langue d’origine');
-  });
-
-  test('sans `onPickLanguage` : le FAIT de la traduction reste dit', () => {
-    const html = renderSansPrise(TRADUIT);
-    expect(html).toContain('data-prism-indicator');
-  });
-
-  test('la rangée ÉLUE non plus ne peint de drapeau sans capacité (la bande de focus)', () => {
-    const html = renderSansPrise(TRADUIT, { elected: true });
-    expect(html).not.toContain('data-prism-flag');
-    expect(html).not.toContain('data-prism-toggle');
-  });
-
-  test('CONTRASTE — le fil, lui, porte la capacité : les drapeaux sont là, et la pastille se tait devant eux (#7599)', () => {
-    const html = render(TRADUIT, { tail: true });
-    expect(html).not.toContain('data-prism-toggle');
-    expect(html).toContain('data-prism-flag');
-  });
-});
-
-/**
  * #7491 — EN FOCAL ET EN SCRIPT, UNE CITATION NE PORTE QUE LE NOM DE L'AUTEUR
  * CITÉ, jamais son avatar (directive porteur 2026-09-22). La rangée plate pose
  * déjà l'avatar de SON auteur : un second visage dans la citation en empilerait
@@ -1232,7 +1074,6 @@ describe('FocalRow — la citation ne montre que le nom de l’auteur cité (#74
           viewerId="u-viewer"
           ephemeralDeadline={{ state: 'none' }}
           onJumpToMessage={() => {}}
-          onPickLanguage={() => {}}
         />,
       );
       const quote = quoteOf(html);
@@ -1251,28 +1092,6 @@ describe('FocalRow — la citation ne montre que le nom de l’auteur cité (#74
  * ses drapeaux SANS la pastille 🌐, qui n'apparaît que s'il n'y a aucun drapeau.
  */
 describe('un état est dit UNE fois (#7599)', () => {
-  const translatedMessage = (): Message => ({
-    ...BASE_MESSAGE,
-    originalLanguage: 'en',
-    content: 'Hello there!',
-    translations: [
-      {
-        id: 't1',
-        messageId: BASE_MESSAGE.id,
-        targetLanguage: 'fr',
-        translatedContent: 'Bonjour !',
-        translationModel: 'medium',
-        createdAt: new Date('2026-09-08T09:00:00.000Z'),
-      },
-    ],
-  });
-
-  test('traduit : les drapeaux, SANS la pastille de traduction à côté', () => {
-    const html = render(translatedMessage());
-    expect(html).toContain('data-prism-flag');
-    expect(html).not.toContain('data-prism-toggle');
-  });
-
   test('modifié : le crayon seul, sans le mot', () => {
     const html = render({ ...BASE_MESSAGE, isEdited: true });
     expect(html).toContain('data-badge="edited"');

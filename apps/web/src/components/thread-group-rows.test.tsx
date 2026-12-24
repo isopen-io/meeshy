@@ -73,9 +73,9 @@ type Skin = 'bubble' | 'row';
 
 const row = (skin: Skin, place: PlacedMessage, extra: { onPickGroupLanguage?: (code: string) => void } = {}) =>
   skin === 'bubble' ? (
-    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} onPickLanguage={() => {}} {...extra} />
+    <Bubble place={place} languages={['fr', 'en']} isGrouped viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
   ) : (
-    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} onPickLanguage={() => {}} {...extra} />
+    <FocalRow mode="focal" group place={place} languages={['fr', 'en']} viewerId="u-viewer" ephemeralDeadline={{ state: 'none' }} onJumpToMessage={() => {}} {...extra} />
   );
 
 const html = (skin: Skin, place: PlacedMessage) => renderToStaticMarkup(row(skin, place));
