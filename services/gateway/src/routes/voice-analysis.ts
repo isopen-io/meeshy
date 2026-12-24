@@ -18,6 +18,9 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { VoiceAnalysisService } from '../services/VoiceAnalysisService';
 import { createUnifiedAuthMiddleware, UnifiedAuthContext } from '../middleware/auth';
 import { ZMQSingleton } from '../services/ZmqSingleton';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { denyAttachmentRead, resolveAttachmentReadVerdict, type AttachmentReadVerdict } from '../services/attachments/attachmentReadVerdict';
+import { attachmentSideContentIsProducible } from '../services/attachments/attachmentSideContentAdmission';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { voiceQualityAnalysisSchema } from './voice/types';
 import type { VoiceAnalysisType } from '@meeshy/shared/types/voice-api';
@@ -65,6 +68,21 @@ interface AnalyzeVoiceProfileBody {
   audioPath?: string;
   analysisTypes?: VoiceAnalysisType[];
   persist?: boolean;
+}
+
+type ReadableVoice = { readonly attachmentId: string; readonly messageId: string | null };
+type VoiceLookup = { readonly verdict: AttachmentReadVerdict | 'unknown'; readonly voice?: ReadableVoice };
+
+/** La pièce demandée, sous le droit de lecture du message qui la porte ; sans `voice`, elle répond comme une pièce inconnue. */
+async function lookupVoice(request: FastifyRequest, prisma: PrismaClient, attachmentId: string): Promise<VoiceLookup> {
+  const attachment = await prisma.messageAttachment.findUnique({
+    where: { id: attachmentId },
+    select: { messageId: true, uploadedBy: true, isViewOnce: true }
+  });
+  if (!attachment) return { verdict: 'unknown' };
+  const verdict = await resolveAttachmentReadVerdict(request, attachment, prisma);
+  if (verdict !== 'allow' || !(await attachmentSideContentIsProducible(prisma, attachmentId))) return { verdict };
+  return { verdict, voice: { attachmentId, messageId: attachment.messageId } };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -157,6 +175,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
           }
         },
         401: errorResponseSchema,
+        403: errorResponseSchema,
         404: errorResponseSchema,
         500: errorResponseSchema
       }
@@ -177,19 +196,12 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     const { audioBase64, audioPath, analysisTypes, persist = true } = request.body;
 
     try {
-      // Récupérer l'attachment pour obtenir messageId
-      const attachment = await prisma.messageAttachment.findUnique({
-        where: { id: attachmentId },
-        select: { messageId: true }
-      });
-
-      if (!attachment) {
-        return sendNotFound(reply, 'Attachment not found');
-      }
+      const { verdict, voice } = await lookupVoice(request, prisma, attachmentId);
+      if (verdict === 'forbidden') return denyAttachmentRead(reply, verdict, 'Attachment not found');
+      if (!voice) return sendNotFound(reply, 'Attachment not found');
 
       const result = await voiceAnalysisService.analyzeAttachment({
-        attachmentId,
-        messageId: attachment.messageId,
+        ...voice,
         userId,
         audioBase64,
         audioPath,
@@ -313,23 +325,32 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     }
 
     try {
-      const options = attachments.map(att => ({
-        attachmentId: att.attachmentId,
-        messageId: att.messageId,
+      const lookups = await Promise.all(attachments.map(async (att) => ({
+        att,
+        ...(await lookupVoice(request, prisma, att.attachmentId).catch((error: unknown): VoiceLookup => {
+          logError(fastify.log, '[VoiceAnalysis] Batch attachment lookup error', error);
+          return { verdict: 'unknown' };
+        }))
+      })));
+      const options = lookups.flatMap(({ att, voice }) => (voice ? [{
+        ...voice,
         userId,
         audioBase64: att.audioBase64,
         audioPath: att.audioPath,
         analysisTypes: att.analysisTypes,
         persist
-      }));
+      }] : []));
+      const unreadable = lookups.flatMap(({ att, voice }) => (voice ? [] : [{ id: att.attachmentId, error: 'Attachment not found' }]));
 
       const result = await voiceAnalysisService.analyzeAttachmentsBatch(options);
+      const failures = [...result.failures, ...unreadable];
 
       return sendSuccess(reply, {
-        ...result,
+        success: result.success,
+        failures,
         total: attachments.length,
         successCount: result.success.length,
-        failureCount: result.failures.length
+        failureCount: failures.length
       });
     } catch (error: any) {
       logError(fastify.log, '[VoiceAnalysis] Batch analysis error', error);
@@ -370,6 +391,7 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
           }
         },
         401: errorResponseSchema,
+        403: errorResponseSchema,
         500: errorResponseSchema
       }
     }
@@ -385,7 +407,10 @@ export async function voiceAnalysisRoutes(fastify: FastifyInstance) {
     const { attachmentId } = request.params;
 
     try {
-      const analysis = await voiceAnalysisService.getAttachmentAnalysis(attachmentId);
+      const { verdict, voice } = await lookupVoice(request, prisma, attachmentId);
+      if (verdict === 'forbidden') return denyAttachmentRead(reply, verdict, 'Attachment not found');
+
+      const analysis = voice ? await voiceAnalysisService.getAttachmentAnalysis(attachmentId) : null;
 
       return sendSuccess(reply, analysis ? { analysis } : null);
     } catch (error: any) {

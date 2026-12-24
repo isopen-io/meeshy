@@ -38,6 +38,12 @@ jest.mock('../../../services/VoiceAnalysisService', () => ({
   })),
 }));
 
+/** Le droit de lecture a sa suite : voice-analysis-attachment-reader.test.ts. */
+jest.mock('../../../services/attachments/attachmentReadVerdict', () => ({
+  ...jest.requireActual<object>('../../../services/attachments/attachmentReadVerdict'),
+  resolveAttachmentReadVerdict: async () => 'allow',
+}));
+
 jest.mock('../../../services/ZmqSingleton', () => ({
   ZMQSingleton: { getInstance: jest.fn<any>().mockResolvedValue({}) },
 }));
