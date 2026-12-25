@@ -44,6 +44,8 @@ data class MessageExitOffer(
     val quotesProtectedContent: Boolean = false,
     /** Une pièce chiffrée de bout en bout est ouverte sur l'appareil : elle ne s'emporte pas, son texte se copie (#13047). */
     val holdsOpenedPiece: Boolean = false,
+    /** Une pièce ouverte dont l'auteur n'a pas dit la protection (client antérieur, #26446) : elle ne se garde pas. */
+    val holdsUnknownProtection: Boolean = false,
 ) {
     val nature: ContentExitLaw.Nature get() = law.nature
 
@@ -61,7 +63,7 @@ data class MessageExitOffer(
 
     fun offers(exit: MessageExit): Boolean {
         if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isEncrypted
-        if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY)) return false
+        if (holdsBlur || ((holdsOpenedPiece || holdsUnknownProtection) && exit != MessageExit.COPY)) return false
         return when (exit) {
             MessageExit.FORWARD -> false
             MessageExit.COPY, MessageExit.SAVE, MessageExit.SHARE -> law.exportable
@@ -74,7 +76,7 @@ data class MessageExitOffer(
      * Ce message laisse-t-il garder sa pièce dans le Kernel ? La garde d'« Enregistrer », sans le refus d'une pièce
      * chiffrée OUVERTE ici : le coffre la rescelle, son clair ne quitte pas l'application (#24618).
      */
-    val mayBeKept: Boolean get() = law.exportable && !holdsBlur
+    val mayBeKept: Boolean get() = law.exportable && !holdsBlur && !holdsUnknownProtection
 
     /** « Ce message peut-il être transféré ? » */
     val isForwardable: Boolean get() = offers(MessageExit.FORWARD)
@@ -201,4 +203,5 @@ fun ApiMessage.exitOffer(conversationIsEncrypted: Boolean = false): MessageExitO
     isEncrypted = conversationIsEncrypted || isEncrypted == true || attachments.any { it.isCipher() },
     quotesProtectedContent = quotesProtectedContent,
     holdsOpenedPiece = attachments.any { it.openedOnDevice },
+    holdsUnknownProtection = attachments.any { it.sealedProtectionUnknown },
 )

@@ -154,6 +154,13 @@ data class ApiMessageAttachment(
      */
     @Transient
     val openedOnDevice: Boolean = false,
+
+    /**
+     * Le contenu chiffré ne dit pas la protection de cette pièce ouverte (client antérieur, #26446) : elle se lit, mais ne
+     * se garde pas. Posé en mémoire avec [openedOnDevice], jamais décodé du fil ni écrit au cache.
+     */
+    @Transient
+    val sealedProtectionUnknown: Boolean = false,
 )
 
 internal object TolerantAttachmentTranscriptionSerializer :

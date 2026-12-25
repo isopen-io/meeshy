@@ -7,10 +7,12 @@ import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -79,6 +81,36 @@ class E2eePiecesVectorsTest {
         refusals.forEach { case ->
             val written = runCatching { Json.decodeFromString(E2eeContent.serializer(), case.getValue("object").toString()).encoded() }
             assertWithMessage(case.text("name")).that(written.isFailure).isTrue()
+        }
+    }
+
+    /** #26446 — chaque restriction que dit le scellé OU la ligne servie s'applique ; `known` dit si l'auteur a parlé. */
+    @Test
+    fun everyUnion_appliesWhatEitherSideSays() {
+        val file = repositoryFile("packages/shared/fixtures/e2ee-content/attachment-protection.vectors.json")
+        val unions = Json.parseToJsonElement(file.readText()).jsonObject.getValue("unions").jsonArray.map { it.jsonObject }
+        assertThat(unions.size).isAtLeast(14)
+        unions.forEach { case ->
+            val name = case.text("name")
+            val sealed = (case.getValue("sealed") as? JsonObject)?.let { Json.decodeFromString(E2eeAttachmentProtection.serializer(), it.toString()) }
+            val served = case.getValue("served").jsonObject
+            val expected = case.getValue("expected").jsonObject
+            val effective = E2eeAttachmentProtection.effective(
+                sealed,
+                isViewOnce = served["isViewOnce"]?.jsonPrimitive?.boolean,
+                maxViewOnceCount = served["maxViewOnceCount"]?.jsonPrimitive?.int,
+                isBlurred = served["isBlurred"]?.jsonPrimitive?.boolean,
+                effectFlags = served["effectFlags"]?.jsonPrimitive?.long,
+            )
+            assertWithMessage(name).that(sealed != null).isEqualTo(expected.getValue("known").jsonPrimitive.boolean)
+            assertWithMessage(name).that(effective).isEqualTo(
+                E2eeAttachmentProtection(
+                    effectFlags = expected.getValue("effectFlags").jsonPrimitive.long,
+                    isBlurred = expected.getValue("isBlurred").jsonPrimitive.boolean,
+                    isViewOnce = expected.getValue("isViewOnce").jsonPrimitive.boolean,
+                    maxViewOnceCount = expected["maxViewOnceCount"]?.jsonPrimitive?.int,
+                ),
+            )
         }
     }
 
