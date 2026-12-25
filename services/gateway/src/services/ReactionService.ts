@@ -31,6 +31,7 @@ import { advanceOwnClock, forgetOwnReaction } from './conversations/ownClock';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 import { conversationRefusesPlainSignal, E2eeSignalChannelRequiredError } from './e2ee/e2ee-signal-channel';
 import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
+import { rowsByEmoji } from './reactions/reactionBreakdown';
 
 const logger = enhancedLogger.child({ module: 'ReactionService' });
 
@@ -425,45 +426,11 @@ export class ReactionService {
 
     const reactions = await this.prisma.reaction.findMany({
       where: { messageId },
+      select: { emoji: true, participantId: true, createdAt: true },
       orderBy: { createdAt: 'asc' }
     });
 
-    const aggregationMap = new Map<string, ReactionAggregation>();
-
-    reactions.forEach(reaction => {
-      const existing = aggregationMap.get(reaction.emoji);
-
-      if (existing) {
-        const participantIds = [...existing.participantIds];
-        participantIds.push(reaction.participantId);
-
-        let hasCurrentUser = existing.hasCurrentUser;
-        if (currentParticipantId && reaction.participantId === currentParticipantId) {
-          hasCurrentUser = true;
-        }
-
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: existing.count + 1,
-          participantIds,
-          hasCurrentUser
-        });
-      } else {
-        const hasCurrentUser = !!(currentParticipantId && reaction.participantId === currentParticipantId);
-
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: 1,
-          participantIds: [reaction.participantId],
-          hasCurrentUser
-        });
-      }
-    });
-
-    const aggregations = Array.from(aggregationMap.values());
-
-    const allParticipantIds = new Set<string>();
-    aggregations.forEach(a => a.participantIds.forEach((pid: string) => allParticipantIds.add(pid)));
+    const allParticipantIds = new Set(reactions.map(({ participantId }) => participantId));
 
     const participants = allParticipantIds.size > 0
       ? await this.prisma.participant.findMany({
@@ -480,13 +447,15 @@ export class ReactionService {
 
     const participantMap = new Map(participants.map(p => [p.id, p]));
 
-    const enrichedReactions = aggregations.map(agg => ({
-      ...agg,
-      users: agg.participantIds.map((pid: string) => {
-        const participant = participantMap.get(pid);
-        const reaction = reactions.find(r => r.emoji === agg.emoji && r.participantId === pid);
+    const enrichedReactions = rowsByEmoji(reactions).map(({ emoji, rows }) => ({
+      emoji,
+      count: rows.length,
+      participantIds: rows.map(({ participantId }) => participantId),
+      hasCurrentUser: rows.some(({ participantId }) => participantId === currentParticipantId),
+      users: rows.map(({ participantId, createdAt }) => {
+        const participant = participantMap.get(participantId);
         return {
-          participantId: pid,
+          participantId,
           // #19996 — le `User.id`, SERVI. Le `select` ci-dessus le charge depuis
           // toujours ; cette projection ne le posait pas, et le schéma de la
           // route ne déclarait QUE `userId` : le sérialiseur supprimait donc le
@@ -502,14 +471,14 @@ export class ReactionService {
           userId: participant?.userId ?? null,
           username: resolveParticipantDisplayName(participant) ?? 'Anonymous',
           avatar: resolveParticipantAvatar(participant),
-          createdAt: reaction?.createdAt?.toISOString() ?? new Date().toISOString()
+          createdAt: createdAt.toISOString()
         };
       })
     }));
 
     const userReactions = reactions
-      .filter(r => currentParticipantId && r.participantId === currentParticipantId)
-      .map(r => r.emoji);
+      .filter(({ participantId }) => participantId === currentParticipantId)
+      .map(({ emoji }) => emoji);
 
     return {
       messageId,
@@ -542,7 +511,8 @@ export class ReactionService {
       where: {
         messageId,
         emoji: sanitized
-      }
+      },
+      select: { participantId: true }
     });
 
     return {

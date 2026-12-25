@@ -795,6 +795,7 @@ describe('ReactionService', () => {
       expect(result.emoji).toBe('👍');
       expect(result.count).toBe(3);
       expect(result.participantIds.length).toBe(3);
+      expect(mockPrisma.reaction.findMany).toHaveBeenCalledWith({ where: { messageId: testMessageId, emoji: '👍' }, select: { participantId: true } });
     });
 
     it('should throw error for invalid emoji', async () => {
@@ -1426,6 +1427,7 @@ describe('ReactionService', () => {
 
       expect(mockPrisma.reaction.findMany).toHaveBeenCalledWith({
         where: { messageId: testMessageId },
+        select: { emoji: true, participantId: true, createdAt: true },
         orderBy: { createdAt: 'asc' }
       });
     });

@@ -25,6 +25,7 @@ import {
   type PostEngagementRecorder,
 } from './posts/postEngagementCredits';
 import type { RepostPassage } from './posts/postVisibility';
+import { EMOJI_TOTALS, totalsInOrder } from './reactions/reactionBreakdown';
 import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
 export interface PostReactionAggregation {
@@ -292,40 +293,24 @@ export class PostReactionService {
 
     this.validatePostId(postId);
 
-    const reactions = await this.prisma.postReaction.findMany({
-      where: { postId },
-      orderBy: { createdAt: 'asc' }
-    });
+    const [groups, own] = await Promise.all([
+      this.prisma.postReaction.groupBy({ ...EMOJI_TOTALS, where: { postId } }),
+      currentUserId
+        ? this.prisma.postReaction.findMany({
+            where: { postId, userId: currentUserId },
+            select: { emoji: true },
+            orderBy: { createdAt: 'asc' }
+          })
+        : []
+    ]);
 
-    const aggregationMap = new Map<string, PostReactionAggregation>();
-
-    reactions.forEach(reaction => {
-      const existing = aggregationMap.get(reaction.emoji);
-
-      if (existing) {
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: existing.count + 1
-        });
-      } else {
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: 1
-        });
-      }
-    });
-
-    const aggregations = Array.from(aggregationMap.values());
-
-    const userReactions = reactions
-      .filter(r => currentUserId && r.userId === currentUserId)
-      .map(r => r.emoji);
+    const reactions = totalsInOrder(groups);
 
     return {
       postId,
-      reactions: aggregations,
-      totalCount: reactions.length,
-      userReactions: Array.from(new Set(userReactions))
+      reactions,
+      totalCount: reactions.reduce((total, { count }) => total + count, 0),
+      userReactions: [...new Set(own.map(({ emoji }) => emoji))]
     };
   }
 
@@ -341,17 +326,9 @@ export class PostReactionService {
       throw new Error('Invalid emoji format');
     }
 
-    const reactions = await this.prisma.postReaction.findMany({
-      where: {
-        postId,
-        emoji: sanitized
-      }
-    });
+    const count = await this.prisma.postReaction.count({ where: { postId, emoji: sanitized } });
 
-    return {
-      emoji: sanitized,
-      count: reactions.length
-    };
+    return { emoji: sanitized, count };
   }
 
   async getUserReactions(userId: string): Promise<PostReactionData[]> {

@@ -13,6 +13,7 @@ import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
 import { assertValidObjectId } from '../utils/object-id.js';
 import { EngagementService } from './engagement/EngagementService';
 import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
+import { rowsByEmoji } from './reactions/reactionBreakdown';
 import { creditPostEngagement, creditSource, reclaimContentCredits, type PostEngagementRecorder } from './posts/postEngagementCredits';
 
 export interface CommentReactionData {
@@ -237,51 +238,25 @@ export class CommentReactionService {
 
     const reactions = await this.prisma.commentReaction.findMany({
       where: { commentId },
+      select: { emoji: true, userId: true },
       orderBy: { createdAt: 'asc' }
     });
 
-    const aggregationMap = new Map<string, CommentReactionAggregation>();
-
-    reactions.forEach(reaction => {
-      const existing = aggregationMap.get(reaction.emoji);
-
-      if (existing) {
-        const userIds = [...existing.userIds];
-        userIds.push(reaction.userId);
-
-        let hasCurrentUser = existing.hasCurrentUser;
-        if (currentUserId && reaction.userId === currentUserId) {
-          hasCurrentUser = true;
-        }
-
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: existing.count + 1,
-          userIds,
-          hasCurrentUser
-        });
-      } else {
-        const hasCurrentUser = !!(currentUserId && reaction.userId === currentUserId);
-
-        aggregationMap.set(reaction.emoji, {
-          emoji: reaction.emoji,
-          count: 1,
-          userIds: [reaction.userId],
-          hasCurrentUser
-        });
-      }
-    });
-
-    const enrichedReactions: CommentReactionAggregation[] = Array.from(aggregationMap.values());
+    const aggregations = rowsByEmoji(reactions).map(({ emoji, rows }): CommentReactionAggregation => ({
+      emoji,
+      count: rows.length,
+      userIds: rows.map(({ userId }) => userId),
+      hasCurrentUser: rows.some(({ userId }) => userId === currentUserId)
+    }));
 
     const userReactions = reactions
-      .filter(r => currentUserId && r.userId === currentUserId)
-      .map(r => r.emoji);
+      .filter(({ userId }) => userId === currentUserId)
+      .map(({ emoji }) => emoji);
 
     return {
       commentId,
       postId: comment?.postId ?? '',
-      reactions: enrichedReactions,
+      reactions: aggregations,
       totalCount: reactions.length,
       userReactions: Array.from(new Set(userReactions))
     };
@@ -303,7 +278,8 @@ export class CommentReactionService {
       where: {
         commentId,
         emoji: sanitized
-      }
+      },
+      select: { userId: true }
     });
 
     const userIds = reactions.map(r => r.userId);

@@ -35,6 +35,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 }));
 
 import { AttachmentReactionService } from '../../../services/AttachmentReactionService';
+import { storedRows } from '../../helpers/stored-rows';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -55,6 +56,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findUnique: (jest.fn() as jest.Mock<any>).mockResolvedValue(null),
       findMany: (jest.fn() as jest.Mock<any>).mockResolvedValue([]),
       count: (jest.fn() as jest.Mock<any>).mockResolvedValue(0),
+      groupBy: (jest.fn() as jest.Mock<any>).mockResolvedValue([]),
       deleteMany: (jest.fn() as jest.Mock<any>).mockResolvedValue({ count: 0 }),
       upsert: (jest.fn() as jest.Mock<any>).mockResolvedValue({}),
     },
@@ -264,11 +266,12 @@ describe('getReactionSummary', () => {
   it('aggregates counts by emoji', async () => {
     const prisma = makePrisma({
       attachmentReaction: {
-        findMany: (jest.fn() as jest.Mock<any>).mockResolvedValue([
-          { emoji: '👍' },
-          { emoji: '👍' },
-          { emoji: '❤️' },
-        ]),
+        groupBy: (jest.fn() as jest.Mock<any>).mockImplementation(storedRows([
+          { attachmentId: ATTACH_ID, emoji: '👍' },
+          { attachmentId: ATTACH_ID, emoji: '👍' },
+          { attachmentId: ATTACH_ID, emoji: '❤️' },
+          { attachmentId: 'attach-002', emoji: '👍' },
+        ]).groupBy),
         deleteMany: jest.fn(),
         upsert: jest.fn(),
       },
@@ -286,9 +289,10 @@ describe('getReactionSummary', () => {
 
     await svc.getReactionSummary(ATTACH_ID);
 
-    expect(prisma.attachmentReaction.findMany).toHaveBeenCalledWith(
+    expect(prisma.attachmentReaction.groupBy).toHaveBeenCalledWith(
       expect.objectContaining({ where: { attachmentId: ATTACH_ID } })
     );
+    expect(prisma.attachmentReaction.findMany).not.toHaveBeenCalled();
   });
 });
 

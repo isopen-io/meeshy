@@ -50,6 +50,7 @@ import { PostReactionService, createPostReactionService } from '../../../service
 import type { PrismaClient, PostReaction } from '@meeshy/shared/prisma/client';
 import { sanitizeEmoji, isValidEmoji } from '@meeshy/shared/types/reaction';
 import { reactionCounterWritesOf } from '../../helpers/reaction-counter-writes';
+import { storedRows } from '../../helpers/stored-rows';
 
 describe('PostReactionService', () => {
   let service: PostReactionService;
@@ -70,6 +71,13 @@ describe('PostReactionService', () => {
     updatedAt: new Date('2025-01-06T12:00:00Z'),
     ...overrides
   } as PostReaction);
+
+  const storedReactions = (rows: readonly PostReaction[]) => {
+    const { findMany, count, groupBy } = storedRows(rows);
+    mockPrisma.postReaction.findMany.mockImplementation(findMany);
+    mockPrisma.postReaction.count.mockImplementation(count);
+    mockPrisma.postReaction.groupBy.mockImplementation(groupBy);
+  };
 
   const createMockPost = (overrides: any = {}) => ({
     id: testPostId,
@@ -444,7 +452,7 @@ describe('PostReactionService', () => {
 
   describe('getPostReactions', () => {
     it('should return aggregated reactions for a post', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: 'user1' }),
         createMockPostReaction({ emoji: '👍', userId: 'user2' }),
         createMockPostReaction({ emoji: '❤️', userId: 'user3' }),
@@ -461,7 +469,7 @@ describe('PostReactionService', () => {
     });
 
     it('should correctly aggregate reactions by emoji with count only (no userIds)', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: 'user1' }),
         createMockPostReaction({ emoji: '👍', userId: 'user2' }),
         createMockPostReaction({ emoji: '👍', userId: 'user3' })
@@ -480,7 +488,7 @@ describe('PostReactionService', () => {
     });
 
     it('should return userReactions list for current user', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: testUserId }),
         createMockPostReaction({ emoji: '❤️', userId: testUserId }),
         createMockPostReaction({ emoji: '🎉', userId: 'other-user' })
@@ -497,7 +505,7 @@ describe('PostReactionService', () => {
     });
 
     it('should deduplicate userReactions', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ id: 'r1', emoji: '👍', userId: testUserId }),
         createMockPostReaction({ id: 'r2', emoji: '👍', userId: testUserId })
       ]);
@@ -512,7 +520,7 @@ describe('PostReactionService', () => {
     });
 
     it('should return empty reactions when no reactions exist', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([]);
+      storedReactions([]);
 
       const result = await service.getPostReactions({
         postId: testPostId
@@ -524,7 +532,7 @@ describe('PostReactionService', () => {
     });
 
     it('should not include user enrichment (no users[] in reactions)', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: 'user1' })
       ]);
 
@@ -541,7 +549,7 @@ describe('PostReactionService', () => {
 
   describe('getEmojiAggregation', () => {
     it('should return aggregation for specific emoji with count only (no userIds)', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: 'user1' }),
         createMockPostReaction({ emoji: '👍', userId: 'user2' }),
         createMockPostReaction({ emoji: '👍', userId: 'user3' })
@@ -569,7 +577,7 @@ describe('PostReactionService', () => {
     });
 
     it('should return zero count when no reactions exist', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([]);
+      storedReactions([]);
 
       const result = await service.getEmojiAggregation(
         testPostId,
@@ -580,7 +588,7 @@ describe('PostReactionService', () => {
     });
 
     it('should return aggregation for specific emoji regardless of currentUserId', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: testUserId2 })
       ]);
 
@@ -595,7 +603,7 @@ describe('PostReactionService', () => {
     });
 
     it('should return empty aggregation when no reactions exist', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([]);
+      storedReactions([]);
 
       const result = await service.getEmojiAggregation(
         testPostId,
@@ -715,7 +723,7 @@ describe('PostReactionService', () => {
 
   describe('createUpdateEvent', () => {
     beforeEach(() => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ emoji: '👍', userId: testUserId })
       ]);
     });
@@ -740,7 +748,7 @@ describe('PostReactionService', () => {
     });
 
     it('should create remove event with aggregation', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([]);
+      storedReactions([]);
 
       const result = await service.createUpdateEvent(
         testPostId,
@@ -754,7 +762,7 @@ describe('PostReactionService', () => {
     });
 
     it('should create event for different user', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ userId: testUserId2 })
       ]);
 
@@ -911,7 +919,7 @@ describe('PostReactionService', () => {
     });
 
     it('should handle database errors in getPostReactions gracefully', async () => {
-      mockPrisma.postReaction.findMany.mockRejectedValue(new Error('Database error'));
+      mockPrisma.postReaction.groupBy.mockRejectedValue(new Error('Database error'));
 
       await expect(
         service.getPostReactions({
@@ -1077,7 +1085,7 @@ describe('PostReactionService', () => {
 
   describe('Aggregation Edge Cases', () => {
     it('should handle multiple users with same emoji correctly', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([
+      storedReactions([
         createMockPostReaction({ userId: 'user1', emoji: '👍' }),
         createMockPostReaction({ userId: 'user2', emoji: '👍' }),
         createMockPostReaction({ userId: 'user3', emoji: '👍' }),
@@ -1095,15 +1103,41 @@ describe('PostReactionService', () => {
       expect((thumbsUp as any)?.userIds).toBeUndefined();
     });
 
-    it('should handle reactions ordered by createdAt', async () => {
-      mockPrisma.postReaction.findMany.mockResolvedValue([]);
+    it('sert les emojis dans leur ordre d’apparition, et ceux du lecteur dans l’ordre où il les a posés', async () => {
+      const minute = (n: number) => new Date(Date.UTC(2025, 0, 6, 12, n));
+      storedReactions([
+        createMockPostReaction({ emoji: '🔥', userId: testUserId, createdAt: minute(4) }),
+        createMockPostReaction({ emoji: '❤️', userId: testUserId, createdAt: minute(3) }),
+        createMockPostReaction({ emoji: '🔥', userId: testUserId2, createdAt: minute(1) }),
+        createMockPostReaction({ emoji: '👍', userId: testUserId2, createdAt: minute(2) }),
+      ]);
 
-      await service.getPostReactions({
-        postId: testPostId
+      await expect(service.getPostReactions({ postId: testPostId, currentUserId: testUserId })).resolves.toEqual({
+        postId: testPostId,
+        reactions: [{ emoji: '🔥', count: 2 }, { emoji: '👍', count: 1 }, { emoji: '❤️', count: 1 }],
+        totalCount: 4,
+        userReactions: ['❤️', '🔥'],
       });
+    });
 
+    it('un total ne fait remonter aucune ligne : la base compte', async () => {
+      storedReactions([createMockPostReaction({ userId: 'user1' }), createMockPostReaction({ userId: 'user2' })]);
+
+      await expect(service.createUpdateEvent(testPostId, '👍', 'add', testUserId)).resolves.toMatchObject({ aggregation: { emoji: '👍', count: 2 } });
+      await expect(service.getPostReactions({ postId: testPostId })).resolves.toMatchObject({ totalCount: 2 });
+
+      expect(mockPrisma.postReaction.findMany).not.toHaveBeenCalled();
+    });
+
+    it('de ses propres réactions, le lecteur ne lit que les siennes et que leur emoji', async () => {
+      storedReactions([createMockPostReaction({ userId: testUserId }), createMockPostReaction({ userId: testUserId2 })]);
+
+      await service.getPostReactions({ postId: testPostId, currentUserId: testUserId });
+
+      expect(mockPrisma.postReaction.findMany).toHaveBeenCalledTimes(1);
       expect(mockPrisma.postReaction.findMany).toHaveBeenCalledWith({
-        where: { postId: testPostId },
+        where: { postId: testPostId, userId: testUserId },
+        select: { emoji: true },
         orderBy: { createdAt: 'asc' }
       });
     });
