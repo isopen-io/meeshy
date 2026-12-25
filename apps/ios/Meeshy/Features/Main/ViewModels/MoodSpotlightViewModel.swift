@@ -84,7 +84,7 @@ final class MoodSpotlightViewModel: ObservableObject {
         canReply && replyState != .sending && !trimmedReply.isEmpty
     }
 
-    private var trimmedReply: String {
+    var trimmedReply: String {
         replyText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -107,13 +107,13 @@ final class MoodSpotlightViewModel: ObservableObject {
         }
     }
 
-    func sendReply() async {
+    func sendReply(in language: String? = nil) async {
         guard canSend, let entry else { return }
         let text = trimmedReply
         replyText = ""
         replyState = .sending
         do {
-            _ = try await sender.sendReply(text, to: entry)
+            _ = try await sender.sendReply(text, in: language, to: entry)
             replyState = .sent
         } catch {
             if replyText.isEmpty { replyText = text }

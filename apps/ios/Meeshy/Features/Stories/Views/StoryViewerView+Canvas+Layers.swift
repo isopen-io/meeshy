@@ -81,7 +81,7 @@ extension StoryCardView {
                 backgroundSoundAnnouncement: backgroundSoundAnnouncement, isGlobalMuted: $isGlobalMutedBinding,
                 hasAudioTranscript: storyHasAudioTranscript,
                 showAudioTranscript: $showAudioTranscript,
-                transcriptMenu: StoryReaderContentRules.transcriptMenu(of: currentStory, chain: resolvedViewerLanguageChain, select: onSelectLanguageOverride),
+                transcriptMenu: StoryReaderContentRules.transcriptMenu(of: currentStory, chain: resolvedViewerLanguageChain, select: onSelectLanguageOverride), openTranslation: translationSheetOpener,
                 selectedProfileUser: $selectedProfileUser,
                 showReportSheet: $showReportSheet,
                 sharedContentWrapper: $sharedContentWrapper,
@@ -205,24 +205,16 @@ extension StoryCardView {
                 storyRepostCount: storyRepostCount,
                 isStoryCommentsEmpty: isStoryCommentsEmpty,
                 storyHasAudibleSound: storyHasAudibleSound,
-                storyHasTranslatableContent: storyHasTranslatableContent,
                 isGlobalMuted: isGlobalMuted,
-                availableTranslationLanguages: availableTranslationLanguages,
-                activeLanguageCode: activeLanguageCode,
-                displayedLanguageCode: resolvedViewerLanguage,
-                onSelectLanguageOverride: onSelectLanguageOverride,
                 showEmojiStrip: $showEmojiStrip,
                 showFullEmojiPicker: $showFullEmojiPicker,
                 showCommentsOverlay: $showCommentsOverlay,
-                showLanguageOptions: $showLanguageOptions,
-                showFullLanguagePicker: $showFullLanguagePicker,
                 showViewersSheet: $showViewersSheet,
                 isGlobalMutedBinding: $isGlobalMutedBinding,
                 sharedContentWrapper: $sharedContentWrapper,
                 isPresented: $isPresented,
                 reactionStripOwnsDrag: $reactionStripOwnsDrag,
                 triggerStoryReaction: triggerStoryReaction,
-                onScrubStateChanged: onScrubStateChanged,
                 pauseTimer: pauseTimer,
                 loadStoryComments: loadStoryComments,
                 saveService: .shared, participationStore: .shared, bookmarkStore: .shared
@@ -330,52 +322,5 @@ extension StoryCardView {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .zIndex(100)
         }
-    }
-
-    /// Layer 10 — explorateur de langues complet (Prisme).
-    @ViewBuilder
-    var fullLanguagePickerLayer: some View {
-        // === Layer 10: Explorateur de langues complet (Prisme) — remplace
-        // l'ancien `LanguagePickerSheet` mal intégré au liquid glass et sans
-        // dark/light. Reprend le visuel de la
-        // liste extraite de la vue de conversation : contenu de la langue
-        // COURANTE en tête + liste avec aperçu, retraduire et « Traduire »
-        // on-demand. La story reste visible derrière. ===
-        if showFullLanguagePicker, let story = currentStory {
-            StoryLanguageDetailView(
-                story: story,
-                activeLanguageCode: activeLanguageCode,
-                onSelectLanguage: { code in
-                    LanguageUsageTracker.recordUsage(languageId: code)
-                    // Prisme « Exploration » : override prépendu à la chaine ;
-                    // le reader se re-rend dès l'arrivée de la traduction.
-                    onSelectLanguageOverride(code)
-                },
-                onTranslate: { code, force in
-                    Task {
-                        await StoryInteractionService().requestTranslation(
-                            storyId: story.id,
-                            targetLanguage: code,
-                            force: force
-                        )
-                    }
-                },
-                onDismiss: {
-                    withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
-                        showFullLanguagePicker = false
-                    }
-                }
-            )
-            // Idem : sans ce pin, la feuille remplissait les ~480 pt du
-            // ZStack gonflé par le canvas et perdait ~39 pt de chaque côté
-            // sous le `.clipped()` — titre amputé à gauche, boutons
-            // « Traduire » coupés à droite.
-            .frame(maxWidth: geometry.size.width)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .zIndex(150)
-        }
-        // La barre rapide des langues (`showLanguageOptions`) est rendue dans
-        // le rail, À GAUCHE du bouton « Abc » (comme le strip de réactions) —
-        // voir `StoryViewerView+Sidebar`. Plus d'overlay bas-de-composer ici.
     }
 }

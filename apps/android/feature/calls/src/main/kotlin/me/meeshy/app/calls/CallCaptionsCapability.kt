@@ -36,6 +36,7 @@ import me.meeshy.sdk.call.WebRtcEngine
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.call.CallAction
 import me.meeshy.sdk.model.call.CallCaptionReader
@@ -55,6 +56,7 @@ import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.CallSignalManager
 import me.meeshy.sdk.socket.CallSocialSignalManager
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.icons.MeeshyIcons
 import timber.log.Timber
 import javax.inject.Inject
@@ -206,6 +208,10 @@ class CallCaptionsController internal constructor(
                 prism = if (user == null) listOfNotNull(Locale.getDefault().language.ifBlank { null }) else ReaderPrism.resolve(user, Locale.getDefault()),
             )
         }
+
+    /** The journal opens on what the reader's setting shows; the other version stays one touch away (#26318). */
+    val journalOpensOnOriginal: Boolean
+        get() = ReaderPrism.displayed(session.currentUser.value, ContentKind.TRANSCRIPT).isEmpty()
 
     /** The other side of a duo, the name a peer's line carries first. */
     val peerDisplayName: String get() = peerName

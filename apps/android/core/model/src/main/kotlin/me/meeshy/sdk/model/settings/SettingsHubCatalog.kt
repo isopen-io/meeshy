@@ -33,6 +33,7 @@ public enum class SettingsHubRowId {
     NOTIFICATIONS,
     THEME,
     INTERFACE_LANGUAGE,
+    AUTO_TRANSLATION,
     PACKS,
     VOICE_PROFILE_CREATE,
     TRANSCRIPTION_AUTO,
@@ -88,7 +89,8 @@ public object SettingsHubCatalog {
         section(SettingsHubSectionId.NOTIFICATIONS, SettingsHubStratum.LIFE, nav(SettingsHubRowId.NOTIFICATIONS)),
         section(
             SettingsHubSectionId.APPEARANCE, SettingsHubStratum.LIFE,
-            nav(SettingsHubRowId.THEME), nav(SettingsHubRowId.INTERFACE_LANGUAGE), nav(SettingsHubRowId.PACKS),
+            nav(SettingsHubRowId.THEME), nav(SettingsHubRowId.INTERFACE_LANGUAGE),
+            nav(SettingsHubRowId.AUTO_TRANSLATION), nav(SettingsHubRowId.PACKS),
         ),
         section(SettingsHubSectionId.VOICE, SettingsHubStratum.LIFE, nav(SettingsHubRowId.VOICE_PROFILE_CREATE)),
         section(

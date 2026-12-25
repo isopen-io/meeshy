@@ -359,7 +359,7 @@ class ServedPlaintextErasureTest {
                 ApiResponse(success = true, data = listOf(sealed("m1", "alice").copy(isViewOnce = true, consumedByMe = true)))
         }
         val repository = MessageRepository(
-            api, mockk(relaxed = true), harness.database, harness.database.messageDao(), harness.database.syncMetaDao(),
+            api, harness.database, harness.database.messageDao(), harness.database.syncMetaDao(),
             harness.outbox, harness.clock, regime = EndToEndRegimeKeeper(EndToEndRegimeLedger.None, harness.database),
             erasures = erasures,
         )

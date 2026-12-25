@@ -7,7 +7,7 @@ import MeeshySDK
 /// Exercises `ConversationViewModel.requestTextTranslation` /
 /// `requestAudioTranslation` — the ViewModel-owned replacement for the
 /// on-demand translation request that USED to live as `@State` inside
-/// `MessageLanguageDetailView`. That state was destroyed every time the
+/// the former language sheet. That state was destroyed every time the
 /// language sheet was dismissed and re-presented, so a translation started
 /// just before closing the sheet lost its "in progress" signal on reopen
 /// (and for audio, lost the result itself). Moving ownership to the VM

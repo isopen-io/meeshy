@@ -3,9 +3,14 @@ package me.meeshy.app.reels
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class ReelBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private fun videoPost(
         id: String,
@@ -126,7 +131,6 @@ class ReelBuilderTest {
         val reel = ReelBuilder.build(listOf(captioned()), mediaBaseUrl = null, preferences = reader).single()
 
         assertThat(reel.caption).isEqualTo("Bonjour à tous")
-        assertThat(reel.isCaptionTranslated).isTrue()
     }
 
     @Test
@@ -136,7 +140,6 @@ class ReelBuilderTest {
         val reel = ReelBuilder.build(listOf(captioned()), mediaBaseUrl = null, preferences = reader).single()
 
         assertThat(reel.caption).isEqualTo("Hello everyone")
-        assertThat(reel.isCaptionTranslated).isFalse()
     }
 
     @Test
@@ -185,6 +188,9 @@ class ReelBuilderTest {
 }
 
 class ReelCommentPresentationTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
     private class Prefs(override val systemLanguage: String?) : me.meeshy.sdk.lang.LanguageResolver.ContentLanguagePreferences {
         override val regionalLanguage: String? = null
         override val customDestinationLanguage: String? = null

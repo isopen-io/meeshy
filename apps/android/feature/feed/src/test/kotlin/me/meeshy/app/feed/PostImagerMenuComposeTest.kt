@@ -51,7 +51,7 @@ class PostImagerMenuComposeTest {
     }
 
     private fun card(post: FeedPostPresentation) = show {
-        PostCard(post = post, onLike = {}, onBookmark = {}, onFlagTap = {}, onClick = {}, onOpenPost = {}, onOpenReel = {}, onImageTap = {})
+        PostCard(post = post, onLike = {}, onBookmark = {}, onClick = {}, onOpenPost = {}, onOpenReel = {}, onImageTap = {})
     }
 
     private fun openMenuAndImager() {

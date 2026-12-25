@@ -4,6 +4,8 @@ package me.meeshy.sdk.model.story
 enum class StoryOptionsMenuEntry {
     Fullscreen,
     Transcript,
+    /** « Traduire » (#26316) : la feuille de traduction des textes de la story. */
+    Translate,
     Share,
     Compose,
     ExportVideo,
@@ -51,12 +53,13 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             canToggleComments: Boolean = false,
             canKeepInKernel: Boolean = false,
             canAllowKeeping: Boolean = false,
+            canTranslate: Boolean = false,
         ): StoryOptionsMenuPlan {
-            val reading = if (hasAudioTranscript) {
-                listOf(StoryOptionsMenuEntry.Fullscreen, StoryOptionsMenuEntry.Transcript)
-            } else {
-                listOf(StoryOptionsMenuEntry.Fullscreen)
-            }
+            val reading = listOfNotNull(
+                StoryOptionsMenuEntry.Fullscreen,
+                StoryOptionsMenuEntry.Transcript.takeIf { hasAudioTranscript },
+                StoryOptionsMenuEntry.Translate.takeIf { canTranslate },
+            )
             val close = listOf(StoryOptionsMenuEntry.Close)
             if (!hasStory) return StoryOptionsMenuPlan(listOf(reading, close))
             val making = buildList {

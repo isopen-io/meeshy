@@ -680,7 +680,7 @@ describe('PostTranslationService', () => {
         zmqClient.emit('translationCompleted', makeEvent('post:post-1'));
         await flushPromises();
         const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
-        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'post-1' }, originalLanguage: { $ne: 'fr' } });
+        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'post-1' }, originalLanguage: { $ne: 'fr' }, deletedAt: null });
       });
 
       it('n\'écrit la traduction d\'un commentaire que si sa langue d\'origine diffère de la cible', async () => {
@@ -688,7 +688,17 @@ describe('PostTranslationService', () => {
         zmqClient.emit('translationCompleted', makeEvent('comment:comment-1'));
         await flushPromises();
         const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
-        expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: 'comment-1' }, originalLanguage: { $ne: 'fr' } });
+        expect(cmd[0].updates[0].q).toEqual({
+          _id: { $oid: 'comment-1' }, originalLanguage: { $ne: 'fr' }, deletedAt: null, effectFlags: { $not: { $bitsAnySet: 15 } },
+        });
+      });
+
+      it.each([['post:post-1'], ['comment:comment-1']])('n’écrit %s que si le texte traduit est encore le sien', async (target) => {
+        const { prisma, zmqClient } = makeService({ postComment: { postId: 'post-1' }, post: { authorId: 'author-1' } });
+        zmqClient.emit('translationCompleted', { ...makeEvent(target), sourceText: 'Bonjour' });
+        await flushPromises();
+        const cmd = (prisma.$runCommandRaw as jest.Mock).mock.calls[0] as [{ updates: Array<{ q: object }> }];
+        expect(cmd[0].updates[0].q).toMatchObject({ content: 'Bonjour', deletedAt: null });
       });
 
       it('ne diffuse pas une traduction de post que la garde a refusée', async () => {

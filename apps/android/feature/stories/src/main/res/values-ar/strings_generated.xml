@@ -237,7 +237,6 @@
     <string name="stories_action_send">إرسال</string>
     <string name="stories_action_share">مشاركة</string>
     <string name="stories_action_sound">الصوت</string>
-    <string name="stories_action_translations">الترجمات</string>
     <string name="stories_action_unbookmark">إزالة من المفضلة</string>
     <string name="stories_action_views">المشاهدات</string>
     <string name="stories_add">إضافة</string>
@@ -340,7 +339,6 @@
     <string name="stories_scene_overflow_menu">خيارات أخرى</string>
     <string name="stories_scene_overflow_save">حفظ</string>
     <string name="stories_scene_overflow_share">إرسال</string>
-    <string name="stories_translated">الترجمة متاحة</string>
     <string name="stories_tray_add_story">إضافة قصة</string>
     <string name="stories_tray_manage">إدارة قصصي</string>
     <string name="stories_tray_view_my_story">عرض قصتي</string>
@@ -435,11 +433,6 @@
     <string name="story_group_intro_offline">غير متصل</string>
     <string name="story_group_intro_online">متصل</string>
     <string name="story_group_intro_skip_hint">انقر للانتقال إلى القصة</string>
-    <string name="story_language_close">إغلاق</string>
-    <string name="story_language_original">الأصل</string>
-    <string name="story_language_original_hint">كل نص بلغته</string>
-    <string name="story_language_retranslate">إعادة الترجمة</string>
-    <string name="story_language_title">اللغات</string>
     <string name="story_language_translate">ترجمة</string>
     <string name="story_media_accessibility">إمكانية الوصول</string>
     <string name="story_media_alt_a11yHint">يصف هذا الوسائط للأشخاص الذين يستخدمون VoiceOver.</string>

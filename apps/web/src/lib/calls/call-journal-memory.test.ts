@@ -25,7 +25,7 @@ describe('la mémoire des journaux d’appel', () => {
   test('« Voir l’original » se retrouve aussi, par appel', () => {
     callJournalMemory.setOriginal('call-1', true);
     expect(callJournalMemory.isOriginal('call-1')).toBe(true);
-    expect(callJournalMemory.isOriginal('call-2')).toBe(false);
+    expect(callJournalMemory.isOriginal('call-2')).toBeNull();
     callJournalMemory.setOriginal('call-1', false);
     expect(callJournalMemory.isOriginal('call-1')).toBe(false);
   });

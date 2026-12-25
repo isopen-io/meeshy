@@ -113,8 +113,6 @@ import me.meeshy.sdk.model.scene.StoryTextBackground
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.EmojiQuickStrip
-import me.meeshy.ui.component.LanguageQuickOption
-import me.meeshy.ui.component.LanguageQuickStrip
 import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.theme.MeeshyPalette

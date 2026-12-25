@@ -345,8 +345,8 @@
       "firstScreen": 10
     },
     "story-post": {
-      "total": 14,
-      "firstScreen": 14
+      "total": 16,
+      "firstScreen": 16
     },
     "terms": {
       "total": 1910,
@@ -672,15 +672,15 @@
     },
     "story-post": {
       "de": {
-        "total": 13,
-        "firstScreen": 13
-      },
-      "a": {
         "total": 14,
         "firstScreen": 14
       },
-      "motif": "L'avatar de l'auteur porte son humeur servie (un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
-      "issue": 25388
+      "a": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "motif": "Une story s'affiche dans sa langue d'origine, et « Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : trois mots, le seul accès à la traduction, pas de la prose. L'avatar de l'auteur porte son humeur servie (un caractère lu comme un mot) — signaux d'avatar (cercle, batterie, humeur) posés partout par #25388, miroir des avatars d'iOS ; ils ne se redisent par aucune phrase.",
+      "issue": 26310
     },
     "u-username": {
       "de": {

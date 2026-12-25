@@ -71,7 +71,7 @@ internal class RecentConversationsWidget : GlanceAppWidget() {
             conversations = conversations,
             currentUserId = currentUserId,
             previewLabels = widgetPreviewLabels(context),
-            preferredLanguages = WidgetReaderPrismStore(context).load(),
+            preferredLanguages = WidgetReaderPrismStore(context).load()::of,
             ephemeralLabel = widgetEphemeralLabel(context),
             presence = WidgetPresenceTiers.forDisplay(entryPoint.presenceStore(), conversations, currentUserId),
             totalUnread = if (!signedIn) 0 else if (shared.seeded) shared.total else entryPoint.conversationRepository().totalUnreadCount().first(),

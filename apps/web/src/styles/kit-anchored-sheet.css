@@ -48,6 +48,8 @@
     border-start-end-radius: var(--radius-sheet);
     background: var(--color-ios-surface);
     color: var(--color-ios-ink);
+    /* Ouverte depuis une story, elle hérite l'ombre des textes posés sur une image. */
+    text-shadow: none;
     box-shadow: 0 var(--kit-sheet-shadow-y) var(--kit-sheet-shadow-blur) color-mix(in srgb, var(--color-media-backdrop) calc(var(--kit-sheet-shadow-opacity) * 100%), transparent);
   }
 

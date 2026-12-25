@@ -175,7 +175,6 @@ public protocol MessageSocketProviding: Sendable {
     func leaveConversation(_ conversationId: String)
     func emitTypingStart(conversationId: String)
     func emitTypingStop(conversationId: String)
-    func requestTranslation(messageId: String, targetLanguage: String)
     func emitLiveLocationStart(payload: LiveLocationStartPayload)
     func emitLiveLocationUpdate(payload: LiveLocationUpdatePayload)
     func emitLiveLocationStop(conversationId: String)

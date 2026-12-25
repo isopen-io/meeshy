@@ -67,6 +67,30 @@ final class SocialTranslationTests: XCTestCase {
         XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .pending))
     }
 
+    /// Une story lit ses textes un à un (#26316) : il lui faut la version choisie, pas un texte.
+    func test_chosenVersion_isNilUntilAChoice_thenTheVersionOrTheOriginal() {
+        let setup = Self.makeSUT()
+        let content = Self.post(translations: ["fr": "Bonjour"])
+        XCTAssertNil(setup.sut.chosenVersion(of: content, original: "original"))
+
+        setup.sut.show("fr", of: content)
+        XCTAssertEqual(setup.sut.chosenVersion(of: content, original: "original"), "fr")
+
+        setup.sut.show(nil, of: content)
+        XCTAssertEqual(setup.sut.chosenVersion(of: content, original: "original"), "original")
+    }
+
+    func test_theStoryOnScreen_receivesTheChoiceMadeElsewhere_evenAfterAStoryWithoutWords() {
+        let setup = Self.makeSUT()
+        let story = StoryItem(id: "s1", storyEffects: StoryEffects(textObjects: [StoryTextObject(id: "t", text: "Hello", translations: ["fr": "Bonjour"], sourceLanguage: "en")]))
+        setup.sut.appear(nil)
+        setup.sut.appear(TranslatableContent(story: story))
+
+        XCTAssertTrue(setup.sut.shows(contentId: "s1"))
+        setup.sut.display(language: "fr", contentId: "s1")
+        XCTAssertEqual(setup.sut.chosen, "fr")
+    }
+
     func test_theServedTranslation_isDisplayedOnTheRowThatAsked() async throws {
         let setup = Self.makeSUT()
         let content = Self.post()

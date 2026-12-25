@@ -66,6 +66,13 @@ final class ComposerOneLineLayoutTests: XCTestCase {
         XCTAssertEqual(place(stage: .long, focused: true, words: 11).fieldEnd, .none, "A4 : au-delà de 10 mots.")
     }
 
+    /// #26317 — sans texte ni son, la langue n'a rien à dire ; un vocal joint suffit à la montrer.
+    func test_placement_languagePill_needsATextOrAVoice() {
+        XCTAssertEqual(place(focused: true, hasText: false).fieldEnd, .none)
+        XCTAssertEqual(place(audioAttached: true, hasText: false).fieldEnd, .language)
+        XCTAssertEqual(place(recording: true, audioAttached: true).fieldEnd, .none)
+    }
+
     /// H1 — la pastille part au seuil même où le détecteur fige la langue : un seul nombre.
     func test_languageWordLimit_isTheDetectorLockThreshold() {
         XCTAssertEqual(Law.languageWordLimit, TextAnalyzer.languageLockWordCount)

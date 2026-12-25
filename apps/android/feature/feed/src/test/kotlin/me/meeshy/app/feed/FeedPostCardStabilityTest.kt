@@ -28,7 +28,6 @@ class FeedPostCardStabilityTest {
             post = post,
             onLike = {},
             onBookmark = {},
-            onFlagTap = {},
             onClick = {},
             onOpenPost = {},
             onImageTap = {},

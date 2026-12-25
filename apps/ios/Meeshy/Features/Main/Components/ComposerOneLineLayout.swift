@@ -35,7 +35,7 @@ nonisolated enum ComposerOneLineLayout {
     /// Un palier ne redescend qu'une fois le texte repassé d'au moins ce nombre de caractères
     /// sous son seuil : effacer un mot au seuil ne fait pas sauter la ligne (B5).
     static let hysteresis = 6
-    /// La pastille de langue part au-delà de ce nombre de mots : la langue est alors figée (A4, H1).
+    /// La pastille de langue part au-delà de ce nombre de mots (A4, H1) : la question à l'envoi prend le relais.
     /// Le seuil est CELUI du détecteur, jamais un second littéral.
     static let languageWordLimit = TextAnalyzer.languageLockWordCount
 
@@ -106,7 +106,7 @@ nonisolated enum ComposerOneLineLayout {
         case absent
     }
 
-    /// Ce que porte la fin du champ : la langue, dès la première frappe (#25933). La caméra en est sortie (#25386).
+    /// Ce que porte la fin du champ : la langue, dès la première frappe ou avec un vocal joint (#25933, #26317). La caméra en est sortie (#25386).
     enum FieldEnd: Equatable, Sendable {
         /// En rédigeant, jusqu'à dix mots (A3, A4).
         case language
@@ -180,7 +180,7 @@ nonisolated enum ComposerOneLineLayout {
 
     private static func fieldEnd(_ context: Context) -> FieldEnd {
         let offer = context.offer
-        guard writing(context) else { return .none }
+        guard writing(context) || (context.audioAttached && !context.recording) else { return .none }
         let languageOpen = context.editing || context.wordCount <= languageWordLimit
         return offer.language && languageOpen ? .language : .none
     }

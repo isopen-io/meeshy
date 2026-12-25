@@ -68,10 +68,6 @@ final class StoryRailContourTests: XCTestCase {
         }
     }
 
-    func test_resolve_languagesOpen_isLive() {
-        XCTAssertEqual(contour(.translations, live: .init(languagesOpen: true)), .live)
-    }
-
     // MARK: - La mémoire de session
 
     func test_store_note_retainsTheMark_forItsStoryOnly() {
@@ -278,11 +274,11 @@ final class StoryBookmarkStoreTests: XCTestCase {
 
     func test_railPlan_offersTheBookmark_toEveryReader_butNotToAPendingStory() {
         let reader = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: true,
-                                                 hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                                 hasAudibleSound: false, commentCount: 0)
         let author = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
-                                                 hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                                 hasAudibleSound: false, commentCount: 0)
         let pending = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
-                                                  hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false,
+                                                  hasAudibleSound: false, commentCount: 0,
                                                   isPending: true)
         XCTAssertTrue(reader.showsBookmark)
         XCTAssertTrue(author.showsBookmark)

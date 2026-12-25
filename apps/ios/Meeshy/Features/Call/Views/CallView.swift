@@ -40,7 +40,7 @@ struct CallView: View {
     /// et aucun masquage ne tombe sous un doigt posé.
     @State var showTranscript = false
     @State var showOriginalText = false
-    @State var journalShowsOriginal = false
+    @State var journalShowsOriginal = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .transcript).isEmpty
     /// Progression du morph PiP (0 = plein écran, 1 = contracté vers l'appel
     /// réduit). Piloté par `collapseIntoPip()` (réduction) et par
     /// `onAppear` (expansion depuis l'appel réduit) — voir l'échelle et

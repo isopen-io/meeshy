@@ -219,28 +219,15 @@ extension UniversalComposerBar {
         .modifier(ComposerBarTriggers(focus: focusTrigger, attachments: attachmentsTrigger, onFocus: { isFocused = true },
                                       onAttachments: { if resolvedShowAttachment { showAttachmentCarousel(true) } }))
         .adaptiveOnChange(of: isFocused) { _, focused in fieldFocusChanged(focused) }
-        .modifier(ComposerLanguageDetectionTriggers(confidence: textAnalyzer.languageConfidence,
-                                                    override: textAnalyzer.languageOverride?.code, analyzer: textAnalyzer,
-                                                    editedLanguage: isEditMode ? selectedLanguage : nil, apply: applyDetectedLanguage))
+        .modifier(ComposerEditedLanguage(language: isEditMode ? selectedLanguage : nil, analyzer: textAnalyzer))
+        .background { Color.clear.modifier(ComposeLanguageQuestionSheet(question: $languageGate.question, onAnswer: answerLanguage)) }
         .adaptiveOnChange(of: text) { oldValue, newValue in
             caretFollowsWrite(newValue)
             oneLine.stage = ComposerOneLineLayout.stage(of: newValue, previous: oneLine.stage)
             onAnyInteraction?()
             notifyContentChange()
             textAnalyzer.analyze(text: newValue)
-            // Texte vidé : on retombe sur le défaut (« fr ») pour que la
-            // prochaine frappe parte d'un état propre. **Sauf** si la
-            // langue a été choisie à la main (override) — dans ce cas on
-            // respecte le choix utilisateur même quand le champ se vide,
-            // sinon le pill afficherait EN (override) mais on enverrait FR.
-            if newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-               textAnalyzer.languageOverride == nil {
-                let defaultLanguage = DefaultComposerLanguage.resolve()
-                if currentLanguage != defaultLanguage {
-                    currentLanguage = defaultLanguage
-                    onLanguageChange?(defaultLanguage)
-                }
-            }
+            if !hasText { restoreDeclaredLanguage() }
             onTextChange?(text)
             ComposerFieldAfterSend.align(textBinding, to: text)
             if isFocused && !typeWave {
@@ -260,8 +247,7 @@ extension UniversalComposerBar {
             languagePicker: $textAnalyzer.showLanguagePicker, liveStickers: $liveStickerRequest, isDark: isDark,
             text: text, accentColor: servedAccentHex, onSendTextSticker: sendTextSticker) { detected in
                 textAnalyzer.lockToLanguage(detected)
-                currentLanguage = detected.code
-                onLanguageChange?(detected.code)
+                declareLanguage(detected.code)
             })
         .adaptiveOnChange(of: injectedEmoji.wrappedValue) { _, emoji in
             if !emoji.isEmpty {
@@ -345,39 +331,17 @@ struct ComposerBarTriggers: ViewModifier {
     }
 }
 
-/// **La détection de langue en temps réel** (Prisme Linguistique).
-///
-/// `TextAnalyzer.performAnalysis` mute `language` ET `languageConfidence` dans
-/// le **même** `DispatchQueue.main.async` — observer la confiance seule suffit
-/// (elle change toujours en même temps que la langue), sans double-fire de
-/// `applyDetectedLanguage` par cycle de détection.
-///
-/// Adoption au seuil 86 % (`ComposerLanguageResolver.confidenceFloor`). Tant
-/// qu'aucune langue n'a atteint 86 %, le pill et la langue envoyée restent sur
-/// le défaut « fr ». À 10 mots, le détecteur se verrouille — la dernière langue
-/// à ≥ 86 % (ou « fr » si rien) est définitive pour ce message.
-///
-/// Override manuel (menu) : prioritaire, propagé immédiatement (`force`)
-/// quelle que soit la confiance.
-///
 /// **En modification (#24359, H2)**, la langue est celle du MESSAGE, posée par
-/// l'hôte : le détecteur y est verrouillé, sans quoi relire le texte d'origine
-/// la remplacerait. L'auteur la change par la pastille, qui reste offerte ;
-/// l'édition terminée, le détecteur repart de zéro sur le brouillon.
-struct ComposerLanguageDetectionTriggers: ViewModifier {
-    let confidence: Double
-    let override: String?
+/// l'hôte : l'analyse y est verrouillée. L'auteur la change par la pastille, qui
+/// reste offerte ; l'édition terminée, l'analyse repart de zéro sur le brouillon.
+struct ComposerEditedLanguage: ViewModifier {
+    let language: String?
     let analyzer: TextAnalyzer
-    let editedLanguage: String?
-    let apply: (Bool) -> Void
 
     func body(content: Content) -> some View {
-        content
-            .adaptiveOnChange(of: confidence) { _, _ in apply(false) }
-            .adaptiveOnChange(of: override) { _, _ in apply(true) }
-            .adaptiveOnChange(of: editedLanguage) { _, language in
-                guard let language else { analyzer.reset(); return }
-                if let detected = DetectedLanguage.find(code: language) { analyzer.lockToLanguage(detected) }
-            }
+        content.adaptiveOnChange(of: language) { _, language in
+            guard let language else { analyzer.reset(); return }
+            if let detected = DetectedLanguage.find(code: language) { analyzer.lockToLanguage(detected) }
+        }
     }
 }

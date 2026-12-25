@@ -275,6 +275,7 @@ struct DocumentComposerDoor: View {
         await statusViewModel.setStatus(
             emoji: emoji,
             content: draft.text,
+            originalLanguage: draft.originalLanguage,
             visibility: draft.visibility.rawValue,
             visibilityUserIds: draft.visibilityUserIds,
             audioUrl: draft.audioUrl,

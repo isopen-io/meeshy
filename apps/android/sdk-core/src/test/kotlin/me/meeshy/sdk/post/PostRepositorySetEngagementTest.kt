@@ -8,7 +8,6 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxMutation
@@ -28,7 +27,7 @@ class PostRepositorySetEngagementTest {
 
     private suspend fun repo(vararg cached: ApiPost): PostRepository {
         coEvery { api.getFeed(any(), any()) } returns ApiResponse(success = true, data = cached.toList())
-        return PostRepository(api, mockk<TranslationApi>(relaxed = true), outbox).also { it.refresh() }
+        return PostRepository(api, outbox).also { it.refresh() }
     }
 
     @Test

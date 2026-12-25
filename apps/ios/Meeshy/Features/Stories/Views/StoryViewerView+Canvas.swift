@@ -46,7 +46,6 @@ struct StoryCardView: View {
     /// et une carte de contenu n'a pas à décider de l'horloge de lecture.
     let isCaptionExpanded: Bool
     let onCaptionExpansionToggled: () -> Void
-    let isContentTranslated: Bool
     let isOwnStory: Bool
     let quickEmojis: [String]
 
@@ -86,7 +85,6 @@ struct StoryCardView: View {
     let storyRepostCount: Int
     let isStoryCommentsEmpty: Bool
     let storyHasAudibleSound: Bool
-    let storyHasTranslatableContent: Bool
     /// Annonce du fond (B3.3-5), résolveur unique partagé avec la carte de post
     /// et le plein écran réel (E1), descendue en primitive Equatable.
     let backgroundSoundAnnouncement: BackgroundAudioAnnouncement
@@ -95,18 +93,15 @@ struct StoryCardView: View {
     let storyHasAudioTranscript: Bool
     let isGlobalMuted: Bool
     let isSoundVeiledByIdentity: Bool // voile d'un nouvel auteur, story muette dessous (#18516)
-    let availableTranslationLanguages: [TranslationLanguage]
-    /// Langue d'exploration active (`nil` = chaine préférée). Descendue en `let`
-    /// jusqu'au strip pour y marquer le drapeau lu.
-    let activeLanguageCode: String?
     /// `true` quand une surface du reader est ouverte — le prochain toucher la
     /// referme au lieu de naviguer.
     let hasActiveReaderFeature: Bool
     let onDismissActiveReaderFeature: () -> Void
     let onReplyToStory: ((ReplyContext) -> Void)?
-    /// Prisme « Exploration » : appelé quand l'utilisateur choisit une langue dans le
-    /// picker/strip pour afficher le contenu dans cette langue (override éphémère).
-    /// `nil` revient à la chaîne préférée (#12646).
+    /// Ce que la story dit, et la version qu'on en lit (#26316) ; `storyTexts` à `nil` : aucun mot à traduire.
+    let storyTexts: TranslatableContent?
+    @ObservedObject var storyTranslation: SocialTranslation
+    /// La langue choisie dans le sous-menu « Transcription » (#12646).
     let onSelectLanguageOverride: (String?) -> Void
 
     // Header inputs
@@ -126,8 +121,6 @@ struct StoryCardView: View {
     @Binding var showFullEmojiPicker: Bool
     @Binding var showCommentsOverlay: Bool
     @Binding var showAudioTranscript: Bool
-    @Binding var showLanguageOptions: Bool
-    @Binding var showFullLanguagePicker: Bool
     @Binding var showViewersSheet: Bool
     @Binding var storySaveRequested: Bool
     @Binding var isGlobalMutedBinding: Bool
@@ -740,13 +733,9 @@ struct StoryCardView: View {
 
             captionLayer(geometry: geometry)
 
-            backgroundAudioLayer
+            translationMarkLayer(geometry: geometry)
 
-            // === Translation indicator (Prisme Linguistique — discret) ===
-            // Le badge de langue courante n'est pas dans le coin bas-gauche : il est
-            // accolé au bouton « Abc » du
-            // rail (`StoryActionSidebarView`, via `displayedLanguageCode`), au
-            // point d'entrée des traductions. Plus de badge flottant ici.
+            backgroundAudioLayer
 
             // === Layer 5: voiles de lisibilité — ils suivent le chrome ===
             StoryReaderScrims(topInset: topInset, chromeVisible: readerChromeShown)
@@ -802,7 +791,6 @@ struct StoryCardView: View {
 
             fullEmojiPickerLayer
 
-            fullLanguagePickerLayer
         }
         // Lock the entire story canvas (background + reader + overlays +
         // sidebar + composer) to EXACTLY the viewport size we were handed

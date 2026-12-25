@@ -62,9 +62,8 @@ class ChatUiStateDefaultsTest {
             isPinnedSheetOpen = false,
             replyThreadParentId = null,
             forward = null,
-            explorerMessageId = null,
-            translatingLanguages = emptySet(),
-            languageExplorer = null,
+            translationSheetMessageId = null,
+            translationSheet = null,
             reportForm = null,
             pendingEffects = MessageEffects(),
             isEffectsPickerOpen = false,
@@ -79,7 +78,8 @@ class ChatUiStateDefaultsTest {
             isOffline = false,
             showReadReceipts = true,
             composerLanguage = ComposerLanguageState(),
-            composerLanguageSeed = ComposerLanguage.DEFAULT,
+            composerLanguageSeed = ComposerLanguage.current(),
+            languageQuestion = null,
             fileDownload = null,
         )
 
@@ -135,9 +135,8 @@ class ChatUiStateDefaultsTest {
             "isPinnedSheetOpen",
             "replyThreadParentId",
             "forward",
-            "explorerMessageId",
-            "translatingLanguages",
-            "languageExplorer",
+            "translationSheetMessageId",
+            "translationSheet",
             "reportForm",
             "pendingEffects",
             "isEffectsPickerOpen",
@@ -153,6 +152,7 @@ class ChatUiStateDefaultsTest {
             "showReadReceipts",
             "composerLanguage",
             "composerLanguageSeed",
+            "languageQuestion",
             "fileDownload",
         )
     }

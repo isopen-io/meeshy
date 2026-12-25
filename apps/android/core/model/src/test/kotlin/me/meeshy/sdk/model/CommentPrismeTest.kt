@@ -2,6 +2,8 @@ package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -10,6 +12,8 @@ import org.junit.Test
  * of truth — a comment is prism-translated like any other content).
  */
 class CommentPrismeTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private data class Prefs(
         override val systemLanguage: String? = null,

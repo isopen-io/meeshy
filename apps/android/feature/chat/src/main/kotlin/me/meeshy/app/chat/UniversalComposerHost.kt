@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import java.io.File
 import me.meeshy.sdk.composer.ComposerAttachmentPolicy
 import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.ui.component.composer.ComposeLanguageQuestionSheet
 import me.meeshy.ui.component.composer.UniversalComposerSpec
 
 /**
@@ -34,6 +35,7 @@ public fun UniversalComposerHost(
     val reportPanelOpen by rememberUpdatedState(spec.onPanelOpenChange)
     LaunchedEffect(composerPanelOpen) { reportPanelOpen(composerPanelOpen) }
     DisposableEffect(Unit) { onDispose { reportPanelOpen(false) } }
+    ComposeLanguageQuestionSheet(spec.languageQuestion, spec.onAnswerLanguage, spec.onDismissLanguageQuestion)
     Box(modifier) {
         ChatComposer(
             draft = spec.draft,
@@ -60,6 +62,7 @@ public fun UniversalComposerHost(
             onPickUris = spec.onAttachUris,
             pendingSlot = pendingSlotOf(spec),
             pendingAttachmentCount = spec.pendingAttachmentCount,
+            audioAttached = spec.audioAttached,
             focusTrigger = spec.focusTrigger,
             configuration = spec.effectiveConfiguration,
             placeholder = spec.placeholder,

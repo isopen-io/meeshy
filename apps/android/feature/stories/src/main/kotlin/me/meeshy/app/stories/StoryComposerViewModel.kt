@@ -20,10 +20,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.model.scene.CanvasFormat
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaIntake
@@ -50,7 +50,6 @@ import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.net.MediaRequestCredential
 import me.meeshy.sdk.model.StoryAudioPlayerObject
 import me.meeshy.sdk.outbox.OutboxFlushWorker
-import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.post.PostComposerDraftStore
 import me.meeshy.sdk.publication.PublicationOutbox
 import me.meeshy.sdk.session.AccountFence
@@ -62,6 +61,8 @@ import me.meeshy.sdk.story.StoryDraftConfirmation
 import me.meeshy.sdk.story.StoryRepository
 import java.time.Instant
 import javax.inject.Inject
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /**
  * Drives the text story composer — parity with iOS `StoryComposerViewModel` +
@@ -73,8 +74,7 @@ import javax.inject.Inject
  * instant the row is queued (the `published` signal); the tray reconciles the
  * real story via its SWR revalidation / `story:created` socket.
  *
- * The publisher's content language is resolved once from the signed-in identity
- * via the single-source-of-truth [LanguageResolver] (Prisme), never re-derived.
+ * The published content's language is [language]: the interface's, unless the author says otherwise (#26317).
  */
 @HiltViewModel
 class StoryComposerViewModel @Inject constructor(
@@ -95,6 +95,7 @@ class StoryComposerViewModel @Inject constructor(
     private val network: NetworkMonitor? = null,
     private val draftCover: StoryDraftCoverSink? = null,
     private val mediaIds: ComposerMediaIds = ComposerMediaIds(),
+    languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
 ) : ViewModel() {
 
     /** Le compte sous lequel ce composeur s'est ouvert (#13621) : toute écriture de brouillon se fait sous lui. */
@@ -166,7 +167,7 @@ class StoryComposerViewModel @Inject constructor(
 
     fun onFormat(format: ComposerFormat, layout: MosaicLayoutMode?) = onFormats(listOf(format), layout)
 
-    fun onPostTextChange(text: String) = _state.update { StoryComposerFormatReducer.postTyped(it, text) }
+    fun onPostTextChange(text: String) = _state.update { StoryComposerFormatReducer.postTyped(it, text) }.also { language.typed(text) }
 
     fun onFormatRestoredApplied() = _state.update { it.copy(restoredFormats = null) }
 
@@ -191,7 +192,7 @@ class StoryComposerViewModel @Inject constructor(
             val availableIds = restored.slides
                 .flatMap { it.mediaIds }
                 .toSet()
-                .filter { id -> isRestoredMediaAvailable(id, swept) }
+                .filter { id -> mediaBlobStore.stillServes(id, swept) }
                 .toSet()
             val reconciled = StoryDraftMediaReconciler.reconcile(restored) { id -> id in availableIds }
             // Media loss can empty the whole draft; a snapshot no longer worth
@@ -218,18 +219,11 @@ class StoryComposerViewModel @Inject constructor(
                     errorMessage = if (reconciled.hasLoss) MEDIA_RESTORE_LOST else it.errorMessage,
                 ).audiencePurged().mirrorDraftToSelection().let { s -> StoryComposerFormatReducer.restored(s, reconciled.snapshot) }
             }
+            language.restored(reconciled.snapshot.language)
             resetHistory()
         }
         if (autosave?.isActive != true) autosave = StoryComposerAutosaveWatch.start(viewModelScope, restoring, _state, ::persistDraft)
     }
-
-    /**
-     * Whether a restored draft's media [id] can still be published: an offline placeholder
-     * ([OutboxIds.isCmid]) needs its bytes in the blob store; a server id is gone once the gateway swept
-     * it ([swept], #8012) — a draft picked up after 24 h must not publish a story missing its media unsaid.
-     */
-    private suspend fun isRestoredMediaAvailable(id: String, swept: Boolean): Boolean =
-        if (OutboxIds.isCmid(id)) mediaBlobStore.has(id) else !swept
 
     /** « Abandonner » (#13838) : le composeur repart vierge — [persistDraft] purge alors son brouillon, jamais celui d'une porte — et ses envois en cours sont annulés. */
     fun onDiscardDraft() {
@@ -255,7 +249,7 @@ class StoryComposerViewModel @Inject constructor(
                     visibilityUserIds = current.draft.visibilityUserIds,
                     annotations = current.draft.annotations(),
                     mayOverwriteStored = !seededByDoor || ownsStoredDraft,
-                    format = current.formatDraft(),
+                    format = current.formatDraft(language),
                 )
                 when (action) {
                     is StoryDraftPersist.Save -> {
@@ -687,6 +681,7 @@ class StoryComposerViewModel @Inject constructor(
         if (editMode != null) return
         val current = _state.updateAndGet { it.audiencePurged() }
         if (!current.canPublish) return
+        if (language.holds(current.undeclaredText(), ::publish)) return
         val stopped = uploads.stopForPublication()
         _state.update { it.copy(isPublishing = true, errorMessage = null, publishFailedFormats = emptyList()) }
         viewModelScope.launch {
@@ -701,6 +696,7 @@ class StoryComposerViewModel @Inject constructor(
                 releasedByDraft = releasedByDraft - current.deck.slides.flatMap { it.mediaIds + listOfNotNull(it.backgroundMediaId) }.toSet()
                 keepDraftUntilConfirmed(current, sent.flatMap { it.second.getOrThrow() })
                 _state.update { it.blankKeepingFormat() }
+                language.sent()
                 resetHistory()
                 _published.tryEmit(Unit)
             } catch (e: CancellationException) {
@@ -725,9 +721,6 @@ class StoryComposerViewModel @Inject constructor(
         return publishPlans(alone, language, floor = authorFloor).mapNotNull { plan -> storyRepository.enqueuePublish(plan.request, dependsOn = plan.dependsOn) }
     }
 
-    private suspend fun <T> runCatchingPublish(block: suspend () -> T): Result<T> =
-        try { Result.success(block()) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Result.failure(e) }
-
     /** Une partie seulement est partie : la composition reste, la scène dit quels formats n'ont pas suivi, et l'hôte ne garde qu'eux. */
     private fun partlyPublished(failed: List<ComposerFormat>) = _state.update {
         StoryComposerFormatReducer.formatted(it, failed, it.postLayout)
@@ -751,7 +744,7 @@ class StoryComposerViewModel @Inject constructor(
             nowIso = Instant.now().toString(),
             visibilityUserIds = published.draft.visibilityUserIds,
             annotations = published.draft.annotations(),
-            format = published.formatDraft(),
+            format = published.formatDraft(language),
         )
         underOpeningAccount { draftStore.save(snapshot.copy(awaitingPublication = queued)) }
     }
@@ -760,7 +753,10 @@ class StoryComposerViewModel @Inject constructor(
         reachableAudience(ids, visibility, sessionRepository.currentUser.value?.id, blocks.currentBlockedIds)
     private fun StoryComposerUiState.audiencePurged() = withAudiencePurged(sessionRepository.currentUser.value?.id, blocks.currentBlockedIds)
 
-    internal fun resolvePublishLanguage(): String = sessionRepository.currentUser.value?.let { LanguageResolver.resolveUserLanguage(it) } ?: LanguageResolver.FALLBACK_LANGUAGE
+    /** La langue de ce qui se publie (#26317) : celle de l'interface, sauf choix ou réponse de l'auteur ; un texte posé garde la sienne. */
+    val language = ComposeLanguageDraft(viewModelScope, languageIdentifier, ComposeLanguagePrompt.Wording.PUBLICATION)
+
+    internal fun resolvePublishLanguage(): String = language.state.value.code
 
     /**
      * Les copies EN CLAIR des médias en attente (#13553) ne survivent pas au composeur : la file d'envoi garde les siennes, scellées.

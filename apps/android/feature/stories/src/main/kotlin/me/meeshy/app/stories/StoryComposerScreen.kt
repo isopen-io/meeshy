@@ -110,6 +110,7 @@ fun StoryComposerScreen(
     StoryEditGate(editStoryId = editStoryId, viewModel = viewModel, onClose = onClose)
     StoryRecomposeGate(recomposeStoryId = recomposeStoryId, viewModel = viewModel, onClose = onClose)
     val capture = rememberStorySceneCapture(opening, viewModel)
+    StoryComposerLanguageQuestion(viewModel)
 
     val pickers = rememberStoryMediaPickers(state.mediaPickMode, viewModel)
 

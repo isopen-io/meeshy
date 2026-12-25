@@ -1,3 +1,4 @@
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { act } from 'react';
 import { QueryClientProvider, QueryClient } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
@@ -63,8 +64,19 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
     const { canRequest } = (await mount())().host;
     expect(canRequest(row('m-1', { translations: [], isBlurred: true }))).toBe(false);
     expect(canRequest(row('m-1', { translations: [], isViewOnce: true }))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }))).toBe(false);
     expect(canRequest(row('m-1', { translations: [], originalLanguage: 'und' }))).toBe(false);
     expect(canRequest(row('m-1', { translations: [], content: '' }))).toBe(false);
+  });
+
+  test('un message qui va disparaître, ou dont une pièce est protégée, ne se demande pas tant qu’il est encore lisible', async () => {
+    const { canRequest } = (await mount())().host;
+    const inAMinute = new Date(Date.now() + 60_000);
+    expect(canRequest(row('m-1', { translations: [], ephemeralDuration: 60, expiresAt: inAMinute }))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ }))).toBe(false);
+    const piece = { id: 'a-1', mimeType: 'audio/mp4', fileUrl: '/a-1' };
+    expect(canRequest(row('m-1', { translations: [], attachments: [{ ...piece, isViewOnce: true }] } as never))).toBe(false);
+    expect(canRequest(row('m-1', { translations: [], attachments: [{ ...piece, isBlurred: true }] } as never))).toBe(false);
   });
 
   test('chiffré de bout en bout : seul l’appareil peut traduire, et seulement ce qu’il sait traduire', async () => {

@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">Choose the language the message is sent in</string>
     <string name="add_participant_add_button">Add</string>
     <string name="add_participant_close">Close</string>
     <string name="add_participant_member_badge">Member</string>
@@ -16,7 +15,6 @@
     <string name="attachment_stage_loading">Loading</string>
     <string name="attachment_stage_thumbnailing">Preview</string>
     <string name="attachment_sticker">Sticker</string>
-    <string name="audio_fullscreen_language_choose">Translate audio</string>
     <string name="banned_members_lift">Unban</string>
     <string name="banned_members_title">Banned (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d of %3$d</string>
@@ -60,7 +58,6 @@
     <string name="chat_clipboard_title">Clipboard content</string>
     <string name="chat_composer_closed">This conversation has been closed</string>
     <string name="chat_composer_edit_title">Edit the message</string>
-    <string name="chat_composer_language">Message language</string>
     <string name="chat_composer_minor_global">Global opens for writing when you turn 18</string>
     <string name="chat_composer_reply_a11y">Replying to %1$s: %2$s</string>
     <string name="chat_composer_reply_file">File</string>
@@ -102,11 +99,6 @@
     <string name="chat_exit_blocked_source_unavailable">The original message is no longer available.</string>
     <string name="chat_exit_blocked_title">This message stays in Meeshy</string>
     <string name="chat_exit_blocked_understood">Got it</string>
-    <string name="chat_explorer_original_banner">Original • %1$s</string>
-    <string name="chat_explorer_retranslate">Retranslate</string>
-    <string name="chat_explorer_retranslate_a11y">Translate again</string>
-    <string name="chat_explorer_title">Languages</string>
-    <string name="chat_explorer_translate">Translate</string>
     <plurals name="chat_forward_members">
         <item quantity="one">%1$d member</item>
         <item quantity="other">%1$d members</item>
@@ -373,6 +365,10 @@
     <string name="conversation_options_tag_placeholder">Add a tag…</string>
     <string name="conversation_options_tag_remove">Remove tag %1$s</string>
     <string name="conversation_options_tags">Tags</string>
+    <string name="conversation_options_translation">Translation</string>
+    <string name="conversation_options_translation_inherit">Same as general setting</string>
+    <string name="conversation_options_translation_original">Always the original</string>
+    <string name="conversation_options_translation_translated">Always translate</string>
     <string name="conversation_options_unarchive">Unarchive</string>
     <string name="conversation_options_unarchive_title">Unarchive conversation?</string>
     <string name="conversation_settings_announcement">Announcement mode</string>
@@ -694,7 +690,6 @@
     <string name="message_detail_views_read_empty">No one has read this message</string>
     <string name="message_detail_views_sent">Sent</string>
     <string name="message_menu_more">More…</string>
-    <string name="message_translation_e2ee_serverRefused">End-to-end encrypted: translated on your device, never by the server.</string>
     <string name="participant_profile_capabilities">In this conversation</string>
     <string name="participant_profile_entry_link_expires">Expires on</string>
     <string name="participant_profile_entry_link_inactive">This link has been deactivated</string>
@@ -876,7 +871,6 @@
     <string name="transcription_fiche_speakers">%1$d speakers detected</string>
     <string name="transcription_fiche_transcribe">Transcribe</string>
     <string name="transcription_fiche_translations">Audio translations</string>
-    <string name="translation_audio_error">The audio translation failed. Please try again.</string>
     <string name="unban_withheld_community_admission_failed">Joining the community failed: the person is not back. Try again.</string>
     <string name="unban_withheld_community_budget">Too many recent additions to the community: the person is not back yet.</string>
     <string name="unban_withheld_community_invite_forbidden">Only admins of this private community can bring someone back into it.</string>

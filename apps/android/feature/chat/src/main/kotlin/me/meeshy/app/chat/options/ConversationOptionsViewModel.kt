@@ -25,6 +25,7 @@ import me.meeshy.sdk.friend.BlockActionCoordinator
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.model.CategoryOption
 import me.meeshy.sdk.model.conversationoptions.ConversationOptionsEdit
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.model.conversationoptions.ConversationOptionsOverlay
 import me.meeshy.sdk.model.conversationoptions.ConversationOptionsPlan
 import me.meeshy.sdk.model.conversationoptions.ConversationOptionsValues
@@ -121,6 +122,9 @@ class ConversationOptionsViewModel @Inject constructor(
 
     fun setMentionsOnly(value: Boolean) =
         edit(ConversationOptionsEdit.MentionsOnly(value)) { id -> preferences.setMentionsOnly(id, value) }
+
+    fun setTranslation(choice: ConversationTranslationChoice) =
+        edit(ConversationOptionsEdit.Translation(choice)) { id -> preferences.setTranslationDisplay(id, choice) }
 
     fun toggleArchive() {
         val next = !displayed().isArchived

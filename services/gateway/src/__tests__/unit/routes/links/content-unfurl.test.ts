@@ -337,11 +337,11 @@ describe('Sans média visuel, l’image composée sur le visuel de la graine —
   });
 });
 
-describe('La langue : celle que le robot demande, son texte quand une traduction existe', () => {
-  it('en anglais, titre anglais et traduction anglaise', async () => {
+describe('La langue : l’habillage suit le robot, le texte reste celui de l’auteur (#26318)', () => {
+  it('en anglais, titre anglais et texte original, même traduit', async () => {
     const { html } = await deplier({ ligne: contenu({ type: 'REEL' }) }, 'en-US,en;q=0.9');
     expect(meta(html, 'og:title')).toBe('Reel by Amani Diallo');
-    expect(meta(html, 'og:description')).toBe('Sunset on the Petite Côte.');
+    expect(meta(html, 'og:description')).toBe('Coucher de soleil sur la Petite Côte.');
     expect(meta(html, 'og:locale')).toBe('en_US');
   });
 

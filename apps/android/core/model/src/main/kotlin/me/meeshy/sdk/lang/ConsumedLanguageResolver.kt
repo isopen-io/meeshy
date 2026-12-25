@@ -49,7 +49,7 @@ object ConsumedLanguageResolver {
             ?.takeIf { it == original || it in translations }
             ?.let { return it }
 
-        for (candidate in preferredLanguages.mapNotNull(LanguageCodeNormalizer::normalize)) {
+        for (candidate in PrismRank.admissible(preferredLanguages, originalLanguage).mapNotNull(LanguageCodeNormalizer::normalize)) {
             // Le contenu est déjà dans cette langue : c'est l'original qui s'affiche, aucune
             // traduction n'entre en jeu.
             if (candidate == original) return original

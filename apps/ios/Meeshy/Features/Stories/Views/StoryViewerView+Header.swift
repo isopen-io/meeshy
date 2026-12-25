@@ -44,6 +44,8 @@ import MeeshyUI
 nonisolated enum StoryOptionsMenuEntry: Hashable {
     case fullscreen
     case transcript
+    /// « Traduire » (#26316) : la feuille de traduction de la story.
+    case translate
     /// « Envoyer » (#21306) : la vue d'envoi Meeshy, d'où « Partager » mène
     /// hors de Meeshy.
     case share
@@ -91,9 +93,11 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         canToggleComments: Bool = false,
         setsKeeping: Bool = false,
         offersKernel: Bool = false,
-        railOffersSend: Bool = false
+        railOffersSend: Bool = false,
+        canTranslate: Bool = false
     ) -> StoryOptionsMenuPlan {
-        let reading: [StoryOptionsMenuEntry] = hasAudioTranscript ? [.fullscreen, .transcript] : [.fullscreen]
+        let reading: [StoryOptionsMenuEntry] = [.fullscreen] + (hasAudioTranscript ? [.transcript] : [])
+            + (canTranslate && !isPending ? [.translate] : [])
         guard hasStory else {
             return StoryOptionsMenuPlan(sections: [reading, [.close]])
         }
@@ -125,11 +129,15 @@ nonisolated enum StoryHeaderTime {
 
 /// **Ce que le sous-menu « Transcription » offre** (#12646) : les langues où
 /// la transcription se LIT, celle que le lecteur sert (la coche), et le choix —
-/// la langue d'exploration du rail, jamais un second état.
+/// la même version que celle de la story, jamais un second état.
 struct StoryTranscriptMenu {
     let languages: [TranslationLanguage]
     let servedLanguage: String?
     let select: (String?) -> Void
+
+    func serves(_ language: TranslationLanguage) -> Bool {
+        servedLanguage.map { MeeshyUser.isSameLanguage(language.id, $0) } ?? false
+    }
 }
 
 // MARK: - Story Header
@@ -158,6 +166,8 @@ struct StoryHeaderView: View {
     @Binding var showAudioTranscript: Bool
     /// Le sous-menu « Transcription » (#12646), résolu par le parent.
     let transcriptMenu: StoryTranscriptMenu
+    /// « Traduire » (#26316) ouvre la feuille ; `nil` : la story ne dit rien qui se traduise.
+    let openTranslation: (() -> Void)?
 
     @Binding var selectedProfileUser: ProfileSheetUser?
     @Binding var showReportSheet: Bool
@@ -464,7 +474,8 @@ struct StoryHeaderView: View {
             offersKernel: storyKernelKeep != nil && storyKernelOffer != nil
                 && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
                                                       isRegistered: KernelEntryAvailability.accountIsRegistered),
-            railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory))
+            railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory)),
+            canTranslate: openTranslation != nil
         )
     }
 
@@ -506,13 +517,19 @@ struct StoryHeaderView: View {
         case .transcript:
             // Item 7a : la transcription vit dans les options, jamais en
             // bandeau permanent. Son sous-menu choisit AUSSI la langue
-            // (#12646) — la même langue d'exploration que « Traductions ».
+            // (#12646).
             Menu {
                 transcriptMenuContent
                     .onAppear { optionsMenuPresenceChange?(true) }
             } label: {
                 Label(String(localized: "story.viewer.transcript.title", defaultValue: "Transcription", bundle: .main),
                       systemImage: showAudioTranscript ? "captions.bubble.fill" : "captions.bubble")
+            }
+        case .translate:
+            if let openTranslation {
+                Button(action: openTranslation) {
+                    Label(String(localized: "action.translate", defaultValue: "Traduire", bundle: .main), systemImage: "translate")
+                }
             }
         case .compose:
             // « Composer » (#6085) : même libellé et même glyphe que dans la
@@ -577,7 +594,7 @@ struct StoryHeaderView: View {
                     Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
                 }
             }
-        case .fullscreen, .transcript, .share, .compose, .report, .makePrivate, .remove,
+        case .fullscreen, .transcript, .translate, .share, .compose, .report, .makePrivate, .remove,
              .commentSettings, .keepingPermission, .delete, .cancelSend, .close:
             EmptyView()
         }
@@ -629,7 +646,7 @@ struct StoryHeaderView: View {
             }
         // Exhaustif, sans `default:` : une entrée nouvelle (#11535 a ajouté
         // `.makePrivate`) ne disparaît plus du menu en silence (#11151).
-        case .fullscreen, .transcript, .share, .compose, .save, .keepInKernel, .imager, .close:
+        case .fullscreen, .transcript, .translate, .share, .compose, .save, .keepInKernel, .imager, .close:
             EmptyView()
         }
     }
@@ -661,12 +678,12 @@ struct StoryHeaderView: View {
                 Button {
                     // La langue déjà servie s'affiche sans rien changer d'autre :
                     // seule une AUTRE langue fait basculer toute la story.
-                    if !StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
+                    if !transcriptMenu.serves(language) {
                         transcriptMenu.select(language.id)
                     }
                     withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) { showAudioTranscript = true }
                 } label: {
-                    if showAudioTranscript && StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
+                    if showAudioTranscript && transcriptMenu.serves(language) {
                         Label("\(language.flag) \(language.name)", systemImage: "checkmark")
                     } else {
                         Text("\(language.flag) \(language.name)")
@@ -686,8 +703,8 @@ struct StoryHeaderView: View {
         guard demanderComposer != nil, let story = currentStory else { return nil }
         return ComposerSeedTarget(
             story: story,
-            // Défaut de COMPOSITION (langue proposée au composer, repli « fr ») — pas une lecture (#11832).
-            preferredLanguages: AuthManager.shared.currentUser?.preferredContentLanguages ?? []
+            // Le composer reprend le texte que la story montre (#26318).
+            preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story)
         )
     }
 }

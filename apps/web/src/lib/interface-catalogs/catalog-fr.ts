@@ -915,10 +915,6 @@ const fr = {
   'story.viewer.fullscreen.enter': 'Plein écran',
   'story.viewer.fullscreen.exit': 'Quitter le plein écran',
   'story.action.comments': 'Commentaires',
-  'story.action.translations': 'Traductions',
-  'story.language.bar': 'Langues disponibles',
-  'story.language.original': 'Original',
-  'story.language.more': 'Autres langues',
   'story.views.empty.title': 'Aucune vue pour le moment',
   'story.views.count.one': '{count} vue',
   'story.views.count.other': '{count} vues',
@@ -938,15 +934,6 @@ const fr = {
      message… » sur un commentaire serait traduit et faux. Neuf clés plates
      plutôt que trois à paramètre : l'accord (« traduit » / « traduite ») ne
      se paramètre pas d'une langue à l'autre. */
-  'prism.translated.message': 'Message traduit',
-  'prism.translated.comment': 'Commentaire traduit',
-  'prism.translated.post': 'Publication traduite',
-  'prism.original.show.message': 'Afficher le message dans sa langue d’origine',
-  'prism.original.show.comment': 'Afficher le commentaire dans sa langue d’origine',
-  'prism.original.show.post': 'Afficher la publication dans sa langue d’origine',
-  'prism.original.hide.message': 'Masquer le message dans sa langue d’origine',
-  'prism.original.hide.comment': 'Masquer le commentaire dans sa langue d’origine',
-  'prism.original.hide.post': 'Masquer la publication dans sa langue d’origine',
 
   'comments.title': 'Commentaires',
   'comments.close': 'Fermer les commentaires',

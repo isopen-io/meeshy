@@ -9,9 +9,14 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.MAX_POST_MEDIA
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class FeedPostBuilderMediaTypesTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private data class Prefs(
         override val systemLanguage: String? = null,

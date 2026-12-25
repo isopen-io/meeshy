@@ -50,6 +50,7 @@ internal fun ReelPostCard(
     isOwn: Boolean = false,
     showsActions: Boolean = true,
     captionLines: Int = 2,
+    translation: SocialTranslationRow? = null,
     onLike: (() -> Unit)? = null,
     onBookmark: (() -> Unit)? = null,
     onComments: (() -> Unit)? = null,
@@ -138,6 +139,7 @@ internal fun ReelPostCard(
                     modifier = Modifier.testTag(REEL_CARD_CAPTION_TAG),
                 )
             }
+            translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it, tint = MeeshyPalette.White) }
             if (showsActions) {
                 PostStatsRow(
                     post = post,

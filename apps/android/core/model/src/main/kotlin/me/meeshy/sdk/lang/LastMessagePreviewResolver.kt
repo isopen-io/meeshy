@@ -51,7 +51,7 @@ fun resolveLastMessagePreview(
 ): String? {
     if (translations.isNullOrEmpty()) return preview
 
-    val preferred = preferredLanguages
+    val preferred = PrismRank.admissible(preferredLanguages, originalLanguage)
         .filter { it.isNotBlank() }
         .map(LanguageCodeNormalizer::normalizeForDedup)
     if (preferred.isEmpty()) return preview
