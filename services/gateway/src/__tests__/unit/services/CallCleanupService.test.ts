@@ -25,6 +25,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallCleanupService } from '../../../services/CallCleanupService';
 import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
 import { CALL_RING_GC_MS } from '@meeshy/shared/types/call-rules';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -67,7 +68,7 @@ const createMockIo = () => {
   // Defaults to an empty room so existing broadcast-only tests are unaffected.
   const fetchSockets = jest.fn().mockResolvedValue([]) as MockFn;
   const inRoom = jest.fn().mockReturnValue({ fetchSockets }) as MockFn;
-  const mock = { to, emit, in: inRoom } as any;
+  const mock = withLocalRooms({ to, emit, in: inRoom }) as any;
   // Make `to(...)` return an object with `emit`
   to.mockReturnValue({ emit });
   return mock;
@@ -1516,6 +1517,7 @@ describe('CallCleanupService', () => {
         (io.in as MockFn).mockReturnValue({ fetchSockets });
 
         await service.runCleanup();
+        await Promise.resolve().then(() => undefined);
 
         expect(io.in).toHaveBeenCalledWith('call:call-room-cleanup');
         expect(socketA.leave).toHaveBeenCalledWith('call:call-room-cleanup');

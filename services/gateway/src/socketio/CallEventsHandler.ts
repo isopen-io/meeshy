@@ -40,6 +40,7 @@ import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
+import { callSocketIdsOf, clusterRoomSockets, emptyCallRoom, evictAccountFromCallRoom } from './call-room-sockets';
 import { createCallDeviceHolders, dismissLosingDevice, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
@@ -660,11 +661,7 @@ export class CallEventsHandler {
       const freshStatus = fresh.callSession?.status;
       if (freshStatus && (CALL_TERMINAL_STATUSES as readonly string[]).includes(freshStatus)) return;
 
-      const socketsInRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-      const userBack = socketsInRoom.some(
-        (s: { id: string }) => getUserId(s.id) === userId
-      );
-      if (userBack) {
+      if ((await callSocketIdsOf({ io, callId, userId, getUserId })).length > 0) {
         logger.info('📞 Grace expired but participant reconnected to room — call preserved', {
           callId, userId
         });
@@ -677,8 +674,9 @@ export class CallEventsHandler {
       // P2P media; a re-join cancels the extension via the same grace key.
       const extensions = opts.extensionCount ?? 0;
       if (extensions < MAX_GRACE_EXTENSIONS) {
-        const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-        if (userSockets.length > 0) {
+        // Une grappe muette ne prouve pas une absence : la grâce se prolonge, elle ne coupe pas.
+        const account = await clusterRoomSockets(io, ROOMS.user(userId));
+        if (account.sockets.length > 0 || !account.proven) {
           logger.info('📞 Grace expired but user still has a live socket — extending grace', {
             callId, userId, extension: extensions + 1,
             maxExtensions: MAX_GRACE_EXTENSIONS
@@ -716,7 +714,7 @@ export class CallEventsHandler {
    * is keyed on `participant.userId`, always null for an anonymous guest,
    * see the `CALL-RESILIENCE` note in `AuthHandler.handleDisconnection`) can
    * fan out the exact same PARTICIPANT_LEFT/call:ended/postCallSummary/
-   * evictCallRoomSockets sequence after calling `CallService.leaveCall`
+   * room-eviction sequence after calling `CallService.leaveCall`
    * itself, instead of leaving the other party's UI "in call" until the
    * ~120s `CallCleanupService` GC.
    */
@@ -778,7 +776,7 @@ export class CallEventsHandler {
       // leaveCall(), leaving every other still-joined socket (e.g. a
       // second device/tab) a member of the now-dead room until its own
       // disconnect.
-      await this.evictCallRoomSockets(io, participation.callSessionId);
+      emptyCallRoom(io, participation.callSessionId);
     }
   }
 
@@ -959,7 +957,7 @@ export class CallEventsHandler {
         // groupe continue pour ceux qui restent. Elle passe par la room
         // personnelle — la même clé que `endConversationMembership` — parce
         // que ce verbe n'a pas de socket appelant à interroger.
-        await this.evictDepartedMemberFromCallRoom(io, callId, userId);
+        evictAccountFromCallRoom(io, callId, userId);
 
         logger.info('📞 Membre sorti de l\'appel avec son appartenance', {
           callId,
@@ -974,20 +972,6 @@ export class CallEventsHandler {
         error
       });
     }
-  }
-
-  /**
-   * Sort les seuls appareils du partant de la room d'un appel. Sœur
-   * user-scopée de `evictCallRoomSockets`, qui vide la room entière quand
-   * l'appel LUI-MÊME est terminé.
-   */
-  private async evictDepartedMemberFromCallRoom(
-    io: SocketIOServer,
-    callId: string,
-    userId: string
-  ): Promise<void> {
-    const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-    await Promise.all(userSockets.map((s) => s.leave(ROOMS.call(callId))));
   }
 
   /**
@@ -1108,7 +1092,7 @@ export class CallEventsHandler {
           // Room-membership leak fix — same reasoning as the happy path
           // above: this force-cleanup branch also terminates the call
           // session and must evict every remaining socket from its room.
-          await this.evictCallRoomSockets(io, participation.callSessionId);
+          emptyCallRoom(io, participation.callSessionId);
         }
       }
 
@@ -1327,22 +1311,10 @@ export class CallEventsHandler {
       // here left every OTHER socket still joined to the room (not just the
       // acting user's) stuck as a member of a now-permanently-dead room
       // until its own unrelated disconnect.
-      await this.evictCallRoomSockets(io, callId);
+      emptyCallRoom(io, callId);
     } catch (err) {
       logger.error('❌ Failed to force-end orphaned call after call:end failure', { callId, error: err });
     }
-  }
-
-  /**
-   * Evict every socket from a call's room. Sibling of the identical inline
-   * `fetchSockets()` + `leave()` pattern already run on call:end/call:leave/
-   * call:force-leave's happy paths — without it, a still-joined socket (e.g.
-   * a second device/tab) keeps a stale Socket.IO room membership for the
-   * rest of its connection lifetime once the call ends via this path.
-   */
-  private async evictCallRoomSockets(io: SocketIOServer, callId: string): Promise<void> {
-    const socketsInCallRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-    await Promise.all(socketsInCallRoom.map((s) => s.leave(ROOMS.call(callId))));
   }
 
   /**
@@ -1364,7 +1336,7 @@ export class CallEventsHandler {
   async absorbAlreadyEndedLeave(io: SocketIOServer, callId: string, error: CallAlreadyEndedError): Promise<void> {
     logger.info('ℹ️ Socket: leave no-op — call already ended', { callId, endReason: error.endReason });
     this.invalidateSignalSession(callId);
-    await this.evictCallRoomSockets(io, callId);
+    emptyCallRoom(io, callId);
   }
 
   // ==============================================
@@ -1426,26 +1398,6 @@ export class CallEventsHandler {
       },
       socket, getUserId, data, mediaType
     );
-  }
-
-  /**
-   * Resolve target userId to their socket IDs within a call room
-   */
-  private async resolveTargetSockets(
-    io: SocketIOServer,
-    callId: string,
-    targetUserId: string,
-    getUserId: (socketId: string) => string | undefined
-  ): Promise<string[]> {
-    const socketsInRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-    const targetSocketIds: string[] = [];
-    for (const s of socketsInRoom) {
-      const socketUserId = getUserId(s.id);
-      if (socketUserId === targetUserId) {
-        targetSocketIds.push(s.id);
-      }
-    }
-    return targetSocketIds;
   }
 
   /**
@@ -2206,7 +2158,7 @@ export class CallEventsHandler {
         // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
         // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
         announceParticipantJoined({
-          sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.in(ROOMS.call(data.callId)).fetchSockets()),
+          sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
           joinerSocketId: socket.id,
           getUserId,
           generateIceServers: (remoteUserId) => this.callService.generateIceServers(remoteUserId),
@@ -2434,17 +2386,12 @@ export class CallEventsHandler {
           mode: callSession.mode
         };
 
-        // Get all sockets in the room for debugging
-        const socketsInRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-
         logger.info('📤 Broadcasting call:participant-left event', {
           callId: data.callId,
           participantId: participant.id,
           userId: participant.participant?.userId || participant.participantId,
           remainingParticipants: callSession.participants.filter(p => !p.leftAt).length,
           roomName: ROOMS.call(data.callId),
-          socketsInRoom: socketsInRoom.length,
-          socketIds: socketsInRoom.map(s => s.id),
           leavingSocketId: socket.id
         });
 
@@ -2501,8 +2448,7 @@ export class CallEventsHandler {
           // who declined/left via this same handler) never left it, so it
           // stayed a member of a now-permanently-dead room until its own
           // disconnect — a per-session Socket.IO room membership leak.
-          const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-          await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(data.callId))));
+          emptyCallRoom(io, data.callId);
 
           logger.info('Call closed - last participant left', {
             callId: data.callId,
@@ -2747,8 +2693,7 @@ export class CallEventsHandler {
                 // call:leave above: this only evicted the FORCING user's own
                 // socket, leaving every other participant's socket a member
                 // of the now-dead room until its own disconnect.
-                const socketsInCallRoom = await io.in(ROOMS.call(call.id)).fetchSockets();
-                await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(call.id))));
+                emptyCallRoom(io, call.id);
               }
             } catch (leaveError) {
               // Vague 182 — see absorbAlreadyEndedLeave's doc comment: skip
@@ -2967,7 +2912,7 @@ export class CallEventsHandler {
         // TARGETED EMIT: Forward signal ONLY to the target participant's sockets
         // Resolves target userId to their socketIds within the call room
         const targetUserId = targetParticipant.participant?.userId || targetParticipant.participantId;
-        const targetSocketIds = await this.resolveTargetSockets(io, data.callId, targetUserId, getUserId);
+        const targetSocketIds = await callSocketIdsOf({ io, callId: data.callId, userId: targetUserId, getUserId });
         // #18242 — qui cette réponse marque, lu AVANT que le tampon ne change (R1), sur les deux branches (R4).
         const answering = data.signal.type !== 'answer' ? [] : answeringLines({
           answerer: { ids: [userId, senderParticipant.participantId], line: senderParticipant },
@@ -3378,8 +3323,7 @@ export class CallEventsHandler {
         );
 
         // Cleanup: remove all sockets from call room
-        const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-        await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(data.callId))));
+        emptyCallRoom(io, data.callId);
 
         ack?.({ success: true });
 
@@ -3916,9 +3860,7 @@ export class CallEventsHandler {
               continue;
             }
           } else {
-            const socketsInCallRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-            const stillInCallRoom = socketsInCallRoom.some((s: { id: string }) => getUserId(s.id) === userId);
-            if (stillInCallRoom) {
+            if ((await callSocketIdsOf({ io, callId, userId, getUserId })).length > 0) {
               logger.info('📞 Socket disconnect ignored for call — user still has a live socket in the call room', {
                 socketId: socket.id, userId, callId
               });

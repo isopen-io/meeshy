@@ -157,6 +157,7 @@ jest.mock('@meeshy/shared/prisma/client', () => ({
 import { CallEventsHandler } from '../CallEventsHandler';
 import { logger } from '../../utils/logger';
 import { openCallRingTables } from '../../__tests__/helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
 
 // ─── Factories ───────────────────────────────────────────────────────────────
 
@@ -192,13 +193,12 @@ function makeSocket(overrides: Record<string, any> = {}) {
 function makeIo() {
   const roomEmit = jest.fn<any>();
   const fetchSockets = jest.fn<any>().mockResolvedValue([]);
-  const inChain = { fetchSockets, emit: jest.fn<any>() };
-  return {
+  return withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
-    in: jest.fn<any>().mockReturnValue(inChain),
+    in: jest.fn<any>().mockReturnValue({ fetchSockets, emit: jest.fn<any>() }),
     _roomEmit: roomEmit,
     _fetchSockets: fetchSockets,
-  };
+  });
 }
 
 function makePrisma(overrides: Record<string, any> = {}) {

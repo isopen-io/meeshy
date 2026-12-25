@@ -16,10 +16,10 @@
  */
 
 import { PrismaClient, CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
-import type { ServerEmitIOWithRooms } from '../socketio/serverEmit';
+import { emptyCallRoom, type CallRoomLeaveIO } from '../socketio/call-room-sockets';
+import type { ServerEmitIO } from '../socketio/serverEmit';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { CALL_HEARTBEAT_TIMEOUT_MS, CALL_RING_GC_MS } from '@meeshy/shared/types/call-rules';
-import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { logger } from '../utils/logger';
 import type { CallService } from './CallService';
@@ -43,7 +43,7 @@ export class CallCleanupService {
   // socket layer is ready. Without it the cleanup still runs but the
   // affected clients won't receive the `call:ended` broadcast and would
   // stay in `.ringing(true)` until their own client-side timeout fires.
-  private io: ServerEmitIOWithRooms | null = null;
+  private io: (ServerEmitIO & CallRoomLeaveIO) | null = null;
 
   // P3 — set via `setPostSummaryCallback()` once the socket layer's
   // CallEventsHandler is ready. Without it, calls force-ended by GC (a
@@ -109,7 +109,7 @@ export class CallCleanupService {
     private readonly bootedAt: Date = new Date()
   ) {}
 
-  attachSocketServer(io: ServerEmitIOWithRooms): void {
+  attachSocketServer(io: ServerEmitIO & CallRoomLeaveIO): void {
     this.io = io;
     logger.info('[CallCleanupService] Socket.IO server attached — force-end events will be broadcast');
   }
@@ -539,8 +539,7 @@ export class CallCleanupService {
       // never did, leaving still-connected sockets permanently joined to a
       // dead call room until they disconnect. Mirrors CallEventsHandler's
       // call:end room cleanup exactly.
-      const socketsInCallRoom = await this.io.in(ROOMS.call(callId)).fetchSockets();
-      await Promise.all(socketsInCallRoom.map((s) => s.leave(ROOMS.call(callId))));
+      emptyCallRoom(this.io, callId);
     } else {
       logger.warn('[CallCleanupService] No Socket.IO server attached — clients will not receive call:ended', { callId });
     }

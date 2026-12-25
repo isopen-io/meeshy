@@ -101,6 +101,7 @@ import { validateSocketEvent, type SocketValidationResult } from '../../../middl
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CallEndReason } from '@meeshy/shared/prisma/client';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -163,7 +164,7 @@ type RoomEmission = { room: string; event: string; payload: unknown };
 
 function makeIo(socketsInRoom: Array<{ id: string }> = []) {
   const emissions: RoomEmission[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string) => ({
       emit: jest.fn((event: string, payload: unknown) => {
         emissions.push({ room, event, payload });
@@ -172,7 +173,7 @@ function makeIo(socketsInRoom: Array<{ id: string }> = []) {
     in: jest.fn(() => ({
       fetchSockets: jest.fn<any>().mockResolvedValue(socketsInRoom),
     })),
-  };
+  });
   return { io, emissions };
 }
 
@@ -285,7 +286,7 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
     function setupWithUserSocket(opts: { userSocketsAtExpiry: Array<{ id: string }> }) {
       const prisma = makePrisma({ activeParticipations: [makeParticipation('active')] });
       const emissions: RoomEmission[] = [];
-      const io = {
+      const io = withLocalRooms({
         to: jest.fn((room: string) => ({
           emit: jest.fn((event: string, payload: unknown) => {
             emissions.push({ room, event, payload });
@@ -296,7 +297,7 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
             room === `user:${USER_ID}` ? opts.userSocketsAtExpiry : []
           ),
         })),
-      };
+      });
       const { socket, handlers } = makeSocket();
       const handler = new CallEventsHandler(prisma);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);

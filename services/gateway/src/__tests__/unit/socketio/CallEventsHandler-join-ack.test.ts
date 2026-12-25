@@ -87,6 +87,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CallAlreadyEndedError } from '../../../services/CallService';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants & helpers
@@ -127,10 +128,10 @@ function makeSocket(getUserInfoResult?: { id: string; isAnonymous: boolean }) {
 function makeIo() {
   const fetchSockets = jest.fn<any>().mockResolvedValue([]);
   return {
-    io: {
+    io: withLocalRooms({
       to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
       in: jest.fn<any>().mockReturnValue({ fetchSockets }),
-    },
+    }),
   };
 }
 

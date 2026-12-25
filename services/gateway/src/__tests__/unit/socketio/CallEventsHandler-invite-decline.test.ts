@@ -38,6 +38,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439012';
@@ -62,10 +63,10 @@ const harness = (invitedUserIds: readonly string[]) => {
     data: {},
   };
   const emitted: { room: unknown; event: string; payload: unknown }[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: unknown) => ({ emit: (event: string, payload: unknown) => emitted.push({ room, event, payload }) })),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  };
+  });
   const handler = new CallEventsHandler(prisma);
   handler.setupCallEvents(socket as any, io as any, () => LEA);
   const decline = async () => {

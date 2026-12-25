@@ -42,6 +42,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439012';
@@ -63,10 +64,10 @@ const makeHandler = (answeredAt: Date | null) => {
   const sendToUser = jest.fn<any>().mockResolvedValue(undefined);
   const handler = new CallEventsHandler(makePrisma(answeredAt));
   handler.setPushNotificationService({ sendToUser } as any);
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  } as any;
+  }) as any;
   return { handler, io, sendToUser };
 };
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 import { createCallInvitationLifecycle, type PendingCallInvitation } from '../call-invite-lifecycle';
+import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const CONV = '64b7f0c2a1b2c3d4e5f60719';
@@ -64,12 +65,12 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
       (handle as { cancelled: boolean }).cancelled = true;
     },
   });
-  const io = {
+  const io = withLocalRooms({
     to: (room: string | readonly string[]) => ({
       emit: (event: string, payload: unknown) => void emitted.push({ room: typeof room === 'string' ? room : room.join(','), event, payload }),
     }),
     in: (room: string) => ({ fetchSockets: async () => (room === `user:${LEA}` ? leaSockets : []) }),
-  } as never;
+  }) as never;
   const fire = async () => {
     const live = timers.filter((t) => !t.cancelled);
     live.forEach((t) => t.fn());

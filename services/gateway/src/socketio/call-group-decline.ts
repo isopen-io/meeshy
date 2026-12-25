@@ -4,6 +4,7 @@ import type { MeeshyIOServer } from './typed-socket';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildCallSilentPush } from '../services/call-push-mirroring';
 import { logger } from '../utils/logger';
+import { clusterRoomSockets } from './call-room-sockets';
 
 /**
  * UN REFUS QUI LAISSE L'APPEL VIVRE (#25563). Refuser un appel de GROUPE — en
@@ -30,7 +31,7 @@ export async function silenceDecliningAccountDevices(
 ): Promise<void> {
   const { callId, userId } = call;
   try {
-    const ringing = (await deps.io.in(ROOMS.user(userId)).fetchSockets())
+    const ringing = (await clusterRoomSockets(deps.io, ROOMS.user(userId))).sockets
       .filter((accountSocket) => accountSocket.rooms.has(ROOMS.call(callId)))
       .map((accountSocket) => accountSocket.id);
     if (ringing.length > 0) deps.io.to(ringing).emit(CALL_EVENTS.ENDED, { callId, duration: 0, reason: 'rejected' });
