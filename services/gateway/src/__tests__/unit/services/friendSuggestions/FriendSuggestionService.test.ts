@@ -59,9 +59,10 @@ function table(rows: Row[], calls: { count: number }) {
     const sign = direction === 'desc' ? -1 : 1;
     return [...found].sort((a, b) => ((a[field] as string) > (b[field] as string) ? sign : -sign));
   };
-  const findMany = async (args: { where?: Where; take?: number; orderBy?: Record<string, 'asc' | 'desc'> } = {}) => {
+  const findMany = async (args: { where?: Where; skip?: number; take?: number; orderBy?: Record<string, 'asc' | 'desc'> } = {}) => {
     calls.count += 1;
-    return ordered(rows.filter((row) => matches(row, args.where)), args.orderBy).slice(0, args.take ?? rows.length);
+    const skip = args.skip ?? 0;
+    return ordered(rows.filter((row) => matches(row, args.where)), args.orderBy).slice(skip, skip + (args.take ?? rows.length));
   };
   return {
     rows,
@@ -339,6 +340,31 @@ describe('FriendSuggestionService.today — la taille de la plateforme et le has
     expect(served.slice(3)).toHaveLength(2);
     expect(served.slice(3).every((s) => strangers.includes(s.id))).toBe(true);
     expect(served[3]!.reasons).toEqual([{ kind: 'shared-language', languages: ['fr'] }]);
+  });
+
+  const proposedAlone = async (w: ReturnType<typeof world>, day: number): Promise<string[]> => {
+    w.db.friendSuggestion.rows.length = 0;
+    return w.ids(daysLater(day));
+  };
+
+  it('au fil des jours, le hasard atteint tout l’annuaire, pas seulement ses premiers comptes', async () => {
+    const w = world({ randomPicks: 2 });
+    const directory = Array.from({ length: 900 }, (_, index) => w.user(1000 + index));
+    const firstWindow = new Set(directory.slice(0, 300));
+
+    const drawn = new Set<string>();
+    for (let day = 0; day < 60; day += 1) (await proposedAlone(w, day)).forEach((id) => drawn.add(id));
+
+    const beyondTheFirstWindow = [...drawn].filter((id) => !firstWindow.has(id));
+    expect(drawn.size).toBeGreaterThan(60);
+    expect(beyondTheFirstWindow.length).toBeGreaterThan(drawn.size / 3);
+  });
+
+  it('le même jour, le tirage est le même', async () => {
+    const w = world({ randomPicks: 2 });
+    Array.from({ length: 900 }, (_, index) => w.user(1000 + index));
+
+    expect(await proposedAlone(w, 3)).toEqual(await proposedAlone(w, 3));
   });
 
   it('les autres jours, aucune personne sans lien n’entre', async () => {
