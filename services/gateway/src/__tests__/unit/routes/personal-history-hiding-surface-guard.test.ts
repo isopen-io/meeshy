@@ -59,31 +59,12 @@ type Classification =
  */
 const SURFACES: Record<string, Classification> = {
   // ── Applique le masquage personnel ────────────────────────────────────────
-  // conversations/messages.ts (11 lectures, 10 applications) a été découpé
-  // en fichiers frères par #4284 ; les quatre entrées ci-dessous se
-  // partagent EXACTEMENT ces deux totaux (6+1+2+2=11 lectures,
-  // 6+0+2+2=10 applications) — aucune lecture ni application n'a été
-  // ajoutée ni retirée, seul le fichier a changé. L'écart d'une unité entre
-  // lectures et applications, jusqu'ici anonyme dans le compte global du
-  // fichier unique, se trouvait sur `messages-list-query.ts` :
-  // `enrichForwardedMessagesForList` y relit le message SOURCE d'un
-  // transfert par id direct (`where: { id: { in: … } }`), gardée par sa
-  // propre réciprocité (`resolveForwardSourceGateForReader`) mais pas par
-  // `applyPersonalHistoryHiding` — le même écart qu'avant le découpage,
-  // seulement plus précisément localisé.
-  //
-  // #3616 a fermé l'écart, EN MÉMOIRE plutôt qu'en `where` : les messages
-  // sources d'une même page peuvent appartenir à plusieurs conversations, et
-  // `applyPersonalHistoryHiding` ne merge qu'un SEUL `where`. Le
-  // `applications: 0` ci-dessous reste donc exact au sens du balayage
-  // TEXTUEL (`applyPersonalHistoryHiding(` littéral) — la couverture réelle
-  // est portée par `loadPersonalHistoryHidingByConversation` et gardée par
-  // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas, même patron que
-  // `ConversationBridgeService.ts` côté service.
+  // `messages-list-query.ts` : `applications: 0`, mais couvert depuis #3616. Les messages SOURCES des transferts d'une
+  // page viennent de plusieurs conversations, et `applyPersonalHistoryHiding` ne complète qu'un seul `where` : le
+  // masquage y est jugé en mémoire (`loadPersonalHistoryHidingByConversation`), gardé par
+  // `ROUTE_IN_MEMORY_HIDING_SURFACES` plus bas.
   'conversations/messages-list.ts': { kind: 'applies', reads: 4, applications: 4 },
-  // #16684 — la résolution de la fenêtre `around` a quitté `messages-list.ts`
-  // pour le module de la loi de curseur ; les deux comptes ci-dessus BAISSENT
-  // d'autant : la surface s'est DÉPLACÉE, elle ne s'est pas ajoutée.
+  // #16684 — la fenêtre `around`, sortie de `messages-list.ts`.
   //
   // `reads: 1` alors que le module ouvre DEUX requêtes de page (la moitié
   // ancienne et la moitié récente) : elles partagent UN helper littéral, donc le
@@ -99,13 +80,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-list-query.ts': { kind: 'applies', reads: 1, applications: 0 },
   'conversations/messages-pin.ts': { kind: 'applies', reads: 2, applications: 2 },
   'conversations/messages-search.ts': { kind: 'applies', reads: 2, applications: 2 },
-  // #9899 — les traductions partagées d'une page de messages DEMANDÉS par id
-  // (`GET /conversations/:id/shared-translations`). Une lecture, `applications:
-  // 0` : le masquage n'entre pas dans un `where`, il est JUGÉ en mémoire, message
-  // par message, par la loi de lecture (`readerMayReadMessages` — plancher
-  // d'historique ET masquage personnel, `whenHidingUnreadable: 'refuse'`), et
-  // seules les traductions des messages que le lecteur lit sont servies. Les
-  // marqueurs de `ROUTE_IN_MEMORY_HIDING_SURFACES` en sont la preuve.
+  // #9899 — les traductions partagées de messages DEMANDÉS par id. `applications: 0` : le masquage est JUGÉ en mémoire,
+  // message par message, par la loi de lecture (`readerMayReadMessages` : plancher d'historique ET masquage personnel,
+  // `whenHidingUnreadable: 'refuse'`). Les marqueurs de `ROUTE_IN_MEMORY_HIDING_SURFACES` en sont la preuve.
   'conversations/shared-translations.ts': { kind: 'applies', reads: 1, applications: 0 },
   'conversations/threads.ts': { kind: 'applies', reads: 1, applications: 2 },
 
@@ -697,6 +674,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    * masquage est personnel. D'où `applications: 0` et deux marqueurs EN
    * MÉMOIRE ci-dessous, seule forme que le balayage puisse prouver ici.
    */
+  'unreadCountsAcross.ts': { kind: 'applies', reads: 1, applications: 0 }, // #26453 : le même calcul, une ligne par conversation ; masqué par le plancher reçu, marqueurs ci-dessous.
   'unreadCountsCore.ts': { kind: 'applies', reads: 3, applications: 0 }, // 1 → 3 (#26457) : le lecteur seul se compte dans la base, sans message masqué.
 
   /**

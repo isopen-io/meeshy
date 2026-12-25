@@ -38,6 +38,7 @@ export const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * type et par la CONSTRUCTION de l'ensemble) — un marqueur doit tomber avec
    * ce qu'il garde.
    */
+  'unreadCountsAcross.ts': ['floor.floorMs', 'floor.hiddenMessageIds === null', 'measureUnreadCounts('],
   'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has(', 'floors[0].hiddenMessageIds === null ?'],
 
   /**

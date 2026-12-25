@@ -163,17 +163,11 @@ const ROUTE_SURFACES: Record<string, Classification> = {
 /** `socketio/` — même règle, racine différente. */
 const SOCKETIO_SURFACES: Record<string, Classification> = {
   // Les deux `findFirst` d'édition/suppression (admission) chargent `sender`
-  // et sont réparés. Les deux restants ne le sont pas, pour deux raisons
-  // DISTINCTES :
-  //  - le lookup du message TRANSFÉRÉ (forward, best-effort) est déjà
-  //    enveloppé dans un `.catch(() => [null, null])` : une erreur — celle-ci
-  //    y compris — omet simplement l'aperçu de transfert, jamais la
-  //    diffusion du message lui-même. L'envelopper de plus réparerait la
-  //    conversation source, mais rien ne le SERT ici : le bénéfice
-  //    reviendrait à un AUTRE lecteur (#6516 le couvre déjà sur ses propres
-  //    surfaces).
-  //  - le dernier `findUnique` ne sélectionne pas `sender`.
-  'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
+  // et sont réparés. Le `findUnique` restant ne sélectionne pas `sender`.
+  'handlers/MessageHandler.ts': { kind: 'applies', reads: 3, applications: 2 },
+  // Le message TRANSFÉRÉ, lu pour les deux chemins d'envoi (#26466) : une erreur — celle-ci comprise — omet l'aperçu
+  // du transfert, jamais la diffusion du message. Réparer la conversation source ne servirait ici personne.
+  'newMessage/buildNewMessagePayload.ts': { kind: 'exempt', reads: 1, why: 'Lecture rattrapée sur place : sans elle, le message part sans l\'aperçu de son transfert.' },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
   'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
@@ -363,6 +357,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7451 — la fenêtre du gel : `select: { id: true }`, rien d'autre.
   'messaging/freezeMessageStatus.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26466 — la remise groupée : la date du message et celle du précédent, `senderId` en colonne, jamais la relation.
+  'messaging/markDeliveredTogether.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #7740 — anti-répétition de Global : `select: { content: true }`, aucun expéditeur.
   'messaging/messagePostSaveEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7740 — la ligne d'arrivées de Global relit ses messages système (`id`,

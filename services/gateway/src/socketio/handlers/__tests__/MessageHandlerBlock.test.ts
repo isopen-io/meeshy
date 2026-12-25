@@ -41,6 +41,7 @@ function buildHandler(opts: {
 
   const prisma = {
     conversation: { findUnique: conversationFindUnique },
+    participant: { findMany: async () => opts.conversation?.participants ?? [] },
     user: { findFirst: userFindFirst },
   } as unknown as PrismaClient;
 

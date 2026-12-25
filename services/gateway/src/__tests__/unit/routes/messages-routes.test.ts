@@ -2710,10 +2710,8 @@ describe('POST /conversations/:id/messages — coverage extension', () => {
   });
 
   it('direct conversation + isBlockedBetween=true → 403 USER_BLOCKED', async () => {
-    prisma.conversation.findUnique.mockResolvedValue({
-      type: 'direct',
-      participants: [{ userId: USER_ID }, { userId: OTHER_USER_ID }],
-    });
+    prisma.conversation.findUnique.mockResolvedValue({ type: 'direct' });
+    prisma.participant.findMany.mockResolvedValue([{ userId: USER_ID }, { userId: OTHER_USER_ID }]);
     mockIsBlockedBetween.mockResolvedValue(true);
     const req = makeRequest({ body: { content: 'blocked message' } });
     const reply = makeReply();

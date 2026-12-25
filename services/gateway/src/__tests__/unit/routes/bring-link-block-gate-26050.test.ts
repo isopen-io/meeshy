@@ -33,7 +33,7 @@ async function blockedPair() {
       findUnique: async () => ({ id: CONV, identifier: 'dm', type: 'direct', participants: [{ id: 'p1', userId: SENDER }, { id: 'p2', userId: OTHER }] }),
       findFirst: async () => ({ id: CONV }),
     },
-    participant: { findFirst: async () => ({ id: 'p1', userId: SENDER, isActive: true }), findUnique: async () => ({ id: 'p1', userId: SENDER, isActive: true }), findMany: async () => [] },
+    participant: { findFirst: async () => ({ id: 'p1', userId: SENDER, isActive: true }), findUnique: async () => ({ id: 'p1', userId: SENDER, isActive: true }), findMany: async () => [{ id: 'p1', userId: SENDER }, { id: 'p2', userId: OTHER }] },
     user: { findFirst: async () => ({ id: OTHER }), findUnique: async () => null },
     messageAttachment: { findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map((id) => ({ id, uploadedBy: SENDER })) },
   } as never;

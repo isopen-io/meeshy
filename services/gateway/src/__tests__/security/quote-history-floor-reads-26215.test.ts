@@ -25,9 +25,12 @@ jest.mock('../../routes/links/utils/link-helpers', () => ({
 import { registerMessagesRoutes } from '../../routes/conversations/messages';
 import { registerSendMessageRoute } from '../../routes/conversations/messages-send';
 import { registerThreadsRoutes } from '../../routes/conversations/threads';
+import { MessageProcessor } from '../../services/messaging/MessageProcessor';
+import { MessagingService } from '../../services/messaging/MessagingService';
 import { registerMessagesRetrievalRoutes } from '../../routes/links/messages-retrieval';
 import { registerMessagesReadRoutes } from '../../routes/messages-reads';
 import { registerMessagePinRoutes } from '../../routes/conversations/messages-pin';
+import { resetParticipantLookupCache } from '../../utils/participant-lookup-cache';
 import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
 
 const [CONV, USER, READER, AUTHOR, CITED, REPLY, LINK] = ['01', '22', '55', '44', '61', '62', '88'].map((n) => `507f1f77bcf86cd7994391${n}`) as [string, string, string, string, string, string, string];
@@ -205,15 +208,20 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
   });
 
   describe('citer un message par son seul identifiant', () => {
+    // Le vrai service, arrêté à l'écriture : la citation se juge dans `handleMessage` (#26466).
     const sendQuoting = async (prisma: any, replyToId: string, attachmentReplyTo?: Row) => {
-      const handleMessage = jest.fn(async () => ({ success: true, data: { ...reply, isDuplicate: true } }));
+      resetParticipantLookupCache();
+      prisma.conversation.findUnique = jest.fn(async () => ({ id: CONV, type: 'group', isActive: true }));
+      const write = jest.spyOn(MessageProcessor.prototype, 'saveMessage').mockResolvedValue({ ...reply, isDuplicate: true } as never);
+      const service = new MessagingService(prisma, { handleNewMessage: async () => undefined } as never);
       const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-      registerSendMessageRoute(app as never, prisma, auth as never, () => ({ handleMessage }) as never, null as never);
+      registerSendMessageRoute(app as never, prisma, auth as never, () => service, null as never);
       await app.ready();
       try {
-        const res = await app.inject({ method: 'POST', url: `/conversations/${CONV}/messages`, payload: { content: 'je réponds', replyToId, ...(attachmentReplyTo ? { attachmentReplyTo } : {}) } });
-        return { status: res.statusCode, body: res.body, sent: handleMessage.mock.calls.length };
+        const res = await app.inject({ method: 'POST', url: `/conversations/${CONV}/messages`, payload: { content: 'je réponds', originalLanguage: 'fr', replyToId, ...(attachmentReplyTo ? { attachmentReplyTo } : {}) } });
+        return { status: res.statusCode, body: res.body, sent: write.mock.calls.length };
       } finally {
+        write.mockRestore();
         await app.close();
       }
     };
@@ -236,11 +244,12 @@ describe('une réponse ne cite que ce que le plancher du lecteur lui ouvre (#262
       expect(prisma.messageAttachment.findUnique).not.toHaveBeenCalled();
     });
 
-    it('plancher illisible : rien n’est envoyé, rien n’est rendu', async () => {
+    it('plancher illisible : rien n’est envoyé, rien n’est rendu, et l’envoi se rejoue', async () => {
       const prisma = database({ shareLinkId: LINK });
       prisma.conversationShareLink.findUnique = jest.fn(async () => { throw new Error('base indisponible'); });
       const refused = await sendQuoting(prisma, CITED);
-      expect(refused).toMatchObject({ status: 500, sent: 0 });
+      expect(refused).toMatchObject({ status: 503, sent: 0 });
+      expect(JSON.parse(refused.body)).toMatchObject({ success: false, code: 'MESSAGE_SEND_RETRYABLE' });
       expect(refused.body).not.toMatch(new RegExp(`4271|${CITED}`));
     });
 
