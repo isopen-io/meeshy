@@ -175,6 +175,7 @@ internal fun BoxScope.KernelMemoryMedia(plain: ByteArray, isVideo: Boolean) {
     val context = LocalContext.current
     val player = remember(plain) { KernelMemoryPlayer(context, plain) }
     DisposableEffect(player) { onDispose { player.release() } }
+    WhileOffScreen(onStopped = player::release)
     LaunchedEffect(player.isPlaying) {
         while (player.isPlaying) {
             player.tick()
