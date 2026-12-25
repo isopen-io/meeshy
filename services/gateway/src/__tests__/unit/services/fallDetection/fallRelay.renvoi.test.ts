@@ -145,6 +145,18 @@ describe('le renvoi ne sonne qu’une fois', () => {
     expect(m.poussesA(SANG)).toEqual(['detected', 'detected']);
   });
 
+  it('un premier push de 45 s : le balayage sert l’autre Sang, et l’éventail qui reprend ne le sonne pas une seconde fois', async () => {
+    const m = monde();
+    m.rendreA(SANG_REFUSE);
+    m.pendantLePush(async () => {
+      m.avancer(45 * SEC);
+      await sweepOwedFalls(m.deps);
+    });
+    await m.rapporter();
+    const lent = m.pushes[0]!.readerId;
+    expect(alertesA(m, lent === SANG ? SANG_REFUSE : SANG)).toBe(1);
+  });
+
   it('l’alerte livrée mais inscrite nulle part (verrou resté pris) ne repart pas', async () => {
     const m = monde();
     m.verrouPrisApresLePush();
