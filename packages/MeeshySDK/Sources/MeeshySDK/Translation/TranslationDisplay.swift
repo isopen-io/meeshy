@@ -241,7 +241,7 @@ public enum TranslationAction: Equatable, Sendable {
         guard case .original(_, let awaiting) = display else { return .showOriginal }
         guard let original = input.originalLanguage, !original.isEmpty,
               let interface = input.interfaceLanguage, !interface.isEmpty else { return .none }
-        if let awaiting {
+        if let awaiting, !awaiting.isEmpty {
             return requestedAction(toward: awaiting, among: requests, canRequest: canRequest, isOnline: isOnline)
                 ?? .translate(language: awaiting, state: .pending)
         }

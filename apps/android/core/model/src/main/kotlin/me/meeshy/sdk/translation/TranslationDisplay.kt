@@ -198,7 +198,9 @@ sealed interface TranslationAction {
             val display = TranslationDisplay.resolve(input) as? TranslationDisplay.Original ?: return ShowOriginal
             val original = input.originalLanguage?.takeIf { it.isNotEmpty() } ?: return None
             val interfaceLanguage = input.interfaceLanguage?.takeIf { it.isNotEmpty() } ?: return None
-            display.awaiting?.let { return requestedAction(it, requests, canRequest, isOnline) ?: Translate(it, State.PENDING) }
+            display.awaiting?.takeIf { it.isNotEmpty() }?.let {
+                return requestedAction(it, requests, canRequest, isOnline) ?: Translate(it, State.PENDING)
+            }
 
             val source = LanguageCodeNormalizer.normalizeForDedup(original)
             val target = LanguageCodeNormalizer.normalizeForDedup(interfaceLanguage)
