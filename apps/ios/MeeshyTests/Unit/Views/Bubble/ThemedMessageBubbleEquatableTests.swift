@@ -119,7 +119,7 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
     func test_translationOfferChange_invalidates() {
         let offer = TranslationOffer(settings: .init(), interfaceLanguage: "fr", readerLanguages: ["fr"])
         var running = offer
-        running.runningLanguages = ["fr"]
+        running.requests = [.underWay(message: "m1", to: "fr")]
         XCTAssertNotEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: running))
         XCTAssertEqual(makeBubble(translationOffer: offer), makeBubble(translationOffer: offer))
     }

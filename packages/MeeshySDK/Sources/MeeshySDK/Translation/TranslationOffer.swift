@@ -12,8 +12,6 @@ public struct TranslationOffer: Equatable, Sendable {
     public var readerLanguages: [String]
     /// Un moteur a le droit de traduire ce contenu, et sait le faire.
     public var canRequest: Bool
-    /// Les langues demandées pour ce contenu, pas encore arrivées, quand l'hôte n'a pas les entrées du registre.
-    public var runningLanguages: [String]
     /// Les entrées du registre pour ce contenu, dans sa version courante. L'offre les remet telles quelles à la loi.
     public var requests: [TranslationRequestLedger.Entry]
     /// Le réseau de l'appareil : une demande gardée hors ligne se dit en attente, pas en cours.
@@ -21,14 +19,12 @@ public struct TranslationOffer: Equatable, Sendable {
 
     public init(
         settings: TranslationDisplayStore.Settings, interfaceLanguage: String, readerLanguages: [String],
-        canRequest: Bool = false, runningLanguages: [String] = [],
-        requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true
+        canRequest: Bool = false, requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true
     ) {
         self.settings = settings
         self.interfaceLanguage = interfaceLanguage
         self.readerLanguages = readerLanguages
         self.canRequest = canRequest
-        self.runningLanguages = runningLanguages
         self.requests = requests
         self.isOnline = isOnline
     }
@@ -38,7 +34,7 @@ public struct TranslationOffer: Equatable, Sendable {
         kind: TranslationDisplay.ContentKind, originalLanguage: String?, languages: [String], chosen: String?
     ) -> TranslationAction {
         let choice = chosen.flatMap { self.choice($0, originalLanguage: originalLanguage, languages: languages) }
-        let action = TranslationAction.resolve(
+        return TranslationAction.resolve(
             TranslationDisplay.Input(
                 choice: choice, conversationDisplay: settings.conversation, accountDisplay: settings.account,
                 defaultRules: settings.rules, kind: kind, originalLanguage: originalLanguage,
@@ -47,9 +43,6 @@ public struct TranslationOffer: Equatable, Sendable {
             ),
             canRequest: canRequest, requests: requests, isOnline: isOnline
         )
-        guard requests.isEmpty, case .translate(let language, .request, _, _) = action,
-              Self.contains(runningLanguages, language) else { return action }
-        return .translate(language: language, state: .pending)
     }
 
     /// Une langue choisie qui n'est ni là ni en route n'attend plus rien : la demande a échoué, elle se repropose.
@@ -59,8 +52,7 @@ public struct TranslationOffer: Equatable, Sendable {
     }
 
     private func isUnderWay(_ language: String) -> Bool {
-        Self.contains(runningLanguages, language)
-            || Self.contains(requests.filter { !$0.request.state.isSettled }.map(\.request.targetLanguage), language)
+        Self.contains(requests.filter { !$0.request.state.isSettled }.map(\.request.targetLanguage), language)
     }
 
     /// La langue choisie, tant qu'elle vaut encore quelque chose : l'original, une version servie, ou une qui arrive.

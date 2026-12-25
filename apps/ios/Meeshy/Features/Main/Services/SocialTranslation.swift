@@ -223,9 +223,8 @@ final class SocialTranslation: ObservableObject {
         }
     }
 
-    /// Sans demande, le réseau n'y change rien : la rangée ne se redessine pas pour lui.
     private func adopt(requests: [TranslationRequestLedger.Entry], isOnline: Bool) {
-        let current = requests.isEmpty ? TranslationUnderWay() : TranslationUnderWay(requests: requests, isOnline: isOnline)
+        let current = TranslationUnderWay(requests: requests, isOnline: isOnline)
         if underWay != current { underWay = current }
     }
 

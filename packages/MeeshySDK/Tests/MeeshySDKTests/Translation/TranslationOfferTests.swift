@@ -10,7 +10,7 @@ struct TranslationOfferTests {
         account: TranslationDisplay.Setting = .unset, canRequest: Bool = true, running: [String] = []
     ) -> TranslationOffer {
         TranslationOffer(settings: .init(account: account), interfaceLanguage: "fr", readerLanguages: ["fr", "en"],
-                         canRequest: canRequest, runningLanguages: running)
+                         canRequest: canRequest, requests: running.map { entry(to: $0) })
     }
 
     private static func action(_ offer: TranslationOffer, from original: String? = "es", there: [String] = [], chosen: String? = nil) -> TranslationAction {

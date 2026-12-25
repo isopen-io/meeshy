@@ -288,7 +288,7 @@ final class BubbleContentMatrixTests: XCTestCase {
 
     private func offer(display: String? = nil, canRequest: Bool = false, running: [String] = []) -> TranslationOffer {
         TranslationOffer(settings: .init(account: .init(rawValue: display)), interfaceLanguage: "en", readerLanguages: ["en"],
-                         canRequest: canRequest, runningLanguages: running)
+                         canRequest: canRequest, requests: running.map { .underWay(message: "m1", to: $0) })
     }
 
     private func content(

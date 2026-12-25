@@ -27,7 +27,7 @@ struct TranslationRequestLedgerTests {
     @Test("une demande se voit tout de suite, et repart tant que le serveur ne l'a pas")
     func begin_isVisibleAndUnsent() {
         var ledger = Self.asked()
-        #expect(ledger.runningLanguages(forContent: "m1") == ["fr"])
+        #expect(ledger.requests(forContent: "m1").map(\.state) == [.pending])
         #expect(ledger.unsent.count == 1)
         ledger.receive(Self.served(.running))
         #expect(ledger.unsent.isEmpty)

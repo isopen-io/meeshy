@@ -83,6 +83,14 @@ extension TranslationRequest {
     }
 }
 
+extension TranslationRequestLedger.Entry {
+    /// La demande d'un message, reçue par Meeshy et pas encore commencée.
+    static func underWay(message id: String, to language: String) -> Self {
+        Self(request: .fixture(.init(kind: .message, id: id), language: language, state: .pending),
+             place: .message(conversationId: "c1", messageId: id), isAnnounced: false, isUnsent: false)
+    }
+}
+
 @MainActor
 final class RecordingTranslationAnnouncer: TranslationAnnouncing {
     struct Said: Equatable {

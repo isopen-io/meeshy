@@ -40,6 +40,8 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
 
         public var key: String { TranslationRequestLedger.key(request.target, language: request.targetLanguage) }
         public var contentId: String { place?.contentId ?? request.target.id }
+        /// Gardée sur l'appareil et à servir par Meeshy : elle seule attend le réseau.
+        public var isToSend: Bool { isUnsent && request.engine == .meeshy }
     }
 
     public static let maximumEntries = 200
@@ -86,11 +88,7 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         entries.sorted { ($0.request.requestedAt, $0.key) < ($1.request.requestedAt, $1.key) }
     }
 
-    public func runningLanguages(forContent contentId: String) -> [String] {
-        requests(forContent: contentId).filter { !$0.state.isSettled }.map(\.targetLanguage)
-    }
-
-    public var unsent: [Entry] { entries.values.filter { $0.isUnsent && $0.request.engine == .meeshy } }
+    public var unsent: [Entry] { entries.values.filter(\.isToSend) }
 
     public mutating func begin(
         _ target: TranslationRequest.Target, language: String, place: Place?, engine: TranslationEngine, mayReachServer: Bool, now: Date

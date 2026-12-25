@@ -18,8 +18,14 @@ protocol TranslationContentHost: AnyObject {
 /// Ce que l'appareil sait des demandes d'UN contenu, et le réseau pour les lire (#26426). La marque en tire ce qu'elle
 /// dit : en cours, en attente du réseau, à retenter, indisponible.
 nonisolated struct TranslationUnderWay: Equatable, Sendable {
-    var requests: [TranslationRequestLedger.Entry] = []
-    var isOnline = true
+    let requests: [TranslationRequestLedger.Entry]
+    /// Vrai aussi hors ligne quand aucune demande n'attend de partir : une bascule du réseau ne redessine alors rien.
+    let isOnline: Bool
+
+    init(requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true) {
+        self.requests = requests
+        self.isOnline = isOnline || !requests.contains(where: \.isToSend)
+    }
 }
 
 extension NetworkMonitorProviding {
@@ -112,11 +118,12 @@ final class TranslationRequestCenter: ObservableObject {
 
     /// Les demandes de chaque message d'une conversation, et le réseau : seules les rangées touchées se redessinent.
     func underWay(inConversation conversationId: String, online: AnyPublisher<Bool, Never>) -> AnyPublisher<[String: TranslationUnderWay], Never> {
-        let requests = $ledger.map { $0.entriesByMessage(inConversation: conversationId) }.removeDuplicates()
+        let requests = $ledger.map { $0.entriesByMessage(inConversation: conversationId) }
         return Publishers.CombineLatest(requests, online)
             .map { byMessage, isOnline in
                 byMessage.mapValues { TranslationUnderWay(requests: $0, isOnline: isOnline) }
             }
+            .removeDuplicates()
             .eraseToAnyPublisher()
     }
 
