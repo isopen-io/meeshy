@@ -15,3 +15,13 @@ export async function readByIds<T>(ids: readonly string[], read: (part: string[]
   for (const part of idParts(ids)) rows.push([...(await read(part))]);
   return rows.flat();
 }
+
+/** Combien de lignes répondent, une part d'identifiants après l'autre. */
+export const countByIds = async (ids: readonly string[], count: (part: string[]) => Promise<number>): Promise<number> =>
+  (await readByIds(ids, async (part) => [await count(part)])).reduce((total, some) => total + some, 0);
+
+/** Les `window` lignes les plus récentes de ces identifiants. `read` rend, pour sa part, ses `window` plus récentes. */
+export async function newestByIds<T extends { readonly createdAt: Date }>(ids: readonly string[], window: number, read: (part: string[]) => Promise<readonly T[]>): Promise<T[]> {
+  const rows = await readByIds(ids, read);
+  return [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, window);
+}

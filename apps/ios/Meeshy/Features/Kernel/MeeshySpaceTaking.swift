@@ -33,14 +33,17 @@ struct MeeshySpacePiece: Identifiable, Equatable {
     var kind: AttachmentKind { AttachmentKind(mimeType: mimeType) }
 
     /// Le fichier déjà sur l'appareil, pour l'album : une scène est une œuvre composée, un média de conversation non.
+    /// Une publication sans auteur connu, comme la copie de la story d'un autre, sort sans nom, jamais au mien.
     var saveRequest: MediaSaveRequest {
-        Self.request(for: url, kind: kind, mimeType: mimeType, origin: isScene ? .composed : .transmitted)
+        Self.request(for: url, kind: kind, mimeType: mimeType, origin: isScene ? .composed : .transmitted,
+                     authorUsername: mark?.author.isEmpty == true ? "" : nil)
             .from(provenance?.author, at: provenance?.date)
     }
 
-    static func request(for url: URL, kind: AttachmentKind, mimeType: String, origin: MediaOrigin) -> MediaSaveRequest {
+    static func request(for url: URL, kind: AttachmentKind, mimeType: String, origin: MediaOrigin,
+                        authorUsername: String? = nil) -> MediaSaveRequest {
         MediaSaveRequest(kind: kind, origin: origin, remoteURLString: url.absoluteString,
-                         suggestedFileName: url.lastPathComponent, mimeType: mimeType)
+                         suggestedFileName: url.lastPathComponent, authorUsername: authorUsername, mimeType: mimeType)
     }
 }
 

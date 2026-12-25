@@ -90,6 +90,7 @@ final class KernelVideoPosterTests: XCTestCase {
     // MARK: - #23136 — une vidéo gardée avant les affiches
 
     /// Sa tuile ne montrait qu'un pictogramme : l'ouvrir la dessine, sans rien envoyer.
+    @MainActor
     func test_openingAnOldVideo_drawsItsPoster_inMemoryOnly() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
         let model = try await phone.openKernel()
@@ -109,6 +110,7 @@ final class KernelVideoPosterTests: XCTestCase {
     }
 
     /// #23820 — une vidéo gardée avec son affiche mais sans sa durée : l'ouvrir donne la durée, l'affiche ne bouge pas.
+    @MainActor
     func test_openingAVideoWithItsPoster_readsTheMissingDuration_andKeepsThePoster() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
         let model = try await phone.openKernel()
@@ -125,6 +127,7 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
     }
 
+    @MainActor
     func test_leavingBeforeThePosterIsDrawn_keepsNothing() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
         let model = try await phone.openKernel()

@@ -11,7 +11,7 @@ import { namesPostAudio, persistPostAudioTranslations, postAudioTargetOfMedia, p
 import { EventEmitter } from 'events';
 import * as path from 'path';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { ZmqTranslationClient, TranslationRequest, TranslationResult, type TranslationErrorPayload } from '../zmq-translation';
+import { ZmqTranslationClient, TranslationRequest, TranslationResult, type AudioProcessRequest, type TranslationErrorPayload } from '../zmq-translation';
 import { isMessageTranslationTarget, isTransientPoolRefusal } from '../zmq-translation/utils/zmq-helpers';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { ZMQSingleton } from '../ZmqSingleton';
@@ -2247,25 +2247,16 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info(`🌍 Target languages (final): [${targetLanguages.join(', ')}]`);
 
-      // 2. Récupérer le profil vocal existant de l'utilisateur (si disponible)
-      let existingVoiceProfile: any = null;
+      // 2. Le profil vocal que le traducteur reçoit : lu seulement quand une voix se clone.
+      let existingVoiceProfile: AudioProcessRequest['existingVoiceProfile'];
       try {
-        const voiceModel = voiceOwnerId === null ? null : await this.prisma.userVoiceModel.findUnique({
+        const voiceModel = voiceOwnerId === null || !shouldGenerateVoiceClone ? null : await this.prisma.userVoiceModel.findUnique({
           where: { userId: voiceOwnerId },
           select: {
             userId: true,
             profileId: true,
             embedding: true,
-            qualityScore: true,
-            fingerprint: true,
-            voiceCharacteristics: true,
-            version: true,
-            audioCount: true,
-            totalDurationMs: true,
-            // Conditionals Chatterbox pour multi-speaker TTS
-            chatterboxConditionals: true,
-            referenceAudioId: true,
-            referenceAudioUrl: true
+            qualityScore: true
           }
         });
 
@@ -2274,30 +2265,10 @@ export class MessageTranslationService extends EventEmitter {
             profileId: voiceModel.profileId,
             userId: voiceModel.userId,
             embedding: Buffer.from(voiceModel.embedding).toString('base64'),
-            qualityScore: voiceModel.qualityScore,
-            fingerprint: voiceModel.fingerprint as Record<string, any> || undefined,
-            voiceCharacteristics: voiceModel.voiceCharacteristics as Record<string, any> || undefined,
-            version: voiceModel.version,
-            audioCount: voiceModel.audioCount,
-            totalDurationMs: voiceModel.totalDurationMs
+            qualityScore: voiceModel.qualityScore
           };
 
-          // Ajouter les conditionals Chatterbox si présents
-          if (voiceModel.chatterboxConditionals) {
-            existingVoiceProfile.chatterbox_conditionals_base64 =
-              Buffer.from(voiceModel.chatterboxConditionals).toString('base64');
-          }
-          if (voiceModel.referenceAudioId) {
-            existingVoiceProfile.reference_audio_id = voiceModel.referenceAudioId;
-          }
-          if (voiceModel.referenceAudioUrl) {
-            existingVoiceProfile.reference_audio_url = voiceModel.referenceAudioUrl;
-          }
-
           logger.info(`   🎙️ Existing voice profile found (quality: ${voiceModel.qualityScore})`);
-          if (voiceModel.chatterboxConditionals) {
-            logger.info(`   📦 With Chatterbox conditionals: ${(voiceModel.chatterboxConditionals.length / 1024).toFixed(1)}KB`);
-          }
         }
       } catch (profileError) {
         logger.debug(`   ℹ️ No existing voice profile for user ${params.senderId}`);
@@ -2387,7 +2358,7 @@ export class MessageTranslationService extends EventEmitter {
         generateVoiceClone: shouldGenerateVoiceClone,
         modelType: params.modelType || 'medium',
         originalSenderId: voiceOwnerId ?? undefined,
-        existingVoiceProfile: shouldGenerateVoiceClone ? existingVoiceProfile : undefined,
+        existingVoiceProfile,
         useOriginalVoice: shouldGenerateVoiceClone,
         userLanguage: userLanguage,  // Langue de l'utilisateur pour fallback sur messages courts
         voiceCloneParams, ...(params.atRest ? { atRest: true } : {})

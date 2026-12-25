@@ -77,7 +77,7 @@ zones:
     checks:
       - name: iOS guards
         run: for g in check_house_rules check_cohesion_budget check_test_registration check_pbxproj_consistency; do bash apps/ios/scripts/$g.sh || exit 1; done; python3 apps/ios/scripts/check_localization.py && node scripts/check-accent-color-hardcoding.mjs
-      - { name: iOS suite, run: ./apps/ios/meeshy.sh test, host: true }
+      - { name: iOS suite, run: ./apps/ios/meeshy.sh test, ends: "Phase 3 (", host: true }
   android:
     paths: ["apps/android/**"]
     checks:

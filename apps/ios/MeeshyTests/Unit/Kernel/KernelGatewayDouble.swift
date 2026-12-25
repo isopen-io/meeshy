@@ -179,7 +179,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let steps = path.split(separator: "/").map(String.init)
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
-        case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"])
+        case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"], folders: json["categories"])
         case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
         case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
@@ -217,8 +217,10 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
 
-    private static func trial(_ wrapped: Any?) -> (Int, Data) {
-        ok(#"{"wrappedKey":"\#(wrapped as? String ?? "")","loginResponse":"r","trialToken":"t","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
+    /// Rend les clés de dossier telles que reçues, comme la passerelle (#26438).
+    private static func trial(_ wrapped: Any?, folders: Any? = nil) -> (Int, Data) {
+        let received = folders.flatMap { try? JSONSerialization.data(withJSONObject: $0) }.map { #","categories":\#(String(decoding: $0, as: UTF8.self))"# } ?? ""
+        return ok(#"{"wrappedKey":"\#(wrapped as? String ?? "")","loginResponse":"r","trialToken":"t","expiresAt":"2099-01-01T00:00:00.000Z"\#(received)}"#)
     }
 
     private func setUp(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {

@@ -19,11 +19,11 @@ final class KeepingPermissionChoiceTests: XCTestCase {
 
     func test_theChoice_isOfferedOnlyWhenCreatingAWorkWithAScene() {
         for format in [ComposerFormat.post, .reel, .story] {
-            XCTAssertTrue(ComposerKeepingPermission.isOffered(format: format, origin: .feedComposer))
+            XCTAssertTrue(ComposerKeepingPermission.isOffered(format: format, origin: .feedComposer, isServed: true))
         }
-        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .status, origin: .feedComposer))
-        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .edit(postId: "p", documentFormat: .post)))
-        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .repost(ofPostId: "p", sourceFormat: .post)))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .status, origin: .feedComposer, isServed: true))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .edit(postId: "p", documentFormat: .post), isServed: true))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .repost(ofPostId: "p", sourceFormat: .post), isServed: true))
     }
 
     func test_theMenu_servesItAfterTheComments_andOnlyWhenOffered() {
@@ -163,14 +163,39 @@ final class KeepingPermissionChoiceTests: XCTestCase {
 
     func test_theMenuEntry_isOfferedToTheAuthorOfAComposedWorkOnly() {
         var scened = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
-        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi"), "un média sans scène se garde déjà tel quel")
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi", isServed: true), "un média sans scène se garde déjà tel quel")
         scened.storyEffects = StoryEffects()
 
-        XCTAssertTrue(KeepingPermission.isOffered(for: scened, viewerId: "moi"))
-        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "autre"))
-        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: nil))
+        XCTAssertTrue(KeepingPermission.isOffered(for: scened, viewerId: "moi", isServed: true))
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "autre", isServed: true))
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: nil, isServed: true))
         scened.copiesEphemeralSource = true
-        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi"))
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi", isServed: true))
+    }
+
+    /// Le réglage ne change plus rien à ce que les autres gardent (#26059) : il est absent partout, jamais sans effet.
+    func test_theChoice_isAbsent_whileNothingObeysIt() {
+        var mine = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
+        mine.storyEffects = StoryEffects()
+
+        XCTAssertFalse(KeepingPermission.isOffered(for: mine, viewerId: "moi"))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .story, origin: .feedComposer))
+    }
+
+    /// Android copie encore le rendu d'une œuvre qui le permet : l'accord déjà donné doit pouvoir se retirer d'ici.
+    func test_aPermissionAlreadyGiven_staysInTheMenu_soItCanBeWithdrawn() {
+        var mine = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
+        mine.storyEffects = StoryEffects()
+        mine.allowKeeping = true
+
+        XCTAssertTrue(KeepingPermission.isOffered(for: mine, viewerId: "moi"))
+        XCTAssertFalse(KeepingPermission.isOffered(for: mine, viewerId: "autre"))
+    }
+
+    func test_aDraftSavedWithThePermission_noLongerGivesItSilently() {
+        XCTAssertFalse(ComposerKeepingPermission.restored(true))
+        XCTAssertTrue(ComposerKeepingPermission.restored(true, isServed: true))
+        XCTAssertFalse(ComposerKeepingPermission.restored(false, isServed: true))
     }
 
     func test_theStoryMenu_offersItOnlyWhenAsked() {

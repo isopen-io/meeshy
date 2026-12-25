@@ -465,6 +465,13 @@ final class Router: ObservableObject {
         }
     }
 
+    /// Rend la main quand plus rien ne part de l'écran, ou que l'appelant est annulé.
+    func presentedSurfacesHaveLeft() async {
+        while leavingSurfaces > 0 {
+            guard await cancellableSleep(for: .milliseconds(20)) else { return }
+        }
+    }
+
     /// Une surface qui ne dit jamais son départ ne retient pas la suite plus longtemps : tant de fois le délai d'une seule.
     private static let departurePatience = 4
 
@@ -722,7 +729,7 @@ final class Router: ObservableObject {
         pendingHighlightConversationId = nil
     }
 
-    private func isStacked(_ conversationId: String) -> Bool {
+    func isStacked(_ conversationId: String) -> Bool {
         path.contains { route in
             guard case .conversation(let stacked) = route else { return false }
             return stacked.id == conversationId

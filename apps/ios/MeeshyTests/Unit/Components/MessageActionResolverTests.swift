@@ -1200,6 +1200,10 @@ final class MessageExitOfferTests: XCTestCase {
             "Features/Kernel/KernelKeepSheet.swift": 1,
             // Ce qu'une AUTRE app a partagé vers Meeshy, rangé dans MON coffre (#26192) : aucun contenu de conversation.
             "Services/ShareRelayConsumer.swift": 1,
+            // Mon espace Meeshy (#22820) : mes publications (une copie de story sort sans nom d'auteur), et les pièces de `GET /attachments/search`, où la passerelle
+            // exclut tout contenu éphémère, à vue unique, flouté ou chiffré (`protectedAttachmentFilter`).
+            "Features/Kernel/MeeshySpaceScreen.swift": 1,
+            "Features/Community/CommunityDetailView.swift": 1,  // une communauté se garde par son LIEN (#26059)
         ]
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()

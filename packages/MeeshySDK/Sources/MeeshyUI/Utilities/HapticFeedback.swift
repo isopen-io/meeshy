@@ -20,7 +20,9 @@ import UIKit
 /// Elle n'accompagne PAS : le toucher d'un bouton, l'ouverture ou la fermeture
 /// d'un menu, d'une feuille, d'un panneau, d'un onglet, une bascule, le
 /// défilement d'une page, une apparition ou un changement programmatique, ni
-/// une seconde haptique pour le même acte. Le cliquet
+/// une seconde haptique pour le même acte. **Une pièce jointe ne vibre qu'à son
+/// envoi, à sa réception ou à l'échec de l'envoi** (directive porteur, #26511) : la choisir, la
+/// charger, la coller, la télécharger ou la retirer se voit, et reste muet. Le cliquet
 /// `HapticDoctrineRatchetTests` garde le compte des impacts.
 ///
 /// Lightweight wrapper around `UIFeedbackGenerator` so call sites stay

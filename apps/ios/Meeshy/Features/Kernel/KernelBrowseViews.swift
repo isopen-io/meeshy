@@ -264,7 +264,7 @@ struct KernelHomeChipsBar: View {
     /// de « Récents » (#26174).
     var body: some View {
         let stacks = typeSize.isAccessibilitySize
-        let layout = stacks ? AnyLayout(VStackLayout(alignment: .trailing, spacing: MeeshySpacing.sm))
+        let layout = stacks ? AnyLayout(VStackLayout(alignment: .trailing, spacing: MeeshySpacing.lg))
             : AnyLayout(HStackLayout(spacing: MeeshySpacing.xsPlus))
         layout {
             MeeshyChipRow(

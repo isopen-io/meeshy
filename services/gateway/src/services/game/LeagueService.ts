@@ -38,10 +38,10 @@ import {
   type LeagueKey,
 } from '@meeshy/shared/utils/game/league';
 import { getBlockRelatedUserIds } from '../../utils/blocking';
-import { GameProfileService } from './GameProfileService';
+import { GameProfileService, type GameSettings } from './GameProfileService';
 import { GameRefusal } from './GameRefusal';
 import { GameWeekPointsRecorder, totalOfDays } from './GameWeekPoints';
-import { accessOf, loadLeagueFacts, presenceCutAmong, suspendedAmong } from './LeagueAccess';
+import { accessOf, loadLeagueFacts, presenceCutAmong, suspendedAmong, type LeagueFacts } from './LeagueAccess';
 import { LeaguePseudonymService } from './LeaguePseudonymService';
 import { dayKeyOf, minuteOfDayInTimezone } from './gameClock';
 
@@ -66,6 +66,19 @@ export type LeaguePlacement = {
 
 export type FriendsFacts = { readonly weekKey: string; readonly friendIds: readonly string[]; readonly weekPoints: Readonly<Record<string, number>> };
 
+/** Ce que `placement` et `friendsFacts` lisent tous deux d'un compte : chaque question part au plus une fois, à la demande. */
+export type LeagueReading = {
+  readonly facts: () => Promise<LeagueFacts>;
+  /** Les comptes en blocage avec celui-ci, dans un sens ou dans l'autre. */
+  readonly related: () => Promise<ReadonlySet<string>>;
+  readonly settings: () => Promise<GameSettings>;
+};
+
+const once = <T>(load: () => Promise<T>): (() => Promise<T>) => {
+  let loaded: Promise<T> | undefined;
+  return () => (loaded ??= load());
+};
+
 export type LeagueServiceDeps = {
   readonly pseudonyms?: LeaguePseudonymService;
   readonly weekPoints?: GameWeekPointsRecorder;
@@ -86,6 +99,15 @@ export class LeagueService {
     this.pseudonyms = deps.pseudonyms ?? new LeaguePseudonymService(prisma);
     this.points = deps.weekPoints ?? new GameWeekPointsRecorder(prisma);
     this.profile = deps.profile ?? new GameProfileService(prisma);
+  }
+
+  /** Une lecture à partager entre `placement` et `friendsFacts` du MÊME bloc ; elle ne se garde pas au-delà. */
+  reading(userId: string, now: Date): LeagueReading {
+    return {
+      facts: once(() => loadLeagueFacts(this.prisma, userId, now)),
+      related: once(() => getBlockRelatedUserIds(this.prisma, userId)),
+      settings: once(() => this.profile.settings(userId)),
+    };
   }
 
   // --- Le consentement ---
@@ -168,8 +190,8 @@ export class LeagueService {
    * les autres sur l'instantané, lui en direct, les blocages et les suspendus
    * écartés. Un site unique pour l'écran de la ligue et le bloc `game`.
    */
-  async placement(userId: string, now: Date = new Date()): Promise<LeaguePlacement> {
-    const facts = await loadLeagueFacts(this.prisma, userId, now);
+  async placement(userId: string, now: Date = new Date(), reading: LeagueReading = this.reading(userId, now)): Promise<LeaguePlacement> {
+    const facts = await reading.facts();
     const moment = momentOf(now, facts.timezone);
     const weekKey = leagueWeekOfMoment(moment);
     const base = { weekKey, moment, consented: facts.consented, adultVerified: facts.adultVerified, group: null } as const;
@@ -187,7 +209,7 @@ export class LeagueService {
 
     const [rows, related] = await Promise.all([
       this.prisma.leagueMembership.findMany({ where: { groupId: group.groupId }, select: { userId: true }, take: 40 }),
-      getBlockRelatedUserIds(this.prisma, userId),
+      reading.related(),
     ]);
     const memberIds = rows.map((row) => row.userId).filter((id) => id === userId || !related.has(id));
     const [suspended, names, mine] = await Promise.all([
@@ -248,16 +270,16 @@ export class LeagueService {
    * la ligue des autres, et son propriétaire de la sienne (conformité B-2) ;
    * « Jeu masqué » aussi. Les blocages sont écartés.
    */
-  async friendsFacts(userId: string, now: Date = new Date()): Promise<FriendsFacts> {
-    const facts = await loadLeagueFacts(this.prisma, userId, now);
+  async friendsFacts(userId: string, now: Date = new Date(), reading: LeagueReading = this.reading(userId, now)): Promise<FriendsFacts> {
+    const facts = await reading.facts();
     const moment = momentOf(now, facts.timezone);
     const weekKey = leagueWeekOfMoment(moment);
 
-    const mySettings = await this.profile.settings(userId);
+    const mySettings = await reading.settings();
     const optedOutMyself = mySettings.friendsLeagueOptedOut || mySettings.gameHidden;
 
     const candidates = optedOutMyself ? [] : await this.acceptedFriends(userId);
-    const related = await getBlockRelatedUserIds(this.prisma, userId);
+    const related = await reading.related();
     const settings = await this.profile.settingsOfMany(candidates);
     const friendIds = candidates.filter(
       (id) => !related.has(id) && !(settings.get(id)?.friendsLeagueOptedOut ?? false) && !(settings.get(id)?.gameHidden ?? false),

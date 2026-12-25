@@ -36,9 +36,11 @@ extension KernelPublicationMark {
         self.init(postId: story.id, type: "STORY", author: group?.username ?? "", excerpt: story.content, date: story.createdAt)
     }
 
-    /// Une scène de l'onglet Meeshy : sa publication entière, quel que soit le média touché.
+    /// Une scène de l'onglet Meeshy : sa publication entière, quel que soit le média touché. La copie de la story d'un
+    /// autre n'est pas l'œuvre de `author` : personne n'est nommé (#26502).
     init(_ media: KernelService.SceneMedia, author: String) {
-        self.init(postId: media.origin.postId, type: media.origin.type, author: author, excerpt: media.origin.excerpt,
+        self.init(postId: media.origin.postId, type: media.origin.type,
+                  author: media.origin.copiesAnotherOnesWork ? "" : author, excerpt: media.origin.excerpt,
                   date: media.origin.createdAt)
     }
 }

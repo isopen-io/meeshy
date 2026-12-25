@@ -750,6 +750,23 @@ final class KernelKeepEverywhereTests: XCTestCase {
         XCTAssertFalse(KernelPendingKeep.offers(type: .location, file: file, viewerIsRegistered: true, kernelAvailable: true))
     }
 
+    /// D'une publication, le Kernel garde le lien : sa pièce jointe ne s'y copie pas (#26059).
+    func test_aPieceTakenFromAPublication_isNeverCopiedToTheKernel() {
+        var state = ConversationComposerState()
+        let url = URL(fileURLWithPath: "/tmp/x.jpg")
+        func piece(_ key: String?) -> String {
+            state.appendFilePiece(ImportedFileCopy(tempURL: url, fileName: "x.jpg", mimeType: "image/jpeg", fileSize: 1, sourceKey: key))
+        }
+        let scene = piece("scene.a"), sent = piece("attachment.b"), mine = piece(nil)
+
+        let kept = [scene, sent, mine].map {
+            KernelPendingKeep.file(type: .image, at: url, originalName: "x.jpg", mimeType: nil, viewerIsRegistered: true,
+                                   kernelAvailable: true, isFromPublication: state.isFromPublication($0)) != nil
+        }
+
+        XCTAssertEqual(kept, [false, true, true])
+    }
+
     /// La pièce gardée porte son nom d'origine, sinon celui de son fichier ; rien n'est rendu quand l'offre est absente.
     func test_aPendingPiece_isKeptUnderItsOriginalName_elseItsFileName() {
         let url = URL(fileURLWithPath: "/tmp/IMG_0001.jpg")

@@ -34,6 +34,14 @@ final class KernelKeepSceneTests: XCTestCase {
                                              date: second.origin.createdAt))
     }
 
+    /// La copie de la story d'un autre est rangée sous moi : sa marque ne me nomme pas auteur.
+    func test_scene_copyOfAnotherOnesStory_namesNoAuthor() throws {
+        let copy = try media("m1", extraOrigin: ",\"copiesEphemeralSource\":true")
+        let mine = try media("m2", extraOrigin: ",\"copiesEphemeralSource\":false")
+        XCTAssertEqual(KernelPublicationMark(copy, author: "awa").author, "")
+        XCTAssertEqual(KernelPublicationMark(mine, author: "awa").author, "awa")
+    }
+
     // MARK: - G6 : ce que la feuille montre
 
     private let allReadable: (KernelCategory) -> Bool = { _ in true }

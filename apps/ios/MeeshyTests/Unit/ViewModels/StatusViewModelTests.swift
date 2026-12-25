@@ -258,6 +258,10 @@ final class StatusViewModelTests: XCTestCase {
     func test_setStatus_passesCorrectParameters() async {
         let createdPost = Self.makeStatusAPIPost(id: "param-test", moodEmoji: "\u{1F389}", authorId: "me")
         mockStatusService.createResult = .success(createdPost)
+        let sut = StatusViewModel(
+            mode: .friends, statusService: mockStatusService, socialSocket: mockSocket, authManager: mockAuthManager,
+            postService: mockPostService, composingLanguage: { "es" }
+        )
 
         await sut.setStatus(emoji: "\u{1F389}", content: "Party", visibility: "FRIENDS", visibilityUserIds: ["u1", "u2"])
 
@@ -266,8 +270,8 @@ final class StatusViewModelTests: XCTestCase {
         XCTAssertEqual(mockStatusService.lastCreateVisibility, "FRIENDS")
         XCTAssertEqual(mockStatusService.lastCreateVisibilityUserIds, ["u1", "u2"])
         XCTAssertEqual(
-            mockStatusService.lastCreateOriginalLanguage, "fr",
-            "Le mood part en français par défaut (Prisme, public cible France — directive 2026-07-30)"
+            mockStatusService.lastCreateOriginalLanguage, "es",
+            "Sans langue déclarée, le mood part dans la langue de l'interface (#26317), jamais « fr » en dur"
         )
     }
 
@@ -869,7 +873,8 @@ final class StatusViewModelTests: XCTestCase {
             socialSocket: mockSocket,
             authManager: mockAuthManager,
             offlineQueue: queue,
-            isOffline: { true }
+            isOffline: { true },
+            composingLanguage: { "es" }
         )
 
         await offlineSUT.setStatus(emoji: "🎉", content: "Offline mood", visibility: "PUBLIC")
@@ -883,8 +888,8 @@ final class StatusViewModelTests: XCTestCase {
         XCTAssertEqual(payload?.moodEmoji, "🎉")
         XCTAssertEqual(payload?.content, "Offline mood")
         XCTAssertEqual(
-            payload?.originalLanguage, "fr",
-            "La ligne outbox porte la langue française par défaut pour que le rejeu la transmette au gateway"
+            payload?.originalLanguage, "es",
+            "La ligne outbox porte la langue de l'interface (#26317) pour que le rejeu la transmette au gateway"
         )
     }
 

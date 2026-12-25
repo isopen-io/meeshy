@@ -48,6 +48,15 @@ final class MeeshySpaceTakingTests: XCTestCase {
         XCTAssertEqual(taking.keep, .link(mark("p1")), "le lien de la story, jamais une copie (#26059)")
     }
 
+    /// `nil` nomme l'utilisateur connecté ; « "" » ne nomme personne.
+    func test_saveRequest_copyOfAnotherOnesStory_isNotSignedWithMyName() throws {
+        let taking = MeeshySpaceTaking()
+        taking.note("scene.a", mark: KernelPublicationMark(postId: "p1", type: "STORY", author: "", excerpt: nil))
+        taking.note("scene.b", mark: mark("p2"))
+        taking.take([try file(.scene("a"), name: "a.jpg"), try file(.scene("b"), name: "b.jpg")])
+        XCTAssertEqual(taking.pieces.map(\.saveRequest.authorUsername), ["", nil])
+    }
+
     func test_exits_withoutAKernel_orAGatewayThatKeepsLinks_dropsKeep() throws {
         let taking = MeeshySpaceTaking()
         taking.note("scene.a", mark: mark("p1"))

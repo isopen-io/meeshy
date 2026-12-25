@@ -4,11 +4,13 @@
 
 ## administration-portes-4 · Une diffusion peut partir deux fois à tous les membres, et une diffusion interrompue par un redéploiement reste bloquée pour toujours
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26478
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (d7e4849eac0) · **Issue** : #26478
 
 **Où** : `src/routes/admin/broadcasts.ts:503`, `src/routes/admin/broadcasts.ts:568`, `src/jobs/broadcast-sender.ts:24`, `src/jobs/broadcast-inapp-sender.ts:109`
 
-**Vérifié dans le code** : services/gateway/src/routes/admin/broadcasts.ts:516 et 576 : les deux envois écrivent toujours sans condition sur l'état, et aucune reprise des diffusions restées en SENDING n'existe.
+**Vérifié dans le code** : L'envoi se réserve par une écriture conditionnelle : 25 demandes triples, 25 départs multiples avant, 0 après. Un envoi arrêté est clos après 10 minutes en disant combien d'e-mails sont partis.
+
+**Ce qui reste** : Reprendre une diffusion là où elle s'est arrêtée (deux champs à ajouter au schéma).
 
 ### Preuve
 
@@ -142,11 +144,11 @@ Les listes et leurs totaux vont grandir d'un coup dans la console : c'est la val
 
 ## administration-portes-7 · Ouvrir la fiche d'un membre parcourt en entier les collections des messages, des réactions et des médias
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26474
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (db9a6ae09cd) · **Issue** : #26474
 
 **Où** : `src/routes/admin/user-member-stats.ts:181`, `src/routes/admin/user-member-stats.ts:187`, `src/routes/admin/user-member-stats.ts:191`, `src/routes/admin/user-profile-images.ts:74`, `src/routes/admin/users.ts:862`
 
-**Vérifié dans le code** : services/gateway/src/routes/admin/user-member-stats.ts:181, 187 et 191 comptent toujours à travers une relation ; même forme dans users.ts:862 et user-profile-images.ts:74.
+**Vérifié dans le code** : La fiche d'un membre se compte depuis ce qu'il a produit : plus aucun document lu chez les autres comptes.
 
 ### Preuve
 
@@ -205,11 +207,11 @@ Ajouter un `take` littéral aux deux lectures. Compter les médias par lots d'en
 
 ## administration-portes-8 · Les classements de l'administration chargent des collections entières en mémoire, et trois d'entre eux donnent un ordre faux
 
-**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : majeur · **Effort** : L · **État au 2026-12-25** : corrigé (bc7fb44d4a7) · **Issue** : #26481
 
 **Où** : `src/routes/admin/system-rankings.ts:159`, `src/routes/admin/system-rankings.ts:184`, `src/routes/admin/system-rankings.ts:269`, `src/routes/admin/system-rankings.ts:416`, `src/routes/admin/system-rankings.ts:566`, `src/routes/admin/messages.ts:232`
 
-**Vérifié dans le code** : services/gateway/src/routes/admin/system-rankings.ts:159-168 lit toujours toute la période en mémoire, les lignes 189 et 420 coupent avant le regroupement, et la ligne 275 cherche toujours le rôle « admin » au lieu du créateur.
+**Vérifié dans le code** : MongoDB compte, ramène à la personne, trie puis coupe (routes/admin/ranking-pipelines.ts). Sur 10 000 messages et 10 000 réactions : « réactions reçues » 17 000 ms avant, 550 après ; « messages envoyés » 620 avant, 80 après. Trois ordres faux corrigés (réponses reçues, appels rejoints, communautés créées).
 
 ### Preuve
 

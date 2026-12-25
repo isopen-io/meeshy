@@ -80,7 +80,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'admin/reports-enrichment.ts': { kind: 'applies', reads: 1, applications: 1 },
   // `rankMessages` (la seule des trois à charger `sender`) est enveloppée ;
   // les deux lectures de `rankConversations` ne chargent qu'identifiant/titre.
-  'admin/system-rankings.ts': { kind: 'applies', reads: 3, applications: 1 },
+  'admin/system-rankings.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-delete.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-edit.ts': { kind: 'applies', reads: 2, applications: 2 },
   // Seule lecture du fichier : les messages SOURCE d'un transfert, dont les
@@ -112,6 +112,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #26456 — l'aperçu des lignes de la liste et de la recherche, enveloppé pour les deux ; la première lecture
   // ne rend que des identifiants. La recherche ne fait que lui passer la sienne.
   'conversations/utils/list-rows.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'users/dashboardReads.ts': { kind: 'exempt', reads: 1, why: 'Aperçu passé à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même ; le reste compte.' },
   'conversations/search.ts': { kind: 'exempt', reads: 1, why: 'Lecture passée à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même.' },
   'links/utils/prisma-queries.ts': { kind: 'applies', reads: 2, applications: 2 },
   // #18617 — la relecture du RENVOI (`writeLinkMessageIdempotently`) charge
@@ -142,7 +143,8 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'attachments/upload.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-advanced-reads.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'conversations/messages-list-views.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-views.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-translated-term.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -278,6 +280,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.
   'relations/sharedLinks.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #26473 — « En commun », pièces : les seuls ids des messages de la portée.
+  'relations/sharedMedia.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #25120 — mode fantôme : qui a répondu en message à une story lève son silence. Le scalaire
   // `senderId`, puis le `Participant` par son id ; jamais la relation `sender`.
   'traces/storyViewTrace.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -364,6 +368,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #7740 — la ligne d'arrivées de Global relit ses messages système (`id`,
   // `metadata`, `deletedAt`) pour retrouver la ligne ouverte : aucun `sender`.
   'conversations/globalArrivalsNotice.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26474 — les ids des messages d'une conversation supprimée, clé de leurs notifications.
+  'conversations/obsoleteConversation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #9539 — heures habituelles d'écriture pour la mission personnelle : `select: { createdAt: true }`, aucun expéditeur chargé.
   'game/MissionHabits.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7729 — suggestions d'onboarding : `select: { senderId: true }`, la relation n'est jamais chargée.

@@ -41,9 +41,10 @@ const idsNamedBy = (args: Args | undefined): string[] | null => {
 export type RelationRead = { readonly model: 'message' | 'participant'; readonly method: string; readonly args: Args };
 
 const readsByClient = new WeakMap<object, RelationRead[]>();
+const clientBehind = new WeakMap<object, object>();
 
-/** Les lectures de relation faites sur ce client, dans l'ordre. */
-export const relationReadsOf = (client: object): readonly RelationRead[] => readsByClient.get(client) ?? [];
+/** Les lectures de relation faites sur ce client, dans l'ordre : le double de la suite ou le client qui le sert. */
+export const relationReadsOf = (client: object): readonly RelationRead[] => readsByClient.get(clientBehind.get(client) ?? client) ?? [];
 
 /** La lecture qui a chargé les lignes COMPLÈTES d'un modèle : son `where` nomme leurs identifiants. */
 export const rowsReadOf = (client: object, model: RelationRead['model']): Args | undefined =>
@@ -100,7 +101,7 @@ export function servingRowRelations<Client extends object>(client: Client): Clie
     },
   };
 
-  return new Proxy(client, {
+  const serving = new Proxy(client, {
     get: (target, model: string) => {
       const own = Reflect.get(target, model) as unknown;
       const answers = served[model];
@@ -108,4 +109,6 @@ export function servingRowRelations<Client extends object>(client: Client): Clie
       return new Proxy((own ?? {}) as object, { get: (delegate, method: string) => answers[method] ?? Reflect.get(delegate, method) });
     },
   });
+  clientBehind.set(serving, client);
+  return serving;
 }

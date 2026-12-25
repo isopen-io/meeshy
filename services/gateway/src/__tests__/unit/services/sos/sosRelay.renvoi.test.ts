@@ -183,9 +183,8 @@ describe('un SOS rangé par la version précédente', () => {
     const m = monde();
     await m.declencher();
     const stored = await readSos(m.deps.cache, PERSONNE);
-    const { owed, ...ancien } = { ...stored!, deliveredTo: [SANG] };
-    expect(owed).toEqual([]);
-    await storeSos(m.deps.cache, PERSONNE, ancien as unknown as NonNullable<typeof stored>, m.deps.now());
+    expect(stored?.owed).toEqual([]);
+    await storeSos(m.deps.cache, PERSONNE, { ...stored!, deliveredTo: [SANG], owed: undefined }, m.deps.now());
     m.avancer(45 * SEC);
     await m.balayer();
     expect(m.poussesA(SANG2)).toEqual(['alert', 'alert']);

@@ -18,13 +18,14 @@ final class KernelChatsDoorTests: XCTestCase {
 
         KernelStay.fiveMinutes.store(for: "a", in: defaults)
 
-        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .fiveMinutes)
-        XCTAssertEqual(KernelStay.stored(for: "b", in: defaults), .none, "le réglage d'un compte ne vaut pas pour un autre")
+        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults, served: KernelStay.allCases), .fiveMinutes)
+        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .none, "un délai que l'app ne sert pas encore vaut « immédiatement »")
+        XCTAssertEqual(KernelStay.stored(for: "b", in: defaults, served: KernelStay.allCases), .none, "le réglage d'un compte ne vaut pas pour un autre")
         XCTAssertEqual(KernelStay.stored(for: nil, in: defaults), .none)
     }
 
     func test_theStay_neverOutlivesTheServerSession() {
-        XCTAssertLessThanOrEqual(KernelStay.allCases.map(\.rawValue).max() ?? 0, 15 * 60)
+        XCTAssertLessThanOrEqual(KernelStay.allCases.map(\.rawValue).max() ?? 0, 5 * 60, "D7 : rien au-delà de 5 minutes")
     }
 
     // MARK: - Sortir vers les Chats
@@ -69,7 +70,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, _) = try await openedModel()
         let center = NotificationCenter()
         let lingering = makeLingering(center: center)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
 
@@ -81,7 +82,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let accounts = CurrentValueSubject<String?, Never>("a")
         let (model, _) = try await openedModel(account: { "a" })
         let lingering = makeLingering(accounts: accounts.eraseToAnyPublisher())
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         accounts.send("b")
 
@@ -93,7 +94,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, _) = try await openedModel()
         let center = NotificationCenter()
         let lingering = makeLingering(center: center)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         center.post(name: .kernelStateChanged, object: KernelStateEvent(reason: "locked", epoch: 1, at: now))
 
@@ -105,7 +106,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, service) = try await openedModel()
         let hooks = SessionEndingHooks()
         let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: hooks)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         await hooks.runAll()
 
@@ -139,7 +140,7 @@ final class KernelChatsDoorTests: XCTestCase {
     func test_signingOut_revokesAHeldKernelBeforeTheTokenGoes() async throws {
         let (model, service) = try await openedModel()
         let lingering = makeLingering()
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         await lingering.drop()?.value
 
@@ -151,7 +152,7 @@ final class KernelChatsDoorTests: XCTestCase {
 
     func test_aKnownConversation_opensWithoutAsking() async {
         var asked = 0
-        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in asked += 1 }, holds: { _ in true })
+        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in asked += 1; return true }, holds: { _ in true })
 
         let answer = await door.answer(for: origin)
 
@@ -182,7 +183,7 @@ final class KernelChatsDoorTests: XCTestCase {
         for isKnown in [true, false] {
             for (holds, expected) in served {
                 var searched: [KernelKeptOrigin] = []
-                let door = KernelChatsDoor(known: { _ in isKnown }, ask: { _ in }, holds: { searched.append($0); return holds })
+                let door = KernelChatsDoor(known: { _ in isKnown }, ask: { _ in true }, holds: { searched.append($0); return holds })
 
                 let answer = await door.answer(for: origin)
 
@@ -195,7 +196,7 @@ final class KernelChatsDoorTests: XCTestCase {
     /// Le bouton le dit d'abord, sans quitter le Kernel ; touché encore, il mène à la conversation.
     func test_button_aMissingMessage_isSaidFirst_thenTheConversationStillOpens() async throws {
         var left = 0
-        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in }, holds: { _ in false })
+        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in true }, holds: { _ in false })
         let screen = RenderedScreen(KernelOpenConversationButton(origin: origin, onReachable: { left += 1 }, door: door))
         defer { screen.dismount() }
         let said = try XCTUnwrap(KernelChatsCopy.refusal(.messageGone))
@@ -209,12 +210,21 @@ final class KernelChatsDoorTests: XCTestCase {
         XCTAssertEqual(left, 1)
     }
 
+    /// Supprimée pour tous, la passerelle la sert encore : on y entrait, avec son champ de saisie.
+    func test_aConversationDeletedForEveryone_isGone_evenWhenTheGatewayStillServesIt() async {
+        for (active, expected) in [(false, .gone), (true, .reachable), (nil, .reachable)] as [(Bool?, KernelChatsDoor.Answer)] {
+            let answer = await KernelChatsDoor(known: { _ in false }, ask: { _ in active }, holds: { _ in true })
+                .answer(for: origin)
+            XCTAssertEqual(answer, expected, String(describing: active))
+        }
+    }
+
     func test_aCancelledRequest_neverLeavesTheKernel() async {
         let gate = AsyncStream<Void>.makeStream()
         let door = KernelChatsDoor(known: { _ in
             for await _ in gate.stream { break }
             return true
-        }, ask: { _ in }, holds: { _ in true })
+        }, ask: { _ in true }, holds: { _ in true })
         let request = KernelConversationRequest()
         var left = 0
 
@@ -232,7 +242,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let request = KernelConversationRequest()
         var left = 0
 
-        await request.start(for: origin, through: KernelChatsDoor(known: { _ in true }, ask: { _ in }, holds: { _ in true })) { left += 1 }.value
+        await request.start(for: origin, through: KernelChatsDoor(known: { _ in true }, ask: { _ in true }, holds: { _ in true })) { left += 1 }.value
         XCTAssertEqual(left, 1)
         XCTAssertNil(request.refusal)
 

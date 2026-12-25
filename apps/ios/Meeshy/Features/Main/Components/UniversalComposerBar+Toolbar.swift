@@ -164,7 +164,6 @@ struct ComposerCameraDoorButton: View {
     private func fireLongPress(_ open: () -> Void) {
         hold.fire()
         onInteraction?()
-        HapticFeedback.medium()
         open()
     }
 }

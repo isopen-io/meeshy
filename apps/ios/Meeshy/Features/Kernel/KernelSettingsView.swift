@@ -23,7 +23,7 @@ struct KernelSettingsView: View {
             }
             KernelCodeOnAddSection(model: model)
             KernelAlertPositionSection(model: model)
-            if model.servesMessages { KernelStaySection(account: model.account()) }
+            if model.servesMessages, KernelStay.served.count > 1 { KernelStaySection(account: model.account()) }
             Section {
                 ForEach(KernelCategory.allCases) { category in
                     Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(category))

@@ -21,7 +21,6 @@ struct QuickComposerBar: View {
     @State private var importsFiles = false
     @State private var picksPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
-    @State private var inlineLibrary = ComposerInlineLibrary()
     @State private var emojiToInject = ""
     @State private var isFocused = false
     @State private var showsPanel = false
@@ -30,8 +29,6 @@ struct QuickComposerBar: View {
 
     var body: some View {
         bar
-            .environment(\.composerInlineLibrary, model.offersAttachments ? inlineLibrary.serving(
-                limit: nil, matching: .accepting(seed.libraryKinds)) { items in Task { await importPhotos(items) } } : nil)
             .onAppear { isPlaced = true }
             .fileImporter(isPresented: $importsFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 guard case .success(let urls) = result else { return }

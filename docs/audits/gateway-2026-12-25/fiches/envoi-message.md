@@ -4,11 +4,11 @@
 
 ## envoi-message-1 · Un membre qui arrive dans un groupe fait écrire une ligne « reçu » pour tout l'historique d'avant son arrivée, y compris les messages qu'il n'a pas le droit de lire
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (b4f30df01a3) · **Issue** : #26466
 
 **Où** : `src/services/MessageReadStatusService.ts:686`, `src/services/MessageReadStatusService.ts:780`, `src/services/MessageReadStatusService.ts:1070`, `src/services/messaging/freezeMessageStatus.ts:115`, `src/socketio/autoDeliveryReceipt.ts:175`, `src/routes/conversations/messages-list.ts:831`, `src/services/conversations/ensureGlobalConversationMembership.ts:84`
 
-**Vérifié dans le code** : services/MessageReadStatusService.ts:918 passe toujours une position nulle quand le membre n'a pas de curseur, et services/messaging/freezeMessageStatus.ts:113 retire alors la borne basse. Aucun plancher d'arrivée n'a été ajouté.
+**Vérifié dans le code** : À l'arrivée dans un groupe de 20 056 messages, seul le dernier message visible est lu : 20 057 lignes et 12,1 s avant, 1 ligne après.
 
 ### Preuve
 
@@ -255,11 +255,11 @@ Une panne d'agrégation rend non prouvées jusqu'à 200 conversations au lieu d'
 
 ## envoi-message-5 · Les statistiques de conversation sont recalculées à chaque envoi, comptent chaque message deux fois, et aucun écran ne les lit
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (d5303973242) · **Issue** : #26466
 
 **Où** : `src/services/messaging/messagePostSaveEffects.ts:383`, `src/socketio/handlers/MessageHandler.ts:1282`, `src/socketio/MeeshySocketIOManager.ts:2862`, `src/services/ConversationStatsService.ts:111`, `src/services/ConversationStatsService.ts:286`
 
-**Vérifié dans le code** : Les trois appels à `updateOnNewMessage` sont toujours là : services/messaging/messagePostSaveEffects.ts:383, socketio/handlers/MessageHandler.ts:1282 et socketio/MeeshySocketIOManager.ts:2430. services/ConversationStatsService.ts:324 interroge toujours la base avec tous les connectés.
+**Vérifié dans le code** : Un envoi ne recalcule plus les statistiques de la conversation : 171 ms avant avec 5 000 connectés, 0 après. Elles se calculent quand quelqu'un les demande.
 
 ### Preuve
 
@@ -296,11 +296,11 @@ Entre deux joins, les chiffres servis peuvent dater d'une heure au plus (durée 
 
 ## envoi-message-6 · Les pastilles en direct relisent tout l'historique dès qu'un seul membre n'est jamais venu
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26466
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (25ec5d41b53) · **Issue** : #26466
 
 **Où** : `src/services/unreadCountsCore.ts:147`, `src/services/MessageReadStatusService.ts:326`
 
-**Vérifié dans le code** : services/unreadCountsCore.ts:147 lit toujours sans `take`, depuis le plancher le plus ancien de tous les membres ; aucune fenêtre maximale n'existe.
+**Vérifié dans le code** : Les pastilles d'un groupe ancien se comptent sur les mille derniers messages : 445 ms avant, 61 ms après.
 
 ### Preuve
 
