@@ -106,7 +106,7 @@ describe('POST /attachments/upload — la conversation de destination (#13820)',
     await app.close();
   });
   beforeEach(() => {
-    mockUploadMultiple.mockReset().mockResolvedValue([{ id: 'att-1' }]);
+    mockUploadMultiple.mockReset().mockResolvedValue({ uploaded: [{ id: 'att-1' }], failed: [] });
     mockValidateFile.mockReset().mockReturnValue({ valid: true });
     prisma.participant.findFirst.mockClear();
     prisma.conversation.findUnique.mockClear();
@@ -184,7 +184,7 @@ describe('POST /attachments/upload — une destination refusée lit le corps jus
     await app.close();
   });
   beforeEach(() => {
-    mockUploadMultiple.mockReset().mockResolvedValue([{ id: 'att-1' }]);
+    mockUploadMultiple.mockReset().mockResolvedValue({ uploaded: [{ id: 'att-1' }], failed: [] });
   });
 
   it('jette les 2 Mio d’une pièce destinée à une conversation e2ee, puis répond 400 : le client n’est jamais bloqué', async () => {
