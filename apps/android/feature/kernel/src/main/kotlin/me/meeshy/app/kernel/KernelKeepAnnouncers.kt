@@ -151,7 +151,7 @@ internal object KernelKeepStamp {
 @InstallIn(SingletonComponent::class)
 internal interface KernelKeepModule {
     @Binds
-    fun bindFetching(impl: KernelKeepHttpFetcher): KernelKeepFetching
+    fun bindFetching(impl: KernelKeepMediaFetcher): KernelKeepFetching
 
     @Binds
     fun bindAccount(impl: SessionKernelKeepAccount): KernelKeepAccount
