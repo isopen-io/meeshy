@@ -59,7 +59,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let epoch: Int?
     public let ready: Bool?
     public let consecutiveFailures: Int?
-    public let lockedUntil: Date?
+    /// En heure de l'appareil (`KernelServerClock`).
+    public private(set) var lockedUntil: Date?
     public let attemptInProgress: Bool?
     public let attemptsBeforeNextConsequence: Int?
     public let nextConsequence: String?
@@ -93,6 +94,12 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
 
     /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
     public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
+
+    func onDeviceClock(_ lead: TimeInterval) -> KernelStatus {
+        var shifted = self
+        shifted.lockedUntil = lockedUntil?.addingTimeInterval(lead)
+        return shifted
+    }
 }
 
 public struct KernelSessionGrant: Decodable, Sendable {
@@ -103,7 +110,8 @@ public struct KernelSessionGrant: Decodable, Sendable {
     }
 
     public let sessionToken: String
-    public let expiresAt: Date
+    /// En heure de l'appareil (`KernelServerClock`).
+    public private(set) var expiresAt: Date
     public let epoch: Int
     public let target: String?
     public let wrappedMasterKey: String?
@@ -115,6 +123,12 @@ public struct KernelSessionGrant: Decodable, Sendable {
     public struct FolderKey: Decodable, Sendable {
         public let folder: String
         public let wrappedKey: String?
+    }
+
+    func onDeviceClock(_ lead: TimeInterval) -> KernelSessionGrant {
+        var shifted = self
+        shifted.expiresAt = expiresAt.addingTimeInterval(lead)
+        return shifted
     }
 }
 
@@ -308,7 +322,19 @@ public final class KernelService: KernelServiceProviding {
 
     // MARK: Transport
 
-    func send(
+    /// Une réponse, et l'avance de l'appareil sur l'horloge qui l'a servie.
+    struct Answer {
+        let data: Data
+        let clockLead: TimeInterval
+    }
+
+    func send(_ endpoint: MeEndpoint, method: String, json: (any Encodable)? = nil, raw: Data? = nil, query: [URLQueryItem] = [],
+              session: String? = nil, depositToken: String? = nil, mayBeAbsent: Bool = false) async throws -> Data {
+        try await exchange(endpoint, method: method, json: json, raw: raw, query: query, session: session, depositToken: depositToken,
+                           mayBeAbsent: mayBeAbsent).data
+    }
+
+    func exchange(
         _ endpoint: MeEndpoint,
         method: String,
         json: (any Encodable)? = nil,
@@ -317,7 +343,7 @@ public final class KernelService: KernelServiceProviding {
         session: String? = nil,
         depositToken: String? = nil,
         mayBeAbsent: Bool = false
-    ) async throws -> Data {
+    ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
         guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: apiBaseURL)) else {
@@ -346,6 +372,7 @@ public final class KernelService: KernelServiceProviding {
 
         let (data, response) = try await network.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
         if mayBeAbsent, GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelRouteNotYetServed() }
         if let capability = GatewayCapability.of(path: url.path) {
@@ -353,13 +380,16 @@ public final class KernelService: KernelServiceProviding {
         }
         if GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelServiceError.unavailable }
         guard (200...299).contains(status) else {
-            throw mapError(status: status, body: data, from: endpoint, retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"))
+            throw mapError(status: status, body: data, from: endpoint, retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"),
+                           clockLead: clockLead)
         }
-        return data
+        return Answer(data: data, clockLead: clockLead)
     }
 
-    func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil) -> KernelServiceError {
+    func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil,
+                  clockLead: TimeInterval = 0) -> KernelServiceError {
         let err = try? decoder.decode(ErrorBody.self, from: body)
+        let lockedUntil = err?.lockedUntil?.addingTimeInterval(clockLead)
         switch endpoint {
         case .kernelDestroy, .kernelDestroyConfirm:
             if let refusal = destroyRefusal(status: status, err, header) { return refusal }
@@ -371,7 +401,7 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_NO_VAULT"): return .noVault
         case (_, "KERNEL_VAULT_EXISTS"): return .alreadyExists
         case (_, "KERNEL_VAULT_DESTROYED"), (410, _): return .destroyed
-        case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: err?.lockedUntil, failures: err?.consecutiveFailures ?? 0)
+        case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: lockedUntil, failures: err?.consecutiveFailures ?? 0)
         case (_, "KERNEL_ATTEMPT_IN_PROGRESS"): return .attemptInProgress
         case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
         case (_, "INVALID_PASSWORD"): return .invalidPassword
@@ -385,7 +415,7 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_WRONG_CODE"):
             return .wrongCode(KernelUnlockFailure(
                 consecutiveFailures: err?.consecutiveFailures ?? 0,
-                lockedUntil: err?.lockedUntil,
+                lockedUntil: lockedUntil,
                 destroyed: err?.destroyed ?? false,
                 attemptsBeforeNextConsequence: err?.attemptsBeforeNextConsequence ?? 0,
                 nextFailureDestroys: err?.nextFailureDestroys ?? false))
@@ -415,7 +445,8 @@ public final class KernelService: KernelServiceProviding {
     // MARK: État, création
 
     public func status() async throws -> KernelStatus {
-        try decode(KernelStatus.self, try await send(MeEndpoint.kernel, method: "GET"))
+        let answer = try await exchange(MeEndpoint.kernel, method: "GET")
+        return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     public func setupStart(registrationRequest: String) async throws -> KernelSetupStarted {
@@ -451,7 +482,8 @@ public final class KernelService: KernelServiceProviding {
                                    codeKind: proposal.codeKind)
         // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
         return try await openings.opening(for: await account()) { _ in
-            try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body))
+            let answer = try await exchange(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
+            return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
         }
     }
 
@@ -476,7 +508,8 @@ public final class KernelService: KernelServiceProviding {
 
     private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?) async throws -> KernelSessionGrant {
         let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil)
-        return try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session))
+        let answer = try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session)
+        return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     struct UnlockFinishBody: Encodable {
@@ -532,8 +565,8 @@ public final class KernelService: KernelServiceProviding {
                            proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
         let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof,
                                   codeKind: codeKind)
-        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
-        return try decode(KernelStatus.self, data)
+        let answer = try await exchange(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
+        return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     // MARK: Éléments

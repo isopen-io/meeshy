@@ -206,18 +206,22 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - État
 
-    func refresh() async {
-        guard opaque != nil else { phase = .unavailable; return }
+    /// `true` : l'état a été relu.
+    @discardableResult
+    func refresh() async -> Bool {
+        guard opaque != nil else { phase = .unavailable; return false }
         do {
             let status = try await service.status()
             deposits.read(status, account: account())
             self.status = status
             phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil)
+            return true
         } catch KernelServiceError.unavailable {
             phase = .unavailable
         } catch {
             if case .loading = phase { phase = .failed(Self.message(for: error)) }
         }
+        return false
     }
 
     /// N4 — la pause est finie : l'horloge de l'appareil rend le pavé d'abord, hors ligne compris (#24575). La relecture qui
@@ -229,30 +233,9 @@ final class KernelVaultModel: ObservableObject {
         await refresh()
     }
 
-    static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase {
-        switch status.state {
-        case .noVault:
-            return .intro
-        case .destroyed:
-            return .destroyed(at: status.destroyedAt, cause: KernelErasureCause(reason: status.reason))
-        case .active:
-            if status.ready != true { return .intro }
-            if let until = status.lockedUntil, until > now {
-                return .pausedUntil(until, failures: status.consecutiveFailures ?? 0)
-            }
-            if isOpen { return .open }
-            return .locked(lockInfo(for: status))
-        }
-    }
+    static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase { .of(status, isOpen: isOpen, now: now) }
 
-    static func lockInfo(for status: KernelStatus) -> KernelLockInfo {
-        KernelLockInfo(
-            failures: status.consecutiveFailures ?? 0,
-            attemptsBeforeNextConsequence: status.attemptsBeforeNextConsequence ?? 0,
-            nextConsequenceIsDestroy: status.nextConsequence == "destroy",
-            nextPause: (status.nextPauseMs ?? 0) / 1000,
-            nextFailureDestroys: status.nextFailureDestroys ?? false)
-    }
+    static func lockInfo(for status: KernelStatus) -> KernelLockInfo { KernelLockInfo(status) }
 
     // MARK: - Création (N1)
 
@@ -422,7 +405,7 @@ final class KernelVaultModel: ObservableObject {
     }
 
     private func outcome(of error: KernelServiceError) async -> UnlockOutcome {
-        await refresh()
+        if await !refresh(), let paused = KernelPhase.served(by: error) { phase = paused }
         switch error {
         case .wrongCode(let failure):
             if failure.destroyed { return .destroyed }

@@ -5402,6 +5402,7 @@
 		E7CABCB1B53B396CC7D7E75D /* JoinFlowViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5C82EA4E4B65559251F6444 /* JoinFlowViewModel.swift */; };
 		E7CE5302BF473EA5C0867567 /* HealthKitFallSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C997DEFAA8B71DE7F99224BD /* HealthKitFallSource.swift */; };
 		E7D29A514C87350CF6FE61B3 /* KernelKeptVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB74EBAD6805FDFD383E269A /* KernelKeptVoice.swift */; };
+		36F6923C794D94A80A7C1E7C /* KernelPhaseReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0899CA74BAF3B7BDC1B2A6E4 /* KernelPhaseReading.swift */; };
 		30F0378FC1B2C01879499F40 /* KernelProvenance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FA379740A4F80019168A491 /* KernelProvenance.swift */; };
 		3D67E1E8F22ED560FF6C540C /* KernelPhotoOriginals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11FE03245F54A8433E22C26F /* KernelPhotoOriginals.swift */; };
 		2634F2B41151CB7297ED07FD /* KernelExport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70961059F6BCB7FCF5347AEF /* KernelExport.swift */; };
@@ -10636,6 +10637,7 @@
 		CB44BB6A7C6C5E1110BA2797 /* FocalMediaProtectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocalMediaProtectionTests.swift; sourceTree = "<group>"; };
 		CB4AB91F9245353BEF93B375 /* CommunityLinkDetailViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommunityLinkDetailViewModel.swift; sourceTree = "<group>"; };
 		CB74EBAD6805FDFD383E269A /* KernelKeptVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelKeptVoice.swift; sourceTree = "<group>"; };
+		0899CA74BAF3B7BDC1B2A6E4 /* KernelPhaseReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelPhaseReading.swift; sourceTree = "<group>"; };
 		4FA379740A4F80019168A491 /* KernelProvenance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelProvenance.swift; sourceTree = "<group>"; };
 		11FE03245F54A8433E22C26F /* KernelPhotoOriginals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelPhotoOriginals.swift; sourceTree = "<group>"; };
 		70961059F6BCB7FCF5347AEF /* KernelExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelExport.swift; sourceTree = "<group>"; };
@@ -15711,6 +15713,7 @@
 				446AD1861889D624CDAE9CBB /* KernelKeptReaderView.swift */,
 				3A06A87CF1215E8E274E9EA4 /* KernelKeptSource.swift */,
 				CB74EBAD6805FDFD383E269A /* KernelKeptVoice.swift */,
+				0899CA74BAF3B7BDC1B2A6E4 /* KernelPhaseReading.swift */,
 				4FA379740A4F80019168A491 /* KernelProvenance.swift */,
 				11FE03245F54A8433E22C26F /* KernelPhotoOriginals.swift */,
 				70961059F6BCB7FCF5347AEF /* KernelExport.swift */,
@@ -21938,6 +21941,7 @@
 				DF4D6AA341AF1751556D3872 /* KernelKeptReaderView.swift in Sources */,
 				92C02FD200B35EB8B4214CED /* KernelKeptSource.swift in Sources */,
 				E7D29A514C87350CF6FE61B3 /* KernelKeptVoice.swift in Sources */,
+				36F6923C794D94A80A7C1E7C /* KernelPhaseReading.swift in Sources */,
 				30F0378FC1B2C01879499F40 /* KernelProvenance.swift in Sources */,
 				3D67E1E8F22ED560FF6C540C /* KernelPhotoOriginals.swift in Sources */,
 				2634F2B41151CB7297ED07FD /* KernelExport.swift in Sources */,

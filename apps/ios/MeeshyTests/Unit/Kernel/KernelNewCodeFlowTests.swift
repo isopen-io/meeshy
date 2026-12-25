@@ -149,6 +149,24 @@ final class KernelNewCodeFlowTests: XCTestCase {
         screen.dismount()
     }
 
+    // MARK: - Une pause servie (#24587)
+
+    /// Le refus porte son échéance : hors ligne juste après, l'écran de pause paraît quand même.
+    func test_aServedPause_isShown_evenWhenTheRereadingFails() async throws {
+        let service = MockKernelService(status: try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","ready":true}"#.utf8)))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        await service.failStatusReads()
+        let until = Date().addingTimeInterval(3_600)
+        await service.rejectNextUnlock(with: KernelUnlockFailure(consecutiveFailures: 3, lockedUntil: until, destroyed: false,
+                                                                 attemptsBeforeNextConsequence: 1, nextFailureDestroys: false))
+
+        let outcome = await model.unlock(code: "123456")
+
+        XCTAssertEqual(outcome, .paused(until))
+        XCTAssertEqual(model.phase, .pausedUntil(until, failures: 3))
+    }
+
     // MARK: - Un Kernel effacé
 
     /// Une raison que cette version ne connaît pas ne se dit jamais « à ta demande ».
