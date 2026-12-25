@@ -41,6 +41,8 @@ function makePrisma() {
   } as unknown as ConstructorParameters<typeof SequenceService>[0];
 }
 
+const [ALICE, BOB, CHLOE, BURST] = ['1', '2', '3', '4'].map((digit) => digit.repeat(24)) as [string, string, string, string];
+
 describe('SequenceService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let svc: SequenceService;
@@ -51,21 +53,21 @@ describe('SequenceService', () => {
   });
 
   it('nextSeq starts at 1 for a fresh user and is strictly monotonic', async () => {
-    expect(await svc.nextSeq('u1')).toBe(1);
-    expect(await svc.nextSeq('u1')).toBe(2);
-    expect(await svc.nextSeq('u1')).toBe(3);
+    expect(await svc.nextSeq(ALICE)).toBe(1);
+    expect(await svc.nextSeq(ALICE)).toBe(2);
+    expect(await svc.nextSeq(ALICE)).toBe(3);
   });
 
   it('nextSeq is independent per user', async () => {
-    expect(await svc.nextSeq('u1')).toBe(1);
-    expect(await svc.nextSeq('u2')).toBe(1);
-    expect(await svc.nextSeq('u1')).toBe(2);
-    expect(await svc.nextSeq('u2')).toBe(2);
+    expect(await svc.nextSeq(ALICE)).toBe(1);
+    expect(await svc.nextSeq(BOB)).toBe(1);
+    expect(await svc.nextSeq(ALICE)).toBe(2);
+    expect(await svc.nextSeq(BOB)).toBe(2);
   });
 
   it('concurrent nextSeq calls for the same user yield distinct, gapless values', async () => {
     const results = await Promise.all(
-      Array.from({ length: 20 }, () => svc.nextSeq('burst')),
+      Array.from({ length: 20 }, () => svc.nextSeq(BURST)),
     );
     const sorted = [...results].sort((a, b) => a - b);
     expect(sorted).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
@@ -75,21 +77,26 @@ describe('SequenceService', () => {
   // #26453 — l'`upsert` de Prisma ouvrait une transaction et trois opérations
   // par numéro : 50 demandes simultanées prenaient 745 ms, contre 30 ms ici.
   it('un numéro coûte UNE commande', async () => {
-    await svc.nextSeq('u1');
+    await svc.nextSeq(ALICE);
 
     expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[{ $ne: null }], ['pas-un-identifiant'], ['']])('%p n’est pas un compte : aucune commande ne part', async (userId) => {
+    await expect(svc.nextSeq(userId as string)).rejects.toThrow('identifiant de compte invalide');
+    expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
   });
 
   it('une réponse sans numéro lève : l’appelant émet alors sans `_seq`', async () => {
     (prisma.$runCommandRaw as unknown as jest.Mock<any>).mockResolvedValue({ value: null, ok: 1 });
 
-    await expect(svc.nextSeq('u1')).rejects.toThrow('user_event_seq');
+    await expect(svc.nextSeq(ALICE)).rejects.toThrow('user_event_seq');
   });
 
   it('currentSeq returns 0 before any emission and the last value after', async () => {
-    expect(await svc.currentSeq('u3')).toBe(0);
-    await svc.nextSeq('u3');
-    await svc.nextSeq('u3');
-    expect(await svc.currentSeq('u3')).toBe(2);
+    expect(await svc.currentSeq(CHLOE)).toBe(0);
+    await svc.nextSeq(CHLOE);
+    await svc.nextSeq(CHLOE);
+    expect(await svc.currentSeq(CHLOE)).toBe(2);
   });
 });

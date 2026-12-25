@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { OBJECT_ID_REGEX } from '@meeshy/shared/utils/object-id';
 
 /**
  * SyncEngine unifié (spec §5, A1) — allocation atomique d'un numéro de séquence
@@ -16,7 +17,9 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 export class SequenceService {
   constructor(private readonly prisma: PrismaClient) {}
 
+  /** Une commande brute ne vérifie pas ses valeurs comme le client typé : seul un identifiant de compte y entre. */
   async nextSeq(userId: string): Promise<number> {
+    if (typeof userId !== 'string' || !OBJECT_ID_REGEX.test(userId)) throw new Error('user_event_seq : identifiant de compte invalide');
     const reply = (await this.prisma.$runCommandRaw({
       findAndModify: 'user_event_seq',
       query: { _id: { $oid: userId } },
