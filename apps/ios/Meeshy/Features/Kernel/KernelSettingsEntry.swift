@@ -236,6 +236,13 @@ enum KernelEntryAvailability {
         isShown(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
     }
 
+    /// Ce qu'on sait du Kernel de ce serveur, sans requête ; un build sans client n'a rien à demander.
+    @MainActor
+    static func known(memory: GatewayCapabilityMemory = .shared, origin: String = GatewayCapabilityMemory.currentOrigin,
+                      hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> GatewayCapabilityVerdict {
+        hasClient ? memory.verdict(.kernel, origin: origin) : .absent
+    }
+
     @MainActor
     static func offersKeep(isRegistered: Bool,
                            memory: GatewayCapabilityMemory = .shared,

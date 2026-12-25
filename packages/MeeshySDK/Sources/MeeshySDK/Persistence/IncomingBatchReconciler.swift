@@ -21,6 +21,8 @@ enum IncomingBatchReconciler {
 
             if var existing = try existingLocalId.flatMap({ try MessageRecord.fetchOne(db, key: $0) })
                 ?? MessageRecord.fetchOne(db, key: msg.id) {
+                // Le cache garde le texte d'un message supprimé depuis (#26403).
+                guard existing.deletedAt == nil else { continue }
                 let newState = max(existing.state, msg.computedState)
                 // Le littéral servi d'un message chiffré ne remplace jamais le
                 // texte de la ligne : le clair de l'expéditeur, ou le littéral (#12916).

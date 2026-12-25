@@ -254,6 +254,20 @@ final class KernelBackgroundKeep {
         offerAgain(items, saying: KernelKeepCopy.maybeKept)
     }
 
+    /// La feuille d'un nouvel essai est cachée sans être fermée : le doute se tient ici, sans un mot, jusqu'à son retour.
+    func hold(_ parcel: KernelKeptParcel?, _ items: [KernelIncoming]) {
+        if let parcel, parcel.draft.mayBeKept {
+            doubts[parcel.messageId] = Waiting(parcel)
+        } else if let cut = items.first, cut.mayBeKept {
+            doubts[cut.id.uuidString] = Waiting(items: items)
+        }
+    }
+
+    /// Elle est revenue : le doute est de nouveau à elle.
+    func takeBack(_ parcel: KernelKeptParcel?, _ items: [KernelIncoming]) {
+        doubts[parcel?.messageId ?? items.first?.id.uuidString ?? ""] = nil
+    }
+
     func gaveUp(_ items: [KernelIncoming]) {
         if items.first?.mayBeKept == true { announcer.refused(KernelKeepCopy.unconfirmed) }
     }
@@ -406,11 +420,17 @@ final class KernelKeepRetryPresenter {
     func askCode(_ batch: KernelKeepBatch) -> Bool {
         guard host?.presentingViewController == nil, let top = Self.topViewController() else { return false }
         let controller = UIHostingController(rootView: KernelHostedScenePhase {
-            KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() })
+            KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() }, isStillAsked: { [weak self] in self?.isPresenting ?? false })
         })
         host = controller
         top.present(controller, animated: true)
         return true
+    }
+
+    /// La feuille est-elle encore à l'écran, même couverte ?
+    private var isPresenting: Bool {
+        guard let host else { return false }
+        return host.presentingViewController != nil && !host.isBeingDismissed
     }
 
     private func close() {
