@@ -25,7 +25,10 @@ final class KernelLargestTextTests: XCTestCase {
 
     func test_everyDisc_holdsItsGlyph() throws {
         for (file, count) in [("Components/UniversalComposerBar+Toolbar.swift", 2), ("Components/ComposerSendButton.swift", 1),
-                              ("Views/ConversationLayers/ConversationHeaderGlassGlyph.swift", 1), ("Views/ConversationHeaderFlame.swift", 1)] {
+                              ("Views/ConversationLayers/ConversationHeaderGlassGlyph.swift", 1),
+                              ("Views/ConversationLayers/ConversationHeaderTalkieButton.swift", 1),
+                              ("Views/ConversationLayers/ConversationHeaderBringButton.swift", 1),
+                              ("Views/ConversationLayers/ConversationHeaderCallButton.swift", 1), ("Views/ConversationHeaderFlame.swift", 1)] {
             let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/\(file)"))
             XCTAssertEqual(source.components(separatedBy: ".modifier(DiscGlyphScale())").count - 1, count, file)
         }
