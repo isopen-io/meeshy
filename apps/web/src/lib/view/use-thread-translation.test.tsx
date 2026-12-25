@@ -54,6 +54,24 @@ async function mount(params: { readonly messages?: readonly Message[]; readonly 
 
 const untranslated = row('m-1', { translations: [] });
 
+const setOnline = (isOnline: boolean): void => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => isOnline });
+  window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
+};
+
+describe('le fil dit le réseau à ses rangées (#26426)', () => {
+  afterEach(() => setOnline(true));
+
+  test('hors ligne, une demande gardée se dira en attente ; le réseau revenu, le fil le sait sans autre geste', async () => {
+    const api = await mount();
+    expect(api().host.isOnline).toBe(true);
+    await act(async () => setOnline(false));
+    expect(api().host.isOnline).toBe(false);
+    await act(async () => setOnline(true));
+    expect(api().host.isOnline).toBe(true);
+  });
+});
+
 describe('ce qu’un fil a le droit de demander (#26314)', () => {
   test('un message que le serveur lit se demande, si la personne a un compte', async () => {
     expect((await mount())().host.canRequest(untranslated)).toBe(true);

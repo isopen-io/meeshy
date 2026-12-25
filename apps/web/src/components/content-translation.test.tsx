@@ -225,8 +225,8 @@ for (const [name, surface] of Object.entries(SURFACES))
       expect(actionOf(host)?.textContent).toBe('Réessayer');
       expect(actionOf(host)?.hasAttribute('aria-disabled')).toBe(false);
       await press(actionOf(host));
-      await mounter.settleUntil(() => entry()?.request.state === 'pending', 'la demande relancée');
-      expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
+      await mounter.settleUntil(() => entry()?.request.contentVersion === 'local', 'la demande relancée');
+      expect(entry()?.request.requestedAt).not.toBe(new Date(AT).toISOString());
       expect(sheetIsOpen()).toBe(false);
     });
 
