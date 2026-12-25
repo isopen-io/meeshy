@@ -42,6 +42,8 @@ public data class GalleryPage(
     /** Le message qui porte la pièce et la pièce elle-même : les actions du plein écran s'y appliquent (#21926). */
     val messageId: String? = null,
     val attachmentId: String? = null,
+    /** La pièce vient d'une vue unique : fermer la visionneuse consomme son message (#26446). */
+    val isViewOnce: Boolean = false,
 )
 
 /**
@@ -101,6 +103,9 @@ public data class ConversationGallery(
 
     /** Android ne protège qu'une fenêtre entière : une seule page qui disparaît ferme celle de la visionneuse. */
     val shieldsCapture: Boolean get() = pages.any { it.shieldsCapture }
+
+    /** Les vues uniques que cette visionneuse a montrées : sa fermeture les consomme. */
+    val viewOnceMessageIds: Set<String> get() = pages.filter { it.isViewOnce }.mapNotNullTo(LinkedHashSet()) { it.messageId }
 
     /** True when the conversation carries no showable image — nothing to open. */
     val isEmpty: Boolean get() = pages.isEmpty()
@@ -184,6 +189,7 @@ public object ConversationMediaGallery {
                         shieldsCapture = isProtected || message.exitOffer.capture.shieldsCapture(),
                         messageId = message.messageId,
                         attachmentId = it.attachmentId,
+                        isViewOnce = message.isViewOnce,
                     ),
                 )
             }

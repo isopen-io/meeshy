@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -92,11 +93,11 @@ function makePrisma(options: { requiresJoinApproval?: boolean; joinRequestUpdate
       updateMany: jest.fn<any>(options.joinRequestUpdate ?? (async () => ({ count: 1 }))),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>(async ({ where }: any) => (where.OR ? null : { id: ARRIVANT, birthDate: null })),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
       findMany: jest.fn<any>().mockResolvedValue([]),
-    },
+    }),
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     userRelation: { findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;

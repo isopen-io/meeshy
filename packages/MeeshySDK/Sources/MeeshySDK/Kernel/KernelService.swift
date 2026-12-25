@@ -1,5 +1,6 @@
 import Foundation
 import MeeshyCore
+import os
 
 // MARK: - Contrat OPAQUE
 
@@ -38,6 +39,12 @@ public enum KernelCategoryMode: String, Codable, Sendable {
     case ownCode = "OWN_CODE"
 }
 
+/// La forme du code du coffre (#22929), déclarée par l'appareil qui le pose : le pavé s'ouvre dedans.
+public enum KernelCodeKind: String, Codable, Sendable, Equatable {
+    case alphanumeric
+    case digits
+}
+
 public struct KernelStatus: Decodable, Sendable, Equatable {
     public enum State: String, Decodable, Sendable { case noVault = "NONE", active = "ACTIVE", destroyed = "DESTROYED" }
 
@@ -52,7 +59,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let epoch: Int?
     public let ready: Bool?
     public let consecutiveFailures: Int?
-    public let lockedUntil: Date?
+    /// En heure de l'appareil (`KernelServerClock`).
+    public private(set) var lockedUntil: Date?
     public let attemptInProgress: Bool?
     public let attemptsBeforeNextConsequence: Int?
     public let nextConsequence: String?
@@ -68,6 +76,13 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let folders: [Folder]?
     /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
     public let deposit: KernelDepositStatus?
+    /// Les courriels d'alerte portent la position de l'appareil (#22777). Absent : une passerelle plus ancienne.
+    public let alertPosition: Bool?
+    /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
+    let codeKind: String?
+
+    /// La forme du code du COFFRE ; `nil` si personne ne l'a dite, ou si elle est inconnue de cette version.
+    public var vaultCodeKind: KernelCodeKind? { codeKind.flatMap(KernelCodeKind.init(rawValue:)) }
 
     /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
     public struct Folder: Decodable, Sendable, Equatable {
@@ -81,6 +96,12 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
 
     /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
     public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
+
+    func onDeviceClock(_ lead: TimeInterval) -> KernelStatus {
+        var shifted = self
+        shifted.lockedUntil = lockedUntil?.addingTimeInterval(lead)
+        return shifted
+    }
 }
 
 public struct KernelSessionGrant: Decodable, Sendable {
@@ -91,7 +112,8 @@ public struct KernelSessionGrant: Decodable, Sendable {
     }
 
     public let sessionToken: String
-    public let expiresAt: Date
+    /// En heure de l'appareil (`KernelServerClock`).
+    public private(set) var expiresAt: Date
     public let epoch: Int
     public let target: String?
     public let wrappedMasterKey: String?
@@ -103,6 +125,12 @@ public struct KernelSessionGrant: Decodable, Sendable {
     public struct FolderKey: Decodable, Sendable {
         public let folder: String
         public let wrappedKey: String?
+    }
+
+    func onDeviceClock(_ lead: TimeInterval) -> KernelSessionGrant {
+        var shifted = self
+        shifted.expiresAt = expiresAt.addingTimeInterval(lead)
+        return shifted
     }
 }
 
@@ -129,11 +157,29 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
     public let depositKeyId: String?
     /// Un appareil n'a pas su l'ouvrir, et l'a dit à la passerelle.
     public let unreadable: Bool?
+
+    /// Un élément que cet appareil vient de ranger avec le code (#24641) : montré sans attendre que la passerelle le relise.
+    public init(id: String, clientItemId: String, category: KernelCategory, cipherSize: Int, partCount: Int,
+                encryptedManifest: String, wrappedDek: String, createdAt: Date) {
+        self.id = id
+        self.clientItemId = clientItemId
+        self.category = category
+        self.cipherSize = cipherSize
+        self.partCount = partCount
+        self.encryptedManifest = encryptedManifest
+        self.wrappedDek = wrappedDek
+        self.createdAt = createdAt
+        origin = nil
+        depositSeal = nil
+        depositKeyId = nil
+        unreadable = nil
+    }
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
-    public var id: String { "\(kind)-\(at.timeIntervalSince1970)" }
-    public let kind: String
+    public var id: String { "\(kind ?? "")-\(at.timeIntervalSince1970)" }
+    /// Le type de l'événement, tel que la passerelle le nomme. Absent : une passerelle plus ancienne.
+    public let kind: String?
     public let success: Bool
     public let at: Date
     public let device: String?
@@ -156,6 +202,8 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case passwordNotSet
     /// Trop de mots de passe essayés pour effacer. `retryAfter` : en secondes, si la passerelle le dit.
     case tooManyPasswordAttempts(retryAfter: TimeInterval?)
+    /// Trop de changements de code en une heure, essais compris. Rien n'a changé.
+    case tooManyCodeChanges
     /// L'effacement ne peut pas se vérifier pour l'instant. Rien n'est effacé, et le Kernel, lui, répond.
     case destroyUnavailable
     case invalid(code: String?)
@@ -193,14 +241,25 @@ public protocol KernelServiceProviding: Sendable {
     func setupStart(registrationRequest: String) async throws -> KernelSetupStarted
     /// `origin` : le jeton aléatoire de cette action, que la passerelle rend dans `kernel:state` (écho reconnu).
     /// `epoch` : celle que `setupStart` a rendue, telle quelle. Un Kernel effacé ou recréé entre-temps refuse alors la création.
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
-                     epoch: Int?) async throws -> KernelSessionGrant
+    /// `proof` : le code a ouvert une fois (#26067) ; `nil` face à une passerelle qui ne sait pas l'essayer.
+    func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant
+    /// L'ouverture d'essai : rien n'est posé ni compté. `nil` : cette passerelle ne la connaît pas encore.
+    func setupTrial(_ proposal: KernelSetupProposal, startLoginRequest: String) async throws -> KernelCodeTrial?
+    func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
+                   startLoginRequest: String, session: String) async throws -> KernelCodeTrial?
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String) async -> KernelServiceError
+    /// Les mêmes, avec la position que l'appareil connaît déjà ; `nil` : la passerelle n'en reçoit pas.
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant
+    func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError
+    /// Le consentement, coffre ouvert.
+    func setAlertPosition(_ enabled: Bool, session: String) async throws
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus
+    /// `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `nil` pour un dossier.
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                    proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                     cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
@@ -210,6 +269,19 @@ public protocol KernelServiceProviding: Sendable {
     func deleteItem(itemId: String, session: String) async throws
     func attempts(session: String) async throws -> [KernelAttemptRow]
     func destroy(accountPassword: String) async throws
+}
+
+/// Une doublure qui ne connaît pas la position s'en passe ; `KernelService` répond aux trois.
+public extension KernelServiceProviding {
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session)
+    }
+
+    func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
+        await unlockAbort(loginId: loginId)
+    }
+
+    func setAlertPosition(_ enabled: Bool, session: String) async throws { throw KernelServiceError.unavailable }
 }
 
 // MARK: - Service
@@ -223,14 +295,24 @@ public final class KernelService: KernelServiceProviding {
     private let api: APIClient
     let network: URLSession
     private let capabilities: GatewayCapabilityMemory
+    private let openings: KernelOpenings
+    /// Le compte de l'app : chacun a sa première ouverture (#22782).
+    private let account: @Sendable () async -> String?
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
 
-    public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+    public convenience init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+        self.init(api: api, capabilities: capabilities, openings: .shared)
+    }
+
+    init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings,
+         account: @escaping @Sendable () async -> String? = { await AuthManager.shared.activeAccountId }) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
+        self.openings = openings
+        self.account = account
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -260,15 +342,28 @@ public final class KernelService: KernelServiceProviding {
 
     // MARK: Transport
 
-    func send(
+    /// Une réponse, et l'avance de l'appareil sur l'horloge qui l'a servie.
+    struct Answer {
+        let data: Data
+        let clockLead: TimeInterval
+    }
+
+    func send(_ endpoint: MeEndpoint, method: String, json: (any Encodable)? = nil, raw: Data? = nil, query: [URLQueryItem] = [],
+              session: String? = nil, depositToken: String? = nil, mayBeAbsent: Bool = false) async throws -> Data {
+        try await exchange(endpoint, method: method, json: json, raw: raw, query: query, session: session, depositToken: depositToken,
+                           mayBeAbsent: mayBeAbsent).data
+    }
+
+    func exchange(
         _ endpoint: MeEndpoint,
         method: String,
         json: (any Encodable)? = nil,
         raw: Data? = nil,
         query: [URLQueryItem] = [],
         session: String? = nil,
-        depositToken: String? = nil
-    ) async throws -> Data {
+        depositToken: String? = nil,
+        mayBeAbsent: Bool = false
+    ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
         guard var components = URLComponents(string: endpoint.absoluteURLString(apiBaseURL: apiBaseURL)) else {
@@ -297,18 +392,24 @@ public final class KernelService: KernelServiceProviding {
 
         let (data, response) = try await network.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
+        // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
+        if mayBeAbsent, GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelRouteNotYetServed() }
         if let capability = GatewayCapability.of(path: url.path) {
             capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)
         }
         if GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelServiceError.unavailable }
         guard (200...299).contains(status) else {
-            throw mapError(status: status, body: data, from: endpoint, retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"))
+            throw mapError(status: status, body: data, from: endpoint, retryAfter: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After"),
+                           clockLead: clockLead)
         }
-        return data
+        return Answer(data: data, clockLead: clockLead)
     }
 
-    func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil) -> KernelServiceError {
+    func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil,
+                  clockLead: TimeInterval = 0) -> KernelServiceError {
         let err = try? decoder.decode(ErrorBody.self, from: body)
+        let lockedUntil = err?.lockedUntil?.addingTimeInterval(clockLead)
         switch endpoint {
         case .kernelDestroy, .kernelDestroyConfirm:
             if let refusal = destroyRefusal(status: status, err, header) { return refusal }
@@ -320,20 +421,21 @@ public final class KernelService: KernelServiceProviding {
         case (_, "KERNEL_NO_VAULT"): return .noVault
         case (_, "KERNEL_VAULT_EXISTS"): return .alreadyExists
         case (_, "KERNEL_VAULT_DESTROYED"), (410, _): return .destroyed
-        case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: err?.lockedUntil, failures: err?.consecutiveFailures ?? 0)
+        case (_, "KERNEL_LOCKED"), (423, _): return .locked(until: lockedUntil, failures: err?.consecutiveFailures ?? 0)
         case (_, "KERNEL_ATTEMPT_IN_PROGRESS"): return .attemptInProgress
         case (_, "KERNEL_SESSION_REQUIRED"): return .sessionRequired
         case (_, "INVALID_PASSWORD"): return .invalidPassword
         case (403, "KERNEL_DEPOSIT_CODE_REQUIRED"): return .depositCodeRequired
         case (403, "KERNEL_DEPOSIT_TOKEN_INVALID"): return .depositTokenInvalid
         case (_, "KERNEL_QUOTA_EXCEEDED"): return .quotaExceeded
+        case (429, "KERNEL_TOO_MANY_CODE_CHANGES"): return .tooManyCodeChanges
         case (409, "KERNEL_DEPOSIT_SETTING_CONFLICT"):
             guard let setting = try? decoder.decode(KernelDepositSettingReply.self, from: body) else { return .server(status: status) }
             return .depositSettingConflict(setting)
         case (_, "KERNEL_WRONG_CODE"):
             return .wrongCode(KernelUnlockFailure(
                 consecutiveFailures: err?.consecutiveFailures ?? 0,
-                lockedUntil: err?.lockedUntil,
+                lockedUntil: lockedUntil,
                 destroyed: err?.destroyed ?? false,
                 attemptsBeforeNextConsequence: err?.attemptsBeforeNextConsequence ?? 0,
                 nextFailureDestroys: err?.nextFailureDestroys ?? false))
@@ -363,7 +465,8 @@ public final class KernelService: KernelServiceProviding {
     // MARK: État, création
 
     public func status() async throws -> KernelStatus {
-        try decode(KernelStatus.self, try await send(MeEndpoint.kernel, method: "GET"))
+        let answer = try await exchange(MeEndpoint.kernel, method: "GET")
+        return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     public func setupStart(registrationRequest: String) async throws -> KernelSetupStarted {
@@ -371,7 +474,7 @@ public final class KernelService: KernelServiceProviding {
         return try decode(KernelSetupStarted.self, data)
     }
 
-    public struct WrappedCategory: Encodable, Sendable {
+    public struct WrappedCategory: Codable, Sendable, Equatable {
         public let category: KernelCategory
         public let wrappedKey: String
         public init(category: KernelCategory, wrappedKey: String) {
@@ -389,13 +492,19 @@ public final class KernelService: KernelServiceProviding {
         let origin: String?
         /// Absent quand la passerelle n'en a pas rendu : `null` serait refusé.
         let epoch: Int?
+        var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
-    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?,
-                            epoch: Int?) async throws -> KernelSessionGrant {
-        let body = SetupFinishBody(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin, epoch: epoch)
-        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
-        return try decode(KernelSessionGrant.self, data)
+    public func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
+        let body = SetupFinishBody(registrationRecord: proposal.registrationRecord, wrappedMasterKey: proposal.wrappedMasterKey,
+                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof,
+                                   codeKind: proposal.codeKind)
+        // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
+        return try await openings.opening(for: await account()) { _ in
+            let answer = try await exchange(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
+            return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
+        }
     }
 
     // MARK: Ouverture
@@ -412,14 +521,41 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
-        let data = try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: ["loginId": loginId, "finishLoginRequest": finishLoginRequest], session: session)
-        return try decode(KernelSessionGrant.self, data)
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session, position: nil)
+    }
+
+    public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session, position) }
+        return try await openings.opening(for: await account()) { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil, position) }
+    }
+
+    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?,
+                              _ position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil, position: position)
+        let answer = try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session)
+        return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
+    }
+
+    struct UnlockFinishBody: Encodable {
+        let loginId: String
+        let finishLoginRequest: String
+        /// Absent hors de la première ouverture : une passerelle d'avant #22782 l'ignore.
+        let firstSinceLaunch: Bool?
+        let position: KernelAlertPosition?
+    }
+
+    struct UnlockAbortBody: Encodable {
+        let loginId: String
+        let position: KernelAlertPosition?
     }
 
     /// Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée.
-    public func unlockAbort(loginId: String) async -> KernelServiceError {
+    public func unlockAbort(loginId: String) async -> KernelServiceError { await unlockAbort(loginId: loginId, position: nil) }
+
+    public func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
         do {
-            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: ["loginId": loginId])
+            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: UnlockAbortBody(loginId: loginId, position: position))
             return .server(status: 200)
         } catch let error as KernelServiceError {
             return error
@@ -429,7 +565,14 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func lock(session: String) async {
-        _ = try? await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        do {
+            _ = try await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        } catch KernelServiceError.sessionRequired {
+            // Déjà éteinte côté serveur.
+        } catch {
+            await openings.recordUnrevoked()
+            Logger.network.error("Session Kernel non révoquée, elle s'éteindra en 15 min : \(String(describing: error), privacy: .public)")
+        }
     }
 
     // MARK: Codes
@@ -447,12 +590,16 @@ public final class KernelService: KernelServiceProviding {
         let registrationRecord: String?
         let wrappedKey: String
         let origin: String?
+        var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
-    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
-        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin)
-        let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
-        return try decode(KernelStatus.self, data)
+    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                           proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof,
+                                  codeKind: codeKind)
+        let answer = try await exchange(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
+        return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 
     // MARK: Éléments
@@ -521,8 +668,16 @@ public final class KernelService: KernelServiceProviding {
         _ = try await send(MeEndpoint.kernelItemsById(id: itemId), method: "DELETE", session: session)
     }
 
+    /// Cette app nomme chaque événement (#24492) : elle demande donc tout le journal, effacements et ouvertures interrompues
+    /// compris (#21623). Une passerelle plus ancienne ignore la demande.
+    static let wholeJournal = [URLQueryItem(name: "all", value: "1")]
+
     public func attempts(session: String) async throws -> [KernelAttemptRow] {
-        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", session: session))
+        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", query: Self.wholeJournal, session: session))
+    }
+
+    public func setAlertPosition(_ enabled: Bool, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelAlertPosition, method: "PUT", json: ["enabled": enabled], session: session)
     }
 
     // MARK: Destruction

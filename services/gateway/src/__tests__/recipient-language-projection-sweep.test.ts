@@ -238,6 +238,24 @@ describe('ce que la remontée sait suivre, et ce qu’elle refuse de deviner', (
     ]);
   });
 
+  it('suit la boucle bornée des éventails, et accuse une projection étroite à travers elle', () => {
+    const eventail = (select: string) => bacAvec({
+      'utils/recipient-language.ts': SSOT_MINIMALE,
+      'eventail.ts': [
+        "import { RECIPIENT_LANG_SELECT, recipientLanguage } from './utils/recipient-language';",
+        'export async function f(prisma) {',
+        `  const readers = await prisma.user.findMany({ select: { id: true, ${select} } });`,
+        "  await mapFanOut(readers, async (reader) => envoyer(recipientLanguage(reader, 'fr')));",
+        '}',
+      ].join('\n'),
+    });
+
+    expect(balayerAppelsDeCadrage(eventail('...RECIPIENT_LANG_SELECT')).map((a) => a.verdict)).toEqual(['complete']);
+    expect(projectionsEtroites(eventail('systemLanguage: true'))).toEqual([
+      'eventail.ts — recipientLanguage(reader) sans regionalLanguage, customDestinationLanguage, deviceLocale',
+    ]);
+  });
+
   it('suit un RESTE de destructuration — et REFUSE celui qui retire une colonne du prisme', () => {
     // La forme du dépôt : `PasswordResetService` écarte le hash du mot de passe
     // d'une ligne chargée avec la projection complète. Le reste garde les quatre

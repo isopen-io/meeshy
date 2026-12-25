@@ -18,7 +18,7 @@ final class KernelPhone {
         private(set) var kept: [FeedbackToast] = []
         private(set) var stops: [String] = []
         private(set) var refusals: [String] = []
-        fileprivate var retry: (() -> Void)?
+        private(set) var retry: (() -> Void)?
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) {
             stops.append(message)
@@ -53,18 +53,21 @@ final class KernelPhone {
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
-    init(_ gateway: KernelGatewayDouble) {
+    init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
         service = gateway.service()
         depositor = KernelDepositor(status: { [service] in try await service.status() }, service: service, box: KernelDepositBox(), pins: pins,
                                     account: { [around] in around.account }, isUnlocked: { [around] in around.isUnlocked }, center: center,
                                     now: { [around] in around.now })
         keeper = KernelBackgroundKeep(
-            announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true) }, center: center,
+            announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true, owner: around.account) }, center: center,
             owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
-            retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true) }, depositor: depositor,
-            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway })
+            retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
+            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
+            released: released)
     }
+
+    var hasRetried: Bool { around.again != nil }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }
 
@@ -76,8 +79,8 @@ final class KernelPhone {
         await depositsAreOver()
     }
 
-    func add(_ items: [KernelIncoming]) async { await add(KernelKeepBatch(items: items)) }
-    func add(_ parcel: KernelKeptParcel) async { await add(KernelKeepBatch(items: [], message: parcel)) }
+    func add(_ items: [KernelIncoming]) async { await add(KernelKeepBatch(items: items, owner: around.account)) }
+    func add(_ parcel: KernelKeptParcel) async { await add(KernelKeepBatch(items: [], message: parcel, owner: around.account)) }
 
     func depositsAreOver() async {
         while let run = keeper.depositRuns.values.first { await run.task?.value }

@@ -124,7 +124,7 @@ export async function pairsSealedBeforeReturn(
 }
 
 async function hadSealedDirect(
-  prisma: Pick<PrismaClient, 'conversation'>,
+  prisma: Pick<PrismaClient, 'conversation' | 'participant'>,
   params: { readonly conversationId: string; readonly pair: DirectPair; readonly sealedBefore: PairsSealedBeforeReturn | undefined },
 ): Promise<boolean> {
   const { sealedBefore, pair } = params;

@@ -33,7 +33,7 @@
  * |---|---|
  * | liaison directe | `const user = await this.prisma.user.findUnique({ select })` |
  * | absence de `select` | `findUnique({ where })` — Prisma rend TOUS les scalaires ⇒ complet |
- * | itération | `for (const user of users)`, `users.map(deliverTo)` |
+ * | itération | `for (const user of users)`, `users.map(deliverTo)`, `mapFanOut(users, (user) => …)` |
  * | relation | `const user = resetToken.user` avec `include: { user: { select } } }` |
  * | étalement | `...RECIPIENT_LANG_SELECT`, `...this.LANG_SELECT` |
  * | projection nommée | `select: this.LANG_SELECT` |
@@ -566,6 +566,13 @@ const resoudreIdentifiant = (
     'g',
   );
 
+  // `mapFanOut(rows, (user) => …)` — la boucle bornée des éventails : même élément,
+  // la liste vient en premier argument au lieu de précéder le point (#26466).
+  const rappelsBornes = new RegExp(
+    `\\bmapFanOut\\s*\\(\\s*([A-Za-z_$][\\w$]*)\\s*,\\s*(?:async\\s+)?(?:\\(\\s*${echappe}\\s*(?::[^)]*)?\\)|${echappe})\\s*=>`,
+    'g',
+  );
+
   for (const portee of porteesDe(ctx.source, avant)) {
     const depuis = portee?.debutCorps ?? 0;
     const liaison = derniereEntre(ctx.source, liaisons, depuis, avant);
@@ -573,13 +580,17 @@ const resoudreIdentifiant = (
     const reste = derniereEntre(ctx.source, restes, depuis, avant);
     const parallele = dernierParalleleLiant(ctx.source, enParallele, ident, depuis, avant);
     const rappel = dernierRappelEnglobant(ctx.source, rappels, depuis, avant);
+    const rappelBorne = dernierRappelEnglobant(ctx.source, rappelsBornes, depuis, avant);
 
     // La forme la plus PROCHE de l'appel gagne : une même portée peut lier deux
     // fois le même nom, et c'est la dernière liaison avant l'appel qui vaut.
-    const plusProche = [liaison, iteration, reste, parallele, rappel]
+    const plusProche = [liaison, iteration, reste, parallele, rappel, rappelBorne]
       .filter((m): m is RegExpExecArray => m !== undefined)
       .sort((a, b) => b.index - a.index)[0];
 
+    if (plusProche !== undefined && plusProche === rappelBorne) {
+      return resoudreIdentifiant(ctx, rappelBorne[1] as string, rappelBorne.index, chemin, profondeur + 1);
+    }
     if (plusProche !== undefined && plusProche === rappel) {
       const racine = racineDeChaine(ctx.source, rappel.index);
       if (racine === undefined) return { ok: false, trace: 'rappel sur une chaîne sans racine nommée' };

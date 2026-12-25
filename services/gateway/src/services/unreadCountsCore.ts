@@ -50,7 +50,12 @@
 import type { PrismaClient } from "@meeshy/shared/prisma/client";
 import { logger } from "../utils/logger";
 import { exclusiveFloorMsFor, type PersonalHistoryHiding } from "./personalHistoryFilter";
-import { isCaptureNoticeCandidate, uncountedCaptureNotices } from "./messaging/captureNoticeVisibility";
+import {
+  CAPTURE_NOTICE_CANDIDATE_WHERE,
+  isCaptureNoticeCandidate,
+  uncountedCaptureNotices,
+  withoutCaptureNotices,
+} from "./messaging/captureNoticeVisibility";
 import {
   unreadCountsMeasured,
   unreadCountsPartlyProven,
@@ -97,6 +102,38 @@ export function unreadFloorFor(
   };
 }
 
+/** Les messages vivants d'une conversation, au-dessus d'un plancher exclusif. */
+const windowAbove = (conversationId: string, floorMs: number | null) => ({
+  conversationId,
+  deletedAt: null,
+  ...(floorMs !== null ? { createdAt: { gt: new Date(floorMs) } } : {}),
+});
+
+/** Au-delà, la fenêtre d'un lecteur seul se compte dans la base au lieu de voyager (#26457). */
+const LONE_READER_PAGE = 200;
+
+/**
+ * Le même compte pour UN lecteur, sans ramener une ligne : ce qui n'est pas un avis de capture se compte dans la base,
+ * les avis se classent un par un. Les deux lectures ne se recouvrent pas, donc un avis écrit entre elles ne compte
+ * jamais pour quelqu'un à qui il n'est pas destiné. Ne vaut que sans message masqué un par un : la base juge une liste
+ * d'exclusions ligne par ligne (mesuré : 1 000 exclusions, 2 s contre 0,4 s par les lignes).
+ */
+async function countLoneReader(
+  prisma: PrismaClient,
+  conversationId: string,
+  floor: UnreadFloor
+): Promise<MeasuredUnreadCounts> {
+  const window = { ...windowAbove(conversationId, floor.floorMs), senderId: { not: floor.id } };
+  const [ordinary, candidates] = await Promise.all([
+    prisma.message.count({ where: withoutCaptureNotices(window) }),
+    prisma.message.findMany({ where: { ...window, ...CAPTURE_NOTICE_CANDIDATE_WHERE }, select: { id: true } }),
+  ]);
+  const notices = await uncountedCaptureNotices(prisma, candidates.map((row) => row.id));
+  const uncounted = notices.uncountedFor(floor.id);
+  const counts = new Map([[floor.id, ordinary + candidates.filter((row) => !uncounted.has(row.id)).length]]);
+  return notices.proven ? unreadCountsMeasured(counts) : unreadCountsUnproven(counts);
+}
+
 /**
  * ONE `message.findMany` pour tous les `floors` d'UNE conversation +
  * comptage par recherche binaire en mémoire.
@@ -104,7 +141,9 @@ export function unreadFloorFor(
  * La borne inférieure de la requête est le plancher le PLUS ANCIEN parmi
  * `floors` (un plancher `null` — jamais lu, pas de `joinedAt` — la fait
  * sauter entièrement) : un seul aller-retour base sert tous les appelants,
- * chacun recomptant ensuite sur son propre plancher en mémoire.
+ * chacun recomptant ensuite sur son propre plancher en mémoire. Un lecteur SEUL
+ * n'en lit qu'une page : pleine, sa fenêtre se compte dans la base
+ * (`countLoneReader`).
  *
  * Un avis de capture (#9630) ne compte que pour l'auteur du message qu'il
  * nomme : pour tout autre plancher, il rejoint les messages masqués
@@ -140,18 +179,17 @@ export async function measureUnreadCounts(
           Infinity
         );
 
+    const lone = floors.length === 1 && floors[0].hiddenMessageIds === null ? floors[0] : null;
+
     // `id`, `messageSource`, `messageType` et `expiresAt` : de quoi reconnaître
     // un avis de capture (#9630) — il ne compte que pour l'auteur du message
     // qu'il nomme. Quatre scalaires de plus sur la même lecture ; seule une
     // fenêtre qui CONTIENT un avis paie les deux lectures de classement.
     const rows = (await prisma.message.findMany({
-      where: {
-        conversationId,
-        deletedAt: null,
-        ...(minFloorMs !== null ? { createdAt: { gt: new Date(minFloorMs) } } : {}),
-      },
+      where: windowAbove(conversationId, minFloorMs),
       select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },
       orderBy: { createdAt: "asc" },
+      ...(lone ? { take: LONE_READER_PAGE } : {}),
     })) as Array<{
       id?: string;
       createdAt: Date;
@@ -160,6 +198,7 @@ export async function measureUnreadCounts(
       messageType?: string | null;
       expiresAt?: Date | null;
     }>;
+    if (lone && rows.length === LONE_READER_PAGE) return await countLoneReader(prisma, conversationId, lone);
 
     const candidates = rows.filter(isCaptureNoticeCandidate);
     const candidateIds = candidates.map((r) => r.id as string);

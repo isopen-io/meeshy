@@ -28,7 +28,11 @@ export interface KernelAlertEmailData {
   readonly location: string | null;
   readonly device: string | null;
   readonly ip: string | null;
+  /** La position GPS, seulement avec le consentement du propriétaire (#22777). */
+  readonly position?: string | null;
   readonly destroyUrl: string | null;
+  /** L'effacement a été demandé par le propriétaire. */
+  readonly byOwner?: boolean;
 }
 
 type Copy = {
@@ -36,13 +40,13 @@ type Copy = {
   title: Record<KernelAlertEmail, string>;
   greeting: string;
   intro: (n: number) => string;
-  destroyedIntro: (n: number) => string;
+  destroyedIntro: (n: number, byOwner: boolean) => string;
   pause: (until: string) => string;
   finalWarning: string;
   advice: string;
   button: string;
   notYou: string;
-  rows: { when: string; where: string; device: string; ip: string };
+  rows: { when: string; where: string; position: string; device: string; ip: string };
   recreate: string;
 };
 
@@ -62,15 +66,15 @@ const COPY: Record<'fr' | 'en', Copy> = {
     },
     greeting: 'Bonjour',
     intro: (n) => `${n} essais ratés de suite pour ouvrir ton Kernel. Voici l'appareil qui a essayé :`,
-    destroyedIntro: (n) => n > 0
+    destroyedIntro: (n, byOwner) => n > 0
       ? `Ton Kernel a été détruit après ${n} échecs consécutifs. Son contenu est effacé et ne peut pas être récupéré.`
-      : 'Ton Kernel a été détruit à ta demande. Son contenu est effacé et ne peut pas être récupéré.',
+      : `Ton Kernel a été détruit${byOwner ? ' à ta demande' : ''}. Son contenu est effacé et ne peut pas être récupéré.`,
     pause: (until) => `Par sécurité, aucun nouvel essai n'est possible avant le ${until}.`,
     finalWarning: 'Le prochain échec détruira définitivement ton Kernel et tout son contenu.',
     advice: "Si ce n'était pas toi, quelqu'un connaît peut-être ton téléphone ou ton compte. Nous te conseillons de tout supprimer maintenant, puis de changer le mot de passe de ton compte.",
     button: 'Tout supprimer maintenant',
     notYou: "Le lien te demandera de te connecter et de saisir le mot de passe de ton compte : à lui seul, il ne supprime rien.",
-    rows: { when: 'Heure', where: 'Lieu (approximatif)', device: 'Appareil', ip: 'Adresse IP' },
+    rows: { when: 'Heure', where: 'Lieu (approximatif)', position: "Position déclarée par l'appareil (non vérifiée)", device: 'Appareil', ip: 'Adresse IP' },
     recreate: "Tu peux recréer un Kernel vide depuis l'application.",
   },
   en: {
@@ -88,15 +92,15 @@ const COPY: Record<'fr' | 'en', Copy> = {
     },
     greeting: 'Hello',
     intro: (n) => `${n} failed attempts in a row to open your Kernel. This is the device that tried:`,
-    destroyedIntro: (n) => n > 0
+    destroyedIntro: (n, byOwner) => n > 0
       ? `Your Kernel was destroyed after ${n} consecutive failures. Its content is erased and cannot be recovered.`
-      : 'Your Kernel was destroyed at your request. Its content is erased and cannot be recovered.',
+      : `Your Kernel was destroyed${byOwner ? ' at your request' : ''}. Its content is erased and cannot be recovered.`,
     pause: (until) => `For your safety, no new attempt is possible before ${until}.`,
     finalWarning: 'The next failure will permanently destroy your Kernel and everything in it.',
     advice: "If this wasn't you, someone may have access to your phone or account. We recommend erasing everything now, then changing your account password.",
     button: 'Erase everything now',
     notYou: 'The link will ask you to sign in and enter your account password: on its own, it erases nothing.',
-    rows: { when: 'Time', where: 'Location (approximate)', device: 'Device', ip: 'IP address' },
+    rows: { when: 'Time', where: 'Location (approximate)', position: 'Position reported by the device (unverified)', device: 'Device', ip: 'IP address' },
     recreate: 'You can create a new empty Kernel from the app.',
   },
 };
@@ -115,6 +119,7 @@ export function composeKernelAlertEmail(
   const rows: Array<[string, string | null]> = [
     [c.rows.when, data.when],
     [c.rows.where, data.location],
+    [c.rows.position, data.position ?? null],
     [c.rows.device, data.device],
     [c.rows.ip, data.ip],
   ];
@@ -126,7 +131,7 @@ export function composeKernelAlertEmail(
 
   const paragraphs: string[] = [];
   if (kind === 'destroyed') {
-    paragraphs.push(c.destroyedIntro(data.consecutiveFailures), c.recreate);
+    paragraphs.push(c.destroyedIntro(data.consecutiveFailures, data.byOwner ?? false), c.recreate);
   } else {
     paragraphs.push(c.intro(data.consecutiveFailures));
   }

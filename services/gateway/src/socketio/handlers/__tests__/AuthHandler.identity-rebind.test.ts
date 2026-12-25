@@ -90,6 +90,7 @@ let nextSocketId = 0;
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: `socket-${++nextSocketId}`,
   data: {},
+  connected: true,
   handshake: { auth: {}, headers: {} },
   emit: jest.fn(),
   join: jest.fn<any>().mockResolvedValue(undefined),

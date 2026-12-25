@@ -6,6 +6,7 @@
  * résultat faux, jamais un vert de complaisance.
  */
 import { relationPairKey, type RelationLevel } from '@meeshy/shared/types/relation';
+import { withBlockRawRead } from './block-raw-read';
 import { relationStore } from './user-relation-store';
 import { matchesMongoWhere, type MongoDocument } from './mongo-where';
 
@@ -73,7 +74,7 @@ export function messagingWorld(seed: {
   readonly conversations?: readonly Row[];
 } = {}) {
   const relations = relationStore({ relations: (seed.links ?? []).map(circleLink) });
-  const users = table((seed.users ?? []).map((u) => ({ blockedUserIds: [], isActive: true, deletedAt: null, deactivatedAt: null, ...u })));
+  const users = withBlockRawRead(table((seed.users ?? []).map((u) => ({ blockedUserIds: [], isActive: true, deletedAt: null, deactivatedAt: null, ...u }))));
   const communityMember = table([...(seed.communityMembers ?? [])]);
   const participant = table([...(seed.participants ?? [])]);
   const conversation = table([...(seed.conversations ?? [])]);

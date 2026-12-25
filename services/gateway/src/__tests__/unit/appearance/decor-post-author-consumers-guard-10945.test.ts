@@ -18,7 +18,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const SRC = join(__dirname, '..', '..', '..');
-const SHAPES = /\b(postInclude|storyPostInclude|statusPostSelect|trayStorySelect|postAuthorSelect|repostOfInclude|commentsPreviewInclude)\b/;
+const SHAPES = /\b(postInclude|storyPostInclude|postListSelect|storyListSelect|statusPostSelect|trayStorySelect|postAuthorSelect|repostOfInclude|commentsPreviewInclude)\b/;
 
 const REVIEWED = [
   // #16541 — la bascule des commentaires relit le post par `postInclude` et le diffuse par `withMentions(…, WIRE_BROADCAST)`.
@@ -36,6 +36,8 @@ const REVIEWED = [
   'services/posts/postIncludes.ts',
   // #19394 — « À la une » lit ses stories par `postInclude` et sert chacune par `withMentions(hoistLocationDeep(post), reader)`.
   'services/posts/storyHighlights.ts',
+  // #26460 — dérive les formes de liste (`postListSelect`) et relit les commentaires de l'aperçu ; ses appelants servent par `withMentions`.
+  'services/posts/topComments.ts',
   // #14620 — la recherche de posts lit par `postInclude` et sert chaque ligne par `withMentions(…, reader)`.
   'services/search/globalPostSearch.ts',
 ];

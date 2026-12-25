@@ -370,6 +370,66 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: receiver.paths.directory.path))
     }
 
+    // MARK: - La protection de la pièce (#26446)
+
+    private func servedRow(_ id: String, isViewOnce: Bool = false, isBlurred: Bool = false) -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(id: id, mimeType: "application/octet-stream", isViewOnce: isViewOnce, isBlurred: isBlurred,
+                                isEncrypted: true, encryptionMode: E2EEWire.mode)
+    }
+
+    /// Le message que le fil montre pour cette protection scellée et cette ligne servie.
+    private func shownMessage(sealed: E2EEAttachmentProtection?, servedViewOnce: Bool = false, servedBlur: Bool = false) -> Message {
+        let pointer = E2EEAttachmentPointer(
+            id: "6add0000000000000000b10e", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+            size: 5, contentType: "image/jpeg", fileName: "a.jpg", kind: .image, protection: sealed
+        )
+        let pieces = EndToEndAttachmentOverlay.attachments(
+            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(),
+            served: [servedRow(pointer.id, isViewOnce: servedViewOnce, isBlurred: servedBlur)],
+            paths: EndToEndMediaPaths(directory: URL(fileURLWithPath: "/tmp/e2ee"))
+        )
+        return Message(id: "m1", conversationId: "c1", content: "La mer", isEncrypted: true, encryptionMode: E2EEWire.mode, attachments: pieces)
+    }
+
+    private let open = E2EEAttachmentProtection(isViewOnce: false, isBlurred: false, effectFlags: 0)
+
+    /// Un serveur compromis tait la vue unique et le flou : la pièce reste protégée.
+    func test_protection_leServeurQuiTaitLaProtection_nEnLeveAucune() {
+        let once = shownMessage(sealed: E2EEAttachmentProtection(isViewOnce: true, isBlurred: false, effectFlags: 4))
+        XCTAssertTrue(once.holdsViewOnce)
+        XCTAssertFalse(once.exitOffer.offers(.save))
+        let blurred = shownMessage(sealed: E2EEAttachmentProtection(isViewOnce: false, isBlurred: true, effectFlags: 2))
+        XCTAssertTrue(blurred.holdsBlur)
+        XCTAssertFalse(blurred.exitOffer.offers(.save))
+    }
+
+    func test_protection_leServeurQuiProtege_estCru() {
+        XCTAssertFalse(shownMessage(sealed: open, servedViewOnce: true).exitOffer.offers(.save))
+        XCTAssertFalse(shownMessage(sealed: open, servedBlur: true).exitOffer.offers(.save))
+    }
+
+    @MainActor
+    func test_protection_diteOuverte_laPieceSort() {
+        let message = shownMessage(sealed: open)
+        XCTAssertTrue(message.exitOffer.offers(.save))
+        XCTAssertTrue(message.exitOffer.offers(.share))
+        XCTAssertNotNil(MessageExitTransport.saveRequest(for: message))
+    }
+
+    /// Un message d'un client antérieur (#9223) : la pièce se lit, son texte se copie, elle ne sort pas.
+    @MainActor
+    func test_protection_inconnue_laPieceSeLit_maisNeSortPas() {
+        let message = shownMessage(sealed: nil)
+        XCTAssertTrue(message.attachments.first?.fileUrl.hasPrefix("file://") == true)
+        XCTAssertFalse(message.holdsBlur)
+        XCTAssertTrue(message.exitOffer.offers(.copy))
+        for exit in [MessageExit.save, .share, .imagine, .publish] {
+            XCTAssertFalse(message.exitOffer.offers(exit), "\(exit)")
+        }
+        XCTAssertNil(MessageExitTransport.saveRequest(for: message), "ni la photothèque, ni le Kernel")
+        XCTAssertEqual(message.exitGate, .sealed)
+    }
+
     // MARK: - Ce que la bulle rend, ce que la base garde
 
     func test_overlay_laBulleLitLePointeur_etJamaisLaCle() throws {
@@ -381,7 +441,7 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         )
 
         let shown = try XCTUnwrap(EndToEndAttachmentOverlay.attachments(
-            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), servedBlobIds: [pointer.id], paths: paths
+            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), served: [servedRow(pointer.id)], paths: paths
         ).first)
 
         XCTAssertEqual(shown.mimeType, "audio/mp4")
@@ -404,7 +464,7 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
             size: 99, contentType: "application/pdf", fileName: "contrat-secret.pdf", kind: .file
         )
         var shown = EndToEndAttachmentOverlay.attachments(
-            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), servedBlobIds: [pointer.id], paths: paths
+            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), served: [servedRow(pointer.id)], paths: paths
         )
         shown[0].reactionSummary = ["👍": 1]
         let plain = MeeshyMessageAttachment(id: "p1", originalName: "ordinaire.pdf", mimeType: "application/pdf")
@@ -473,7 +533,7 @@ final class EndToEndAttachmentPiecesTests: XCTestCase {
         )
 
         let shown = try XCTUnwrap(EndToEndAttachmentOverlay.attachments(
-            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), servedBlobIds: ["6add0000000000000000ffff"], paths: paths
+            for: [pointer], messageId: "m1", uploadedBy: "u1", createdAt: Date(), served: [servedRow("6add0000000000000000ffff")], paths: paths
         ).first)
 
         XCTAssertEqual(shown.mimeType, "application/octet-stream")

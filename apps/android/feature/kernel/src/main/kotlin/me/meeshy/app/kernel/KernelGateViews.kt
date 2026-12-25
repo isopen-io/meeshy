@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -39,16 +41,21 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelCreatedNotice
 import me.meeshy.core.kernel.screen.KernelDuration
 import me.meeshy.core.kernel.screen.KernelRemaining
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.screen.KernelUnlockWarning
+import me.meeshy.core.kernel.screen.KernelVaultDoorLayout
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDestroyCause
+import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.auth.MeeshyPasswordField
 import me.meeshy.ui.component.auth.MeeshyPasswordRole
@@ -72,6 +79,7 @@ private const val RESERVED_LINE = "\u00A0"
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
  * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
+ * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -82,9 +90,12 @@ internal fun KernelUnlockGate(
     creationUnconfirmed: Boolean,
     onUnlock: suspend (String) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
+    door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
     hint: String? = null,
+    codeKind: KernelCodeKind? = null,
+    onShown: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -93,6 +104,7 @@ internal fun KernelUnlockGate(
     var confirmedLastChance by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     LaunchedEffect(statusReads) { lastFailure = null }
+    LaunchedEffect(statusReads) { onShown() }
 
     val line = KernelUnlockLaw.lockLine(info, lastFailure)
     if (KernelUnlockLaw.showsFinalWarning(line, confirmedLastChance)) {
@@ -103,28 +115,46 @@ internal fun KernelUnlockGate(
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
         ?: hint
         ?: RESERVED_LINE
-    KernelPinPad(
-        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
-        subtitle = subtitle,
-        warning = warning?.let { warningLine(it) },
-        isWorking = submitting || isWorking,
-        rejection = rejection,
-        modifier = padModifier,
-        onSubmit = { code ->
-            submitting = true
-            scope.launch {
-                try {
-                    val outcome = onUnlock(code) ?: return@launch
-                    if (outcome == KernelUnlockOutcome.Opened) return@launch
-                    KernelUnlockLaw.warning(outcome)?.let { warning = it }
-                    KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
-                    rejection += 1
-                } finally {
-                    submitting = false
-                }
+    // Une porte laissée ouverte par l'ouverture précédente ne se montre pas au-dessus d'un nouveau code à saisir.
+    var hasSubmitted by remember { mutableStateOf(false) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints {
+        val side = KernelVaultDoorLayout.side(maxHeight.value, fontScale)?.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (side != null) {
+                KernelVaultDoorView(
+                    door = if (hasSubmitted) door.above(category) else KernelVaultDoor.Closed,
+                    side = side,
+                    rejection = rejection,
+                    modifier = Modifier.padding(top = side * KernelVaultDoorLayout.OVERHANG),
+                )
             }
-        },
-    )
+            KernelPinPad(
+                title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
+                subtitle = subtitle,
+                warning = warning?.let { warningLine(it) },
+                isWorking = submitting || isWorking,
+                rejection = rejection,
+                modifier = padModifier,
+                kind = codeKind.takeIf { category == null },
+                onSubmit = { code, _ ->
+                    submitting = true
+                    hasSubmitted = true
+                    scope.launch {
+                        try {
+                            val outcome = onUnlock(code) ?: return@launch
+                            if (outcome == KernelUnlockOutcome.Opened) return@launch
+                            KernelUnlockLaw.warning(outcome)?.let { warning = it }
+                            KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
+                            rejection += 1
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
@@ -149,7 +179,7 @@ private fun warningLine(warning: KernelUnlockWarning): String = when (warning) {
 
 /** La durée d'une pause, dans les mots de l'assistant : 1 h, 12 h, 48 h. */
 @Composable
-private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
+internal fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
     1L -> stringResource(R.string.kernel_setup_pause1h)
     12L -> stringResource(R.string.kernel_setup_pause12h)
     48L -> stringResource(R.string.kernel_setup_pause48h)
@@ -166,7 +196,9 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.PASSWORD -> R.string.kernel_error_password
     KernelProblem.PASSWORD_NOT_SET -> R.string.kernel_error_password_not_set
     KernelProblem.TOO_MANY_ATTEMPTS -> R.string.kernel_error_too_many_attempts
+    KernelProblem.TOO_MANY_CODE_CHANGES -> R.string.kernel_error_codeChanges
     KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
+    KernelProblem.CODE_NOT_PROVEN -> R.string.kernel_error_codeNotProven
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
     KernelProblem.INTERRUPTED -> R.string.kernel_error_interrupted
     KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
@@ -276,19 +308,19 @@ internal fun KernelLockout(
     }
 }
 
-/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. */
+/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. Une raison inconnue ne dit que la date. */
 @Composable
-internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: () -> Unit) {
+internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecreate: () -> Unit) {
     GateColumn {
         Icon(MeeshyIcons.DeleteForever, contentDescription = null, tint = MeeshyPalette.Error, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_destroyed_title))
         if (atEpochMs != null) {
             val at = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(atEpochMs))
             GateBody(
-                if (byFailures) {
-                    stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
-                } else {
-                    stringResource(R.string.kernel_destroyed_request, at)
+                when (cause) {
+                    KernelDestroyCause.FAILURES -> stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
+                    KernelDestroyCause.REQUEST -> stringResource(R.string.kernel_destroyed_request, at)
+                    KernelDestroyCause.UNKNOWN -> stringResource(R.string.kernel_destroyed_unknown, at)
                 },
             )
         }

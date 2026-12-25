@@ -72,7 +72,13 @@ private sealed interface CodeLoad {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CodeViewerSheet(request: FileViewerRequest, language: CodeLanguage, accent: Color, onDismiss: () -> Unit) {
+internal fun CodeViewerSheet(
+    request: FileViewerRequest,
+    language: CodeLanguage,
+    accent: Color,
+    onKeepInKernel: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     var load by remember(request.localUri) { mutableStateOf<CodeLoad>(CodeLoad.Loading) }
     LaunchedEffect(request.localUri) {
@@ -100,6 +106,7 @@ internal fun CodeViewerSheet(request: FileViewerRequest, language: CodeLanguage,
                 actions = {
                     val ready = load as? CodeLoad.Ready
                     if (ready != null && !request.isProtected) CopyCodeButton(ready.text, accent)
+                    KeepInKernelBarButton(accent, onKeepInKernel)
                 },
             )
             when (val state = load) {

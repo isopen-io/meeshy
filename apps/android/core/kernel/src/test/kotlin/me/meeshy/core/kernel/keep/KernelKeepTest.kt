@@ -6,6 +6,7 @@ import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.KeepProvenance
 import org.junit.Test
 
 /** « Ajouter au Kernel » (#24445, G6 et décision 17) : la catégorie se déduit, rien n'est demandé, rien n'est avalé. */
@@ -91,6 +92,13 @@ class KernelKeepTest {
         assertThat(KernelKeepAddress.isFetchable("HTTP://localhost:3000/a.jpg")).isTrue()
         listOf("file:///data/data/me.meeshy.app/secret", "content://media/1", "https://", "/relative/a.jpg", "")
             .forEach { assertThat(KernelKeepAddress.isFetchable(it)).isFalse() }
+    }
+
+    @Test
+    fun `an opened piece is read from the private provider of the app only`() {
+        assertThat(KernelKeepAddress.isOpenedPiece("content://me.meeshy.app.e2ee-pieces/ab12")).isTrue()
+        listOf("content://media/external/1", "content://com.other/.e2ee-pieces", "https://x.e2ee-pieces/ab12", "file:///x.e2ee-pieces", "")
+            .forEach { assertThat(KernelKeepAddress.isOpenedPiece(it)).isFalse() }
     }
 
     @Test
@@ -220,5 +228,17 @@ class KernelKeepTest {
         assertThat(KernelSharedText.name("a".repeat(80))).isEqualTo("a".repeat(48) + ".txt")
         assertThat(KernelSharedText.name("///")).isNull()
         assertThat(KernelSharedText.name(" \n ")).isNull()
+    }
+
+    /** #24654 : la provenance suit la requête jusqu'à la liste de la feuille, et le fichier prêté se rend toujours. */
+    @Test
+    fun `where a media comes from travels with it, and its lent file is still given back`() {
+        var released = 0
+        val asked = KernelKeepRequest("https://cdn.meeshy.me/a.jpg", KernelKeepSource.PUBLICATION, name = "a.jpg", release = { released++ })
+        val told = asked.from(KeepProvenance("Awa", 1_000L))
+
+        assertThat(incoming(jpeg, told).cameFrom).isEqualTo(KeepProvenance("Awa", 1_000L))
+        told.release()
+        assertThat(released).isEqualTo(1)
     }
 }

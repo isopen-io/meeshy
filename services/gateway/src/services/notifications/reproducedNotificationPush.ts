@@ -47,10 +47,8 @@ import { conversationRegimeField } from './conversationRegimePushFields';
 export function reproducedPushData(params: {
   readonly row: Readonly<Record<string, unknown>>;
   readonly showSenderName: boolean;
-  readonly unreadBadge?: number;
-  readonly conversationUnread?: number;
 }): Readonly<Record<string, string>> & { readonly conversationId: string; readonly messageId: string } {
-  const { row, showSenderName, unreadBadge, conversationUnread } = params;
+  const { row, showSenderName } = params;
   const context = row.context !== null && typeof row.context === 'object' ? (row.context as Record<string, unknown>) : {};
   const read = (key: string): string => {
     const value = context[key];
@@ -63,8 +61,6 @@ export function reproducedPushData(params: {
   const notificationId = typeof row.id === 'string' ? row.id : '';
   return {
     notificationId,
-    ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
-    ...(conversationUnread !== undefined ? { conversationUnread: String(conversationUnread) } : {}),
     type: String(row.type ?? ''),
     conversationId: read('conversationId'),
     messageId: read('messageId'),

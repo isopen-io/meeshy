@@ -51,6 +51,19 @@ class SharedMediaTest {
         assertThat(SharedMediaAsk.of(ComposerFilesFilter.CONVERSATIONS, "  ")!!.asks).isFalse()
         assertThat(SharedMediaAsk.of(ComposerFilesFilter.CONVERSATIONS, " plage ")!!.text).isEqualTo("plage")
         assertThat(ComposerFilesFilter.entries.filter { SharedMediaAsk.of(it, "a") == null })
-            .containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
+            .containsExactly(
+                ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES,
+                ComposerFilesFilter.SCENES, ComposerFilesFilter.STORIES, ComposerFilesFilter.REELS, ComposerFilesFilter.POSTS,
+            )
+    }
+
+    @Test
+    fun `une puce de scènes ne garde aucun fichier d'une conversation`() {
+        val scenes = ComposerFilesFilter.entries.filter { it.scenes.isNotEmpty() }
+        assertThat(scenes).containsExactly(
+            ComposerFilesFilter.SCENES, ComposerFilesFilter.STORIES, ComposerFilesFilter.REELS, ComposerFilesFilter.POSTS,
+        )
+        assertThat(scenes.filter { it.admits(item.asShareableFile()!!) }).isEmpty()
+        assertThat(item.asShareableFile()!!.isPublished).isFalse()
     }
 }

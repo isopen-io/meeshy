@@ -137,12 +137,13 @@ const registeredRow = {
   language: 'fr',
   role: 'member',
   isActive: true,
-  isOnline: true,
-  lastActiveAt: new Date('2026-08-18T10:00:00Z'),
+  // La présence d'un inscrit est celle de son COMPTE : plus rien n'écrit ces deux-ci, elles ne doivent pas sortir.
+  isOnline: false,
+  lastActiveAt: new Date('2026-08-18T09:00:00Z'),
   joinedAt: new Date('2026-08-18T09:00:00Z'),
   permissions: joinPermissions,
   anonymousSession: null,
-  user: { id: '507f1f77bcf86cd799439055', username: 'alice', displayName: 'Alice' },
+  user: { id: '507f1f77bcf86cd799439055', username: 'alice', displayName: 'Alice', isOnline: true, lastActiveAt: new Date('2026-08-18T10:00:00Z') },
 };
 
 const PRESENCE_HIDDEN = { showOnline: false, showLastSeenTimestamp: false } as const;
@@ -494,7 +495,7 @@ describe('GET …/profile — la personne a quitté la conversation', () => {
 // Un rang inférieur au premier est le seul qui distingue la règle juste du
 // court-circuit : la cible est donc un membre AUTRE que le lecteur.
 describe('GET …/profile — présence (régime strict)', () => {
-  const LAST_SEEN = registeredRow.lastActiveAt;
+  const LAST_SEEN = registeredRow.user.lastActiveAt;
 
   it('transmet le viewer demandeur (identité + rôle) et la cible inscrite', async () => {
     await fetchProfile(setup('member', registeredRow), REGISTERED_ID, { role: 'USER' });

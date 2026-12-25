@@ -18,7 +18,7 @@ class StickerPackSummaryTest {
         val list = json.decodeFromString(StickerPackList.serializer(), body)
         assertThat(list.packs.map { it.slug }).containsExactly("fruits", "meo").inOrder()
         assertThat(list.packs[0].sendableItems.map { it.key }).containsExactly("a", "c").inOrder()
-        assertThat(list.packs[0].toInfo().sendableItemCount).isEqualTo(2)
+        assertThat(list.packs[0].sendableItems).hasSize(2)
     }
 
     @Test

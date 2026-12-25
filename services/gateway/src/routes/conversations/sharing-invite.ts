@@ -84,6 +84,8 @@ const INVITED_MEMBER_INCLUDE = {
       regionalLanguage: true,
       customDestinationLanguage: true,
       deactivatedAt: true,
+      isOnline: true,
+      lastActiveAt: true,
       createdAt: true,
       updatedAt: true
     }

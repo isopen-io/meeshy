@@ -78,6 +78,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { openCallRingTables } from '../../helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -141,10 +142,10 @@ function makeIo() {
   // `appForeground: true` (fresh) keeps this member out of the VoIP-push
   // fallback branch, which this test doesn't exercise or mock.
   const memberSocket = { id: 'socket-member-1', emit: memberEmit, data: { appForeground: true } };
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([memberSocket]) }),
-  };
+  });
   return { io, memberEmit };
 }
 

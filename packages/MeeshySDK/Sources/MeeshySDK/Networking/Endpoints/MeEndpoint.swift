@@ -76,9 +76,11 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthUnwell
     case healthUnwellSettings
     case kernel
+    case kernelAlertPosition
     case kernelAttempts
     case kernelCodeFinish
     case kernelCodeStart
+    case kernelCodeTrial
     case kernelDepositKeys
     case kernelDeposits
     case kernelDepositsById(id: String)
@@ -98,6 +100,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case kernelLock
     case kernelSetupFinish
     case kernelSetupStart
+    case kernelSetupTrial
     case kernelUnlockAbort
     case kernelUnlockFinish
     case kernelUnlockStart
@@ -205,9 +208,11 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthUnwell: return "/api/v1/me/health/unwell"
         case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
         case .kernel: return "/api/v1/me/kernel"
+        case .kernelAlertPosition: return "/api/v1/me/kernel/alert-position"
         case .kernelAttempts: return "/api/v1/me/kernel/attempts"
         case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
         case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
+        case .kernelCodeTrial: return "/api/v1/me/kernel/code/trial"
         case .kernelDepositKeys: return "/api/v1/me/kernel/deposit-keys"
         case .kernelDeposits: return "/api/v1/me/kernel/deposits"
         case .kernelDepositsById(let id): return "/api/v1/me/kernel/deposits/\(id)"
@@ -227,6 +232,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .kernelLock: return "/api/v1/me/kernel/lock"
         case .kernelSetupFinish: return "/api/v1/me/kernel/setup/finish"
         case .kernelSetupStart: return "/api/v1/me/kernel/setup/start"
+        case .kernelSetupTrial: return "/api/v1/me/kernel/setup/trial"
         case .kernelUnlockAbort: return "/api/v1/me/kernel/unlock/abort"
         case .kernelUnlockFinish: return "/api/v1/me/kernel/unlock/finish"
         case .kernelUnlockStart: return "/api/v1/me/kernel/unlock/start"

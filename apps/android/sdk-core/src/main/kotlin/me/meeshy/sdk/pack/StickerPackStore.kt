@@ -1,7 +1,7 @@
 package me.meeshy.sdk.pack
 
-import me.meeshy.sdk.model.BUILTIN_STICKER_PACK_SLUGS
 import me.meeshy.sdk.model.pack.PackDomain
+import me.meeshy.sdk.model.sticker.BUILTIN_STICKER_PACK_SLUGS
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 
 /**

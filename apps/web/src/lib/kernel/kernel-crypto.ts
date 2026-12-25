@@ -1,0 +1,159 @@
+import { bytesOf, concatBytes, decodeBase64Url, encodeBase64Url, utf8, wipe, type Bytes } from './bytes';
+import { decodeManifest, encodeManifest, type KernelManifest } from './kernel-manifest';
+
+/**
+ * My Kernel — la cryptographie de l'appareil, fil à fil avec `KernelCrypto` d'iOS et d'Android (vecteurs communs :
+ * `packages/shared/fixtures/kernel-crypto.vectors.json`). HKDF-SHA256 (RFC 5869) et AES-256-GCM (NIST SP 800-38D) de
+ * WebCrypto, nonce de 96 bits tiré au hasard à chaque scellement.
+ *
+ * code ──OPAQUE──▶ export_key ──HKDF──▶ KEK ──▶ MK ──▶ CK(dossier) ──▶ DEK(élément) ──▶ manifeste + segments de 1 Mio
+ *
+ * Les données associées nomment ce qui est scellé : une clé de dossier ne se rejoue pas comme clé maîtresse, un segment
+ * ne change ni de place ni de rang, une DEK ne passe pas d'un élément à l'autre.
+ */
+export const VAULT = 'VAULT';
+export const SEGMENT_SIZE = 1_048_576;
+export const SEAL_OVERHEAD = 28;
+export const SEGMENTS_PER_PART = 7;
+export const MAX_PARTS = 512;
+export const MAX_PLAIN_SIZE = MAX_PARTS * SEGMENTS_PER_PART * SEGMENT_SIZE;
+
+const SEALED_SEGMENT_SIZE = SEGMENT_SIZE + SEAL_OVERHEAD;
+const KEY_SIZE = 32;
+const NONCE_SIZE = 12;
+const SALT = utf8('meeshy-kernel/v1');
+
+/** Jamais une clé, un texte clair ni des octets dans le message. */
+export class KernelCryptoError extends Error {
+  constructor(readonly failure: 'malformed' | 'authentication') {
+    super(`kernel crypto: ${failure}`);
+  }
+}
+
+const malformed = (): KernelCryptoError => new KernelCryptoError('malformed');
+
+export const randomKey = (): Bytes => crypto.getRandomValues(new Uint8Array(KEY_SIZE));
+
+/** Même forme que les apps : l'AAD d'une DEK porte cet identifiant tel quel. */
+export const newClientItemId = (): string => crypto.randomUUID().toUpperCase();
+
+async function derive(ikm: Bytes, info: string): Promise<Bytes> {
+  const key = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: SALT, info: utf8(info) }, key, KEY_SIZE * 8));
+}
+
+/** La KEK d'une porte (`VAULT` ou un dossier), dérivée de l'export_key OPAQUE (64 octets). */
+export const kek = (exportKey: Bytes, target: string): Promise<Bytes> => derive(exportKey, `kek:${target}`);
+
+/** La clé qui scelle celle d'un dossier à code propre : il faut la clé maîtresse ET le code du dossier. */
+export async function ownCategoryWrappingKey(masterKey: Bytes, categoryExportKey: Bytes, category: string): Promise<Bytes> {
+  const ikm = concatBytes(masterKey, categoryExportKey);
+  try {
+    return await derive(ikm, `ck-own:${category}`);
+  } finally {
+    wipe(ikm);
+  }
+}
+
+/** Une clé déjà effacée ne scelle rien et ne s'enveloppe pas. */
+const live = (key: Bytes): Bytes => {
+  if (key.length !== KEY_SIZE || key.every((byte) => byte === 0)) throw malformed();
+  return key;
+};
+
+const aesKey = (key: Bytes, usage: 'encrypt' | 'decrypt'): Promise<CryptoKey> => crypto.subtle.importKey('raw', live(key), 'AES-GCM', false, [usage]);
+
+const gcm = (iv: Bytes, aad: string) => ({ name: 'AES-GCM', iv, additionalData: utf8(aad), tagLength: 128 }) as const;
+
+async function sealWith(key: CryptoKey, plain: Bytes, aad: string): Promise<Bytes> {
+  const nonce = crypto.getRandomValues(new Uint8Array(NONCE_SIZE));
+  return concatBytes(nonce, new Uint8Array(await crypto.subtle.encrypt(gcm(nonce, aad), key, plain)));
+}
+
+async function openWith(key: CryptoKey, sealed: Bytes, aad: string): Promise<Bytes> {
+  if (sealed.length < SEAL_OVERHEAD) throw malformed();
+  try {
+    return new Uint8Array(await crypto.subtle.decrypt(gcm(sealed.subarray(0, NONCE_SIZE), aad), key, sealed.subarray(NONCE_SIZE)));
+  } catch {
+    throw new KernelCryptoError('authentication');
+  }
+}
+
+export const sealText = async (plain: Bytes, key: Bytes, aad: string): Promise<string> => encodeBase64Url(await sealWith(await aesKey(key, 'encrypt'), plain, aad));
+
+export const openText = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => {
+  const bytes = decodeBase64Url(sealed);
+  if (bytes === null) throw malformed();
+  return openWith(await aesKey(key, 'decrypt'), bytes, aad);
+};
+
+export const sealKey = async (secret: Bytes, wrapping: Bytes, aad: string): Promise<string> => sealText(live(secret), wrapping, aad);
+
+export const openKey = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => live(await openText(sealed, key, aad));
+
+export const wrapMasterKey = (masterKey: Bytes, wrapping: Bytes): Promise<string> => sealKey(masterKey, wrapping, 'mk:v1');
+export const unwrapMasterKey = (wrapped: string, wrapping: Bytes): Promise<Bytes> => openKey(wrapped, wrapping, 'mk:v1');
+export const wrapCategoryKey = (categoryKey: Bytes, wrapping: Bytes, category: string): Promise<string> => sealKey(categoryKey, wrapping, `ck:${category}:v1`);
+export const unwrapCategoryKey = (wrapped: string, wrapping: Bytes, category: string): Promise<Bytes> => openKey(wrapped, wrapping, `ck:${category}:v1`);
+export const wrapItemKey = (dek: Bytes, categoryKey: Bytes, clientItemId: string): Promise<string> => sealKey(dek, categoryKey, `dek:${clientItemId}:v1`);
+export const unwrapItemKey = (wrapped: string, categoryKey: Bytes, clientItemId: string): Promise<Bytes> => openKey(wrapped, categoryKey, `dek:${clientItemId}:v1`);
+
+export const sealManifest = (manifest: KernelManifest, dek: Bytes): Promise<string> => sealText(utf8(encodeManifest(manifest)), dek, 'manifest:v1');
+
+export async function openManifest(sealed: string, dek: Bytes): Promise<KernelManifest> {
+  const manifest = decodeManifest(new TextDecoder().decode(await openText(sealed, dek, 'manifest:v1')));
+  if (manifest === null) throw malformed();
+  return manifest;
+}
+
+/** Au moins un segment, même vide. */
+export const segmentCount = (plainSize: number): number => Math.max(1, Math.ceil(plainSize / SEGMENT_SIZE));
+export const partCount = (plainSize: number): number => Math.ceil(segmentCount(plainSize) / SEGMENTS_PER_PART);
+export const cipherSize = (plainSize: number): number => plainSize + segmentCount(plainSize) * SEAL_OVERHEAD;
+
+const segmentAad = (index: number, count: number): string => `seg:${index}:${index === count - 1 ? 1 : 0}:v1`;
+
+const segmentsOf = (part: number, plainSize: number) => {
+  const count = segmentCount(plainSize);
+  const first = part * SEGMENTS_PER_PART;
+  if (!Number.isInteger(part) || part < 0 || first >= count) throw malformed();
+  const length = Math.min(SEGMENTS_PER_PART, count - first);
+  return { count, indexes: Array.from({ length }, (_, at) => first + at) };
+};
+
+/** Scelle UNE part : la mémoire reste bornée à elle, quelle que soit la taille de la source. */
+export async function sealPart(source: Blob, part: number, dek: Bytes): Promise<Bytes> {
+  const { count, indexes } = segmentsOf(part, source.size);
+  const key = await aesKey(dek, 'encrypt');
+  const sealed = await Promise.all(
+    indexes.map(async (index) => {
+      const plain = new Uint8Array(await source.slice(index * SEGMENT_SIZE, (index + 1) * SEGMENT_SIZE).arrayBuffer());
+      try {
+        return await sealWith(key, plain, segmentAad(index, count));
+      } finally {
+        wipe(plain);
+      }
+    }),
+  );
+  return concatBytes(...sealed);
+}
+
+/**
+ * Ouvre une part d'un contenu de `plainSize` octets — taille lue dans un manifeste DÉCHIFFRÉ, jamais servie. Une part
+ * tronquée, rallongée ou déplacée échoue.
+ */
+export async function openPart(sealed: Uint8Array, part: number, plainSize: number, dek: Bytes): Promise<Bytes> {
+  const { count, indexes } = segmentsOf(part, plainSize);
+  const first = part * SEGMENTS_PER_PART;
+  const plainLength = Math.min((first + indexes.length) * SEGMENT_SIZE, plainSize) - first * SEGMENT_SIZE;
+  if (sealed.length !== plainLength + indexes.length * SEAL_OVERHEAD) throw malformed();
+  const key = await aesKey(dek, 'decrypt');
+  const plain = await Promise.all(
+    indexes.map((index, at) => openWith(key, bytesOf(sealed.subarray(at * SEALED_SEGMENT_SIZE, (at + 1) * SEALED_SEGMENT_SIZE)), segmentAad(index, count))),
+  );
+  try {
+    return concatBytes(...plain);
+  } finally {
+    wipe(...plain);
+  }
+}

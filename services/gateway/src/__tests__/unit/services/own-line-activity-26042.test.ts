@@ -57,11 +57,12 @@ function monde({ masked = true, unreadable = false, rank = 12 } = {}) {
     ownConversationClock: { upsert: async ({ update }: { update: MongoDocument }) => { own.push(update); }, updateMany: async ({ data }: { data: MongoDocument }) => { own.push(data); }, findMany: async () => [] },
     participant: { findMany: async () => [member(AUTHOR), member(BLOCKER)], findFirst: async () => member(AUTHOR) },
     message: { findUnique: async ({ where }: { where: { id: string } }) => lines.find(({ id }) => id === where.id) ?? null, findFirst: async (args: never) => (await pick(args))[0] ?? null, findMany: pick, findRaw: async () => [], update: async () => ({}) },
-    reaction: { findFirst: async () => null, count: async () => 0, groupBy: async () => [], upsert: async () => reaction, findUnique: async () => reaction, findMany: async () => [], deleteMany: async () => ({ count: 1 }) },
+    reaction: { findFirst: async () => null, count: async () => 0, groupBy: async () => [], create: async () => reaction, findUnique: async () => reaction, findMany: async () => [], deleteMany: async () => ({ count: 1 }) },
     attachmentReaction: { findUnique: async () => null, findFirst: async () => null, count: async () => 0, groupBy: async () => [], findMany: async () => [], upsert: async () => reaction, create: async () => reaction },
     messageAttachment: { findFirst: async () => ({ id: 'a1', messageId: PHANTOM }), findUnique: async () => ({ id: 'a1', messageId: PHANTOM }), update: async () => ({}) },
     userMessageDeletion: { findMany: async ({ where }: { where: MongoDocument }) => { if (unreadable) throw new Error('db'); return masks.filter((row) => matchesMongoWhere(row, where)); } },
     userConversationPreferences: { findMany: async () => [] }, conversationShareLink: { findMany: async () => [] },
+    $runCommandRaw: async () => ({ ok: 1 }),
     notification: { findMany: async () => [], deleteMany: async () => ({ count: 0 }) }, trackingLink: { updateMany: async () => ({ count: 0 }) },
   };
   prisma.$transaction = async (run: (tx: unknown) => Promise<unknown>) => run(prisma);

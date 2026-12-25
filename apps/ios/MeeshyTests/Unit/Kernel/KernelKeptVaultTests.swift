@@ -394,8 +394,8 @@ final class KernelKeptVaultTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), thumbnails: KernelThumbnailCache(),
                                      backgroundTasks: RecordingBackgroundTasks(), keptService: FakeKeptGateway(),
                                      keptAvailability: Self.availability(), account: { Self.account })
-        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model,
-                                                                  owner: Self.account, accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
+        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel, owner: Self.account), model: model,
+                                                                  accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIViewController()

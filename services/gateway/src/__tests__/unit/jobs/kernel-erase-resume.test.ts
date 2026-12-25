@@ -21,7 +21,7 @@ async function harness(options: { claims?: { setnx: () => Promise<boolean>; del:
     now: () => NOW, claims: claims as never, removeFiles: removeFiles ?? (async (keys) => { removed.push(...keys); }),
     notices: {
       async recordSecurityEvent(event) { told.push(`${event.eventType} ${event.userId} ${event.metadata?.reason}`); },
-      async sendAlert(alert) { told.push(`${alert.email} ${alert.userId} ${alert.consecutiveFailures}`); },
+      async sendAlert(alert) { told.push(`${alert.email} ${alert.userId} ${alert.consecutiveFailures}${alert.byOwner ? ' à sa demande' : ''}`); },
     },
   });
   const vault = async (userId: string, state: string, destroyedAt: Date | null, epoch = 1) => {
@@ -53,7 +53,15 @@ describe('la reprise d’un effacement interrompu', () => {
     await h.vault('a', 'DESTROYING', interrupted);
     h.prisma.kernelVault.rows[0].destroyedReason = 'USER_REQUEST';
     await h.job().runNow();
-    expect(h.told).toEqual(['KERNEL_DESTROYED a USER_REQUEST', 'destroyed a 0']);
+    expect(h.told).toEqual(['KERNEL_DESTROYED_BY_OWNER a USER_REQUEST', 'destroyed a 0 à sa demande']);
+  });
+
+  it('une raison perdue n’est jamais prêtée au propriétaire', async () => {
+    const h = await harness();
+    await h.vault('a', 'DESTROYING', interrupted);
+    h.prisma.kernelVault.rows[0].destroyedReason = null;
+    await h.job().runNow();
+    expect(h.told).toEqual(['KERNEL_DESTROYED a UNKNOWN', 'destroyed a 0']);
   });
 
   it('laisse un effacement qui vient de commencer à la requête qui le mène', async () => {
@@ -101,6 +109,98 @@ describe('la reprise d’un effacement interrompu', () => {
     h.prisma.kernelItem.findMany = read;
     await h.job().runNow();
     expect(h.stateOf(first)).toBe('DESTROYED');
+  });
+
+  describe('l’annonce d’un effacement clos que personne n’a dite (#26096)', () => {
+    const HOUR = 3600_000;
+    const at = (ms: number) => new Date(NOW.getTime() + ms);
+    async function due(answers: { mail?: Array<boolean | void>; journal?: Array<boolean | void> } = {}, erasedAt = at(-HOUR)) {
+      const h = await harness();
+      const told: string[] = [];
+      const say = (what: string, queue: Array<boolean | void> = []) => async () => { told.push(what); return queue.length ? queue.shift() : true; };
+      const recordSecurityEvent = say('journal', answers.journal);
+      const sendAlert = say('courriel', answers.mail);
+      await h.prisma.kernelErasureNotice.create({ data: { vaultId: 'v', userId: 'a', epoch: 1, reason: 'FAILURES', erasedAt, dueAt: at(-1), tries: 0 } });
+      const pass = (now = NOW) => new KernelEraseResumeJob(h.prisma as never, { now: () => now, claims: { async setnx() { return true; }, async del() {} } as never, notices: { recordSecurityEvent, sendAlert } }).runNow();
+      return { pass, told, rows: h.prisma.kernelErasureNotice.rows };
+    }
+
+    it('part une fois, puis plus rien n’est dû', async () => {
+      const h = await due();
+      await h.pass();
+      await h.pass(at(2 * HOUR));
+      expect(h.told).toEqual(['journal', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un courriel manqué repart seul, sans second journal', async () => {
+      const h = await due({ mail: [false] });
+      await h.pass();
+      await h.pass(at(HOUR / 2));
+      expect(h.told).toEqual(['journal', 'courriel']);
+      await h.pass(at(HOUR + 1));
+      expect(h.told).toEqual(['journal', 'courriel', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un journal manqué repart seul, sans second courriel', async () => {
+      const h = await due({ journal: [false] });
+      await h.pass();
+      await h.pass(at(HOUR + 1));
+      expect(h.told).toEqual(['journal', 'courriel', 'journal']);
+    });
+
+    it('réservée puis coupée par un arrêt du serveur, une annonce tardive part quand même', async () => {
+      const h = await due({}, at(-8 * 24 * HOUR));
+      Object.assign(h.rows[0]!, { tries: 1 });
+      await h.pass();
+      expect(h.told).toEqual(['journal', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('deux nœuds ensemble ne la disent qu’une fois', async () => {
+      const h = await due();
+      await Promise.all([h.pass(), h.pass()]);
+      expect(h.told).toEqual(['journal', 'courriel']);
+    });
+
+    it('toujours manqué, il s’espace puis s’arrête à cinq courriels', async () => {
+      const h = await due({ mail: Array.from({ length: 200 }, () => false) });
+      const sent: number[] = [];
+      for (let hour = 0; hour < 8 * 24; hour += 1) {
+        const before = h.told.length;
+        await h.pass(at(hour * HOUR + 1));
+        if (h.told.length > before) sent.push(hour);
+      }
+      // Une panne de six jours se rattrape encore.
+      expect(sent).toEqual([0, 1, 6, 31, 156]);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un effacement de onze minutes ne s’annonce qu’une fois : la requête l’a réservé', async () => {
+      const h = await harness();
+      const id = await h.vault('a', 'DESTROYING', interrupted);
+      let clock = NOW.getTime();
+      const said: string[] = [];
+      const job = (sendAlert: () => Promise<void>) => new KernelEraseResumeJob(h.prisma as never, {
+        now: () => new Date(clock), claims: { async setnx() { return true; }, async del() {} } as never,
+        removeFiles: async () => { clock += 11 * 60_000; },
+        notices: { async recordSecurityEvent() {}, sendAlert },
+      });
+      const other = job(async () => { said.push('reprise'); });
+      await job(async () => { said.push('requête'); await other.runNow(); }).runNow();
+      expect(h.stateOf(id)).toBe('DESTROYED');
+      expect(said).toEqual(['requête']);
+    });
+
+    it('au bout de sept jours, elle s’arrête, après un essai au moins', async () => {
+      const h = await due({ mail: [false, false] }, at(-8 * 24 * HOUR));
+      await h.pass();
+      expect(h.told).toEqual(['journal', 'courriel']);
+      await h.pass(at(HOUR));
+      expect(h.told).toEqual(['journal', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
   });
 
   it('part au démarrage et s’arrête avec la passerelle', async () => {

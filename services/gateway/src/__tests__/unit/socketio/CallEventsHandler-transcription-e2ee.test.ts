@@ -56,6 +56,7 @@ import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ZmqTranslationClient } from '../../../services/zmq-translation';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const SPEAKER_ID = 'user-speaker-abc';
@@ -108,7 +109,7 @@ function setup(read: SessionRead, options: { withZmq?: boolean } = {}) {
     }),
   } as unknown as import('../../../services/CallService').CallService;
 
-  const handler = new CallEventsHandler(prisma, callService);
+  const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
   const translateText = jest.fn<any>().mockResolvedValue('task-1');
   if (options.withZmq) {
     const zmq = Object.assign(new EventEmitter(), { translateText });

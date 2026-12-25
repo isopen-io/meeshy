@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.composer.HeldContent
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
 import me.meeshy.sdk.model.composer.PendingAttachmentType
@@ -100,5 +102,27 @@ class ComposerAttachmentTileTouchTest {
 
         assertThat(removals).containsExactly("a1")
         assertThat(edits).isEmpty()
+    }
+
+    @Test
+    fun `une piece qui arrive dit son pourcentage, et la toucher l'annule`() {
+        val removals = mutableListOf<String>()
+        val arriving = photo.copy(localPath = null, phase = PendingAttachmentPhase.Preparing, progress = 0.45f, held = HeldContent())
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) {
+                ComposerAttachmentTile(
+                    entry = entry.copy(kind = TrayEntryKind.PREPARING, item = arriving),
+                    accent = Color.Blue,
+                    onRemove = { removals += "a1" },
+                    onEdit = null,
+                    onPreview = {},
+                )
+            }
+        }
+
+        val tile = compose.onNode(clickLabelled(string(R.string.composer_tray_cancel_preparing, "photo.jpg")))
+        assertThat(tile.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current).isEqualTo(0.45f)
+        tile.performClick()
+        assertThat(removals).containsExactly("a1")
     }
 }

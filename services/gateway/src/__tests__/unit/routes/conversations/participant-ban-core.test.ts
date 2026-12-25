@@ -53,7 +53,7 @@ function fabriquerSocket() {
   const ordre: string[] = [];
 
   const chaine = (rooms: string[]) => ({
-    to: (room: string) => chaine([...rooms, room]), except: () => chaine(rooms),
+    to: (room: string | string[]) => chaine([...rooms, ...[room].flat()]), except: () => chaine(rooms),
     emit: (event: string, payload: unknown) => {
       emissions.push({ rooms, event, payload });
       ordre.push(`emit:${event}`);
@@ -61,7 +61,7 @@ function fabriquerSocket() {
   });
 
   const io = {
-    to: (room: string) => chaine([room]),
+    to: (room: string | string[]) => chaine([room].flat()),
     in: () => ({ fetchSockets: async () => [] }),
   };
 
@@ -343,6 +343,8 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
   const prismaE2ee = (lignes: Ligne[], autreChiffreId?: string, regime: Ligne = {}) => {
     const conversation = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION, isActive: true, deletedAt: null, ...regime };
     const prisma = fabriquerPrisma();
+    // L'autre tête-à-tête se trouve par les participations actives de la paire, comme en base.
+    const ailleurs = autreChiffreId ? [ACTEUR_ID, CIBLE_USER_ID].map((userId) => ({ ...ligne(`ailleurs-${userId}`, userId, null), conversationId: autreChiffreId })) : [];
     const conversationDouble = (prisma as unknown as { conversation?: Record<string, unknown> }).conversation ?? {};
     (prisma as unknown as { conversation: Record<string, unknown> }).conversation = {
       ...conversationDouble,
@@ -354,7 +356,7 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
       return trouvee ? projetee({ ...trouvee, conversation }, select) : null;
     });
     prisma.participant.findMany = jest.fn<any>(async ({ where, select }: { where: Ligne; select?: Select }) =>
-      lignes.filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
+      [...lignes, ...ailleurs].filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
     prisma.participant.update = jest.fn<any>(async ({ where, data }: { where: { id: string }; data: Ligne }) =>
       Object.assign(lignes.find((candidate) => candidate.id === where.id)!, data));
     return prisma;

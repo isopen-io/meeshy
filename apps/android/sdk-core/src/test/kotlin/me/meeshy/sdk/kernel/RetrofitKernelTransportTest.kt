@@ -3,6 +3,7 @@ package me.meeshy.sdk.kernel
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelRequest
 import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.sdk.net.InMemoryTokenStore
@@ -115,5 +116,14 @@ class RetrofitKernelTransportTest {
 
         assertThat(bytes).isEqualTo(sealed)
         assertThat(server.takeRequest().method).isEqualTo("GET")
+    }
+
+    /** #24587 : sans l'en-tête `Date`, une pause se jugerait à l'horloge de l'appareil. */
+    @Test
+    fun `la réponse rend la date que le serveur a servie`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setHeader("Date", "Fri, 25 Dec 2026 10:00:00 GMT").setBody("{}"))
+        val transport = RetrofitKernelTransport(MeeshyApi.create(config, InMemoryTokenStore()) {})
+
+        assertThat(transport.send(KernelRequest("GET", "me/kernel")).date).isEqualTo("Fri, 25 Dec 2026 10:00:00 GMT")
     }
 }

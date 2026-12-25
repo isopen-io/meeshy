@@ -41,6 +41,7 @@ internal object ScenePostRequest {
             storyEffects = ScenePostDocument.effects(plans.map { it.request.storyEffects }, state.postLayout, state.format),
             allowSoundExtraction = draft.allowSoundExtraction,
             commentsDisabled = draft.commentsDisabled.takeIf { it },
+            allowKeeping = draft.keepingAllowed.takeIf { it },
             mentions = mentions.ifEmpty { null },
             mediaCaption = MediaDescriptionLaw.wire(draft.mediaCaption, mediaIds),
             repostOfId = draft.repostOfId,

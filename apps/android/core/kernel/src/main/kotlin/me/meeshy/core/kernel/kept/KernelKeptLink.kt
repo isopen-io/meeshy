@@ -45,7 +45,7 @@ public data class KernelKeptLink(
 
 /**
  * Ce que dit la carte d'un signet. Une panne ne se lit jamais comme une suppression, et aucune réponse ne retire un signet.
- * « Indisponible » n'est pas une preuve d'absence : la passerelle répond de même quand elle n'a pas reconnu la session du
+ * « Indisponible » n'est pas une preuve d'absence : une passerelle d'avant #26161 répond de même quand elle n'a pas reconnu la session du
  * lecteur ; la carte offre donc toujours « Réessayer ».
  */
 public enum class KernelKeptCard {
@@ -80,10 +80,17 @@ public enum class KernelKeptCard {
             }
         }
 
-        /** La lecture a échoué. [status] : `null` sans réponse du serveur. */
-        public fun refused(status: Int?, code: String?): KernelKeptCard = when (status) {
+        /**
+         * La lecture a échoué. [status] : `null` sans réponse du serveur. [reason] : la passerelle dit quand elle n'a pas
+         * reconnu la session (#26161) ; une plus ancienne se tait, et « Réessayer » reste offert.
+         */
+        public fun refused(status: Int?, code: String?, reason: String?): KernelKeptCard = when (status) {
             401 -> SIGNED_OUT
-            404 -> if (code == "POST_DELETED") DELETED else UNAVAILABLE
+            404 -> when {
+                reason == "SESSION_NOT_RECOGNIZED" -> SIGNED_OUT
+                code == "POST_DELETED" -> DELETED
+                else -> UNAVAILABLE
+            }
             403 -> UNAVAILABLE
             else -> UNREACHABLE
         }

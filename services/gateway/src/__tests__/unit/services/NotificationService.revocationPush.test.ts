@@ -148,7 +148,7 @@ describe('NotificationService — push de révocation des bannières déjà livr
 
       await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         service
       );
       await flushAsync();
@@ -179,7 +179,7 @@ describe('NotificationService — push de révocation des bannières déjà livr
 
       await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         service
       );
       await flushAsync();

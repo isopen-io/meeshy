@@ -72,6 +72,43 @@ export async function resolveJoinParticipantId(deps: CallParticipantResolverDeps
     ?? resolveInvitedGuestParticipantId(deps.prisma, { callId, userId });
 }
 
+type RosterLine = { readonly participantId: string; readonly userId: string; readonly leftAt: Date | null };
+
+/**
+ * Les lignes de l'appel, réduites à ce qui répond « en a-t-elle le droit ? » :
+ * deux lectures étroites au lieu des six de `getCallSession`, que chaque
+ * battement et chaque relevé de qualité rejouaient (#26465). `userId` est celui
+ * du compte, sinon le `participantId` d'un invité de lien. Un appel inconnu n'a
+ * pas de ligne, une lecture qui échoue n'en prouve aucune : personne n'y a de droit.
+ *
+ * Ne pas filtrer sur `participant.userId` dans le `where` : Prisma parcourrait
+ * alors toute la collection.
+ */
+async function callRoster(
+  deps: Pick<CallParticipantResolverDeps, 'prisma'>,
+  ask: { readonly resolver: string; readonly userId: string; readonly callId: string }
+): Promise<readonly RosterLine[]> {
+  try {
+    const lines = await deps.prisma.callParticipant.findMany({
+      where: { callSessionId: ask.callId },
+      select: { participantId: true, leftAt: true, participant: { select: { userId: true } } }
+    });
+    return lines.map((line) => ({ participantId: line.participantId, userId: line.participant?.userId ?? line.participantId, leftAt: line.leftAt }));
+  } catch (error) {
+    // Journalisée : un refus venu d'une panne ne se distingue pas autrement d'un vrai refus.
+    logUnreadableCall(ask, error);
+    return [];
+  }
+}
+
+function logUnreadableCall({ resolver, userId, callId }: { readonly resolver: string; readonly userId: string; readonly callId: string }, error: unknown): void {
+  logger.warn(`${resolver}: call read failed, treating caller as unauthorized`, {
+    userId,
+    callId,
+    error: error instanceof Error ? error.message : String(error)
+  });
+}
+
 /**
  * Resolve the caller's own CallParticipant row, verifying they are an
  * ACTIVE participant of THIS specific call — unlike
@@ -100,19 +137,17 @@ export async function resolveActiveCallParticipant(
   userId: string,
   callId: string
 ): Promise<{ participantId: string; userId: string } | null> {
-  const resolved = await resolveActiveCallParticipantDetailed(deps, userId, callId);
-  if (!resolved) return null;
-  return { participantId: resolved.participantId, userId: resolved.userId };
+  const lines = await callRoster(deps, { resolver: 'resolveActiveCallParticipant', userId, callId });
+  const active = lines.find((line) => line.userId === userId && !line.leftAt);
+  return active ? { participantId: active.participantId, userId: active.userId } : null;
 }
 
 /**
  * Same resolution as `resolveActiveCallParticipant`, but also surfaces the
  * call-type/roster context needed by `call:end` to tell a genuine
  * end-for-everyone apart from a group-call participant merely hanging up
- * on themselves (calling-stack audit 2026-08-16) — computed from the SAME
- * `getCallSession` read every other call site here already pays for, so
- * exposing it costs no extra query for the 9+ existing callers that only
- * destructure `{ participantId, userId }`.
+ * on themselves (calling-stack audit 2026-08-16) — this one needs the whole
+ * session, hence `getCallSession`.
  */
 export async function resolveActiveCallParticipantDetailed(
   deps: CallParticipantResolverDeps,
@@ -149,16 +184,7 @@ export async function resolveActiveCallParticipantDetailed(
       session: callSession
     };
   } catch (error) {
-    // A genuine "not a participant" resolves via the `.find()` above
-    // returning undefined, never via this catch — reaching here means
-    // getCallSession itself failed (DB timeout, connection drop, bug), which
-    // is otherwise indistinguishable from "not a participant" and silently
-    // drops the caller's toggle/heartbeat/quality-report with zero trace.
-    logger.warn('resolveActiveCallParticipant: getCallSession failed, treating caller as unauthorized', {
-      userId,
-      callId,
-      error: error instanceof Error ? error.message : String(error)
-    });
+    logUnreadableCall({ resolver: 'resolveActiveCallParticipantDetailed', userId, callId }, error);
     return null;
   }
 }
@@ -201,11 +227,7 @@ export async function resolvePreJoinDeclineParticipantId(deps: CallParticipantRe
     // stranger who merely guessed/observed the callId from ending it.
     return resolveParticipantIdFromCall(deps, userId, callId);
   } catch (error) {
-    logger.warn('resolvePreJoinDeclineParticipantId: getCallSession failed, treating caller as unauthorized', {
-      userId,
-      callId,
-      error: error instanceof Error ? error.message : String(error)
-    });
+    logUnreadableCall({ resolver: 'resolvePreJoinDeclineParticipantId', userId, callId }, error);
     return null;
   }
 }
@@ -215,10 +237,9 @@ export async function resolvePreJoinDeclineParticipantId(deps: CallParticipantRe
  * the authorization proof (`participantId`) and the server-trusted
  * `displayName` (user.displayName ?? username) stamped onto relayed
  * transcription segments. Same authorization semantics as
- * `resolveActiveCallParticipantId`; the display name rides along because
- * `getCallSession` already includes each participant's user record — no
- * extra query. `null` displayName (no linked user) simply omits the field
- * from the wire, receivers fall back to their local roster.
+ * `resolveActiveCallParticipantId`, with the name read alongside. `null`
+ * displayName (no linked user) simply omits the field from the wire,
+ * receivers fall back to their local roster.
  */
 export async function resolveActiveCallSpeaker(
   deps: CallParticipantResolverDeps,
@@ -226,8 +247,15 @@ export async function resolveActiveCallSpeaker(
   callId: string
 ): Promise<{ participantId: string; displayName: string | null } | null> {
   try {
-    const callSession = await deps.callService.getCallSession(callId);
-    const activeParticipant = callSession.participants.find(
+    const lines = await deps.prisma.callParticipant.findMany({
+      where: { callSessionId: callId },
+      select: {
+        participantId: true,
+        leftAt: true,
+        participant: { select: { userId: true, user: { select: { displayName: true, username: true } } } }
+      }
+    });
+    const activeParticipant = lines.find(
       (p) => ((p.participant?.userId ?? p.participantId) === userId) && !p.leftAt
     );
     if (!activeParticipant) return null;
@@ -237,13 +265,7 @@ export async function resolveActiveCallSpeaker(
       displayName: user?.displayName ?? user?.username ?? null
     };
   } catch (error) {
-    // See resolveActiveCallParticipantId — same rationale: a getCallSession
-    // failure must be logged, not silently folded into "not a participant".
-    logger.warn('resolveActiveCallSpeaker: getCallSession failed, treating caller as unauthorized', {
-      userId,
-      callId,
-      error: error instanceof Error ? error.message : String(error)
-    });
+    logUnreadableCall({ resolver: 'resolveActiveCallSpeaker', userId, callId }, error);
     return null;
   }
 }
@@ -260,23 +282,10 @@ export async function resolveActiveCallSpeaker(
  * of.
  */
 export async function resolveEverCallParticipantId(deps: CallParticipantResolverDeps, userId: string, callId: string): Promise<string | null> {
-  try {
-    const callSession = await deps.callService.getCallSession(callId);
-    const everParticipant = callSession.participants.find(
-      (p) => (p.participant?.userId ?? p.participantId) === userId
-    );
-    return everParticipant?.participantId ?? null;
-  } catch (error) {
-    // See resolveActiveCallParticipantId — same rationale: a getCallSession
-    // failure must be logged, not silently folded into "not a participant".
-    logger.warn('resolveEverCallParticipantId: getCallSession failed, treating caller as unauthorized', {
-      userId,
-      callId,
-      error: error instanceof Error ? error.message : String(error)
-    });
-    return null;
-  }
+  const lines = await callRoster(deps, { resolver: 'resolveEverCallParticipantId', userId, callId });
+  return lines.find((line) => line.userId === userId)?.participantId ?? null;
 }
+
 /**
  * Le client envoie son dernier `call:quality-report` APRÈS `call:end` (#20459),
  * quand `endCall` a déjà posé `leftAt` sur chaque participant. Ce relevé se
@@ -305,29 +314,18 @@ export async function resolveQualityReporter(
   callId: string,
   { now = Date.now() }: { now?: number } = {}
 ): Promise<QualityReporter | null> {
-  try {
-    const callSession = await deps.callService.getCallSession(callId);
-    const rows = callSession.participants
-      .map((p) => ({ participantId: p.participantId, userId: p.participant?.userId ?? p.participantId, leftAt: p.leftAt }))
-      .filter((row) => row.userId === userId);
-    const active = rows.find((row) => !row.leftAt);
-    if (active) return { participantId: active.participantId, userId: active.userId, departed: false };
-    const latest = rows
-      .map((row) => ({ row, leftMs: departureMs(row.leftAt) }))
-      .filter((entry): entry is { row: typeof entry.row; leftMs: number } =>
-        entry.leftMs !== null && entry.leftMs <= now && now - entry.leftMs <= QUALITY_REPORT_GRACE_MS)
-      .reduce<{ row: (typeof rows)[number]; leftMs: number } | null>(
-        (best, entry) => (!best || entry.leftMs > best.leftMs ? entry : best),
-        null
-      );
-    if (!latest) return null;
-    return { participantId: latest.row.participantId, userId: latest.row.userId, departed: true };
-  } catch (error) {
-    logger.warn('resolveQualityReporter: getCallSession failed, treating caller as unauthorized', {
-      userId,
-      callId,
-      error: error instanceof Error ? error.message : String(error)
-    });
-    return null;
-  }
+  const lines = await callRoster(deps, { resolver: 'resolveQualityReporter', userId, callId });
+  const mine = lines.filter((line) => line.userId === userId);
+  const active = mine.find((line) => !line.leftAt);
+  if (active) return { participantId: active.participantId, userId: active.userId, departed: false };
+  const latest = mine
+    .map((line) => ({ line, leftMs: departureMs(line.leftAt) }))
+    .filter((entry): entry is { line: RosterLine; leftMs: number } =>
+      entry.leftMs !== null && entry.leftMs <= now && now - entry.leftMs <= QUALITY_REPORT_GRACE_MS)
+    .reduce<{ line: RosterLine; leftMs: number } | null>(
+      (best, entry) => (!best || entry.leftMs > best.leftMs ? entry : best),
+      null
+    );
+  if (!latest) return null;
+  return { participantId: latest.line.participantId, userId: latest.line.userId, departed: true };
 }

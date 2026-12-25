@@ -6,6 +6,7 @@ import { conversationStore } from '../conversation-store';
 import { inAppBannerStore, offerInAppBanner } from '../notifications/in-app-banner';
 import { conversationPreviewStore, openConversationPreview } from '../notifications/conversation-preview';
 import type { NotificationRecord } from '../notifications/record';
+import { previewUrlCacheSizeForTests, previewUrlFor } from '../send/attachment-preview-url';
 import { localMessageOf } from '../send/local-message';
 import { createOutboxStore } from '../send/outbox-store';
 
@@ -59,6 +60,14 @@ afterEach(() => {
 });
 
 describe('A → B : les magasins en mémoire se vident', () => {
+  test('les adresses `blob:` des pièces d’A sont révoquées, un envoi en échec compris', () => {
+    const { session, unwatch } = appAsA();
+    previewUrlFor('piece-a', new File(['clair'], 'passeport.jpg'));
+    signIn(session, 'b');
+    expect(previewUrlCacheSizeForTests()).toBe(0);
+    unwatch();
+  });
+
   test('l’envoi en échec d’A (et son texte) disparaît de l’outbox', () => {
     const { session, outbox, unwatch } = appAsA();
 

@@ -19,6 +19,7 @@ enum class PostAction {
     Bookmark,
     Unbookmark,
     SaveMedia,
+    KeepInKernel,
     Imager,
     ViewViewers,
     Pin,
@@ -26,6 +27,7 @@ enum class PostAction {
     NearHere,
     DisableComments,
     EnableComments,
+    AllowKeeping,
     Report,
     Delete,
     RetrySend,
@@ -54,6 +56,10 @@ data class PostActionContext(
     val commentsDisabled: Boolean = false,
     /** La surface sait fermer ou rouvrir les commentaires ; l'auteur et la modération de la plateforme le voient. */
     val canToggleComments: Boolean = false,
+    /** Les médias du post peuvent entrer dans le Kernel du lecteur, et le Kernel est là (#24654). */
+    val canKeepInKernel: Boolean = false,
+    /** L'œuvre composée est la mienne : « Autoriser à garder dans le Kernel » (#22821). */
+    val canAllowKeeping: Boolean = false,
 )
 
 /**
@@ -84,6 +90,8 @@ object PostActionMenu {
             pendingSend = ctx.pendingSend,
             commentsDisabled = ctx.commentsDisabled,
             canToggleComments = ctx.canToggleComments,
+            canKeepInKernel = ctx.canKeepInKernel,
+            canAllowKeeping = ctx.canAllowKeeping,
         ),
     ).map(PostMenuEntry::asAction)
 }
@@ -98,6 +106,7 @@ private fun PostMenuEntry.asAction(): PostAction = when (this) {
     PostMenuEntry.Bookmark -> PostAction.Bookmark
     PostMenuEntry.Unbookmark -> PostAction.Unbookmark
     PostMenuEntry.SaveMedia -> PostAction.SaveMedia
+    PostMenuEntry.KeepInKernel -> PostAction.KeepInKernel
     PostMenuEntry.Imager -> PostAction.Imager
     PostMenuEntry.ViewViewers -> PostAction.ViewViewers
     PostMenuEntry.Pin -> PostAction.Pin
@@ -105,6 +114,7 @@ private fun PostMenuEntry.asAction(): PostAction = when (this) {
     PostMenuEntry.NearHere -> PostAction.NearHere
     PostMenuEntry.DisableComments -> PostAction.DisableComments
     PostMenuEntry.EnableComments -> PostAction.EnableComments
+    PostMenuEntry.AllowKeeping -> PostAction.AllowKeeping
     PostMenuEntry.Report -> PostAction.Report
     PostMenuEntry.Delete -> PostAction.Delete
     PostMenuEntry.RetrySend -> PostAction.RetrySend

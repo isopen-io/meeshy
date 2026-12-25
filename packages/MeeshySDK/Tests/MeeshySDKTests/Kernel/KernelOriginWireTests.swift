@@ -26,6 +26,16 @@ struct KernelOriginWireTests {
         #expect(try Self.json(body)["origin"] as? String == "Qm9uam91ci1vcmlnaW5lMQ")
     }
 
+    /// #26067 : la preuve voyage sous les clés que la passerelle lit, et reste absente face à une passerelle sans essai.
+    @Test func codeFinish_sendsTheProofOnlyWhenThereIsOne() throws {
+        func body(_ proof: KernelCodeProof?) -> KernelService.CodeFinishBody {
+            .init(target: "VAULT", mode: "INHERITED", registrationRecord: "r", wrappedKey: "w", origin: nil, proof: proof)
+        }
+        let proof = try #require(Self.json(body(.init(trialToken: "t", finishLoginRequest: "f")))["proof"] as? [String: String])
+        #expect(proof == ["trialToken": "t", "finishLoginRequest": "f"])
+        #expect(try Self.json(body(nil))["proof"] == nil)
+    }
+
     @Test func kernelStateEvent_decodesTheOriginTheGatewaySpreads() throws {
         let payload = Data(#"{"reason":"created","epoch":3,"at":"2026-12-08T10:00:00.000Z","origin":"Qm9uam91ci1vcmlnaW5lMQ"}"#.utf8)
         let event = try MeeshyCoders.decoder(.socket).decode(KernelStateEvent.self, from: payload)

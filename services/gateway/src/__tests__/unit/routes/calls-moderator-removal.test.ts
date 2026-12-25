@@ -43,6 +43,7 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 import callRoutes from '../../../routes/calls';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439033';
@@ -59,12 +60,12 @@ type Target = { readonly id: string; readonly userId: string | null; readonly ro
 function harness(target: Target, options: { readonly withSocket?: boolean } = {}) {
   const emitted: Array<{ room: string; event: string; payload: unknown }> = [];
   const leftRooms: Array<{ from: string; room: string }> = [];
-  const io = {
+  const io = withLocalRooms({
     to: (room: string) => ({ emit: (event: string, payload: unknown) => void emitted.push({ room, event, payload }) }),
     in: (from: string) => ({
       fetchSockets: async () => [{ leave: (room: string) => void leftRooms.push({ from, room }) }],
     }),
-  };
+  });
   const handlers = new Map<string, Handler>();
   const register = (method: string) => (path: string, _opts: unknown, handler: Handler) => void handlers.set(`${method} ${path}`, handler);
   const findFirst = jest.fn<any>(async ({ where }: { where: Record<string, unknown> }) => {

@@ -183,6 +183,22 @@ describe('DELETE /communities/:id — le créateur supprime sa communauté (#920
     expect(prisma.rows('conversationShare')).toEqual([]);
   });
 
+  it('rend 200 quand CHAQUE relation bloquante du schéma porte une ligne (#26473 : une demande d’entrée bloquait tout)', async () => {
+    const blocking = communityRelationsFromSchema().filter(({ action }) => action === 'Restrict');
+    const rows = Object.fromEntries(blocking.map(({ model, field }) => [accessorOf(model), [
+      { id: `${model}-ici`, [field]: COMMUNITY_ID },
+      { id: `${model}-ailleurs`, [field]: OTHER_COMMUNITY_ID },
+    ]]));
+    const prisma = makeEmulatedPrisma(seedWith(rows));
+    app = await buildApp(prisma.client);
+
+    const res = await app.inject({ method: 'DELETE', url: `/communities/${COMMUNITY_ID}` });
+
+    expect(blocking.map(({ model }) => model)).toContain('CommunityJoinRequest');
+    expect(res.statusCode).toBe(200);
+    blocking.forEach(({ model }) => expect(prisma.rows(accessorOf(model)).map(({ id }) => id)).toEqual([`${model}-ailleurs`]));
+  });
+
   it('un membre qui n’est pas le créateur reçoit 403 et rien ne bouge', async () => {
     const prisma = makeEmulatedPrisma(seedWith());
     app = await buildApp(prisma.client, MEMBER_ID);

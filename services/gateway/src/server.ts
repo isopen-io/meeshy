@@ -69,7 +69,7 @@ import { MutationLogService } from './services/MutationLogService';
 import { registerAllRoutes } from './route-registration';
 import { canonicaliserCheminsOpenApi } from './utils/openapi-canonical-paths';
 import { InitService } from './services/InitService';
-import { bootstrapDatabase } from './services/database-bootstrap';
+import { openDatabase } from './services/database-bootstrap';
 import { MeeshySocketIOHandler } from './socketio/MeeshySocketIOHandler';
 import { CallCleanupService } from './services/CallCleanupService';
 import { shutdownEncryptionService } from './services/EncryptionService';
@@ -921,28 +921,12 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     logger.info('Initializing external services...');
     warnPushConfiguration(logger); // #17249
 
-    // Test database connection
-    try {
-      logger.info('🔍 Testing database connection...');
-      // Test connection with a simple query instead
-      await this.prisma.user.findFirst();
-      logger.info(`✓ Database connected successfully`);
-
-      // Séquence de démarrage de la base — SSOT `bootstrapDatabase`, qui tient
-      // ensemble ce qui est un invariant de CHAQUE boot (index, comptes semés)
-      // et ce qui est un ensemencement (derrière `shouldInitialize()`, porte
-      // qui ne s'ouvre que sur une base VIDE).
-      await bootstrapDatabase(new InitService(this.prisma), logger);
-
-    } catch (error) {
-      logger.error('✗ Database connection failed:', error);
-      logger.info('⚠️ Continuing without database initialization (development mode)');
-      logger.info('💡 To fix database issues:');
-      logger.info('   1. Check MongoDB credentials in .env file');
-      logger.info('   2. Ensure MongoDB is running and accessible');
-      logger.info('   3. Verify network connectivity to database');
-      // Don't throw error in development mode - continue without database
-    }
+    await openDatabase({
+      probe: () => this.prisma.user.findFirst({ select: { id: true } }),
+      steps: new InitService(this.prisma),
+      logger,
+      required: !config.isDev,
+    });
 
     // Initialize translation service
     try {

@@ -1,0 +1,8 @@
+{
+  "_doc": "Écrit par packages/libsignal-hpke-wasm/build.sh — ne pas éditer à la main.",
+  "libsignal": "0.106.2",
+  "rustToolchain": "1.98.1",
+  "wasmBindgen": "0.2.130",
+  "wasmSha256": "29b99f84ad0a0940ab81acf22da2d44dac3dd7edf80e821f1d7907217da6db0e",
+  "glueSha256": "4a77463a1fa2d8df223f72961bb3007ff5eb75c7e97b010ab1709065ce3bc03a"
+}

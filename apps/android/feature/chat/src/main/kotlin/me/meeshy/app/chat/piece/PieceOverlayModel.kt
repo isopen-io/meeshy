@@ -2,8 +2,10 @@ package me.meeshy.app.chat.piece
 
 import androidx.compose.runtime.Immutable
 import me.meeshy.app.chat.kernelKeepRequest
+import me.meeshy.app.chat.kernelProvenance
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.ObjectIdGuard
@@ -82,10 +84,11 @@ internal data class PieceOverlayModel(
     private val capabilities: PieceCapabilities = PieceCapabilities(),
     /** [PieceClearAddress] du message : la même réponse que son menu. Faux par défaut — échec fermé. */
     private val servesInClear: Boolean = false,
+    private val provenance: KeepProvenance? = null,
 ) {
     /** « Ajouter au Kernel » de la page [attachmentId] : son adresse en clair, ou `null` — alors le verbe n'existe pas. */
     fun kernelKeepRequest(attachmentId: String): KernelKeepRequest? =
-        pages.firstOrNull { it.attachmentId == attachmentId }?.takeIf { servesInClear }?.kernelKeepRequest
+        pages.firstOrNull { it.attachmentId == attachmentId }?.takeIf { servesInClear }?.kernelKeepRequest?.from(provenance)
 
     private fun menuFor(index: Int, kernelOffered: Boolean = false) = MessagePieceTarget.MenuContext(
         isProtected = pages.getOrNull(index)?.isProtected ?: true,
@@ -144,6 +147,7 @@ internal data class PieceOverlayModel(
                 exits = message.exitOffer(conversationIsEncrypted = conversationIsEndToEnd),
                 capabilities = capabilities,
                 servesInClear = PieceClearAddress.isReadable(message, conversationIsEndToEnd),
+                provenance = message.kernelProvenance,
             )
         }
 

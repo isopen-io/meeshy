@@ -23,14 +23,18 @@ import me.meeshy.core.kernel.deposit.KernelDepositPinStore
 import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
+import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelCodeProof
 import me.meeshy.core.kernel.service.KernelDepositServiceProviding
 import me.meeshy.core.kernel.service.KernelKeptServiceProviding
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelWrappedCategory
 
@@ -45,6 +49,7 @@ public data class KernelVaultState(
     val createdWhileLeaving: Boolean = false,
     val creationUnconfirmed: Boolean = false,
     val epoch: Int = 0,
+    val door: KernelDoorState = KernelDoorState(),
 )
 
 /**
@@ -65,6 +70,13 @@ public class KernelVault(
     depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
+    /** Un temps qui ne recule jamais, même quand l'heure de l'appareil est changée : la minute de grâce se juge dessus (#24595). */
+    private val elapsed: () -> Long = { System.nanoTime() / NANOS_PER_MS },
+    /** La dernière position connue de l'appareil, sans attendre ni demander ; lue seulement si l'alerte la porte (#22777). */
+    private val lastPosition: () -> KernelAlertPosition? = { null },
+    /** Relève la position à l'affichage du pavé, sans demander l'autorisation ; appelé seulement si l'alerte la porte. */
+    private val preparePosition: suspend () -> Unit = {},
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -85,7 +97,14 @@ public class KernelVault(
 
     /** L'ajout sans code (#25158). */
     public val deposits: KernelDeposits = KernelDeposits(this, depositService, depositPins, crypto)
+
+    /** L'assistant de création (#23918) : il vit autant que le coffre, jamais sur le disque. */
+    public val setup: KernelSetupAssistant = KernelSetupAssistant(this)
     internal val owed = KernelOwedWithdrawals(this, service, depositPins)
+
+    init {
+        openVaults.add(this)
+    }
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -104,19 +123,28 @@ public class KernelVault(
 
     public fun isReadable(category: KernelCategory): Boolean = ring.isReadable(category)
 
-    /** Le prochain instant où la minute d'un dossier à code propre expire ; l'écran y appelle [expireCategoryGrace]. */
-    public fun nextGraceDeadline(): Long? = grace.nextDeadline()
+    /** Ce qui reste, en millisecondes, avant que la minute d'un dossier à code propre expire ; l'écran appelle alors [expireCategoryGrace]. */
+    public fun graceLeftMs(): Long? = grace.nextDeadline()?.minus(elapsed())
 
     // État
 
     public suspend fun refresh() {
-        if (opaque == null) return mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+        reread()
+    }
+
+    /** `true` : l'état a été relu. */
+    private suspend fun reread(): Boolean {
+        if (opaque == null) {
+            mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+            return false
+        }
         try {
             val status = service.status()
             deposits.statusRead(status)
             mutable.update {
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }
+            return true
         } catch (error: KernelServiceError.Unavailable) {
             mutable.update { it.copy(phase = KernelPhase.Unavailable) }
         } catch (cancelled: CancellationException) {
@@ -124,6 +152,7 @@ public class KernelVault(
         } catch (error: Exception) {
             mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
         }
+        return false
     }
 
     /**
@@ -140,16 +169,19 @@ public class KernelVault(
 
     // Création (N1)
 
-    public suspend fun create(code: String): KernelCreateOutcome {
+    /** `kind` : la forme choisie, pour que le pavé s'ouvre dedans la prochaine fois (#22929). */
+    public suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome {
         val opaque = opaque ?: return KernelCreateOutcome.FAILED
         if (isAway) return KernelCreateOutcome.FAILED
         return working {
             val startedAt = epoch
+            if (openVaults.isClosing) return@working KernelCreateOutcome.FAILED
             var finishSent = false
             var origin: String? = null
             var grant: KernelSessionGrant? = null
             var adopted = false
             val masterKey = KernelCrypto.randomKey()
+            val door = KernelCodeDoor.vault(masterKey)
             val keys = KernelCategory.entries.associateWith { KernelCrypto.randomKey() }
             try {
                 val registration = opaque.startRegistration(code)
@@ -158,14 +190,18 @@ public class KernelVault(
                 val exportKey = KernelBase64Url.decode(finished.exportKey) ?: return@working KernelCreateOutcome.FAILED
                 val (wrappedMasterKey, wrapped) = exportKey.use { export ->
                     withContext(crypto) {
-                        val kek = KernelCrypto.kek(export, VAULT)
-                        kek.use { KernelCrypto.wrapMasterKey(masterKey, it) } to
+                        door.wrap(export) to
                             keys.map { (category, key) -> KernelWrappedCategory(category, KernelCrypto.wrapCategoryKey(key, masterKey, category.name)) }
                     }
                 }
+                val proposal = KernelSetupProposal(finished.record, wrappedMasterKey, wrapped, started.epoch, kind)
+                val login = opaque.startLogin(code)
+                val proof = service.setupTrial(proposal, login.request)?.let { trial ->
+                    withContext(crypto) { door.prove(trial, code, login.state, opaque).also { trial.proveFolders(keys, masterKey) } }
+                }
                 origin = expectOwnEcho("created")
                 finishSent = true
-                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin, started.epoch).also { grant = it }
+                val granted = service.setupFinish(proposal, origin, proof).also { grant = it }
                 val found = handOver<KernelDepositOpening>(crypto, { it.erase() }) { deposits.read(granted, masterKey, folders(keys, null)) }
                 adopted = adopt(startedAt, granted, masterKey, keys, deposits = found)
                 if (!adopted) {
@@ -194,6 +230,9 @@ public class KernelVault(
         }
     }
 
+    /** La relecture dit qu'aucun Kernel n'est né de cette création. */
+    internal fun creationRefuted() = mutable.update { it.copy(creationUnconfirmed = false) }
+
     // Ouverture (N3, N9)
 
     /**
@@ -206,23 +245,31 @@ public class KernelVault(
         return working {
             val target = category?.name ?: VAULT
             val startedAt = epoch
+            if (openVaults.isClosing) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
             val session = if (category == null) null else ring.session(clock())
             var granted: String? = null
+            var opened = false
+            moveDoor(KernelVaultDoor.Checking, category)
             try {
+                val position = alertPosition()
                 val login = opaque.startLogin(code)
                 val started = service.unlockStart(target, login.request, session)
                 val done = opaque.finishLogin(code, login.state, started.loginResponse)
-                    ?: return@working outcome(service.unlockAbort(started.loginId))
-                val grant = service.unlockFinish(started.loginId, done.finishRequest, session)
+                    ?: return@working outcome(service.unlockAbort(started.loginId, position))
+                val grant = service.unlockFinish(started.loginId, done.finishRequest, session, position)
                 granted = grant.sessionToken.takeIf { it != session }
                 if (epoch != startedAt || isAway) return@working refused(granted)
                 val exportKey = KernelBase64Url.decode(done.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
                 if (!exportKey.use { open(startedAt, grant, it, category, announces = !warmsRecents) }) return@working refused(granted)
                 granted = null
+                publishIfInside(startedAt) { moveDoor(KernelVaultDoor.Ajar, category) }
                 if (warmsRecents) {
-                    library.decodeEverything(firstPagesOnly = true)
+                    library.decodeEverything(firstPagesOnly = true) { done, total ->
+                        publishIfInside(startedAt) { advanceDoor(done, total, category) }
+                    }
                     if (epoch != startedAt) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 }
+                opened = publishIfInside(startedAt) { moveDoor(KernelVaultDoor.reading(1, 1), category) }
                 refresh()
                 if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
                 deposits.convertAfterOpening(startedAt, isPanel)
@@ -236,8 +283,36 @@ public class KernelVault(
             } catch (error: Exception) {
                 granted?.let(::revoke)
                 KernelUnlockOutcome.Failed(KernelPhases.problem(error))
+            } finally {
+                if (!opened) moveDoor(KernelVaultDoor.Closed, category)
             }
         }
+    }
+
+    /** Ce que l'alerte de cet essai portera : rien sans l'accord du propriétaire, et une position illisible n'arrête jamais un essai. */
+    private suspend fun alertPosition(): KernelAlertPosition? {
+        if (state.value.status?.alertPosition != true) return null
+        return withContext(crypto) { runCatching(lastPosition).getOrNull() }
+    }
+
+    /** Le pavé paraît : le relevé part à côté, l'essai ne l'attend jamais. Sans l'accord du propriétaire, rien n'est relevé. */
+    public suspend fun codePadShown() {
+        if (state.value.status?.alertPosition != true) return
+        try {
+            preparePosition()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Sans relevé, l'essai part avec la dernière position récente, ou sans position.
+        }
+    }
+
+    private fun moveDoor(door: KernelVaultDoor, category: KernelCategory?) = mutable.update { it.copy(door = KernelDoorState(door, category)) }
+
+    /** Les dossiers finissent ensemble, dans un ordre quelconque : la porte ne recule jamais. */
+    private fun advanceDoor(done: Int, total: Int, category: KernelCategory?) {
+        val next = KernelVaultDoor.reading(done, total)
+        mutable.update { if (next.openness > it.door.above(category).openness) it.copy(door = KernelDoorState(next, category)) else it }
     }
 
     /** Une ouverture doublée par une sortie : la session accordée (si elle est neuve) est révoquée, rien n'est adopté. */
@@ -247,8 +322,9 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
+    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587). */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        refresh()
+        if (!reread()) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure
@@ -385,25 +461,34 @@ public class KernelVault(
         return token?.let(::revoke) ?: Job().apply { complete() }
     }
 
-    private fun revoke(token: String): Job = scope.launch(NonCancellable) { runCatching { service.lock(token) } }
+    private fun revoke(token: String): Job =
+        scope.launch(NonCancellable) { runCatching { service.lock(token) } }.also(openVaults::revoking)
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
+        setup.pageLeft()
+        return forgetOpened()
+    }
+
+    /** Ce que l'ouverture a donné, sans toucher à l'assistant : une recréation de l'activité le retrouve à son étape. */
+    private fun forgetOpened(): String? {
         val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget() } }
         grace.reset()
         mutable.update {
             it.copy(
                 epoch = ring.epoch,
                 openedCategories = emptySet(),
+                door = KernelDoorState(),
                 phase = if (it.phase == KernelPhase.Open) KernelPhase.Loading else it.phase,
             )
         }
         return token
     }
 
-    /** L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en vol. */
+    /** L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en vol, et oublie le code qu'on choisissait. */
     public fun wentToBackground(): Job? {
         isAway = true
+        setup.pageLeft()
         if (!ring.hasSessionOrKeys() && working.get() == 0) return null
         val revocation = leave()
         return scope.launch {
@@ -413,13 +498,14 @@ public class KernelVault(
     }
 
     /**
-     * L'écran quitte la composition sans la croix (recréation de l'activité : thème, langue, taille de texte) : le
-     * coffre se referme et RELIT son état, pour rendre la porte au retour plutôt qu'un chargement sans fin.
+     * L'écran quitte la composition sans la croix : le coffre se referme et RELIT son état, pour rendre la porte au retour
+     * plutôt qu'un chargement sans fin. Seule une recréation de l'activité ([isRecreating] : thème, langue, taille de texte)
+     * garde l'étape de l'assistant ; changer d'onglet oublie le code choisi.
      */
-    public fun screenLeft(): Job {
-        val revocation = leave()
+    public fun screenLeft(isRecreating: Boolean): Job {
+        val revocation = (if (isRecreating) forgetOpened() else forgetKeys())?.let(::revoke)
         return scope.launch {
-            revocation.join()
+            revocation?.join()
             refresh()
         }
     }
@@ -430,9 +516,12 @@ public class KernelVault(
 
     // Session, clés
 
-    /** Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. */
+    /**
+     * Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. L'état se
+     * relit aussitôt : la sortie change l'époque, et l'opération qui lève n'est alors plus celle qui rendrait la porte.
+     */
     internal fun session(): String = ring.session(clock()) ?: run {
-        leave()
+        screenLeft(isRecreating = false)
         throw KernelServiceError.SessionRequired
     }
 
@@ -485,6 +574,19 @@ public class KernelVault(
         mutable.update { it.copy(lastError = null) }
     }
 
+    /**
+     * Le contenu d'un élément, pour la visionneuse. Un échec passe par [handle] : une session que la passerelle ne connaît
+     * plus referme le coffre et relit la porte, au lieu de laisser l'écran attendre (#23916). `null` ⇒ rien à montrer.
+     */
+    public suspend fun read(entry: KernelEntry, progress: (Double) -> Unit = {}): ByteArray? = try {
+        library.content(entry, progress)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        handle(error)
+        null
+    }
+
     // Échos, minute des dossiers (K3)
 
     internal fun expectOwnEcho(reason: String): String = KernelOwnEchoes.newOrigin().also { echoes.expect(reason, it, clock()) }
@@ -510,12 +612,12 @@ public class KernelVault(
 
     /** On sort d'un dossier à code propre : il reste lisible une minute. Un dossier qui hérite reste ouvert avec le Kernel. */
     public fun categoryLeft(category: KernelCategory) {
-        if (mode(category) == KernelCategoryMode.OWN_CODE && isReadable(category)) grace.left(category, clock())
+        if (mode(category) == KernelCategoryMode.OWN_CODE && isReadable(category)) grace.left(category, elapsed())
     }
 
     /** Les dossiers dont la minute est passée oublient leur clé ; le coffre reste ouvert. */
     public fun expireCategoryGrace() {
-        val expired = grace.expired(clock())
+        val expired = grace.expired(elapsed())
         if (expired.isEmpty()) return
         grace.drop(expired)
         closeCategories(expired)
@@ -531,35 +633,46 @@ public class KernelVault(
     internal suspend fun <T> toTheEnd(block: suspend () -> T): T = scope.async { block() }.await()
 
     /** Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée. Aucun fichier n'est rechiffré. */
-    public suspend fun changeVaultCode(code: String): Boolean = reRegister(VAULT, code, "code-changed", KernelCategoryMode.INHERITED) { exportKey ->
-        (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
-            KernelCrypto.kek(exportKey, VAULT).use { KernelCrypto.wrapMasterKey(mk, it) }
-        }
-    }
+    public suspend fun changeVaultCode(code: String, kind: KernelCodeKind? = null): Boolean = reRegister(code, "code-changed", category = null, kind)
 
     /** Active (ou change) le code propre d'une catégorie : sa clé est ré-enveloppée sous HKDF(MK ‖ export_key). */
-    public suspend fun setOwnCode(code: String, category: KernelCategory): Boolean =
-        reRegister(category.name, code, "category-code-changed", KernelCategoryMode.OWN_CODE) { exportKey ->
-            val mk = ring.masterKey() ?: throw KernelServiceError.SessionRequired
-            mk.use { masterKey ->
-                categoryKey(category).use { key ->
-                    KernelCrypto.ownCategoryWrappingKey(masterKey, exportKey, category.name)
-                        .use { KernelCrypto.wrapCategoryKey(key, it, category.name) }
-                }
-            }
-        }
+    public suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = reRegister(code, "category-code-changed", category, kind = null)
 
     /** Retire le code propre : la catégorie hérite de nouveau du code du Kernel. */
     public suspend fun removeOwnCode(category: KernelCategory): Boolean = toTheEnd {
         working {
             try {
-                val wrapped = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
-                    categoryKey(category).use { KernelCrypto.wrapCategoryKey(it, mk, category.name) }
-                }
                 val token = session()
-                withOwnEcho("category-code-changed") { origin ->
-                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin)
+                val (wrapped, proof) = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
+                    categoryKey(category).use { key -> returnedKey(category, key, mk, token) }
                 }
+                if (ring.session(clock()) != token) throw KernelServiceError.SessionRequired
+                withOwnEcho("category-code-changed") { origin ->
+                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin, proof)
+                }
+                refresh()
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                handle(error)
+                false
+            }
+        }
+    }
+
+    /** La clé d'un dossier sous la clé maîtresse, rouverte telle que la passerelle l'a reçue AVANT de remplacer l'ancienne (#26438). */
+    private suspend fun returnedKey(category: KernelCategory, key: ByteArray, masterKey: ByteArray, token: String): Pair<String, KernelCodeProof?> {
+        val wrapped = KernelCrypto.wrapCategoryKey(key, masterKey, category.name)
+        val trial = service.codeTrial(category.name, KernelCategoryMode.INHERITED, registrationRecord = "", wrapped, startLoginRequest = "", token)
+        return wrapped to trial?.proveReturned(category, key, masterKey)
+    }
+
+    /** « Position dans les alertes » (#22777), coffre ouvert. */
+    public suspend fun setAlertPosition(enabled: Boolean): Boolean = toTheEnd {
+        working {
+            try {
+                service.setAlertPosition(enabled, session())
                 refresh()
                 true
             } catch (cancelled: CancellationException) {
@@ -580,23 +693,17 @@ public class KernelVault(
         return remaining
     }
 
-    private suspend fun reRegister(
-        target: String,
-        code: String,
-        reason: String,
-        mode: KernelCategoryMode,
-        wrap: (ByteArray) -> String,
-    ): Boolean {
+    /** Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste. */
+    private suspend fun reRegister(code: String, reason: String, category: KernelCategory?, kind: KernelCodeKind?): Boolean {
         val opaque = opaque ?: return false
         return toTheEnd {
             working {
                 try {
                     val token = session()
-                    val registration = opaque.startRegistration(code)
-                    val response = service.codeStart(target, registration.request, token)
-                    val finished = opaque.finishRegistration(code, registration.state, response)
-                    val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: return@working false).use { withContext(crypto) { wrap(it) } }
-                    withOwnEcho(reason) { origin -> service.codeFinish(target, mode, finished.record, wrapped, token, origin) }
+                    (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { masterKey ->
+                        if (category == null) pose(KernelCodeDoor.vault(masterKey), code, token, reason, opaque, kind)
+                        else categoryKey(category).use { pose(KernelCodeDoor.category(category, it, masterKey), code, token, reason, opaque, kind) }
+                    }
                     refresh()
                     true
                 } catch (cancelled: CancellationException) {
@@ -607,6 +714,19 @@ public class KernelVault(
                 }
             }
         }
+    }
+
+    private suspend fun pose(door: KernelCodeDoor, code: String, token: String, reason: String, opaque: KernelOpaqueClient, kind: KernelCodeKind?) {
+        val registration = opaque.startRegistration(code)
+        val response = service.codeStart(door.target, registration.request, token)
+        val finished = opaque.finishRegistration(code, registration.state, response)
+        val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: throw KernelCodeNotProven()).use { withContext(crypto) { door.wrap(it) } }
+        val login = opaque.startLogin(code)
+        val proof = service.codeTrial(door.target, door.mode, finished.record, wrapped, login.request, token)
+            ?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
+        // Sortir du Kernel pendant l'essai l'arrête là : l'ancien code reste.
+        if (ring.session(clock()) != token) throw KernelServiceError.SessionRequired
+        withOwnEcho(reason) { origin -> service.codeFinish(door.target, door.mode, finished.record, wrapped, token, origin, proof, kind) }
     }
 
     /** L'origine est attendue AVANT l'envoi (l'événement peut précéder la réponse) et retirée si la requête échoue. */
@@ -668,5 +788,6 @@ public class KernelVault(
     private companion object {
         const val VAULT = "VAULT"
         const val HOUR_MS = 3_600_000L
+        const val NANOS_PER_MS = 1_000_000L
     }
 }

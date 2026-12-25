@@ -60,6 +60,7 @@ const pt = {
   'message.report.title': 'Denunciar esta mensagem',
   'message.menu.retry': 'Tentar novamente',
   'message.menu.discard': 'Descartar',
+  'message.menu.keep': 'Adicionar ao Kernel',
   'message.send.discarded': 'Mensagem descartada',
   'message.send.discarded.uncertain': 'Descartada neste dispositivo — pode já ter sido entregue',
   'message.menu.e2eeAbsent': 'Criptografia de ponta a ponta: sem reação nem fixação aqui, sem transcrição nem análise',

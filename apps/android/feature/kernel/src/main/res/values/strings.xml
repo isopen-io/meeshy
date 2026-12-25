@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kernel_attempt_succeeded">Succeeded</string>
-    <string name="kernel_attempt_failed">Failed</string>
-    <string name="kernel_journal_loading">Reading the attempt log</string>
     <string name="kernel_keep_device_memory">This phone doesn\'t have enough free memory to add this file right now.</string>
     <string name="kernel_error_password_not_set">Your account has no password yet. Create one to erase your Kernel.</string>
     <string name="kernel_error_too_many_attempts">Too many attempts. Try again in an hour.</string>
@@ -10,7 +7,6 @@
     <string name="kernel_keep_line_preview">Preview</string>
     <string name="kernel_keep_line_remove">Remove</string>
     <string name="kernel_keep_line_removeNamed">Remove %1$s</string>
-    <string name="kernel_attempt_interrupted">Interrupted opening</string>
     <string name="kernel_pause_interrupted">Several openings were interrupted. Your remaining attempts have not changed.</string>
     <string name="kernel_error_interrupted">An opening was interrupted. Try again a little later.</string>
     <string name="kernel_error_in_progress">Another opening is already in progress. Try again a little later.</string>

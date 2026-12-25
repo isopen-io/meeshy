@@ -22,7 +22,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { captureNowPlayingAudience, clearNowPlayingFor, hasNowPlaying, type NowPlayingRelayDeps } from '../nowPlaying/nowPlayingRelay';
 import { nowPlayingRelayDepsOf } from '../nowPlaying/nowPlayingDeps';
 import { forgetBatteryOf, reconcileBatteryOfAccount, type BatteryRelayDeps } from '../battery/batteryRelay';
-import { deviceStateRelaysOf } from '../battery/batteryDeps';
+import { deviceStateRelaysOf } from '../deviceState/deviceStateRelays';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
 import { forgetPhoneReachabilityOf, reconcilePhoneReachabilityOfAccount, type PhoneReachabilityRelayDeps } from '../phoneReachability/phoneReachabilityRelay';
 import { reconcileInactivityOfAccount, type InactivityRelayDeps } from '../inactivityCheck/inactivityRelay';
