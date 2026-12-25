@@ -884,8 +884,8 @@ async function runScheme(colorScheme) {
       };
     }, plus);
     check(
-      JSON.stringify(menu.entrees) === '["copy","report"]' && menu.hauteurs.every((h) => h >= 44) && (menu.declencheur?.every((c) => c >= 44) ?? false),
-      `${tag} st-amie-2 : le « … » d'un commentaire d'autrui offre Copier, Signaler, cibles de 44 px (#8734) — ${JSON.stringify(menu)}`,
+      JSON.stringify(menu.entrees) === '["copy","translate","report"]' && menu.hauteurs.every((h) => h >= 44) && (menu.declencheur?.every((c) => c >= 44) ?? false),
+      `${tag} st-amie-2 : le « … » d'un commentaire d'autrui offre Copier, Traduire, Signaler, cibles de 44 px (#8734) — ${JSON.stringify(menu)}`,
     );
     /* « Imager » a quitté le « … » (#16541) : il vit à découvert dans le rail
        de la rangée, en icône seule, cible de 44 px. */
