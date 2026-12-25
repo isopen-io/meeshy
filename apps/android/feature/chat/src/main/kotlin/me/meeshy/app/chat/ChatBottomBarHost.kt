@@ -53,7 +53,8 @@ internal fun ChatBottomBarHost(host: ChatHostContext) {
         label = "composer-or-selection",
     ) { selecting ->
         if (selecting) return@AnimatedContent ChatSelectionBar(host)
-        val sendReference = host.actions.sendStickerReference.takeUnless { host.state.isEndToEnd }
+        val sendReference = host.actions.sendStickerReference
+            .takeIf { StickerReferenceAdmission.admits(LocalChatSignalClearance.current, host.state.isEndToEnd) }
         CompositionLocalProvider(LocalComposerStickerReferenceSend provides sendReference) { ChatComposerDock(host) }
     }
 }

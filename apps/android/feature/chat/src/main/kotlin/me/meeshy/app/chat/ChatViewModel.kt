@@ -133,6 +133,7 @@ class ChatViewModel @Inject constructor(
      */
     @me.meeshy.core.common.DefaultDispatcher
     private val projectionDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Main.immediate,
+    regimeLedger: me.meeshy.sdk.e2ee.EndToEndRegimeLedger = me.meeshy.sdk.e2ee.EndToEndRegimeLedger.None,
 ) : ViewModel() {
 
     private val conversationId: String = checkNotNull(savedStateHandle[CONVERSATION_ID_ARG]) {
@@ -232,6 +233,7 @@ class ChatViewModel @Inject constructor(
         languageIdentifier = languageIdentifier,
         mentionContacts = mentionContacts,
         endToEnd = endToEnd,
+        clearance = { regimeLedger.clearance(conversationId, _state.value.encryptionMode) },
         pendingPreviews = pendingPreviews,
         readMentionOpenness = { id -> conversationRepository.getById(id).getOrNull()?.openCommunity },
     )

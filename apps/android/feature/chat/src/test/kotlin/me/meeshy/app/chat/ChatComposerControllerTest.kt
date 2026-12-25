@@ -36,6 +36,7 @@ import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.ParticipantPermissions
+import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
@@ -77,6 +78,7 @@ class ChatComposerControllerTest {
         drafts: Map<String, ConversationDraft> = emptyMap(),
         identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
         endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
+        clearance: ConversationClearance = ConversationClearance.CLEAR,
     ): Rig {
         val flow = MutableStateFlow(initial)
         val messages = MutableStateFlow(loaded)
@@ -115,6 +117,7 @@ class ChatComposerControllerTest {
             recentEmojis = recents,
             languageIdentifier = identifier,
             endToEnd = endToEnd,
+            clearance = { clearance },
         )
         return Rig(controller, flow, messages, repo, socket, workManager, draftStore, uploads, holder, recents)
     }
@@ -765,6 +768,27 @@ class ChatComposerControllerTest {
 
         verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
         assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+    }
+
+    @Test
+    fun `#22993 a conversation whose mode is unknown, or learned end-to-end, sends no GIF and asks nothing`() = runTest {
+        listOf(ConversationClearance.UNKNOWN, ConversationClearance.END_TO_END).forEach { clearance ->
+            val r = rig(initial = ChatUiState(conversationId = "c1", replyingToMessageId = "r1"), clearance = clearance)
+
+            assertThat(r.controller.sendStickerReference(gif)).isFalse()
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) {
+                r.repo.sendOptimistic(
+                    conversationId = any(), content = any(), originalLanguage = any(), sender = any(), replyToId = any(),
+                    storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = any(),
+                    messageType = any(), attachmentUploadCmids = any(), attachments = any(),
+                    location = any(), forwardedAttachmentIds = any(), sticker = any(), origin = any(),
+                )
+            }
+            verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+            assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+        }
     }
 
     // --- shared place (#13316) -----------------------------------------------------------------
