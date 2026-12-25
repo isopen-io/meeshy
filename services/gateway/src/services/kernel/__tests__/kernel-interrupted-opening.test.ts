@@ -36,6 +36,7 @@ function noticePrisma(now: () => Date) {
       create: async ({ data }: { data: { eventType: string } }) => { const row = { ...data, id: String(events.length), createdAt: now() }; events = [...events, row]; return row; },
       deleteMany: async ({ where }: { where: { id: string } }) => { events = events.filter((e) => e.id !== where.id); },
     },
+    written: () => events.map(({ eventType }) => eventType),
     user: { findUnique: async () => ({ email: 'x@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: 'Europe/Paris' }) },
   };
 }
@@ -224,6 +225,14 @@ describe('les ouvertures interrompues restent limitées à part', () => {
     await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
     expect(await h.attempt(CODE)).toBe(true);
   });
+
+  it('la remise à zéro ne garde aucune trace des essais, date du dernier échec comprise', async () => {
+    const h = await openedVault();
+    await h.attempt('1');
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 1, lastFailureAt: h.now() });
+    await resetKernelLedger(h.prisma, h.ledger().vaultId, h.now());
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 0, lastFailureAt: null, lockedUntil: null, interruptedAt: null });
+  });
 });
 
 describe('aucun essai n’échappe au compte, aucun ne se compte deux fois', () => {
@@ -370,6 +379,7 @@ describe('le propriétaire le sait', () => {
     await notify();
     await notify();
     expect(sent).toHaveLength(1);
+    expect(KERNEL_EVENT_TYPES).toEqual(expect.arrayContaining(prisma.written()));
     clock = new Date(clock.getTime() + 24 * HOUR);
     await notify();
     expect(sent).toHaveLength(2);
