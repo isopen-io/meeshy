@@ -399,9 +399,9 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    */
   'attachments/atRest/atRestBackfill.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
-      "Lit seulement les identifiants des messages d'une conversation chiffrée au repos pour en sceller " +
+      "Lit seulement les identifiants des messages d'une conversation chiffrée au repos, ou des pièces récentes, pour en sceller " +
       'les pièces sur le disque ; aucun lecteur, aucun contenu servi.',
   },
   /**
