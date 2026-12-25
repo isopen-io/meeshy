@@ -68,6 +68,7 @@ struct ShareDeviceCopier {
     var ledger: EndToEndRegimeLedger = .shared
     var isOnline: () -> Bool = { NetworkMonitor.shared.isOnline }
     var currentUserId: () -> String = { AuthManager.shared.currentUser?.id ?? "" }
+    // Défaut de COMPOSITION (langue du nouveau message, repli « fr ») — pas une lecture (#26305).
     var preferredLanguages: () -> [String] = { AuthManager.shared.currentUser?.preferredContentLanguages ?? [] }
 
     // MARK: - Ce qui sort d'un message

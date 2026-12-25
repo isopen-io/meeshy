@@ -27,6 +27,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         "Main/Views/ConversationView.swift", "Call/Views/CallDeclineSheet.swift",
         "Stories/Services/StoryPhotoSaveService.swift", "Stories/ViewModels/StoryExportShareViewModel.swift",
         "Settings/Views/PrivacyPolicyView.swift", "Settings/Views/TermsOfServiceView.swift",
+        "Share/ShareDeviceCopier.swift",
     ]
 
     private static let feed = [
