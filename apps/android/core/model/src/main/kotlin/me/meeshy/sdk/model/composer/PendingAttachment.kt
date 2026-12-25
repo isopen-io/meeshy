@@ -61,6 +61,10 @@ data class PendingAttachment(
     val phase: PendingAttachmentPhase = PendingAttachmentPhase.Preparing,
     /** Une pièce du Kernel tient son contenu en mémoire, jamais dans un fichier (#24444) ; `null` pour toute autre pièce. */
     val held: HeldContent? = null,
+    /** La part arrivée, de 0 à 1 ; `null` tant qu'on ne sait pas la dire (#23875). */
+    val progress: Float? = null,
+    /** L'image choisie, montrée pendant qu'elle se copie ; `null` pour ce qui n'est pas une image (#23875). */
+    val sourceUri: String? = null,
 ) {
     val isReady: Boolean get() = phase is PendingAttachmentPhase.Ready
 

@@ -9,7 +9,7 @@ import me.meeshy.core.kernel.vault.KernelPickEvent
 internal fun ComposerTrayController.receive(event: KernelPickEvent) {
     when (event) {
         is KernelPickEvent.Started -> beginHeld(event.id, event.name, event.mimeType, event.thumbnail)
-        is KernelPickEvent.Progressed -> Unit
+        is KernelPickEvent.Progressed -> progressed(event.id, event.fraction.toFloat())
         is KernelPickEvent.Delivered -> completeHeld(event.id, event.data)
         is KernelPickEvent.Failed -> remove(event.id)
     }

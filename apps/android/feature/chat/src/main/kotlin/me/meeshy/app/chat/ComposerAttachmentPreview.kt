@@ -2,6 +2,7 @@ package me.meeshy.app.chat
 
 import android.media.MediaPlayer
 import android.widget.VideoView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -24,9 +25,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import coil.compose.AsyncImage
 import java.io.File
 import me.meeshy.feature.chat.R
+import me.meeshy.sdk.model.composer.HeldContent
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.ui.component.viewer.ViewerDialog
@@ -44,14 +47,19 @@ internal fun ComposerAttachmentPreview(
     onDismiss: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val path = item.localPath ?: return
-    ViewerDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val held = item.held
+    val path = item.localPath
+    if (path == null && held == null) return
+    // Une pièce du Kernel reste hors des captures, comme dans le coffre (#23875).
+    val secure = if (held != null) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
+    ViewerDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = secure)) {
         Box(Modifier.fillMaxSize().background(MeeshyMediaChromeColors.MediaBackdrop)) {
-            when (item.type) {
-                PendingAttachmentType.IMAGE -> ZoomableFile(path)
-                PendingAttachmentType.VIDEO -> VideoFile(path)
-                PendingAttachmentType.AUDIO -> AudioFile(path)
-                PendingAttachmentType.FILE -> Text(
+            when {
+                held != null && item.type == PendingAttachmentType.IMAGE -> HeldPicture(held)
+                path != null && item.type == PendingAttachmentType.IMAGE -> ZoomableFile(path)
+                path != null && item.type == PendingAttachmentType.VIDEO -> VideoFile(path)
+                path != null && item.type == PendingAttachmentType.AUDIO -> AudioFile(path)
+                else -> Text(
                     text = item.fileName.orEmpty(),
                     color = MeeshyMediaChromeColors.OnMedia,
                     modifier = Modifier.align(Alignment.Center),
@@ -68,7 +76,18 @@ internal fun ComposerAttachmentPreview(
 }
 
 @Composable
-private fun ZoomableFile(path: String) {
+private fun ZoomableFile(path: String) = Zoomable { zoomed ->
+    AsyncImage(model = File(path), contentDescription = null, contentScale = ContentScale.Fit, modifier = zoomed)
+}
+
+@Composable
+private fun HeldPicture(held: HeldContent) {
+    val image = rememberHeldPicture(held) ?: return
+    Zoomable { zoomed -> Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Fit, modifier = zoomed) }
+}
+
+@Composable
+private fun Zoomable(content: @Composable (Modifier) -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
@@ -77,11 +96,8 @@ private fun ZoomableFile(path: String) {
         offsetX = if (scale > 1f) offsetX + pan.x else 0f
         offsetY = if (scale > 1f) offsetY + pan.y else 0f
     }
-    AsyncImage(
-        model = File(path),
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        modifier = Modifier
+    content(
+        Modifier
             .fillMaxSize()
             .transformable(state)
             .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX; translationY = offsetY },

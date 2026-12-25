@@ -7,6 +7,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -109,7 +110,7 @@ class ComposerTrayController @Inject constructor(
         val info = AttachmentSourceInfo(name, mime, 0L)
         scope.launch {
             try {
-                admitSource(info, provenance, sourceKey)?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
+                admitSource(info, provenance, sourceKey, source = Uri.fromFile(file))?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
             } finally {
                 ingestor.delete(listOf(file.path))
             }
@@ -119,7 +120,7 @@ class ComposerTrayController @Inject constructor(
     private suspend fun stageAll(uris: List<Uri>, origin: ContentOrigin) = coroutineScope {
         for (uri in uris) {
             val info = runCatching { ingestor.describe(uri) }.getOrNull() ?: UNKNOWN_SOURCE
-            val placeholder = admitSource(info, UploadProvenance(origin)) ?: continue
+            val placeholder = admitSource(info, UploadProvenance(origin), source = uri) ?: continue
             launch { prepareFrom(uri, placeholder, info) }
         }
     }
@@ -131,6 +132,7 @@ class ComposerTrayController @Inject constructor(
         sourceKey: String? = null,
         id: String? = null,
         held: HeldContent? = null,
+        source: Uri? = null,
     ): PendingAttachment? {
         if (!ComposerAttachmentLimits.admitsUpload(info.sizeBytes)) {
             reportTooLarge(info.fileName)
@@ -139,7 +141,8 @@ class ComposerTrayController @Inject constructor(
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         val declared = provenance.withAudioKindFor(info.mimeType)
         return placeholderFor(info, id ?: idFactory())
-            .copy(held = held, origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
+            .let { it.copy(sourceUri = source?.toString().takeIf { _ -> it.type == PendingAttachmentType.IMAGE }) }
+            .copy(held = held, progress = held?.let { 0f }, origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
             .takeIf(::admit)
     }
 
@@ -156,7 +159,7 @@ class ComposerTrayController @Inject constructor(
     }
 
     private suspend fun prepareFrom(uri: Uri, placeholder: PendingAttachment, info: AttachmentSourceInfo) =
-        prepare(placeholder, info.fileName) { ingestor.ingest(uri, placeholder.id, info) }
+        prepare(placeholder, info.fileName) { ingestor.ingest(uri, placeholder.id, info) { progressed(placeholder.id, it) } }
 
     /** Ajoute un contenu déjà en mémoire (vocal enregistré, photo de la caméra). */
     fun stageBytes(bytes: ByteArray, fileName: String?, declaredMimeType: String?) {
@@ -181,6 +184,14 @@ class ComposerTrayController @Inject constructor(
         admitSource(info, UploadProvenance(ContentOrigin.IMPORTED), id = id, held = HeldContent(thumbnail))
     }
 
+    /** La part arrivée de la pièce [id] : l'anneau ne bouge qu'au pourcentage entier, et n'en revient jamais en arrière (#23875). */
+    fun progressed(id: String, fraction: Float) {
+        val percent = (fraction.coerceIn(0f, 1f) * WHOLE).toInt()
+        val item = _state.value.items.firstOrNull { it.id == id } ?: return
+        if (item.isReady || percent <= ((item.progress ?: -1f) * WHOLE).roundToInt()) return
+        reduce { state -> PendingAttachmentsReducer.update(state, id) { if (it.isReady) it else it.copy(progress = percent / WHOLE) } }
+    }
+
     /** Le contenu de la pièce [id] est là. Une pièce retirée entre-temps n'entre plus, et [bytes] s'efface. */
     fun completeHeld(id: String, bytes: ByteArray) {
         val item = _state.value.items.firstOrNull { it.id == id }
@@ -190,7 +201,7 @@ class ComposerTrayController @Inject constructor(
             remove(id)
             return reportTooLarge(item.fileName)
         }
-        reduce { state -> PendingAttachmentsReducer.update(state, id) { it.copy(sizeBytes = bytes.size.toLong(), phase = PendingAttachmentPhase.Ready) } }
+        reduce { state -> PendingAttachmentsReducer.update(state, id) { it.copy(sizeBytes = bytes.size.toLong(), progress = null, phase = PendingAttachmentPhase.Ready) } }
     }
 
     /** Retire une pièce : son fichier et sa vignette partent, et elle ne revient jamais. */
@@ -391,6 +402,7 @@ class ComposerTrayController @Inject constructor(
 
     private companion object {
         const val NOTICE_BUFFER = 8
+        const val WHOLE = 100f
         val UNKNOWN_SOURCE = AttachmentSourceInfo(fileName = null, mimeType = "application/octet-stream", sizeBytes = 0L)
     }
 }

@@ -39,6 +39,7 @@ class ComposerTrayControllerTest {
         val deleted = mutableListOf<String>()
         val ingested = mutableListOf<String>()
         val copiedSizes = mutableMapOf<String, Long>()
+        val progress = mutableMapOf<String, Float>()
 
         override suspend fun describe(uri: Uri): AttachmentSourceInfo =
             infos[uri.toString()] ?: AttachmentSourceInfo(null, "application/octet-stream", 0L)
@@ -48,6 +49,11 @@ class ComposerTrayControllerTest {
             if (uri.toString() in failing) return null
             ingested += uri.toString()
             return IngestedFile("/work/${id}_${info.fileName}", copiedSizes[uri.toString()] ?: info.sizeBytes)
+        }
+
+        override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo, onProgress: (Float) -> Unit): IngestedFile? {
+            progress[uri.toString()]?.let(onProgress)
+            return ingest(uri, id, info)
         }
 
         override suspend fun ingestBytes(bytes: ByteArray, id: String, fileName: String?, mimeType: String) =
@@ -460,5 +466,35 @@ class ComposerTrayControllerTest {
         assertThat(r.tray.heldMayLeave()).isFalse()
         assertThat(r.host.errors.single()).contains("Kernel")
         assertThat(r.tray.state.value.items).hasSize(2)
+    }
+
+    @Test
+    fun `a Kernel piece shows its picture and its share at once, and its share never goes back`() = runTest {
+        val r = rig()
+
+        r.startKernelPiece()
+        assertThat(r.tray.state.value.items.single().held?.thumbnail).isEqualTo(byteArrayOf(9))
+        assertThat(r.tray.state.value.items.single().progress).isEqualTo(0f)
+
+        r.tray.receive(KernelPickEvent.Progressed("k1", 0.45))
+        r.tray.receive(KernelPickEvent.Progressed("k1", 0.30))
+        assertThat(r.tray.state.value.items.single().progress).isWithin(0.001f).of(0.45f)
+    }
+
+    @Test
+    fun `a photo of the library shows itself and its share while it is copied`() = runTest {
+        val r = rig()
+        val uri = r.source("content://a", "a.jpg", "image/jpeg")
+        r.ingestor.progress["content://a"] = 0.6f
+        r.ingestor.gates["content://a"] = CompletableDeferred()
+
+        r.tray.stageUris(listOf(uri))
+        advanceUntilIdle()
+
+        val item = r.tray.state.value.items.single()
+        assertThat(item.phase).isEqualTo(PendingAttachmentPhase.Preparing)
+        assertThat(item.sourceUri).isEqualTo("content://a")
+        assertThat(item.progress).isWithin(0.001f).of(0.6f)
+        r.ingestor.gates.getValue("content://a").complete(Unit)
     }
 }
