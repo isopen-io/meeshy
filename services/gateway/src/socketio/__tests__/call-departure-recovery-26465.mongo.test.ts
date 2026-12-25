@@ -124,8 +124,11 @@ describeWithMongod('la reprise d’un départ en échec, sur une vraie base (#26
   it('un départ écrit dont la relecture échoue s’annonce aux autres, et la personne sort de la salle', async () => {
     const call = await world.inCall('group', 3, 3);
     const leave = world.callService.leaveCall.bind(world.callService);
+    const leftAt = async () => (await world.prisma.callParticipant.findFirstOrThrow({ where: { callSessionId: call.callId, participantId: call.members[1]!.participantId } })).leftAt;
+    let written: Date | null = null;
     jest.spyOn(world.callService, 'leaveCall').mockImplementationOnce(async (data) => {
       await leave(data);
+      written = await leftAt();
       throw OUTAGE;
     });
 
@@ -134,6 +137,8 @@ describeWithMongod('la reprise d’un départ en échec, sur une vraie base (#26
     await until(() => call.seated[2]!.heard.includes(CALL_EVENTS.PARTICIPANT_LEFT));
     await until(async () => (await world.io.in(ROOMS.call(call.callId)).fetchSockets()).length === 2);
     expect(call.seated[0]!.heard).not.toContain(CALL_EVENTS.ENDED);
+    expect(written).not.toBeNull();
+    expect(await leftAt()).toEqual(written);
     expect((await world.written(call.callId)).live).toEqual([call.members[0]!.participantId, call.members[2]!.participantId].sort());
   });
 
