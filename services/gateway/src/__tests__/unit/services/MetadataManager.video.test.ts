@@ -6,14 +6,15 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import type { FfprobeData, FfprobeStream } from 'fluent-ffmpeg';
 
-const mockFfprobe = jest.fn() as jest.MockedFunction<any>;
+const mockProbe = jest.fn() as jest.MockedFunction<any>;
 
 jest.mock('sharp', () => jest.fn());
-jest.mock('fluent-ffmpeg', () => ({
-  ffprobe: (path: string, _options: readonly string[], callback: Function) => mockFfprobe(path, callback),
-}));
+// The probe answers what the tool would have written; reading that answer is the real code.
+jest.mock('../../../services/attachments/media-probe', () => {
+  const actual = jest.requireActual<typeof import('../../../services/attachments/media-probe')>('../../../services/attachments/media-probe');
+  return { ...actual, probeMedia: async (...call: unknown[]) => actual.probedMediaOf(await mockProbe(...call)) };
+});
 jest.mock('pdf-parse', () => ({
   PDFParse: jest.fn(),
 }));
@@ -41,7 +42,7 @@ describe('MetadataManager', () => {
 
   describe('extractVideoMetadata', () => {
     it('should extract video metadata with ffprobe', async () => {
-      const mockFfprobeData: Partial<FfprobeData> = {
+      const answer = {
         streams: [
           {
             codec_type: 'video',
@@ -49,24 +50,19 @@ describe('MetadataManager', () => {
             width: 1920,
             height: 1080,
             r_frame_rate: '30/1',
-          } as FfprobeStream,
+          },
         ],
         format: {
           duration: 120.5, // In seconds from frontend
           bit_rate: '5000000',
-        } as any,
+        },
       };
 
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        callback(null, mockFfprobeData);
-      });
+      mockProbe.mockResolvedValue(answer);
 
       const result = await metadataManager.extractVideoMetadata('test/video.mp4');
 
-      expect(mockFfprobe).toHaveBeenCalledWith(
-        '/test/uploads/test/video.mp4',
-        expect.any(Function)
-      );
+      expect(mockProbe).toHaveBeenCalledWith('/test/uploads/test/video.mp4', { timeoutMs: 30_000 });
       expect(result).toEqual({
         duration: 120500, // Milliseconds (Math.round(120.5 * 1000)) (120.5 * 1000)
         width: 1920,
@@ -78,11 +74,9 @@ describe('MetadataManager', () => {
     });
 
     it('records a video filmed upright on a phone with its portrait display size', async () => {
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        callback(null, {
-          streams: [{ index: 0, codec_type: 'video', width: 1920, height: 1080, side_data_list: [{ rotation: -90 }] } as FfprobeStream],
-          format: {} as any,
-        });
+      mockProbe.mockResolvedValue({
+        streams: [{ index: 0, codec_type: 'video', width: 1920, height: 1080, side_data_list: [{ rotation: -90 }] }],
+        format: {},
       });
 
       const result = await metadataManager.extractVideoMetadata('test/portrait.mp4');
@@ -91,19 +85,17 @@ describe('MetadataManager', () => {
     });
 
     it('should calculate fps from frame rate fraction', async () => {
-      const mockFfprobeData: Partial<FfprobeData> = {
+      const answer = {
         streams: [
           {
             codec_type: 'video',
             r_frame_rate: '24000/1001', // 23.976 fps
-          } as FfprobeStream,
+          },
         ],
-        format: {} as any,
+        format: {},
       };
 
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        callback(null, mockFfprobeData);
-      });
+      mockProbe.mockResolvedValue(answer);
 
       const result = await metadataManager.extractVideoMetadata('test/video.mp4');
 
@@ -111,18 +103,16 @@ describe('MetadataManager', () => {
     });
 
     it('should handle video without video stream', async () => {
-      const mockFfprobeData: Partial<FfprobeData> = {
+      const answer = {
         streams: [
           {
             codec_type: 'audio', // No video stream
-          } as FfprobeStream,
+          },
         ],
-        format: {} as any,
+        format: {},
       };
 
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        callback(null, mockFfprobeData);
-      });
+      mockProbe.mockResolvedValue(answer);
 
       const result = await metadataManager.extractVideoMetadata('test/audio-only.mp4');
 
@@ -137,50 +127,38 @@ describe('MetadataManager', () => {
     });
 
     it('should handle ffprobe errors', async () => {
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        callback(new Error('ffprobe error'));
-      });
+      mockProbe.mockRejectedValue(new Error('ffprobe error'));
 
       await expect(
         metadataManager.extractVideoMetadata('test/corrupted.mp4')
       ).rejects.toThrow('ffprobe error');
     });
 
-    it('should timeout after 30 seconds', async () => {
-      jest.useFakeTimers();
+    it('should hand back the refusal of a tool that ran out of time', async () => {
+      mockProbe.mockRejectedValue(new Error('ffprobe timeout after 30 seconds'));
 
-      mockFfprobe.mockImplementation((path: string, callback: Function) => {
-        // Never call callback - simulate hang
-      });
-
-      const promise = metadataManager.extractVideoMetadata('test/hanging.mp4');
-
-      // Fast-forward time
-      jest.advanceTimersByTime(30000);
-
-      await expect(promise).rejects.toThrow('ffprobe timeout after 30 seconds');
-      jest.useRealTimers();
+      await expect(
+        metadataManager.extractVideoMetadata('test/hanging.mp4')
+      ).rejects.toThrow('ffprobe timeout after 30 seconds');
     });
 
     it('should extract metadata from different video codecs', async () => {
       const codecs = ['h264', 'vp8', 'vp9', 'av1'];
 
       for (const codec of codecs) {
-        const mockFfprobeData: Partial<FfprobeData> = {
+        const answer = {
           streams: [
             {
               codec_type: 'video',
               codec_name: codec,
               width: 1280,
               height: 720,
-            } as FfprobeStream,
+            },
           ],
-          format: {} as any,
+          format: {},
         };
 
-        mockFfprobe.mockImplementation((path: string, callback: Function) => {
-          callback(null, mockFfprobeData);
-        });
+        mockProbe.mockResolvedValue(answer);
 
         const result = await metadataManager.extractVideoMetadata(`test/video.${codec}`);
 

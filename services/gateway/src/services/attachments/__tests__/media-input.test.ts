@@ -56,8 +56,8 @@ beforeAll(() => {
   folder = mkdtempSync(path.join(os.tmpdir(), 'media-input-'));
   RECORDINGS.forEach(([name, args]) => record(name, args));
   record('long.mp4', ['-f', 'lavfi', '-i', 'testsrc=duration=3:size=64x64:rate=10', '-c:v', 'libx264', '-pix_fmt', 'yuv420p']);
-  // Une liste de lecture : elle ne porte rien elle-même.
-  writeFileSync(at('liste.mov'), ['ffconcat version 1.0', 'file long.mp4', 'duration 3', ''].join('\n'));
+  // Un format que l'outil connaît, et que Meeshy ne reçoit pas.
+  writeFileSync(at('autre.mov'), ['ffconcat version 1.0', 'file long.mp4', 'duration 3', ''].join('\n'));
 });
 
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
@@ -67,9 +67,9 @@ describe('l’entrée d’une commande ffmpeg ou ffprobe', () => {
     expect(formatOf(at(name))).not.toBeNull();
   });
 
-  it('n’ouvre pas une liste, que l’outil lirait sans elle', () => {
-    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=format_name', '-of', 'csv=p=0', at('liste.mov')]).toString().trim()).toBe('concat');
-    expect(formatOf(at('liste.mov'))).toBeNull();
+  it('n’ouvre pas un autre format, que l’outil lirait sans elle', () => {
+    expect(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=format_name', '-of', 'csv=p=0', at('autre.mov')]).toString().trim()).toBe('concat');
+    expect(formatOf(at('autre.mov'))).toBeNull();
   });
 
   it('ne lit que le disque', () => {
@@ -78,43 +78,43 @@ describe('l’entrée d’une commande ffmpeg ou ffprobe', () => {
   });
 });
 
-describe('chaque lecture de la passerelle refuse une liste', () => {
+describe('chaque lecture de la passerelle refuse un autre format', () => {
   const manager = (): MetadataManager => new MetadataManager(folder);
 
   it('la mesure d’une vidéo', async () => {
     await expect(manager().extractVideoMetadata('film.mp4')).resolves.toMatchObject({ width: 64, height: 64 });
-    await expect(manager().extractVideoMetadata('liste.mov')).rejects.toThrow();
+    await expect(manager().extractVideoMetadata('autre.mov')).rejects.toThrow();
   });
 
   it('le relevé des pistes', async () => {
     await expect(manager().probeMediaStreams(at('film.mp4'))).resolves.toEqual({ video: true, audio: true });
-    await expect(manager().probeMediaStreams(at('liste.mov'))).resolves.toBeNull();
+    await expect(manager().probeMediaStreams(at('autre.mov'))).resolves.toBeNull();
   });
 
   it('la vignette', async () => {
     await expect(manager().generateVideoThumbnail('long.mp4')).resolves.toBe('long_thumb.jpg');
-    await expect(manager().generateVideoThumbnail('liste.mov')).resolves.toBeNull();
+    await expect(manager().generateVideoThumbnail('autre.mov')).resolves.toBeNull();
   });
 
   it('l’empreinte d’image', async () => {
     await expect(ThumbHashGenerator.generate(at('film.mp4'), 'video/mp4')).resolves.toEqual(expect.any(String));
-    await expect(ThumbHashGenerator.generate(at('liste.mov'), 'video/mp4')).resolves.toBeNull();
+    await expect(ThumbHashGenerator.generate(at('autre.mov'), 'video/mp4')).resolves.toBeNull();
   });
 
   it('le retrait des métadonnées, qui laisse le fichier intact', async () => {
     await expect(stripVideoMetadataFile({ filePath: at('film.mov'), mimeType: 'video/quicktime' })).resolves.toBe(true);
-    await expect(stripVideoMetadataFile({ filePath: at('liste.mov'), mimeType: 'video/quicktime' })).rejects.toThrow();
+    await expect(stripVideoMetadataFile({ filePath: at('autre.mov'), mimeType: 'video/quicktime' })).rejects.toThrow();
   });
 
   it('les deux encodages', async () => {
     const plan = { maxLongSide: 64, targetVideoBitrateKbps: 200, targetAudioBitrateKbps: 64, crf: 30 };
     await expect(runFfmpeg(buildVideoTranscodeArgs(at('film.mp4'), at('a.mp4'), plan))).resolves.toBeUndefined();
-    await expect(runFfmpeg(buildVideoTranscodeArgs(at('liste.mov'), at('b.mp4'), plan))).rejects.toThrow();
-    await expect(runFfmpeg(buildCompatibilityRenditionArgs(at('liste.mov'), at('c.mp4'), { maxLongSide: 64, crf: 30, toneMap: false }))).rejects.toThrow();
+    await expect(runFfmpeg(buildVideoTranscodeArgs(at('autre.mov'), at('b.mp4'), plan))).rejects.toThrow();
+    await expect(runFfmpeg(buildCompatibilityRenditionArgs(at('autre.mov'), at('c.mp4'), { maxLongSide: 64, crf: 30, toneMap: false }))).rejects.toThrow();
   });
 
   it('le filigrane', async () => {
     await expect(applyVideoWatermark({ sourcePath: at('film.mp4'), destPath: at('e.mp4'), handle: '@awa', mediaId: 'm1' })).resolves.toBeUndefined();
-    await expect(applyVideoWatermark({ sourcePath: at('liste.mov'), destPath: at('d.mp4'), handle: '@awa', mediaId: 'm1' })).rejects.toThrow();
+    await expect(applyVideoWatermark({ sourcePath: at('autre.mov'), destPath: at('d.mp4'), handle: '@awa', mediaId: 'm1' })).rejects.toThrow();
   });
 });

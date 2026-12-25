@@ -7,16 +7,15 @@ import sharp from 'sharp';
 import { promises as fs } from 'fs';
 import path from 'path';
 import os from 'os';
-import { spawn } from 'child_process';
 import { v4 as uuidv4 } from 'uuid';
 import { PDFParse } from 'pdf-parse';
-import * as ffmpeg from 'fluent-ffmpeg';
 import { createImageThumbnail, thumbnailPathFor, createResponsiveVariants, variantPathFor, createAvifVariants, avifVariantPathFor } from './thumbnail';
 import type { AttachmentMetadata } from '@meeshy/shared/types/attachment';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { guardedTimeout } from '../../utils/guarded-timer';
 import { mediaKindOf, mediaKindOfPath, timeMediaStage } from '../metrics/mediaStageMetrics';
-import { MEDIA_INPUT_OPTIONS, mediaInput } from './media-input';
+import { runFfmpeg } from './ffmpeg-run';
+import { mediaInput } from './media-input';
+import { probeMedia } from './media-probe';
 import { videoDisplaySize } from './video-display-size';
 
 // Logger dédié pour MetadataManager
@@ -35,6 +34,15 @@ async function resolveParseFile(): Promise<MusicMetadataModule['parseFile']> {
   return mm.parseFile;
 }
 
+
+const THUMBNAIL_TIMEOUT_MS = 30_000;
+const AUDIO_PROBE_TIMEOUT_MS = 10_000;
+const VIDEO_PROBE_TIMEOUT_MS = 30_000;
+
+/** L'image à une seconde, réduite à 300 pixels de large. */
+const thumbnailArgs = (input: string, output: string): string[] => [
+  ...mediaInput(input), '-ss', '1', '-vframes', '1', '-vf', 'scale=300:-1', '-q:v', '3', '-y', output,
+];
 
 /** En dessous de 1 kbit/s, aucun vocal réel : la durée annoncée est fausse. */
 const MIN_PLAUSIBLE_AUDIO_BITRATE = 1_000;
@@ -199,25 +207,7 @@ export class MetadataManager {
 
       await fs.mkdir(path.dirname(fullThumbnailPath), { recursive: true });
 
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('ffmpeg thumbnail timeout')), 30000);
-
-        const proc = spawn('ffmpeg', [
-          ...mediaInput(fullPath),
-          '-ss', '1',
-          '-vframes', '1',
-          '-vf', 'scale=300:-1',
-          '-q:v', '3',
-          '-y',
-          fullThumbnailPath
-        ]);
-
-        proc.on('close', (code) => {
-          clearTimeout(timeout);
-          code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}`));
-        });
-        proc.on('error', (err) => { clearTimeout(timeout); reject(err); });
-      });
+      await runFfmpeg(thumbnailArgs(fullPath, fullThumbnailPath), THUMBNAIL_TIMEOUT_MS);
 
       const stats = await fs.stat(fullThumbnailPath);
       if (stats.size < 100) {
@@ -243,25 +233,7 @@ export class MetadataManager {
     try {
       await fs.writeFile(tempInput, buffer);
 
-      await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('ffmpeg thumbnail timeout')), 30000);
-
-        const proc = spawn('ffmpeg', [
-          ...mediaInput(tempInput),
-          '-ss', '1',
-          '-vframes', '1',
-          '-vf', 'scale=300:-1',
-          '-q:v', '3',
-          '-y',
-          tempOutput
-        ]);
-
-        proc.on('close', (code) => {
-          clearTimeout(timeout);
-          code === 0 ? resolve() : reject(new Error(`ffmpeg exit ${code}`));
-        });
-        proc.on('error', (err) => { clearTimeout(timeout); reject(err); });
-      });
+      await runFfmpeg(thumbnailArgs(tempInput, tempOutput), THUMBNAIL_TIMEOUT_MS);
 
       const thumbBuffer = await fs.readFile(tempOutput);
       return thumbBuffer.length > 100 ? thumbBuffer : undefined;
@@ -312,53 +284,27 @@ export class MetadataManager {
    * Utilisé pour M4A, AAC, et autres formats problématiques
    */
   private async extractAudioWithFfprobe(fullPath: string): Promise<AudioMetadata | null> {
-    return new Promise((resolve) => {
-      const timeout = guardedTimeout({ name: 'ffprobe-audio-timeout', afterMs: 10000, logger, run: () => {
-        logger.warn('[MetadataManager] Timeout ffprobe après 10 secondes');
-        resolve(null);
-      } });
-
-      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
-        clearTimeout(timeout);
-
-        if (err) {
-          logger.warn('[MetadataManager] ffprobe error:', err);
-          resolve(null);
-          return;
-        }
-
-        const audioStream = metadata.streams?.find((s) => s.codec_type === 'audio');
-
-        if (!audioStream) {
-          logger.warn('[MetadataManager] No audio stream found in file');
-          resolve(null);
-          return;
-        }
-
-        const duration = Math.round((metadata.format?.duration || 0) * 1000); // Secondes -> millisecondes
-        const bitrate = parseInt(String(metadata.format?.bit_rate || audioStream.bit_rate || 0), 10);
-        const sampleRate = audioStream.sample_rate || 0;
-        const codec = audioStream.codec_name || 'unknown';
-        const channels = audioStream.channels || 1;
-
-        logger.info('📊 [MetadataManager] ffprobe extraction:', {
-          duration,
-          durationSeconds: duration / 1000,
-          bitrate,
-          sampleRate,
-          codec,
-          channels
-        });
-
-        resolve({
-          duration,
-          bitrate,
-          sampleRate,
-          codec,
-          channels
-        });
-      });
+    const media = await probeMedia(fullPath, { timeoutMs: AUDIO_PROBE_TIMEOUT_MS }).catch((error: unknown) => {
+      logger.warn('[MetadataManager] ffprobe error:', error);
+      return null;
     });
+    if (!media) return null;
+
+    const audioStream = media.streams.find((s) => s.codec_type === 'audio');
+    if (!audioStream) {
+      logger.warn('[MetadataManager] No audio stream found in file');
+      return null;
+    }
+
+    const extracted: AudioMetadata = {
+      duration: Math.round((media.format.duration || 0) * 1000), // Secondes -> millisecondes
+      bitrate: Math.trunc(media.format.bit_rate || audioStream.bit_rate || 0),
+      sampleRate: audioStream.sample_rate || 0,
+      codec: audioStream.codec_name || 'unknown',
+      channels: audioStream.channels || 1,
+    };
+    logger.info('📊 [MetadataManager] ffprobe extraction:', { ...extracted, durationSeconds: extracted.duration / 1000 });
+    return extracted;
   }
 
   /**
@@ -663,69 +609,29 @@ export class MetadataManager {
   }
 
   private async probeMediaStreamsUntimed(fullPath: string): Promise<{ video: boolean; audio: boolean } | null> {
-    return new Promise((resolve) => {
-      const timeout = guardedTimeout({ name: 'ffprobe-streams-timeout', afterMs: 10000, logger, run: () => resolve(null) });
-      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
-        clearTimeout(timeout);
-        if (err) {
-          resolve(null);
-          return;
-        }
-        const kinds = (metadata.streams ?? []).map((stream) => stream.codec_type);
-        resolve({ video: kinds.includes('video'), audio: kinds.includes('audio') });
-      });
-    });
+    const media = await probeMedia(fullPath, { timeoutMs: AUDIO_PROBE_TIMEOUT_MS }).catch(() => null);
+    if (!media) return null;
+    const kinds = media.streams.map((stream) => stream.codec_type);
+    return { video: kinds.includes('video'), audio: kinds.includes('audio') };
   }
 
   /**
    * Extrait les métadonnées d'un fichier vidéo
    */
   async extractVideoMetadata(videoPath: string): Promise<VideoMetadata> {
-    const fullPath = path.join(this.uploadBasePath, videoPath);
+    const { streams, format } = await probeMedia(path.join(this.uploadBasePath, videoPath), { timeoutMs: VIDEO_PROBE_TIMEOUT_MS });
+    const videoStream = streams.find((s) => s.codec_type === 'video');
+    if (!videoStream) return { duration: 0, width: 0, height: 0, fps: 0, videoCodec: 'unknown', bitrate: 0 };
 
-    return new Promise((resolve, reject) => {
-      const timeout = guardedTimeout({ name: 'ffprobe-video-timeout', afterMs: 30000, logger, run: () => {
-        logger.warn(`[MetadataManager] Timeout ffprobe pour: ${videoPath}`);
-        reject(new Error('ffprobe timeout after 30 seconds'));
-      } });
-
-      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
-        clearTimeout(timeout);
-
-        if (err) {
-          reject(err);
-          return;
-        }
-
-        const videoStream = metadata.streams?.find((s) => s.codec_type === 'video');
-
-        if (!videoStream) {
-          resolve({
-            duration: 0,
-            width: 0,
-            height: 0,
-            fps: 0,
-            videoCodec: 'unknown',
-            bitrate: 0,
-          });
-          return;
-        }
-
-        let fps = 0;
-        if (videoStream.r_frame_rate) {
-          const [num, den] = videoStream.r_frame_rate.split('/').map(Number);
-          fps = den ? num / den : 0;
-        }
-
-        resolve({
-          duration: Math.round((metadata.format?.duration || 0) * 1000), // Convertir secondes -> millisecondes
-          ...videoDisplaySize(videoStream),
-          fps: Math.round(fps * 100) / 100,
-          videoCodec: videoStream.codec_name || 'unknown',
-          bitrate: parseInt(String(metadata.format?.bit_rate || 0), 10),
-        });
-      });
-    });
+    const [num, den] = (videoStream.r_frame_rate ?? '').split('/').map(Number);
+    const fps = den ? num / den : 0;
+    return {
+      duration: Math.round((format.duration || 0) * 1000), // Convertir secondes -> millisecondes
+      ...videoDisplaySize(videoStream),
+      fps: Math.round(fps * 100) / 100,
+      videoCodec: videoStream.codec_name || 'unknown',
+      bitrate: Math.trunc(format.bit_rate || 0),
+    };
   }
 
   /**

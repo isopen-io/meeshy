@@ -7,7 +7,7 @@ import path from 'path';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { servableExtension, staticFileUrl } from './soundFormats';
-import { pcm16ToWaveform } from './waveformSamples';
+import { pcm16Waveform } from './waveformSamples';
 import { guardedTimeout } from '../../utils/guarded-timer';
 import { mediaInput } from '../attachments/media-input';
 
@@ -51,12 +51,12 @@ function spawnFfmpegExtract(inputPath: string, outputPath: string): Promise<void
       proc.kill('SIGKILL');
       reject(new Error('ffmpeg extraction timeout'));
     } });
-    proc.stderr.on('data', (d) => { stderr += String(d); });
+    proc.stderr.on('data', (d) => { stderr = (stderr + String(d)).slice(-400); });
     proc.on('error', (err) => { clearTimeout(timer); reject(err); });
     proc.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) resolve();
-      else reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-400)}`));
+      else reject(new Error(`ffmpeg exit ${code}: ${stderr}`));
     });
   });
 }
@@ -83,19 +83,19 @@ function spawnFfmpegWaveform(inputPath: string): Promise<number[]> {
       '-ar', '8000',
       'pipe:1',
     ]);
-    const chunks: Buffer[] = [];
+    const waveform = pcm16Waveform();
     let stderr = '';
     const timer = guardedTimeout({ name: 'sound-capture-waveform-timeout', afterMs: 60_000, logger: log, run: () => {
       proc.kill('SIGKILL');
       reject(new Error('ffmpeg waveform timeout'));
     } });
-    proc.stdout.on('data', (d: Buffer) => chunks.push(d));
-    proc.stderr.on('data', (d) => { stderr += String(d); });
+    proc.stdout.on('data', waveform.add);
+    proc.stderr.on('data', (d) => { stderr = (stderr + String(d)).slice(-400); });
     proc.on('error', (err) => { clearTimeout(timer); reject(err); });
     proc.on('close', (code) => {
       clearTimeout(timer);
-      if (code === 0) resolve(pcm16ToWaveform(Buffer.concat(chunks)));
-      else reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-400)}`));
+      if (code === 0) resolve(waveform.samples());
+      else reject(new Error(`ffmpeg exit ${code}: ${stderr}`));
     });
   });
 }

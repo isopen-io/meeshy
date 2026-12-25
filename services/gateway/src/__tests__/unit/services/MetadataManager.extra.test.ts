@@ -62,10 +62,14 @@ jest.mock('../../../services/attachments/thumbnail', () => ({
   },
 }));
 
-// ─── fluent-ffmpeg mock ───────────────────────────────────────────────────────
+// ─── media-probe mock ─────────────────────────────────────────────────────────
 
-const mockFfprobe = jest.fn() as jest.Mock<any>;
-jest.mock('fluent-ffmpeg', () => ({ ffprobe: (path: unknown, _options: unknown, callback: unknown) => mockFfprobe(path, callback) }));
+const mockProbe = jest.fn() as jest.Mock<any>;
+// The probe answers what the tool would have written; reading that answer is the real code.
+jest.mock('../../../services/attachments/media-probe', () => {
+  const actual = jest.requireActual<typeof import('../../../services/attachments/media-probe')>('../../../services/attachments/media-probe');
+  return { ...actual, probeMedia: async (...call: unknown[]) => actual.probedMediaOf(await mockProbe(...call)) };
+});
 
 // ─── music-metadata mock ──────────────────────────────────────────────────────
 
@@ -290,11 +294,9 @@ describe('MetadataManager – extra coverage', () => {
   describe('extractAudioWithFfprobe (via extractAudioMetadata fallback)', () => {
     it('uses ffprobe when music-metadata fails for m4a (lines 501-509)', async () => {
       mockParseFile.mockRejectedValue(new Error('unsupported'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2, bit_rate: '128000' }],
-          format: { duration: 60, bit_rate: '128000' },
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2, bit_rate: '128000' }],
+        format: { duration: 60, bit_rate: '128000' },
       });
       mockFsStat.mockResolvedValueOnce({ size: 960000 });
 
@@ -305,11 +307,9 @@ describe('MetadataManager – extra coverage', () => {
 
     it('falls back to audioStream.bit_rate when format.bit_rate is absent', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2, bit_rate: '96000' }],
-          format: { duration: 30 }, // no bit_rate in format
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2, bit_rate: '96000' }],
+        format: { duration: 30 }, // no bit_rate in format
       });
       mockFsStat.mockResolvedValueOnce({ size: 360000 });
 
@@ -319,11 +319,9 @@ describe('MetadataManager – extra coverage', () => {
 
     it('uses 0 when both format.bit_rate and audioStream.bit_rate are absent', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2 }], // no bit_rate
-          format: { duration: 30 }, // no bit_rate either
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 44100, channels: 2 }], // no bit_rate
+        format: { duration: 30 }, // no bit_rate either
       });
       mockFsStat.mockResolvedValueOnce({ size: 360000 });
 
@@ -333,11 +331,9 @@ describe('MetadataManager – extra coverage', () => {
 
     it('uses "unknown" codec when audioStream.codec_name is absent', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', sample_rate: 44100, channels: 2, bit_rate: '128000' }], // no codec_name
-          format: { duration: 30, bit_rate: '128000' },
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', sample_rate: 44100, channels: 2, bit_rate: '128000' }], // no codec_name
+        format: { duration: 30, bit_rate: '128000' },
       });
       mockFsStat.mockResolvedValueOnce({ size: 360000 });
 
@@ -347,11 +343,9 @@ describe('MetadataManager – extra coverage', () => {
 
     it('uses 0 for sampleRate and 1 for channels when absent', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', codec_name: 'aac', bit_rate: '128000' }], // no sample_rate, no channels
-          format: { duration: 30, bit_rate: '128000' },
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', codec_name: 'aac', bit_rate: '128000' }], // no sample_rate, no channels
+        format: { duration: 30, bit_rate: '128000' },
       });
       mockFsStat.mockResolvedValueOnce({ size: 360000 });
 
@@ -362,11 +356,9 @@ describe('MetadataManager – extra coverage', () => {
 
     it('uses ffprobe when music-metadata returns duration=0 for aac', async () => {
       mockParseFile.mockResolvedValue({ format: { duration: 0 } });
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, {
-          streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 22050, channels: 1 }],
-          format: { duration: 30, bit_rate: '64000' },
-        });
+      mockProbe.mockResolvedValueOnce({
+        streams: [{ codec_type: 'audio', codec_name: 'aac', sample_rate: 22050, channels: 1 }],
+        format: { duration: 30, bit_rate: '64000' },
       });
       mockFsStat.mockResolvedValueOnce({ size: 240000 });
 
@@ -376,9 +368,7 @@ describe('MetadataManager – extra coverage', () => {
 
     it('returns defaults when ffprobe also fails (inner ffprobe catch)', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(new Error('ffprobe error'));
-      });
+      mockProbe.mockRejectedValueOnce(new Error('ffprobe error'));
       mockFsStat.mockResolvedValueOnce({ size: 1000 });
 
       const r = await mgr.extractAudioMetadata('audio.mp4', undefined, 'audio/mp4');
@@ -387,9 +377,7 @@ describe('MetadataManager – extra coverage', () => {
 
     it('covers ffprobe no-audio-stream path (resolve null)', async () => {
       mockParseFile.mockRejectedValue(new Error('fail'));
-      mockFfprobe.mockImplementationOnce((_p: string, cb: Function) => {
-        cb(null, { streams: [{ codec_type: 'video' }], format: {} });
-      });
+      mockProbe.mockResolvedValueOnce({ streams: [{ codec_type: 'video' }], format: {} });
       mockFsStat.mockResolvedValueOnce({ size: 1000 });
 
       const r = await mgr.extractAudioMetadata('audio.m4a', undefined, 'audio/m4a');
@@ -637,25 +625,14 @@ describe('MetadataManager – extra coverage', () => {
     });
   });
 
-  // ─── extractAudioWithFfprobe timeout (lines 254-255) ─────────────────────
+  // ─── extractAudioWithFfprobe timeout ─────────────────────────────────────
 
   describe('extractAudioWithFfprobe timeout', () => {
-    it('resolves null after 10s timeout (lines 254-255)', async () => {
-      jest.useFakeTimers();
-      try {
-        // ffprobe never calls callback → setTimeout(10000) fires
-        mockFfprobe.mockImplementationOnce(() => { /* never calls callback */ });
+    it('gives the tool ten seconds, then goes on without it', async () => {
+      mockProbe.mockRejectedValueOnce(new Error('ffprobe timeout after 10 seconds'));
 
-        // Call private method directly so setTimeout registers synchronously
-        const p = (mgr as any).extractAudioWithFfprobe(`${BASE}/a.m4a`);
-
-        jest.advanceTimersByTime(10001);
-
-        const r = await p;
-        expect(r).toBeNull();
-      } finally {
-        jest.useRealTimers();
-      }
+      await expect((mgr as any).extractAudioWithFfprobe(`${BASE}/a.m4a`)).resolves.toBeNull();
+      expect(mockProbe).toHaveBeenCalledWith(`${BASE}/a.m4a`, { timeoutMs: 10_000 });
     });
   });
 

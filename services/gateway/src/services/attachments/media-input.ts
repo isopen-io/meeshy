@@ -2,9 +2,7 @@
  * L'ENTRÉE D'UNE COMMANDE ffmpeg OU ffprobe qui lit un fichier reçu.
  *
  * Un fichier reçu se lit SEUL, depuis le disque, et dans un conteneur que Meeshy
- * connaît. Les deux outils reconnaissent bien plus de formats que cela, et les essaient
- * tous sur un contenu dont rien ne garantit le type : ce que la signature de tête admet
- * (`ContentSignature.ts`) n'est qu'un préfixe.
+ * connaît : les deux outils en reconnaissent bien davantage.
  *
  * Ces options sont des options d'ENTRÉE : elles précèdent `-i`. Aucune commande du dépôt
  * n'écrit `-i` elle-même (`src/__tests__/security/media-input-single-door-guard.test.ts`).
