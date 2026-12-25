@@ -28,6 +28,10 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
     public static let actionOverflow: Double = 14
     public static let pressedScale: Double = 0.94
     public static let pressedInkOpacity: Double = 0.62
+    /// L'appui long qui ouvre la feuille quand l'hôte ne donne pas son seuil : celui du système, comme le bouton de verre.
+    public static let defaultExploreHoldDuration: Double = MeeshyGlassButtonRecipe.longPressDuration
+    /// Au-delà de ce déplacement, le doigt ne tient plus la marque.
+    public static let exploreHoldSlop: Double = MeeshyGlassButtonRecipe.longPressMaxMovement
 
     public let glyphSize: Double
     public let textSize: Double
@@ -45,6 +49,8 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
     public let toggleOpacity: Double
     public let acceptsToggle: Bool
     public let crossfadeMilliseconds: Int
+    /// Le temps que le doigt tient la marque avant que la feuille s'ouvre : le seuil de l'hôte.
+    public let exploreHoldDuration: Double
 
     public static func resolve(density: MeeshyTranslationMarkDensity,
                                mode: MeeshyTranslationMarkMode,
@@ -52,7 +58,8 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
                                isPressed: Bool,
                                isPending: Bool,
                                width: Double,
-                               reduceMotion: Bool) -> MeeshyTranslationMarkRecipe {
+                               reduceMotion: Bool,
+                               exploreHold: Double = MeeshyTranslationMarkRecipe.defaultExploreHoldDuration) -> MeeshyTranslationMarkRecipe {
         let showsToggle = hasToggle && mode != .announce && density != .icon
         let wraps = showsToggle && density != .action && width < narrowWidth
         return MeeshyTranslationMarkRecipe(
@@ -71,7 +78,8 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
             toggleInkOpacity: showsToggle && isPressed ? pressedInkOpacity : 1,
             toggleOpacity: isPending ? 0.5 : 1,
             acceptsToggle: showsToggle && !isPending,
-            crossfadeMilliseconds: reduceMotion ? 0 : 200
+            crossfadeMilliseconds: reduceMotion ? 0 : 200,
+            exploreHoldDuration: exploreHold
         )
     }
 
