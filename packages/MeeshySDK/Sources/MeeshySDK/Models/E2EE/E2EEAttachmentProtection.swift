@@ -23,6 +23,11 @@ public struct E2EEAttachmentProtection: Codable, Equatable, Sendable {
 
     private static let openings = 1...Int(Int32.max)
 
+    /// Un nombre d'ouvertures SERVI se borne, il ne s'ignore pas : zéro ou moins vaut une seule, le plus strict.
+    static func servedOpenings(_ count: Int?) -> Int? {
+        count.map { min(max($0, openings.lowerBound), openings.upperBound) }
+    }
+
     /// Un nombre d'ouvertures hors bornes ne s'écrit pas : une seule, le plus strict.
     public init(isViewOnce: Bool, maxViewOnceCount: Int? = nil, isBlurred: Bool, effectFlags: UInt32) {
         self.isViewOnce = isViewOnce
@@ -80,7 +85,8 @@ public extension MeeshyMessageAttachment {
     /// Ce que la ligne servie annonce de cette pièce.
     var servedProtection: E2EEAttachmentProtection {
         E2EEAttachmentProtection(
-            isViewOnce: isViewOnce, maxViewOnceCount: maxViewOnceCount, isBlurred: isBlurred, effectFlags: effectFlags ?? 0
+            isViewOnce: isViewOnce, maxViewOnceCount: E2EEAttachmentProtection.servedOpenings(maxViewOnceCount),
+            isBlurred: isBlurred, effectFlags: effectFlags ?? 0
         )
     }
 

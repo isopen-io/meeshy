@@ -14,6 +14,8 @@ import { z } from 'zod';
 
 import { MESSAGE_EFFECT_FLAGS } from './message-effect-flags.js';
 
+const MAX_OPENINGS = 0x7fffffff;
+
 export const e2eeAttachmentProtectionSchema = z.object({
   isViewOnce: z.boolean(),
   /** Le nombre d'ouvertures d'une vue unique ; absent, une seule. */
@@ -21,7 +23,7 @@ export const e2eeAttachmentProtectionSchema = z.object({
     .number()
     .int()
     .min(1)
-    .max(0x7fffffff)
+    .max(MAX_OPENINGS)
     .nullish()
     .transform((count) => count ?? undefined),
   isBlurred: z.boolean(),
@@ -46,8 +48,14 @@ export type EffectiveE2EEAttachmentProtection = E2EEAttachmentProtection & {
 
 const { VIEW_ONCE, BLURRED } = MESSAGE_EFFECT_FLAGS;
 
-const lowest = (counts: readonly (number | null | undefined)[]): number | undefined => {
-  const given = counts.filter((count): count is number => typeof count === 'number');
+/** Un nombre d'ouvertures servi se borne à [1, 2^31 - 1] : hors bornes vers le bas, une seule, le plus strict. */
+const servedOpenings = (count: number | null | undefined): number | undefined => {
+  if (typeof count !== 'number') return undefined;
+  return count >= 1 ? Math.min(count, MAX_OPENINGS) : 1;
+};
+
+const lowest = (counts: readonly (number | undefined)[]): number | undefined => {
+  const given = counts.filter((count): count is number => count !== undefined);
   return given.length === 0 ? undefined : Math.min(...given);
 };
 
@@ -68,6 +76,6 @@ export const effectiveE2EEAttachmentProtection = (
     isViewOnce,
     isBlurred,
     effectFlags: (flags | (isViewOnce ? VIEW_ONCE : 0) | (isBlurred ? BLURRED : 0)) >>> 0,
-    maxViewOnceCount: isViewOnce ? lowest([sealedOnce ? (sealed.maxViewOnceCount ?? 1) : undefined, served.maxViewOnceCount]) : undefined,
+    maxViewOnceCount: isViewOnce ? lowest([sealedOnce ? (sealed.maxViewOnceCount ?? 1) : undefined, servedOpenings(served.maxViewOnceCount)]) : undefined,
   };
 };

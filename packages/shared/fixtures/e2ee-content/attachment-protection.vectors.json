@@ -167,6 +167,45 @@
       }
     },
     {
+      "name": "served-openings-below-one",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 0
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
+      "name": "served-openings-negative",
+      "sealed": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 2,
+        "isBlurred": true,
+        "effectFlags": 6
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": -5
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": true,
+        "effectFlags": 6,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
       "name": "bit-without-boolean",
       "sealed": {
         "isViewOnce": false,
