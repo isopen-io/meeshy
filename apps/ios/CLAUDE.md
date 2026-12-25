@@ -317,29 +317,19 @@ New code MUST use the Indigo scale or semantic names. Legacy aliases are `@avail
 
 ## Prisme Linguistique — Implementation iOS
 
-Le Prisme Linguistique garantit que l'utilisateur consomme le contenu dans sa langue preferee, de maniere transparente.
+**Étape actuelle : l'original par défaut (#26310).** Toute surface affiche l'original ; un geste mène à la langue de l'interface, le même endroit ramène à l'original ; rien ne paraît sur un contenu que le lecteur sait lire. La traduction automatique est un réglage volontaire, éteint par défaut. La cible de design, ses lois et ses décisions : `docs/product/traduction-vue-finale.md`.
 
 ### Architecture cote iOS
 ```
-ConversationViewModel
-  ├── messageTranslations: [String: [MessageTranslation]]  → Cache des traductions par message
-  ├── preferredTranslation(for:) → Resolution auto (miroir de resolveUserLanguage gateway)
-  └── activeTranslationOverrides: [String: MessageTranslation?] → Override manuelle utilisateur
-
-ThemedMessageBubble
-  ├── effectiveContent → Affiche toujours la traduction preferee (ou original si aucune)
-  ├── isDisplayingTranslation → true quand preferredTranslation existe
-  ├── translationFlagStrip → Drapeaux de langue (original + systeme + regional/custom + deviceLocale, max 4)
-  ├── flagButton → Drapeau cliquable avec underline colore et animation
-  ├── secondaryLanguageCode → Code langue du contenu secondaire affiche (nil = rien)
-  ├── secondaryContent → Contenu traduit/original pour la langue secondaire selectionnee
-  └── secondaryContentView → Panneau inline (fond pastel, separateur colore, texte)
-
-MessageMoreSheet → vue detail Langue (MessageLanguageDetailView)
-  ├── Listing des langues avec preview de chaque traduction
-  ├── Indicateurs de disponibilite (checkmark / bouton Traduire)
-  ├── Selection d'une langue → callback vers ViewModel → mise a jour bulle
-  └── Bouton retraduire (arrow.clockwise)
+La porte        ReaderPrism+Displayed.swift (SDK)      → tient l'original devant CHAQUE résolveur ; aucun écran ne décide lui-même
+Les réglages    TranslationDisplayStore (SDK)          → le compte, la conversation, les règles servies par le serveur
+L'offre         TranslationOffer / TranslationDisplay  → miroirs de translationAction() : « Voir en français », « Voir l'original », ou rien
+Le choix        ConversationViewModel+TranslationChoice → showLanguage(_:for:) un message, showLanguage(_:inGroup:) une suite
+Le porteur      MessageGroupFlagCarrier                → le dernier message traduisible d'une suite porte la marque
+La marque       MeeshyTranslationMark (K51, MeeshyUI)  → montée par TranslationActionMark ; toucher = bascule, appui long = feuille
+La feuille      MeeshyTranslationSheet (K58, MeeshyUI) → la SEULE feuille de traduction ; sa loi : TranslationSheetLaw
+Les demandes    TranslationRequestCenter + TranslationRequestLedger → gardées par compte, relancées au retour de l'app et du réseau
+Le contenu      TranslatableContent                    → ce qui se traduit : message, vocal, légende, post, commentaire, réel, story
 ```
 
 ### Helper de normalisation locale appareil
@@ -352,21 +342,20 @@ Trois sites maintiennent un helper identique pour normaliser un identifier de la
 Toute évolution de la logique de normalisation doit toucher les **trois** sites pour préserver la symétrie cross-platform.
 
 ### UX Translation Flow
-- **Affichage par defaut** : `effectiveContent` retourne toujours `preferredTranslation.translatedContent` si disponible, sinon `message.content`
-- **Indicateur discret** : Icone `translate` dans le meta row quand des traductions existent
-- **Drapeaux** : Bande de drapeaux en bas du texte (original + systeme + regional/custom + deviceLocale, max 4, dedupliques)
-- **Tap drapeau** : Affiche le contenu secondaire inline (fond pastel couleur langue, separateur colore)
-- **Tap meme drapeau** : Masque le contenu secondaire avec animation
-- **Long press** : Ouvre le menu unifie (`MessageOverlayMenu` : barre de reactions + bulle elevee + liste d'actions glass) ; « Traduire » ouvre la vue Langue du menu complet (`MessageMoreSheet`) ; swipe-up fort = « Plus… » (menu complet), swipe-down = fermeture (loi : `MessageOverlayDragLaw`)
-- **Tap icone translate** : Ouvre directement la vue Langue
-- **Selection langue** : Met a jour la bulle via `activeTranslationOverrides` dans le ViewModel
+- **Affichage par defaut** : l'ORIGINAL. Une traduction ne s'affiche que par le geste du lecteur ou par un réglage qu'il a allumé (compte, conversation).
+- **La marque** : au pied du texte qu'elle traduit, un glyphe et un verbe (« Voir en français », « Voir l'original », « Traduction en cours… »). Rien sur un contenu écrit dans une langue du lecteur.
+- **Un toucher** bascule la version ; **un appui long** ouvre la feuille K58 (autres langues, raison d'un échec, « Traduction incorrecte »).
+- **Dans une suite de messages**, la marque est portée par le dernier message traduisible et le geste vaut pour toute la suite (rangées plates aujourd'hui ; les bulles suivent avec #26424).
+- **Menu du message** : « Traduire » ouvre la même feuille K58, pour ce message seul.
+- **Une demande** survit à l'app ; son retour s'annonce une fois si le contenu n'est plus à l'écran.
 
 ### Regles
-- Ne JAMAIS afficher de popup ou banniere pour indiquer une traduction — c'est un indicateur subtil dans le meta row
+- **Ne jamais vider `ReaderPrism` ni `resolveUserLanguagesOrdered` pour obtenir l'original** (ils servent aussi à proposer des langues, à filtrer le cache et à préparer les traductions), **et ne jamais relire `autoTranslateEnabled`** (vrai par défaut, il ne dit pas ce que la personne a voulu). La porte se pose au-dessus.
+- Ni popup ni banniere pour dire qu'un contenu est traduit : la marque suffit. Un bandeau n'annonce que la fin d'une demande qu'on a quittée.
 - **La descente du lecteur est UNE fonction : `ReaderPrism.resolve(for:)` (`packages/MeeshySDK/Sources/MeeshySDK/Auth/ReaderPrism.swift`).** `ConversationLanguagePreferences.resolved` (la bulle, le chemin REST) et `MessagePersistenceActor.readerPrism()` (chemin socket, drain NSE) la projettent toutes deux. Ne jamais réécrire la boucle, ni lire `MeeshyUser.preferredContentLanguages` (repli « fr », locale appareil du serveur seulement) pour ce qui se GRAVE dans `replyToJson` ou s'affiche dans le fil : deux prismes gravaient deux citations pour un même message (2026-09-03, #4945). Garde : `ConversationSyncEnginePrismTests` + parité `ConversationLanguagePreferencesTests`.
-- Le contenu traduit doit s'afficher EXACTEMENT comme du contenu natif (meme style, meme layout)
+- Le contenu traduit s'affiche EXACTEMENT comme du contenu natif (meme style, meme layout) ; seule la marque dit qu'il est traduit
 - La resolution automatique de langue doit etre instantanee (pas de loading pour les traductions deja cachees)
-- La vue Langue du MessageMoreSheet est le SEUL point d'entree pour explorer les traductions (pas de sheet separee)
+- `MeeshyTranslationSheet` (K58) est la SEULE feuille de traduction : aucune feuille de langue propre à un écran
 
 ## Attachment Size Display Before Download
 
