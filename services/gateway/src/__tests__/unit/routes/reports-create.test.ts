@@ -66,7 +66,7 @@ const base = {
 function prismaDouble() {
   return {
     message: { findUnique: async () => base.message },
-    participant: { findFirst: async () => (base.participe ? { id: 'p1' } : null) },
+    participant: { findFirst: async () => (base.participe ? { id: 'p1', isActive: true } : null) },
     user: { findUnique: async () => base.utilisateur },
     post: { findUnique: async () => base.post },
     postComment: { findUnique: async () => base.commentaire },
@@ -150,7 +150,7 @@ describe('POST /reports — un geste ordinaire, à une adresse ordinaire', () =>
     expect(res.statusCode).toBe(201);
     const servi = res.json().data as Record<string, unknown>;
     expect(Object.keys(servi).sort()).toEqual(
-      ['createdAt', 'id', 'reportType', 'reportedEntityId', 'reportedType', 'status'].sort()
+      ['attachedMessages', 'createdAt', 'id', 'reportType', 'reportedEntityId', 'reportedType', 'status'].sort()
     );
 
     await app.close();

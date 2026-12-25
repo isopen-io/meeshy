@@ -450,13 +450,14 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #26334, #26336 — la seconde demande si une copie transférée du message échu existe : son identifiant, rien d'autre.
-  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
   // jamais `sender`.
   'messaging/messageStars/MessageStarWriter.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/reproduceEditedMessageNotifications.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
-  'notifications/NotificationService.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  // #26334 — la quatrième relit la seule durée réglée, pour borner le push d'une bannière réécrite.
+  'notifications/NotificationService.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'notifications/reactionNotify.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'ReactionService.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   'resolveVisibleLastMessage.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -490,6 +491,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'evidence/LapsedMessageSettlementService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'evidence/reportEvidence.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {
     kind: 'exempt',

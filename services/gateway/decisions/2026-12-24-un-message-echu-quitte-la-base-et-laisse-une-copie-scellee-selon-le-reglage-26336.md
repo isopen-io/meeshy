@@ -36,4 +36,4 @@ Au bout de sa durée de vie (#26334), un message n'est plus servi à personne, m
 - `.evidence` n'est que sur le disque de la passerelle : le stockage objet n'en a pas de copie.
 - La copie dit quand l'assistant a écrit à la place de la personne : sans cela, elle l'accuserait à tort.
 - Une conversation rendue obsolète est purgée au bout de 48 heures (#14691). Les copies de ses messages échus vivent à part, jusqu'à leur date.
-- Reste à livrer sous #26336 : joindre des messages à un signalement, les lire à deux, l'export et la destruction demandée par l'auteur.
+- Joindre des messages à un signalement : `2026-12-25-un-signalement-emporte-les-messages-que-la-personne-choisit-26336.md`. Reste à livrer sous #26336 : les lire à deux, l'export et la destruction demandée par l'auteur.

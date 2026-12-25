@@ -11,7 +11,8 @@ jest.mock('../../../services/attachments/atRest/translatedTrackWrite', () => ({
 
 import { MessageTranslationService } from '../../../services/message-translation/MessageTranslationService';
 
-const settled = async () => { for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
+/** Attend l'effet, pas un nombre de tours : l'écriture du son dépend du disque. */
+const settled = async (seen: () => boolean) => { for (let i = 0; i < 400 && !seen(); i += 1) await new Promise((resolve) => setTimeout(resolve, 5)); };
 const mapping = { messageId: 'msg', attachmentId: 'att', conversationId: 'conv', userId: 'u', jobType: 'voice', timestamp: 1 };
 
 const start = async (job: typeof mapping | null) => {
@@ -39,7 +40,7 @@ describe('a voice job that ends (#26330)', () => {
     const { update } = await start(mapping);
 
     zmq.emit('voiceTranslationCompleted', completed({ audioBase64: Buffer.from('voix').toString('base64'), audioMimeType: 'audio/opus' }));
-    await settled();
+    await settled(() => update.mock.calls.length > 0);
 
     expect(writeTranslatedTrack.mock.calls[0]![1].bytes.toString()).toBe('voix');
     expect(update.mock.calls[0]![0].data.translations.en).toMatchObject({
@@ -51,11 +52,30 @@ describe('a voice job that ends (#26330)', () => {
     const { update } = await start(mapping);
 
     zmq.emit('voiceTranslationCompleted', completed({ audioUrl: '/outputs/audio/translated/x.opus' }));
-    await settled();
+    await settled(() => update.mock.calls.length > 0);
 
     const written = update.mock.calls[0]![0].data.translations.en!;
     expect(written.transcription).toBe('Hello');
     expect(written.url).toBeUndefined();
+  });
+
+  it('serves the text sent ahead of its voice, and announces no track yet', async () => {
+    const { service, update } = await start(mapping);
+    const progressive: Array<{ translatedAudio: { translatedText: string; url: string } }> = [];
+    const finished = jest.fn();
+    service.on('audioTranslationsProgressive', (event) => progressive.push(event));
+    service.on('audioTranslationReady', finished);
+
+    zmq.emit('audioTranslationsProgressive', {
+      taskId: 'job', messageId: 'msg', attachmentId: 'att', language: 'en',
+      translatedAudio: { targetLanguage: 'en', translatedText: 'Hello', audioUrl: '', audioPath: '', durationMs: 0, voiceCloned: false, voiceQuality: 0, audioMimeType: 'audio/mp3', textOnly: true, _audioBinary: null },
+    });
+    await settled(() => progressive.length > 0);
+
+    expect(update.mock.calls[0]![0].data.translations.en).toMatchObject({ transcription: 'Hello' });
+    expect(update.mock.calls[0]![0].data.translations.en!.url).toBeUndefined();
+    expect(progressive[0]!.translatedAudio).toMatchObject({ translatedText: 'Hello', url: '' });
+    expect(finished).not.toHaveBeenCalled();
   });
 
   it.each([[mapping, [{ taskId: 'job', messageId: 'msg', attachmentId: 'att', error: 'x', errorCode: 'translation_failed' }]], [null, []]])(
@@ -63,10 +83,12 @@ describe('a voice job that ends (#26330)', () => {
     async (job, announced) => {
       const { service } = await start(job);
       const events: unknown[] = [];
+      const ended = jest.fn();
+      service.on('voiceTranslationJobFailed', ended);
       service.on('audioTranslationError', (event) => events.push(event));
 
       zmq.emit('voiceTranslationFailed', { jobId: 'job', status: 'failed', userId: 'u', timestamp: 1, error: 'x', errorCode: 'translation_failed' });
-      await settled();
+      await settled(() => ended.mock.calls.length > 0);
 
       expect(events).toEqual(announced);
     },

@@ -12,10 +12,12 @@
 import Foundation
 
 public enum ReportsEndpoint: MeeshyEndpoint, Sendable {
+    case capabilities
     case root
 
     public var path: String {
         switch self {
+        case .capabilities: return "/api/v1/reports/capabilities"
         case .root: return "/api/v1/reports"
         }
     }

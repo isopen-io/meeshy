@@ -11,11 +11,10 @@ import { destroyReportCopies, reportsWithCopies, setReportCopiesDeadline, type V
  * une preuve sans date de fin.
  *
  * Un signalement sans date de décision (`dismissed`) compte depuis sa dernière
- * écriture. Une copie dont le signalement manque attend une heure : elle se
- * scelle AVANT que la ligne du signalement existe.
+ * écriture. Un signalement s'écrit AVANT ses copies : une copie sans signalement
+ * est celle d'un signalement supprimé.
  */
 const PAGE = 200;
-const WITHOUT_REPORT_FOR_MS = 60 * 60 * 1000;
 
 const sameDate = (left: Date | null, right: Date | null): boolean => left?.getTime() === right?.getTime();
 
@@ -31,10 +30,10 @@ export async function followReports(vault: Vault, reports: Pick<PrismaClient, 'r
       take: page.length,
     });
     const byId = new Map(found.map((report) => [report.id, report]));
-    for (const { reportId, agreed, destroyAfter, lastSealedAt } of page) {
+    for (const { reportId, agreed, destroyAfter } of page) {
       const report = byId.get(reportId);
       if (!report) {
-        if (now.getTime() - lastSealedAt.getTime() >= WITHOUT_REPORT_FOR_MS) destroyed += (await destroyReportCopies(vault, reportId, now)).destroyed;
+        destroyed += (await destroyReportCopies(vault, reportId, now)).destroyed;
         continue;
       }
       const deadline = reportEvidenceDestroyAfter(report.status, report.resolvedAt ?? report.updatedAt);

@@ -44,6 +44,7 @@
  * fully-typed Prisma result — no `as any` cast.
  */
 
+import { ATTACHMENT_USE_CARRIER_SELECT } from './attachmentUseAdmission';
 import { MESSAGE_SIDE_PROTECTION_SELECT } from './mediaSideContent';
 import { Prisma } from '@meeshy/shared/prisma/client';
 import {
@@ -353,8 +354,8 @@ export const attachmentServiceRowSelect = Prisma.validator<Prisma.MessageAttachm
  * of fields — two round-trips for one row. This shape lets the route read
  * ONCE and pass the row through (`translate`'s `preloadedAttachment` param).
  *
- * `message` is reduced to `{ id, conversationId }` — the only two fields
- * `translate()` reads off it (`verifyUserAccess`, job-mapping bookkeeping).
+ * `message` is reduced to its id and `ATTACHMENT_USE_CARRIER_SELECT` — the only
+ * fields `translate()` reads off it (`verifyUserAccess`, job-mapping bookkeeping).
  * `senderId`, present on the old bare `include`, was never read from THIS
  * particular join (the forwarding-chain walk in `_findOriginalAttachmentAndSender`
  * resolves its own sender from a DIFFERENT attachment id, via its own query).
@@ -369,12 +370,7 @@ export const attachmentTranslateSelect = Prisma.validator<Prisma.MessageAttachme
   forwardedFromAttachmentId: true,
   duration: true,
   filePath: true,
-  message: {
-    select: {
-      id: true,
-      conversationId: true,
-    },
-  },
+  message: { select: { id: true, ...ATTACHMENT_USE_CARRIER_SELECT } },
 });
 
 export { MESSAGE_ATTACHMENT_ORDER } from './attachmentOrder';

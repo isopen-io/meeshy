@@ -249,11 +249,11 @@ describeWithMongod('le coffre des messages gardés (#26336)', () => {
 
     const page = await reportsWithCopies(vault(), { after: null, take: 2 });
     expect(page).toEqual([
-      { reportId: first, agreed: true, destroyAfter: at, lastSealedAt: expect.any(Date) },
+      { reportId: first, agreed: true, destroyAfter: at },
       expect.objectContaining({ reportId: second, agreed: false }),
     ]);
     expect(await reportsWithCopies(vault(), { after: second, take: 2 })).toEqual([
-      { reportId: third, agreed: true, destroyAfter: null, lastSealedAt: expect.any(Date) },
+      { reportId: third, agreed: true, destroyAfter: null },
     ]);
   });
 

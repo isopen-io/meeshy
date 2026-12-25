@@ -5,7 +5,7 @@ import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-co
 import { servedMessageSender } from '@meeshy/shared/utils/participant-helpers';
 import { resolveWireSenderId } from './messageEditedPayload';
 import { stickerFromMetadata } from '../services/stickers/messageSticker';
-import { servedQuotedMessage } from '../services/messaging/servedQuotedMessage';
+import { servedQuote } from '../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../services/messaging/attachmentReplySnapshot';
 import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
 
@@ -225,12 +225,11 @@ export function buildMessageNewPayload(
     // rechargé par REST en désigne un autre : la citation SAUTE de la vignette
     // 3 à la vignette 1 au premier rafraîchissement.
     replyTo: message.replyTo
-      ? {
-          ...(inputs.replyTo as Record<string, unknown>),
-          ...servedQuotedMessage({ ...message.replyTo, lifetimeEndsAt: (message.replyTo as { lifetimeEndsAt?: Date | null }).lifetimeEndsAt ?? null }, {
-            attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
-          }),
-        }
+      ? servedQuote(
+          inputs.replyTo as Record<string, unknown>,
+          { ...message.replyTo, lifetimeEndsAt: (message.replyTo as { lifetimeEndsAt?: Date | null }).lifetimeEndsAt ?? null },
+          { attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata) },
+        )
       : inputs.replyTo,
     storyReplyToId: message.storyReplyToId || undefined,
     forwardedFromId: message.forwardedFromId || undefined,

@@ -235,7 +235,7 @@ async function gatewayAcceptsReport(vector: MessageVector): Promise<boolean> {
   const registered = viewer.hasAccount && !viewer.isAnonymous;
   const prisma = {
     message: { findUnique: async () => ({ conversationId: CONVERSATION_ID, senderId: message.senderId ?? null, sender: { userId: message.authorUserId ?? null } }) },
-    participant: { findFirst: async () => (viewer.isActiveMember ? { id: viewer.participantId ?? viewer.id } : null) },
+    participant: { findFirst: async () => (viewer.isActiveMember ? { id: viewer.participantId ?? viewer.id, isActive: true } : null) },
   };
   const verdict = await verifierCible({
     prisma: prisma as never,
@@ -357,7 +357,7 @@ describe('parité des actions sur une conversation — actorHasMinimumRole, mayM
     const registered = viewer.hasAccount && !viewer.isAnonymous;
     const prisma = {
       conversation: { findUnique: async () => ({ id: CONVERSATION_ID }) },
-      participant: { findFirst: async () => (viewer.isActiveMember ? { id: viewer.participantId ?? viewer.id } : null) },
+      participant: { findFirst: async () => (viewer.isActiveMember ? { id: viewer.participantId ?? viewer.id, isActive: true } : null) },
     };
     const verdict = await verifierCible({
       prisma: prisma as never,

@@ -628,7 +628,7 @@ extension BubbleContent {
         return ([originalLanguage] + languages).first { MeeshyUser.normalizeLanguageForDedup($0) == key }
     }
 
-    static func standingProtection(of message: Message) -> MessageProtection {
+    static func standingProtection(of message: Message) -> MessageProtectionDescriptor {
         let protection = message.protection()
         return message.isViewOnceRevealed ? protection.withoutViewOnce : protection
     }

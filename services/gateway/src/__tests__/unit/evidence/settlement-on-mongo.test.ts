@@ -443,9 +443,7 @@ describeWithMongod('un message échu quitte la base (#26336)', () => {
       expect(await deadline()).toBeNull();
 
       await prisma.report.delete({ where: { id: report.id } });
-      await settle();
-      expect(await copies()).toHaveLength(1);
-      await settle(KEEPS, { now: () => fromNow(2 * HOUR) });
+      expect(await settle()).toMatchObject({ destroyed: 1 });
       expect(await copies()).toEqual([]);
     });
   });

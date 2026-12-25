@@ -73,6 +73,8 @@ export type MessageBannerSource = MessagePrismSource & {
    * laisser gagner la valeur d'en face.
    */
   readonly expiresAt: Date | null;
+  /** #26334 — la durée réglée du message : le transporteur ne garde pas son push plus longtemps (`push-deadline.ts`). */
+  readonly lifetimeSeconds?: number | null;
   readonly liveness: MessageLiveness;
   /**
    * #17195 — ce que la BASE dit de la protection du message, pour le SECOND

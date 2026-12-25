@@ -192,6 +192,18 @@ async function tokensStillReferenced(
 }
 
 /**
+ * Les mêmes, pour un message ÉCHU (#26334), copies transférées comprises : une
+ * copie garde le `m+<token>` de l'original dans une AUTRE conversation, et le
+ * lien reste celui de la première. L'index dit qu'une copie existe, pas si elle
+ * vit encore ; et une ligne échue du même lien a pu être transférée elle aussi.
+ * Dans le doute le lien reste ouvert, seul sens où l'erreur ne se voit pas.
+ */
+async function tokensPossiblyCopied(prisma: PrismaClient, message: LinkBearer, tokens: string[]): Promise<Set<string>> {
+  const copy = await prisma.message.findFirst({ where: { forwardedFromId: message.id }, select: { id: true } });
+  return copy ? new Set(tokens) : tokensStillReferenced(prisma, message, tokens, 'any');
+}
+
+/**
  * Les `/l/<token>` que ce message emporte avec lui — et EUX SEULS.
  *
  * Le soft-delete ne bascule que `deletedAt` ; aucune cascade Prisma ne se
@@ -223,12 +235,15 @@ async function tokensStillReferenced(
  */
 async function deactivateOrphanedTrackingLinks(
   prisma: PrismaClient,
-  message: RemovedMessageRecord
+  message: RemovedMessageRecord,
+  { keepsContent = false }: { readonly keepsContent?: boolean }
 ): Promise<void> {
   const tokens = trackingTokensOfMessage(message);
   if (tokens.length === 0) return;
 
-  const referenced = await tokensStillReferenced(prisma, message, tokens, 'live');
+  const referenced = keepsContent
+    ? await tokensPossiblyCopied(prisma, message, tokens)
+    : await tokensStillReferenced(prisma, message, tokens, 'live');
   const orphaned = tokens.filter((token) => !referenced.has(token));
   if (orphaned.length === 0) return;
 
@@ -458,7 +473,7 @@ export async function applyMessageRemovalEffects(
   }
 
   try {
-    await deactivateOrphanedTrackingLinks(prisma, message);
+    await deactivateOrphanedTrackingLinks(prisma, message, options);
   } catch (err) {
     // Échouer ICI laisse le lien ACTIF : c'est le sens sûr. Le couper à tort
     // casserait un message vivant, et rien ne le rouvrirait.

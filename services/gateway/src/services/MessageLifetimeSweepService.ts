@@ -3,10 +3,12 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { hasPerReaderEphemeralDeadline } from '@meeshy/shared/utils/ephemeral-countdown';
 import { broadcastMessageMutation, type MessageMutationManager } from '../socketio/broadcastMessageMutation';
+import type { DepartedMemberEphemeralState } from '../socketio/endConversationMembership';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { getSharedDeliveryQueue } from './delivery-queue-registry';
+import { messageLiveLocationFromMetadata } from './location/messageLiveLocation';
 import { lapsedMessageIds } from './messaging/lapsedMessages';
 import {
   applyMessageRemovalEffects,
@@ -26,7 +28,8 @@ const log = enhancedLogger.child({ module: 'MessageLifetimeSweepService' });
  * `isWithinMessageLifetime`) : ce passage ne ferme aucune fuite, il prévient
  * les écrans qui tiennent encore la bulle (`message:expired`, que les anciens
  * clients connaissent), rend justes l'aperçu, le rang et les pastilles, et
- * retire les notifications qui gardent un extrait.
+ * retire les notifications qui gardent un extrait. Il arrête aussi la position
+ * en direct que ce message montrait : elle n'aurait plus rien qui la dise.
  *
  * ─── CE QU'IL ÉCRIT ─────────────────────────────────────────────────────────
  *
@@ -57,6 +60,7 @@ const LAPSED_SELECT = {
   id: true,
   conversationId: true,
   senderId: true,
+  createdAt: true,
   content: true,
   metadata: true,
   messageType: true,
@@ -71,6 +75,7 @@ type LapsedRow = {
   readonly id: string;
   readonly conversationId: string;
   readonly senderId: string;
+  readonly createdAt: Date;
   readonly content: string | null;
   readonly metadata: unknown;
   readonly messageType: string | null;
@@ -91,18 +96,20 @@ export const promisesDestruction = (row: Pick<LapsedRow, 'expiresAt' | 'isViewOn
 
 export const MESSAGE_LIFETIME_SWEEP_INTERVAL_MS = 60 * 1000;
 
+export type MessageLifetimeManager = MessageMutationManager & Pick<DepartedMemberEphemeralState, 'endLiveLocationForDepartedMember'>;
+
 export type MessageLifetimeSweepOptions = {
   readonly batchSize?: number;
   readonly now?: () => Date;
   /** Résolu à CHAQUE annonce : le manager Socket.IO n'existe pas encore à la construction. */
-  readonly resolveManager?: () => MessageMutationManager | null | undefined;
+  readonly resolveManager?: () => MessageLifetimeManager | null | undefined;
 };
 
 export class MessageLifetimeSweepService {
   private interval: ReturnType<typeof setInterval> | null = null;
   private readonly batchSize: number;
   private readonly now: () => Date;
-  private readonly resolveManager: () => MessageMutationManager | null | undefined;
+  private readonly resolveManager: () => MessageLifetimeManager | null | undefined;
 
   constructor(private readonly prisma: PrismaClient, options: MessageLifetimeSweepOptions = {}) {
     this.batchSize = options.batchSize ?? 500;
@@ -186,8 +193,32 @@ export class MessageLifetimeSweepService {
           announcer,
           { cause: 'expired', keepsContent: true },
         ));
+    await this.endLiveShare(row, senderUserId ?? row.senderId, at);
     await this.announce(row, senderUserId);
     return true;
+  }
+
+  /**
+   * Le partage se tient par personne et par conversation (#24830), pas par
+   * message : une carte plus récente du même auteur, encore servie, garde le
+   * sien ouvert. Illisible, on arrête : une position qui part sans rien qui la
+   * montre coûte plus qu'un partage à relancer.
+   */
+  private async endLiveShare(row: LapsedRow, sharer: string, at: Date): Promise<void> {
+    const card = messageLiveLocationFromMetadata(row.metadata);
+    if (card === null || Date.parse(card.expiresAt) <= at.getTime()) return;
+    const now = { $date: at.toISOString() };
+    const newer = await this.prisma.message
+      .findRaw({
+        filter: {
+          conversationId: { $oid: row.conversationId }, senderId: { $oid: row.senderId }, createdAt: { $gt: { $date: row.createdAt.toISOString() } },
+          'metadata.liveLocation.expiresAt': { $gt: at.toISOString() }, deletedAt: null, $or: [{ lifetimeEndsAt: null }, { lifetimeEndsAt: { $gt: now } }],
+        },
+        options: { projection: { _id: 1 }, limit: 1 },
+      })
+      .catch(() => []);
+    if (Array.isArray(newer) && newer.length > 0) return;
+    this.resolveManager()?.endLiveLocationForDepartedMember?.(row.conversationId, sharer);
   }
 
   /** Ce qui garde un extrait hors de la base des messages se tait ; le décompte suit la destruction. */

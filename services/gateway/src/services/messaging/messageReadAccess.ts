@@ -203,7 +203,7 @@ function findReaderParticipation(prisma: Pick<PrismaClient, 'participant'>, read
 }
 
 /** Le lien par lequel cette participation est entrée, `null` sinon. */
-async function entryLinkOf(prisma: Pick<PrismaClient, 'conversationShareLink'>, participation: { readonly shareLinkId: string | null }) {
+export async function entryLinkOf(prisma: Pick<PrismaClient, 'conversationShareLink'>, participation: { readonly shareLinkId: string | null }) {
   return participation.shareLinkId
     ? prisma.conversationShareLink.findUnique({
         where: { id: participation.shareLinkId },

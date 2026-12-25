@@ -34,6 +34,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { expectLifetimeFilter } from '../../helpers/lifetime-where';
 import {
   mapSovereignMessageRow,
   type SovereignMessageRow,
@@ -57,7 +58,7 @@ jest.mock('../../../utils/logger', () => ({
 type AnyRecord = Record<string, unknown>;
 
 /** Les arguments RÉELLEMENT remis à Prisma — un `select` se mesure sur la requête, jamais sur le rendu. */
-type Espion = { findManyArgs: AnyRecord | null };
+type Espion = { findManyArgs: AnyRecord | null; countArgs?: AnyRecord | null };
 
 function createMockPrisma(rows: AnyRecord[], espion: Espion): PrismaClient {
   return {
@@ -69,7 +70,10 @@ function createMockPrisma(rows: AnyRecord[], espion: Espion): PrismaClient {
         espion.findManyArgs = args ?? null;
         return rows;
       }),
-      count: jest.fn(async () => rows.length),
+      count: jest.fn(async (args?: AnyRecord) => {
+        espion.countArgs = args ?? null;
+        return rows.length;
+      }),
     },
     adminAuditLog: {
       create: jest.fn(async () => ({ id: 'audit-1' })),
@@ -683,11 +687,36 @@ describe('GET /admin/conversations/:id/messages — la citation a SA PROPRE prot
     expect(JSON.stringify(ligne)).not.toContain('le code du coffre est 4821');
   });
 
-  it('charge les DEUX colonnes d\'admission de la citation — une garde se mesure sur la requête', async () => {
+  it('une citation au bout de sa DURÉE DE VIE ne laisse rien partir, que le balayage soit passé ou non (#26334)', async () => {
+    const ligne = await premiereLigne([
+      messageFixture({ replyToId: 'm-0', replyTo: citationFixture({ lifetimeEndsAt: new Date(Date.now() - 1000) }) }),
+    ]);
+    const citation = ligne.replyTo as AnyRecord;
+    expect(citation.isProtected).toBe(true);
+    expect(citation.content).toBeNull();
+    expect(citation.translations).toEqual([]);
+    expect(JSON.stringify(ligne)).not.toContain('4821');
+  });
+
+  it('une citation dont la durée de vie COURT encore se lit', async () => {
+    const ligne = await premiereLigne([
+      messageFixture({ replyToId: 'm-0', replyTo: citationFixture({ lifetimeEndsAt: new Date(Date.now() + 60_000) }) }),
+    ]);
+    expect((ligne.replyTo as AnyRecord).content).toBe('le code du coffre est 4821');
+  });
+
+  it('charge les TROIS colonnes d\'admission de la citation — une garde se mesure sur la requête', async () => {
     const { espion } = await lire('ADMIN');
     const select = (espion.findManyArgs?.select as AnyRecord).replyTo as AnyRecord;
     expect((select.select as AnyRecord).deletedAt).toBe(true);
+    expect((select.select as AnyRecord).lifetimeEndsAt).toBe(true);
     expect((select.select as AnyRecord).conversationId).toBe(true);
+  });
+
+  it('un message au bout de sa durée de vie n\'est ni servi ni compté : il ne se lit plus que joint à un signalement', async () => {
+    const { espion } = await lire('ADMIN');
+    expectLifetimeFilter(espion.findManyArgs?.where);
+    expect(espion.countArgs?.where).toEqual(espion.findManyArgs?.where);
   });
 });
 

@@ -8,7 +8,7 @@ import { ADMITTED_FILE_READER_WHERE, LINKED_READER_SELECT, withoutDeadShareLinks
 import { readerFileUrlSignerFromEnv } from '../services/attachments/readerFileSignature';
 import { hoistLocationOnto } from '../services/location/sharedPlace';
 import { attachmentReplyToFromMetadata } from '../services/messaging/attachmentReplySnapshot';
-import { quotedMessageIsProtected, servedQuotedMessage } from '../services/messaging/servedQuotedMessage';
+import { quotedMessageIsProtected, servedQuote } from '../services/messaging/servedQuotedMessage';
 import { AT_REST_MESSAGE_SELECT, isServerAtRestMode, revealAtRest, type AtRestKeyring } from '../services/messaging/serverAtRest';
 import { withOrphanedSenderRepair } from '../services/messaging/withOrphanedSenderRepair';
 import { enhancedLogger } from '../utils/logger-enhanced';
@@ -29,8 +29,11 @@ const logger = enhancedLogger.child({ module: 'EditedQuote' });
  *
  * `atRest` : le cité est chiffré au repos, donc la file hors ligne scelle la
  * charge même quand la réponse, elle, ne l'est pas.
+ *
+ * `replyTo` à `null` : le cité est au bout de sa durée de vie (#26334), la
+ * modification part en disant qu'il n'y a plus rien à en montrer.
  */
-export type EditedQuote = { readonly row: object; readonly replyTo: Record<string, unknown>; readonly atRest: boolean };
+export type EditedQuote = { readonly row: object; readonly replyTo: Record<string, unknown> | null; readonly atRest: boolean };
 
 const QUOTED_ROW_SELECT = {
   id: true,
@@ -118,14 +121,8 @@ export async function loadEditedQuote(params: {
     const stored = await readQuotedRow(prisma, { replyToId, conversationId });
     if (!stored || stored.id !== replyToId || stored.conversationId !== conversationId) return null;
     const row = await revealAtRest(stored, keyring);
-    return {
-      row,
-      atRest: isServerAtRestMode(stored.encryptionMode),
-      replyTo: {
-        ...quotedIdentity(row),
-        ...servedQuotedMessage(row, { attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata) }),
-      },
-    };
+    const replyTo = servedQuote(quotedIdentity(row), row, { attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata) });
+    return { row, replyTo, atRest: replyTo !== null && isServerAtRestMode(stored.encryptionMode) };
   } catch (error) {
     logger.warn('quoted message unreadable — the edit leaves without its quote', { quotedMessageId: replyToId, error });
     return null;
@@ -184,7 +181,7 @@ export async function withEditedQuoteForEditor<P extends object>(
     const now = new Date();
     const participantId = await admittedEditorId(prisma, { conversationId, userId }, now);
     if (!participantId) return payload;
-    const replyTo = signedQuotedReply(quote.replyTo, { quoted: quote.row, participantId, signer: readerFileUrlSignerFromEnv(now) });
+    const replyTo = quote.replyTo && signedQuotedReply(quote.replyTo, { quoted: quote.row, participantId, signer: readerFileUrlSignerFromEnv(now) });
     return withEditedQuote(payload, { ...quote, replyTo });
   } catch (error) {
     logger.warn('editor participation unreadable — the response leaves without the quote', { conversationId, error });

@@ -94,6 +94,18 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     "Décidé large (#26356) : qui a envoyé le fichier d'un fond de conversation lit TOUJOURS son propre fichier, parti ou banni compris. La clause n'autorise que lui, puisqu'elle exige `userId: file.uploadedBy`, et rend le siège que l'adresse signée doit nommer. Tout autre lecteur passe par `memberReading`, qui épelle la loi.",
   ],
   [
+    'services/messaging/readingWindow.ts#clause:conversationId, userId: reader.userId',
+    "Décidé large (#26373) : on quitte souvent une conversation parce qu'on y est harcelé, et qui en est parti signale ce qu'il y a lu. La lecture ne sert aucun contenu. Elle rend une fenêtre que `readingWindowOf` ferme en code à la première fin de la participation, et une participation finie sans date n'ouvre rien.",
+  ],
+  [
+    'services/messaging/readingWindow.ts#clause:id: reader.participantId, conversationId',
+    "La même lecture sous l'autre colonne : un invité de lien n'a aucune ligne `User`, sa seule identité est son `Participant.id`. Même raison, même jugement en code.",
+  ],
+  [
+    'services/evidence/LapsedMessageSettlementService.ts#clause:id: row.senderId',
+    "Aucun APPELANT : un passage périodique lit l'AUTEUR d'un message échu pour l'écrire sur la copie scellée (#26336). La lecture n'autorise rien. Parti ou banni depuis, il reste celui qui a écrit : resserrer rendrait anonyme la preuve de ce qu'un banni a envoyé.",
+  ],
+  [
     'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
     "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
   ],
@@ -222,8 +234,6 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/conversations/restore-for-me.ts#clause:id: participant.id', 'clause-par-cle-primaire'],
   ['routes/conversations/shared-translations.ts#clause:id: caller.id', 'clause-par-cle-primaire'],
   ['routes/messages-reads.ts#clause:userId: userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
-  ['routes/reports/target.ts#clause:conversationId, userId: qui.userId, isActive: true', 'clause-d-appartenance'],
-  ['routes/reports/target.ts#clause:id: qui.participantId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['routes/signal-protocol.ts#clause:userId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['routes/signal-protocol.ts#clause:userId: recipientUserId, conversationId, isActive: true', 'clause-d-appartenance'],
   ['routes/tracking-links/creation.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],

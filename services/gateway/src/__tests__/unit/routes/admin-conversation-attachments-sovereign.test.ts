@@ -29,6 +29,7 @@ import { MESSAGE_ATTACHMENT_ORDER } from '../../../services/attachments/attachme
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import { LIFETIME_OPEN } from '../../helpers/lifetime-where';
 
 const ADMIN_ID = '507f1f77bcf86cd799439001';
 const CONVERSATION_ID = '507f1f77bcf86cd799439abc';
@@ -214,7 +215,7 @@ function cheminsDe(valeur: unknown, prefixe = ''): readonly string[] {
   );
 }
 
-const WHERE_DE_BASE = { conversationId: CONVERSATION_ID, deletedAt: null, attachments: { some: {} } };
+const WHERE_DE_BASE = { conversationId: CONVERSATION_ID, deletedAt: null, AND: LIFETIME_OPEN, attachments: { some: {} } };
 
 // ---------------------------------------------------------------------------
 // 1 — LE RANG, LE MOTIF, LA TRACE
@@ -355,7 +356,7 @@ describe('GET /admin/conversations/:id/attachments — la requête remise à Pri
     ];
     const visuel = await lire({ query: { reason: MOTIF, kind: 'visual' } });
     const whereVisuel = visuel.espion.findManyArgs?.where as AnyRecord;
-    expect(whereVisuel).toEqual({ conversationId: CONVERSATION_ID, deletedAt: null, attachments: { some: { OR: plage } } });
+    expect(whereVisuel).toEqual({ ...WHERE_DE_BASE, attachments: { some: { OR: plage } } });
     const piecesVisuelles = (visuel.espion.findManyArgs?.select as AnyRecord).attachments as AnyRecord;
     expect(piecesVisuelles.where).toEqual({ OR: plage });
 

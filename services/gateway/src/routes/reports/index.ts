@@ -8,6 +8,7 @@ import { createCustomRateLimiter } from '../../utils/rate-limiter';
 import { clientRateKey } from '../../utils/client-rate-key';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { capabilitiesSchema, identifiantCanonique, joindreLesMessages, piecesDuSignalement, reportCapabilities } from './attachedMessages';
 import { verifierCible, type TypeSignale } from './target';
 
 /**
@@ -52,11 +53,17 @@ import { verifierCible, type TypeSignale } from './target';
  * qu'il choisissait. `reporterId` était par ailleurs un CHAMP MORT du schéma —
  * inatteignable, mais présent dans le contrat public, donc trompeur pour la
  * prochaine main. Les deux disparaissent du corps.
+ *
+ * ## Les messages joints (#26336, #19351)
+ *
+ * Le signalement s'écrit D'ABORD, ses pièces ensuite (`attachedMessages.ts`) :
+ * une pièce refusée ne coûte jamais un signalement. Une application lit
+ * `GET /reports/capabilities` avant de proposer d'en joindre.
  */
 
 const creerSchema = z.object({
   reportedType: z.enum(['message', 'user', 'conversation', 'community', 'post', 'story', 'comment', 'sound']),
-  reportedEntityId: z.string().min(1, "ID de l'entite requis"),
+  reportedEntityId: z.string().min(1, "ID de l'entite requis").transform(identifiantCanonique),
   reportType: z.enum([
     'spam',
     'inappropriate',
@@ -68,10 +75,12 @@ const creerSchema = z.object({
     'other',
   ]),
   reason: z.string().max(2000).optional(),
+  ...piecesDuSignalement,
 });
 
 /**
- * L'accusé de réception d'un signalement — SIX champs, délibérément.
+ * L'accusé de réception d'un signalement — SEPT champs, délibérément : les six
+ * de la ligne qu'on montre, et le nombre de messages qu'elle tient de cet envoi.
  *
  * `fast-json-stringify` retire tout ce que ce schéma ne DÉCLARE pas. C'est ici
  * une décision, pas un effet de bord : la ligne `Report` porte aussi
@@ -98,6 +107,7 @@ export const reportResponseSchema = {
         reportType: { type: 'string' },
         status: { type: 'string' },
         createdAt: { type: 'string', format: 'date-time' },
+        attachedMessages: { type: 'integer' },
       },
     },
   },
@@ -126,7 +136,7 @@ function signalant(request: FastifyRequest): { id?: string; participantId?: stri
  * elle ne le recopie pas. Une copie porterait sa propre loi, et c'est
  * exactement ce que ce lot supprime.
  */
-type Accuse = { id: string; reportedType: string; reportedEntityId: string; reportType: string; status: string; createdAt: Date };
+type Accuse = { id: string; reportedType: string; reportedEntityId: string; reportType: string; status: string; createdAt: Date; attachedMessages: number };
 
 const accuse = (reply: FastifyReply, accuseDeReception: Accuse) =>
   sendSuccess(reply, accuseDeReception, { statusCode: 201, message: 'Signalement cree avec succes' });
@@ -137,14 +147,15 @@ export async function signaler(
   reply: FastifyReply
 ): Promise<unknown> {
   try {
-    const corps = creerSchema.parse(request.body);
+    const { attachedMessageIds, attachedPeriod, declaredMessages, ...corps } = creerSchema.parse(request.body);
     const moi = signalant(request);
+    const quiSignale = { userId: moi.id, participantId: moi.participantId };
 
     // La cible existe-t-elle, et pouvait-il l'atteindre ? Un signalement sur un
     // ObjectId inventé coûte le temps d'un modérateur à chaque fois.
     const verdict = await verifierCible({
       prisma: fastify.prisma,
-      signalant: { userId: moi.id, participantId: moi.participantId },
+      signalant: quiSignale,
       type: corps.reportedType as TypeSignale,
       entityId: corps.reportedEntityId,
     });
@@ -171,12 +182,17 @@ export async function signaler(
       reason: corps.reason,
       ...priorite,
     });
+    const attachedMessages = await joindreLesMessages(fastify, request, {
+      report: rapport,
+      signalant: quiSignale,
+      pieces: { attachedMessageIds, attachedPeriod, declaredMessages },
+    });
 
     // #14110 (SEC-06, MIN-04) — le signalant ne reçoit que l'accusé : jamais la
     // priorité ni ses raisons (« mineur » dirait l'âge du signalé), y compris par
     // l'alias historique `/admin/reports`, qui ne déclare aucun schéma.
     const { id, reportedType, reportedEntityId, reportType, status, createdAt } = rapport;
-    return accuse(reply, { id, reportedType, reportedEntityId, reportType, status, createdAt });
+    return accuse(reply, { id, reportedType, reportedEntityId, reportType, status, createdAt, attachedMessages });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return sendBadRequest(reply, 'Donnees invalides');
@@ -230,6 +246,17 @@ export function limiteursDeSignalement(fastify: FastifyInstance) {
 
 export async function reportCreationRoutes(fastify: FastifyInstance) {
   const debits = limiteursDeSignalement(fastify);
+
+  fastify.get('/capabilities', {
+    onRequest: [fastify.authenticate],
+    schema: {
+      description: 'What a report may carry on this server. S2 — any authenticated caller.',
+      tags: ['reports'],
+      summary: 'Read report capabilities',
+      response: { 200: capabilitiesSchema, 401: errorResponseSchema, 500: errorResponseSchema },
+      security: [{ bearerAuth: [] }],
+    },
+  }, async (_request, reply) => sendSuccess(reply, reportCapabilities()));
 
   fastify.post('/', {
     onRequest: [fastify.authenticate],

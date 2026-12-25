@@ -29,7 +29,7 @@
  * dit rien de la LIVRAISON). Le badge a désormais sa clé, `unreadCount`, APRÈS
  * le marquage.
  */
-import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
+import { isWithinMessageLifetime, messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteGenericInterface } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { z } from 'zod';
@@ -923,9 +923,9 @@ export function receiptHandlers(ctx: ReceiptContext): ReceiptHandlers {
         const { messageId } = request.params as MessageReadStatusAliasParams;
         const message = await ctx.prisma.message.findUnique({
           where: { id: messageId },
-          select: { id: true, conversationId: true, createdAt: true, senderId: true, messageType: true, metadata: true },
+          select: { id: true, conversationId: true, createdAt: true, senderId: true, messageType: true, metadata: true, lifetimeEndsAt: true },
         });
-        if (!message) return sendNotFound(reply, 'Message non trouvé');
+        if (!message || !isWithinMessageLifetime(message, new Date())) return sendNotFound(reply, 'Message non trouvé');
         const withheld = await captureNoticeWithheldFrom(ctx.prisma, { row: message, reader: historyReaderFromAuthContext(authContextOf(request)) });
         if (withheld) return sendNotFound(reply, 'Message non trouvé');
 

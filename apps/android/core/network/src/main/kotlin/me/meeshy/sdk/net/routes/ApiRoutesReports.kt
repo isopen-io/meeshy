@@ -12,5 +12,6 @@
 package me.meeshy.sdk.net.routes
 
 public object ApiRoutesReports {
+    public const val CAPABILITIES: String = "reports/capabilities"
     public const val ROOT: String = "reports"
 }

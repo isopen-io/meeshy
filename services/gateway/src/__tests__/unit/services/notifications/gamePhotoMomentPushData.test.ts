@@ -10,6 +10,7 @@ import { NotificationService } from '../../../../services/notifications/Notifica
 import { GAME_PUSH_THREAD_ID } from '../../../../services/notifications/push-thread';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../../utils/logger-enhanced'),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn() },
 }));

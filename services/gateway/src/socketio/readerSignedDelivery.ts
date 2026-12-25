@@ -38,7 +38,7 @@ import {
 import { participantUserRoomTargets } from './emitToConversationParticipants';
 import { scanLiveParticipants } from './conversationAudienceRooms';
 import { boundedParticipantRead } from './participantScanBound';
-import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
+import { quotedLifetimeHasEnded, servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'ReaderSignedDelivery' });
@@ -111,10 +111,10 @@ export function quotedRowOf(message: object): QuotedMessageRow | null {
 const carriesUrl = (piece: SignableAttachment): boolean =>
   typeof piece.fileUrl === 'string' || typeof piece.thumbnailUrl === 'string';
 
-/** Les pièces que la citation SERT (masquées retirées, supprimée vide), celles qui portent une adresse. */
+/** Les pièces que la citation SERT (masquées retirées ; aucune d'un cité supprimé, ou au bout de sa durée de vie), celles qui portent une adresse. */
 function servedQuotedPieces(quoted: object | null | undefined): readonly SignableAttachment[] {
   const row = quoted as QuotedMessageRow | null | undefined;
-  if (!row || row.deletedAt || !Array.isArray(row.attachments)) return [];
+  if (!row || row.deletedAt || quotedLifetimeHasEnded(row) || !Array.isArray(row.attachments)) return [];
   return asAttachments(servedQuotedAttachments(row, row.attachments)).filter(carriesUrl);
 }
 

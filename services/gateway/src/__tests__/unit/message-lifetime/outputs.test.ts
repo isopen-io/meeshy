@@ -4,11 +4,12 @@
  * servis), les charges déjà composées sur ce qu'elles emportent encore.
  */
 import { conversationLastMessagePreviewQuery } from '../../../routes/conversations/core-selects';
+import { withQuoteServedToReader } from '../../../routes/conversations/ephemeralReaderDeadlines';
 import { countConversationMessages, getConversationMessages, getConversationMessagesWithDetails } from '../../../routes/links/utils/prisma-queries';
 import { AttachmentReactionService } from '../../../services/AttachmentReactionService';
 import { ReactionService } from '../../../services/ReactionService';
 import { exitProtectedCopy } from '../../../services/messaging/copyExitProtection';
-import { servedQuotedMessage } from '../../../services/messaging/servedQuotedMessage';
+import { servedQuote, servedQuotedMessage } from '../../../services/messaging/servedQuotedMessage';
 import { measureUnreadCount } from '../../../services/unreadCountOfParticipant';
 import { measureUnreadCounts } from '../../../services/unreadCountsCore';
 import { buildMessageNewPayload } from '../../../socketio/messageNewPayload';
@@ -76,23 +77,46 @@ describe('ce qui attendait', () => {
     expect(dropQueuedEntriesWhoseMessageDied({ entries: [entry], facts: facts(soon()) }).kept).toEqual([entry]);
   });
 
-  it.each([['échu', past, false], ['vivant', soon, true]] as const)('une réponse rejouée dont le cité est %s', async (_state, endsAt, keepsQuote) => {
-    const reply = { messageId: MESSAGE_ID, conversationId: CONV_ID, eventType: 'new', payload: { id: MESSAGE_ID, replyToId: QUOTED_ID, replyTo: { id: QUOTED_ID, content: 'cité' } } } as never;
-    const row = { id: QUOTED_ID, createdAt: new Date(), deletedAt: null, lifetimeEndsAt: endsAt(), isViewOnce: false, isBlurred: false, effectFlags: 0 };
-    const [served] = await withServableQueuedQuotes({ message: { findMany: async () => [row] } } as never, [reply], new Map());
-    expect(JSON.stringify(served).includes('cité')).toBe(keepsQuote);
+  const replayed = async (row: { readonly deletedAt: Date | null; readonly lifetimeEndsAt: Date }, quote: Record<string, unknown>) => {
+    const reply = { messageId: MESSAGE_ID, conversationId: CONV_ID, eventType: 'new', payload: { id: MESSAGE_ID, replyToId: QUOTED_ID, replyTo: { id: QUOTED_ID, ...quote } } } as never;
+    const now = { id: QUOTED_ID, createdAt: new Date(), isViewOnce: false, isBlurred: false, effectFlags: 0, ...row };
+    const [served] = await withServableQueuedQuotes({ message: { findMany: async () => [now] } } as never, [reply], new Map());
+    return (served as unknown as { payload: { replyToId?: unknown; replyTo?: unknown } }).payload;
+  };
+
+  it('une réponse rejouée dont le cité vit encore garde sa citation', async () => {
+    expect(await replayed({ deletedAt: null, lifetimeEndsAt: soon() }, { content: 'cité' })).toMatchObject({ replyToId: QUOTED_ID, replyTo: { content: 'cité' } });
+  });
+
+  // La seconde ligne : supprimé avant l'enfilement, puis arrivé au bout de sa durée. Le rejeu ne dit plus « supprimé ».
+  it.each([
+    ['du texte', { deletedAt: null }, { content: 'cité' }],
+    ['déjà « supprimée »', { deletedAt: new Date(0) }, { content: '', deletedAt: new Date(0).toISOString() }],
+  ])('une réponse rejouée dont le cité est échu perd sa citation, partie avec %s', async (_label, row, quote) => {
+    const served = await replayed({ ...row, lifetimeEndsAt: past() }, quote);
+    expect(served.replyToId).toBe(QUOTED_ID);
+    expect(served.replyTo ?? null).toBeNull();
   });
 });
 
 describe('ce qui se cite, se copie, se touche', () => {
   const quoted = (lifetimeEndsAt: Date | null) => ({ id: QUOTED_ID, content: 'cité', messageType: 'text', deletedAt: null, lifetimeEndsAt, attachments: [] }) as never;
 
-  it('une citation échue est scellée : ni texte, ni pièce', () => {
-    const endedAt = past();
-    const served = { ...(quoted(endedAt) as object), ...servedQuotedMessage(quoted(endedAt)) };
+  it('une citation échue n’existe plus, et une citation vivante se sert', () => {
+    const form = { id: QUOTED_ID, content: 'cité' };
+    expect(servedQuote(form, quoted(past()))).toBeNull();
+    expect(servedQuote(form, quoted(soon()))).toMatchObject(form);
+  });
+
+  it('la réponse HTTP d’un envoi rejoué ne rend plus un cité échu, et dit toujours lequel c’était', async () => {
+    const answered = await withQuoteServedToReader({} as never, { id: MESSAGE_ID, replyToId: QUOTED_ID, replyTo: quoted(past()) as unknown, metadata: null }, 'p1');
+    expect(answered).toEqual({ id: MESSAGE_ID, replyToId: QUOTED_ID, replyTo: null, metadata: null });
+  });
+
+  it('la projection appelée sans lui ne ressert ni le texte, ni la forme d’un éphémère échu', () => {
+    const served = { ...(quoted(past()) as object), ...servedQuotedMessage(quoted(past())) };
     expect(JSON.stringify(served)).not.toContain('cité');
-    expect((served as { expiresAt?: Date }).expiresAt).toEqual(endedAt);
-    expect(servedQuotedMessage(quoted(soon()))).not.toHaveProperty('deletedAt');
+    expect((served as { expiresAt?: Date | null }).expiresAt ?? null).toBeNull();
   });
 
   it('les pièces d’un message échu ne se recopient plus', async () => {
@@ -120,6 +144,17 @@ describe('ce qui se cite, se copie, se touche', () => {
 describe('ce que `message:new` dit de l’échéance', () => {
   const payload = (over: Record<string, unknown>) =>
     buildMessageNewPayload({ id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p1', content: 'x', createdAt: new Date(0), ...over } as never, { conversationId: CONV_ID, translations: [], attachments: [], replyTo: undefined, readsDeadline: true } as never);
+
+  it.each([['échu', past, null], ['vivant', soon, { id: QUOTED_ID, content: 'cité' }]] as const)('une réponse dont le cité est %s', (_state, endsAt, expected) => {
+    const cited = { id: QUOTED_ID, content: 'cité', messageType: 'text', deletedAt: null, lifetimeEndsAt: endsAt(), attachments: [] };
+    const sent = buildMessageNewPayload(
+      { id: MESSAGE_ID, conversationId: CONV_ID, senderId: 'p1', content: 'x', createdAt: new Date(0), replyToId: QUOTED_ID, replyTo: cited } as never,
+      { conversationId: CONV_ID, translations: [], attachments: [], replyTo: { id: QUOTED_ID, content: 'cité' }, readsDeadline: true } as never,
+    );
+    expect(sent.replyToId).toBe(QUOTED_ID);
+    if (expected === null) expect(sent.replyTo).toBeNull();
+    else expect(sent.replyTo).toMatchObject(expected);
+  });
 
   it('la durée et la date quand elle court', () => {
     const endsAt = soon();

@@ -31,8 +31,8 @@
  *
  * ## Le filtre de contenu, et pourquoi une ligne PROTÉGÉE reste LISTÉE
  *
- * `deletedAt: null` est au `where` : un message supprimé n'est plus servable
- * du tout, au même régime que les lectures non-admin. `isViewOnce` /
+ * `deletedAt: null` et `messageLifetimeOpen()` sont au `where` : un message supprimé, ou au
+ * bout de sa durée de vie, n'est plus servable du tout, au même régime que les lectures non-admin. `isViewOnce` /
  * `isBlurred` / `effectFlags` (réutilisant `maskedAttachment`, la MÊME garde
  * que l'éventail de notifications — jamais une copie), l'expiration déjà
  * consommée et le chiffrement (`isEncrypted` / `encryptionMode`) gardent le
@@ -45,6 +45,7 @@
  */
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { requireAdminRank, requirePermission, withAudit } from '../../middleware/authorize';
 import { requireReasonUnlessSovereign } from '../../middleware/sovereign-reason';
 import { UnifiedAuthRequest } from '../../middleware/auth';
@@ -175,7 +176,8 @@ export function registerConversationMessagesSovereignRoute(fastify: FastifyInsta
       // Un message SUPPRIMÉ n'est plus servable du tout — au même régime que
       // les lectures non-admin. Auparavant sélectionné (`deletedAt: true`)
       // mais jamais filtré : un message effacé restait lisible en entier.
-      const where = { conversationId, deletedAt: null };
+      // Au bout de sa durée de vie, il ne se lit plus que joint à un signalement (#26334, #26336).
+      const where = { conversationId, deletedAt: null, AND: [messageLifetimeOpen()] };
       const [messages, total] = await withOrphanedSenderRepair({ prisma: fastify.prisma, conversationIds: [conversationId] }, () => Promise.all([
         fastify.prisma.message.findMany({
           where,

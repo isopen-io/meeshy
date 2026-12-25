@@ -22,7 +22,7 @@ const LAWS = [
   'messageOpenedByHistory', 'openedByHistory', 'idsOpenedByHistory', 'hiddenFromMember',
   'readerMayReadMessage', 'readerMayReadMessages', 'readerParticipationForMessage',
   'loadMessageReadableByReader', 'loadMessageReadableByParticipant',
-  'resolveAttachmentReadVerdict', 'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor',
+  'resolveAttachmentReadVerdict', 'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor', 'readingWindowOf',
 ] as const;
 type Law = (typeof LAWS)[number];
 
@@ -57,6 +57,7 @@ const VOICE_TRANSLATION: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'r
 const OWN_UPLOAD: Exempt = { exempt: 'une pièce que l’appelant a lui-même téléversée ; toute autre rend la réponse d’une pièce inconnue' };
 const REPLIED_PIECE = reply(REST_SEND);
 const PAGE_CURSOR: Exempt = { exempt: 'un curseur, qui ne sert pas ce qu’il désigne ; pas encore résolu dans les bornes de sa page : #26252' };
+const REPORT_PIECE: Guarded = { law: 'readingWindowOf', at: 'services/evidence/reportEvidence.ts', via: 'joindreLesMessages', from: 'routes/reports/index.ts' };
 const VOICE_ANALYSIS: Guarded = { law: 'resolveAttachmentReadVerdict', at: 'routes/voice-analysis.ts#lookupVoice', via: 'lookupVoice' };
 /** Modifier et supprimer : le plancher se juge dans l'admission partagée, avant tout rôle ; sa date y est un champ exigé. */
 const EDIT: Guarded = { law: 'hiddenFromParticipation', at: 'services/messaging/messageEditAdmission.ts#readLiveMembership', via: 'admitMessageEdit' };
@@ -142,6 +143,8 @@ const FIELDS: Readonly<Record<string, Declaration>> = {
   'routes/me/starred-messages.ts StarParamsRequest.messageId': SHAPE,
   'routes/reactions.ts AddReactionBody.messageId': { law: 'messageOpenedByHistory', at: 'routes/reactions.ts' },
   'routes/reactions.ts request.messageId': { law: 'messageOpenedByHistory', at: 'routes/reactions.ts' },
+  'routes/reports/attachedMessages.ts piecesDuSignalement.attachedMessageIds': REPORT_PIECE,
+  'routes/reports/attachedMessages.ts texteRecopie.messageId': REPORT_PIECE,
   'routes/tracking-links/types.ts createTrackingLinkSchema.messageId': { exempt: 'une étiquette rangée avec le lien suivi de l’appelant : aucun message n’est lu' },
   'routes/translation-non-blocking.ts TranslateRequestSchema.message_id': translation('routes/translation-non-blocking.ts'),
   'routes/translation-non-blocking.ts TranslateRequest.message_id': translation('routes/translation-non-blocking.ts'),
@@ -201,7 +204,8 @@ const BACKGROUND_FILE: Guarded = { law: 'readerMayReadMessage', at: 'services/ap
 
 /** Les portes dont le champ ne NOMME ni un message ni une pièce, ou que porte un schéma partagé : le relevé ne les voit pas, leur garde se vérifie ici. */
 const UNNAMED: Readonly<Record<string, Declaration>> = {
-  'POST /reports reportedEntityId': { law: 'openedByHistory', at: 'routes/reports/target.ts' },
+  'POST /reports reportedEntityId': { law: 'readingWindowOf', at: 'routes/reports/target.ts' },
+  'POST /reports attachedPeriod.conversationId': REPORT_PIECE,
   'PUT /user-preferences/conversations/:conversationId appearance.background.attachmentId': { ...BACKGROUND_FILE, via: 'validateConversationAppearance', from: 'routes/conversation-preferences.ts' },
   'PUT|PATCH /conversations/:id sharedBackground.background.attachmentId': { ...BACKGROUND_FILE, via: 'decideSharedBackground', from: 'routes/conversations/core-lifecycle.ts' },
   'GET /attachments/file/* adresse signée': { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveSignedReaderVerdict', from: 'services/attachments/readerFileGate.ts' },

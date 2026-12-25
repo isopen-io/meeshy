@@ -35,11 +35,16 @@ describe('la fin d’un push FCM', () => {
 describe('la notification d’un message', () => {
   const RECIPIENT = '507f1f77bcf86cd799439011';
   const SENDER = '507f1f77bcf86cd799439012';
+  const ABOUT = { messageId: '507f1f77bcf86cd799439014', conversationId: '507f1f77bcf86cd799439013', messagePreview: 'Salut' };
+  type Create = (service: NotificationService) => Promise<unknown>;
+  const simple: Create = (service) => service.createMessageNotification({ recipientUserId: RECIPIENT, senderId: SENDER, ...ABOUT });
 
-  const pushedFor = async (lifetimeEndsAt: Date | null) => {
+  /** Le double ne rend que les colonnes DEMANDÉES : une durée oubliée dans un `select` ne bornerait rien. */
+  const pushedFor = async (lifetimeEndsAt: Date | null, { lifetimeSeconds = null, create = simple }: { lifetimeSeconds?: number | null; create?: Create } = {}) => {
     const pushed: Array<{ payload: { endsAt?: Date } }> = [];
+    const row: Record<string, unknown> = { deletedAt: null, expiresAt: null, lifetimeEndsAt, lifetimeSeconds, isViewOnce: false, viewOnceCount: 0, messageType: 'text', content: 'Salut', translations: null, originalLanguage: 'fr' };
     const prisma = {
-      message: { findUnique: async () => ({ deletedAt: null, expiresAt: null, lifetimeEndsAt, isViewOnce: false, viewOnceCount: 0, messageType: 'text', content: 'Salut', translations: null, originalLanguage: 'fr' }) },
+      message: { findUnique: async ({ select }: { select: Record<string, boolean> }) => Object.fromEntries(Object.entries(row).filter(([column]) => select[column])) },
       user: { findUnique: async () => ({ username: 'alice', displayName: 'Alice', avatar: null }), findFirst: async () => null, findMany: async () => [{ id: RECIPIENT }] },
       userPreferences: { findUnique: async () => null },
       userConversationPreferences: { findUnique: async () => null, findMany: async () => [] },
@@ -48,7 +53,7 @@ describe('la notification d’un message', () => {
     };
     const service = new NotificationService(prisma as never);
     service.setPushNotificationService({ sendToUser: async (options: never) => { pushed.push(options); return []; } } as never);
-    await service.createMessageNotification({ recipientUserId: RECIPIENT, senderId: SENDER, messageId: '507f1f77bcf86cd799439014', conversationId: '507f1f77bcf86cd799439013', messagePreview: 'Salut' });
+    await create(service);
     return pushed;
   };
 
@@ -62,11 +67,23 @@ describe('la notification d’un message', () => {
     const [push] = await pushedFor(null);
     expect(push.payload).not.toHaveProperty('endsAt');
   });
+
+  // En directe, l'échéance d'un message que personne n'a reçu est à plus de trente jours : seule la durée réglée borne.
+  it.each<readonly [string, Create]>([
+    ['un message', simple],
+    ['une réponse', (service) => service.createReplyNotification({ recipientUserId: RECIPIENT, replierUserId: SENDER, ...ABOUT })],
+    ['une mention', (service) => service.createMentionNotification({ mentionedUserId: RECIPIENT, mentionerUserId: SENDER, ...ABOUT })],
+  ])('%s qui attend sa réception ne reste pas chez le transporteur plus longtemps que la durée réglée', async (_title, create) => {
+    const [push] = await pushedFor(new Date(Date.now() + 30 * DAY + 5 * MINUTE), { lifetimeSeconds: 300, create });
+    const left = (push.payload.endsAt?.getTime() ?? Number.POSITIVE_INFINITY) - Date.now();
+    expect(left).toBeLessThanOrEqual(5 * MINUTE);
+    expect(left).toBeGreaterThan(4 * MINUTE);
+  });
 });
 
 describe('la notification réécrite par une édition', () => {
   const ROW = '64d000000000000000000004';
-  const announced = async (expiresAt: Date | null) => {
+  const announced = async (expiresAt: Date | null, readMessage: () => Promise<{ lifetimeSeconds: number } | null> = async () => null) => {
     const pushed: Array<{ payload: { endsAt?: Date; data: Record<string, string> } }> = [];
     const row = {
       id: ROW, userId: '64a000000000000000000001', type: 'new_message', priority: 'normal', title: null, subtitle: null, content: 'Petit message texte',
@@ -74,6 +91,7 @@ describe('la notification réécrite par une édition', () => {
     };
     const service = new NotificationService({
       notification: { findUnique: async () => row, count: async () => 0, update: async () => row },
+      message: { findUnique: readMessage },
       userPreferences: { findUnique: async () => null },
       userConversationPreferences: { findMany: async () => [] },
       $runCommandRaw: async () => ({}),
@@ -91,6 +109,21 @@ describe('la notification réécrite par une édition', () => {
     const [push] = await announced(endsAt);
     expect(push.payload.data.type).toBe('new_message');
     expect(push.payload.endsAt).toEqual(endsAt);
+  });
+
+  it('tant que le message attend sa réception, la durée réglée la borne aussi', async () => {
+    const waiting = new Date(Date.now() + 30 * DAY + 5 * MINUTE);
+    const [push] = await announced(waiting, async () => ({ lifetimeSeconds: 300 }));
+    expect((push.payload.endsAt?.getTime() ?? 0) - Date.now()).toBeLessThanOrEqual(5 * MINUTE);
+    const [unread] = await announced(waiting, async () => { throw new Error('socket timeout'); });
+    expect(unread.payload.endsAt).toEqual(waiting);
+  });
+
+  it('une échéance proche se suffit : la durée ne se relit pas', async () => {
+    const readMessage = jest.fn(async () => ({ lifetimeSeconds: 300 }));
+    const [push] = await announced(new Date(Date.now() + MINUTE), readMessage);
+    expect(push.payload.endsAt).toBeDefined();
+    expect(readMessage).not.toHaveBeenCalled();
   });
 
   it('ne re-sonne plus une fois le message échu : la bannière d’avant est retirée', async () => {

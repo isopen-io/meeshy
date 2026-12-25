@@ -1,7 +1,7 @@
 import { transformTranslationsToArray } from '../../../utils/translation-transformer';
 import { resolveAnonymousSenderIdentity } from '@meeshy/shared/utils/participant-helpers';
 import { mapMessageProtectionFields } from '../../conversations/messages-list-query';
-import { quotesCaptureNotice, servedQuotedMessage } from '../../../services/messaging/servedQuotedMessage';
+import { quotesCaptureNotice, servedQuote } from '../../../services/messaging/servedQuotedMessage';
 import { servedSideContent } from '../../../services/attachments/mediaSideContent';
 import { servedLinkMetadata } from '../../../services/messaging/linkTrackingAuthor';
 import { attachmentReplyToFromMetadata } from '../../../services/messaging/attachmentReplySnapshot';
@@ -183,7 +183,7 @@ export function formatLinkMessageWithDetails(message: any, readers?: LinkReaders
  * #4952 — `getConversationMessagesWithDetails` charge la ligne CITÉE en
  * entier (`include`, pas `select`) : `replyTo.content` d'un message à vue
  * unique / flouté / chiffré partait donc EN CLAIR vers la population la plus
- * exposée d'un lien de partage — les visiteurs sans compte. `servedQuotedMessage`
+ * exposée d'un lien de partage — les visiteurs sans compte. `servedQuote`
  * (site UNIQUE partagé avec la liste REST et `message:new` socket, cf.
  * `services/messaging/servedQuotedMessage.ts`) remplace le texte par le
  * placeholder et sert les quatre drapeaux dont la protection se DÉCLARE — les
@@ -199,12 +199,13 @@ export function formatLinkMessageWithDetails(message: any, readers?: LinkReaders
  * de toutes les citations d'avant ce lot, et rien n'y change.
  */
 function formatReplyToMessage(replyTo: any, citingMetadata?: unknown, readers?: LinkQuotedReaders) {
-  const guarded = servedQuotedMessage(replyTo, {
+  const guarded = servedQuote<Record<string, unknown>>({}, replyTo, {
     includeTranslations: false,
     attachmentReplyTo: attachmentReplyToFromMetadata(citingMetadata),
     // #8562 — l'échéance de CE lecteur ; sans elle, l'heure brute ne sort pas.
     ephemeralReader: readers ? { resolution: readers.deadlines.get(replyTo.id), now: readers.now } : undefined,
   });
+  if (!guarded) return null;
   return {
     id: replyTo.id,
     content: guarded['content'] !== undefined ? guarded['content'] : replyTo.content,

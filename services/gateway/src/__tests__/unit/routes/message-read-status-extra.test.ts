@@ -251,6 +251,21 @@ describe('GET /messages/:messageId/read-status', () => {
     expect(mockGetMessageReadStatus).not.toHaveBeenCalled();
   });
 
+  // #26334 — le double ne rend que les colonnes DEMANDÉES : une échéance oubliée dans le `select` laisserait passer l'échu.
+  it.each([
+    ['arrivé à échéance : personne n’apprend plus qui l’a lu', -1_000, 404],
+    ['encore en vie : la fiche se lit', 60_000, 200],
+  ])('un message %s', async (_title, endsIn, status) => {
+    const row: Record<string, unknown> = { id: MESSAGE_ID, conversationId: CONVERSATION_ID, lifetimeEndsAt: new Date(Date.now() + endsIn) };
+    mockPrisma.message.findUnique.mockImplementation(async ({ select }: any) =>
+      Object.fromEntries(Object.entries(row).filter(([column]) => select[column])));
+
+    const response = await app.inject({ method: 'GET', url: `/messages/${MESSAGE_ID}/read-status`, headers: { authorization: AUTH_HEADER } });
+
+    expect(response.statusCode).toBe(status);
+    expect(mockGetMessageReadStatus).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
+  });
+
   it('returns 403 when user is not a participant of the conversation', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue(null);
 

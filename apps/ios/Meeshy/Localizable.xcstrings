@@ -209516,43 +209516,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ما زالت الترجمات تتحسن وقد تحتوي على أخطاء. النص الأصلي دائمًا على بُعد لمسة."
+            "value": "قد تحتوي الترجمة على أخطاء. النص الأصلي دائمًا على بُعد لمسة."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Übersetzungen werden noch besser und können Fehler enthalten. Das Original ist immer nur einen Fingertipp entfernt."
+            "value": "Übersetzungen können Fehler enthalten. Ein Tipp zeigt das Original."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translations are still improving and may contain mistakes. The original is always one tap away."
+            "value": "A translation may contain mistakes. The original is one tap away."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Las traducciones siguen mejorando y pueden contener errores. El original está siempre a un toque."
+            "value": "Una traducción puede contener errores. El original está a un toque."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Les traductions s’améliorent encore et peuvent contenir des erreurs. L’original reste à un geste."
+            "value": "Une traduction peut contenir des erreurs. L’original reste à un geste."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le traduzioni stanno ancora migliorando e possono contenere errori. L’originale resta a un tocco."
+            "value": "Una traduzione può contenere errori. L’originale resta a un tocco."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "As traduções ainda estão melhorando e podem conter erros. O original fica sempre a um toque."
+            "value": "Uma tradução pode conter erros. O original fica a um toque."
           }
         }
       }

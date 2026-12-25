@@ -41,11 +41,12 @@ const quotedNow = async (prisma: Pick<PrismaClient, 'message'>, ids: readonly st
 
 /**
  * Le cité a-t-il été supprimé ou protégé DEPUIS l'enfilement ? Une citation déjà servie comme telle n'a rien à perdre.
+ * Au bout de sa durée de vie, elle ne se montre plus sous aucune forme (#26334), « supprimé » compris.
  * `isEncrypted` n'est pas lu : il est posé à l'envoi, et une ligne chiffrée au repos le porte sans être protégée.
  */
 const closedSince = (now: QuotedNow, quote: QuotedMessageRow): boolean =>
   (now.deletedAt != null && !quote.deletedAt)
-  || (!isWithinMessageLifetime(now, new Date()) && !quote.deletedAt)
+  || !isWithinMessageLifetime(now, new Date())
   || (quotedMessageIsProtected({ lifetimeEndsAt: null, isViewOnce: now.isViewOnce, isBlurred: now.isBlurred, effectFlags: now.effectFlags }) && !quotedMessageIsProtected(quote));
 
 /**

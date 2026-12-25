@@ -423,6 +423,8 @@ export class AudioTranslateService extends EventEmitter {
       callbackMetadata?: Record<string, unknown>;
       /** Un UUID : la tâche porte ce numéro chez le translator, l'appelant peut donc l'inscrire avant l'envoi (#26330). */
       jobId?: string;
+      /** La pièce que chaque texte traduit complète avant sa voix ; jamais une valeur venue d'un client (#26330). */
+      announcesTo?: { messageId: string; attachmentId: string };
     }
   ): Promise<{ jobId: string; status: string }> {
     const jobId = options.jobId ?? randomUUID();
@@ -439,6 +441,7 @@ export class AudioTranslateService extends EventEmitter {
       webhookUrl: options.webhookUrl,
       priority: options.priority ?? 1,
       callbackMetadata: options.callbackMetadata,
+      ...(options.announcesTo ? { announcesTo: options.announcesTo } : {}),
       mobileTranscription: options.existingTranscription ? {
         text: options.existingTranscription.text,
         language: options.existingTranscription.language,

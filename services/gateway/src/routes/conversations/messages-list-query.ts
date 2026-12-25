@@ -44,7 +44,7 @@ import {
 import { applyPresenceVisibilityAsOffline, type PresenceVisibility, type PresenceMissingEntryPolicy } from '@meeshy/shared/utils/presence-visibility';
 import { transformTranslationsToArray } from '../../utils/translation-transformer';
 import { normalizeLanguageForDedup, makeLanguageFilter } from '@meeshy/shared/utils/language-normalize';
-import { quotesCaptureNotice, servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
+import { quotesCaptureNotice, servedQuote } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
 import { messageSenderUserSelect } from './utils/message-sender-select';
 import { logger } from './messages-shared';
@@ -672,26 +672,24 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
           // jamais sa position, même si la liste principale la restitue.
           // #18470 — les pièces de la citation sous les adresses de CE lecteur :
           // un fichier scellé au repos n'a pas d'adresse nue lisible.
-          mappedMessage.replyTo = signedQuotedReply(hoistStickerOnto(hoistLocationOnto({
-            ...message.replyTo,
-            originalLanguage: message.replyTo.originalLanguage || 'fr',
-            // #4945 — même projection JSON → tableau que la racine, même filtre
-            // de langues ; sans elle le blob Prisma brut voyagerait sous un
-            // nom que les clients lisent comme un tableau. Et le TEXTE et le
-            // MÉDIA de la citation passent par la même garde que ses
-            // traductions : ils sont étalés APRÈS `...message.replyTo`, donc
-            // ils la remplacent.
-            ...servedQuotedMessage(message.replyTo, {
-              includeTranslations,
-              languages: hasLanguageFilter ? languageFilter : undefined,
-              // #6164 — l'instantané est gravé sur le message QUI CITE, pas sur
-              // le message cité : c'est `message.metadata`, jamais
-              // `message.replyTo.metadata` (qui porterait la pièce que le
-              // message CITÉ visait lui-même, un cran plus haut dans le fil).
-              attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
-              // #8562 — l'échéance du LECTEUR sur le message cité.
-              ephemeralReader: { resolution: ephemeralDeadlines?.get(message.replyTo.id), now: new Date() },
-            }),
+          // #4945 — même projection JSON → tableau que la racine, même filtre
+          // de langues ; sans elle le blob Prisma brut voyagerait sous un
+          // nom que les clients lisent comme un tableau. Et le TEXTE et le
+          // MÉDIA de la citation passent par la même garde que ses
+          // traductions : elle s'étale par-dessus la ligne citée.
+          const quote = servedQuote({ ...message.replyTo, originalLanguage: message.replyTo.originalLanguage || 'fr' }, message.replyTo, {
+            includeTranslations,
+            languages: hasLanguageFilter ? languageFilter : undefined,
+            // #6164 — l'instantané est gravé sur le message QUI CITE, pas sur
+            // le message cité : c'est `message.metadata`, jamais
+            // `message.replyTo.metadata` (qui porterait la pièce que le
+            // message CITÉ visait lui-même, un cran plus haut dans le fil).
+            attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
+            // #8562 — l'échéance du LECTEUR sur le message cité.
+            ephemeralReader: { resolution: ephemeralDeadlines?.get(message.replyTo.id), now: new Date() },
+          });
+          mappedMessage.replyTo = quote && signedQuotedReply(hoistStickerOnto(hoistLocationOnto({
+            ...quote,
             sender: replySender && !quotesCaptureNotice(message.replyTo) ? {
               ...replySender,
               username: replySender.user?.username ?? replySender.username ?? null,
