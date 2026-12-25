@@ -2,8 +2,8 @@ import Foundation
 
 /// Lit en direct la publication d'un signet (#26059), comme n'importe quel écran : aucun en-tête du Kernel, aucune vue
 /// comptée. Rien ne se pose sur l'appareil : ni base, ni cache d'images, ni cache HTTP. L'appelant tient la réponse en
-/// mémoire et l'oublie avec ses clés.
-public struct KernelLivePostReader: Sendable {
+/// mémoire et l'oublie avec ses clés. Une classe : sa session réseau se ferme avec elle.
+public final class KernelLivePostReader: Sendable {
     public enum Reading: Sendable {
         case served(APIPost)
         case refused(KernelKeptCard)
@@ -26,6 +26,9 @@ public struct KernelLivePostReader: Sendable {
         self.api = api
         network = KernelService.uncached(api.urlSession)
     }
+
+    /// Une session qui a un délégué se retient, et le retient, tant qu'on ne la ferme pas.
+    deinit { network.finishTasksAndInvalidate() }
 
     public func read(postId: String) async -> Reading {
         guard let token = await api.freshAuthToken(), !token.isEmpty else { return .refused(.signedOut) }

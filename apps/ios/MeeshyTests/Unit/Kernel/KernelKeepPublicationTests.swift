@@ -1,5 +1,5 @@
 import XCTest
-import MeeshySDK
+@testable import MeeshySDK
 @testable import Meeshy
 
 /// Rend, pour chaque URL demandée, le fichier qu'on lui a confié.
@@ -108,6 +108,61 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertTrue(parcel.categories.isEmpty, "aucun dossier à code propre n'est en jeu")
         XCTAssertNil(parcel.reading)
         guard case .refused = KernelKeptPreparer.prepare(mark, account: nil) else { return XCTFail("sans compte, rien") }
+    }
+
+    /// Ce qui part vraiment, relu sous la clé du dossier : ni l'auteur ni l'extrait que la feuille montre.
+    func test_keep_theSealedManifest_carriesNeitherTheAuthorNorTheExcerpt() async throws {
+        let gateway = FakeKeptGateway(), folderKey = KernelCrypto.randomKey()
+        let folder = KernelKeptFolder(account: "u1", key: folderKey, session: "s", service: gateway, isInside: { true })
+        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "REEL", author: "Awa Témoin", excerpt: "Trois souvenirs")
+        guard case .ready(let parcel) = KernelKeptPreparer.prepare(mark, account: "u1") else { return XCTFail("prêt") }
+        guard case .kept = try await folder.keep(parcel.draft, recheck: { nil }) else { return XCTFail("gardé") }
+
+        let deposits = await gateway.deposits, sealed = try XCTUnwrap(deposits.first)
+        let itemKey = try KernelCrypto.unwrapItemKey(sealed.wrappedDek, categoryKey: folderKey, clientItemId: sealed.clientItemId)
+        let json = try KernelCrypto.openManifestJSON(sealed.encryptedManifest, dek: itemKey)
+        let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: json) as? [String: Any])
+        let kept = try XCTUnwrap(manifest["kept"] as? [String: Any]), body = try XCTUnwrap(kept["body"] as? [String: Any])
+        XCTAssertEqual(Set(body.keys), ["ref", "keptAt"])
+        XCTAssertEqual(body["ref"] as? [String: String], ["postId": "6aa868a7d5f0ce06898b8301", "type": "REEL"])
+        let text = String(decoding: json, as: UTF8.self)
+        for shown in ["Awa", "Témoin", "T\\u00e9moin", "souvenirs"] { XCTAssertFalse(text.contains(shown), shown) }
+    }
+
+    // MARK: - Un lien, une fois
+
+    private func parcel(_ postId: String, type: String = "POST") throws -> KernelKeptParcel {
+        let mark = KernelPublicationMark(postId: postId, type: type, author: "auteur", excerpt: nil)
+        guard case .ready(let parcel) = KernelKeptPreparer.prepare(mark, account: KernelKeptVaultTests.account) else { throw KernelCrypto.Failure.malformed }
+        return parcel
+    }
+
+    /// Kernel ouvert avec le code : le même lien ne se garde pas deux fois, quel que soit le genre servi, où qu'il soit dans la liste.
+    func test_keep_aLinkAlreadyInTheKernel_isRecognised_whereverItStands() async throws {
+        let gateway = FakeKeptGateway(pageSize: 1), exported = Data((0..<64).map { UInt8($0) }), master = KernelCrypto.randomKey()
+        let vault = KernelKeptVaultTests()
+        func keep(_ parcel: KernelKeptParcel) async throws -> KernelKeptOutcome? {
+            try await vault.openedModel(gateway: gateway, exportKey: exported, masterKey: master).0.keep(parcel)
+        }
+        for id in ["p1", "p2", "p3"] {
+            guard case .kept = try await keep(try parcel(id)) else { return XCTFail("\(id) n'y était pas") }
+        }
+
+        let again = try await keep(try parcel("p1", type: "REEL"))
+
+        XCTAssertEqual(again, .alreadyKept(id: "k0"))
+        let rows = await gateway.rows
+        XCTAssertEqual(rows.count, 3)
+    }
+
+    func test_backgroundKeep_aLinkAlreadyThere_saysSo_andOpensTheKernel() throws {
+        let announcer = KernelPhone.Announcer()
+        let keeper = KernelBackgroundKeep(announcer: announcer, center: NotificationCenter(), owner: { "a" }, sessionEnding: nil)
+
+        keeper.announce(try parcel("p1"), outcome: .alreadyKept(id: "k0"), reason: "")
+
+        XCTAssertEqual(announcer.kept.map(\.message), [KernelKeptCopy.alreadyKept])
+        XCTAssertEqual(announcer.kept.first?.actionLabel, KernelKeepCopy.open)
     }
 
     func test_keepMark_opensTheSheet_withoutReadingAnyFile() async throws {

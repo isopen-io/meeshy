@@ -440,7 +440,7 @@ struct PostDetailView: View {
                         Spacer(minLength: 0)
                     }
                 } // ZStack
-            } else if viewModel.isLoading {
+            } else if viewModel.isAwaitingPost {
                 Spacer()
                 ProgressView()
                 Spacer()
@@ -461,7 +461,7 @@ struct PostDetailView: View {
 
             // Le composeur ne survit pas à l'absence de post : commenter ce qui
             // n'existe plus n'aboutirait jamais.
-            if displayPost != nil || viewModel.isLoading, !PendingPublicationMarker.isPending(postId: postId) {
+            if displayPost != nil || viewModel.isAwaitingPost, !PendingPublicationMarker.isPending(postId: postId) {
                 composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
             }
         }
