@@ -65,16 +65,19 @@ public enum class KernelServed { SERVED, NOT_SERVED, UNKNOWN }
 /** L'entrée « My Kernel » des réglages de sécurité — miroir de `KernelEntryAvailability` (iOS). */
 public object KernelEntryAvailability {
 
-    /** Un coffre absent (`NoVault`) est un Kernel SERVI : il reste à le créer. */
+    /** Un coffre absent (`NoVault`) est un Kernel SERVI : il reste à le créer. Une panne du serveur n'apprend rien. */
     public fun verdict(error: Throwable?): KernelServed = when (error) {
         null -> KernelServed.SERVED
         KernelServiceError.Unavailable -> KernelServed.NOT_SERVED
+        is KernelServiceError.Server -> if (error.status >= SERVER_FAILURE) KernelServed.UNKNOWN else KernelServed.SERVED
         is KernelServiceError -> KernelServed.SERVED
         else -> KernelServed.UNKNOWN
     }
 
     /** Un client sans OPAQUE embarqué n'ouvre jamais le Kernel, quoi que serve la passerelle. */
     public fun isShown(served: KernelServed, hasClient: Boolean): Boolean = hasClient && served == KernelServed.SERVED
+
+    private const val SERVER_FAILURE = 500
 }
 
 /**

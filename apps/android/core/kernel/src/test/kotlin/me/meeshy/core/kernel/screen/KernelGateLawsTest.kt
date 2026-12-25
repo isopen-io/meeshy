@@ -80,6 +80,8 @@ class KernelGateLawsTest {
         assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Unavailable)).isEqualTo(KernelServed.NOT_SERVED)
         assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.NoVault)).isEqualTo(KernelServed.SERVED)
         assertThat(KernelEntryAvailability.verdict(error = IllegalStateException("réseau"))).isEqualTo(KernelServed.UNKNOWN)
+        assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Server(502))).isEqualTo(KernelServed.UNKNOWN)
+        assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Server(429))).isEqualTo(KernelServed.SERVED)
 
         assertThat(KernelEntryAvailability.isShown(KernelServed.SERVED, hasClient = true)).isTrue()
         assertThat(KernelEntryAvailability.isShown(KernelServed.SERVED, hasClient = false)).isFalse()

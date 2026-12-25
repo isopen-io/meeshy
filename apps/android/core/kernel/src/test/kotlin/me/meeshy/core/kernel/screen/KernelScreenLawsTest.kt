@@ -123,4 +123,14 @@ class KernelScreenLawsTest {
         assertThat(KernelRootLaw.showsSetup(locked, settingUp = false)).isFalse()
         assertThat(KernelRootLaw.showsSetup(KernelPhase.Failed(KernelProblem.GENERIC), settingUp = false)).isFalse()
     }
+
+    @Test
+    fun `le retour défait la destruction, la sélection, le dossier puis l'assistant, et ne ferme qu'au premier niveau`() {
+        val images = KernelHomeChip.IMAGES
+        assertThat(KernelBack.resolve(confirmingDestroy = true, selecting = true, shown = images, recreating = true)).isEqualTo(KernelBack.CANCEL_DESTROY)
+        assertThat(KernelBack.resolve(selecting = true, shown = images, recreating = true)).isEqualTo(KernelBack.END_SELECTION)
+        assertThat(KernelBack.resolve(shown = images, recreating = true)).isEqualTo(KernelBack.LEAVE_FOLDER)
+        assertThat(KernelBack.resolve(recreating = true)).isEqualTo(KernelBack.LEAVE_ASSISTANT)
+        assertThat(KernelBack.resolve()).isEqualTo(KernelBack.CLOSE)
+    }
 }

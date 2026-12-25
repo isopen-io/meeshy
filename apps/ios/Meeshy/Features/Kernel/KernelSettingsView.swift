@@ -39,10 +39,10 @@ struct KernelSettingsView: View {
         }
         .navigationTitle(String(localized: "kernel.settings", defaultValue: "Réglages du Kernel"))
         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() } } }
-        .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0) } }
+        .sheet(isPresented: $changingCode) { KernelNewCodeSheet(title: String(localized: "kernel.settings.newCode", defaultValue: "Nouveau code")) { await model.changeVaultCode(to: $0, kind: $1) } }
         .sheet(item: $ownCodeFor) { category in
-            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) {
-                await model.setOwnCode($0, for: category)
+            KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(KernelCategoryLabel.title(category))")) { code, _ in
+                await model.setOwnCode(code, for: category)
             }
         }
         .sheet(isPresented: $replaying) {
@@ -63,7 +63,8 @@ struct KernelSettingsView: View {
 /// Saisie et confirmation d'un nouveau code (changement, code de catégorie) ; « Annuler » la quitte sans rien changer (#22845).
 struct KernelNewCodeSheet: View {
     let title: String
-    let save: @MainActor (String) async -> Bool
+    /// Le code confirmé, et la forme du pavé où il a été tapé (#22929).
+    let save: @MainActor (String, KernelCodeKind) async -> Bool
     @State private var flow = KernelNewCodeFlow()
     @State private var warning: String?
     @State private var rejection = 0
@@ -83,7 +84,7 @@ struct KernelNewCodeSheet: View {
 
     private var pad: some View {
         KernelPinPad(title: flow.first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
-                     warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code in
+                     warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code, kind in
             switch flow.receive(code) {
             case .confirm:
                 warning = nil
@@ -93,7 +94,7 @@ struct KernelNewCodeSheet: View {
             case .save(let code):
                 working = true
                 Task {
-                    let ok = await save(code)
+                    let ok = await save(code, kind)
                     working = false
                     if ok { dismiss() } else { rejection += 1 }
                 }

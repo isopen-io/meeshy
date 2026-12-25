@@ -64,6 +64,7 @@ import {
   type KernelErasure,
 } from './kernel-erase';
 import { announceErasedOrLater } from './kernel-erasure-notice';
+import { KERNEL_SESSION_TTL_MS, openKernelSession, type KernelOpener, type KernelSession } from './kernel-session';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
 import { countFailedAttempt, isDoomed } from './kernel-failed-attempt';
@@ -105,8 +106,6 @@ export function isKernelTarget(value: unknown): value is KernelTarget {
   return value === 'VAULT' || isKernelCategory(value);
 }
 
-/** Session d'ouverture : 15 min glissantes. */
-export const KERNEL_SESSION_TTL_MS = 15 * 60 * 1000;
 /** Taille maximale d'une part de blob. */
 export const KERNEL_MAX_PART_BYTES = 8 * 1024 * 1024;
 
@@ -216,12 +215,6 @@ export interface KernelVaultServiceOptions {
   readonly destroyAt?: number;
   readonly now?: () => Date;
   readonly depositsEnabled?: () => boolean;
-}
-
-export interface KernelSession {
-  readonly sessionToken: string;
-  readonly expiresAt: string;
-  readonly epoch: number;
 }
 
 export interface KernelSessionGrant extends KernelSession {
@@ -373,7 +366,7 @@ export class KernelVaultService {
    * Étape 2 : dépôt de l'enregistrement OPAQUE, de la clé maîtresse enveloppée
    * et des quatre clés de catégorie (enveloppées par MK, mode hérité).
    */
-  async finishSetup(userId: string, input: KernelSetupInput & { origin?: string; proof?: KernelCodeProof }): Promise<KernelSessionGrant> {
+  async finishSetup(userId: string, input: KernelSetupInput & { origin?: string; proof?: KernelCodeProof; opener?: KernelOpener }): Promise<KernelSessionGrant> {
     const { vault, byCategory, kept, proposal } = await this.readSetup(userId, input);
     await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
     const now = this.now();
@@ -397,7 +390,8 @@ export class KernelVaultService {
       userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: null,
     });
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } });
-    return { ...(await this.openSession(this.prisma, vault.id, userId, vault.epoch)), deposit: depositGrant(vault, keys, 'VAULT') };
+    const opened = await openKernelSession(this.prisma, { vaultId: vault.id, userId, epoch: vault.epoch, now: this.now() }, input.opener ?? null);
+    return { ...opened, deposit: depositGrant(vault, keys, 'VAULT') };
   }
 
   // ── Ouverture ──────────────────────────────────────────────────────────────
@@ -503,7 +497,8 @@ export class KernelVaultService {
     loginId: string,
     finishLoginRequest: string,
     context: KernelAttemptContext | null,
-    sessionToken: string | null
+    sessionToken: string | null,
+    opener: KernelOpener | null = null
   ): Promise<{ ok: true; grant: KernelUnlockSuccess } | { ok: false; failure: KernelUnlockFailure }> {
     if (!loginId) throw new KernelServiceError('INVALID_INPUT', { reason: 'loginId' });
     if (!hasOpaqueShape('finishLoginRequest', finishLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'finishLoginRequest' });
@@ -537,7 +532,7 @@ export class KernelVaultService {
       if (consumed.count !== 1) return consumed;
       await this.holdDoor(tx, vault, target, { loginId, hash: ledger.pendingRecordHash });
       if (!session) {
-        opened = await this.openSession(tx, vault.id, userId, vault.epoch);
+        opened = await openKernelSession(tx, { vaultId: vault.id, userId, epoch: vault.epoch, now: this.now() }, opener);
         return consumed;
       }
       if (!(await openFolderHere(tx, session.id, target))) throw new KernelServiceError('SESSION_REQUIRED');
@@ -703,15 +698,6 @@ export class KernelVaultService {
   }
 
   // ── Sessions ───────────────────────────────────────────────────────────────
-
-  private async openSession(db: KernelTx, vaultId: string, userId: string, epoch: number): Promise<KernelSession> {
-    const token = newKernelToken();
-    const expiresAt = new Date(this.now().getTime() + KERNEL_SESSION_TTL_MS);
-    await db.kernelSession.create({
-      data: { tokenHash: hashKernelToken(token), vaultId, userId, epoch, openedCategories: [], expiresAt },
-    });
-    return { sessionToken: token, expiresAt: expiresAt.toISOString(), epoch };
-  }
 
   /** Vérifie et PROLONGE (15 min glissantes) la session d'ouverture. */
   async requireSession(userId: string, sessionToken: string | null) {

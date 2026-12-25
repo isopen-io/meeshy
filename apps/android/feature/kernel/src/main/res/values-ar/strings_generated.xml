@@ -4,7 +4,7 @@
     <string name="kernel_add_name_document">مستند</string>
     <string name="kernel_add_name_photo">صورة</string>
     <string name="kernel_add_name_video">فيديو</string>
-    <string name="kernel_category_audio">موسيقى</string>
+    <string name="kernel_category_audio">الصوتيات</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
     <string name="kernel_category_image">صور</string>

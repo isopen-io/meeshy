@@ -8,8 +8,8 @@ extension KernelVaultModel {
 
     /// Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée.
     /// Aucun fichier n'est rechiffré.
-    func changeVaultCode(to code: String) async -> Bool {
-        await reRegister(code, reason: "code-changed") { .vault(masterKey: $0) }
+    func changeVaultCode(to code: String, kind: KernelCodeKind? = nil) async -> Bool {
+        await reRegister(code, kind: kind, reason: "code-changed") { .vault(masterKey: $0) }
     }
 
     /// Active (ou change) le code propre d'une catégorie : sa clé est
@@ -36,7 +36,7 @@ extension KernelVaultModel {
             let proof = try trial?.proveReturned(category, key: folderKey, masterKey: mk)
             guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof)
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof, codeKind: nil)
             }
             await refresh()
             return true
@@ -83,7 +83,7 @@ extension KernelVaultModel {
     }
 
     /// Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste.
-    private func reRegister(_ code: String, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
+    private func reRegister(_ code: String, kind: KernelCodeKind? = nil, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
         guard let opaque else { return false }
         isWorking = true
         defer { isWorking = false }
@@ -105,7 +105,7 @@ extension KernelVaultModel {
             guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho(reason) { origin in
                 _ = try await self.service.codeFinish(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
-                                                      session: token, origin: origin, proof: proof)
+                                                      session: token, origin: origin, proof: proof, codeKind: kind)
             }
             await refresh()
             return true

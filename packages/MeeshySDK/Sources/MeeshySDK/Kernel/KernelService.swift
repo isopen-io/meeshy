@@ -1,5 +1,6 @@
 import Foundation
 import MeeshyCore
+import os
 
 // MARK: - Contrat OPAQUE
 
@@ -38,6 +39,12 @@ public enum KernelCategoryMode: String, Codable, Sendable {
     case ownCode = "OWN_CODE"
 }
 
+/// La forme du code du coffre (#22929), déclarée par l'appareil qui le pose : le pavé s'ouvre dedans.
+public enum KernelCodeKind: String, Codable, Sendable, Equatable {
+    case alphanumeric
+    case digits
+}
+
 public struct KernelStatus: Decodable, Sendable, Equatable {
     public enum State: String, Decodable, Sendable { case noVault = "NONE", active = "ACTIVE", destroyed = "DESTROYED" }
 
@@ -68,6 +75,11 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let folders: [Folder]?
     /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
     public let deposit: KernelDepositStatus?
+    /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
+    let codeKind: String?
+
+    /// La forme du code du COFFRE ; `nil` si personne ne l'a dite, ou si elle est inconnue de cette version.
+    public var vaultCodeKind: KernelCodeKind? { codeKind.flatMap(KernelCodeKind.init(rawValue:)) }
 
     /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
     public struct Folder: Decodable, Sendable, Equatable {
@@ -206,8 +218,9 @@ public protocol KernelServiceProviding: Sendable {
     func unlockAbort(loginId: String) async -> KernelServiceError
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
+    /// `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `nil` pour un dossier.
     func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
-                    proof: KernelCodeProof?) async throws -> KernelStatus
+                    proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                     cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
@@ -230,14 +243,20 @@ public final class KernelService: KernelServiceProviding {
     private let api: APIClient
     let network: URLSession
     private let capabilities: GatewayCapabilityMemory
+    private let openings: KernelOpenings
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
 
-    public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+    public convenience init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+        self.init(api: api, capabilities: capabilities, openings: .shared)
+    }
+
+    init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
+        self.openings = openings
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -401,13 +420,17 @@ public final class KernelService: KernelServiceProviding {
         /// Absent quand la passerelle n'en a pas rendu : `null` serait refusé.
         let epoch: Int?
         var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
     public func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
         let body = SetupFinishBody(registrationRecord: proposal.registrationRecord, wrappedMasterKey: proposal.wrappedMasterKey,
-                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof)
-        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
-        return try decode(KernelSessionGrant.self, data)
+                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof,
+                                   codeKind: proposal.codeKind)
+        // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
+        return try await openings.opening { _ in
+            try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body))
+        }
     }
 
     // MARK: Ouverture
@@ -424,8 +447,21 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
-        let data = try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: ["loginId": loginId, "finishLoginRequest": finishLoginRequest], session: session)
-        return try decode(KernelSessionGrant.self, data)
+        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session) }
+        return try await openings.opening { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil) }
+    }
+
+    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?) async throws -> KernelSessionGrant {
+        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil)
+        return try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session))
+    }
+
+    struct UnlockFinishBody: Encodable {
+        let loginId: String
+        let finishLoginRequest: String
+        /// Absent hors de la première ouverture : une passerelle d'avant #22782 l'ignore.
+        let firstSinceLaunch: Bool?
     }
 
     /// Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée.
@@ -441,7 +477,14 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func lock(session: String) async {
-        _ = try? await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        do {
+            _ = try await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        } catch KernelServiceError.sessionRequired {
+            // Déjà éteinte côté serveur.
+        } catch {
+            await openings.recordUnrevoked()
+            Logger.network.error("Session Kernel non révoquée, elle s'éteindra en 15 min : \(String(describing: error), privacy: .public)")
+        }
     }
 
     // MARK: Codes
@@ -460,11 +503,13 @@ public final class KernelService: KernelServiceProviding {
         let wrappedKey: String
         let origin: String?
         var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
     public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
-                           proof: KernelCodeProof?) async throws -> KernelStatus {
-        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof)
+                           proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof,
+                                  codeKind: codeKind)
         let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
         return try decode(KernelStatus.self, data)
     }

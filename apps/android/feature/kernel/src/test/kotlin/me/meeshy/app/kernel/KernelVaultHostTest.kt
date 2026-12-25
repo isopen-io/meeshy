@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -133,6 +134,34 @@ class KernelVaultHostTest {
             compose.onAllNodesWithText("Several openings were interrupted. Your remaining attempts have not changed.").fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(compose.onAllNodesWithText("failed attempts", substring = true).fetchSemanticsNodes()).isEmpty()
+    }
+
+    @Test
+    fun `a restored screen shows the door of a Kernel created elsewhere, never the assistant above it`() {
+        val gateway = HostGateway().apply { destroyedAt = "2026-12-18T10:00:00Z" }
+        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            CompositionLocalProvider(LocalReduceMotion provides true) {
+                MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
+            }
+        }
+        settle { shows("Create a new Kernel") }
+        compose.onNodeWithText("Create a new Kernel").performScrollTo().performClick()
+        settle { shows("Create my Kernel") }
+
+        gateway.hasVault = true
+        restoration.emulateSavedInstanceStateRestore()
+
+        settle { shows("Enter your Kernel code") }
+        assertThat(shows("Create my Kernel")).isFalse()
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    private fun settle(condition: () -> Boolean) = compose.waitUntil(timeoutMillis = 5_000) {
+        compose.waitForIdle()
+        condition()
     }
 
     private companion object {
