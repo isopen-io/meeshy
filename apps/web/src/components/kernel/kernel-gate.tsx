@@ -32,6 +32,8 @@ function useUnlock(vault: KernelVault, category: KernelCategory | null) {
   const [tried, setTried] = useState<{ readonly outcome: KernelUnlockOutcome; readonly reads: number } | null>(null);
   const [refusals, setRefusals] = useState(0);
   const reads = useStore(vault.store, (state) => state.statusReads);
+  const sharesPosition = useStore(vault.store, (state) => state.status?.alertPosition === true);
+  useEffect(() => vault.prepareAttempt(), [vault, sharesPosition]);
   const [trying, setTrying] = useState(false);
   const submit = async (code: string): Promise<void> => {
     setTrying(true);

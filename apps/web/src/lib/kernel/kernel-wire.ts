@@ -30,6 +30,8 @@ export type KernelStatus = {
   readonly vault: { readonly vaultId: string; readonly epoch: number } | null;
   /** L'ajout sans code (#25160) ; `null` : la passerelle ne l'annonce pas. */
   readonly deposit: KernelDepositStatus | null;
+  /** Les courriels d'alerte portent la position (#26500) ; `null` d'une passerelle plus ancienne. */
+  readonly alertPosition: boolean | null;
 };
 
 export type KernelWrappedCategory = { readonly category: KernelCategory; readonly wrappedKey: string };
@@ -190,6 +192,7 @@ export function decodeStatus(value: unknown): KernelStatus {
     codeKind: kindOf(s.codeKind),
     vault: servedVaultOf(s),
     deposit: depositStatusOf(s.deposit),
+    alertPosition: typeof s.alertPosition === 'boolean' ? s.alertPosition : null,
   };
 }
 

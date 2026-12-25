@@ -4,8 +4,10 @@ import { currentCredential, sessionRenewal } from '../api/client';
 import { apiConfig } from '../api/config';
 import { sessionIdentityKey, sessionStore } from '../api/session';
 import { watchRealtime } from '../api/watch-realtime';
+import { browserSharedLocationFixSource } from '../shared-locations/shared-location-sharing-live';
 import { safeLocalStorage } from '../storage';
 
+import { createKernelAlertPosition } from './kernel-alert-position';
 import { createKernelAvailability } from './kernel-availability';
 import { loadKernelDepositBox } from './kernel-deposit-box';
 import { createKernelDepositPins } from './kernel-deposit-pin';
@@ -44,6 +46,7 @@ const vaultOfThisAccount = (): KernelVault => {
   return createKernelVault({
     service: createKernelService({ transport, availability, openings, account }),
     opaque: createKernelOpaque(),
+    alertPosition: createKernelAlertPosition({ fixes: browserSharedLocationFixSource() }),
     ...(account === null ? {} : { deposits: (host) => createKernelDepositRing({ service: createKernelDepositService(transport), box: loadKernelDepositBox, pins, account }, host) }),
   });
 };

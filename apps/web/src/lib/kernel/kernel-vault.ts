@@ -1,7 +1,10 @@
 import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
+
 import { wipe, type Bytes } from './bytes';
+import { NO_ALERT_POSITION, type KernelAlertPositionSource } from './kernel-alert-position';
 import { doorMode, doorTarget, proveDoor, proveFolders, proveReturned, withKey, wrapDoor, type KernelCodeDoor } from './kernel-code-door';
 import { kek, ownCategoryWrappingKey, randomKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey } from './kernel-crypto';
 import type { KernelDepositHost, KernelDepositRing } from './kernel-deposit-ring';
@@ -53,6 +56,11 @@ export type KernelVault = {
   /** « Demander le code à chaque ajout ». La mémoire du navigateur compte autant que la parole du serveur. */
   asksCodeOnAdd(): boolean;
   setCodeOnAdd(required: boolean): Promise<KernelProblem | null>;
+  /** « Position dans les alertes » (#26500). Refusée par le navigateur, rien ne part. */
+  setAlertPosition(enabled: boolean): Promise<KernelProblem | null>;
+  refusesPosition(): Promise<boolean>;
+  /** Un pavé paraît : la position consentie se mesure à côté, pour que l'essai en trouve une récente. */
+  prepareAttempt(): void;
   /** Un écran LIT ce coffre ; faux, il ne sert qu'à garder. */
   reads(isReading: boolean): void;
   now(): number;
@@ -122,8 +130,8 @@ async function unwrapAll(exportKey: Bytes, wrappedMasterKey: string, grant: Kern
  * d'Android. Les clés et tout manifeste déchiffré vivent EN MÉMOIRE et s'effacent dès qu'on sort : écran quitté, onglet
  * masqué, compte changé, session échue, ou `kernel:state` venu d'ailleurs. Il n'y a pas de délai de verrouillage.
  */
-export function createKernelVault(params: { readonly service: KernelService; readonly opaque: KernelOpaque; readonly deposits?: (host: KernelDepositHost) => KernelDepositRing; readonly now?: () => number }): KernelVault {
-  const { service, opaque } = params;
+export function createKernelVault(params: { readonly service: KernelService; readonly opaque: KernelOpaque; readonly deposits?: (host: KernelDepositHost) => KernelDepositRing; readonly alertPosition?: KernelAlertPositionSource; readonly now?: () => number }): KernelVault {
+  const { service, opaque, alertPosition = NO_ALERT_POSITION } = params;
   const now = params.now ?? Date.now;
   const store = createStore<KernelVaultState>(() => INITIAL);
   const ring = createKernelKeyRing();
@@ -316,6 +324,9 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   // Ouverture
 
+  const sharesPosition = (): boolean => store.getState().status?.alertPosition === true;
+  const attemptPosition = (): SharedLocationFix | null => (sharesPosition() ? alertPosition.known() : null);
+
   const outcomeOf = async (refusal: KernelRefusal): Promise<KernelUnlockOutcome> => {
     await refresh();
     if (refusal.kind === 'locked') return { kind: 'paused', until: refusal.until ?? now() + HOUR_MS };
@@ -376,11 +387,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       const started = await service.unlockStart(category ?? VAULT, login.request, held);
       const done = await opaque.finishLogin(code, login.state, started.loginResponse);
       if (done === null) {
-        const refusal = await service.unlockAbort(started.loginId);
+        const refusal = await service.unlockAbort(started.loginId, attemptPosition());
         return hasLeft() ? left : outcomeOf(refusal);
       }
       const opened = await withKey(done.exportKey, async (exportKey) => {
-        const grant = await service.unlockFinish(started.loginId, done.finishRequest, held);
+        const grant = await service.unlockFinish(started.loginId, done.finishRequest, held, attemptPosition());
         orphan = grant.sessionToken === held ? null : grant.sessionToken;
         return !hasLeft() && (await openWith(startedAt, grant, exportKey, category));
       });
@@ -498,6 +509,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
           if (!(error instanceof KernelRefused) || error.refusal.kind !== 'deposit-setting-conflict') throw error;
         }
       }),
+    setAlertPosition: async (enabled) => (enabled && !(await alertPosition.authorize()) ? 'position-refused' : attempt(async () => service.setAlertPosition(enabled, session()))),
+    refusesPosition: alertPosition.isRefused,
+    prepareAttempt() {
+      if (sharesPosition()) void alertPosition.prepare().catch(() => undefined);
+    },
     reads(isScreen) {
       isReading = isScreen;
     },

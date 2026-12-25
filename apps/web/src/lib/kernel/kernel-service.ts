@@ -1,5 +1,7 @@
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
+import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
+
 import type { Bytes } from './bytes';
 import { createKernelAvailability, type KernelAvailability } from './kernel-availability';
 import { createKernelOpenings, type KernelOpenings } from './kernel-openings';
@@ -37,9 +39,10 @@ export type KernelService = {
   setupTrial(proposal: KernelSetupProposal, startLoginRequest: string): Promise<KernelCodeTrial | null>;
   setupFinish(proposal: KernelSetupProposal, origin: string, proof: KernelCodeProof | null): Promise<KernelGrant>;
   unlockStart(target: KernelTarget, startLoginRequest: string, session: string | null): Promise<{ readonly loginId: string; readonly loginResponse: string }>;
-  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null): Promise<KernelGrant>;
+  /** `position` : celle que l'appareil connaît déjà ; `null`, la passerelle n'en reçoit pas. */
+  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null, position?: SharedLocationFix | null): Promise<KernelGrant>;
   /** Le code est faux, vu ici : l'échec est compté tout de suite. Rend toujours un refus. */
-  unlockAbort(loginId: string): Promise<KernelRefusal>;
+  unlockAbort(loginId: string, position?: SharedLocationFix | null): Promise<KernelRefusal>;
   lock(session: string): Promise<void>;
   codeStart(target: KernelTarget, registrationRequest: string, session: string): Promise<string>;
   codeTrial(change: KernelCodeChange, startLoginRequest: string, session: string): Promise<KernelCodeTrial | null>;
@@ -56,6 +59,7 @@ export type KernelService = {
   attempts(session: string): Promise<readonly KernelAttemptRow[]>;
   destroy(accountPassword: string): Promise<void>;
   accountHasPassword(): Promise<boolean | null>;
+  setAlertPosition(enabled: boolean, session: string): Promise<void>;
 };
 
 const PAGE_SIZE = 60;
@@ -109,6 +113,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     return isOk(response) ? decodeTrial(dataOf(response)) : refuse(response, request);
   };
 
+  const withPosition = (position: SharedLocationFix | null) => (position === null ? {} : { position });
   const withFirst = (first: boolean) => (first ? { firstSinceLaunch: true } : {});
   const wireProposal = ({ epoch, ...proposal }: KernelSetupProposal) => ({ ...proposal, ...(epoch === null ? {} : { epoch }) });
 
@@ -135,14 +140,14 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { answersLate: true }));
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
-    unlockFinish: (loginId, finishLoginRequest, session) => {
-      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first) }, session, CONCLUDES));
+    unlockFinish: (loginId, finishLoginRequest, session, position = null) => {
+      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) }, session, CONCLUDES));
       // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
       return session === null ? openings.opening(account, finish) : finish(false);
     },
-    async unlockAbort(loginId) {
+    async unlockAbort(loginId, position = null) {
       try {
-        await post(meEndpoints.kernelUnlockAbort, { loginId }, undefined, CONCLUDES);
+        await post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES);
         return { kind: 'server', status: 200 };
       } catch (error) {
         return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };
@@ -190,6 +195,9 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     },
     async accountHasPassword() {
       return decodeHasPassword(dataOf(await send({ method: 'GET', path: `${meEndpoints.root}?fields=id&expand=security` })));
+    },
+    async setAlertPosition(enabled, session) {
+      await send({ method: 'PUT', path: meEndpoints.kernelAlertPosition, json: { enabled }, session });
     },
   };
 }

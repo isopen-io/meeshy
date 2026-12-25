@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
@@ -44,6 +44,7 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'opening-in-progress': 'kernel.error.in_progress',
   full: 'kernel.error.full',
   'too-large': 'kernel.keep.tooLarge',
+  'position-refused': 'kernel.web.positionRefused',
   generic: 'kernel.error.generic',
 };
 
@@ -69,6 +70,25 @@ export function TextButton({ children, onClick, disabled = false, danger = false
     <button type="button" onClick={onClick} disabled={disabled} data-kernel-action={data} className={`btn-press rounded-chip px-4 text-body font-medium disabled:opacity-50 ${FOCUS}`} style={{ minHeight: 44, color: danger ? 'var(--color-error)' : 'var(--color-ios-brand)' }}>
       {children}
     </button>
+  );
+}
+
+/** Un réglage qui s'allume et s'éteint, et la phrase qui dit ce qu'il fait. */
+export function SettingSwitch({ label, detail, isOn, onFlip, disabled, data, children }: { readonly label: string; readonly detail: string; readonly isOn: boolean; readonly onFlip: () => void; readonly disabled: boolean; readonly data: string; readonly children?: ReactNode }) {
+  const detailId = useId();
+  return (
+    <section className="grid gap-2">
+      <button type="button" role="switch" aria-checked={isOn} aria-describedby={detailId} disabled={disabled} data-kernel-setting={data} onClick={onFlip} className={`btn-press-fade flex w-full items-center justify-between gap-3 rounded-card px-4 text-start text-body disabled:opacity-60 ${FOCUS}`} style={{ minHeight: 52, ...CARD, ...INK }}>
+        {label}
+        <span style={isOn ? { color: 'var(--color-ios-brand)' } : INK_2}>
+          <GlyphSvg glyph={isOn ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={20} />
+        </span>
+      </button>
+      <p id={detailId} className="px-4 text-caption" style={INK_2}>
+        {detail}
+      </p>
+      {children}
+    </section>
   );
 }
 

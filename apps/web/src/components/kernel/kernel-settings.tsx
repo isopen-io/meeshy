@@ -12,6 +12,7 @@ import type { KernelAttemptsRead, KernelVault } from '@/lib/kernel/kernel-vault'
 import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
 import { ActionButton, LinkAlert } from '@/routes/link-page-parts';
 
+import { KernelAlertPosition } from './kernel-alert-position';
 import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
 import { KernelCodeOnAdd } from './kernel-deposit-parts';
 import { KernelIntro } from './kernel-intro';
@@ -56,6 +57,7 @@ function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly
         <Row data="intro" label={text.say('kernel.intro.replay')} onClick={() => onPage({ kind: 'intro' })} />
       </Card>
       <KernelCodeOnAdd vault={vault} />
+      <KernelAlertPosition vault={vault} />
       <section className="grid gap-2" aria-label={text.say('kernel.settings.ownCodes')}>
         <h2 className="px-4 text-caption font-semibold" style={INK_2}>
           {text.say('kernel.settings.ownCodes')}

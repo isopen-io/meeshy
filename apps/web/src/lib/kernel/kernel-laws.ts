@@ -26,6 +26,7 @@ export type KernelProblem =
   | 'opening-in-progress'
   | 'full'
   | 'too-large'
+  | 'position-refused'
   | 'generic';
 
 export type KernelPhase =

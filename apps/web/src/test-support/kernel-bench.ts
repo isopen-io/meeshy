@@ -1,4 +1,5 @@
 import { bytesOf } from '@/lib/kernel/bytes';
+import type { KernelAlertPositionSource } from '@/lib/kernel/kernel-alert-position';
 import { kernelIncoming, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelOpaque } from '@/lib/kernel/kernel-opaque';
 import { createKernelService } from '@/lib/kernel/kernel-service';
@@ -13,11 +14,11 @@ export const FOLDER_CODE = 'dossier-77-gris';
 export type KernelBench = { readonly gateway: FakeKernelGateway; readonly vault: KernelVault; readonly advance: (ms: number) => void; readonly now: () => number; readonly another: () => KernelVault };
 
 /** Un coffre réel (OPAQUE et AES compris) devant une passerelle en mémoire ; `another` est un second appareil du compte. */
-export async function kernelBench(options: Omit<FakeKernelGatewayOptions, 'now'> & { readonly opaque?: KernelOpaque } = {}): Promise<KernelBench> {
+export async function kernelBench(options: Omit<FakeKernelGatewayOptions, 'now'> & { readonly opaque?: KernelOpaque; readonly position?: KernelAlertPositionSource } = {}): Promise<KernelBench> {
   let clock = Date.parse('2026-12-24T10:00:00Z');
   const now = (): number => clock;
   const gateway = await createFakeKernelGateway({ ...options, now });
-  const another = (): KernelVault => createKernelVault({ service: createKernelService({ transport: gateway.transport }), opaque: options.opaque ?? opaqueEngine, now });
+  const another = (): KernelVault => createKernelVault({ service: createKernelService({ transport: gateway.transport }), opaque: options.opaque ?? opaqueEngine, now, ...(options.position === undefined ? {} : { alertPosition: options.position }) });
   return {
     gateway,
     vault: another(),

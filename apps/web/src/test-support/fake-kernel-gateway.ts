@@ -14,7 +14,7 @@ type Json = Readonly<Record<string, unknown>>;
 type Door = { readonly record: string; readonly wrappedKey: string };
 type Item = FakeKernelItem;
 
-export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean };
+export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean; /** « Position dans les alertes » ; absente : une passerelle plus ancienne. */ readonly alertPosition?: boolean };
 
 const identifiers = { server: 'meeshy-kernel' };
 const CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
@@ -33,6 +33,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
   const overrides = new Map<string, () => Promise<KernelResponse> | KernelResponse>();
   let state: 'NONE' | 'ACTIVE' | 'DESTROYED' = 'NONE';
   let codeKind: unknown;
+  let alertPosition: unknown = options.alertPosition;
   let failures = 0;
   let lockedUntil: number | null = null;
   let serial = 0;
@@ -72,6 +73,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       nextPauseMs: next.lockForMs,
       nextFailureDestroys: kernelNextFailureDestroys(failures),
       codeKind,
+      alertPosition,
       ...(state === 'DESTROYED' ? { destroyedAt: new Date(now()).toISOString(), reason: failures >= 10 ? 'FAILURES' : 'REQUEST' } : {}),
       categories: CATEGORIES.map((category) => ({
         category,
@@ -224,6 +226,10 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     if (head.startsWith('deposit')) return options.deposits === true ? deposits.respond(request, route, url.searchParams) : absent(request);
     if (!sessions.has(request.session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
     if (head === 'code') return code(step, body, request);
+    if (head === 'alert-position') {
+      alertPosition = body.enabled;
+      return ok(status());
+    }
     if (head === 'items') return itemRoute(request, route.slice('items'.length), url.searchParams);
     if (head === 'attempts') return ok([{ kind: 'KERNEL_UNLOCK_FAILED', success: false, at: new Date(now()).toISOString(), device: 'Firefox', location: 'Paris', ip: '10.0.x.x' }]);
     return absent(request);
