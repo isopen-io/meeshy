@@ -218,7 +218,7 @@ export async function sweepRetention(
         where: {
           AND: [
             {
-              deletedAt: { lt: purgeCutoff },
+              deletedAt: { not: null, lt: purgeCutoff },
               isActive: false,
               accountDeletionRequests: { some: { status: { in: ['GRACE_PERIOD_EXPIRED', 'COMPLETED'] } } },
               securityEvents: { some: {} },

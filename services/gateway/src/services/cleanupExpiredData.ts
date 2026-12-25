@@ -91,9 +91,12 @@ export async function cleanupExpiredData(prisma: PrismaClient, live: ShareLinkRe
     // relit l'échéance dans son `where` : un lien PROLONGÉ entre la lecture et
     // la suppression reste.
     const now = new Date();
+    // `not: null` : un lien rendu permanent porte un `null` EXPLICITE, que `lt`
+    // apparie sous MongoDB (#26469).
+    const lapsed = { not: null, lt: now };
     const expiredLinkIds = (
       await prisma.conversationShareLink.findMany({
-        where: { expiresAt: { lt: now } },
+        where: { expiresAt: lapsed },
         select: { id: true },
       })
     ).map((link) => link.id);
@@ -109,7 +112,7 @@ export async function cleanupExpiredData(prisma: PrismaClient, live: ShareLinkRe
         // invités (et reste, faute d'entrer dans `revokedLinkIds`). Une
         // relecture qui échoue tombe dans le `catch` : lien conservé.
         const stillExpired = await prisma.conversationShareLink.findFirst({
-          where: { id: shareLinkId, expiresAt: { lt: now } },
+          where: { id: shareLinkId, expiresAt: lapsed },
           select: { id: true },
         });
         if (!stillExpired) continue;
@@ -129,7 +132,7 @@ export async function cleanupExpiredData(prisma: PrismaClient, live: ShareLinkRe
 
     if (revokedLinkIds.length > 0) {
       const expiredShareLinks = await prisma.conversationShareLink.deleteMany({
-        where: { id: { in: revokedLinkIds }, expiresAt: { lt: now } },
+        where: { id: { in: revokedLinkIds }, expiresAt: lapsed },
       });
 
       if (expiredShareLinks.count > 0) {
