@@ -22,7 +22,7 @@ import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { bringSendDepsOf, bringSentGoesThrough } from '../../services/bring/bringSendLink';
-import { isBlockedBetween } from '../../utils/blocking';
+import { isDirectMessageBlockedNow } from '../../utils/direct-message-block';
 import type {
   ConversationParams,
   SendMessageBody
@@ -368,31 +368,11 @@ export function registerSendMessageRoute(
       // Block enforcement applies to DIRECT conversations only. Bidirectional:
       // reject if the sender blocked the other party OR the other party blocked
       // the sender. Anonymous senders (no userId) are not block-enforced.
-      if (!authRequest.authContext.isAnonymous && userId) {
-        const conversation = await prisma.conversation.findUnique({
-          where: { id: conversationId },
-          select: {
-            type: true,
-            participants: {
-              where: { isActive: true },
-              select: { userId: true }
-            }
-          }
-        });
-        if (conversation && (conversation.type === 'direct' || conversation.type === 'dm')) {
-          const otherMemberIds = conversation.participants
-            .map(p => p.userId)
-            .filter((memberId): memberId is string => memberId !== null && memberId !== userId);
-          for (const otherId of otherMemberIds) {
-            // #26050 — la bulle d'un Bring accepté passe, masquée à l'autre : le refus dirait le blocage.
-            if (await isBlockedBetween(prisma, userId, otherId)
-              && !(await bringSentGoesThrough(bringSendDepsOf(prisma), { ...bodyResult.data, conversationId, userId }))) {
-              return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, {
-                code: ErrorCode.USER_BLOCKED
-              });
-            }
-          }
-        }
+      // #26050 — la bulle d'un Bring accepté passe, masquée à l'autre : le refus dirait le blocage.
+      if (!authRequest.authContext.isAnonymous && userId
+        && await isDirectMessageBlockedNow(prisma, conversationId, userId)
+        && !(await bringSentGoesThrough(bringSendDepsOf(prisma), { ...bodyResult.data, conversationId, userId }))) {
+        return sendForbidden(reply, ErrorMessages[ErrorCode.USER_BLOCKED].en, { code: ErrorCode.USER_BLOCKED });
       }
 
       // #6870 — une pièce inconnue, déjà volée, ou pas encore visible par ce

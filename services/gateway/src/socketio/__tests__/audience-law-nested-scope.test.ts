@@ -84,9 +84,12 @@ describe('#20100 — le balayage voit les audiences IMBRIQUÉES', () => {
    * AFFIRMATION (cycle 93), il vit dans un témoin ou il dérive. Bornes en
    * `<=` / `>=` pour qu'une DÉGRADATION rougisse sans qu'une amélioration ait à
    * venir les rééditer.
+   *
+   * 23 et non 24 (#26466) : le blocage d'un tête-à-tête se lisait deux fois sous cette forme (REST et socket), il se
+   * lit une fois, par `participant.findMany`. Le relevé le range toujours (`utils/direct-message-block.ts#0`).
    */
   it('gèle ce que la forme imbriquée apporte au relevé', () => {
-    expect(implicit.length).toBeGreaterThanOrEqual(24);
+    expect(implicit.length).toBeGreaterThanOrEqual(23);
     expect(implicit.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(24);
   });
 
