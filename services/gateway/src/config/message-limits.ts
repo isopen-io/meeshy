@@ -43,17 +43,3 @@ export function validateMessageLength(content: string): { isValid: boolean; erro
 
   return { isValid: true };
 }
-
-/**
- * Vérifie si un message doit être converti en pièce jointe textuelle
- */
-export function shouldConvertToTextAttachment(content: string): boolean {
-  return content.length > MESSAGE_LIMITS.MAX_TEXT_ATTACHMENT_THRESHOLD;
-}
-
-/**
- * Vérifie si un message peut être traduit (selon sa longueur)
- */
-export function canTranslateMessage(content: string): boolean {
-  return content.length <= MESSAGE_LIMITS.MAX_TRANSLATION_LENGTH;
-}
