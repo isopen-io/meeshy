@@ -70,7 +70,7 @@ struct KernelOpeningsTests {
         try await withService { service, openings in
             OpeningStubProtocol.answer = (status, Data(body.utf8))
             await service.lock(session: "s")
-            #expect(openings.unrevoked == expected)
+            #expect(await openings.unrevoked == expected)
         }
     }
 }

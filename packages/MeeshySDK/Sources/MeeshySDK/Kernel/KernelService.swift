@@ -482,7 +482,7 @@ public final class KernelService: KernelServiceProviding {
         } catch KernelServiceError.sessionRequired {
             // Déjà éteinte côté serveur.
         } catch {
-            openings.recordUnrevoked()
+            await openings.recordUnrevoked()
             Logger.network.error("Session Kernel non révoquée, elle s'éteindra en 15 min : \(String(describing: error), privacy: .public)")
         }
     }
