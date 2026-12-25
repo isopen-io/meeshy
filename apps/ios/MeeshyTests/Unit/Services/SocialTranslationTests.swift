@@ -201,6 +201,17 @@ final class SocialTranslationTests: XCTestCase {
         XCTAssertEqual(setup.sut.underWay, TranslationUnderWay())
     }
 
+    func test_aRowWhoseRequestIsAtTheServer_isNotRedrawnByTheNetwork() {
+        let setup = Self.makeSUT(isOnline: false)
+        let content = Self.post()
+        setup.sut.appear(content)
+
+        setup.center.receive(.fixture(content.target, state: .running))
+
+        XCTAssertEqual(setup.sut.underWay.requests.count, 1)
+        XCTAssertTrue(setup.sut.underWay.isOnline)
+    }
+
     func test_aFailure_saysRetry_andTheSameGestureAsksAgain() async throws {
         let setup = Self.makeSUT()
         let content = Self.post()

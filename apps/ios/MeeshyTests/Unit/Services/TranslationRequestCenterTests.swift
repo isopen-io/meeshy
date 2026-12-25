@@ -239,4 +239,25 @@ final class TranslationRequestCenterTests: XCTestCase {
         sut.receive(.fixture(target, state: .failed, failure: .timeout))
         XCTAssertEqual(last["m1"]?.requests.map(\.request.failure), [.timeout], "un échec reste dit")
     }
+
+    /// #26426 — le modèle du fil est observé par tout l'écran : une bascule du réseau ne lui dit rien quand aucune demande
+    /// n'attend de partir.
+    func test_underWay_withNothingLeftToSend_ignoresTheNetwork() {
+        let sut = TranslationRequestCenter.isolated()
+        let online = CurrentValueSubject<Bool, Never>(true)
+        var received = 0
+        let following = sut.underWay(inConversation: "c1", online: online.eraseToAnyPublisher()).sink { _ in received += 1 }
+        defer { following.cancel() }
+
+        online.send(false)
+        online.send(true)
+        XCTAssertEqual(received, 1, "un fil sans demande")
+
+        sut.ask(target, language: "fr", place: place)
+        sut.receive(.fixture(target, state: .running))
+        let before = received
+        online.send(false)
+        online.send(true)
+        XCTAssertEqual(received, before, "la demande est chez Meeshy : le réseau n'y change rien")
+    }
 }
