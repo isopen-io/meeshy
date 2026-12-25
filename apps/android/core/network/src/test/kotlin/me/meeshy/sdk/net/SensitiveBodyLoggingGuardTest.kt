@@ -323,6 +323,16 @@ class SensitiveBodyLoggingGuardTest {
         }
     }
 
+    /** La reponse porte les cles des services tiers (#22989) : elle ne s'ecrit pas dans logcat. */
+    @Test
+    fun `aucune cle de service tiers n'atteint le journal, meme en logging BODY`() {
+        val lignes = mutableListOf<String>()
+        gardeQuiEcritDans(lignes).intercept(chain("/integrations"))
+
+        assertTrue(lignes.isNotEmpty())
+        assertTrue(lignes.none { motDePasse in it })
+    }
+
     /**
      * Un carnet d'adresses entier (noms, numeros, e-mails) part dans ces corps et revient dans
      * leurs reponses. Les chemins sont NOMMES ici, hors de l'iteration du set, et passent par le

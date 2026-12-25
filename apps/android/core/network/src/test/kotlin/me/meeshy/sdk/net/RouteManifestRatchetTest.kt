@@ -230,8 +230,10 @@ class RouteManifestRatchetTest {
          * (#26312 : lire l'original ou la traduction, et retrouver une traduction demandée), servies par la
          * passerelle avant ses clients ; #26313 les portera en branchant la feuille de traduction.
          * 194 : moins ces trois-là, portées (#26314) : les règles d'affichage servies et les demandes de traduction.
+         * 191 : moins `GET /integrations`, portée par `IntegrationsApi` (#22993), et les deux routes du relais /gifs, déprécié,
+         * qu'Android n'appellera jamais.
          */
-        const val TO_PORT_CEILING = 194
+        const val TO_PORT_CEILING = 191
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur", "implementee-par-transport")
     }
 
