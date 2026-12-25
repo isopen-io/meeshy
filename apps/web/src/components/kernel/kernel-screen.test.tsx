@@ -217,7 +217,7 @@ describe('dedans', () => {
   test('ce qu’un lot arrêté n’a pas gardé se propose à l’accueil', async () => {
     const s = await opened();
     expect(s.find('[data-kernel-leftover]')).toBeNull();
-    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => 'offline' }]));
+    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'IMAGE', read: async () => 'offline' }]));
     expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 média n’a pas été gardé');
   });
 
