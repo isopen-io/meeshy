@@ -97,7 +97,7 @@ struct ConversationTranslationOfferVectorTests {
         switch wire.kind {
         case "suite-translated":
             let translatedSuites = try #require(wire.translatedSuites)
-            let wasShown = try #require(wire.wasShown)
+            let wasShown = try #require(wire.wasShown as Bool?)
             let wireEngine = try #require(wire.engine)
             let input = ConversationTranslationOffer.Input(
                 translatedSuites: translatedSuites,
@@ -141,8 +141,8 @@ struct ConversationTranslationOfferVectorTests {
         case "available":
             return TranslationEngineDecision.available
         case "device":
-            let asksDownload = try #require(wire.asksDownload)
-            let keepsResult = try #require(wire.keepsResult)
+            let asksDownload = try #require(wire.asksDownload as Bool?)
+            let keepsResult = try #require(wire.keepsResult as Bool?)
             return TranslationEngineDecision.device(asksDownload: asksDownload, keepsResult: keepsResult)
         case "meeshy":
             return TranslationEngineDecision.meeshy
