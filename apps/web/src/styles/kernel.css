@@ -1,0 +1,63 @@
+.kernel-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  border: 2px solid var(--color-ios-brand);
+  transition: background-color 120ms ease-out;
+}
+
+.kernel-dot[data-filled] {
+  background-color: var(--color-ios-brand);
+}
+
+.kernel-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kernel-dot[data-filled] {
+    animation: kernel-dot-in 180ms ease-out;
+  }
+
+  .kernel-refused {
+    animation: kernel-refused 320ms ease-out;
+  }
+
+  .kernel-wave .kernel-dot {
+    animation: kernel-wave 900ms ease-in-out infinite;
+  }
+
+  .kernel-wave .kernel-dot:nth-child(2n) {
+    animation-delay: 150ms;
+  }
+
+  .kernel-wave .kernel-dot:nth-child(3n) {
+    animation-delay: 300ms;
+  }
+}
+
+@keyframes kernel-dot-in {
+  50% {
+    transform: scale(1.3);
+  }
+}
+
+@keyframes kernel-refused {
+  20%,
+  60% {
+    transform: translateX(-10px);
+  }
+
+  40%,
+  80% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes kernel-wave {
+  50% {
+    transform: translateY(-5px);
+  }
+}

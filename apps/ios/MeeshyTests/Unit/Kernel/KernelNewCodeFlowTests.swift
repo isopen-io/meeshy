@@ -119,11 +119,38 @@ final class KernelNewCodeFlowTests: XCTestCase {
         screen.dismount()
     }
 
+    func test_theKindThatOpened_isRememberedPerAccount() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "kernel.codeKind.\(UUID().uuidString)"))
+        KernelCodeKindMemory.opened(with: .alphanumeric, for: "alice", in: defaults)
+        KernelCodeKindMemory.opened(with: .digits, for: nil, in: defaults)
+        XCTAssertEqual(KernelCodeKindMemory.remembered(for: "alice", in: defaults), .alphanumeric)
+        XCTAssertNil(KernelCodeKindMemory.remembered(for: "bob", in: defaults))
+        XCTAssertNil(KernelCodeKindMemory.remembered(for: nil, in: defaults))
+    }
+
     func test_unlock_onlyTheVaultReadsTheServedKind() throws {
         let status = try JSONDecoder().decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","codeKind":"alphanumeric"}"#.utf8))
         XCTAssertEqual(KernelUnlockView.codeKind(of: status, category: nil), .alphanumeric)
         XCTAssertNil(KernelUnlockView.codeKind(of: status, category: .image))
         XCTAssertNil(KernelUnlockView.codeKind(of: nil, category: nil))
+        XCTAssertEqual(KernelUnlockView.codeKind(of: status, category: nil, remembered: .digits), .alphanumeric, "le serveur l'emporte")
+        XCTAssertEqual(KernelUnlockView.codeKind(of: nil, category: nil, remembered: .alphanumeric), .alphanumeric)
+        XCTAssertNil(KernelUnlockView.codeKind(of: nil, category: .image, remembered: .alphanumeric), "le code d'un dossier est un autre code")
+    }
+
+    /// #22846 : le type du code se lit sous le geste qui le change, et seulement si la passerelle le dit.
+    @MainActor
+    func test_settings_sayTheServedKind_andNothingWithoutIt() async throws {
+        for (field, isSaid) in [(#","codeKind":"alphanumeric""#, true), ("", false)] {
+            let status = try JSONDecoder().decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE"\#(field)}"#.utf8))
+            let service = MockKernelService(status: status, grant: try KernelVaultModelTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey()))
+            let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
+            await model.refresh()
+            let screen = RenderedScreen(NavigationStack { KernelSettingsView(model: model, accountHasPassword: { true }) }, size: CGSize(width: 402, height: 874))
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(screen.says(KernelCodeKind.alphanumeric.title), isSaid)
+            screen.dismount()
+        }
     }
 
     @MainActor private final class ServedKind: ObservableObject {

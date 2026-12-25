@@ -33,6 +33,7 @@ struct KernelUnlockView: View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
         let title = Self.title(category: category)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
+            ?? model.closedBy?.notice
             ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
@@ -45,12 +46,12 @@ struct KernelUnlockView: View {
                     subtitle: subtitle,
                     warning: warning,
                     minimumLength: 6,
-                    kind: Self.codeKind(of: model.status, category: category),
+                    kind: Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())),
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
                     givenHeight: available.height > 0 ? KernelVaultDoorLayout.padHeight(in: available.height, below: vaultSide) : nil,
-                    onSubmit: { code, _ in submit(code) })
+                    onSubmit: { submit($0, as: $1) })
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .top) {
@@ -98,8 +99,9 @@ struct KernelUnlockView: View {
     }
 
     /// La forme servie est celle du code du coffre : un dossier à code propre garde la bascule (#22929).
-    static func codeKind(of status: KernelStatus?, category: KernelCategory?) -> KernelCodeKind? {
-        category == nil ? status?.vaultCodeKind : nil
+    /// Un Kernel plus ancien n'en sert aucune : celle du dernier code qui a ouvert ici (#22847).
+    static func codeKind(of status: KernelStatus?, category: KernelCategory?, remembered: KernelCodeKind? = nil) -> KernelCodeKind? {
+        category == nil ? status?.vaultCodeKind ?? remembered : nil
     }
 
     /// La page du code ne dit qu'UNE phrase (#26179), à l'ouverture comme à l'ajout ; un dossier à code propre y met
@@ -166,7 +168,7 @@ struct KernelUnlockView: View {
         width > 0 && width < 340 ? .xxxLarge : .accessibility2
     }
 
-    private func submit(_ code: String) {
+    private func submit(_ code: String, as kind: KernelCodeKind) {
         // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
         guard isAbandoned?() != true else { return }
         submitting = true
@@ -174,7 +176,10 @@ struct KernelUnlockView: View {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
                                              warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
-            if outcome == .opened { onOpened(); return }
+            if outcome == .opened {
+                if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
+                return onOpened()
+            }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }
             rejection += 1

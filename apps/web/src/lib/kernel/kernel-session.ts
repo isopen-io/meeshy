@@ -1,0 +1,92 @@
+
+import { createKernelAdding, type KernelAddingQueue } from './kernel-adding';
+import type { KernelStateNews, KernelVault } from './kernel-vault';
+
+type Listening = { addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
+
+export type KernelSessionDeps = {
+  readonly createVault: () => KernelVault;
+  readonly identity: () => string | null;
+  readonly watchIdentity: (listener: () => void) => () => void;
+  readonly watchState: (listener: (news: KernelStateNews | null) => void) => () => void;
+  readonly document: Listening & { readonly visibilityState: DocumentVisibilityState };
+  readonly window: Listening;
+};
+
+export type KernelSession = {
+  readonly adding: KernelAddingQueue;
+  /** Le compte connecté maintenant : à relever au geste, et à remettre avec ce qu'on garde (`adding.add`). */
+  account(): string | null;
+  /** Dit chaque compte qui prend la place : une feuille ouverte pour un autre se ferme. */
+  watchAccount(listener: (account: string | null) => void): () => void;
+  /** L'écran entre : le coffre du compte courant, et la sortie à appeler quand il se démonte. */
+  enter(): { readonly vault: KernelVault; readonly exit: () => void };
+};
+
+/**
+ * La vie du coffre dans l'onglet (#24420) : un seul par compte, et quatre choses le referment sur-le-champ, session
+ * serveur comprise — quitter l'écran, masquer l'onglet, fermer la page, changer de compte. Une page rendue par le cache
+ * arrière revient donc fermée. Au changement de compte, la file se vide qu'un coffre existe ou non, et l'ancien coffre est
+ * RETIRÉ : un écran qui le tiendrait encore ne peut plus rien en ouvrir.
+ */
+export function createKernelSession(deps: KernelSessionDeps): KernelSession {
+  let owner = deps.identity();
+  let current: KernelVault | null = null;
+  const listeners = new Set<(account: string | null) => void>();
+
+  const followAccount = (): void => {
+    const account = deps.identity();
+    if (account === owner) return;
+    owner = account;
+    current?.retire();
+    current = null;
+    adding.clear();
+    [...listeners].forEach((listener) => listener(account));
+  };
+  const openVault = (): KernelVault | null => {
+    followAccount();
+    return current !== null && current.store.getState().phase.kind === 'open' ? current : null;
+  };
+  const adding = createKernelAdding(openVault, deps.identity);
+  deps.watchIdentity(followAccount);
+
+  const vaultNow = (): KernelVault => {
+    followAccount();
+    current ??= deps.createVault();
+    return current;
+  };
+
+  return {
+    adding,
+    account: deps.identity,
+    watchAccount(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    enter() {
+      const vault = vaultNow();
+      const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());
+      const pageHidden = (): void => vault.hidden();
+      const stopState = deps.watchState(vault.stateChanged);
+      const stopAdding = vault.store.subscribe(({ readable }, before) => {
+        if (readable !== before.readable) void adding.run();
+      });
+      deps.document.addEventListener('visibilitychange', visibility);
+      deps.window.addEventListener('pagehide', pageHidden);
+      deps.window.addEventListener('pageshow', visibility);
+      visibility();
+      return {
+        vault,
+        exit() {
+          stopState();
+          stopAdding();
+          deps.document.removeEventListener('visibilitychange', visibility);
+          deps.window.removeEventListener('pagehide', pageHidden);
+          deps.window.removeEventListener('pageshow', visibility);
+          void vault.leave();
+        },
+      };
+    },
+  };
+}
+

@@ -110,10 +110,10 @@ struct KernelPinPad: View {
 
     private var typeSwitch: some View {
         Button(alphanumeric
-                   ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+                   ? KernelCodeKind.digits.title
                    : recommendsAlphanumeric
                        ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
-                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                       : KernelCodeKind.alphanumeric.title) {
                 let next: KernelCodeKind = alphanumeric ? .digits : .alphanumeric
                 entry.clear()
                 chosen = next
@@ -250,11 +250,37 @@ struct KernelPinPad: View {
     }
 }
 
+extension KernelCodeKind {
+    /// Le nom d'une forme : la bascule du pavé et les réglages disent le même mot.
+    nonisolated var title: String {
+        switch self {
+        case .digits: String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+        case .alphanumeric: String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")
+        }
+    }
+}
+
 /// **Quelle forme le pavé montre** (#22929) : celle qu'on a choisie à la bascule, sinon celle que le serveur dit, sinon les
 /// chiffres. La forme servie ne choisit que le DÉPART : une passerelle plus ancienne a pu changer le code sans la mettre à
 /// jour, et un code juste doit toujours pouvoir se saisir. Servie en cours de saisie, elle ne reprend donc rien à la main.
 nonisolated enum KernelPinKindLaw {
     static func shown(served: KernelCodeKind?, chosen: KernelCodeKind?) -> KernelCodeKind { chosen ?? served ?? .digits }
+}
+
+/// **La forme du dernier code du coffre qui a ouvert ici** (#22847), par compte : un Kernel créé avant que le serveur ne dise
+/// la forme s'ouvre quand même au bon clavier dès la deuxième fois. La forme seulement, jamais le code ; ce que le serveur
+/// dit l'emporte.
+nonisolated enum KernelCodeKindMemory {
+    static func remembered(for account: String?, in defaults: UserDefaults = .standard) -> KernelCodeKind? {
+        account.flatMap { defaults.string(forKey: key($0)) }.flatMap(KernelCodeKind.init(rawValue:))
+    }
+
+    static func opened(with kind: KernelCodeKind, for account: String?, in defaults: UserDefaults = .standard) {
+        guard let account else { return }
+        defaults.set(kind.rawValue, forKey: key(account))
+    }
+
+    private static func key(_ account: String) -> String { "kernel.codeKind.\(account)" }
 }
 
 /// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point

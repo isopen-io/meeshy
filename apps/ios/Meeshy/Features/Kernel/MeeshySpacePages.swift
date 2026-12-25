@@ -12,6 +12,8 @@ private struct ComposerMeeshyFilterKey: EnvironmentKey {
 struct ComposerSourcePieces {
     let attached: [String]
     let remove: (String) -> Void
+    /// Une scène prise dit à l'hôte ce que le Kernel en garderait, sa provenance comprise ; `nil` : elle n'y entre pas (#22820).
+    var onTake: ((String, MediaSaveRequest?) -> Void)? = nil
 }
 
 private struct ComposerSourcePiecesKey: EnvironmentKey {

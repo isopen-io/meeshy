@@ -67,6 +67,7 @@ struct ConversationHeaderBringButton: View {
             Circle().fill(MeeshyColors.error).opacity(ringing ? 1 : 0)
             Image(systemName: ringing ? "bell.slash.fill" : "bell.fill")
                 .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
+                .modifier(DiscGlyphScale())
                 .foregroundStyle(ringing ? Color.white : MeeshyColors.error)
         }
         .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)

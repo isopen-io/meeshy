@@ -217,11 +217,11 @@ export const PAGE_PRIVACY: ContentPage = {
           cards: [
             {
               title: 'Chiffrement de vos conversations',
-              body: 'Meeshy propose plusieurs niveaux de protection : chiffrement de bout en bout, choisi conversation par conversation et irréversible (personne, même pas nous, ne peut lire vos messages ; ils se traduisent sur votre appareil, et les fonctions qui demandent à nos serveurs de lire le contenu sont absentes), chiffrement serveur (vos messages sont protégés sur nos serveurs, qui peuvent les traiter), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission sur Internet.',
+              body: 'Meeshy propose plusieurs niveaux de protection : chiffrement de bout en bout, choisi conversation par conversation et irréversible (personne, même pas nous, ne peut lire vos messages : ils se traduisent sur votre appareil, sans les fonctions qui les liraient sur nos serveurs), chiffrement serveur (vos messages sont protégés sur nos serveurs, qui peuvent les traiter), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission.',
             },
             {
               title: 'Utilisateurs sans compte',
-              body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour une protection maximale, créez un compte et activez le chiffrement de bout en bout dans la conversation de votre choix.',
+              body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour le chiffrement de bout en bout, conversation par conversation, créez un compte.',
             },
             {
               title: 'Stockage sécurisé',

@@ -296,7 +296,7 @@ final class KernelAddWithoutCodeTests: XCTestCase {
             DispatchQueue.main.async { MainActor.assumeIsolated { _ = phone.keeper.stopDeposits() } }
         }
 
-        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")]))
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")], owner: KernelKeptVaultTests.account))
         let runs = phone.keeper.depositRuns.values.compactMap(\.task)
         for run in runs { await run.value }
 
@@ -322,7 +322,7 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         let phone = try await readyPhone()
         let ended = phone.tasks.ended.count
         phone.around.isAway = true
-        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")]))
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")], owner: KernelKeptVaultTests.account))
         XCTAssertTrue(isTaken)
         for _ in 0..<400 where phone.tasks.ended.count == ended { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])

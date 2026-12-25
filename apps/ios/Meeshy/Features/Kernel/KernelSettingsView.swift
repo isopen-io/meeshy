@@ -16,6 +16,10 @@ struct KernelSettingsView: View {
         Form {
             Section {
                 Button(String(localized: "kernel.settings.changeCode", defaultValue: "Changer le code du Kernel")) { changingCode = true }
+                // La forme servie, sous le geste qui la change ; absente si la passerelle ne la dit pas (#22846).
+                if let kind = model.status?.vaultCodeKind {
+                    Text(kind.title).font(.footnote).foregroundStyle(.secondary)
+                }
             }
             KernelCodeOnAddSection(model: model)
             KernelAlertPositionSection(model: model)

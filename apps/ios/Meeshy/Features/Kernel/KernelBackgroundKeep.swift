@@ -163,7 +163,7 @@ final class KernelBackgroundKeep {
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.relist(Set(items[kept..<done].map(\.category)))
             await model.deposits.settle()
-            model.leave()
+            model.leave(.keepOver)
             self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
         }
         runs[key]?.task = task
@@ -182,7 +182,7 @@ final class KernelBackgroundKeep {
             let outcome = await model.keep(parcel)
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.deposits.settle()
-            model.leave()
+            model.leave(.keepOver)
             self?.finish(key) { $0.announce(parcel, outcome: outcome, reason: reason) }
         }
         runs[key]?.task = task
@@ -263,13 +263,14 @@ final class KernelBackgroundKeep {
     }
 
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
-    func giveBack(_ parcel: KernelKeptParcel) {
+    func giveBack(_ parcel: KernelKeptParcel, to account: String?) {
         guard parcel.draft.mayBeKept else { return }
+        guard let account, owner() == account else { return parcel.draft.discard() }
         offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
     }
 
-    func giveBack(_ items: [KernelIncoming]) {
-        guard items.first?.mayBeKept == true else { return }
+    func giveBack(_ items: [KernelIncoming], to account: String?) {
+        guard items.first?.mayBeKept == true, let account, owner() == account else { return }
         offerAgain(items, saying: KernelKeepCopy.maybeKept)
     }
 
@@ -283,12 +284,13 @@ final class KernelBackgroundKeep {
     }
 
     private func offerAgain(_ parcel: KernelKeptParcel, saying message: String) {
-        let retryMessage = retryMessage
+        let retryMessage = retryMessage, owner = owner, keeper = owner()
         let held = Waiting(parcel)
         waiting = held
         if parcel.draft.mayBeKept { doubts[parcel.messageId] = held }
         announcer.stopped(message, retry: { [weak self] in
-            guard let parcel = held.take() else { return }
+            // Ce message est à un compte : un autre ne le reçoit pas.
+            guard owner() == keeper, let parcel = held.take() else { return }
             self?.doubts[parcel.messageId] = nil
             retryMessage(parcel)
         })
@@ -300,7 +302,7 @@ final class KernelBackgroundKeep {
         runs[key]?.silenced = true
         run.parcel?.draft.discard()
         run.task?.cancel()
-        return run.model.leave()
+        return run.model.leave(.accountEnded)
     }
 
     private func finish(_ key: ObjectIdentifier, announce: (KernelBackgroundKeep) -> Void) {
@@ -414,18 +416,18 @@ final class KernelKeepRetryPresenter {
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
-        route(KernelKeepBatch(items: items, isRetry: true)) { $0.giveBack(items) }
+        route(KernelKeepBatch(items: items, isRetry: true, owner: AuthManager.shared.activeAccountId)) { $0.giveBack(items, to: $1) }
     }
 
     /// Un message repart avec le MÊME brouillon : la passerelle reconnaît son dépôt et ne le double pas.
     func present(_ parcel: KernelKeptParcel) {
-        route(KernelKeepBatch(items: [], message: parcel, isRetry: true)) { $0.giveBack(parcel) }
+        route(KernelKeepBatch(items: [], message: parcel, isRetry: true, owner: AuthManager.shared.activeAccountId)) { $0.giveBack(parcel, to: $1) }
     }
 
     /// Un nouvel essai repasse par la porte : sans code s'il le peut, sinon le pavé.
-    private func route(_ batch: KernelKeepBatch, orElse giveBack: @escaping @MainActor (KernelBackgroundKeep) -> Void) {
+    private func route(_ batch: KernelKeepBatch, orElse giveBack: @escaping @MainActor (KernelBackgroundKeep, String?) -> Void) {
         Task {
-            if await !KernelBackgroundKeep.shared.takes(batch), !askCode(batch) { giveBack(.shared) }
+            if await !KernelBackgroundKeep.shared.takes(batch), !askCode(batch) { giveBack(.shared, batch.owner) }
         }
     }
 

@@ -44,6 +44,15 @@ describe('la permission de sortie de l’auteur (#22821)', () => {
     expect(w.written[0]).toMatchObject({ allowKeeping: false });
   });
 
+  it('ne dit pas la publication modifiée, sauf si autre chose change avec elle', async () => {
+    const alone = world();
+    await alone.service.updatePost('post-1', 'awa', { allowKeeping: true, location: undefined });
+    expect(alone.written[0]).not.toHaveProperty('isEdited');
+    const withText = world();
+    await withText.service.updatePost('post-1', 'awa', { allowKeeping: true, content: 'corrigé' });
+    expect(withText.written[0]).toMatchObject({ isEdited: true });
+  });
+
   it.each([{ repostOfId: 'a' }, { originalRepostOfId: 'a' }, { snapshotAuthorId: 'lea' }])('ne se donne pas sur l’œuvre d’un autre : %o', async (repost) => {
     const w = world(row(repost));
     await w.service.updatePost('post-1', 'awa', { allowKeeping: true });

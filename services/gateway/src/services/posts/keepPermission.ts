@@ -13,3 +13,12 @@ export function keepingWritten(
   if (typeof choice !== 'boolean') return {};
   return { allowKeeping: choice && !repostOfId };
 }
+
+/**
+ * Donner ou retirer la permission ne modifie pas la publication : elle ne se
+ * dit « modifiée » que si autre chose change avec elle.
+ */
+export function editMark(change: object): { isEdited?: true } {
+  const keys = Object.entries(change).filter(([, value]) => value !== undefined).map(([key]) => key);
+  return keys.length === 1 && keys[0] === 'allowKeeping' ? {} : { isEdited: true };
+}
