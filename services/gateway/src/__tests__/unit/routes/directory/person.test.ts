@@ -94,9 +94,18 @@ type LigneDemande = {
  * témoin tombe.
  */
 const repondALaBorne = (where: unknown, ligne: LigneDemande): boolean => {
-  const clauses = (where as { OR?: readonly { senderId?: string; receiverId?: string }[] } | undefined)?.OR;
+  const clauses = (where as { OR?: readonly { senderId?: string; receiverId?: string; status?: { in: readonly string[] } }[] } | undefined)?.OR;
   if (clauses === undefined) return true;
-  return clauses.some((clause) => clause.senderId === ligne.senderId && clause.receiverId === ligne.receiverId);
+  return clauses.some(
+    (clause) =>
+      clause.senderId === ligne.senderId && clause.receiverId === ligne.receiverId && (clause.status?.in.includes(ligne.status) ?? true),
+  );
+};
+
+/** Et l'ORDRE demandé : sans lui, la première ligne INSÉRÉE gagne, comme en base. */
+const triees = (lignes: readonly LigneDemande[], orderBy: unknown): readonly LigneDemande[] => {
+  const parStatut = (orderBy as readonly { status?: 'asc' }[] | undefined)?.[0]?.status === 'asc';
+  return parStatut ? [...lignes].sort((a, b) => a.status.localeCompare(b.status)) : lignes;
 };
 
 /**
@@ -153,7 +162,7 @@ function prismaDouble(bloquesParLeLecteur: readonly string[] = [], demandes: rea
     friendRequest: {
       count: jest.fn<any>(async () => 3),
       findFirst: jest.fn<any>(async (args?: any) => {
-        const ligne = demandes.find((candidate) => repondALaBorne(args?.where, candidate));
+        const ligne = triees(demandes, args?.orderBy).find((candidate) => repondALaBorne(args?.where, candidate));
         return ligne === undefined ? null : projete(ligne, args?.select);
       }),
     },
@@ -599,12 +608,34 @@ describe('`relationRequestId` — l’identifiant de la demande en cours (#7122)
 
     const [premier] = (app as unknown as { prisma: { friendRequest: { findFirst: { mock: { calls: unknown[][] } } } } })
       .prisma.friendRequest.findFirst.mock.calls;
-    const where = (premier?.[0] as { where?: { OR?: readonly Record<string, string>[] } } | undefined)?.where;
+    const where = (premier?.[0] as { where?: { OR?: readonly Record<string, unknown>[] } } | undefined)?.where;
 
     expect(where?.OR).toEqual([
       { senderId: TIERS, receiverId: CIBLE },
-      { senderId: CIBLE, receiverId: TIERS },
+      { senderId: CIBLE, receiverId: TIERS, status: { in: ['accepted', 'pending'] } },
     ]);
     await app.close();
+  });
+
+  const lignesDeLaPaire = (deTiers: string, deCible: string): readonly LigneDemande[] => [
+    { id: '607f1f77bcf86cd7994390a1', status: deTiers, senderId: TIERS, receiverId: CIBLE } as LigneDemande,
+    { id: '607f1f77bcf86cd7994390a2', status: deCible, senderId: CIBLE, receiverId: TIERS } as LigneDemande,
+  ];
+
+  it.each([
+    ['une demande « Proche » en attente à côté de l’amitié', 'pending', 'accepted'],
+    ['un ancien refus à côté de l’amitié', 'rejected', 'accepted'],
+  ])('%s : ils sont amis, quel que soit l’ordre des lignes', async (_cas, deTiers, deCible) => {
+    const lignes = lignesDeLaPaire(deTiers, deCible);
+    for (const ordre of [lignes, [...lignes].reverse()]) {
+      expect(await relationDe(TIERS, ordre)).toMatchObject({ relation: 'friend', relationRequestId: null });
+    }
+  });
+
+  it('deux refus croisés : le lecteur lit toujours SA demande en attente (RG-07)', async () => {
+    const lignes = lignesDeLaPaire('rejected', 'rejected');
+    for (const ordre of [lignes, [...lignes].reverse()]) {
+      expect(await relationDe(TIERS, ordre)).toMatchObject({ relation: 'pending_sent', relationRequestId: lignes[0].id });
+    }
   });
 });
