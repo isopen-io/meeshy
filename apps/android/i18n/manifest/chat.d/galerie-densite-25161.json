@@ -33,6 +33,54 @@
           "iosKey": "composer.gallery.density.value",
           "androidName": "composer_gallery_density_value",
           "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.search.placeholder",
+          "androidName": "composer_gallery_search_placeholder",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.video.play",
+          "androidName": "composer_gallery_video_play",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.video.pause",
+          "androidName": "composer_gallery_video_pause",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.video.back",
+          "androidName": "composer_gallery_video_back",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.video.forward",
+          "androidName": "composer_gallery_video_forward",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.recent.filter.favorites",
+          "androidName": "composer_recent_filter_favorites",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.recent.filter.videos",
+          "androidName": "composer_recent_filter_videos",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.recent.filter.images",
+          "androidName": "composer_recent_filter_images",
+          "status": "adopted"
         }
       ]
     }

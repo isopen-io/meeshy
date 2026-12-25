@@ -225,6 +225,11 @@
     <string name="composer_gallery_deselect">Deselect</string>
     <string name="composer_gallery_fewerImages">Fewer images</string>
     <string name="composer_gallery_moreImages">More images</string>
+    <string name="composer_gallery_search_placeholder">Date, album, videos…</string>
+    <string name="composer_gallery_video_back">Back 10 seconds</string>
+    <string name="composer_gallery_video_forward">Forward 10 seconds</string>
+    <string name="composer_gallery_video_pause">Pause</string>
+    <string name="composer_gallery_video_play">Play video</string>
     <string name="composer_mention_door">Mention</string>
     <string name="composer_panel_attach_a11y_hint">Attaches it to the message</string>
     <string name="composer_panel_joined_rank">Attached, number %1$d</string>
@@ -244,6 +249,9 @@
     <string name="composer_recent_alreadyAttached">Already in attachments</string>
     <string name="composer_recent_cancelSelection">Cancel</string>
     <string name="composer_recent_edit">Edit</string>
+    <string name="composer_recent_filter_favorites">Favorites</string>
+    <string name="composer_recent_filter_images">Images</string>
+    <string name="composer_recent_filter_videos">Videos</string>
     <string name="composer_recent_grantAccess">Allow photo access</string>
     <string name="composer_recent_grantAccess_hint">To find your recent media here</string>
     <string name="composer_recent_keepSelection">Kernel</string>

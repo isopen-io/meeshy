@@ -31,6 +31,9 @@ object RecentMediaDensity {
     fun columns(base: Int, scale: Float): Int =
         if (scale > 0f && scale.isFinite()) clamped((base / scale).roundToInt()) else clamped(base)
 
+    /** À une image par rangée, une vidéo porte ses contrôles de lecture. */
+    fun servesVideoControls(columns: Int, isVideo: Boolean): Boolean = columns == 1 && isVideo
+
     /** La cible du cercle : 44 dès que la tuile le permet, jamais plus de 55 % de son côté — le corps reste à toucher. */
     fun circleTarget(cell: Float): Float = minOf(CIRCLE_MAX, cell.coerceAtLeast(0f) * CIRCLE_SHARE)
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,12 +57,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.PermissionNature
+import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.composer.RecentMediaAttachmentLink
 import me.meeshy.sdk.model.composer.RecentMediaDensity
 import me.meeshy.sdk.model.composer.RecentMediaSelection
 import me.meeshy.sdk.model.media.MediaPermissionState
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.MeeshyFeedbackToast
+import me.meeshy.ui.component.composer.ComposerPanelPageSearch
 import me.meeshy.ui.component.permission.PermissionFlowHost
 import me.meeshy.ui.component.permission.openAppSettings
 import me.meeshy.ui.component.permission.rememberPermissionFlow
@@ -90,6 +92,7 @@ internal fun ComposerRecentMedia(
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
     onEnterSelection: () -> Unit = {},
+    search: ComposerPanelPageSearch? = null,
 ) {
     if (!canCapture) return
     RecentMediaGrid(
@@ -101,11 +104,12 @@ internal fun ComposerRecentMedia(
         onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem, uri: Uri -> stage(uri) } },
         onOpenLibrary = onOpenLibrary,
         onEnterSelection = onEnterSelection,
+        search = search,
     )
 }
 
 /**
- * Grid of the 40 most recent photos/videos, one to eight per row ([RecentMediaDensityState], button or pinch) — port of
+ * Grid of the whole library, newest first, one to eight per row ([RecentMediaDensityState], button or pinch) — port of
  * iOS `RecentMediaStrip`. A tile's circle selects without adding (#25161); entering selection tells [onEnterSelection].
  * Tap adds; long press opens the quick look with Ajouter / Sélectionner / Éditer; the
  * multi-selection numbers picks in tap order and confirms with « Ajouter (n) »; the last
@@ -128,6 +132,7 @@ internal fun RecentMediaGrid(
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
     onEnterSelection: () -> Unit = {},
+    search: ComposerPanelPageSearch? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -141,7 +146,7 @@ internal fun RecentMediaGrid(
         scope.launch { access = permissions.stateOf(PermissionNature.PHOTO_LIBRARY_READ) }
     }
     val canRead = access?.isUsable == true
-    val items by produceState(emptyList<RecentMediaItem>(), canRead) {
+    val items by produceState(RecentMediaRoll.EMPTY, canRead) {
         if (canRead) RecentMediaSource.observe(context).collect { value = it }
     }
     val thumbnails = remember { RecentMediaThumbnails(context, scope) }
@@ -210,12 +215,12 @@ internal fun RecentMediaGrid(
         if (selection.isEmpty || isBatchResolving) return
         haptics.medium()
         isBatchResolving = true
-        val ids = RecentMediaAttachmentLink.fresh(selection.ids, excluding = attachedAssetIds)
+        val fresh = RecentMediaAttachmentLink.fresh(selection.ids, excluding = attachedAssetIds).toSet()
+        val picked = selection.pickedAmong(items).filter { it.id in fresh }
         scope.launch {
             var failed = 0
-            ids.forEach { id ->
-                val item = items.firstOrNull { it.id == id } ?: return@forEach
-                resolvingId = id
+            picked.forEach { item ->
+                resolvingId = item.id
                 if (!deliver(item)) failed += 1
             }
             resolvingId = null
@@ -296,8 +301,11 @@ internal fun RecentMediaGrid(
                     }
                 }
             } else if (canRead) {
-                MediaGrid(
-                    items = items,
+                val view = rememberRecentMediaGalleryView(items, search?.text?.invoke().orEmpty())
+                if (search != null && items.isNotEmpty() && view.roll.isEmpty()) {
+                    search.nothing(ComposerPanelSearchOutcome.NOTHING, "")
+                } else MediaGrid(
+                    view = view,
                     mediaDensity = mediaDensity,
                     thumbnails = thumbnails,
                     accentColor = accentColor,
@@ -355,7 +363,7 @@ private const val PREVIEW_POSTER_PX = 256
 
 @Composable
 private fun MediaGrid(
-    items: List<RecentMediaItem>,
+    view: RecentMediaGalleryView,
     mediaDensity: RecentMediaDensityState,
     thumbnails: RecentMediaThumbnails,
     accentColor: Color,
@@ -370,8 +378,11 @@ private fun MediaGrid(
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = mediaDensity.columns
-        val grid = rememberLazyGridState()
+        val items = view.roll
+        val grid = key(view.scope) { rememberLazyGridState() }
+        val inline = rememberRecentMediaInlinePlayer(columns)
         KeepPinchAnchorEffect(mediaDensity, grid)
+        JumpToPeriodEffect(view, grid, leading = if (onOpenLibrary != null) 1 else 0)
         val cell = (maxWidth - GRID_HORIZONTAL_PADDING * 2 - GRID_SPACING * (columns - 1)) / columns
         val pixelSide = with(density) { cell.toPx() }.toInt().coerceAtLeast(1)
         LazyVerticalGrid(
@@ -389,8 +400,9 @@ private fun MediaGrid(
                     OpenLibraryTile(accentColor, onOpenLibrary, Modifier.size(cell))
                 }
             }
-            items(items, key = { it.id }, contentType = { "media" }) { item ->
-                LaunchedEffect(item.id, pixelSide) { thumbnails.cacheAround(item.id, items, pixelSide, columns) }
+            items(items.size, key = { items[it].id }, contentType = { "media" }) { rank ->
+                val item = remember(items, rank) { items[rank] }
+                LaunchedEffect(item.id, pixelSide) { thumbnails.cacheAround(rank, items, pixelSide, columns) }
                 RecentMediaCell(
                     item = item,
                     thumbnails = thumbnails,
@@ -405,6 +417,9 @@ private fun MediaGrid(
                     circleTarget = RecentMediaDensity.circleTarget(cell.value).dp,
                     onCircle = { onCircle(item) },
                     modifier = Modifier.size(cell),
+                    inlineVideo = if (RecentMediaDensity.servesVideoControls(columns, item.isVideo)) {
+                        { RecentMediaInlineVideo(item, inline) }
+                    } else null,
                 )
             }
         }

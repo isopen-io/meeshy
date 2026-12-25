@@ -249,6 +249,11 @@
     <string name="composer_gallery_deselect">إلغاء التحديد</string>
     <string name="composer_gallery_fewerImages">صور أقل</string>
     <string name="composer_gallery_moreImages">صور أكثر</string>
+    <string name="composer_gallery_search_placeholder">تاريخ، ألبوم، فيديوهات…</string>
+    <string name="composer_gallery_video_back">رجوع 10 ثوانٍ</string>
+    <string name="composer_gallery_video_forward">تقديم 10 ثوانٍ</string>
+    <string name="composer_gallery_video_pause">إيقاف مؤقت</string>
+    <string name="composer_gallery_video_play">تشغيل الفيديو</string>
     <string name="composer_mention_door">إشارة</string>
     <string name="composer_panel_attach_a11y_hint">يرفقه بالرسالة</string>
     <string name="composer_panel_joined_rank">مرفق، رقم %1$d</string>
@@ -268,6 +273,9 @@
     <string name="composer_recent_alreadyAttached">موجود بالفعل في المرفقات</string>
     <string name="composer_recent_cancelSelection">إلغاء</string>
     <string name="composer_recent_edit">تحرير</string>
+    <string name="composer_recent_filter_favorites">المفضلة</string>
+    <string name="composer_recent_filter_images">الصور</string>
+    <string name="composer_recent_filter_videos">مقاطع الفيديو</string>
     <string name="composer_recent_grantAccess">السماح بالوصول إلى الصور</string>
     <string name="composer_recent_grantAccess_hint">لعرض وسائطك الأخيرة هنا</string>
     <string name="composer_recent_keepSelection">Kernel</string>

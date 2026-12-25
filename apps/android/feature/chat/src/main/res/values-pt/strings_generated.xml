@@ -231,6 +231,11 @@
     <string name="composer_gallery_deselect">Desmarcar</string>
     <string name="composer_gallery_fewerImages">Menos imagens</string>
     <string name="composer_gallery_moreImages">Mais imagens</string>
+    <string name="composer_gallery_search_placeholder">Data, álbum, vídeos…</string>
+    <string name="composer_gallery_video_back">Voltar 10 segundos</string>
+    <string name="composer_gallery_video_forward">Avançar 10 segundos</string>
+    <string name="composer_gallery_video_pause">Pausar</string>
+    <string name="composer_gallery_video_play">Reproduzir vídeo</string>
     <string name="composer_mention_door">Mencionar</string>
     <string name="composer_panel_attach_a11y_hint">Lo anexa à mensagem</string>
     <string name="composer_panel_joined_rank">Anexado, número %1$d</string>
@@ -250,6 +255,9 @@
     <string name="composer_recent_alreadyAttached">Já está nos anexos</string>
     <string name="composer_recent_cancelSelection">Cancelar</string>
     <string name="composer_recent_edit">Editar</string>
+    <string name="composer_recent_filter_favorites">Favoritos</string>
+    <string name="composer_recent_filter_images">Imagens</string>
+    <string name="composer_recent_filter_videos">Vídeos</string>
     <string name="composer_recent_grantAccess">Permitir acesso às fotos</string>
     <string name="composer_recent_grantAccess_hint">Para encontrar suas mídias recentes aqui</string>
     <string name="composer_recent_keepSelection">Kernel</string>

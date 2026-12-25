@@ -632,6 +632,7 @@ internal fun ChatComposer(
                 val recentStrip: @Composable () -> Unit = {
                     ComposerRecentMedia(
                         canCapture = canCapture,
+                        search = panelSearches.rememberPageSearch(ComposerDrawerTab.Gallery, accentColor),
                         accentColor = accentColor,
                         selectDoor = selectDoor,
                         onPickFile = onPickFile,
@@ -716,6 +717,7 @@ internal fun ChatComposer(
                             files = panelFiles.search(),
                             pages = setOfNotNull(
                                 ComposerDrawerTab.Emoji,
+                                ComposerDrawerTab.Gallery.takeIf { canCapture },
                                 ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
                                 ComposerDrawerTab.Location.takeIf { placePage != null },
                                 ComposerDrawerTab.Kernel.takeIf(panelSearches::isSearchable),

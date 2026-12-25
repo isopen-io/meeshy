@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,7 +60,7 @@ private const val IDLE_CIRCLE_ALPHA = 0.8f
  * (placeholder until it resolves), video duration over a bottom gradient, then ONE of
  * the attached badge (veiled tile + check) or the selection circle (hollow, or an accent
  * disc carrying the 1-based pick order), which selects without adding, and a scrim + spinner
- * while the asset resolves. [accentColor] is the conversation accent, passed in.
+ * while the asset resolves. À une image par rangée, [inlineVideo] joue la vidéo dans sa tuile (#25161). [accentColor] is the conversation accent, passed in.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -77,6 +78,7 @@ internal fun RecentMediaCell(
     circleTarget: Dp,
     onCircle: () -> Unit,
     modifier: Modifier = Modifier,
+    inlineVideo: (@Composable BoxScope.() -> Unit)? = null,
 ) {
     val thumbnail by produceState<Bitmap?>(thumbnails.peek(item, pixelSide), item.id, pixelSide) {
         value = thumbnails.load(item, pixelSide)
@@ -113,7 +115,8 @@ internal fun RecentMediaCell(
         } else {
             Box(Modifier.fillMaxSize().background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.18f)))
         }
-        if (item.isVideo) DurationOverlay(item.durationMs, Modifier.align(Alignment.BottomStart))
+        inlineVideo?.invoke(this)
+        if (item.isVideo && inlineVideo == null) DurationOverlay(item.durationMs, Modifier.align(Alignment.BottomStart))
         when {
             isAttached -> AttachedBadge(accentColor, Modifier.align(Alignment.TopEnd))
             else -> SelectionCircle(selectionPosition, isSelecting, accentColor, circleTarget, onCircle, Modifier.align(Alignment.TopEnd))
