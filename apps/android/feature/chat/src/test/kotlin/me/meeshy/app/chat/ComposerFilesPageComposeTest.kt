@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.scenes.SceneLibraryAbsent
 import me.meeshy.core.kernel.scenes.SceneMedia
 import me.meeshy.core.kernel.scenes.SceneMediaCache
 import me.meeshy.core.kernel.scenes.ScenePage
@@ -126,7 +127,9 @@ class ComposerFilesPageComposeTest {
     private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
     private fun waitFor(condition: () -> Boolean) = compose.waitUntil(5_000) { compose.waitForIdle(); condition() }
     private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
-    private fun chip(id: Int) = compose.onNode(hasContentDescription(string(id)) and hasClickAction() and isTab.not())
+    private fun isChip(id: Int) = hasContentDescription(string(id)) and hasClickAction() and isTab.not()
+    private fun chip(id: Int) = compose.onNode(isChip(id))
+    private fun hasChip(id: Int) = compose.onAllNodes(isChip(id)).fetchSemanticsNodes().isNotEmpty()
     private fun row(name: String) = compose.onNode(hasContentDescription("$name, ", substring = true) and hasClickAction())
     private fun rows(name: String) = compose.onAllNodes(hasContentDescription("$name, ", substring = true)).fetchSemanticsNodes().size
     private fun handle() = compose.onNodeWithContentDescription(string(R.string.composer_panel_handle_label))
@@ -228,6 +231,17 @@ class ComposerFilesPageComposeTest {
         waitFor { joined.isNotEmpty() }
         assertThat(joined).containsExactly("un.jpg image/jpeg")
         compose.onNode(hasStateDescription(string(R.string.composer_panel_joined_rank, 2))).assertExists()
+    }
+
+    @Test
+    fun `un serveur sans mes publications retire leurs puces, sans proposer de réessayer`() {
+        scenes = { SceneSource({ _, _, _ -> throw SceneLibraryAbsent }, SceneMediaCache(), owner = { "moi" }) }
+        openMeeshy()
+        chip(R.string.composer_files_filter_stories).performScrollTo().performClick()
+        waitFor { !hasChip(R.string.composer_files_filter_stories) }
+        assertThat(hasChip(R.string.composer_files_filter_scenes)).isFalse()
+        chip(R.string.composer_files_filter_recents).assertIsSelected()
+        assertThat(shown(string(R.string.media_hub_retry))).isFalse()
     }
 
     @Test
