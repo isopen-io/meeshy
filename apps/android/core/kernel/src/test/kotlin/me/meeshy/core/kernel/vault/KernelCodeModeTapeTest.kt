@@ -11,6 +11,7 @@ import me.meeshy.core.kernel.kept.KernelKeptComposition
 import me.meeshy.core.kernel.kept.KernelKeptDraft
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.service.KernelOpenings
 import me.meeshy.core.kernel.service.KernelService
 import org.junit.Test
 
@@ -22,8 +23,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class KernelCodeModeTapeTest {
 
+    /** Une seule app lancée pour tout le parcours : ce que dit la première ouverture (#22782) a ses témoins dans `KernelOpeningsTest`. */
+    private val openings = KernelOpenings()
+
     private fun TestScope.vault(gateway: KernelWireGateway): KernelVault =
-        KernelVault(KernelService(gateway), FakeOpaque(), scope = this as CoroutineScope, clock = { NOW }, crypto = UnconfinedTestDispatcher(testScheduler))
+        KernelVault(KernelService(gateway, openings = openings), FakeOpaque(), scope = this as CoroutineScope, clock = { NOW }, crypto = UnconfinedTestDispatcher(testScheduler))
 
     /** Le même parcours, réglage activé, sur une passerelle qui sert l'ajout sans code. */
     private suspend fun TestScope.codeOnAdd(ownCode: KernelCategory? = null): KernelWireGateway = gateway(ownCode).also { gateway ->
