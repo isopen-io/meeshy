@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Meeshy
 import MeeshySDK
@@ -216,5 +217,26 @@ final class TranslationRequestCenterTests: XCTestCase {
 
         XCTAssertNil(storage.data(forKey: TranslationRequestCenter.storageKey))
         XCTAssertTrue(sut.ledger.entries.isEmpty)
+    }
+
+    /// #26426 — le fil reçoit, par message, les demandes entières et le réseau : l'un comme l'autre redessine la rangée.
+    func test_underWay_carriesTheRequestsOfTheConversation_andTheNetwork() {
+        let sut = TranslationRequestCenter.isolated()
+        let online = CurrentValueSubject<Bool, Never>(true)
+        var last: [String: TranslationUnderWay] = [:]
+        let following = sut.underWay(inConversation: "c1", online: online.eraseToAnyPublisher()).sink { last = $0 }
+        defer { following.cancel() }
+
+        sut.ask(target, language: "fr", place: place)
+        sut.ask(.init(kind: .message, id: "m9"), language: "fr", place: .message(conversationId: "c9", messageId: "m9"))
+        XCTAssertEqual(Set(last.keys), ["m1"])
+        XCTAssertEqual(last["m1"]?.requests.map(\.isUnsent), [true])
+        XCTAssertEqual(last["m1"]?.isOnline, true)
+
+        online.send(false)
+        XCTAssertEqual(last["m1"]?.isOnline, false)
+
+        sut.receive(.fixture(target, state: .failed, failure: .timeout))
+        XCTAssertEqual(last["m1"]?.requests.map(\.request.failure), [.timeout], "un échec reste dit")
     }
 }

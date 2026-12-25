@@ -102,4 +102,22 @@ struct TranslationRequestLedgerTests {
         #expect(TranslationRequest.Failure(serverCode: "TRANSLATION_ENCRYPTED") == .notAllowed)
         #expect(TranslationRequest.Failure(serverCode: nil) == .unavailable)
     }
+
+    @Test("les entrées d'une conversation, par message : son texte et ses vocaux, et ce qu'un autre appareil a demandé (#26426)")
+    func entries_byContentOfAConversation() {
+        var ledger = Self.asked()
+        ledger.begin(.init(kind: .attachment, id: "a1"), language: "fr", place: Self.place, engine: .meeshy, mayReachServer: true,
+                     now: Self.start.addingTimeInterval(1))
+        ledger.begin(.init(kind: .message, id: "m9"), language: "fr", place: .message(conversationId: "c9", messageId: "m9"),
+                     engine: .meeshy, mayReachServer: true, now: Self.start)
+        ledger.begin(.init(kind: .post, id: "p1"), language: "fr", place: .post(postId: "p1", commentId: nil),
+                     engine: .meeshy, mayReachServer: true, now: Self.start)
+        ledger.receive(Self.served(.running, target: .init(kind: .message, id: "m2")))
+
+        let byContent = ledger.entriesByMessage(inConversation: "c1")
+        #expect(Set(byContent.keys) == ["m1", "m2"])
+        #expect(byContent["m1"]?.map(\.request.target.id) == ["m1", "a1"])
+        #expect(byContent["m1"]?.allSatisfy(\.isUnsent) == true, "la marque a besoin de savoir ce qui n'est pas parti")
+        #expect(ledger.entries(for: Self.target).map(\.request) == ledger.requests(for: Self.target))
+    }
 }

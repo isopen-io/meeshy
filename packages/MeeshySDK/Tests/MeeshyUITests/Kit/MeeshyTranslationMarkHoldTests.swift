@@ -131,10 +131,10 @@ struct MeeshyTranslationMarkHoldTests {
                                exploreHold: Double? = nil) -> MeeshyTranslationMarkRecipe {
         guard let exploreHold else {
             return MeeshyTranslationMarkRecipe.resolve(density: density, mode: .original, hasToggle: true, isPressed: false,
-                                                       isPending: false, width: 390, reduceMotion: false)
+                                                       status: .ready, width: 390, reduceMotion: false)
         }
         return MeeshyTranslationMarkRecipe.resolve(density: density, mode: .original, hasToggle: true, isPressed: false,
-                                                   isPending: false, width: 390, reduceMotion: false,
+                                                   status: .ready, width: 390, reduceMotion: false,
                                                    exploreHold: exploreHold)
     }
 }

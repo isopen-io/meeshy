@@ -113,12 +113,13 @@ extension TranslationRequestCenter {
         account: @escaping @MainActor () -> String? = { "lecteur" },
         now: @escaping () -> Date = Date.init,
         announcer: (any TranslationAnnouncing)? = nil,
-        quality: MockTranslationQualityService = MockTranslationQualityService()
+        quality: MockTranslationQualityService = MockTranslationQualityService(),
+        isAppActive: @escaping @MainActor () -> Bool = { true }
     ) -> TranslationRequestCenter {
         TranslationRequestCenter(
             service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
             currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
-            quality: TranslationQualityReporter(service: quality, thank: {})
+            quality: TranslationQualityReporter(service: quality, thank: {}), isAppActive: isAppActive
         )
     }
 }

@@ -48,6 +48,15 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
         return ["de", "es", "it", "pt"].first { !read.contains($0) } ?? "de"
     }
 
+    private func entry(
+        _ id: String, to language: String, _ state: TranslationRequest.State, failure: TranslationRequest.Failure? = nil,
+        isUnsent: Bool = false
+    ) -> TranslationRequestLedger.Entry {
+        TranslationRequestLedger.Entry(
+            request: .fixture(.init(kind: .message, id: id), language: language, state: state, failure: failure),
+            place: .message(conversationId: conversationId, messageId: id), isAnnounced: false, isUnsent: isUnsent)
+    }
+
     private func asked(_ sut: ConversationViewModel) -> [String] {
         sut.translationRequests.ledger.entries.keys.sorted()
     }
@@ -184,7 +193,7 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
         sut.messages = [message("m1", content: "Guten Tag", language: foreign), message("m2", content: "Danke", language: foreign)]
         sut.messageTranslations["m2"] = [translation("m2", from: foreign, to: language)]
         sut.showLanguage(language, inGroup: ["m2", "m1"])
-        sut.translationsUnderWay["m1"] = [language]
+        sut.translationsUnderWay["m1"] = TranslationUnderWay(requests: [entry("m1", to: language, .running)])
 
         sut.showLanguage(nil, inGroup: ["m2", "m1"])
         sut.messageTranslations["m1"] = [translation("m1", from: foreign, to: language)]
@@ -201,5 +210,50 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
         sut.display(language: "fr", contentId: "m1")
 
         XCTAssertEqual(sut.preferredTranslation(for: "m1")?.translatedContent, "Bonjour")
+    }
+
+    // MARK: - Ce qui arrive à la demande (#26426)
+
+    func test_translationAction_saysWhatHappensToTheRequest() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = message("m1", content: "Guten Tag", language: foreignLanguage(for: sut))
+        sut.messages = [foreign]
+        func action(_ underWay: TranslationUnderWay) -> TranslationAction {
+            sut.translationsUnderWay["m1"] = underWay
+            return sut.translationAction(for: foreign)
+        }
+
+        XCTAssertEqual(action(.init(requests: [entry("m1", to: language, .pending, isUnsent: true)], isOnline: false)),
+                       .translate(language: language, state: .waiting))
+        XCTAssertEqual(action(.init(requests: [entry("m1", to: language, .running)])),
+                       .translate(language: language, state: .pending, stage: .text))
+        XCTAssertEqual(action(.init(requests: [entry("m1", to: language, .failed, failure: .timeout)])),
+                       .translate(language: language, state: .failed))
+        XCTAssertEqual(action(.init(requests: [entry("m1", to: language, .failed, failure: .unsupportedPair)])),
+                       .translate(language: language, state: .unavailable))
+    }
+
+    /// La clé d'une demande ne porte pas la version du texte : un échec d'avant la modification ne dit rien du texte neuf.
+    func test_translationAction_afterAnEdit_forgetsTheFailureOfTheFormerText() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        var edited = message("m1", content: "Guten Abend", language: foreignLanguage(for: sut))
+        edited.editedAt = Date(timeIntervalSince1970: 20_000)
+        sut.messages = [edited]
+        sut.translationsUnderWay["m1"] = TranslationUnderWay(requests: [entry("m1", to: language, .failed, failure: .timeout)])
+
+        XCTAssertEqual(sut.translationAction(for: edited), .translate(language: language, state: .request))
+    }
+
+    func test_showLanguage_inGroup_onAFailure_asksAgain() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        sut.messages = [message("m1", content: "Guten Tag", language: foreignLanguage(for: sut))]
+        sut.translationsUnderWay["m1"] = TranslationUnderWay(requests: [entry("m1", to: language, .failed, failure: .timeout)])
+
+        sut.showLanguage(language, inGroup: ["m1"])
+
+        XCTAssertEqual(asked(sut).count, 1)
     }
 }
