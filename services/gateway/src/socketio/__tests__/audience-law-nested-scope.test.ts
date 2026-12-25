@@ -90,8 +90,8 @@ describe('#20100 — le balayage voit les audiences IMBRIQUÉES', () => {
    * la garde principale. C'est le plafond des sites NUS qui se resserre.
    */
   it('gèle ce que la forme imbriquée apporte au relevé', () => {
-    expect(implicit.length).toBeGreaterThanOrEqual(18);
-    expect(implicit.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(18);
+    expect(implicit.length).toBeGreaterThanOrEqual(16);
+    expect(implicit.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(16);
   });
 
   /**
