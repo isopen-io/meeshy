@@ -143,6 +143,21 @@ async def test_a_translation_that_lost_a_marker_falls_back_to_translating_betwee
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Regarde https://a.com/12, superbe", "«Regarde» https://a.com/12, «superbe»"),
+        ("Malade 🤒, au lit", "«Malade» 🤒, «au» «lit»"),
+    ],
+)
+async def test_the_punctuation_after_an_entity_is_kept_in_place(text: str, expected: str) -> None:
+    """Le modèle efface une virgule en tête : le mot suivant se collait à l'adresse et la cassait."""
+    engine = _engine(lambda chunk: _drop_markers(chunk.lstrip(", ")))
+
+    assert await engine.translate_text(text, "fr", "en", "basic") == expected
+
+
+@pytest.mark.asyncio
 async def test_a_translation_that_altered_a_marker_is_never_served() -> None:
     engine = _engine(lambda text: text.replace("EMOJI_0", "EMOJI_1") if "🔹" in text else f"«{text}»")
 
