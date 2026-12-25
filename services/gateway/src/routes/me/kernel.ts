@@ -16,6 +16,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { KernelServiceError, isKernelFolder, isKernelTarget, kernelOrigin } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp } from '../../services/kernel/kernel-effects';
+import type { UnifiedAuthRequest } from '../../middleware/auth';
+import type { KernelOpener } from '../../services/kernel/kernel-session';
 import { readCodeProof } from '../../services/kernel/kernel-code-trial';
 import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
@@ -41,6 +43,11 @@ const setupInput = (body: Record<string, unknown>): KernelSetupInput => ({
   folders: rows(body.folders).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) })),
   epoch: body.epoch,
   codeKind: body.codeKind,
+});
+
+const openerOf = (request: FastifyRequest, body: Record<string, unknown>): KernelOpener => ({
+  accountSessionId: (request as unknown as UnifiedAuthRequest).authContext?.sessionId ?? null,
+  firstSinceLaunch: body.firstSinceLaunch === true,
 });
 
 function codeInput(body: Record<string, unknown>): KernelCodeInput {
@@ -78,7 +85,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/setup/finish', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof) }));
+    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), opener: openerOf(request, body) }));
   }));
 
   fastify.post('/kernel/unlock/start', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -91,7 +98,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const context = await kernelAttemptContextFrom(request);
-    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session);
+    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body));
     if ('grant' in result) {
       const { target, deposit } = result.grant;
       if (!deposits && target === 'VAULT') void announceWaitingDeposits(fastify, { userId, ...deposit });

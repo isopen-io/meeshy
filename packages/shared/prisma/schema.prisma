@@ -7965,6 +7965,8 @@ model KernelSession {
   epoch      Int
   /// Les catégories à code propre ouvertes dans cette session (le coffre, lui, l'est toujours).
   openedCategories String[] @default([])
+  /// La session de compte qui l'a ouverte : une app relancée referme celles que son arrêt a laissées (#22782).
+  accountSessionId String?  @db.ObjectId
   expiresAt  DateTime
   createdAt  DateTime @default(now())
 
