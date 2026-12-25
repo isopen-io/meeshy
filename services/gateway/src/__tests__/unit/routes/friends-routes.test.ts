@@ -187,7 +187,10 @@ function makePrisma(opts: PrismaOpts = {}) {
       findMany: mockFn(opt(opts.notificationFindMany, [DB_NOTIFICATION])),
       update: mockFn(opt(opts.notificationUpdate, DB_NOTIFICATION)),
     },
+    // Les deux participent au tête-à-tête existant, s'il y en a un.
+    participant: { findMany: jest.fn(async () => (opts.conversationFindFirst ? [{ conversationId: DB_CONVERSATION.id }] : [])) },
     conversation: {
+      findMany: jest.fn(async () => (opts.conversationFindFirst ? [{ id: DB_CONVERSATION.id }] : [])),
       findFirst: mockFn(opt(opts.conversationFindFirst, null)),
       create: mockFn(opt(opts.conversationCreate, DB_CONVERSATION)),
     },
