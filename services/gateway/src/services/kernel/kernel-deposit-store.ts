@@ -5,7 +5,6 @@
  * Le code gagne toujours sur le dépôt, jamais l'inverse. Un `_id` ne porte
  * qu'UNE clé d'élément, pour toujours : remplacer, c'est une ligne neuve.
  */
-import { ObjectId } from 'mongodb';
 import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
 import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_LIMITS, isKernelFolder, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelCategoryKey, KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
@@ -13,7 +12,8 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { isClientItemId, isSealedKey, partsMatchCipherSize, sealedManifestBytes } from './kernel-kept-store';
-import { KERNEL_VAULT_QUOTA, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
+import { kernelSizeBucket, sessionQuota } from './kernel-quota';
+import { idAfter, keepIfRoom, requireRoom } from './kernel-room';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 const logger = enhancedLogger.child({ module: 'KernelDeposit' });
@@ -95,18 +95,18 @@ export const kernelStorageKey = (vaultId: string, itemId: string): string => `ke
 type NewItem = Omit<Prisma.KernelItemUncheckedCreateInput, 'id' | 'storageKey' | 'state'> & { readonly vaultId: string };
 
 /**
- * Crée une ligne avec son `_id` tiré d'avance et son `storageKey`, en UNE
- * écriture. `replacing` : le dépôt en cours qu'elle remplace, tel qu'il a été LU,
- * supprimé dans la même transaction ; ses parts partent ensuite. `null` : une
- * autre requête est passée avant, il faut relire. `sameLease` : seulement si son
- * jeton n'a pas été renouvelé depuis.
+ * Crée une ligne avec son `_id` tiré d'avance, après `lastId`, et son
+ * `storageKey`, en UNE écriture. `replacing` : le dépôt en cours qu'elle
+ * remplace, tel qu'il a été LU, supprimé dans la même transaction ; ses parts
+ * partent ensuite. `null` : une autre requête est passée avant, il faut relire.
+ * `sameLease` : seulement si son jeton n'a pas été renouvelé depuis.
  */
 export async function placeItem(
   prisma: KernelPrisma,
   item: NewItem,
-  { replacing, removeFiles }: { readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null; readonly removeFiles: RemoveFiles },
+  { lastId, replacing, removeFiles }: { readonly lastId: string | null; readonly replacing: { readonly item: KernelItem; readonly sameLease?: boolean } | null; readonly removeFiles: RemoveFiles },
 ): Promise<KernelItem | null> {
-  const id = new ObjectId().toHexString();
+  const id = idAfter(lastId);
   const data = { ...item, id, storageKey: kernelStorageKey(item.vaultId, id), state: 'PENDING' };
   try {
     if (!replacing) return await prisma.kernelItem.create({ data });
@@ -170,9 +170,16 @@ export function createSessionItem(prisma: KernelPrisma, { vaultId, epoch }: Vaul
       if (existing.storageKey) return existing;
       return prisma.kernelItem.update({ where: { id: existing.id }, data: { storageKey: kernelStorageKey(vaultId, existing.id) } });
     }
-    const replacedBytes = existing?.epoch === epoch ? existing.cipherSize : undefined;
-    if (!(await kernelQuotaAllows(prisma, { vaultId, epoch }, input.cipherSize, replacedBytes))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
-    return placeItem(prisma, { ...input, vaultId, epoch }, { replacing: existing && { item: existing }, removeFiles });
+    const vault = { vaultId, epoch };
+    const lastId = await requireRoom(prisma, [sessionQuota(vault)], input.cipherSize);
+    const item = await placeItem(prisma, { ...input, ...vault }, { lastId, replacing: existing && { item: existing }, removeFiles });
+    if (!item) return null;
+    const rooms = async () => {
+      const open = await prisma.kernelVault.findFirst({ where: { id: vaultId, state: 'ACTIVE', epoch }, select: { id: true } });
+      if (!open) throw new KernelServiceError('VAULT_DESTROYED');
+      return [sessionQuota(vault)];
+    };
+    return keepIfRoom(prisma, item, { rooms, removeFiles });
   });
 }
 

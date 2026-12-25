@@ -43,7 +43,8 @@ import {
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { partsMatchCipherSize } from './kernel-kept-store';
-import { KERNEL_VAULT_QUOTA, kernelQuotaAllows, kernelSizeBucket } from './kernel-quota';
+import { depositQuota, kernelSizeBucket } from './kernel-quota';
+import { keepIfRoom, requireRoom, type KernelRoom } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
@@ -150,11 +151,11 @@ export class KernelDepositService {
       const wait = await this.options.budget.spendToken(userId);
       if (wait) throw overBudget(wait);
     };
-    return untilSettled(() => this.placeDeposit(scopeOf(vault), body, spendToken));
+    return untilSettled(() => this.placeDeposit(userId, scopeOf(vault), body, spendToken));
   }
 
   /** Une ligne de la table de la route C, sur ce que la base porte maintenant ; `null` : la ligne a changé, on relit. */
-  private async placeDeposit(vault: VaultEpoch, body: KernelDepositCreateBody, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+  private async placeDeposit(userId: string, vault: VaultEpoch, body: KernelDepositCreateBody, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
     const existing = await this.prisma.kernelItem.findFirst({ where: { vaultId: vault.vaultId, clientItemId: body.clientItemId } });
     if (existing && existing.category !== body.folder) throw invalid('clientItemId');
     if (existing && existing.state !== 'PENDING') return { id: existing.id, state: existing.state as KernelItemState, partCount: existing.partCount };
@@ -164,7 +165,7 @@ export class KernelDepositService {
     if (ours && this.isLive(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
 
     const cipherSize = kernelSizeBucket(body.cipherSize);
-    await this.requireRoom(vault, cipherSize, ours ? existing : null);
+    const lastId = await requireRoom(this.prisma, this.depositRooms(vault), cipherSize, existing?.id);
     await spendToken();
     const token = newKernelToken();
     const item = await placeItem(this.prisma, {
@@ -181,11 +182,17 @@ export class KernelDepositService {
       depositPartSizes: Array.from({ length: body.partCount }, () => 0),
       ...this.lease(token),
     }, {
+      lastId,
       // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
       replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
     });
-    return item && this.started(item, token);
+    if (!item) return null;
+    const rooms = async () => {
+      await this.requireStillOpen(userId, vault);
+      return this.depositRooms(vault);
+    };
+    return this.started(await keepIfRoom(this.prisma, item, { rooms, removeFiles: this.removeFiles }), token);
   }
 
   /** Même sceau, donc même clé d'élément : les parts déjà reçues restent, l'ancien jeton meurt. */
@@ -227,19 +234,26 @@ export class KernelDepositService {
     if (lockedUntil && lockedUntil > this.now()) throw new KernelServiceError('LOCKED', { lockedUntil: lockedUntil.toISOString() });
   }
 
+  /** Le coffre accepte encore un ajout sans code, à cette époque. */
+  private async requireStillOpen(userId: string, { epoch }: Pick<VaultEpoch, 'epoch'>): Promise<KernelVault> {
+    const vault = await this.options.vaults.activeVault(userId);
+    requireNoCode(vault);
+    if (vault.epoch !== epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    return vault;
+  }
+
   /**
-   * La boîte : ce qu'aucune ouverture n'a encore vu. Les dépôts en cours y
-   * comptent leur taille DÉCLARÉE, sinon vingt déclarations sans un octet
-   * empliraient le quota, qui ferme aussi le parcours du code.
+   * Les dépôts en cours, puis la boîte : ce qu'aucune ouverture n'a encore vu. Les
+   * dépôts en cours y comptent leur taille DÉCLARÉE, sinon vingt déclarations sans
+   * un octet empliraient le coffre. Le quota vient en dernier.
    */
-  private async requireRoom(vault: VaultEpoch, cipherSize: number, replaced: KernelItem | null): Promise<void> {
+  private depositRooms(vault: VaultEpoch): readonly KernelRoom[] {
     const { pendingPerVault, inboxItems, inboxBytes, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
-    const unseen = await this.prisma.kernelItem.findMany({ where: { ...vault, ...UNSEEN }, take: inboxItems + 1, select: { id: true, state: true, cipherSize: true } });
-    const others = unseen.filter(({ id }) => id !== replaced?.id);
-    if (others.filter(({ state }) => state === 'PENDING').length >= pendingPerVault) throw overBudget(tokenTtlMs / 1000);
-    const bytes = others.reduce((total, item) => total + item.cipherSize, cipherSize);
-    if (others.length >= inboxItems || bytes > inboxBytes) throw new KernelServiceError('DEPOSIT_INBOX_FULL');
-    if (!(await kernelQuotaAllows(this.prisma, vault, cipherSize, replaced?.cipherSize))) throw new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA);
+    return [
+      { where: { ...vault, ...UNSEEN, state: 'PENDING' }, limit: { items: pendingPerVault, bytes: Infinity }, full: async () => overBudget(tokenTtlMs / 1000) },
+      { where: { ...vault, ...UNSEEN }, limit: { items: inboxItems, bytes: inboxBytes }, full: async () => new KernelServiceError('DEPOSIT_INBOX_FULL') },
+      depositQuota(vault),
+    ];
   }
 
   // ── D, E, F. Écrire, valider, abandonner ───────────────────────────────────

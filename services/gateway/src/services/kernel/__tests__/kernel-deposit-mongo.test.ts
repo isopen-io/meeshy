@@ -5,17 +5,25 @@
  *
  * @jest-environment node
  */
+import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { KERNEL_CONTACT_SUGGESTION_INDEXES } from '../../../migrations/named/kernel-contact-alias-friend-suggestion-indexes';
+import type { KernelOpaqueServer } from '../KernelOpaqueServer';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
-import { SESSION, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
+import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
+import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
 import { sealedKey } from './kernel-sealed-fixtures';
 
 jest.setTimeout(120_000);
 
 const TOGETHER = 8;
-const together = <T>(run: (n: number) => Promise<T>) => Promise.all(Array.from({ length: TOGETHER }, (_, n) => run(n)));
+const together = <T>(run: (n: number) => Promise<T>, times = TOGETHER) => Promise.all(Array.from({ length: times }, (_, n) => run(n)));
+/** Un élément d'un Gio, tel que les appareils le déclarent. */
+const GIB = 1024 ** 3;
+const HEAVY = { cipherSize: GIB, partCount: Math.ceil(GIB / (7 * 1024 * 1024 + 196)) };
+/** L'échange OPAQUE a ses propres témoins : ici, le code est toujours juste. */
+const RIGHT_CODE = { startLogin: async () => ({ loginResponse: 'r', serverLoginState: 'etat' }), finishLogin: async () => true } as unknown as KernelOpaqueServer;
 
 describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   let mongo: ReplicaSet;
@@ -31,14 +39,14 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   });
 
   /** Une base neuve par témoin, avec les index que déclare la migration nommée. */
-  const world = async ({ provisioned, uniqueKeys = true }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean } = {}) => {
+  const world = async ({ provisioned, uniqueKeys = true, opaque }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean; opaque?: KernelOpaqueServer } = {}) => {
     const prisma = realPrisma(mongo.url(`kernel_${(databases += 1)}`));
     clients.push(prisma);
     for (const { collection, key, unique } of KERNEL_CONTACT_SUGGESTION_INDEXES) {
       if (!collection.startsWith('Kernel') || (collection === 'KernelCategoryKey' && !uniqueKeys)) continue;
       await prisma.$runCommandRaw({ createIndexes: collection, indexes: [{ key, name: Object.keys(key).join('_'), unique }] });
     }
-    return kernelWorld({ prisma, ...(provisioned ? { provisioned } : {}) });
+    return kernelWorld({ prisma, ...(provisioned ? { provisioned } : {}), ...(opaque ? { opaque } : {}) });
   };
   type World = Awaited<ReturnType<typeof world>>;
   const provision = (w: World, label: string, folder: KernelFolder = 'IMAGE') => w.call('POST', '/kernel/deposit-keys', { session: SESSION, body: { folder, ...pairOf(label) } });
@@ -105,6 +113,90 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(await w.start('un')).toMatchObject({ status: 409, code: 'KERNEL_DEPOSIT_NOT_READY' });
     expect((await w.call('GET', '/kernel')).data.deposit.folders.map(({ folder }: { folder: string }) => folder)).not.toContain('IMAGE');
     expect((await w.addWithCode('un')).data.state).toBe('COMMITTED');
+  });
+
+  /** Des lignes déjà admises ; `first` décide si leurs identifiants passent avant ou après ceux que tire l'horloge d'ici. */
+  const settled = (w: World, count: number, { first = '0', ...change }: Record<string, unknown> = {}) => w.prisma.kernelItem.createMany({
+    data: Array.from({ length: count }, (_, n) => ({
+      id: `${first}${n.toString(16).padStart(23, '0')}`, vaultId: w.vaultId, clientItemId: `x${n}`, category: 'VIDEO', storageKey: `x${n}`, encryptedManifest: 'AAAA',
+      wrappedDek: sealedKey('d'), cipherSize: 65_536, partCount: 1, epoch: EPOCH, state: 'COMMITTED', ...change,
+    })),
+  });
+  const PENDING_DEPOSIT = { state: 'PENDING', wrappedDek: '', depositKeyId: 'k', depositTokenHash: 'h', depositExpiresAt: new Date('2030-01-01T00:00:00Z') };
+  const accepted = <R extends { status: number }>(replies: readonly R[]) => replies.filter(({ status }) => status === 200);
+
+  it('30 déclarations d’un Gio ensemble, sans un octet : la boîte en garde 4, et le code ajoute encore', async () => {
+    const w = await world();
+    const replies = await together((n) => w.start(`e${n}`, HEAVY), 30);
+    expect(accepted(replies)).toHaveLength(KERNEL_DEPOSIT_LIMITS.inboxBytes / GIB);
+    expect((await w.items()).map(({ id }) => id).sort()).toEqual(accepted(replies).map(({ data }) => data.id).sort());
+    // Trente dépassent aussi les vingt dépôts en cours : l'un ou l'autre plafond se dit.
+    const refusals = [{ status: 409, code: 'KERNEL_DEPOSIT_INBOX_FULL' }, { status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' }];
+    for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect(refusals).toContainEqual({ status, code });
+    expect((await w.addWithCode('par-le-code')).data.state).toBe('COMMITTED');
+  });
+
+  it('60 petites déclarations ensemble : 20 en cours, les autres refusées', async () => {
+    const w = await world();
+    const replies = await together((n) => w.start(`e${n}`), 60);
+    expect(accepted(replies)).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+    expect(await w.items()).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+    for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect({ status, code }).toEqual({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' });
+  });
+
+  it('un lot de dépôts envoyés ensemble commence en entier', async () => {
+    const w = await world();
+    expect((await together((n) => w.start(`e${n}`))).map(({ status }) => status)).toEqual(Array(TOGETHER).fill(200));
+  });
+
+  it.each([['avant', '0'], ['après', 'e']])('une place, huit dépôts ensemble : un seul la prend, les identifiants en place passant %s', async (_what, first) => {
+    const w = await world();
+    await settled(w, KERNEL_DEPOSIT_LIMITS.pendingPerVault - 1, { first, ...PENDING_DEPOSIT });
+    expect(accepted(await together((n) => w.start(`e${n}`)))).toHaveLength(1);
+    expect(await w.items()).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+  });
+
+  it.each([['avant', '0'], ['après', 'e']])('un Gio sous le quota, huit ajouts d’un Gio avec le code : un seul passe, les identifiants en place passant %s', async (_what, first) => {
+    const w = await world();
+    await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { first, category: 'VIDEO', cipherSize: GIB });
+    const replies = await together((n) => w.withCode('POST', '/kernel/items', itemBody(`e${n}`, HEAVY)));
+    expect(accepted(replies)).toHaveLength(1);
+    for (const { status, code } of replies.filter((reply) => reply.status !== 200)) expect({ status, code }).toEqual({ status: 409, code: 'KERNEL_QUOTA_EXCEEDED' });
+    expect(await w.items()).toHaveLength(KERNEL_VAULT_QUOTA.bytes / GIB);
+  });
+
+  it('des tailles mêlées : ce qui tient encore après les refus est gardé', async () => {
+    const w = await world();
+    await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { cipherSize: GIB });
+    const half = { cipherSize: GIB / 2, partCount: Math.ceil(GIB / 2 / (7 * 1024 * 1024 + 196)) };
+    const replies = await together((n) => w.withCode('POST', '/kernel/items', itemBody(`e${n}`, n % 2 ? HEAVY : half)));
+    const kept = accepted(replies).length;
+    expect([1, 2]).toContain(kept);
+    const bytes = (await w.items()).reduce((total, { cipherSize }) => total + cipherSize, 0);
+    expect(bytes).toBe(KERNEL_VAULT_QUOTA.bytes);
+  });
+
+  it('une rafale de créations n’empêche jamais le propriétaire d’ouvrir', async () => {
+    const w = await world({ opaque: RIGHT_CODE });
+    let bursting = true;
+    const burst = Array.from({ length: TOGETHER }, async (_, lane) => {
+      for (let n = 0; bursting; n += 1) {
+        const { status, data } = await (lane % 2 ? w.start(`d${lane}-${n}`) : w.withCode('POST', '/kernel/items', itemBody(`c${lane}-${n}`)));
+        if (status === 200 && data.depositToken) await w.abandon(data.id, data.depositToken);
+      }
+    });
+    const openings: Array<{ start: number; finish: number }> = [];
+    try {
+      for (let n = 0; n < 15; n += 1) {
+        const started = await w.call('POST', '/kernel/unlock/start', { body: { startLoginRequest: 'A'.repeat(128) } });
+        const finished = await w.call('POST', '/kernel/unlock/finish', { body: { loginId: started.data?.loginId, finishLoginRequest: 'A'.repeat(86) } });
+        openings.push({ start: started.status, finish: finished.status });
+      }
+    } finally {
+      bursting = false;
+      await Promise.all(burst);
+    }
+    expect(openings).toEqual(Array(15).fill({ start: 200, finish: 200 }));
   });
 
   it('N créations du même élément : une seule ligne, un seul jeton vivant', async () => {

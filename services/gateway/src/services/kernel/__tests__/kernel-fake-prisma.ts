@@ -1,7 +1,7 @@
 /**
  * Un Prisma en mémoire, juste assez pour `KernelVaultService` : égalité,
  * `null`, `isSet`, `lt`/`lte`/`gt`, `in`, `NOT`, `AND`/`OR`, `increment`,
- * `count`, `groupBy` par une colonne, un tableau par égalité entière.
+ * `count`, `groupBy` par une colonne (compte et maximum), un tableau par égalité entière.
  *
  * Fidèle à Prisma sur MongoDB (#22267) : un champ optionnel que `create` ne
  * nomme pas n'est PAS écrit (il est absent, pas `null`), et `{ champ: null }`
@@ -118,10 +118,13 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       rows.splice(0, rows.length, ...keep);
       return { count };
     },
-    async groupBy({ by, where }: any) {
-      const groups = new Map<string, number>();
-      rows.filter((x) => matches(x, where)).forEach((r) => groups.set(r[by[0]], (groups.get(r[by[0]]) ?? 0) + 1));
-      return [...groups.entries()].map(([k, n]) => ({ [by[0]]: k, _count: { _all: n } }));
+    async groupBy({ by, where, _max = {} }: any) {
+      const groups = new Map<string, Row[]>();
+      rows.filter((x) => matches(x, where)).forEach((r) => groups.set(r[by[0]], [...(groups.get(r[by[0]]) ?? []), r]));
+      const highest = (group: Row[], k: string) => group.reduce((max, r) => (cmp(r[k], max) > 0 ? r[k] : max), group[0]![k]);
+      return [...groups.entries()].map(([k, group]) => ({
+        [by[0]]: k, _count: { _all: group.length }, _max: Object.fromEntries(Object.keys(_max).map((column) => [column, highest(group, column)])),
+      }));
     },
   };
   return api;
