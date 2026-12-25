@@ -83,6 +83,54 @@ nonisolated final class ThreadFlingMetricsTests: XCTestCase {
         }
     }
 
+    /// #10713 — le fling soutenu, dans les deux sens, sur un fil dont les
+    /// rangées portent des contours d'avatar équipés.
+    ///
+    /// Même mesure que `test_sustainedFling_reportsHitchesMemoryAndCPU`, sur le
+    /// fil qui porte le coût des contours : les hitches de décélération
+    /// (`scrollDecelerationMetric`) disent si une rangée à contour entre à sa
+    /// mauvaise hauteur, la mémoire et le CPU accompagnent.
+    ///
+    /// Le contour est `accessibilityHidden` et aucun identifiant ne distingue
+    /// un avatar à contour dans l'arbre d'accessibilité : un XCUITest ne peut
+    /// pas le voir. L'opérateur déclare donc `MEESHY_RINGED_THREAD=1` (hors
+    /// dépôt, comme `DEMO_USER`) seulement après avoir vérifié à l'œil que la
+    /// première conversation ouverte porte des auteurs à contour — sans cette
+    /// attestation, le cas saute plutôt que de mesurer un fil quelconque et
+    /// de le présenter comme à contours. Sans appareil réel, sans compte ou
+    /// sans attestation, même chose : un skip dit ce qui est vrai.
+    func test_sustainedFlingOnRingedThread_reportsHitchesMemoryAndCPU() throws {
+        guard ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] == nil else {
+            throw XCTSkip("La fluidité se mesure sur un appareil réel, jamais sur le simulateur (cf. en-tête).")
+        }
+        guard ProcessInfo.processInfo.environment["MEESHY_RINGED_THREAD"] == "1" else {
+            throw XCTSkip(
+                "MEESHY_RINGED_THREAD=1 non déclaré : vérifier à l'œil que la première "
+                + "conversation ouverte porte des auteurs à contour, puis relancer avec "
+                + "cette variable — la mesure ne prouve rien sur les contours sans elle."
+            )
+        }
+
+        let app = try openBusiestThread()
+        let thread = app.collectionViews.firstMatch
+        guard thread.cells.element(boundBy: 0).waitForExistence(timeout: 10) else {
+            throw XCTSkip("Le fil ouvert est vide : aucune rangée à contour à faire défiler.")
+        }
+
+        measure(metrics: [
+            XCTOSSignpostMetric.scrollDecelerationMetric,
+            XCTMemoryMetric(application: app),
+            XCTCPUMetric(application: app)
+        ]) {
+            for _ in 0..<4 {
+                thread.swipeUp(velocity: .fast)
+            }
+            for _ in 0..<4 {
+                thread.swipeDown(velocity: .fast)
+            }
+        }
+    }
+
     /// Ce que la mesure du fling ne dit pas : ce que le fil LAISSE derrière lui.
     /// Un `pop` puis un retour, répétés, révèlent une rétention que le seul
     /// défilement ne montre pas (dimension 3 de la roadmap).
