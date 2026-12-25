@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.MimeTypeResolver
 
 /**
@@ -36,7 +37,20 @@ public class KernelKeepRequest(
     public val width: Int? = null,
     public val height: Int? = null,
     public val durationMs: Long? = null,
+    /** Appelé une fois la garde finie de lire, succès comme refus : l'hôte efface le fichier de travail qu'il lui a remis (#22821). */
+    public val release: () -> Unit = {},
+    /** De qui vient le média, et de quand (#24654) : dit sous son nom avant de garder, jamais scellé avec lui. */
+    public val provenance: KeepProvenance? = null,
+    /**
+     * Demandé une fois le média lu, juste avant de garder (#22821) : la permission montrée au geste peut venir d'un cache.
+     * `false` : retirée, rien n'est gardé. Une lecture qui échoue LÈVE : rien ne part, et la garde se réessaie. `null` : ce média n'en dépend pas.
+     */
+    public val isStillPermitted: (suspend () -> Boolean)? = null,
 ) {
+    /** Le même média, dont l'hôte dit la provenance. */
+    public fun from(provenance: KeepProvenance?): KernelKeepRequest =
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isStillPermitted)
+
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
@@ -62,14 +76,29 @@ public object KernelSharedText {
 }
 
 /**
- * Une adresse que la garde sait lire : HTTPS ou HTTP, rien d'autre. Un fichier de l'appareil (`file:`, `content:`) n'a
- * pas de requête par ce chemin — un hôte n'offre pas le verbe sur une pièce qu'il ne pourrait pas lire.
+ * Une adresse que la garde sait lire : HTTPS ou HTTP sur le réseau ([isFetchable]), ou un média que l'appareil partage par
+ * son adresse `content:` ([isOnDevice]) — jamais un chemin (`file:`). Un hôte qui tient son adresse du SERVEUR n'accepte que
+ * la première : la seconde est réservée à ceux qui l'ont obtenue de l'appareil lui-même.
  */
 public object KernelKeepAddress {
-    public fun isFetchable(url: String): Boolean {
-        val scheme = url.trim().substringBefore("://", missingDelimiterValue = "").lowercase()
-        return (scheme == "https" || scheme == "http") && url.trim().length > scheme.length + 3
+    public fun isFetchable(url: String): Boolean = scheme(url).let { it == "https" || it == "http" }
+
+    public fun isOnDevice(url: String): Boolean = scheme(url) == "content"
+
+    /**
+     * L'adresse d'une pièce chiffrée de bout en bout ouverte sur cet appareil (#24618) : le fournisseur privé de Meeshy, qui
+     * déchiffre à la demande. Elle ne vaut que remise par un hôte qui SAIT la pièce ouverte ici.
+     */
+    public fun isOpenedPiece(url: String): Boolean =
+        isOnDevice(url) && url.trim().substringAfter("://").substringBefore('/').endsWith(OPENED_PIECES_AUTHORITY)
+
+    /** Le protocole d'une adresse qui désigne quelque chose ; vide sinon. */
+    private fun scheme(url: String): String {
+        val parts = url.trim().split("://", limit = 2)
+        return if (parts.size == 2 && parts[1].isNotEmpty()) parts[0].lowercase() else ""
     }
+
+    private const val OPENED_PIECES_AUTHORITY = ".e2ee-pieces"
 }
 
 /**
@@ -87,6 +116,12 @@ public interface KernelKeeping {
     public val isPreparing: StateFlow<Boolean>
 
     public fun keep(requests: List<KernelKeepRequest>)
+
+    /**
+     * Un geste dont le média se PRÉPARE encore (le rendu d'une scène, #22821) : ce qu'il rend ne se garde que chez le compte
+     * qui l'a demandé ; un autre compte arrivé entre-temps rend le fichier de travail à son hôte, sans un mot.
+     */
+    public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
 
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}
@@ -216,6 +251,8 @@ public object KernelKeepIncoming {
             durationMs = request.durationMs,
             thumbnail = thumbnail,
             origin = request.source.wire,
+            cameFrom = request.provenance,
+            permission = request.isStillPermitted,
         )
     }
 
@@ -266,7 +303,7 @@ public sealed interface KernelKeepStage {
 
 /**
  * La garde d'un lot, dans l'ordre : elle s'arrête au premier échec et rend combien sont gardés en tout. Un élément
- * CONFIRMÉ déposé relâche sa clé (#24445, relevé de #24443) : la garde est seule à le tenir, et une reprise ne prend
+ * CONFIRMÉ déposé relâche sa clé et ses octets (#24445, #24643) : la garde est seule à le tenir, et une reprise ne prend
  * que ceux qui restent — sous les MÊMES instances, donc les mêmes identifiants client et les mêmes clés.
  */
 public object KernelKeepRun {
@@ -281,7 +318,7 @@ public object KernelKeepRun {
         return kept
     }
 
-    /** Ce qui ne sera pas gardé — la feuille fermée avant le code, une garde coupée par la sortie du compte — oublie ses clés. */
+    /** Ce qui ne sera pas gardé — la feuille fermée avant le code, une garde coupée par la sortie du compte — oublie ses clés et ses octets. */
     public fun discard(items: List<KernelIncoming>) {
         items.forEach { it.release() }
     }

@@ -66,51 +66,53 @@ internal fun PostCard(
         )
         return
     }
-    MeeshyGlassSurface(
-        shape = RoundedCornerShape(MeeshyRadius.xl),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Column(Modifier.padding(MeeshySpacing.lg)) {
-            FeedPostCardHeader(
-                post = shown,
-                isOwn = isOwn,
-                onShare = onShare,
-                onCopyLink = onCopyLink,
-                onCopyText = onCopyText,
-                onOpenProfile = onOpenProfile,
-                onRepost = onRepost,
-                onQuote = onQuote,
-                onBookmark = onBookmark,
-                onPin = onPin,
-                onReport = onReport,
-                onDelete = onDelete,
-                onOpen = onClick,
-                pendingSend = pendingSend,
-                onToggleComments = onToggleComments,
-            )
-            FeedPostCardBody(
-                post = shown,
-                translation = reading.row,
-                onOpenHashtag = onOpenHashtag,
-                onOpenProfile = onOpenProfile,
-            )
-            FeedPostCardMediaSlot(post = shown, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
-            if (pendingSend != null) {
-                FeedPendingPublicationChip(pendingSend)
-                return@Column
+    ProvidePostShownMedia(post.id) {
+        MeeshyGlassSurface(
+            shape = RoundedCornerShape(MeeshyRadius.xl),
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+        ) {
+            Column(Modifier.padding(MeeshySpacing.lg)) {
+                FeedPostCardHeader(
+                    post = shown,
+                    isOwn = isOwn,
+                    onShare = onShare,
+                    onCopyLink = onCopyLink,
+                    onCopyText = onCopyText,
+                    onOpenProfile = onOpenProfile,
+                    onRepost = onRepost,
+                    onQuote = onQuote,
+                    onBookmark = onBookmark,
+                    onPin = onPin,
+                    onReport = onReport,
+                    onDelete = onDelete,
+                    onOpen = onClick,
+                    pendingSend = pendingSend,
+                    onToggleComments = onToggleComments,
+                )
+                FeedPostCardBody(
+                    post = shown,
+                    translation = reading.row,
+                    onOpenHashtag = onOpenHashtag,
+                    onOpenProfile = onOpenProfile,
+                )
+                FeedPostCardMediaSlot(post = shown, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
+                if (pendingSend != null) {
+                    FeedPendingPublicationChip(pendingSend)
+                    return@Column
+                }
+                FeedPostCardFooter(
+                    post = shown,
+                    onLike = onLike,
+                    onBookmark = onBookmark,
+                    onComments = onComments,
+                    onRepost = onRepost,
+                    onQuote = onQuote,
+                    onSend = onSend,
+                )
+                shown.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
             }
-            FeedPostCardFooter(
-                post = shown,
-                onLike = onLike,
-                onBookmark = onBookmark,
-                onComments = onComments,
-                onRepost = onRepost,
-                onQuote = onQuote,
-                onSend = onSend,
-            )
-            shown.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
         }
     }
 }

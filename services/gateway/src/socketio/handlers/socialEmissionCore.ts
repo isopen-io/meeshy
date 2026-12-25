@@ -240,7 +240,8 @@ export class SocialEmissionCore {
   }
 
   /**
-   * Broadcast vers les feed rooms des amis + l'auteur lui-même
+   * Vers les feed rooms des amis et celle de l'auteur, en UNE émission : Socket.IO encode et publie
+   * dans Redis à chaque émission, même vers une room vide (#26460).
    */
   emitToFriends<E extends SocialEventName>(
     friendIds: string[],
@@ -248,11 +249,7 @@ export class SocialEmissionCore {
     event: E,
     data: SocialEventPayload<E>,
   ): void {
-    // Inclure l'auteur pour feedback immédiat
-    const targetIds = [...friendIds, authorId];
-    for (const id of targetIds) {
-      emitServerEvent(this.io.to(ROOMS.feed(id)), event, data);
-    }
+    emitServerEvent(this.io.to([...friendIds, authorId].map((id) => ROOMS.feed(id))), event, data);
   }
 
   /**
@@ -491,10 +488,8 @@ export class SocialEmissionCore {
         event,
         audiencePayload,
       );
-    } else {
-      for (const room of audienceRooms) {
-        emitServerEvent(this.exceptSeparated(room, companionSilenced), event, audiencePayload);
-      }
+    } else if (audienceRooms.length > 0) { // `io.to([])` s'adresserait à TOUT le monde
+      emitServerEvent(this.exceptSeparated(audienceRooms, companionSilenced), event, audiencePayload);
     }
     /* L'AUTEUR reçoit TOUJOURS son propre contenu, avec sa liste d'audience :
        sa feed room ne contient que ses sockets, aucun tiers n'y lit, et un

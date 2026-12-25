@@ -45,6 +45,12 @@ function cacheEnMemoire(clock: () => number) {
     del: async (key: string) => {
       entries.delete(key);
     },
+    setnx: async (key: string, value: string, ttl?: number) => {
+      const held = entries.get(key);
+      if (held && held.until > clock()) return false;
+      entries.set(key, { value, until: clock() + (ttl ?? 3600) * 1000 });
+      return true;
+    },
   };
 }
 

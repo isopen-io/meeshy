@@ -60,6 +60,7 @@ const de = {
   'message.report.title': 'Diese Nachricht melden',
   'message.menu.retry': 'Erneut versuchen',
   'message.menu.discard': 'Verwerfen',
+  'message.menu.keep': 'Zum Kernel hinzufügen',
   'message.send.discarded': 'Nachricht verworfen',
   'message.send.discarded.uncertain': 'Auf diesem Gerät verworfen – sie wurde eventuell schon zugestellt',
   'message.menu.e2eeAbsent': 'Ende-zu-Ende-verschlüsselt: hier keine Reaktion, kein Anheften, keine Transkription, keine Analyse',

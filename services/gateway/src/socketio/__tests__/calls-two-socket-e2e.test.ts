@@ -43,6 +43,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallService } from '../../services/CallService';
 import { openCallRingTables } from '../../__tests__/helpers/call-ring-policy-tables';
+import { withCallRoster } from '../../__tests__/helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439031';
 const CONV_ID = '507f1f77bcf86cd799439032';
@@ -190,7 +191,7 @@ describe('Appels — e2e 2 sockets « deux devices, un répond »', () => {
   beforeAll(async () => {
     httpServer = createServer();
     io = new SocketIOServer(httpServer);
-    handler = new CallEventsHandler(prismaStub, callServiceStub);
+    handler = new CallEventsHandler(...withCallRoster(prismaStub, callServiceStub));
 
     // Miroir minimal de la couche auth de MeeshySocketIOManager : chaque
     // connexion rejoint sa user room et enregistre les handlers d'appel.

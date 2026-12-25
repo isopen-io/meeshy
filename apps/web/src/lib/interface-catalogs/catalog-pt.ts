@@ -992,6 +992,7 @@ const pt = {
   'send.failure.offline': 'rede indisponível',
   'send.failure.timeout': 'o servidor não respondeu',
   'send.failure.uploadPartial': 'não foi possível enviar um anexo',
+  'send.failure.pieceMissing': 'o anexo já não está neste dispositivo: descarte o envio e anexe-o de novo',
   'send.failure.cancelled': 'envio cancelado',
   'transfer.upload.cancel': 'Cancelar o envio',
   'transfer.download.label': 'Salvando',

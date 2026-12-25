@@ -18,6 +18,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { unsetOrNull } from '@meeshy/shared/utils/prisma-unset';
 
 const ADMIN_ID = '507f1f77bcf86cd799439001';
 const TARGET_ID = '507f1f77bcf86cd799439777';
@@ -101,9 +102,7 @@ describe('GET /admin/users — coercition des filtres de la querystring', () => 
     const { where } = firstCall(prisma.user.findMany as jest.Mock);
     expect(where).toEqual(expect.objectContaining({
       isActive: false,
-      emailVerifiedAt: null,
-      phoneVerifiedAt: { not: null },
-      twoFactorEnabledAt: null,
+      AND: [unsetOrNull('emailVerifiedAt'), { phoneVerifiedAt: { not: null } }, unsetOrNull('twoFactorEnabledAt')],
     }));
   });
 
@@ -112,7 +111,7 @@ describe('GET /admin/users — coercition des filtres de la querystring', () => 
     await get(prisma, 'ADMIN', '/admin/users?isActive=maybe&emailVerified=1');
     const { where } = firstCall(prisma.user.findMany as jest.Mock);
     expect(where).not.toHaveProperty('isActive');
-    expect(where).not.toHaveProperty('emailVerifiedAt');
+    expect(where).not.toHaveProperty('AND');
   });
 
   it('ne passe à Prisma qu\'un rôle de la liste blanche', async () => {

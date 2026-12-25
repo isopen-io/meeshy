@@ -50,6 +50,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
@@ -123,12 +124,12 @@ function prismaPartage() {
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
     profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findFirst: findFirstConscientDuSelect(),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
       // « qui m'a bloqué ? » — la seconde moitié de `blockedIdsAroundViewer`.
       findMany: jest.fn<any>(async () => []),
-    },
+    }),
     friendRequest: { findFirst: jest.fn<any>(async () => null) },
   };
 }

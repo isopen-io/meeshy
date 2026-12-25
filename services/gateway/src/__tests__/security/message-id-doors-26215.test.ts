@@ -38,7 +38,7 @@ const OWN_UNDO = 'ne défait que la ligne du lecteur, et rend la même réponse 
 const SHAPE: Exempt = { exempt: 'une FORME : la porte qui la valide est déclarée avec sa route ou son événement' };
 const AROUND: Guarded = { law: 'applyHistoryFloor', at: 'routes/conversations/messages-cursor-window.ts' };
 const THREAD_FILTER: Exempt = { exempt: 'un filtre : la page ne sert que des réponses au-dessus du plancher, sans le message désigné ni sa citation' };
-const reply = (from: string): Guarded => ({ law: 'openedByHistory', at: 'services/messaging/attachmentReplySnapshot.ts#admitAttachmentReply', via: 'admitAttachmentReply', from });
+const reply = (from: string): Guarded => ({ law: 'openedByHistory', at: 'services/messaging/attachmentReplyAdmission.ts#admitAttachmentReply', via: 'admitAttachmentReply', from });
 const SERVICE = 'services/messaging/MessagingService.ts';
 const REST_SEND = 'routes/conversations/messages-send.ts';
 const FORWARD: Guarded = { law: 'loadMessageReadableByParticipant', at: 'services/messaging/forwardAdmission.ts', via: 'admitMessageForward', from: SERVICE };

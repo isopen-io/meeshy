@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import java.io.File
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 
 /**
  * Un sticker choisi, PRÊT à partir (#14334, iOS `sendStickerImage`) : son image ([file], [mimeType], [width] × [height]),
@@ -27,3 +28,9 @@ public data class ComposerStickerPick(
 public typealias ComposerStickerPage = @Composable (current: Boolean, onPick: (ComposerStickerPick) -> Unit) -> Unit
 
 public val LocalComposerStickerPage = staticCompositionLocalOf<ComposerStickerPage?> { null }
+
+/** Envoie un GIF ou un sticker de fournisseur PAR RÉFÉRENCE (#22993) ; `false` : rien n'est parti. */
+public typealias ComposerStickerReferenceSend = (ProviderMediaRef) -> Boolean
+
+/** Posé par la conversation qui sait recevoir une référence ; `null` — chiffrée de bout en bout, commentaire — : pas de puce GIF. */
+public val LocalComposerStickerReferenceSend = staticCompositionLocalOf<ComposerStickerReferenceSend?> { null }

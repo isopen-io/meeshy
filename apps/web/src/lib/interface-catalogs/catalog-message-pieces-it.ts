@@ -60,6 +60,7 @@ const it = {
   'message.report.title': 'Segnala questo messaggio',
   'message.menu.retry': 'Riprova',
   'message.menu.discard': 'Scarta',
+  'message.menu.keep': 'Aggiungi al Kernel',
   'message.send.discarded': 'Messaggio scartato',
   'message.send.discarded.uncertain': 'Scartato su questo dispositivo: potrebbe essere già stato consegnato',
   'message.menu.e2eeAbsent': 'Crittografia end-to-end: qui niente reazione né messaggio fissato, niente trascrizione né analisi',

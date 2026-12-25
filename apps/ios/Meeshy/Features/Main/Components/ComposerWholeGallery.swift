@@ -9,29 +9,16 @@ nonisolated enum ComposerWholeGallery {
         offer.recentMediaStrip && ComposerDrawerTabs.tabs(offer: offer).contains(.gallery)
     }
 
-    /// Les filtres d'un panneau entier : sous la photothèque d'Apple, la Galerie perd les siens ; les autres les gardent.
-    static func filters<Served>(_ served: [ComposerDrawerTab: Served], underLibrary: Bool) -> [ComposerDrawerTab: Served] {
-        underLibrary ? served.filter { $0.key != .gallery } : served
-    }
-
-    /// Le nom de l'onglet en plein écran, quand rien ne tient lieu de titre : ses filtres, les puces du Kernel ou le
-    /// choix Photos / Collections d'Apple (#26178).
-    static func title(of tab: ComposerDrawerTab?, whole: Bool, underLibrary: Bool, hasFilters: Bool) -> String? {
-        guard whole, let tab, !underLibrary, !hasFilters, tab != .kernel else { return nil }
+    /// Le nom de l'onglet en plein écran, quand rien ne tient lieu de titre : ses filtres ou les puces du Kernel (#26178).
+    static func title(of tab: ComposerDrawerTab?, whole: Bool, hasFilters: Bool) -> String? {
+        guard whole, let tab, !hasFilters, tab != .kernel else { return nil }
         return tab.label
     }
-}
 
-/// **L'onglet que la poignée agrandit** : celui qu'on regarde, sinon celui où le panneau s'est ouvert. La Galerie
-/// devient la photothèque d'Apple (`ComposerLibraryMorphLaw`, #26142) ; les autres grandissent.
-struct ComposerGrownTab {
-    let title: String
-    let becomesLibrary: Bool
-
-    static func of(chosen: ComposerDrawerTab?, seed: ComposerAddPanelSeed, offer: ComposerAttachmentOffer,
-                   servesLibrary: Bool) -> Self {
-        let tab = chosen ?? seed.openingTab(among: ComposerDrawerTabs.tabs(offer: offer))
-        return Self(title: tab?.label ?? "", becomesLibrary: tab == .gallery && offer.photoLibrary && servesLibrary)
+    /// Le nom de l'onglet que la poignée agrandit : celui qu'on regarde, sinon celui où le panneau s'est ouvert.
+    @MainActor
+    static func grownTitle(chosen: ComposerDrawerTab?, seed: ComposerAddPanelSeed, offer: ComposerAttachmentOffer) -> String {
+        (chosen ?? seed.openingTab(among: ComposerDrawerTabs.tabs(offer: offer)))?.label ?? ""
     }
 }
 

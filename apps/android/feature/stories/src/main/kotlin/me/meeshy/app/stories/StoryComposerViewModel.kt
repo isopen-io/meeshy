@@ -389,6 +389,8 @@ class StoryComposerViewModel @Inject constructor(
     fun onAllowSoundExtractionChange(allowed: Boolean) = _state.update { it.copy(draft = it.draft.copy(allowSoundExtraction = allowed)) }
     /** #16541 — « Désactiver les commentaires » : la publication naît (ou, à l'édition, passe) commentaires fermés. */
     fun onCommentsDisabledChange(disabled: Boolean) = _state.update { it.copy(draft = it.draft.copy(commentsDisabled = disabled)) }
+    /** #22821 — « Autoriser à garder dans le Kernel » : une coche, éteinte par défaut. */
+    fun onAllowKeepingToggle() = _state.update { it.copy(draft = it.draft.copy(allowKeeping = !it.draft.allowKeeping)) }
 
     /** Retire [tag] du texte de TOUTES les slides (du post, en post) : la balise EST dans la phrase, il n'y a pas de liste à côté. */
     fun onRemoveHashtag(tag: String) = reduce { current ->

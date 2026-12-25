@@ -35,6 +35,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { settleEach } from '../battery/batteryAccess';
 import { localTimeCandidatesOf, localTimeFormerPeersOf } from '../localTime/localTimeAccess';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
+import { sharedReads } from '../relations/sharedReads';
 import { callAvailabilityAllowedAmong, type CallAvailabilityDb } from './callAvailabilityAccess';
 import {
   deleteStoredCallAvailability,
@@ -323,9 +324,10 @@ export async function reconcileCallAvailabilityOfAccount(deps: CallAvailabilityR
  * pris le tait.
  */
 export async function callAvailabilitySnapshotFor(deps: CallAvailabilityRelayDeps, readerId: string): Promise<CallAvailabilitySnapshot> {
-  const candidates = await localTimeCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await localTimeCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await callAvailabilityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const allowed = [...(await callAvailabilityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   const items = await Promise.all(allowed.map(async (emitterId): Promise<CallAvailabilityState | null> => {
     if ((await readLive(deps, emitterId)) === null) return null;
     try {

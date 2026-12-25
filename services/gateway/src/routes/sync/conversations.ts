@@ -12,6 +12,7 @@ import { startupPackIndex } from '../../services/packs/PackIndex';
 import { participantProfileDecorSchema } from '@meeshy/shared/types/api-schemas';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
 import { emptyDirectVisibility } from '../conversations/utils/list-viewer-scope';
+import { memberCountsServedTo } from './conversation-member-counts';
 import { byUpdate, changedSince, loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
 
 /**
@@ -80,6 +81,7 @@ export const syncConversationSelect = Prisma.validator<Prisma.ConversationSelect
   communityId: true,
   isActive: true,
   closedAt: true,
+  // Demandée pour le vocabulaire de `?fields=`, jamais servie : la colonne est morte, `memberCountsServedTo` la remplace.
   memberCount: true,
   lastMessageAt: true,
   defaultWriteRole: true,
@@ -112,12 +114,13 @@ export const syncConversationPlan: ColumnPlan<typeof syncConversationSelect> = {
   pinned: ['id', 'createdAt', 'updatedAt'],
 };
 
-/** `id` seul survit à la projection dans la ligne servie : sans lui, le client
- *  ne sait pas quelle entrée de sa liste il met à jour. */
-const SYNC_CONVERSATION_SERVED_PINNED = ['id'] as const;
+/** `id` survit à la projection dans la ligne servie : sans lui, le client ne
+ *  sait pas quelle entrée de sa liste il met à jour. `memberCountCapped` suit
+ *  l'effectif qu'il qualifie : il n'existe que si `memberCount` est servi. */
+const SYNC_CONVERSATION_SERVED_PINNED = ['id', 'memberCountCapped'] as const;
 
-/** Clés relevées mécaniquement depuis `syncConversationSelect` — aucune ligne
- *  de plus, aucune de moins. */
+/** Clés relevées mécaniquement depuis `syncConversationSelect`, plus le drapeau
+ *  de plafond, qui n'est la colonne de rien. */
 const syncConversationSchema = {
   type: 'object',
   properties: {
@@ -132,6 +135,8 @@ const syncConversationSchema = {
     isActive: { type: 'boolean' },
     closedAt: { type: 'string', format: 'date-time', nullable: true },
     memberCount: { type: 'integer' },
+    // « 199+ » : l'effectif dépasse ce que ce lecteur a le droit de lire. Absent sinon.
+    memberCountCapped: { type: 'boolean' },
     lastMessageAt: { type: 'string', format: 'date-time' },
     defaultWriteRole: { type: 'string' },
     isAnnouncementChannel: { type: 'boolean' },
@@ -343,19 +348,25 @@ export async function syncConversations(opts: {
       const profileDecor = participantProfileDecor(startupPackIndex(), p.user);
       return profileDecor === undefined ? p : { ...p, profileDecor };
     });
-  const changedRows = changedRowsRaw.map((row) => {
+  const capTruncated = changedRowsRaw.length > cap;
+  const keptRows = capTruncated ? changedRowsRaw.slice(0, cap) : changedRowsRaw;
+  const countServed = identity.kind === 'user' && keptRows.some((row) => row.memberCount !== undefined)
+    ? await memberCountsServedTo(
+        prisma,
+        { userId: identity.userId, conversationRoles: new Map(membership.memberships.map((m) => [m.conversationId, m.role ?? null])) },
+        keptRows.map((row) => row.id),
+      )
+    : null;
+  const cappedRows = keptRows.map((row) => {
     const scoped = row.participants === undefined
       ? row
       : row.type === 'direct' && !viewerIsGuest
         ? { ...row, participants: decorated(row.participants) }
         : { ...row, participants: [] as typeof row.participants };
-    if (!viewerIsGuest) return scoped;
+    if (!viewerIsGuest) return countServed ? { ...scoped, ...countServed(row.id) } : scoped;
     const { memberCount: _memberCount, ...withoutCount } = scoped;
     return withoutCount as typeof scoped;
   });
-  const capTruncated = changedRows.length > cap;
-  const cappedRows = capTruncated ? changedRows.slice(0, cap) : changedRows;
-
   const budgeted = trimToByteBudget(cappedRows, SYNC_MAX_PAGE_BYTES);
   const changedPage = budgeted.page;
   const changedTruncated = capTruncated || budgeted.truncated;

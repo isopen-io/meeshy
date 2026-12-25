@@ -53,11 +53,16 @@ import {
  * du relais reste posée : réagir de nouveau ne relaie pas une seconde fois.
  */
 
-/** Le contenu auquel la réaction retirée s'appliquait. */
+/**
+ * Le contenu auquel la réaction retirée s'appliquait.
+ *
+ * `recipientId` : le `User.id` de l'AUTEUR, seul notifié d'une réaction à un message ou à un commentaire.
+ * Aucun index ne couvre l'acteur ni ces deux cibles : sans lui, chaque retrait relit les notifications de
+ * tous les comptes (#26455). Une publication en a plusieurs, et l'index `context.postId` la sert.
+ */
 export type ReactionSubject =
-  | { readonly kind: 'message'; readonly id: string }
-  | { readonly kind: 'post'; readonly id: string }
-  | { readonly kind: 'comment'; readonly id: string };
+  | { readonly kind: 'message' | 'comment'; readonly id: string; readonly recipientId: string }
+  | { readonly kind: 'post'; readonly id: string };
 
 /** Les quatre coordonnées qui, ensemble, désignent LA réaction défaite. */
 export interface RemovedReaction {
@@ -158,6 +163,7 @@ export async function retractReactionNotifications(
   // vrai — un réacteur ANONYME n'a pas de `User.id`, et `notifyReactionAdded`
   // refuse symétriquement de notifier pour lui.
   if (!removed.actorId || !removed.subject.id || !removed.emoji) return 0;
+  if (removed.subject.kind !== 'post' && !removed.subject.recipientId) return 0;
 
   let total = 0;
   for (let round = 0; round < REACTION_NOTIFICATION_RETRACTION_MAX_ROUNDS; round += 1) {
@@ -176,6 +182,7 @@ async function retractOneBatch(
   const raw = (await prisma.$runCommandRaw({
     find: 'Notification',
     filter: {
+      ...(removed.subject.kind === 'post' ? {} : { userId: { $oid: removed.subject.recipientId } }),
       type: { $in: [...REACTION_NOTIFICATION_TYPES[removed.subject.kind]] },
       'actor.id': removed.actorId,
       // Deux `$or` ne peuvent pas coexister comme clés d'un même objet : la

@@ -371,3 +371,36 @@ describe.each(ROUTES)('#11269 — %s d une vue unique purgée', (_label, url) =>
     await app.close();
   });
 });
+
+describe('#26483 — tout nom de fichier se télécharge', () => {
+  const download = async (originalName: string, mimeType = 'application/pdf') => {
+    mockGetAttachment.mockResolvedValue({ id: ID, mimeType, originalName, messageId: 'm1', uploadedBy: 'user-1' });
+    const app = await buildApp(makePrisma(ordinaryRows(), ordinaryCarriers()));
+    const res = await app.inject({ method: 'GET', url: `/attachments/${ID}` });
+    await app.close();
+    return res;
+  };
+
+  it.each([
+    ['文件.pdf', '__.pdf', '%E6%96%87%E4%BB%B6.pdf'],
+    ['Capture d’écran.pdf', 'Capture d__cran.pdf', 'Capture%20d%E2%80%99%C3%A9cran.pdf'],
+    ['tronqué\uD83D.pdf', 'tronqu__.pdf', 'tronqu%C3%A9%EF%BF%BD.pdf'],
+  ])('%j garde son nom, avec un repli ASCII', async (originalName, ascii, encoded) => {
+    const res = await download(originalName);
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-disposition']).toBe(`inline; filename="${ascii}"; filename*=UTF-8''${encoded}`);
+  });
+
+  it('un SVG téléchargé garde son nom lui aussi', async () => {
+    const res = await download('图.svg', 'image/svg+xml');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="_.svg"; filename*=UTF-8''%E5%9B%BE.svg`);
+  });
+
+  it('une réponse d’erreur ne se garde pas en cache', async () => {
+    const res = await download('clip.pdf', 'application/文');
+    expect(res.statusCode).toBe(500);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['etag']).toBeUndefined();
+  });
+});

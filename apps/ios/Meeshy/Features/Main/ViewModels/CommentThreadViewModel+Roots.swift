@@ -148,6 +148,8 @@ extension CommentThreadViewModel {
             await store.save(target.rootsCacheKey, CommentSheetRules.persistableComments(roots))
             return .network
         } catch {
+            // Une lecture annulée n'est pas une panne : elle ne dit rien et ne ferme pas la pagination.
+            guard !Task.isCancelled, !(error is CancellationError) else { return .skipped }
             return entity == target ? .failed : .skipped
         }
     }

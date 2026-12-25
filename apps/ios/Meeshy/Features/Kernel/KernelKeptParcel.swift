@@ -3,8 +3,22 @@ import ImageIO
 import MeeshySDK
 import MeeshyUI
 
-/// Un message FIGÉ, prêt à entrer au Kernel (#26055), et ce que la feuille en dit. Un nouvel essai renvoie CE brouillon.
+/// Un message FIGÉ, ou le lien d'une publication ou d'une communauté (#26059), prêt à entrer au Kernel (#26055), et ce que la feuille en dit. Un
+/// nouvel essai renvoie CE brouillon.
 struct KernelKeptParcel {
+    enum Subject {
+        case message, publication, community
+
+        /// La puce du Kernel où il se range.
+        var folder: KernelKeptShelf.Folder {
+            switch self {
+            case .message: .conversations
+            case .publication: .publications
+            case .community: .communities
+            }
+        }
+    }
+
     enum Shape: Equatable {
         case text
         case photo
@@ -15,7 +29,7 @@ struct KernelKeptParcel {
     }
 
     let draft: KernelKeptDraft
-    /// Le message d'origine : refaire le geste sur lui reprend un brouillon dont on ignore le sort.
+    /// Le message, la publication ou la communauté d'origine : refaire le geste sur lui reprend un brouillon dont on ignore le sort.
     let messageId: String
     let author: String
     let excerpt: String?
@@ -28,6 +42,7 @@ struct KernelKeptParcel {
     let recheck: @MainActor () async -> KernelKeptRefusal?
     /// De quoi montrer le message avant de le garder ; `nil` : aucun aperçu.
     var reading: KernelKeptReading?
+    var subject = Subject.message
 
     static func shape(of categories: [KernelCategory]) -> Shape {
         guard let first = categories.first else { return .text }

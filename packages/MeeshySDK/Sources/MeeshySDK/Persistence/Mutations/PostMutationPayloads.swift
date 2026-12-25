@@ -227,6 +227,9 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
     /// passerelle —, et c'est aussi ce que relit toute ligne d'avant ce champ.
     public let commentsDisabled: Bool?
 
+    /// L'auteur permet de garder le RENDU (#22821), sur la LIGNE pour la même raison. `nil` omet la clé : refus.
+    public let allowKeeping: Bool?
+
     /// **La communauté où la publication est posée** (#21455), même clé
     /// top-level `communityId` que `CreatePostSchema`.
     ///
@@ -309,8 +312,10 @@ public struct CreatePostPayload: Codable, Sendable, Equatable {
         commentsDisabled: Bool? = nil,
         communityId: String? = nil,
         uploadedMedia: [UploadedPostMedia]? = nil,
-        originPosition: PostOriginPosition? = nil
+        originPosition: PostOriginPosition? = nil,
+        allowKeeping: Bool? = nil
     ) {
+        self.allowKeeping = allowKeeping
         self.clientMutationId = clientMutationId
         self.content = content
         self.attachmentIds = attachmentIds

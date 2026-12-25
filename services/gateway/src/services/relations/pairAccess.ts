@@ -18,7 +18,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { declaredAgeClass, minorProtectedBetween, type DeclaredAgeClass } from '@meeshy/shared/utils/age';
-import { ACCOUNT_STATE_SELECT, isUsableAccount, lawRoleOf } from './usableAccount';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, lawRoleOf, type AccountState } from './usableAccount';
 import { effectiveRelationLevel, relationAccessReads, resolveRelationAccess, type RelationAccess, type RelationConsent } from '@meeshy/shared/utils/relation-access';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
@@ -51,6 +51,8 @@ export type PairAccessAmongParams = {
    * graverait un faux état que la restauration ne défait pas, et que l'expéditeur pourrait lire.
    */
   readonly accountState?: 'judged' | 'link-only';
+  /** Les personnes que l'appelant lit déjà pour CE jugement (sujet et autres) : la loi attend sa lecture au lieu de la refaire (#26479). */
+  readonly readPeople?: () => Promise<ReadonlyMap<string, PairPerson>>;
   readonly consentOf?: (otherId: string, effectiveLevel: RelationLevel, ages: { readonly targetMinor: boolean; readonly minorProtected: boolean; readonly realLevel: RelationLevel }) => RelationConsent | undefined;
 };
 
@@ -62,17 +64,22 @@ export type PairPerson = {
   readonly usable: boolean;
 };
 
+/** Les colonnes d'un compte que la loi juge. */
+export const PAIR_PERSON_SELECT = { id: true, birthDate: true, role: true, ...ACCOUNT_STATE_SELECT } as const;
+
+type PairPersonRow = { readonly birthDate: Date | null } & Parameters<typeof lawRoleOf>[0] & AccountState;
+
+/** La personne que la loi juge, depuis sa ligne ({@link PAIR_PERSON_SELECT}). */
+export const pairPersonOf = (row: PairPersonRow, now: Date): PairPerson => ({
+  age: declaredAgeClass(row.birthDate ?? null, now),
+  birthDate: row.birthDate ?? null,
+  role: lawRoleOf(row),
+  usable: isUsableAccount(row),
+});
+
 export async function peopleOf(prisma: PairAccessDb, ids: readonly string[], now: Date): Promise<ReadonlyMap<string, PairPerson>> {
-  const rows = await prisma.user.findMany({
-    where: { id: { in: [...ids] } },
-    select: { id: true, birthDate: true, role: true, ...ACCOUNT_STATE_SELECT },
-  });
-  return new Map(
-    rows.map((row) => [
-      row.id,
-      { age: declaredAgeClass(row.birthDate ?? null, now), birthDate: row.birthDate ?? null, role: lawRoleOf(row), usable: isUsableAccount(row) },
-    ]),
-  );
+  const rows = await prisma.user.findMany({ where: { id: { in: [...ids] } }, select: PAIR_PERSON_SELECT });
+  return new Map(rows.map((row) => [row.id, pairPersonOf(row, now)]));
 }
 
 export async function coMembersAmong(prisma: PairAccessDb, subjectId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
@@ -101,7 +108,7 @@ export async function pairAccessAmong(prisma: PairAccessDb, params: PairAccessAm
   const [levels, blocked, people, coMembers] = await Promise.all([
     niveauxParmi(prisma, subjectId, ids),
     getBlockedUserIdsAmong(prisma, subjectId, ids),
-    peopleOf(prisma, [subjectId, ...ids], now),
+    params.readPeople ? params.readPeople() : peopleOf(prisma, [subjectId, ...ids], now),
     reads.community ? coMembersAmong(prisma, subjectId, ids) : Promise.resolve(new Set<string>()),
   ]);
 

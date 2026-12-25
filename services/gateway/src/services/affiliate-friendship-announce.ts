@@ -10,7 +10,7 @@ import { logError } from '../utils/logger';
 import { emitRelationLevelRaised, relationIoOf, type RelationIo } from '../socketio/relationEvents';
 import { forgetFriends } from './relations/relationCaches';
 import { refreshNowPlayingAfter } from './nowPlaying/nowPlayingDeps';
-import { refreshBatteryAfter } from './battery/batteryDeps';
+import { refreshDeviceStateAfter } from './deviceState/deviceStateRelays';
 import { refreshSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
 
 export type AffiliateFriendshipLinked = {
@@ -61,7 +61,7 @@ export function affiliateFriendshipAnnouncer(fastify: FastifyInstance): (linked:
     refreshPair: async (pair) => {
       const params = { prisma: fastify.prisma, io: relationIoOf(fastify) };
       await refreshNowPlayingAfter({ ...params, report: report('Now playing not refreshed after referral:') }, pair);
-      await refreshBatteryAfter({ ...params, report: report('Battery not refreshed after referral:') }, pair);
+      await refreshDeviceStateAfter({ ...params, report: report('Battery not refreshed after referral:') }, pair);
       await refreshSharedLocationAfter({ ...params, report: report('Shared location not refreshed after referral:') }, pair);
     },
     now: () => new Date(),

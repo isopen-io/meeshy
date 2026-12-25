@@ -16,15 +16,54 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.RenderedKeepWork
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.card.PostCardImaging
 import me.meeshy.sdk.model.card.PostCommentCardPost
 import me.meeshy.sdk.model.card.PostCommentCardSubject
+import me.meeshy.sdk.model.composesScene
+import me.meeshy.sdk.model.renderedKeep
+import me.meeshy.sdk.model.renderedKeepWork
+import me.meeshy.sdk.story.sceneItems
+import me.meeshy.sdk.story.toStoryItem
+import me.meeshy.sdk.theme.authorAccentHex
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 
 @Immutable
-data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?)
+data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?, val provenance: KeepProvenance? = null)
+
+/** Garde dans le Kernel le RENDU des scènes d'une œuvre dont l'auteur le permet (#22821) ; `null` hors de l'application. */
+typealias SceneKernelKeeper = (work: RenderedKeepWork, scenes: PostImagerScenes) -> Unit
+
+val LocalSceneKernelKeeper = staticCompositionLocalOf<SceneKernelKeeper?> { null }
+
+/** Ce que le menu ⋯ d'une publication sait de la garde de son rendu : la coche de l'auteur, ou l'offre faite aux autres. */
+@Immutable
+data class FeedPostKeeping(
+    val postId: String,
+    val offersPermission: Boolean = false,
+    val allowed: Boolean = false,
+    val rendered: PostImagerScenes? = null,
+    /** L'œuvre de [rendered], que la garde relit au serveur avant de garder. */
+    val renderedWork: RenderedKeepWork? = null,
+) {
+    companion object {
+        fun of(post: ApiPost, viewerId: String?): FeedPostKeeping = FeedPostKeeping(
+            postId = post.id,
+            offersPermission = PublicationKeepingPermission.isOffered(post, viewerId),
+            allowed = post.allowKeeping,
+            renderedWork = post.renderedKeep,
+            rendered = post.renderedKeepWork?.let { work ->
+                val scenes = work.sceneItems()?.items ?: listOf(work.toStoryItem()).filter { it.storyEffects.composesScene() }
+                scenes.takeIf { it.isNotEmpty() }?.let { PostImagerScenes(it, work.authorAccentHex(), KeepProvenance.of(work)) }
+            },
+        )
+    }
+}
 
 typealias SceneCardRenderer = (onRendered: (File?) -> Unit) -> Unit
 

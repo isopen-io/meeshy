@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,14 +22,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,12 +40,15 @@ import coil.compose.AsyncImage
 import java.io.File
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.composer.AttachmentTilePresentation
+import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.sdk.model.composer.TileFace
 import me.meeshy.sdk.model.composer.TileTapAction
 import me.meeshy.sdk.model.composer.TrayEntry
 import me.meeshy.sdk.model.composer.TrayEntryKind
 import me.meeshy.ui.component.composer.PieceRemoveBadge
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
@@ -51,6 +57,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 private val TILE_SIDE = 56.dp
 private val LABEL_WIDTH = 60.dp
+private const val LOADING_VEIL = 0.12f
+private const val RING_SHARE = 0.64f
 
 /**
  * Une case du plateau : tuile 56 dp, badge de retrait à cheval sur le coin (#15229), libellé dessous. Miroir de
@@ -70,6 +78,7 @@ internal fun ComposerAttachmentTile(
     val name = entry.label ?: kindLabel
     val a11y = stringResource(R.string.composer_tray_item_a11y, entry.position, entry.total, kindLabel, name)
     val removeLabel = stringResource(R.string.composer_tray_remove_action)
+    val heldThumbnail = rememberHeldThumbnail(entry.item?.held)
     Column(
         modifier = modifier
             .width(LABEL_WIDTH)
@@ -83,10 +92,10 @@ internal fun ComposerAttachmentTile(
         Box(modifier = Modifier.size(TILE_SIDE)) {
             val item = entry.item
             when (entry.kind) {
-                TrayEntryKind.PREPARING -> PreparingFace(name, onCancel = onRemove)
+                TrayEntryKind.PREPARING -> PreparingFace(name, item, heldThumbnail, onCancel = onRemove)
                 TrayEntryKind.PLACE -> PlaceFace()
                 TrayEntryKind.READY -> if (item != null) {
-                    ReadyFace(AttachmentTilePresentation.of(item, editorAvailable = onEdit != null), accent, onEdit, onPreview)
+                    ReadyFace(AttachmentTilePresentation.of(item, editorAvailable = onEdit != null), heldThumbnail, accent, onEdit, onPreview)
                 }
             }
             PieceRemoveBadge(
@@ -121,7 +130,13 @@ private fun TrayEntryKind.typeLabelRes(entry: TrayEntry): Int = when (this) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ReadyFace(presentation: AttachmentTilePresentation, accent: Color, onEdit: (() -> Unit)?, onPreview: () -> Unit) {
+private fun ReadyFace(
+    presentation: AttachmentTilePresentation,
+    held: ImageBitmap?,
+    accent: Color,
+    onEdit: (() -> Unit)?,
+    onPreview: () -> Unit,
+) {
     val shape = RoundedCornerShape(MeeshyRadius.sm)
     val edits = presentation.tapAction == TileTapAction.EDIT && onEdit != null
     val tap = if (edits) onEdit!! else onPreview
@@ -141,6 +156,7 @@ private fun ReadyFace(presentation: AttachmentTilePresentation, accent: Color, o
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(TILE_SIDE),
             )
+            TileFace.Held -> held?.let { HeldFace(it) }
             TileFace.Waveform -> TintedFace(accent) { WaveformArt() }
             is TileFace.TypeGlyph -> TintedFace(accent) {
                 Icon(face.type.glyph(), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -192,7 +208,13 @@ private fun WaveformArt() {
 }
 
 @Composable
-private fun PreparingFace(name: String, onCancel: () -> Unit) {
+private fun HeldFace(image: ImageBitmap) {
+    Image(bitmap = image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(TILE_SIDE))
+}
+
+/** Une pièce qui arrive (#23875, iOS `ComposerLoadingTile`) : sa miniature tout de suite, sous un voile léger, et l'anneau qui dit le pourcentage. */
+@Composable
+private fun PreparingFace(name: String, item: PendingAttachment?, held: ImageBitmap?, onCancel: () -> Unit) {
     val preparing = stringResource(R.string.chat_tray_preparing, name)
     val cancel = stringResource(R.string.composer_tray_cancel_preparing, name)
     Box(
@@ -201,10 +223,25 @@ private fun PreparingFace(name: String, onCancel: () -> Unit) {
             .clip(RoundedCornerShape(MeeshyRadius.sm))
             .background(MeeshyTheme.tokens.backgroundTertiary)
             .clickable(onClickLabel = cancel, role = Role.Button, onClick = onCancel)
-            .semantics { contentDescription = preparing },
+            .semantics {
+                contentDescription = preparing
+                progressBarRangeInfo = item?.progress?.let { ProgressBarRangeInfo(it, 0f..1f) } ?: ProgressBarRangeInfo.Indeterminate
+            },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+        val source = item?.sourceUri
+        when {
+            held != null -> HeldFace(held)
+            source != null -> AsyncImage(model = source, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(TILE_SIDE))
+        }
+        Box(Modifier.size(TILE_SIDE).background(Color.Black.copy(alpha = LOADING_VEIL)))
+        MeeshyProgressRing(
+            progress = item?.progress,
+            label = null,
+            diameter = TILE_SIDE * RING_SHARE,
+            scrim = true,
+            tone = MeeshyGlassTone.Plain,
+        )
     }
 }
 

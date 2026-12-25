@@ -90,6 +90,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { updateManyIn, type MongoDocument } from '../../helpers/mongo-where';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants & factories
@@ -197,10 +198,10 @@ function makeSocket(socketId = 'socket-1') {
 function makeIo() {
   const roomEmit = jest.fn<SyncFn>();
   const fetchSockets = jest.fn<AsyncFn>().mockResolvedValue([]);
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<SyncFn>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<SyncFn>().mockReturnValue({ fetchSockets }),
-  };
+  });
   return { io, roomEmit, fetchSockets };
 }
 

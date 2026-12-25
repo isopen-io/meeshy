@@ -58,7 +58,7 @@ final class ConversationViewModelAudioTests: XCTestCase {
 
         let pool = try! Self.makeInMemoryPool()
         let deps = ConversationDependencies(
-            persistence: MessagePersistenceActor(dbWriter: pool)
+            persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: PinnedInterfaceLanguage(userSystemLanguage)
         )
         let vm = ConversationViewModel(
             conversationId: conversationId ?? testConversationId,

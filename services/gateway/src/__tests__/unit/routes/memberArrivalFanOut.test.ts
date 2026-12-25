@@ -35,11 +35,11 @@ type Emitted = { rooms: string[]; event: string; payload: any };
 function recorder() {
   const emitted: Emitted[] = [];
   const make = (rooms: string[]): any => ({
-    to: (room: string) => make([...rooms, room]),
+    to: (room: string | string[]) => make([...rooms, ...[room].flat()]),
     except: () => make(rooms),
     emit: (event: string, payload: unknown) => emitted.push({ rooms, event, payload }),
   });
-  return { emitted, io: { to: (room: string) => make([room]) } };
+  return { emitted, io: { to: (room: string | string[]) => make([room].flat()) } };
 }
 
 type Row = { id: string; userId: string | null; role: string; user: { role: string } | null };

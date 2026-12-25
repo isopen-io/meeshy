@@ -172,7 +172,13 @@ final class PostDetailSheetRoutingTests: XCTestCase {
 
     private func makeRouterWithStory(handoff: Duration = .milliseconds(60)) -> Router {
         let registry = PresentedSurfaceRegistry()
-        _ = registry.declare(.storyViewer, answer: { .closes }) {}
+        var story: PresentedSurfaceToken?
+        story = registry.declare(.storyViewer, answer: { .closes }) {
+            Task { @MainActor in
+                try? await Task.sleep(for: handoff)
+                if let story { registry.retire(story) }
+            }
+        }
         return Router(surfaces: registry, surfaceHandoff: handoff)
     }
 
@@ -189,6 +195,34 @@ final class PostDetailSheetRoutingTests: XCTestCase {
         XCTAssertEqual(runs, 0, "rien ne se présente pendant que la story descend")
         await settle(.milliseconds(300))
         XCTAssertEqual(runs, 1)
+    }
+
+    /// #26059 — le Kernel ouvert depuis Sécurité : deux feuilles empilées partent l'une après l'autre. Montée entre les
+    /// deux, celle du post était démontée puis remontée, et son chargement annulé se disait en panne.
+    func test_push_underTwoStackedSheets_waitsUntilBothHaveLeft() async {
+        let registry = PresentedSurfaceRegistry()
+        let tokens = (0..<2).map { _ in registry.declare(.sheet, answer: { .closes }) {} }
+        let router = Router(surfaces: registry, surfaceHandoff: .milliseconds(100))
+
+        router.push(.postDetail("p1"))
+        await settle(.milliseconds(50))
+        registry.retire(tokens[1])
+        await settle(.milliseconds(150))
+        XCTAssertNil(router.presentedPost, "la feuille du dessous descend encore")
+
+        registry.retire(tokens[0])
+        await awaitPresentedPost(router, id: "p1")
+    }
+
+    func test_push_aSurfaceThatNeverSaysItLeft_doesNotHoldThePostForever() async {
+        let registry = PresentedSurfaceRegistry()
+        _ = registry.declare(.sheet, answer: { .closes }) {}
+        let router = Router(surfaces: registry, surfaceHandoff: .milliseconds(20))
+
+        router.push(.postDetail("p1"))
+        await awaitPresentedPost(router, id: "p1")
+
+        XCTAssertFalse(registry.isLeaving(in: router.surfaceScope), "elle ne retient pas non plus la suivante")
     }
 
     func test_present_withNothingPresented_runsAtOnce() {
@@ -288,5 +322,44 @@ final class PostDetailSheetRoutingTests: XCTestCase {
         XCTAssertNil(router.presentedPost)
         XCTAssertFalse(router.presentsPostDetailAsSheet)
         XCTAssertEqual(forwarded, [.postDetail("p1")])
+    }
+
+    /// #26059 — une carte du Kernel touchée sur iPad : le panneau s'ouvrait DERRIÈRE la feuille du Kernel, restée ouverte
+    /// avec ses clés. Chaque lieu libère l'écran avant de s'y poser.
+    func test_twoColumnLayout_everyContentPlace_closesWhatCoversThePanel() {
+        for place in [TranslationRequestLedger.Place.post(postId: "p1", commentId: nil), .story(storyId: "s1", commentId: nil), .mood(statusId: "m1")] {
+            let registry = PresentedSurfaceRegistry()
+            var closed = 0
+            _ = registry.declare(.sheet, answer: { .closes }) { closed += 1 }
+            let router = makeRouter(registry: registry)
+            var forwarded = 0
+            router.onRouteRequested = { _ in
+                XCTAssertEqual(closed, 1, "\(place) : la feuille part d'abord")
+                forwarded += 1
+                return true
+            }
+
+            TranslatedContentNavigation.open(place, with: router, openConversation: { _, _ in })
+
+            XCTAssertEqual(closed, 1, "\(place)")
+            XCTAssertEqual(forwarded, 1, "\(place)")
+        }
+    }
+
+    func test_contentPlace_aPostOverAPostSheet_stillReplacesItInPlace() {
+        let router = makeRouter()
+        router.push(.postDetail("p1"))
+
+        TranslatedContentNavigation.open(.post(postId: "p2", commentId: nil), with: router, openConversation: { _, _ in })
+
+        XCTAssertEqual(router.presentedPost?.postId, "p2")
+    }
+
+    func test_contentPlace_aMood_opensInItsOwnSurface() {
+        let router = makeRouter()
+
+        TranslatedContentNavigation.open(.mood(statusId: "m1"), with: router, openConversation: { _, _ in })
+
+        XCTAssertEqual(router.path, [.moodSpotlight(statusId: "m1")])
     }
 }

@@ -268,7 +268,7 @@ export async function pieceTextAudience(
 }
 
 /** Ce qu'une cible de diffusion doit savoir faire pour qu'on puisse en RETIRER quelqu'un. */
-export type ExcludingTarget<T> = T & { except(room: string): T };
+export type ExcludingTarget<T> = T & { except(rooms: string | string[]): T };
 
 const canExcept = <T extends object>(target: T): target is ExcludingTarget<T> =>
   typeof (target as { except?: unknown }).except === 'function';
@@ -307,5 +307,5 @@ export function flooredTarget<T extends object>(
 export function targetWithout<T extends object>(target: T, exceptRooms: readonly string[]): T | null {
   if (exceptRooms.length === 0) return target;
   if (!canExcept(target)) return null;
-  return exceptRooms.reduce<T>((acc, room) => (canExcept(acc) ? acc.except(room) : acc), target);
+  return target.except([...exceptRooms]);
 }

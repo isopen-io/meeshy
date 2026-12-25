@@ -10,6 +10,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -93,11 +94,11 @@ function makePrisma(options: { viewerRole?: Role; requiresJoinApproval?: boolean
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>().mockResolvedValue(null),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
       findMany: jest.fn<any>().mockResolvedValue([]),
-    },
+    }),
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]) },
     userRelation: { findMany: jest.fn<any>().mockResolvedValue([]) },
   } as any;
@@ -526,10 +527,10 @@ describe('community:join-requested — l\'audience', () => {
       community: { findFirst: jest.fn<any>().mockResolvedValue({ createdBy: CREATOR }) },
       communityMember: { findMany: jest.fn<any>().mockResolvedValue([{ userId: VIEWER, role: 'moderator' }, { userId: MOD, role: 'admin' }]) },
       communityJoinRequest: { count: jest.fn<any>().mockResolvedValue(1) },
-      user: {
+      user: withBlockRawRead({
         findMany: jest.fn<any>().mockResolvedValue([{ id: MOD }]),
         findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [CREATOR] }),
-      },
+      }),
     };
     const sent: string[] = [];
     await broadcastCommunityJoinRequested(

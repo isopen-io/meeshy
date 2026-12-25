@@ -64,6 +64,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { SocialEventsHandler } from '../SocialEventsHandler';
 import { resetSeparationCacheForTests } from '../../separatedRooms';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -104,7 +105,7 @@ function fauxPrisma(blocages: Blocages) {
       .filter(([, cibles]) => cibles.some((c) => sujets.includes(c)))
       .map(([b]) => ({ id: b }));
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         // La loi de séparation : les deux sens pour tous les sujets.
@@ -123,7 +124,7 @@ function fauxPrisma(blocages: Blocages) {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         return { blockedUserIds: [...(carte()[args?.where?.id] ?? [])] };
       }),
-    },
+    }),
     userRelation: { findMany: jest.fn(async () => []) },
     friendRequest: {
       findMany: jest.fn(async () => [

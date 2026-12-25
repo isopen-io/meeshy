@@ -49,6 +49,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CommentReactionService, createCommentReactionService } from '../../../services/CommentReactionService';
 import type { PrismaClient, CommentReaction } from '@meeshy/shared/prisma/client';
 import { sanitizeEmoji, isValidEmoji } from '@meeshy/shared/types/reaction';
+import { reactionCounterWritesOf } from '../../helpers/reaction-counter-writes';
 
 describe('CommentReactionService', () => {
   let service: CommentReactionService;
@@ -107,15 +108,14 @@ describe('CommentReactionService', () => {
         findFirst: jest.fn(),
         findMany: jest.fn(),
         deleteMany: jest.fn(),
-        // Compteur autoritaire lu dans updateCommentReactionSummary (sync likeCount).
         count: jest.fn().mockResolvedValue(1),
-        // Ventilation + total autoritaires recomputés dans updateCommentReactionSummary.
         groupBy: jest.fn().mockResolvedValue([])
       },
       user: {
         findMany: jest.fn().mockResolvedValue([])
       },
-      // $transaction executes the callback with a transaction client (same shape).
+      // Les compteurs se déplacent par une commande atomique (reactionCounters).
+      $runCommandRaw: jest.fn().mockResolvedValue({ ok: 1 }),
       $transaction: jest.fn(),
     };
 
@@ -149,16 +149,6 @@ describe('CommentReactionService', () => {
       mockPrisma.commentReaction.findFirst.mockResolvedValue(null);
       mockPrisma.commentReaction.create.mockResolvedValue(createMockCommentReaction());
       mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-      // Wire $transaction to execute callback with a tx that delegates to the same mocks
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          postComment: {
-            findUnique: mockPrisma.postComment.findUnique,
-            update: mockPrisma.postComment.update,
-          },
-          commentReaction: { count: mockPrisma.commentReaction.count, groupBy: mockPrisma.commentReaction.groupBy },
-        });
-      });
     });
 
     it('should add a reaction successfully', async () => {
@@ -353,7 +343,10 @@ describe('CommentReactionService', () => {
         emoji: '👍'
       });
 
-      expect(mockPrisma.postComment.update).toHaveBeenCalled();
+      expect(reactionCounterWritesOf(mockPrisma.$runCommandRaw)).toEqual([
+        { collection: 'PostComment', id: testCommentId, emoji: '👍', by: 1, stamped: false },
+        { collection: 'PostComment', id: testCommentId, emoji: '👍', by: 0, stamped: true },
+      ]);
     });
   });
 
@@ -366,15 +359,6 @@ describe('CommentReactionService', () => {
       mockPrisma.commentReaction.findMany.mockResolvedValue([{ id: 'reaction-removed' }]); mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.postComment.findUnique.mockResolvedValue(createMockPostComment());
       mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          postComment: {
-            findUnique: mockPrisma.postComment.findUnique,
-            update: mockPrisma.postComment.update,
-          },
-          commentReaction: { count: mockPrisma.commentReaction.count, groupBy: mockPrisma.commentReaction.groupBy },
-        });
-      });
     });
 
     it('should remove a reaction successfully', async () => {
@@ -442,7 +426,9 @@ describe('CommentReactionService', () => {
         emoji: '👍'
       });
 
-      expect(mockPrisma.postComment.update).toHaveBeenCalled();
+      expect(reactionCounterWritesOf(mockPrisma.$runCommandRaw)).toEqual([
+        { collection: 'PostComment', id: testCommentId, emoji: '👍', by: -1, stamped: true },
+      ]);
     });
 
     it('should NOT update comment when no reaction was deleted', async () => {
@@ -454,7 +440,7 @@ describe('CommentReactionService', () => {
         emoji: '👍'
       });
 
-      expect(mockPrisma.postComment.update).not.toHaveBeenCalled();
+      expect(mockPrisma.$runCommandRaw).not.toHaveBeenCalled();
     });
   });
 
@@ -592,6 +578,7 @@ describe('CommentReactionService', () => {
       expect(result.emoji).toBe('👍');
       expect(result.count).toBe(3);
       expect(result.userIds.length).toBe(3);
+      expect(mockPrisma.commentReaction.findMany).toHaveBeenCalledWith({ where: { commentId: testCommentId, emoji: '👍' }, select: { userId: true } });
     });
 
     it('should throw error for invalid emoji', async () => {
@@ -745,55 +732,6 @@ describe('CommentReactionService', () => {
           userId: testUserId2
         }
       });
-    });
-  });
-
-  // ==============================================
-  // DELETE COMMENT REACTIONS TESTS
-  // ==============================================
-
-  describe('deleteCommentReactions', () => {
-    it('should delete all reactions for a comment', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 5 });
-      mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-
-      const result = await service.deleteCommentReactions(testCommentId);
-
-      expect(result).toBe(5);
-      expect(mockPrisma.commentReaction.deleteMany).toHaveBeenCalledWith({
-        where: { commentId: testCommentId }
-      });
-    });
-
-    it('should return 0 when no reactions to delete', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 0 });
-
-      const result = await service.deleteCommentReactions(testCommentId);
-
-      expect(result).toBe(0);
-    });
-
-    it('should update comment reactionSummary and reactionCount when reactions deleted', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 3 });
-      mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-
-      await service.deleteCommentReactions(testCommentId);
-
-      expect(mockPrisma.postComment.update).toHaveBeenCalledWith({
-        where: { id: testCommentId },
-        data: {
-          reactionSummary: {},
-          reactionCount: 0
-        }
-      });
-    });
-
-    it('should NOT update comment when no reactions deleted', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 0 });
-
-      await service.deleteCommentReactions(testCommentId);
-
-      expect(mockPrisma.postComment.update).not.toHaveBeenCalled();
     });
   });
 
@@ -1086,15 +1024,6 @@ describe('CommentReactionService', () => {
       mockPrisma.commentReaction.findMany.mockResolvedValue([]);
       mockPrisma.commentReaction.findFirst.mockResolvedValue(null);
       mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          postComment: {
-            findUnique: mockPrisma.postComment.findUnique,
-            update: mockPrisma.postComment.update,
-          },
-          commentReaction: { count: mockPrisma.commentReaction.count, groupBy: mockPrisma.commentReaction.groupBy },
-        });
-      });
     });
 
     it('test_addReaction_P2002_concurrentInsert_returnsExistingRecordWithoutThrowing', async () => {
@@ -1116,8 +1045,8 @@ describe('CommentReactionService', () => {
 
       expect(result).toBeDefined();
       expect(result?.id).toBe(existingReaction.id);
-      // updateCommentReactionSummary must NOT be called (race winner already updated it)
-      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      // Le gagnant de la course a compté : le perdant rend le compte qu'il avait pris.
+      expect(reactionCounterWritesOf(mockPrisma.$runCommandRaw).map(({ by, stamped }) => [by, stamped])).toEqual([[1, false], [-1, false]]);
     });
 
     it('test_addReaction_otherDbError_rethrows', async () => {
@@ -1137,127 +1066,35 @@ describe('CommentReactionService', () => {
   });
 
   // ==============================================
-  // TRANSACTION WRAPS REACTION SUMMARY (Fix 3)
+  // LES COMPTEURS (#26455) — leur exactitude sous concurrence est prouvée sur un
+  // MongoDB réel : services/reactions/__tests__/reaction-counters-mongo.test.ts
   // ==============================================
 
-  describe('updateCommentReactionSummary — $transaction + authoritative groupBy recompute', () => {
+  describe('les compteurs du commentaire suivent le geste, sans le faire échouer', () => {
+    const geste = { commentId: testCommentId, userId: testUserId, emoji: '👍' };
+
     beforeEach(() => {
       mockPrisma.postComment.findUnique.mockResolvedValue(createMockPostComment());
       mockPrisma.commentReaction.findMany.mockResolvedValue([]);
       mockPrisma.commentReaction.findFirst.mockResolvedValue(null);
       mockPrisma.commentReaction.create.mockResolvedValue(createMockCommentReaction());
-      mockPrisma.postComment.update.mockResolvedValue(createMockPostComment());
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          postComment: {
-            findUnique: mockPrisma.postComment.findUnique,
-            update: mockPrisma.postComment.update,
-          },
-          commentReaction: { count: mockPrisma.commentReaction.count, groupBy: mockPrisma.commentReaction.groupBy },
-        });
-      });
-    });
-
-    it('test_addReaction_callsPrismaTransaction_forSummaryUpdate', async () => {
-      await service.addReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    });
-
-    it('test_removeReaction_callsPrismaTransaction_forSummaryUpdate', async () => {
       mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
-
-      await service.removeReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
-    it('test_removeReaction_noDeletedRow_doesNotCallTransaction', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 0 });
-
-      await service.removeReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '👍'
-      });
+    it('ni la pose ni le retrait n’ouvrent de transaction ni ne recomptent les réactions', async () => {
+      await service.addReaction(geste);
+      await service.removeReaction(geste);
 
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockPrisma.commentReaction.groupBy).not.toHaveBeenCalled();
+      expect(mockPrisma.postComment.update).not.toHaveBeenCalled();
     });
 
-    it('test_addReaction_writesReactionSummaryFromGroupBy_notDelta', async () => {
-      // La carte reactionSummary DOIT être recomputée depuis groupBy(CommentReaction),
-      // pas dérivée par delta de la valeur préalable (auto-réparant vs emoji fantôme).
-      mockPrisma.postComment.findUnique.mockResolvedValue(
-        createMockPostComment({ reactionSummary: { '🔥': 99 }, reactionCount: 99 })
-      );
-      mockPrisma.commentReaction.groupBy.mockResolvedValue([
-        { emoji: '👍', _count: { emoji: 3 } },
-        { emoji: '❤️', _count: { emoji: 2 } }
-      ]);
+    it('un compteur en échec laisse la pose et le retrait réussis', async () => {
+      mockPrisma.$runCommandRaw.mockRejectedValue(new Error('compteur indisponible'));
 
-      await service.addReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '❤️'
-      });
-
-      expect(mockPrisma.commentReaction.groupBy).toHaveBeenCalledWith({
-        by: ['emoji'],
-        where: { commentId: testCommentId },
-        _count: { emoji: true }
-      });
-      expect(mockPrisma.postComment.update).toHaveBeenCalledWith({
-        where: { id: testCommentId },
-        data: { reactionSummary: { '👍': 3, '❤️': 2 }, reactionCount: 5, likeCount: 5 }
-      });
-    });
-
-    it('test_removeReaction_writesReactionSummaryFromGroupBy_notDelta', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
-      mockPrisma.postComment.findUnique.mockResolvedValue(
-        createMockPostComment({ reactionSummary: { '👍': 3 }, reactionCount: 3 })
-      );
-      mockPrisma.commentReaction.groupBy.mockResolvedValue([
-        { emoji: '👍', _count: { emoji: 2 } }
-      ]);
-
-      await service.removeReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.postComment.update).toHaveBeenCalledWith({
-        where: { id: testCommentId },
-        data: { reactionSummary: { '👍': 2 }, reactionCount: 2, likeCount: 2 }
-      });
-    });
-
-    it('test_lastReactionRemoved_writesEmptySummaryAndZeroCounts', async () => {
-      mockPrisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
-      mockPrisma.postComment.findUnique.mockResolvedValue(
-        createMockPostComment({ reactionSummary: { '👍': 1 }, reactionCount: 1 })
-      );
-      mockPrisma.commentReaction.groupBy.mockResolvedValue([]);
-
-      await service.removeReaction({
-        commentId: testCommentId,
-        userId: testUserId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.postComment.update).toHaveBeenCalledWith({
-        where: { id: testCommentId },
-        data: { reactionSummary: {}, reactionCount: 0, likeCount: 0 }
-      });
+      await expect(service.addReaction(geste)).resolves.toMatchObject({ emoji: '👍', unchanged: false });
+      await expect(service.removeReaction(geste)).resolves.toBe(true);
     });
   });
 
@@ -1293,6 +1130,7 @@ describe('CommentReactionService', () => {
 
       expect(mockPrisma.commentReaction.findMany).toHaveBeenCalledWith({
         where: { commentId: testCommentId },
+        select: { emoji: true, userId: true },
         orderBy: { createdAt: 'asc' }
       });
     });

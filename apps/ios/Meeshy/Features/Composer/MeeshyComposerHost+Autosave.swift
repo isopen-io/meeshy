@@ -23,6 +23,7 @@ nonisolated struct ComposerAutosaveSignature: Equatable {
     let publishChoice: ComposerPublishChoice?
     /// « Désactiver les commentaires » (#16541) : le basculer est une mutation.
     let commentsDisabled: Bool
+    let allowKeeping: Bool
     /// « Autoriser la reprise du son » (#16595) : le basculer est une mutation.
     let soundExtractionChoice: Bool?
 }
@@ -47,7 +48,7 @@ extension MeeshyComposerHost {
                                   location: documentLocation,
                                   references: composerReferences,
                                   format: selectedFormat,
-                                  publishChoice: authorPublishChoice, commentsDisabled: commentsDisabledChoice,
+                                  publishChoice: authorPublishChoice, commentsDisabled: commentsDisabledChoice, allowKeeping: allowKeepingChoice,
                                   soundExtractionChoice: soundExtractionChoice)
     }
 
@@ -80,7 +81,7 @@ extension MeeshyComposerHost {
             audios: viewModel.loadedAudioURLs,
             stickerAnimations: viewModel.loadedStickerAnimations,
             adoptedLocalMedia: viewModel.adoptedLocalMedia,
-            publishChoice: authorPublishChoice, commentsDisabled: commentsDisabledChoice,
+            publishChoice: authorPublishChoice, commentsDisabled: commentsDisabledChoice, allowKeeping: allowKeepingChoice,
             soundExtractionChoice: soundExtractionChoice
         )
     }
@@ -132,6 +133,7 @@ extension MeeshyComposerHost {
         // format, disposition — revient (#9419) : aucune bascule ne l'écrase.
         if let choix = state.publishChoice { chooseArmedPublish(choix) }
         commentsDisabledChoice = state.commentsDisabled
+        allowKeepingChoice = state.allowKeeping
         soundExtractionChoice = state.soundExtractionChoice
     }
 

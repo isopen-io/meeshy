@@ -20,6 +20,8 @@ nonisolated enum ComposerMoreMenuEntry: String, CaseIterable, Equatable, Sendabl
     case soundReuse
     /// « Désactiver les commentaires » (#16541) — une coche, comme la reprise du son.
     case commentsOff
+    /// Permettre de garder le RENDU dans un Kernel (#22821) — une coche, éteinte par défaut.
+    case allowKeeping
     case preview
     case pickBackground
     case removeBackground
@@ -62,6 +64,8 @@ nonisolated enum ComposerMoreMenuPolicy {
         var offersSoundReuse = false
         /// La publication part par le document et naît ouverte (#16541).
         var offersCommentSettings = false
+        /// La permission de garder le rendu (#22821) : une publication qu'on CRÉE.
+        var offersKeepingPermission = false
     }
 
     static func entries(_ context: Context) -> [ComposerMoreMenuEntry] {
@@ -72,6 +76,7 @@ nonisolated enum ComposerMoreMenuPolicy {
             .filter { entree in entree.door.map(doors.contains) ?? false }
             + (context.offersSoundReuse ? [.soundReuse] : [])
             + (context.offersCommentSettings ? [.commentsOff] : [])
+            + (context.offersKeepingPermission ? [.allowKeeping] : [])
         let export = context.overflow.map(ComposerMoreMenuEntry.init)
         return scene + publication + export
     }
@@ -129,6 +134,8 @@ nonisolated enum ComposerMoreMenuCopy {
             return String(localized: "composer.more.soundReuse", defaultValue: "Autoriser la reprise du son", bundle: .main)
         case .commentsOff:
             return CommentSettingsToggle.Copy.disable
+        case .allowKeeping:
+            return KeepingPermission.Copy.allow
         case .removeBackground:
             return String(localized: "composer.more.removeBackground",
                           defaultValue: "Retirer le fond de la scène", bundle: .main)
@@ -158,6 +165,7 @@ nonisolated enum ComposerMoreMenuCopy {
         case .legend: return "text.bubble"
         case .soundReuse: return "waveform"
         case .commentsOff: return CommentSettingsToggle.Copy.symbol(closed: false)
+        case .allowKeeping: return KeepingPermission.Copy.symbol
         case .preview: return ComposerOverflowCopy.icon(.preview)
         case .pickBackground: return ComposerOverflowCopy.icon(.pickBackground)
         case .removeBackground: return ComposerOverflowCopy.icon(.removeBackground)
@@ -227,6 +235,22 @@ nonisolated enum ComposerCommentSettings {
         switch origin {
         case .edit, .repost: return false
         default: return format == .post || format == .reel
+        }
+    }
+}
+
+/// **La permission de garder le RENDU** (#22821), offerte à la création d'une publication qui porte une
+/// scène : post, réel, story. Une humeur n'en a pas ; une republication garde celle de l'original ; une
+/// publication existante la change depuis son propre menu ⋯ (`KeepingPermissionMenuItem`).
+nonisolated enum ComposerKeepingPermission {
+    static func offers(_ format: ComposerFormat) -> Bool {
+        format == .post || format == .reel || format == .story
+    }
+
+    static func isOffered(format: ComposerFormat, origin: ComposerOrigin, isServed: Bool = KeepingPermission.isServed) -> Bool {
+        switch origin {
+        case .edit, .repost: return false
+        default: return isServed && offers(format)
         }
     }
 }

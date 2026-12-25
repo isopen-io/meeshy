@@ -174,7 +174,7 @@ describe('/faq — une question est un volet, et chaque volet a son ancre', () =
   test('les vingt-quatre questions gardent leur texte mot pour mot', () => {
     const pairs = questionItems(PAGE_FAQ).map((item) => [item.question, item.answer]);
     expect(pairs.length).toBe(24);
-    expect(createHash('sha256').update(JSON.stringify(pairs)).digest('hex').slice(0, 16)).toBe('6d8c1986d49d7dd7');
+    expect(createHash('sha256').update(JSON.stringify(pairs)).digest('hex').slice(0, 16)).toBe('47b493c375371861');
   });
 
   test('chaque question est un <details> dont le résumé est la question', () => {

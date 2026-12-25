@@ -579,9 +579,9 @@ const PENDING_CLIENT_ENTRIES = {
   // La liste de ce que le Sang ouvre (#25220) : iOS la montrera avant une demande de Sang, au rituel et dans la
   // fiche du lien (#20362).
   'RelationsEndpoint.bloodBundle': { issue: 20362, reason: 'GET /relations/blood-bundle — la liste du Sang prête à afficher, version comprise' },
-  // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
-  'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
-  'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },
+  // La recherche de GIF (#22996) : l'onglet GIF d'iOS appelle KLIPY lui-même (#22989) ; ce relais se retire à usage nul (#23011).
+  'GifsEndpoint.search': { issue: 23011, reason: 'GET /gifs/search — relais déprécié, sans client iOS à venir' },
+  'GifsEndpoint.trending': { issue: 23011, reason: 'GET /gifs/trending — relais déprécié, sans client iOS à venir' },
   // Ce que le dépôt d'un pack admet (#22860) : l'éditeur de pack du web le lit ; celui d'iOS (#9211) le lira avant
   // d'offrir de joindre un film ou de déclarer une combinaison.
   'StickerPacksEndpoint.submissionsRules': { issue: 9211, reason: 'GET /sticker-packs/submissions/rules — films et combinaisons ouverts ou fermés au dépôt, lus par l\'éditeur de pack iOS quand il existera' },

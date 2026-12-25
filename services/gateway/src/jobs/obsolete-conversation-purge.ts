@@ -50,10 +50,11 @@ export function obsoletePurgeArmed(env: Readonly<Record<string, string | undefin
   return env.OBSOLETE_CONVERSATION_PURGE_ENABLED === 'true';
 }
 
+/** `not: null` : `purgeAfter: null` marque la purge FAITE, et `lte` l'apparie sous MongoDB (#26469). */
 export function obsoletePurgeWhere(now: Date) {
   return {
-    purgeAfter: { lte: now },
-    deletedAt: { lte: new Date(now.getTime() - OBSOLETE_PURGE_DELAY_MS) },
+    purgeAfter: { not: null, lte: now },
+    deletedAt: { not: null, lte: new Date(now.getTime() - OBSOLETE_PURGE_DELAY_MS) },
     isActive: false,
   };
 }

@@ -8,7 +8,7 @@
  * **Cette description n'est vraie que lorsqu'il y a quelque chose à défaire.**
  * Quand il n'y a RIEN à retirer, le chemin sert l'agrégat du commentaire
  * (`likeCount`, carte emoji → compte), DIFFUSE un événement social qui nomme le
- * lecteur, et ÉCRIT (`syncCommentLikeCounters`) — pour un commentaire que la
+ * lecteur, et ÉCRIVAIT ses compteurs — pour un commentaire que la
  * liste tait (#20205). Côté socket, ses deux accusés distinguaient « rien à
  * retirer » (`success: true`) d'« introuvable » (`success: false`) : **un bit
  * d'existence par requête**, c'est-à-dire la surveillance d'un identifiant

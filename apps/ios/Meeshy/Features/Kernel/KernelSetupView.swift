@@ -143,12 +143,12 @@ struct KernelSetupView: View {
                                   onCreate: { model.setupFlow.finishCategories() }, onSkip: { model.setupFlow.skipCategories() })
         case .categoryCode(let category):
             KernelPinPad(title: KernelSetupCopy.categoryCode(category), subtitle: KernelSetupCopy.categoryCodeHint,
-                         warning: flow.mismatch ? KernelSetupCopy.mismatch : warning, rejection: rejection) { code in
+                         warning: flow.mismatch ? KernelSetupCopy.mismatch : warning, rejection: rejection) { code, _ in
                 warning = model.setupFlow.submitCategoryCode(code, for: category)
                 if warning != nil { rejection += 1 }
             }
         case .categoryConfirm(let category):
-            KernelPinPad(title: KernelSetupCopy.categoryConfirm(category), rejection: rejection) { code in
+            KernelPinPad(title: KernelSetupCopy.categoryConfirm(category), rejection: rejection) { code, _ in
                 model.setupFlow.confirmCategoryCode(code, for: category)
                 if flow.mismatch { rejection += 1 }
             }
@@ -173,7 +173,7 @@ struct KernelSetupView: View {
             }
         } else {
             KernelPinPad(title: KernelSetupCopy.createCode, subtitle: KernelSetupCopy.digitsHint,
-                         warning: warning, allowsAlphanumeric: false, rejection: rejection) { code in
+                         warning: warning, allowsAlphanumeric: false, rejection: rejection) { code, _ in
                 model.setupFlow.draft = code
                 if model.setupFlow.submitCode(personalWords: personalWords) { warning = nil } else {
                     warning = KernelSetupCopy.firstBrokenRule(checklist)
@@ -191,7 +191,7 @@ struct KernelSetupView: View {
             VStack(spacing: MeeshySpacing.sm) {
                 KernelPinPad(title: KernelSetupCopy.confirmCode, subtitle: KernelSetupCopy.confirmHint,
                              warning: flow.mismatch ? KernelSetupCopy.mismatch : nil, allowsAlphanumeric: false,
-                             rejection: rejection) { code in
+                             rejection: rejection) { code, _ in
                     model.setupFlow.confirm(code)
                     if flow.mismatch { rejection += 1 }
                 }

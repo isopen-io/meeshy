@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import Meeshy
+import MeeshySDK
 
 /// L'affiche d'une vidéo du Kernel (#23119) : tirée du clair EN MÉMOIRE, jamais écrite, scellée ensuite avec le
 /// manifeste comme la vignette d'une image.
@@ -30,6 +31,34 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(already, kept, "une vignette déjà faite ne se refait pas")
     }
 
+    /// #23820 — une vidéo ajoutée depuis l'iPhone porte sa durée et ses dimensions dans son manifeste : la tuile les lit là.
+    func test_manifest_ofAVideo_carriesItsDurationAndItsSize() async throws {
+        var incoming = KernelIncoming(data: try await Self.tinyMovie(), name: "plage.mp4", mimeType: "video/mp4", category: .video, source: "gallery")
+
+        let manifest = await incoming.manifest()
+
+        let duration = try XCTUnwrap(manifest.durationMs, "la durée paraît sur la vignette")
+        XCTAssertEqual(Double(duration), 1_000, accuracy: 150)
+        XCTAssertEqual([manifest.width, manifest.height], [32, 32])
+        XCTAssertNotNil(manifest.thumbnail)
+
+        incoming.thumbnail = Data([1, 2, 3])
+        incoming.durationMs = 42_000
+        let known = await incoming.manifest()
+        XCTAssertEqual(known.thumbnail, Data([1, 2, 3]))
+        XCTAssertEqual(known.durationMs, 42_000, "ce que l'appelant sait déjà ne se relit pas")
+        XCTAssertEqual(known.width, 32, "une vignette déjà faite ne prive pas des dimensions")
+    }
+
+    func test_manifest_ofAnUnreadableVideo_orAnImage_carriesNoDuration() async {
+        for mimeType in ["video/mp4", "image/jpeg"] {
+            let manifest = await KernelIncoming(data: Data(repeating: 7, count: 512), name: "x", mimeType: mimeType, category: .image,
+                                                source: nil).manifest()
+            XCTAssertNil(manifest.durationMs, mimeType)
+            XCTAssertNil(manifest.width, mimeType)
+        }
+    }
+
     /// L'affiche ne lit qu'une partie de la vidéo (#25159) : l'en-tête, l'index et la première image. Le chargeur
     /// sert par tranches et AVFoundation annule la demande dès qu'il a ce qu'il lui faut — l'ancien chargeur
     /// recopiait la vidéo entière à chaque affiche.
@@ -56,6 +85,51 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertEqual(KernelMemoryResourceLoader.servedEnd(start: 100, requestedLength: 3 * window, toEnd: false, count: count),
                        100 + 3 * window, "une plage explicite est servie entière")
         XCTAssertLessThan(window, count / 2)
+    }
+
+    // MARK: - #23136 — une vidéo gardée avant les affiches
+
+    /// Sa tuile ne montrait qu'un pictogramme : l'ouvrir la dessine, sans rien envoyer.
+    @MainActor
+    func test_openingAnOldVideo_drawsItsPoster_inMemoryOnly() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let entry = Self.oldVideo()
+        model.setEntries([entry], for: .video)
+        phone.gateway.forgetTape()
+
+        await model.drawMissingPoster(of: entry, from: try await Self.tinyMovie())
+
+        let shown = try XCTUnwrap(model.entries[.video]?.first)
+        XCTAssertNotNil(shown.manifest.thumbnail, "la tuile a de quoi se dessiner, même évincée du cache")
+        XCTAssertNotNil(shown.manifest.durationMs)
+        XCTAssertNotNil(model.thumbnails.image(for: entry.id))
+        XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+        await model.leave().value
+        XCTAssertNil(model.thumbnails.image(for: entry.id), "elle s'efface avec les clés")
+    }
+
+    @MainActor
+    func test_leavingBeforeThePosterIsDrawn_keepsNothing() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let entry = Self.oldVideo()
+        model.setEntries([entry], for: .video)
+        let movie = try await Self.tinyMovie()
+
+        let drawing = Task { await model.drawMissingPoster(of: entry, from: movie) }
+        await Task.yield()
+        await model.leave().value
+        await drawing.value
+
+        XCTAssertNil(model.entries[.video])
+        XCTAssertNil(model.thumbnails.image(for: entry.id))
+    }
+
+    private static func oldVideo() -> KernelEntry {
+        KernelEntry(id: "ancienne", row: KernelItemRow(id: "ancienne", clientItemId: "c", category: .video, cipherSize: 1, partCount: 1,
+                                                       encryptedManifest: "", wrappedDek: "", createdAt: Date()),
+                    manifest: KernelManifest(name: "plage.mp4", mimeType: "video/mp4", plainSize: 1))
     }
 
     /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).

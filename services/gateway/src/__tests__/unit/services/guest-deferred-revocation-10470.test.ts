@@ -213,8 +213,10 @@ describe('Socket — la connexion et le minuteur lisent la marque (#10470)', () 
         if (event === 'disconnect') disconnectListeners.push(listener);
       }),
       off: jest.fn(),
+      connected: true,
       disconnected: false,
       disconnect: jest.fn((_close?: boolean) => {
+        socket.connected = false;
         socket.disconnected = true;
         disconnectListeners.forEach((listener) => listener());
       }),

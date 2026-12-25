@@ -24,7 +24,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { findConversationsIn, type DirectDoc } from '../../helpers/direct-pair-world';
+import { findConversationsIn, participationsOf, type DirectDoc } from '../../helpers/direct-pair-world';
 
 const ME = '507f1f77bcf86cd799439001';
 const PEER = '507f1f77bcf86cd799439002';
@@ -98,7 +98,7 @@ function world(docs: DirectDoc[]) {
       ]),
       findFirst: jest.fn(async () => null),
     },
-    participant: { findFirst: jest.fn(async () => null) },
+    participant: { findFirst: jest.fn(async () => null), findMany: jest.fn(participationsOf(docs)) },
     userBlock: { findFirst: jest.fn(async () => null) },
     notification: { create: jest.fn(async () => ({})) },
   } as unknown as PrismaClient;

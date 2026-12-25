@@ -94,6 +94,13 @@ export function releasePreviewUrl(localId: string): void {
   forgetGeometry(localId);
 }
 
+/** Le compte quitte l'onglet : aucune adresse ne survit à son lecteur, bail compris. */
+export function releaseAllPreviewUrls(): void {
+  [...cache.keys()].forEach(releasePreviewUrl);
+  leases.clear();
+  retired.clear();
+}
+
 /** TÉMOIN SEUL — combien d'URL le magasin retient encore. */
 export function previewUrlCacheSizeForTests(): number {
   return cache.size;

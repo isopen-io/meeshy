@@ -59,7 +59,7 @@ type ByLanguageTarget = {
   emit(...args: [typeof SERVER_EVENTS.MESSAGE_NEW, MessageNewPayload]): unknown;
 };
 type ByLanguageOperator = ByLanguageTarget & {
-  to(room: string): ByLanguageOperator;
+  to(rooms: string | string[]): ByLanguageOperator;
   except(rooms: string | string[]): ByLanguageOperator;
 };
 
@@ -70,7 +70,7 @@ type ByLanguageOperator = ByLanguageTarget & {
  * laisse passer part sur le fil, une diffusion n'ayant aucun sérialiseur.
  */
 export type MessageNewByLanguageIO = {
-  to(room: string): ByLanguageOperator;
+  to(rooms: string | string[]): ByLanguageOperator;
   readonly sockets: {
     readonly adapter: { readonly rooms: { get(room: string): ReadonlySet<string> | undefined } };
   };
@@ -129,7 +129,7 @@ export function emitMessageNewByLanguage<P extends MessageNewPayload>(input: Mes
     // `groupSocketsByLanguage` ne crée un groupe qu'en y poussant un socket :
     // cette garde est donc INATTEIGNABLE aujourd'hui, et elle est reportée des
     // deux jumelles. Gardée — mais dite — parce qu'un groupe vide ferait
-    // `io.to(undefined)` deux lignes plus bas, et que la non-vacuité est une
+    // `io.to([])` plus bas, qui adresse TOUT LE MONDE, et que la non-vacuité est une
     // propriété du GROUPEUR, pas de ce site (constat C11 de l'audit).
     if (group.socketIds.length === 0) continue;
     // L'élagage est DANS la fermeture : il COMPOSE la charge de ce groupe, et
@@ -140,10 +140,7 @@ export function emitMessageNewByLanguage<P extends MessageNewPayload>(input: Mes
       () => {
         const filtered = filterMessagePayloadForLanguages(payload, group.languages);
         measureFilterGain(payload, filtered, group.languages, originalLanguage);
-        const [firstSid, ...restSids] = group.socketIds;
-        let emitter = io.to(firstSid as string);
-        for (const sid of restSids) emitter = emitter.to(sid);
-        emitter.emit(SERVER_EVENTS.MESSAGE_NEW, filtered);
+        io.to([...group.socketIds]).emit(SERVER_EVENTS.MESSAGE_NEW, filtered);
       },
       onError,
     );

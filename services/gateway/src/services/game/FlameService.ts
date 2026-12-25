@@ -297,8 +297,9 @@ export function servedFlameDays(facts: FlameFacts): number {
  * La Flamme telle qu'on l'a LUE : la condition d'une écriture comparer-et-écrire.
  * Chaque écrivain de la série (geste du jour, gel acheté ou offert, rallumage,
  * veille annoncée) change au moins un champ optionnel gardé ici. Les deux compteurs requis
- * (`currentStreakDays`, `longestStreakDays`) ne se gardent que présents : Prisma
- * n'offre pas `isSet` sur un champ requis, et leurs écrivains changent toujours
+ * (`currentStreakDays`, `longestStreakDays`) ne se gardent qu'au-dessus de 0 : Prisma relit
+ * 0 pour un compte antérieur dont le champ est ABSENT, `{ f: 0 }` ne l'atteint pas, et
+ * `isSet` n'existe pas sur un champ requis (#26460). Leurs écrivains changent toujours
  * `lastStreakDate` ou `lastRelightDay` avec eux.
  */
 export function flameUnchanged(row: FlameUserRow): Prisma.UserWhereInput[] {
@@ -309,8 +310,8 @@ export function flameUnchanged(row: FlameUserRow): Prisma.UserWhereInput[] {
     ...brokenStreakUnchanged(row),
     ...flamePauseUnchanged(row),
     ...flameGoalUnchanged(row),
-    ...(typeof row.currentStreakDays === 'number' ? [{ currentStreakDays: row.currentStreakDays }] : []),
-    ...(typeof row.longestStreakDays === 'number' ? [{ longestStreakDays: row.longestStreakDays }] : []),
+    ...(row.currentStreakDays ? [{ currentStreakDays: row.currentStreakDays }] : []),
+    ...(row.longestStreakDays ? [{ longestStreakDays: row.longestStreakDays }] : []),
   ];
 }
 

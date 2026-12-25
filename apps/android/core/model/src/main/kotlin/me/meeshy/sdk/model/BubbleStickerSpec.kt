@@ -5,7 +5,7 @@ import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
 /**
  * Le sticker qu'une bulle dessine, avec le PNG joint qui l'accompagne — miroir d'iOS
  * `BubbleContentBuilder.resolveSticker` (#4823, #10655) : `null` quand le message n'en porte pas, ou en porte un que
- * rien ne peint (ni gabarit, ni emoji, ni image jointe). Un `stickerId` de bibliothèque seul se dessine par son PNG.
+ * rien ne peint (ni gabarit, ni emoji, ni image jointe, ni média de fournisseur). Un `stickerId` de bibliothèque seul se dessine par son PNG.
  * [source] est ce qui est dessiné, par la priorité de [StickerRenderSource.resolve].
  */
 data class BubbleStickerSpec(val sticker: MessageSticker, val picture: StickerPicture?) {
@@ -24,7 +24,7 @@ data class BubbleStickerSpec(val sticker: MessageSticker, val picture: StickerPi
         fun resolve(sticker: MessageSticker?, firstImage: StickerPicture?): BubbleStickerSpec? {
             val worthy = sticker?.ifWireWorthy ?: return null
             val picture = firstImage?.takeIf { it.fileUrl.isNotEmpty() }
-            if (!worthy.isRenderable && picture == null) return null
+            if (!worthy.isRenderable && picture == null && worthy.providerMedia == null) return null
             return BubbleStickerSpec(worthy, picture)
         }
     }

@@ -40,12 +40,7 @@ function makePrisma(existingReactionCount: number) {
       ),
       groupBy: jest.fn<any>().mockResolvedValue([])
     },
-    $transaction: jest.fn<any>().mockImplementation(async (fn: any) =>
-      fn({
-        postComment: { findUnique: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID }), update: jest.fn<any>() },
-        commentReaction: { groupBy: jest.fn<any>().mockResolvedValue([]) }
-      })
-    )
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 })
   };
 }
 

@@ -65,26 +65,27 @@ public enum class KernelServed { SERVED, NOT_SERVED, UNKNOWN }
 /** L'entrée « My Kernel » des réglages de sécurité — miroir de `KernelEntryAvailability` (iOS). */
 public object KernelEntryAvailability {
 
-    /** Un coffre absent (`NoVault`) est un Kernel SERVI : il reste à le créer. */
+    /** Un coffre absent (`NoVault`) est un Kernel SERVI : il reste à le créer. Une panne du serveur n'apprend rien. */
     public fun verdict(error: Throwable?): KernelServed = when (error) {
         null -> KernelServed.SERVED
         KernelServiceError.Unavailable -> KernelServed.NOT_SERVED
+        is KernelServiceError.Server -> if (error.status >= SERVER_FAILURE) KernelServed.UNKNOWN else KernelServed.SERVED
         is KernelServiceError -> KernelServed.SERVED
         else -> KernelServed.UNKNOWN
     }
 
     /** Un client sans OPAQUE embarqué n'ouvre jamais le Kernel, quoi que serve la passerelle. */
     public fun isShown(served: KernelServed, hasClient: Boolean): Boolean = hasClient && served == KernelServed.SERVED
+
+    private const val SERVER_FAILURE = 500
 }
 
 /**
- * Les deux gestes sans retour de l'écran — détruire le Kernel (N14), le créer sans recours (N1) — ne partent qu'une
- * fois leurs conditions remplies, et une seule fois : l'écran éteint le bouton ET revérifie au toucher.
+ * Détruire le Kernel (N14) est sans retour : le geste ne part qu'une fois ses conditions remplies, et une seule fois ;
+ * l'écran éteint le bouton ET revérifie au toucher. L'aveu de la création (N1) est tenu par `KernelSetupFlow`.
  */
 public object KernelConfirmLaw {
 
     public fun mayDestroy(word: String, expected: String, password: String, submitting: Boolean): Boolean =
         !submitting && expected.isNotEmpty() && word == expected && password.isNotEmpty()
-
-    public fun mayCreate(understood: Boolean, submitting: Boolean): Boolean = understood && !submitting
 }

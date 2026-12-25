@@ -49,6 +49,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { openCallRingTables } from '../../helpers/call-ring-policy-tables';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALLER = '507f1f77bcf86cd799439101';
 const ALICE = '507f1f77bcf86cd799439102';
@@ -112,7 +113,7 @@ const makeHarness = (prisma: any) => {
     data: {},
   };
   const timeline: string[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string) => ({ emit: jest.fn((event: string) => timeline.push(`${event}@${room}`)) })),
     in: jest.fn((room: string) => ({
       fetchSockets: jest.fn(async () =>
@@ -121,7 +122,7 @@ const makeHarness = (prisma: any) => {
           : []
       ),
     })),
-  };
+  });
   const createConversationInviteNotification = jest.fn<any>().mockResolvedValue(null);
   const handler = new CallEventsHandler(prisma);
   handler.setPushNotificationService({ sendToUser: jest.fn<any>().mockResolvedValue(undefined) } as any);

@@ -84,7 +84,8 @@ struct ComposerSceneArrangementRelay {
                                           onAnimation: { host.toggleSceneAnimation() },
                                           onTimeline: { host.toggleSceneFrise() },
                                           soundReuseAllowed: ComposerSoundReuse.isAllowed(host.soundExtractionChoice),
-                                          commentsDisabled: host.commentsDisabledChoice),
+                                          commentsDisabled: host.commentsDisabledChoice,
+                                          keepingAllowed: host.allowKeepingChoice),
             openEntry: ComposerLabeledRailLayout.openEntry(
                 drawing: host.viewModel.isDrawingActive,
                 typing: host.sceneTypesInline,

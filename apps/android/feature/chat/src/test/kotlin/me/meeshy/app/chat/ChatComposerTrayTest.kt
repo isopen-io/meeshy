@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -235,6 +236,35 @@ class ChatComposerTrayTest {
             )
         }
         assertThat(attachments.captured.single().duration).isEqualTo(4_200)
+    }
+
+    @Test
+    fun `a piece held in memory leaves without any preview in the clear`() = runTest {
+        val r = rig()
+        r.tray.beginHeld("k1", "photo.jpg", "image/jpeg", thumbnail = null)
+        r.tray.completeHeld("k1", byteArrayOf(1, 2, 3))
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.uploads.enqueueAs("upload-0", any(), any(), any(), any(), any()) }
+        assertThat(r.previews.kept).isEmpty()
+        assertThat(r.previews.playable).isEmpty()
+        assertThat(r.tray.state.value.items).isEmpty()
+    }
+
+    @Test
+    fun `a send that is cancelled while sealing erases what the piece held in memory`() = runTest {
+        val r = rig()
+        coEvery { r.uploads.enqueueAs(any(), any(), any(), any(), any(), any()) } throws CancellationException("screen left")
+        val clear = byteArrayOf(1, 2, 3)
+        r.tray.beginHeld("k1", "photo.jpg", "image/jpeg", thumbnail = null)
+        r.tray.completeHeld("k1", clear)
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        assertThat(clear).isEqualTo(byteArrayOf(0, 0, 0))
     }
 
     @Test

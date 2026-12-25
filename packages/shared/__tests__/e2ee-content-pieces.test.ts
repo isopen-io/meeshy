@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import { effectiveE2EEAttachmentProtection, type E2EEAttachmentProtection, type EffectiveE2EEAttachmentProtection, type ServedAttachmentProtection } from '../types/e2ee-attachment-protection.js';
 import { e2eeAttachmentBlobIds, isReadableE2EEAttachmentPointer } from '../types/e2ee-attachment-pointer.js';
 import {
   e2eeContentV1Schema,
@@ -103,4 +104,25 @@ describe('un pointeur est-il lisible par cette version ?', () => {
 it('le contenu reste en version 1 : aucun appareil déjà publié ne perd le message (#13048)', () => {
   const { cases } = load('attachments.vectors.json');
   expect(cases.every((c) => readE2EEContent(c.canonicalJson).verdict === 'read' && c.object.v === 1)).toBe(true);
+});
+
+describe('la protection d’une pièce est l’union du scellé et de la ligne servie (#26446)', () => {
+  type Union = { readonly name: string; readonly sealed: E2EEAttachmentProtection | null; readonly served: ServedAttachmentProtection; readonly expected: EffectiveE2EEAttachmentProtection };
+  const { unions } = JSON.parse(readFileSync(new URL('../fixtures/e2ee-content/attachment-protection.vectors.json', import.meta.url), 'utf8')) as { readonly unions: readonly Union[] };
+
+  it.each(unions.map((u) => [u.name, u] as const))('%s', (_name, { sealed, served, expected }) => {
+    expect(effectiveE2EEAttachmentProtection(sealed ?? undefined, served)).toEqual(expected);
+  });
+
+  it('au-delà du plafond, un nombre servi s’y ramène', () => {
+    const served = { isViewOnce: true, maxViewOnceCount: 0x80000000 };
+    expect(effectiveE2EEAttachmentProtection(undefined, served).maxViewOnceCount).toBe(0x7fffffff);
+  });
+
+  it('un message antérieur garde ses pièces, et leur protection est inconnue', () => {
+    const { cases } = load('attachments.vectors.json');
+    const [piece] = cases.find((c) => c.name === 'file-without-caption')!.object.attachments!;
+    expect(isReadableE2EEAttachmentPointer(piece!)).toBe(true);
+    expect(effectiveE2EEAttachmentProtection(piece!.protection, {}).known).toBe(false);
+  });
 });

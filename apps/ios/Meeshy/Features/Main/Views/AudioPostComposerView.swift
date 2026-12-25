@@ -176,7 +176,7 @@ struct AudioPostComposerView: View {
                         } else {
                             AudioPostStatusCard(
                                 phase: phase,
-                                borrowedSound: borrowedSound,
+                                borrowedSound: borrowedSound, recordedURL: recordedURL, mimeType: recordedMimeType,
                                 isDark: isDark,
                                 formattedDuration: formattedDuration,
                                 spokenDuration: spokenDuration

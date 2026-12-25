@@ -157,6 +157,9 @@ public struct CreatePostRequest: Encodable {
     /// `CreatePostSchema.commentsDisabled`). `nil` OMET la clé : ouvert, ce
     /// que tout client antérieur publie.
     public let commentsDisabled: Bool?
+    /// L'auteur permet de garder le RENDU (#22821, miroir de `CreatePostSchema.allowKeeping`). `nil` OMET
+    /// la clé : refus.
+    public let allowKeeping: Bool?
     /// La communauté où la publication est POSÉE (#21455, miroir de
     /// `CreatePostSchema.communityId`). La passerelle n'y admet que ses membres
     /// actifs et son créateur (`mayPublishInCommunity`). `nil` OMET la clé :
@@ -166,7 +169,8 @@ public struct CreatePostRequest: Encodable {
     /// `PostOriginPosition`. `nil` OMET la clé : pas d'autorisation de position, réglage coupé, ou position lente.
     public let originPosition: PostOriginPosition?
 
-    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil, communityId: String? = nil, originPosition: PostOriginPosition? = nil) {
+    public init(content: String? = nil, type: String = "POST", visibility: String = "PUBLIC", moodEmoji: String? = nil, visibilityUserIds: [String]? = nil, mediaIds: [String]? = nil, audioUrl: String? = nil, audioDuration: Int? = nil, originalLanguage: String? = nil, mobileTranscription: MobileTranscriptionPayload? = nil, repostOfId: String? = nil, location: SharedPlace? = nil, storyEffects: StoryEffects? = nil, allowSoundExtraction: Bool? = nil, mentions: [PostMentionInput]? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, discoverabilityPrecision: DiscoverabilityPrecision? = nil, commentsDisabled: Bool? = nil, communityId: String? = nil, originPosition: PostOriginPosition? = nil, allowKeeping: Bool? = nil) {
+        self.allowKeeping = allowKeeping
         self.originPosition = originPosition
         self.commentsDisabled = commentsDisabled
         self.communityId = communityId
@@ -327,6 +331,9 @@ public struct UpdatePostRequest: Encodable, Sendable {
     /// Fermer / rouvrir les commentaires à l'édition (#16541) — `nil` =
     /// inchangé (miroir de `UpdatePostSchema.commentsDisabled`).
     public let commentsDisabled: Bool?
+    /// Donner ou retirer la permission de garder le RENDU (#22821, miroir de `UpdatePostSchema.allowKeeping`).
+    /// `nil` = inchangé.
+    public let allowKeeping: Bool?
 
     public init(content: String? = nil, visibility: String? = nil, visibilityUserIds: [String]? = nil,
                 moodEmoji: String? = nil, originalLanguage: String? = nil, type: String? = nil,
@@ -335,7 +342,9 @@ public struct UpdatePostRequest: Encodable, Sendable {
                 mentions: [PostMentionInput]? = nil, allowSoundExtraction: Bool? = nil,
                 mediaAlt: [String: String]? = nil,
                 mediaCaption: [String: String]? = nil,
-                commentsDisabled: Bool? = nil) {
+                commentsDisabled: Bool? = nil,
+                allowKeeping: Bool? = nil) {
+        self.allowKeeping = allowKeeping
         self.commentsDisabled = commentsDisabled
         self.content = content; self.visibility = visibility
         self.visibilityUserIds = visibilityUserIds
@@ -355,7 +364,7 @@ public struct UpdatePostRequest: Encodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case content, visibility, visibilityUserIds, moodEmoji, originalLanguage
         case type, removeMediaIds, storyEffects, mediaIds, location, mentions
-        case allowSoundExtraction, mediaAlt, mediaCaption, commentsDisabled
+        case allowSoundExtraction, mediaAlt, mediaCaption, commentsDisabled, allowKeeping
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -380,6 +389,7 @@ public struct UpdatePostRequest: Encodable, Sendable {
         // voyager la légende à l'édition.
         try c.encodeIfPresent(mediaCaption, forKey: .mediaCaption)
         try c.encodeIfPresent(commentsDisabled, forKey: .commentsDisabled)
+        try c.encodeIfPresent(allowKeeping, forKey: .allowKeeping)
         switch location {
         case .set(let place): try c.encode(place, forKey: .location)
         case .remove: try c.encodeNil(forKey: .location)
@@ -475,8 +485,11 @@ public struct CreateStoryRequest: Encodable {
     public let alsoAsReel: Bool?
     /// La VILLE d'où part la publication — même clé top-level que `CreatePostRequest.originPosition`, même route.
     public let originPosition: PostOriginPosition?
+    /// L'auteur permet de garder le RENDU (#22821). `nil` OMET la clé : refus.
+    public let allowKeeping: Bool?
 
-    public init(type: String = PostType.story.rawValue, content: String? = nil, storyEffects: StoryEffects? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, allowSoundExtraction: Bool? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, alsoAsReel: Bool? = nil, originPosition: PostOriginPosition? = nil) {
+    public init(type: String = PostType.story.rawValue, content: String? = nil, storyEffects: StoryEffects? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil, allowSoundExtraction: Bool? = nil, mediaAlt: [String: String]? = nil, mediaCaption: [String: String]? = nil, alsoAsReel: Bool? = nil, originPosition: PostOriginPosition? = nil, allowKeeping: Bool? = nil) {
+        self.allowKeeping = allowKeeping
         self.originPosition = originPosition
         self.alsoAsReel = alsoAsReel
         self.type = type

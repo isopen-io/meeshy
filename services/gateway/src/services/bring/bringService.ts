@@ -71,7 +71,7 @@ import { buildBringRingPushes, buildBringStoppedPushes } from './bringPush';
 import { rememberLinkable } from './bringSendLink';
 import { markOf, takeSilenceMark, type TakenSilence } from './bringSilenceMark';
 
-export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation'>;
+export type BringDb = BringLawDeps['prisma'] & Pick<PrismaClient, 'conversation' | 'participant'>;
 
 /** Le décompte du quota : `null` quand le compteur est injoignable. */
 export type BringQuota = {

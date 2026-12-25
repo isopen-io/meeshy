@@ -65,6 +65,7 @@ export type MessageActionId =
   | 'forward'
   | 'translate'
   | 'save'
+  | 'keep'
   | 'transcribe'
   | 'select'
   | 'pin'
@@ -147,6 +148,7 @@ const PIECES_LABELS = {
   unpin: 'message.unpin.action',
   delete: 'message.delete.action',
   discard: 'message.menu.discard',
+  keep: 'message.menu.keep',
   e2eeNotice: 'message.menu.e2eeAbsent',
 } as const satisfies Readonly<Partial<Record<MessageActionId, PlainMessagePiecesKey>>>;
 
@@ -176,6 +178,7 @@ const GLYPHS: Readonly<Record<MessageActionId, MessageMenuGlyph>> = {
   forward: 'arrowBendUpRight',
   translate: 'globe',
   save: 'downloadSimple',
+  keep: 'lockSimple',
   transcribe: 'chatText',
   select: 'checkCircle',
   pin: 'pushPin',
@@ -231,6 +234,8 @@ export type MessageMenuContext = {
   readonly canEdit?: boolean;
   /** LE MESSAGE PORTE EXACTEMENT UNE PIÈCE ENREGISTRABLE (#10599). */
   readonly canSave?: boolean;
+  /** LA PASSERELLE SERT LE KERNEL À CE LECTEUR (#22603) : ce qui s'enregistre s'y garde aussi. */
+  readonly canKeep?: boolean;
   /** LE MESSAGE EST UN STICKER (#10630). */
   readonly sticker?: { readonly inLibrary: boolean; readonly hasPicture: boolean };
   /** Ce message répond à un sticker, et rien n'est protégé de part et d'autre : on peut en construire un sticker (#22985). */
@@ -413,7 +418,8 @@ function policyCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] {
   return order.flatMap((id): readonly MessageMenuItem[] => {
     const servable = SERVABLE[id];
     if (servable === undefined || !servable.offered(ctx)) return [];
-    return [entry(servable.id, 'primary')];
+    const keeps = id === 'save' && ctx.canKeep === true && labels(ctx);
+    return [entry(servable.id, 'primary'), ...(keeps ? [entry('keep', 'primary')] : [])];
   });
 }
 
@@ -421,7 +427,7 @@ type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
 const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
-const STICKER_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
+const STICKER_AFTER: readonly MenuId[] = ['keep', 'save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
 const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
 type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };

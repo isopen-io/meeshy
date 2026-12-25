@@ -72,4 +72,66 @@ struct ClientIntegrationsTests {
         _ = await service.integrations()
         #expect(await gateway.calls == 2)
     }
+
+    /// Une passerelle dont la première réponse attend qu'on la libère.
+    private actor SlowGateway {
+        private(set) var calls = 0
+        private var held: CheckedContinuation<Void, Never>?
+        private var arrival: CheckedContinuation<Void, Never>?
+
+        func serve() async -> ClientIntegrations {
+            calls += 1
+            guard calls == 1 else { return ClientIntegrations(klipy: .init(key: "bbbbbbbbbbbbbbbb_new")) }
+            await withCheckedContinuation { continuation in
+                held = continuation
+                arrival?.resume()
+                arrival = nil
+            }
+            return ClientIntegrations(klipy: .init(key: "aaaaaaaaaaaaaaaa_old"))
+        }
+
+        func firstCallArrived() async {
+            guard held == nil else { return }
+            await withCheckedContinuation { arrival = $0 }
+        }
+
+        func release() {
+            held?.resume()
+            held = nil
+        }
+    }
+
+    @Test("une réponse partie avant l'oubli ne se mémorise pas après lui (#23139)")
+    func answerInFlightDuringForgetIsNotKept() async {
+        let gateway = SlowGateway()
+        let service = ClientIntegrationsService { await gateway.serve() }
+        let early = Task { await service.integrations() }
+        await gateway.firstCallArrived()
+        await service.forget()
+        await gateway.release()
+        _ = await early.value
+        #expect(await service.integrations().klipy?.key == "bbbbbbbbbbbbbbbb_new")
+        #expect(await gateway.calls == 2)
+    }
+}
+
+/// La sortie d'un compte oublie ce que `/integrations` avait servi (#23139).
+@MainActor
+@Suite(.serialized)
+struct ClientIntegrationsAccountExitTests {
+    private actor Recorder: ClientIntegrationsProviding {
+        private(set) var forgets = 0
+        func integrations() async -> ClientIntegrations { .none }
+        func forget() async { forgets += 1 }
+    }
+
+    @Test("quitter le compte oublie les clés servies")
+    func leavingTheAccountForgets() async {
+        let recorder = Recorder()
+        let original = AuthManager.shared.clientIntegrations
+        AuthManager.shared.clientIntegrations = recorder
+        await AuthManager.shared.logout()
+        AuthManager.shared.clientIntegrations = original
+        #expect(await recorder.forgets >= 1)
+    }
 }

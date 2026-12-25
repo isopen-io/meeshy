@@ -36,12 +36,14 @@ type ShareLinkRow = {
   isActive: boolean;
   expiresAt: Date | null;
   name: string | null;
-  conversation: { title: string | null; memberCount: number } | null;
+  conversation: { title: string | null } | null;
+  conversationId?: string;
 } | null;
 
-function makePrisma(opts: { attachments?: unknown[]; shareLink?: ShareLinkRow; repliedAuthor?: string | null }) {
+function makePrisma(opts: { attachments?: unknown[]; shareLink?: ShareLinkRow; membersOfInvite?: number; repliedAuthor?: string | null }) {
   return {
     participant: {
+      count: jest.fn<any>().mockResolvedValue(opts.membersOfInvite ?? 0),
       findUnique: jest.fn<any>().mockImplementation((args: any) =>
         Promise.resolve(args.where.id === SENDER_PART_ID
           ? { userId: SENDER_USER_ID, displayName: 'Alice', avatar: null }
@@ -114,6 +116,7 @@ async function fanOut(opts: {
   text?: string;
   attachments?: unknown[];
   shareLink?: ShareLinkRow;
+  membersOfInvite?: number;
   mentions?: string[];
   repliedAuthor?: string | null;
 }) {
@@ -156,7 +159,8 @@ describe('éventail — ce que chaque contenu remet', () => {
   it('un lien d’INVITATION remet son adresse, le titre et l’effectif de la conversation invitée', async () => {
     const { regular, prisma } = await fanOut({
       text: 'Rejoins-nous https://meeshy.me/chat/mshy_Ab12Cd34.',
-      shareLink: { isActive: true, expiresAt: null, name: 'Lien public', conversation: { title: 'Club lecture', memberCount: 12 } },
+      shareLink: { isActive: true, expiresAt: null, name: 'Lien public', conversationId: 'conv-invite', conversation: { title: 'Club lecture' } },
+      membersOfInvite: 12,
     });
 
     expect(regular?.contentDetail?.invite).toEqual({
@@ -165,12 +169,22 @@ describe('éventail — ce que chaque contenu remet', () => {
     expect(regular?.contentDetail?.link).toBeUndefined();
     const where = (prisma.conversationShareLink.findFirst.mock.calls[0]?.[0] as any)?.where;
     expect(JSON.stringify(where)).toContain('mshy_Ab12Cd34');
+    expect(prisma.participant.count).toHaveBeenCalledWith({ where: expect.objectContaining({ conversationId: 'conv-invite', isActive: true }) });
+  });
+
+  it('une invitation ne dit pas l’effectif d’un groupe trop grand pour être annoncé, ni un effectif nul', async () => {
+    const shareLink = { isActive: true, expiresAt: null, name: 'Lien public', conversationId: 'conv-invite', conversation: { title: 'Club lecture' } };
+    const announced = async (membersOfInvite: number) =>
+      (await fanOut({ text: 'https://meeshy.me/chat/mshy_Ab12Cd34', shareLink, membersOfInvite })).regular?.contentDetail?.invite?.memberCount;
+
+    expect([await announced(199), await announced(200), await announced(0)]).toEqual([199, null, null]);
   });
 
   it('un lien d’invitation EXPIRÉ ou désactivé reste une invitation, sans rien dire de la conversation', async () => {
     const { regular } = await fanOut({
       text: 'meeshy://join/mshy_Ab12Cd34',
-      shareLink: { isActive: false, expiresAt: null, name: 'x', conversation: { title: 'Secret', memberCount: 3 } },
+      shareLink: { isActive: false, expiresAt: null, name: 'x', conversation: { title: 'Secret' } },
+      membersOfInvite: 3,
     });
 
     expect(regular?.contentDetail?.invite).toEqual({ url: 'meeshy://join/mshy_Ab12Cd34', conversationTitle: null, memberCount: null });
@@ -255,7 +269,7 @@ describe('éventail — AUCUN détail ne franchit une protection', () => {
     const { regular, prisma } = await fanOut({
       message: { ...everyKind, ...flags },
       text: 'https://meeshy.me/chat/mshy_Ab12Cd34 https://example.com',
-      shareLink: { isActive: true, expiresAt: null, name: 'x', conversation: { title: 'Club', memberCount: 4 } },
+      shareLink: { isActive: true, expiresAt: null, name: 'x', conversation: { title: 'Club' } },
     });
 
     expect(regular?.contentDetail).toBeUndefined();

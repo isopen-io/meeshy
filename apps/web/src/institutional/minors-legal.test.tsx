@@ -75,7 +75,7 @@ describe('les CGU portent la règle des mineurs et mènent à leur page', () => 
 
   test('la date et la version ne reculent ni n’avancent : CGU du 24 décembre 2026, le reste du 15', () => {
     expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 24 décembre 2026');
-    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 15 décembre 2026');
+    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 25 décembre 2026');
     expect(PAGE_MINORS.mention).toBe('Dernière mise à jour : 15 décembre 2026');
     expect(CURRENT_TERMS_VERSION).toBe('2026-12-24');
   });
