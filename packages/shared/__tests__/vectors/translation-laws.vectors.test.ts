@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TranslationRequest, TranslationStage } from '../../types/translation-request.js';
-import { TranslationRequestSchema } from '../../types/translation-request.js';
+import { TRANSLATION_FAILURE_CODES, TranslationRequestSchema } from '../../types/translation-request.js';
 import { composeLanguageQuestion } from '../../utils/compose-language-question.js';
 import {
   resolveTranslationDisplay,
@@ -14,6 +14,7 @@ import { resolveTranslationEngine, translationPrivacyNote, type TranslationEngin
 import {
   TRANSLATION_REQUEST_MAX_SILENCE_MS,
   expireSilentTranslationRequest,
+  isTranslationFailureFinal,
   reconcileTranslationRequest,
   translationAnnouncement,
   translationRequestKey,
@@ -78,6 +79,10 @@ describe('la demande', () => {
     expect(reconcileTranslationRequest(done, late)).toBe(done);
     const retry = request({ requestedAt: '2026-12-24T10:03:00.000Z', updatedAt: '2026-12-24T10:03:00.000Z' });
     expect(reconcileTranslationRequest(done, retry)).toBe(retry);
+  });
+
+  it('n’a que trois refus définitifs, les autres se retentent', () => {
+    expect(TRANSLATION_FAILURE_CODES.filter(isTranslationFailureFinal)).toEqual(['unsupported-pair', 'not-allowed', 'content-gone']);
   });
 
   it('le résultat d’un ancien texte cède à la version servie', () => {
