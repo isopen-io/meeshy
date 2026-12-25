@@ -139,7 +139,8 @@ const updateOf = ({ postIds, increments, scope = {} }: PostCounterWrite): Record
 
 const commandOf = (writes: readonly PostCounterWrite[]): Record<string, unknown> | null => {
   const updates = writes.map(updateOf).filter((update) => update !== null);
-  return updates.length === 0 ? null : { update: POST_COLLECTION, updates };
+  // `ordered: false` : un post au compteur illisible n'arrête pas les écritures des autres.
+  return updates.length === 0 ? null : { update: POST_COLLECTION, updates, ordered: false };
 };
 
 /**
