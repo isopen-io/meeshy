@@ -31,6 +31,13 @@
 # fermeture de closure (`VStack {`, `.onReceive(…) { _ in`) n'ouvre pas sur un
 # mot-clé : elle n'est jamais signalée.
 #
+# SECOND MOTIF, `Binding(get: { … }, set: choose)` : une fonction ou une
+# propriété passée telle quelle à `set:`. Le code est correct, mais le frontend
+# Swift 6.2.1 (Xcode 26.1.1) PLANTE en générant l'adaptation vers le paramètre
+# `@isolated(any) @Sendable` de `Binding` : « Command SwiftCompile failed », zéro
+# erreur localisée (run 51807277028, `KernelAlertPositionSection.swift`). Le
+# correctif est la fermeture : `set: { choose($0) }`.
+#
 # Limite connue : un `switch` dont l'ouverture est multi-lignes est repéré via
 # ses `case`, pas via le `switch` lui-même. Suffisant pour le motif observé.
 #
@@ -85,6 +92,19 @@ detect() {
       prev_ind = ind
     }
   ' "$@"
+  awk '
+    {
+      line = $0
+      sub(/[ \t]*\/\/.*$/, "", line)
+      if (line ~ /(^|[^A-Za-z0-9_])Binding(<[^>]*>)?\([ \t]*(get:.*)?$/) open = FNR
+      if (open && FNR - open <= 12 && match(line, /(^|[ \t(,])set:[ \t]*[A-Za-z_]/)) {
+        printf "%s:%d: `Binding(get:set:)` reçoit une fonction telle quelle, le compilateur plante : `set: { nom($0) }`\n", FILENAME, FNR
+        open = 0
+      }
+      if (open && line ~ /(^|[ \t(,])set:[ \t]*\{/) open = 0
+      if (FNR == 1 && line !~ /Binding/) open = 0
+    }
+  ' "$@"
 }
 
 # Énumération des fichiers à analyser. UN seul mécanisme, exercé à la fois par
@@ -117,6 +137,15 @@ struct Bad: View {
         .padding(.top, 60)
     }
 }
+struct BadBinding: View {
+    var body: some View {
+        Toggle("", isOn: Binding(get: { on }, set: choose))
+        Picker("", selection: Binding(
+            get: { on },
+            set: onSelect
+        ))
+    }
+}
 SWIFT
 
   cat > "$fixture/Good.swift" <<'SWIFT'
@@ -140,6 +169,12 @@ struct Good: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             handle()
         }
+        Toggle("", isOn: Binding(get: { on }, set: { choose($0) }))
+        Picker("", selection: Binding(
+            get: { on },
+            set: { onSelect($0) }
+        ))
+        Store(isOn: true, set: choose)
     }
 }
 SWIFT
@@ -152,8 +187,13 @@ SWIFT
     echo "$out"
     return 1
   fi
+  if ! grep -q "Bad.swift:13:" <<<"$out" || ! grep -q "Bad.swift:16:" <<<"$out"; then
+    echo -e "${RED}✗ self-test : \`Binding(set: fonction)\` n'est PAS détecté — le garde est cassé${NC}"
+    echo "$out"
+    return 1
+  fi
   if grep -q "Good.swift" <<<"$out"; then
-    echo -e "${RED}✗ self-test : faux positif sur du Swift valide (Group / VStack / onReceive)${NC}"
+    echo -e "${RED}✗ self-test : faux positif sur du Swift valide (Group / VStack / onReceive / Binding)${NC}"
     echo "$out"
     return 1
   fi
@@ -194,12 +234,13 @@ HITS=$(detect "${FILES[@]}" || true)
 
 if [ -n "$HITS" ]; then
   COUNT=$(printf '%s\n' "$HITS" | wc -l | tr -d ' ')
-  echo -e "${RED}✗ ${COUNT} modificateur(s) chaîné(s) sur un bloc d'instruction — la compilation Swift échouera :${NC}"
+  echo -e "${RED}✗ ${COUNT} motif(s) sur le(s)quel(s) la compilation Swift échouera :${NC}"
   printf '%s\n' "$HITS"
   echo ""
-  echo "Correctif : envelopper le bloc dans \`Group { … }\`, ou déplacer le"
+  echo "Correctif d'un bloc chaîné : l'envelopper dans \`Group { … }\`, ou déplacer le"
   echo "modificateur à l'intérieur de CHAQUE branche."
+  echo "Correctif d'un \`Binding\` : passer une fermeture, \`set: { nom(\$0) }\`."
   exit 1
 fi
 
-echo -e "${GREEN}✓ aucun modificateur chaîné sur un bloc d'instruction (${#FILES[@]} fichiers Swift)${NC}"
+echo -e "${GREEN}✓ aucun modificateur chaîné sur un bloc d'instruction, aucune fonction nue dans un Binding (${#FILES[@]} fichiers Swift)${NC}"
