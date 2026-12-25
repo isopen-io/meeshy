@@ -84,10 +84,14 @@ describe('#20100 — le balayage voit les audiences IMBRIQUÉES', () => {
    * AFFIRMATION (cycle 93), il vit dans un témoin ou il dérive. Bornes en
    * `<=` / `>=` pour qu'une DÉGRADATION rougisse sans qu'une amélioration ait à
    * venir les rééditer.
+   *
+   * Le plancher ne prouve que la non-vacuité : une lecture imbriquée réécrite en
+   * lecture appelée (`participant.findMany`) quitte ce relevé et reste jugée par
+   * la garde principale. C'est le plafond des sites NUS qui se resserre.
    */
   it('gèle ce que la forme imbriquée apporte au relevé', () => {
-    expect(implicit.length).toBeGreaterThanOrEqual(24);
-    expect(implicit.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(24);
+    expect(implicit.length).toBeGreaterThanOrEqual(18);
+    expect(implicit.filter((site) => !site.usesLaw).length).toBeLessThanOrEqual(18);
   });
 
   /**
