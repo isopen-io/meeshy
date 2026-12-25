@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -133,21 +133,22 @@ internal fun KernelBookmarkList(
 ) {
     val isCommunities = chip == KernelHomeChip.COMMUNITIES
     var asked by remember { mutableStateOf<KernelKeptEntry?>(null) }
-    val row: @Composable LazyItemScope.(KernelKeptEntry) -> Unit = { entry ->
-        (entry.summary as? KernelKeptSummary.Link)?.link?.target?.let { target ->
-            KernelKeptRow(onDelete = { asked = entry }.takeIf { onOpen != null }) {
-                KernelBookmarkCard(target, entry.createdAtEpochMs, bookmarks, onOpen?.let { open -> { open(target) } })
-            }
-        }
-    }
     KernelKeptShelfView(
         chip = chip,
         state = state,
         actions = actions,
         emptyIcon = MeeshyIcons.Link,
         empty = stringResource(if (isCommunities) R.string.kernel_bookmark_community_empty else R.string.kernel_bookmark_empty),
-        row = row,
-    )
+        failed = stringResource(R.string.kernel_bookmark_unreachable),
+    ) { entries ->
+        items(entries, key = { it.id }) { entry ->
+            (entry.summary as? KernelKeptSummary.Link)?.link?.target?.let { target ->
+                KernelKeptRow(onDelete = { asked = entry }.takeIf { onOpen != null }) {
+                    KernelBookmarkCard(target, entry.createdAtEpochMs, bookmarks, onOpen?.let { open -> { open(target) } })
+                }
+            }
+        }
+    }
     asked?.let { entry ->
         ComposerConfirmationDialog(
             title = stringResource(if (isCommunities) R.string.kernel_bookmark_community_delete_question else R.string.kernel_bookmark_delete_question),

@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
@@ -124,11 +125,14 @@ public interface KernelKeeping {
      */
     public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
 
-    /** Cette passerelle sert-elle le dossier gardé (#26059) ? Inconnu ou non : l'entrée n'existe ni sur une publication ni sur une communauté. */
+    /** Cette passerelle sert-elle le dossier gardé (#26059) ? Inconnu ou non : ni un lien, ni un message entier ne se garde. */
     public val servesKept: StateFlow<Boolean> get() = NOT_SERVED
 
     /** Garde le lien d'une publication ou d'une communauté, jamais une copie. */
     public fun keep(mark: KernelLinkMark) {}
+
+    /** Garde un message ENTIER (#26055) : ses fichiers se lisent tous en mémoire, ou rien n'est gardé. */
+    public fun keep(source: KernelKeptSource) {}
 
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}

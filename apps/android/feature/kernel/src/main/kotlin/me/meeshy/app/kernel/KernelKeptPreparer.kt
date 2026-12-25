@@ -1,0 +1,88 @@
+package me.meeshy.app.kernel
+
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.kept.KernelKeptComposer
+import me.meeshy.core.kernel.kept.KernelKeptComposition
+import me.meeshy.core.kernel.kept.KernelKeptDraft
+import me.meeshy.core.kernel.kept.KernelKeptImage
+import me.meeshy.core.kernel.kept.KernelKeptMessage
+import me.meeshy.core.kernel.kept.KernelKeptParcel
+import me.meeshy.core.kernel.kept.KernelKeptPiece
+import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSource
+import me.meeshy.core.kernel.kept.KernelKeptSubject
+import me.meeshy.core.kernel.service.KernelCategory
+
+/** Un message prêt à être gardé, ou ce qui l'en empêche. */
+sealed interface KernelKeptPrepared {
+    class Ready(val parcel: KernelKeptParcel) : KernelKeptPrepared
+    data class Refused(val refusal: KernelKeptRefusal) : KernelKeptPrepared
+    data class Unread(val reason: KernelKeepRefusal) : KernelKeptPrepared
+    data object TooLarge : KernelKeptPrepared
+    data object Invalid : KernelKeptPrepared
+
+    fun discard() {
+        (this as? Ready)?.parcel?.draft?.discard()
+    }
+}
+
+/**
+ * Fige un message entier (#26055, miroir de `KernelKeptPreparer` d'iOS) : tous ses fichiers lus EN MÉMOIRE, ou aucun. Le
+ * portillon se relit d'abord, sur l'état local ; rien n'est demandé au serveur qui dirait quel message on garde.
+ */
+internal class KernelKeptPreparer(
+    private val fetcher: KernelKeepFetching,
+    private val thumbnails: KernelKeepThumbnails,
+    private val clock: KernelClock,
+) {
+    suspend fun prepare(source: KernelKeptSource, account: String): KernelKeptPrepared {
+        source.recheck()?.let { return KernelKeptPrepared.Refused(it) }
+        val now = clock.now()
+        val composed = KernelKeptComposer.compose(source, now)
+        val files = composed.files.map { file ->
+            when (val read = fetcher.fetch(file)) {
+                is KernelKeepFetch.Read -> read.source
+                is KernelKeepFetch.Refused -> return KernelKeptPrepared.Unread(read.reason)
+            }
+        }
+        return withContext(Dispatchers.Default) {
+            try {
+                parcel(source, described(composed.message, composed.files, files), files, account, now)
+            } catch (_: IOException) {
+                KernelKeptPrepared.Unread(KernelKeepRefusal.UNREADABLE)
+            }
+        }
+    }
+
+    /** Le type que les octets disent, et la petite image des pièces d'origine. */
+    private fun described(message: KernelKeptMessage, requests: List<KernelKeepRequest>, files: List<KernelPlainSource>): KernelKeptMessage =
+        message.copy(
+            pieces = message.pieces.mapIndexed { rank, piece ->
+                val mime = files[rank].mimeType(requests[rank])
+                val preview = if (piece.role == KernelKeptPiece.ORIGINAL) thumbnails.make(files[rank], mime) else null
+                piece.copy(mimeType = mime, preview = preview?.let(KernelKeptImage::of))
+            },
+        )
+
+    private fun parcel(source: KernelKeptSource, message: KernelKeptMessage, files: List<KernelPlainSource>, account: String, now: Long): KernelKeptPrepared {
+        val originals = message.pieces.filter { it.role == KernelKeptPiece.ORIGINAL }
+        val subject = KernelKeptSubject.Message(
+            id = source.message.id,
+            author = message.author.displayName,
+            excerpt = message.text?.served(source.preferredLanguages),
+            messageType = message.messageType,
+            categories = originals.map { KernelCategory.inferred(it.mimeType) },
+            thumbnail = originals.firstNotNullOfOrNull { it.preview }?.bytes(),
+        )
+        return when (val composition = KernelKeptDraft.compose(message, files, account, now)) {
+            is KernelKeptComposition.Ready -> KernelKeptPrepared.Ready(KernelKeptParcel.of(subject, composition.draft, source.recheck))
+            KernelKeptComposition.TooLarge -> KernelKeptPrepared.TooLarge
+            KernelKeptComposition.Invalid -> KernelKeptPrepared.Invalid
+        }
+    }
+}

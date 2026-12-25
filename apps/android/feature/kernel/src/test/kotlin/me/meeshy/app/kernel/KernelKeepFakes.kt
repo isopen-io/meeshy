@@ -12,6 +12,7 @@ import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelDepositConversion
@@ -33,7 +34,6 @@ import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
-import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.security.InMemorySecureStore
 
 internal const val KEEP_CODE = "246813"
@@ -93,7 +93,7 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || doubts.isNotEmpty() || unconfirmed.get() > 0 || refusals.isNotEmpty()
 }
 
-/** Ce que la garde d'un lien dit à sa fin (#26059). */
+/** Ce que la garde d'un message ou d'un lien dit à sa fin (#26055, #26059). */
 internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
     class Again(val problem: KernelProblem?, val forget: () -> Unit, val retry: () -> Unit)
 
@@ -101,7 +101,10 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
     val stops = CopyOnWriteArrayList<Again>()
     val doubts = CopyOnWriteArrayList<Again>()
 
-    override fun kept() {
+    val things = CopyOnWriteArrayList<KernelKeptThing>()
+
+    override fun kept(thing: KernelKeptThing) {
+        things += thing
         said += "kept"
     }
 
@@ -109,12 +112,24 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
         said += "alreadyKept"
     }
 
-    override fun inProgress() {
+    override fun inProgress(thing: KernelKeptThing) {
         said += "inProgress"
     }
 
-    override fun notKept(subject: KernelLinkMark.Subject) {
-        said += "notKept:$subject"
+    override fun notKept(thing: KernelKeptThing) {
+        said += "notKept:$thing"
+    }
+
+    override fun refused(refusal: KernelKeptRefusal) {
+        said += "refused:$refusal"
+    }
+
+    override fun unread(reason: KernelKeepRefusal) {
+        said += "unread:$reason"
+    }
+
+    override fun tooLarge() {
+        said += "tooLarge"
     }
 
     override fun stopped(problem: KernelProblem?, forget: () -> Unit, retry: () -> Unit) {
@@ -122,12 +137,12 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
         stops += Again(problem, forget, retry)
     }
 
-    override fun maybeKept(forget: () -> Unit, retry: () -> Unit) {
+    override fun maybeKept(thing: KernelKeptThing, forget: () -> Unit, retry: () -> Unit) {
         said += "maybeKept"
         doubts += Again(null, forget, retry)
     }
 
-    override fun unconfirmed() {
+    override fun unconfirmed(thing: KernelKeptThing) {
         said += "unconfirmed"
     }
 

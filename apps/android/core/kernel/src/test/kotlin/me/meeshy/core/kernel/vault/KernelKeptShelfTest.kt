@@ -21,6 +21,7 @@ import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.kept.keptMessage
 import me.meeshy.core.kernel.kept.keptPiece
 import me.meeshy.core.kernel.service.KernelCategory
@@ -605,6 +606,22 @@ class KernelKeptShelfTest {
         testScheduler.advanceUntilIdle()
 
         assertThat(vault.kept.state.value.entries).hasSize(1)
+    }
+
+    @Test
+    fun `un message fige se garde deux fois s'il le faut, et le portillon relu avant la validation l'arrete`() = runTest {
+        val gateway = FakeKeptGateway()
+        val vault = opened(gateway)
+        fun parcel(refusal: KernelKeptRefusal?) =
+            KernelKeptParcel.of(KernelKeptSubject.Message("m1", "Awa", "Bonjour", "text", emptyList(), null), draft()) { refusal }
+        assertThat(vault.kept.keep(parcel(null), "me")).isEqualTo(KernelKeepOutcome.Kept("k0"))
+        assertThat(vault.kept.keep(parcel(null), "me")).isEqualTo(KernelKeepOutcome.Kept("k1"))
+
+        val gone = parcel(KernelKeptRefusal.GONE)
+        assertThat(vault.kept.keep(gone, "me")).isEqualTo(KernelKeepOutcome.Refused(KernelKeptRefusal.GONE))
+        assertThat(gone.draft.isSpent).isTrue()
+        vault.kept.reload()
+        assertThat(vault.kept.state.value.entries).hasSize(2)
     }
 
     private fun link(id: String, type: String = "POST") =

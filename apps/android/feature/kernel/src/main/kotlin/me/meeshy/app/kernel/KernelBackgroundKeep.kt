@@ -22,19 +22,27 @@ import me.meeshy.core.kernel.vault.KernelKeepOutcome
 import me.meeshy.core.kernel.vault.KernelKeepPermit
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** Le compte qui garde : l'identifiant d'un compte INSCRIT, `null` pour un invité ou personne — un invité n'a pas de Kernel. */
 interface KernelKeepAccount {
     val owners: Flow<String?>
 
     fun current(): String?
+
+    /** Ses langues de lecture, dans l'ordre. */
+    fun readerLanguages(): List<String> = emptyList()
 }
 
 class SessionKernelKeepAccount @Inject constructor(private val session: SessionRepository) : KernelKeepAccount {
     override val owners: Flow<String?> = session.currentUser.map { it?.takeIf { user -> user.isAnonymous != true }?.id }.distinctUntilChanged()
 
     override fun current(): String? = session.currentUser.value?.takeIf { it.isAnonymous != true }?.id
+
+    override fun readerLanguages(): List<String> = ReaderPrism.displayed(session.currentUser.value, ContentKind.MESSAGE)
 }
 
 /** Ce que la garde dit à sa fin, par les toasts du kit : le vert d'un média gardé, l'échec et de quoi reprendre, un refus. */

@@ -21,6 +21,10 @@ import me.meeshy.core.kernel.deposit.KernelDepositPin
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptLink
+import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptShape
+import me.meeshy.core.kernel.kept.KernelKeptSource
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelDepositStarted
 import me.meeshy.core.kernel.service.KernelDepositStatus
@@ -38,11 +42,14 @@ import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelKeptSummary
 import me.meeshy.core.kernel.vault.KernelStateEvent
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.KernelLinkMark
 import org.junit.After
 import org.junit.Test
 
-/** « Ajouter au Kernel » sur une publication ou une communauté (#26059) : son lien part sans feuille, ou le code se demande. */
+/** « Ajouter au Kernel » sur un message (#26055), une publication ou une communauté (#26059) : il part sans feuille, ou le code se demande. */
 class KernelKeptKeepTest {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val folderKey = KernelDepositBox.generate().publicKey
@@ -160,7 +167,7 @@ class KernelKeptKeepTest {
         until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
         val batch = checkNotNull(parts.coordinator.take())
         val parcel = checkNotNull(batch.parcel)
-        assertThat(parcel.mark).isEqualTo(post)
+        assertThat((parcel.subject as KernelKeptSubject.Link).mark).isEqualTo(post)
         assertThat(gateway.started).isEmpty()
 
         val vault = KernelVault(gateway, HostOpaque(), appScope)
@@ -276,7 +283,7 @@ class KernelKeptKeepTest {
         until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
 
         val sheet = parts.viewModel()
-        assertThat(sheet.link.value).isEqualTo(post)
+        assertThat((sheet.subject.value as KernelKeptSubject.Link).mark).isEqualTo(post)
         sheet.leave()
         delay(50)
 
@@ -301,7 +308,102 @@ class KernelKeptKeepTest {
         assertThat(row.link.target).isEqualTo(KernelKeptLink.Post(POST, "REEL"))
     }
 
+    private fun message(vararg pieces: String) = ApiMessage(
+        id = MESSAGE, conversationId = "c1", content = "Un matin", originalLanguage = "fr", createdAt = "2026-12-22T09:30:00Z",
+        sender = ApiMessageSender(id = "p1", userId = "u1", displayName = "Awa", type = "user"),
+        attachments = pieces.map { ApiMessageAttachment(id = it, originalName = it, mimeType = "application/pdf", fileUrl = "https://media.test/$it") },
+    )
+
+    private fun source(message: ApiMessage = message(), recheck: suspend () -> KernelKeptRefusal? = { null }) =
+        KernelKeptSource(message = message, authorName = "Awa", resolve = { it }, isOnDevice = { false }, recheck = recheck)
+
+    private fun files(vararg names: String) =
+        MapFetcher(names.associate { "https://media.test/$it" to KernelKeepFetch.Read(ByteArray(24) { rank -> rank.toByte() }) })
+
+    @Test
+    fun `a message leaves without a sheet, once its files are read`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val fetcher = files("a.pdf", "b.pdf")
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+
+        parts.coordinator.keep(source(message("a.pdf", "b.pdf")))
+
+        parts.says("kept")
+        assertThat(parts.keptAnnouncer.things).containsExactly(KernelKeptThing.MESSAGE)
+        assertThat(gateway.committed).hasSize(1)
+        assertThat(fetcher.reads.get()).isEqualTo(2)
+        assertThat(parts.coordinator.isPreparing.value).isFalse()
+        assertThat(parts.navigator.navigation.value).isNull()
+    }
+
+    @Test
+    fun `a file that cannot be read stops the whole message`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = files("a.pdf")).ready()
+
+        parts.coordinator.keep(source(message("a.pdf", "b.pdf")))
+
+        parts.says("unread:UNREADABLE")
+        assertThat(gateway.started).isEmpty()
+    }
+
+    @Test
+    fun `a message the gate refuses reads no file and says why`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val fetcher = files("a.pdf")
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+
+        parts.coordinator.keep(source(message("a.pdf")) { KernelKeptRefusal.PROTECTED })
+
+        parts.says("refused:PROTECTED")
+        assertThat(fetcher.reads.get()).isEqualTo(0)
+        assertThat(gateway.started).isEmpty()
+    }
+
+    @Test
+    fun `a message deleted while it leaves is never committed`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { hold = CompletableDeferred() }
+        var isGone = false
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+
+        parts.coordinator.keep(source { KernelKeptRefusal.GONE.takeIf { isGone } })
+        until { gateway.started.isNotEmpty() }
+        isGone = true
+        gateway.hold?.complete(Unit)
+
+        parts.says("refused:GONE")
+        assertThat(gateway.committed).isEmpty()
+    }
+
+    @Test
+    fun `an older gateway keeps no message`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { servesFolders = false }
+        val parts = KeepParts(gateway, appScope, pins = pinned())
+        withTimeout(5_000) { parts.coordinator.isAvailable.first { it } }
+
+        parts.coordinator.keep(source())
+        delay(50)
+
+        assertThat(gateway.started).isEmpty()
+        assertThat(parts.keptAnnouncer.said).isEmpty()
+    }
+
+    @Test
+    fun `the sheet asks the code for the message it shows`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, fetcher = files("a.pdf")).ready()
+
+        parts.coordinator.keep(source(message("a.pdf")))
+        until { parts.navigator.navigation.value == KernelKeepNavigation.SHEET }
+        val subject = parts.viewModel().subject.value as KernelKeptSubject.Message
+        assertThat(subject.author).isEqualTo("Awa")
+        assertThat(subject.excerpt).isEqualTo("Un matin")
+        assertThat(subject.shape).isEqualTo(KernelKeptShape.File)
+        assertThat(gateway.started).isEmpty()
+    }
+
     private companion object {
+        const val MESSAGE = "665f1c2a9b8e7d6c5b4a3f22"
         const val VAULT = "0123456789abcdef01234567"
         const val POST = "665f1c2a9b8e7d6c5b4a3f21"
     }

@@ -29,6 +29,7 @@ import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptParcel
+import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
@@ -38,7 +39,7 @@ import me.meeshy.sdk.model.KernelLinkMark
 
 /**
  * Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés, et le
- * compte qui l'a demandé — aucun autre ne le range (#26073). [parcel] : à la place de médias, un lien à garder (#26059).
+ * compte qui l'a demandé — aucun autre ne le range (#26073). [parcel] : à la place de médias, un message (#26055) ou un lien (#26059) à garder.
  */
 class KernelKeepBatch(val items: List<KernelIncoming>, val owner: String?, val parcel: KernelKeptParcel? = null)
 
@@ -172,9 +173,10 @@ class KernelKeepCoordinator @Inject constructor(
     private var preparation: Job? = null
     private var pending: KernelKeepBatch? = null
 
-    /** Les liens qui attendent leur feuille : un par feuille, après les médias. */
+    /** Les messages et les liens qui attendent leur feuille : un par feuille, après les médias. */
     private var pendingLinks: List<KernelKeepBatch> = emptyList()
     private val keptServed = MutableStateFlow(false)
+    private val messages = KernelKeptPreparer(fetcher, thumbnails, clock)
 
     /** Les médias que la feuille à l'écran tient, jusqu'à ce qu'elle les remette à la garde. */
     private var shown: List<KernelIncoming> = emptyList()
@@ -272,6 +274,20 @@ class KernelKeepCoordinator @Inject constructor(
 
     override fun keep(mark: KernelLinkMark) {
         if (servesKept.value) links.keep(mark, ::present)
+    }
+
+    /** Le compte se fige au geste, et la lecture se voit ([isPreparing]) ; un second geste pendant ce temps est sans effet. */
+    override fun keep(source: KernelKeptSource) {
+        val owner = account.current() ?: return
+        if (!servesKept.value || links.takesUp(source.message.id, owner, ::present)) return
+        if (!preparing.compareAndSet(expect = false, update = true)) return
+        val job = appScope.launch {
+            val prepared = messages.prepare(source, owner)
+            if (account.current() == owner) links.settle(prepared, owner, ::present) else prepared.discard()
+        }
+        preparation = job
+        if (account.current() != owner) job.cancel()
+        job.invokeOnCompletion { preparing.value = false }
     }
 
     override fun gesture(): (List<KernelKeepRequest>) -> Unit {
@@ -376,7 +392,7 @@ class KernelKeepCoordinator @Inject constructor(
         if (presents) navigator.sheet()
     }
 
-    /** Un lien qui demande le code : sa feuille se présente, après celle qui est à l'écran. */
+    /** Un message ou un lien qui demande le code : sa feuille se présente, après celle qui est à l'écran. */
     fun present(parcel: KernelKeptParcel, owner: String) {
         if (owner != account.current()) return parcel.draft.discard()
         val presents = synchronized(lock) {

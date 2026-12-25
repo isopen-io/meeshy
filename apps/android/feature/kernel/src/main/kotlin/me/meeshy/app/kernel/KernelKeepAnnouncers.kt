@@ -21,13 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.feedback.FeedbackToastEnd
-import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 
 /** Les mots d'une garde finie : ce qui a échoué, par son nom, le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
@@ -161,7 +161,7 @@ class KernelKeepToasts @Inject constructor(
     }
 }
 
-/** Les toasts d'un lien gardé (#26059), mêmes gestes que ceux d'un média. */
+/** Les toasts d'un message (#26055) ou d'un lien (#26059) gardé, mêmes gestes que ceux d'un média. */
 @Singleton
 class KernelKeptToasts @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -172,7 +172,7 @@ class KernelKeptToasts @Inject constructor(
 
     private val offered = KernelRetryToast(toasts, appScope)
 
-    override fun kept() = inKernel(R.string.kernel_bookmark_done)
+    override fun kept(thing: KernelKeptThing) = inKernel(thing.said(R.string.kernel_kept_done, R.string.kernel_bookmark_done))
 
     override fun alreadyKept() = inKernel(R.string.kernel_kept_already)
 
@@ -182,13 +182,42 @@ class KernelKeptToasts @Inject constructor(
         onTap = navigator::kernel,
     )
 
-    override fun inProgress() = refuse(R.string.kernel_bookmark_inProgress)
+    private fun KernelKeptThing.said(message: Int, link: Int): Int = if (this == KernelKeptThing.MESSAGE) message else link
 
-    override fun notKept(subject: KernelLinkMark.Subject) = refuse(
-        if (subject == KernelLinkMark.Subject.COMMUNITY) R.string.kernel_bookmark_community_notKept else R.string.kernel_bookmark_notKept,
+    override fun inProgress(thing: KernelKeptThing) = refuse(thing.said(R.string.kernel_kept_inProgress, R.string.kernel_bookmark_inProgress))
+
+    override fun notKept(thing: KernelKeptThing) = refuse(
+        when (thing) {
+            KernelKeptThing.MESSAGE -> R.string.kernel_kept_notKept
+            KernelKeptThing.PUBLICATION -> R.string.kernel_bookmark_notKept
+            KernelKeptThing.COMMUNITY -> R.string.kernel_bookmark_community_notKept
+        },
     )
 
-    override fun unconfirmed() = refuse(R.string.kernel_bookmark_unconfirmed)
+    override fun refused(refusal: KernelKeptRefusal) = refuse(
+        when (refusal) {
+            KernelKeptRefusal.GONE -> R.string.kernel_kept_refusal_gone
+            KernelKeptRefusal.PROTECTED -> R.string.kernel_kept_refusal_protected
+            KernelKeptRefusal.LIVE_PLACE -> R.string.kernel_kept_refusal_livePlace
+            KernelKeptRefusal.NOT_A_PERSON -> R.string.kernel_kept_refusal_notAPerson
+            KernelKeptRefusal.NOT_SENT -> R.string.kernel_kept_refusal_notSent
+            KernelKeptRefusal.UNDECRYPTED -> R.string.kernel_kept_refusal_undecrypted
+            KernelKeptRefusal.UNKNOWN_TYPE -> R.string.kernel_kept_refusal_unknownType
+        },
+    )
+
+    override fun unread(reason: KernelKeepRefusal) = refuse(
+        when (reason) {
+            KernelKeepRefusal.TOO_LARGE -> R.string.kernel_kept_tooLarge
+            KernelKeepRefusal.DEVICE_MEMORY -> R.string.kernel_keep_device_memory
+            KernelKeepRefusal.UNREADABLE -> R.string.kernel_keep_unreadable
+            KernelKeepRefusal.UNREACHABLE -> R.string.kernel_keep_offline
+        },
+    )
+
+    override fun tooLarge() = refuse(R.string.kernel_kept_tooLarge)
+
+    override fun unconfirmed(thing: KernelKeptThing) = refuse(thing.said(R.string.kernel_kept_unconfirmed, R.string.kernel_bookmark_unconfirmed))
 
     private fun refuse(message: Int) = toasts.show(context.getString(message), FeedbackToastKind.ERROR)
 
@@ -197,7 +226,8 @@ class KernelKeptToasts @Inject constructor(
         offered.offer(KernelKeepCopy.withAction(reason, context.getString(R.string.kernel_retry)), forget, retry)
     }
 
-    override fun maybeKept(forget: () -> Unit, retry: () -> Unit) = offered.offer(context.getString(R.string.kernel_bookmark_maybeKept), forget, retry)
+    override fun maybeKept(thing: KernelKeptThing, forget: () -> Unit, retry: () -> Unit) =
+        offered.offer(context.getString(thing.said(R.string.kernel_kept_maybeKept, R.string.kernel_bookmark_maybeKept)), forget, retry)
 
     override fun retryWithdrawn() = offered.withdraw()
 }

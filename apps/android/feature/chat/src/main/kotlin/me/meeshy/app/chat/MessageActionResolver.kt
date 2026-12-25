@@ -15,7 +15,8 @@ internal data class MessageActionTiers(
  *
  * - Les actions de contenu (répondre, lien, éditer, sélectionner, traduire, copier, imager, enregistrer, garder au Kernel) sont
  *   principales ; la suppression l'est aussi, à un geste, juste avant « Plus… ».
- * - Au-delà du plafond, ce qui a un jumeau dans « Plus… » y passe d'abord, dans l'ordre fixé par [OVERFLOW_ORDER].
+ * - Au-delà du plafond, ce qui a un jumeau dans « Plus… » y passe d'abord, dans l'ordre fixé par [OVERFLOW_ORDER] ; garder un
+ *   message ENTIER au Kernel (`kernelYields`) cède sa place avant tout geste quotidien.
  * - Vue unique, message supprimé ou éphémère échu : aucune entrée de contenu, seulement Supprimer et les infos.
  */
 internal object MessageActionResolver {
@@ -44,7 +45,7 @@ internal object MessageActionResolver {
         MessageAction.Edit,
     )
 
-    fun split(offered: List<MessageAction>, contentHidden: Boolean = false): MessageActionTiers {
+    fun split(offered: List<MessageAction>, contentHidden: Boolean = false, kernelYields: Boolean = false): MessageActionTiers {
         val deletion = offered.firstOrNull { it in DELETIONS }
         if (contentHidden) {
             val primary = listOfNotNull(deletion)
@@ -53,7 +54,8 @@ internal object MessageActionResolver {
         val limit = MessageActionPolicy.MAX_PRIMARY_ACTIONS
         val candidates = CONTENT_ORDER.filter { it in offered }
         val excess = candidates.size - limit
-        val dropped = if (excess > 0) OVERFLOW_ORDER.filter { it in candidates }.take(excess).toSet() else emptySet()
+        val order = if (kernelYields) listOf(MessageAction.KeepInKernel) + OVERFLOW_ORDER else OVERFLOW_ORDER
+        val dropped = if (excess > 0) order.filter { it in candidates }.take(excess).toSet() else emptySet()
         val kept = candidates.filterNot { it in dropped }.take(limit)
         val primary = kept + listOfNotNull(deletion)
         return MessageActionTiers(primary, offered.filterNot { it in primary })

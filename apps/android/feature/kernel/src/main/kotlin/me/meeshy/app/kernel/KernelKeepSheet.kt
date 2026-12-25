@@ -35,12 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.keep.KernelKeepStage
+import me.meeshy.core.kernel.kept.KernelKeptSubject
+import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
-import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
@@ -57,8 +58,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
     val items by viewModel.items.collectAsStateWithLifecycle()
-    val link by viewModel.link.collectAsStateWithLifecycle()
-    if (items.isEmpty() && link == null) {
+    val subject by viewModel.subject.collectAsStateWithLifecycle()
+    if (items.isEmpty() && subject == null) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
@@ -80,7 +81,8 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
             KernelKeepTopBar(onClose = close)
             KernelKeepLayout(
                 items = items,
-                link = link,
+                subject = subject,
+                vault = (host as? KernelHost.Ready)?.vault,
                 onPreview = {
                     focus.clearFocus()
                     previewed = it
@@ -108,13 +110,14 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
 }
 
 /** Sous l'aperçu, la feuille reste composée — le code tapé y attend — mais un lecteur d'écran ne la parcourt plus. */
-private fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
+internal fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
 
 /** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
 @Composable
 private fun KernelKeepLayout(
     items: List<KernelIncoming>,
-    link: KernelLinkMark?,
+    subject: KernelKeptSubject?,
+    vault: KernelVault?,
     onPreview: (KernelIncoming) -> Unit,
     onRemove: (KernelIncoming) -> Unit,
     code: @Composable () -> Unit,
@@ -124,9 +127,21 @@ private fun KernelKeepLayout(
         val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
         Column {
             Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
-            if (link != null) KernelKeepLink(link) else KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+            when (subject) {
+                is KernelKeptSubject.Link -> KernelKeepLink(subject.mark)
+                is KernelKeptSubject.Message -> KeepMessage(subject, vault)
+                null -> KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+            }
         }
     }
+}
+
+/** Le dossier d'un fichier du message peut avoir son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre. */
+@Composable
+private fun KeepMessage(message: KernelKeptSubject.Message, vault: KernelVault?) {
+    if (vault == null) return KernelKeepMessage(message, hasOwnCode = false)
+    val state by vault.state.collectAsStateWithLifecycle()
+    KernelKeepMessage(message, hasOwnCode = state.status?.categories.orEmpty().any { it.mode == KernelCategoryMode.OWN_CODE && it.category in message.categories })
 }
 
 @Composable

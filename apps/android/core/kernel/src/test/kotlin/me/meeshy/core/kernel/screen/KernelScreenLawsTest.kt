@@ -108,7 +108,7 @@ class KernelScreenLawsTest {
     @Test
     fun `les puces filtrent un seul contenu, Réglages ouvre une feuille et reste épinglée`() {
         assertThat(KernelHomeChip.scrolling).containsExactly(
-            KernelHomeChip.RECENTS, KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES,
+            KernelHomeChip.RECENTS, KernelHomeChip.CONVERSATIONS, KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES,
             KernelHomeChip.IMAGES, KernelHomeChip.VIDEOS, KernelHomeChip.DOCUMENTS, KernelHomeChip.MUSIC,
         ).inOrder()
         assertThat(KernelHomeChip.HOME).isEqualTo(KernelHomeChip.RECENTS)
@@ -125,8 +125,9 @@ class KernelScreenLawsTest {
     @Test
     fun `les puces des liens n'existent que si la passerelle en garde`() {
         assertThat(KernelHomeChip.scrolling(servesKept = true)).isEqualTo(KernelHomeChip.scrolling)
-        assertThat(KernelHomeChip.scrolling(servesKept = false).none { it.showsLinks }).isTrue()
-        assertThat(KernelHomeChip.entries.filter { it.showsLinks }).containsExactly(KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES)
+        assertThat(KernelHomeChip.scrolling(servesKept = false).none { it.showsKept }).isTrue()
+        assertThat(KernelHomeChip.entries.filter { it.showsKept })
+            .containsExactly(KernelHomeChip.CONVERSATIONS, KernelHomeChip.PUBLICATIONS, KernelHomeChip.COMMUNITIES)
         assertThat(KernelHomeChip.PUBLICATIONS.folder).isNull()
     }
 

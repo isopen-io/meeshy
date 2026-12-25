@@ -159,5 +159,5 @@ private fun audioRequest(audio: BubbleAudio): KernelKeepRequest? {
 
 private const val IMAGE_KIND = "image/*"
 private const val VIDEO_KIND = "video/*"
-private const val AUDIO_KIND = "audio/*"
+internal const val AUDIO_KIND = "audio/*"
 private const val MILLIS_PER_SECOND = 1000L

@@ -8,10 +8,11 @@ import me.meeshy.core.kernel.vault.KernelPhase
 
 /**
  * K2 (#22450, refait par #23820) : les puces du Kernel ouvert FILTRENT un seul contenu — « Récents » (photos et
- * vidéos), les liens gardés (#26059), puis un type par dossier —, et « Réglages », épinglée hors du défilement, ouvre les réglages.
+ * vidéos), ce qui se garde entier ou par lien (#26081), puis un type par dossier —, et « Réglages », épinglée hors du défilement, ouvre les réglages.
  */
 public enum class KernelHomeChip(public val folder: KernelCategory?) {
     RECENTS(null),
+    CONVERSATIONS(null),
     PUBLICATIONS(null),
     COMMUNITIES(null),
     IMAGES(KernelCategory.IMAGE),
@@ -26,20 +27,20 @@ public enum class KernelHomeChip(public val folder: KernelCategory?) {
     /** Photos et vidéos en grille ; documents et musique en liste. */
     public val showsGrid: Boolean get() = this == RECENTS || this == IMAGES || this == VIDEOS
 
-    /** Des cartes relues en direct, pas des fichiers. */
-    public val showsLinks: Boolean get() = this == PUBLICATIONS || this == COMMUNITIES
+    /** Le dossier gardé (#26081) : des messages, ou des cartes relues en direct ; jamais des fichiers. */
+    public val showsKept: Boolean get() = this == CONVERSATIONS || this == PUBLICATIONS || this == COMMUNITIES
 
     public companion object {
-        public val scrolling: List<KernelHomeChip> = listOf(RECENTS, PUBLICATIONS, COMMUNITIES, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
+        public val scrolling: List<KernelHomeChip> = listOf(RECENTS, CONVERSATIONS, PUBLICATIONS, COMMUNITIES, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
 
-        /** Une passerelle qui ne garde pas de lien n'a pas leurs puces. */
-        public fun scrolling(servesKept: Boolean): List<KernelHomeChip> = scrolling.filter { servesKept || !it.showsLinks }
+        /** Une passerelle sans dossier gardé n'a pas ses puces. */
+        public fun scrolling(servesKept: Boolean): List<KernelHomeChip> = scrolling.filter { servesKept || !it.showsKept }
 
-        /** La puce où une ligne du dossier gardé se range ; `null` : aucune ne la montre encore. */
-        public fun holding(summary: KernelKeptSummary): KernelHomeChip? = when ((summary as? KernelKeptSummary.Link)?.link?.target) {
+        /** La puce où une ligne du dossier gardé se range : un message, ou ce qui ne se lit pas, va aux conversations. */
+        public fun holding(summary: KernelKeptSummary): KernelHomeChip = when ((summary as? KernelKeptSummary.Link)?.link?.target) {
             is KernelKeptLink.Post -> PUBLICATIONS
             is KernelKeptLink.Community -> COMMUNITIES
-            null -> null
+            null -> CONVERSATIONS
         }
 
         /** Hors du défilement, au bout de la rangée : ce qui ouvre une feuille plutôt qu'un contenu. */

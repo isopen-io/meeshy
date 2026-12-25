@@ -45,6 +45,8 @@ object MessageMenuEntries {
          * sans lui, « Ajouter au Kernel » n'existe pas. Une pièce scellée n'a pas d'adresse, donc pas de verbe.
          */
         val offersKernel: Boolean = false,
+        /** Le Kernel est là, le serveur garde des messages, et celui-ci peut l'être ENTIER (#26055, iOS `keepsWholeMessage`). */
+        val keepsWholeMessage: Boolean = false,
     ) {
         private val showsNothing: Boolean get() = isGone || isViewOnce
 
@@ -110,10 +112,16 @@ object MessageMenuEntries {
 
     /**
      * « Ajouter au Kernel » (G1 à G3, loi 9) : la garde d'« Enregistrer » — contenu montré, message accusé, loi de sortie
-     * ([MessageExitOffer.mayBeKept], qui admet en plus une pièce chiffrée ouverte ici) — pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
+     * ([MessageExitOffer.mayBeKept], qui admet en plus une pièce chiffrée ouverte ici) — pour le message ENTIER quand le
+     * serveur en garde (#26055), sinon pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
      */
     private fun Facts.offersKeepInKernel(): Boolean =
-        offersKernel && pieces.size == 1 && showsContent && isLive && exits.mayBeKept
+        showsContent && isLive && exits.mayBeKept && (keepsWholeMessage || keepsOnePiece())
+
+    private fun Facts.keepsOnePiece(): Boolean = offersKernel && pieces.size == 1
+
+    /** Garder un message entier cède sa place avant tout geste quotidien ; sa seule pièce garde la sienne, après « Enregistrer ». */
+    fun kernelYields(facts: Facts): Boolean = facts.keepsWholeMessage && !facts.keepsOnePiece()
 
     private fun Facts.offersTranscription(): Boolean = showsContent && hasTimebasedMedia && !conversationIsEndToEnd
 

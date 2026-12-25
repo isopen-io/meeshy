@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
@@ -21,7 +22,6 @@ import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
-import me.meeshy.sdk.model.KernelLinkMark
 
 /**
  * La feuille G6 « Ajouter au Kernel » (#24445, miroir de `KernelKeepSheet` d'iOS) : le coffre vit le temps de la feuille,
@@ -58,10 +58,10 @@ class KernelKeepViewModel @Inject constructor(
     val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
 
     private val parcel = batch?.parcel
-    private val mutableLink = MutableStateFlow(parcel?.mark)
+    private val mutableSubject = MutableStateFlow(parcel?.subject)
 
-    /** Le lien que la feuille gardera, à la place de médias (#26059). */
-    val link: StateFlow<KernelLinkMark?> = mutableLink.asStateFlow()
+    /** Le message (#26055) ou le lien (#26059) que la feuille gardera, à la place de médias. */
+    val subject: StateFlow<KernelKeptSubject?> = mutableSubject.asStateFlow()
 
     /** La feuille se ferme : un code qui finit de se vérifier n'y garde plus rien. */
     private var isLeaving = false
@@ -94,7 +94,7 @@ class KernelKeepViewModel @Inject constructor(
         parcel?.draft?.discard()
         coordinator.sheetHandedOff()
         mutableItems.value = emptyList()
-        mutableLink.value = null
+        mutableSubject.value = null
     }
 
     private suspend fun start() {

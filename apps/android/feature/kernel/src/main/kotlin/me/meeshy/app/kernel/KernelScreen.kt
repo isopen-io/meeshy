@@ -139,8 +139,7 @@ internal fun KernelVaultContent(
         )
     }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
-        val links = KernelHomeLinks(kept, bookmarks).takeIf { vault.kept.isAvailable }
-        val facts = homeFacts(vault, state, library).copy(links = links)
+        val facts = homeFacts(vault, state, library).copy(kept = KernelHomeKept(kept, bookmarks).takeIf { vault.kept.isAvailable })
         val actions = remember(viewModel, vault) {
             KernelHomeActions(
                 decodeEverything = viewModel::decodeEverything,
@@ -153,7 +152,14 @@ internal fun KernelVaultContent(
                 codePadShown = vault::codePadShown,
                 openSettings = { settings = KernelSettingsPage.Main },
                 exit = leave,
-                kept = KernelKeptActions(reload = viewModel::reloadKept, loadMore = viewModel::loadMoreKept, delete = { viewModel.deleteKept(it) }),
+                kept = KernelKeptActions(
+                    reload = viewModel::reloadKept,
+                    loadMore = viewModel::loadMoreKept,
+                    delete = { viewModel.deleteKept(it) },
+                    open = viewModel::openKept,
+                    bytes = viewModel::keptBytes,
+                    languages = viewModel::readerLanguages,
+                ),
                 openLink = openLink,
             )
         }

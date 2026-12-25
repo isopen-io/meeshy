@@ -28,6 +28,7 @@ import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptReading
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.service.KernelKeptCreated
 import me.meeshy.core.kernel.service.KernelKeptDeposit
 import me.meeshy.core.kernel.service.KernelKeptRow
@@ -154,13 +155,14 @@ public class KernelKeptShelf internal constructor(
             }
         }
 
-    /** Garde le lien de [parcel], sauf si un signet désigne déjà la même publication ou communauté. */
+    /** Garde [parcel] : un lien, sauf si un signet désigne déjà la même publication ou communauté ; un message, tel quel. */
     public suspend fun keep(parcel: KernelKeptParcel, account: String): KernelKeepOutcome {
-        if (!parcel.draft.mayBeKept && find(parcel.target) != null) {
+        val link = parcel.subject as? KernelKeptSubject.Link
+        if (link != null && !parcel.draft.mayBeKept && find(link.target) != null) {
             parcel.draft.discard()
             return KernelKeepOutcome.AlreadyKept
         }
-        return keep(parcel.draft, account) { null }
+        return keep(parcel.draft, account, recheck = parcel.recheck)
     }
 
     /** L'appelant reprend [draft], échoué : quitter le Kernel ne l'oublie plus. */
