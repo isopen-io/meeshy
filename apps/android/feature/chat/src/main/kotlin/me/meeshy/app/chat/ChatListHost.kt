@@ -37,7 +37,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
-import me.meeshy.ui.component.bubble.ViewOnceConsumer
+import me.meeshy.ui.lifecycle.rememberIsChangingConfigurations
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -409,8 +409,9 @@ internal fun ChatListHost(
             .collect { ids -> actions.noteDisplayed(ids) }
     }
     DisposableEffect(actions) { onDispose { actions.noteDisplayed(emptyList()) } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { actions.consumeAfterReadOnExit() }
-    val viewOnceConsumer = remember(actions) { ViewOnceConsumer { id -> actions.consumeViewOnce(id) } }
+    val isChangingConfigurations = rememberIsChangingConfigurations()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!isChangingConfigurations()) actions.consumeAfterReadOnExit() }
+    val viewOnceConsumer = remember(actions) { actions.viewOnceConsumer() }
 
     // ROULEAU : l'ancien est demandé à 4 hauteurs d'écran du bord chargé — on ne le frappe jamais.
     // Le nombre de rangées est dans la clé : une page arrivée trop courte relance la demande.
@@ -469,7 +470,12 @@ internal fun ChatListHost(
             }
         }
     }
-    FileViewerHost(openedDocument, accentColor, host.navigation.onOpenConversation) { openedDocument = null }
+    FileViewerHost(
+        request = openedDocument,
+        accent = accentColor,
+        onOpenConversation = host.navigation.onOpenConversation,
+        onKeepInKernel = rememberDocumentKernelKeep(openedDocument, state) { openedDocument = null },
+    ) { openedDocument = null }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
             ChatVideoViewer(

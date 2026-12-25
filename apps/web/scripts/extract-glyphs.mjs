@@ -1490,3 +1490,12 @@ emit({
   constant: 'GLOBAL_SEARCH_GLYPHS',
   role: "LE JEU de la recherche generale (#21983) : le type d'un post trouve, charge avec la recherche, jamais dans le socle.",
 });
+
+const KERNEL = ['trash', 'gear', 'video-camera', 'music-note', 'file-text', 'backspace', 'info', 'check-circle', 'circle', 'caret-right', 'hourglass'];
+
+emit({
+  ids: KERNEL,
+  output: join(HERE, '../src/components/glyphs-kernel.ts'),
+  constant: 'KERNEL_GLYPHS',
+  role: 'LE JEU de My Kernel (#21489) : dossiers, pave de code, reglages, charge avec la route /kernel, jamais dans le socle.',
+});

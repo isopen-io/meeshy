@@ -113,13 +113,15 @@ public struct StoryPublishQueueItem: Codable, Identifiable, Sendable {
     /// au retour du réseau publierait la story seule. `nil` = row antérieure au
     /// champ, ou story seule : rien d'autre ne part.
     public let alsoAsReelPayload: Bool?
+    /// L'auteur permet de garder le RENDU (#22821) — persisté pour la même raison. `nil` = refus.
+    public let allowKeepingPayload: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id, tempStoryId, visibility, slidesPayload, repostOfId
         case mediaReferences, createdAt, retryCount, lastError, visibilityUserIds
         case originalLanguage, draftId, mentionsPayload, mentionsBySlidePayload
         case mediaAltPayload, mediaCaptionPayload, allowSoundExtractionPayload, targetTypePayload
-        case alsoAsReelPayload
+        case alsoAsReelPayload, allowKeepingPayload
     }
 
     public init(
@@ -137,7 +139,8 @@ public struct StoryPublishQueueItem: Codable, Identifiable, Sendable {
         mediaCaptionPayload: [String: String]? = nil,
         allowSoundExtractionPayload: Bool? = nil,
         targetTypePayload: String? = nil,
-        alsoAsReelPayload: Bool? = nil
+        alsoAsReelPayload: Bool? = nil,
+        allowKeepingPayload: Bool? = nil
     ) {
         let queueId = UUID().uuidString
         self.id = queueId
@@ -159,6 +162,7 @@ public struct StoryPublishQueueItem: Codable, Identifiable, Sendable {
         self.allowSoundExtractionPayload = allowSoundExtractionPayload
         self.targetTypePayload = targetTypePayload
         self.alsoAsReelPayload = alsoAsReelPayload
+        self.allowKeepingPayload = allowKeepingPayload
     }
 
     public init(from decoder: Decoder) throws {
@@ -187,6 +191,7 @@ public struct StoryPublishQueueItem: Codable, Identifiable, Sendable {
         self.allowSoundExtractionPayload = try container.decodeIfPresent(Bool.self, forKey: .allowSoundExtractionPayload)
         self.targetTypePayload = try container.decodeIfPresent(String.self, forKey: .targetTypePayload)
         self.alsoAsReelPayload = try container.decodeIfPresent(Bool.self, forKey: .alsoAsReelPayload)
+        self.allowKeepingPayload = try container.decodeIfPresent(Bool.self, forKey: .allowKeepingPayload)
     }
 }
 

@@ -500,10 +500,9 @@ struct PostDetailView: View {
                 }
                 if let translatable { SocialTranslationMenuItem(content: translatable, translation: translation) }
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
+                KeepingPermissionMenuItem.offered(for: displayPost)
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
-                    Button {
-                        Task { await viewModel.pinPost(postId) }
-                    } label: {
+                    Button { Task { await viewModel.pinPost(postId) } } label: {
                         Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
                     }
                     Button {

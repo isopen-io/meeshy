@@ -163,6 +163,21 @@ final class ProtectedContentTapTests: XCTestCase {
         XCTAssertTrue(reveal.contains("onOpenProtected(media)"), reveal)
     }
 
+    /// #26446 — le voile du message levé, la case floutée d'une bulle l'est aussi : un geste, pas deux.
+    /// La loi garde la vue unique voilée (`FocalMediaProtection`, #8537).
+    func test_wiring_bubbleGridCell_readsTheMessageReveal() throws {
+        let file = "Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift"
+        let host = try body(of: "fileprivate func makeGridCell(", in: file)
+        XCTAssertTrue(host.contains("messageRevealed: blurController.isRevealed"), host)
+        let revealed = try body(of: "private var isRevealed: Bool", in: file)
+        XCTAssertTrue(revealed.contains("FocalMediaProtection.state(for: attachment"), revealed)
+        XCTAssertTrue(revealed.contains("messageRevealed: messageRevealed"), revealed)
+        for (blurred, viewOnce, expected) in [(true, false, FocalMediaProtectionState.none), (true, true, .blurred(isViewOnce: true))] {
+            XCTAssertEqual(FocalMediaProtection.state(for: photo(id: "p", isBlurred: blurred, isViewOnce: viewOnce),
+                                                      isRevealed: false, messageRevealed: true), expected)
+        }
+    }
+
     func test_wiring_focalProtectedContent_neverOpensOnTheFirstTap() throws {
         let affordance = try body(of: "private var revealAffordance: some View",
                                   in: "Meeshy/Features/Focal/Row/FocalProtectedContent.swift")

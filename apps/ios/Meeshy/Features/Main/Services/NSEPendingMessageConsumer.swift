@@ -60,14 +60,8 @@ final class NSEPendingMessageConsumer {
         let (staged, corrupt) = await Self.readAndDecodePending()
         guard !staged.isEmpty || !corrupt.isEmpty else { return }
 
-        // Charges illisibles : on les retire pour ne pas les relire à chaque
-        // lancement. Le retrait reste ici — il journalise, et le journal porte
-        // l'identité de l'instance.
+        discard(corrupt)
         let fm = FileManager.default
-        for url in corrupt {
-            logger.error("NSE prefetch decode failed — dropping \(url.lastPathComponent, privacy: .public)")
-            fm.removeItemLogging(at: url, context: "corrupt NSE prefetch file", logger: logger)
-        }
         let decoded = await withoutDeleted(staged)
         guard !decoded.isEmpty else { return }
 
@@ -134,6 +128,14 @@ final class NSEPendingMessageConsumer {
             logger.info("Merged \(decodedAPIMessages.count) NSE messages into cache")
         } catch {
             logger.error("NSE message persist failed, keeping \(consumedFiles.count) file(s) for retry: \(error.localizedDescription)")
+        }
+    }
+
+    /// Charges illisibles : retirées, pour ne pas les relire à chaque lancement.
+    private func discard(_ corrupt: [URL]) {
+        for url in corrupt {
+            logger.error("NSE prefetch decode failed — dropping \(url.lastPathComponent, privacy: .public)")
+            FileManager.default.removeItemLogging(at: url, context: "corrupt NSE prefetch file", logger: logger)
         }
     }
 

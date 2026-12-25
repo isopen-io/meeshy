@@ -18,6 +18,12 @@ struct KernelDestroyRefusalTests {
         #expect(refusal(401, #"{"success":false}"#) == .accountSessionExpired)
     }
 
+    @Test("trop de changements de code se dit, et n'est pas la limite commune")
+    func codeChanges() {
+        #expect(refusal(429, #"{"code":"KERNEL_TOO_MANY_CODE_CHANGES"}"#, from: .kernelCodeStart) == .tooManyCodeChanges)
+        #expect(refusal(429, #"{"code":"RATE_LIMIT_EXCEEDED"}"#, from: .kernelCodeStart) == .server(status: 429))
+    }
+
     @Test("la confirmation par e-mail porte le mot de passe, et rend les mêmes refus")
     func confirmation() {
         let sent = KernelService.destroyConfirmation("t", "p")

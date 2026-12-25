@@ -16,18 +16,52 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { KernelServiceError, isKernelFolder, isKernelTarget, kernelOrigin } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp } from '../../services/kernel/kernel-effects';
+import type { UnifiedAuthRequest } from '../../middleware/auth';
+import type { KernelOpener } from '../../services/kernel/kernel-session';
+import { readAlertPosition } from '../../services/kernel/kernel-alert-position';
+import { readCodeProof } from '../../services/kernel/kernel-code-trial';
+import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
 import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
+import { forVaultJournal } from '../../services/auth/security-event-view';
 import { sendError, sendSuccess } from '../../utils/response.js';
 import { validatePagination } from '../../utils/pagination';
-import { acceptKernelParts, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
+import { acceptKernelParts, codeChangeRateLimit, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
 
 export type { KernelRoutesOptions };
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+const rows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value : []);
+
+const setupInput = (body: Record<string, unknown>): KernelSetupInput => ({
+  registrationRecord: str(body.registrationRecord),
+  wrappedMasterKey: str(body.wrappedMasterKey),
+  categories: rows(body.categories).map((c) => ({ category: str(c?.category), wrappedKey: str(c?.wrappedKey) })),
+  folders: rows(body.folders).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) })),
+  epoch: body.epoch,
+  codeKind: body.codeKind,
+});
+
+const openerOf = (request: FastifyRequest, body: Record<string, unknown>): KernelOpener => ({
+  accountSessionId: (request as unknown as UnifiedAuthRequest).authContext?.sessionId ?? null,
+  firstSinceLaunch: body.firstSinceLaunch === true,
+});
+
+function codeInput(body: Record<string, unknown>): KernelCodeInput {
+  const target = body.target ?? 'VAULT';
+  if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+  return {
+    target,
+    mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
+    registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
+    wrappedKey: str(body.wrappedKey),
+    codeKind: body.codeKind,
+  };
 }
 
 export default async function kernelMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
@@ -45,21 +79,15 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.startSetup(userId, str(body.registrationRequest)));
   }));
 
+  // L'ouverture d'essai (#26067) : le client rejoue une ouverture sur ce qu'il propose, avant que rien ne soit posé.
+  fastify.post('/kernel/setup/trial', auth, handle(async ({ userId, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.trySetup(userId, setupInput(body), str(body.startLoginRequest)));
+  }));
+
   fastify.post('/kernel/setup/finish', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const categories = Array.isArray(body.categories)
-      ? (body.categories as Array<Record<string, unknown>>).map((c) => ({ category: str(c?.category), wrappedKey: str(c?.wrappedKey) }))
-      : [];
-    return sendSuccess(reply, await service.finishSetup(userId, {
-      registrationRecord: str(body.registrationRecord),
-      wrappedMasterKey: str(body.wrappedMasterKey),
-      categories,
-      folders: Array.isArray(body.folders)
-        ? (body.folders as Array<Record<string, unknown>>).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) }))
-        : [],
-      epoch: body.epoch,
-      origin: kernelOrigin(body.origin),
-    }));
+    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), opener: openerOf(request, body), context: await kernelAttemptContextFrom(request) }));
   }));
 
   fastify.post('/kernel/unlock/start', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -71,8 +99,8 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const context = await kernelAttemptContextFrom(request);
-    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session);
+    const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
+    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body));
     if ('grant' in result) {
       const { target, deposit } = result.grant;
       if (!deposits && target === 'VAULT') void announceWaitingDeposits(fastify, { userId, ...deposit });
@@ -87,7 +115,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/unlock/abort', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const context = await kernelAttemptContextFrom(request);
+    const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
     const failure = await service.abortUnlock(userId, str(body.loginId), context);
     return sendError(reply, failure.destroyed ? 410 : 400, 'WRONG_CODE', {
       code: failure.destroyed ? 'KERNEL_VAULT_DESTROYED' : 'KERNEL_WRONG_CODE',
@@ -100,24 +128,29 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, { locked: true });
   }));
 
-  fastify.post('/kernel/code/start', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/code/start', { ...auth, config: { rateLimit: codeChangeRateLimit() } }, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     return sendSuccess(reply, await service.startCodeChange(userId, session, target, str(body.registrationRequest)));
   }));
 
+  fastify.post('/kernel/code/trial', { ...auth, config: { rateLimit: codeChangeRateLimit() } }, handle(async ({ userId, session, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.tryCodeChange(userId, session, codeInput(body), str(body.startLoginRequest)));
+  }));
+
   fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const target = body.target ?? 'VAULT';
-    if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    await service.finishCodeChange(userId, session, {
-      target,
-      mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
-      registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
-      wrappedKey: str(body.wrappedKey),
-      origin: kernelOrigin(body.origin),
-    });
+    await service.finishCodeChange(userId, session, { ...codeInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), context: await kernelAttemptContextFrom(request) });
+    return sendSuccess(reply, await service.status(userId, deposits));
+  }));
+
+  // La position GPS dans les courriels d'alerte (#22777) : coffre ouvert, jamais activée d'elle-même.
+  fastify.put('/kernel/alert-position', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
+    const { enabled } = (request.body ?? {}) as Record<string, unknown>;
+    if (typeof enabled !== 'boolean') throw new KernelServiceError('INVALID_INPUT', { reason: 'enabled' });
+    await service.allowAlertPosition(userId, session, enabled);
     return sendSuccess(reply, await service.status(userId, deposits));
   }));
 
@@ -198,17 +231,17 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Journal (N13) et destruction (N14, W1) ─────────────────────────────────
 
-  // `?interrupted=1` : le client sait montrer une ouverture interrompue autrement qu'un échec (#26124).
+  // `?all=1` : le client nomme chaque événement (#21623) ; `?interrupted=1` : les ouvertures interrompues seules en plus (#26124).
   fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, request, reply }) => {
     await service.requireSession(userId, session);
-    const { interrupted } = request.query as Record<string, unknown>;
+    const { all, interrupted } = request.query as Record<string, unknown>;
     const rows = await fastify.prisma.securityEvent.findMany({
-      where: { userId, eventType: { in: kernelJournalTypes({ interrupted: interrupted === '1' }) } },
+      where: { userId, eventType: { in: [...kernelJournalTypes({ everything: all === '1', interrupted: interrupted === '1' })] } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true },
     });
-    return sendSuccess(reply, rows.map((r) => ({
+    return sendSuccess(reply, rows.map(forVaultJournal).map((r) => ({
       kind: r.eventType,
       success: r.status === 'SUCCESS',
       at: r.createdAt.toISOString(),

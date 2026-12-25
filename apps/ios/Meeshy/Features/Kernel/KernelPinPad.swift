@@ -1,3 +1,4 @@
+import MeeshySDK
 import MeeshyUI
 import SwiftUI
 import UIKit
@@ -17,6 +18,9 @@ struct KernelPinPad: View {
     var recommendsAlphanumeric = false
     /// L'assistant a déjà fait choisir le type (N1a) : pas de bascule ici.
     var allowsAlphanumeric = true
+    /// La forme du code, quand le serveur la dit (#22929) : le pavé s'ouvre dedans, et la bascule reste offerte, car elle peut
+    /// être périmée. Elle peut arriver après lui.
+    var kind: KernelCodeKind?
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
     var rejection: Int = 0
@@ -25,15 +29,17 @@ struct KernelPinPad: View {
     /// La hauteur que l'hôte lui laisse, quand il la partage lui-même : mesurée ici, elle arrive parfois après la dernière image,
     /// et les touches restent à la taille d'avant.
     var givenHeight: CGFloat?
-    let onSubmit: (String) -> Void
+    /// Le code, et la forme sous laquelle il a été tapé.
+    let onSubmit: (String, KernelCodeKind) -> Void
 
     @State private var entry = KernelPinEntry()
-    @State private var alphanumeric = false
+    @State private var chosen: KernelCodeKind?
     @State private var shake: CGFloat = 0
     /// Le battement du dernier point (#23671) : rempli et grossi avant que le code parte. Sa tâche s'annule si le
     /// pavé disparaît ou si l'app quitte l'avant-plan : un code ne part jamais d'un pavé qu'on a quitté.
     @State private var lastDotBeat: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
     /// La place que la surface donne au pavé (#25157) : la touche s'en déduit (`KernelPinPadLook.keySide`).
@@ -48,6 +54,11 @@ struct KernelPinPad: View {
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
     private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
 
+    private var shownKind: KernelCodeKind { KernelPinKindLaw.shown(served: kind, chosen: chosen) }
+    private var alphanumeric: Bool { shownKind == .alphanumeric }
+    /// Le champ servi prend le clavier ; pas depuis une page que le panneau monte d'avance.
+    private var opensKeyboard: Bool { kind == .alphanumeric && alphanumeric && isCurrentPage }
+
     var body: some View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
         ScrollView {
@@ -56,6 +67,7 @@ struct KernelPinPad: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
         .onDisappear(perform: cancelLastDotBeat)
+        .adaptiveOnChange(of: opensKeyboard, initial: true) { _, opens in if opens { focus = .code } }
         .adaptiveOnChange(of: scenePhase) { _, phase in
             if KernelPinPadLook.cancelsLastDotBeat(phase) { cancelLastDotBeat() }
         }
@@ -98,13 +110,14 @@ struct KernelPinPad: View {
 
     private var typeSwitch: some View {
         Button(alphanumeric
-                   ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+                   ? KernelCodeKind.digits.title
                    : recommendsAlphanumeric
                        ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
-                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                       : KernelCodeKind.alphanumeric.title) {
+                let next: KernelCodeKind = alphanumeric ? .digits : .alphanumeric
                 entry.clear()
-                alphanumeric.toggle()
-                focus = alphanumeric ? .code : nil
+                chosen = next
+                focus = next == .alphanumeric ? .code : nil
             }
             .font(.footnote)
     }
@@ -140,8 +153,12 @@ struct KernelPinPad: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(filledCount) chiffres saisis"))
+        .accessibilityLabel(Self.countLabel(filledCount))
         .accessibilityValue(isWorking ? String(localized: "kernel.pin.working", defaultValue: "Vérification du code") : "")
+    }
+
+    static func countLabel(_ count: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(localized: "kernel.pin.count", defaultValue: "\(count) chiffres saisis", bundle: bundle, locale: locale)
     }
 
     private var alphanumericField: some View {
@@ -212,7 +229,7 @@ struct KernelPinPad: View {
             }
             lastDotBeat = nil
             HapticFeedback.soft()
-            onSubmit(code)
+            onSubmit(code, .digits)
         }
     }
 
@@ -226,10 +243,44 @@ struct KernelPinPad: View {
 
     /// Le code validé vibre, légèrement (#25157) ; un code trop court ne part pas et ne vibre pas.
     private func submit() {
+        let kind = shownKind
         guard let code = entry.submit(minimumLength: minimumLength) else { return }
         HapticFeedback.soft()
-        onSubmit(code)
+        onSubmit(code, kind)
     }
+}
+
+extension KernelCodeKind {
+    /// Le nom d'une forme : la bascule du pavé et les réglages disent le même mot.
+    nonisolated var title: String {
+        switch self {
+        case .digits: String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+        case .alphanumeric: String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")
+        }
+    }
+}
+
+/// **Quelle forme le pavé montre** (#22929) : celle qu'on a choisie à la bascule, sinon celle que le serveur dit, sinon les
+/// chiffres. La forme servie ne choisit que le DÉPART : une passerelle plus ancienne a pu changer le code sans la mettre à
+/// jour, et un code juste doit toujours pouvoir se saisir. Servie en cours de saisie, elle ne reprend donc rien à la main.
+nonisolated enum KernelPinKindLaw {
+    static func shown(served: KernelCodeKind?, chosen: KernelCodeKind?) -> KernelCodeKind { chosen ?? served ?? .digits }
+}
+
+/// **La forme du dernier code du coffre qui a ouvert ici** (#22847), par compte : un Kernel créé avant que le serveur ne dise
+/// la forme s'ouvre quand même au bon clavier dès la deuxième fois. La forme seulement, jamais le code ; ce que le serveur
+/// dit l'emporte.
+nonisolated enum KernelCodeKindMemory {
+    static func remembered(for account: String?, in defaults: UserDefaults = .standard) -> KernelCodeKind? {
+        account.flatMap { defaults.string(forKey: key($0)) }.flatMap(KernelCodeKind.init(rawValue:))
+    }
+
+    static func opened(with kind: KernelCodeKind, for account: String?, in defaults: UserDefaults = .standard) {
+        guard let account else { return }
+        defaults.set(kind.rawValue, forKey: key(account))
+    }
+
+    private static func key(_ account: String) -> String { "kernel.codeKind.\(account)" }
 }
 
 /// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point

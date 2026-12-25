@@ -148,6 +148,10 @@ data class ApiRepostOf(
     val expiresAt: String? = null,
     /** Le post SOURCE a fermé ses commentaires (#16541) : une republication hérite de la fermeture. Absent = ouverts. */
     val commentsDisabled: Boolean = false,
+    /** L'auteur du post SOURCE laisse garder son rendu dans le Kernel d'un autre (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean = false,
+    /** La publication SOURCE est elle-même la copie d'une source éphémère d'un autre ; absent d'une vieille passerelle = non. */
+    val copiesEphemeralSource: Boolean = false,
 )
 
 /** A comment on a post — port of APIPostComment (PostModels.swift). */
@@ -276,6 +280,15 @@ data class ApiPost(
     val rankingSource: String? = null,
     /** L'auteur (ou la modération) a fermé les commentaires de CE post (#16541) ; absent d'une vieille passerelle = ouverts. */
     val commentsDisabled: Boolean = false,
+    /** L'auteur laisse les autres garder le RENDU de cette œuvre dans leur Kernel (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean = false,
+    /** La source d'un repartage ; servie sans [repostOf], elle a été retirée. */
+    val repostOfId: String? = null,
+    /**
+     * La COPIE d'une source éphémère : ses médias et sa scène viennent d'un autre auteur, même quand la source a été détachée
+     * (iOS `APIPost.copiesEphemeralSource`). La passerelle ne le sert que vrai : absent vaut faux.
+     */
+    val copiesEphemeralSource: Boolean = false,
 )
 
 /** Les liens suivis servis : la carte hissée si non vide, sinon celle de `metadata`. */

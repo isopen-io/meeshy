@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "sticker.ref.mediaUnavailable",
+          "androidName": "sticker_ref_media_unavailable",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.item",
+          "androidName": "sticker_gif_item",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.chip.gif",
+          "androidName": "sticker_flat_chip_gif",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.kind.label",
+          "androidName": "sticker_gif_kind_label",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.kind.gifs",
+          "androidName": "sticker_gif_kind_gifs",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.kind.stickers",
+          "androidName": "sticker_gif_kind_stickers",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.empty",
+          "androidName": "sticker_gif_empty",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.failed",
+          "androidName": "sticker_gif_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.gif.poweredBy",
+          "androidName": "sticker_gif_powered_by",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

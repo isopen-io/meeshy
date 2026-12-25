@@ -109,6 +109,17 @@ final class KernelPanelLockTests: XCTestCase {
         XCTAssertTrue(departure.observe(onScreen: false))
     }
 
+    func test_departure_aPageStillSlidingIn_hasNotLeft_thenLeavesLikeAnother() {
+        var departure = KernelPageDeparture()
+
+        XCTAssertFalse(departure.observe(onScreen: false, arriving: true), "choisie, elle glisse encore vers l'écran")
+        XCTAssertFalse(departure.observe(onScreen: true, arriving: true))
+        XCTAssertTrue(departure.observe(onScreen: false, arriving: true), "ensuite, en sortir la verrouille")
+
+        var neighbour = KernelPageDeparture()
+        XCTAssertTrue(neighbour.observe(onScreen: false, arriving: false), "une page qui n'est pas choisie ne garde rien d'ouvert")
+    }
+
     /// Le câblage, que les lois ci-dessus ne voient pas : la page du panneau
     /// verrouille en sortant, et l'hôte remet chaque `kernel:state` au modèle.
     func test_wiring_thePanelPageLocksOnLeave_andTheRootHandsEveryStateEventToTheModel() throws {

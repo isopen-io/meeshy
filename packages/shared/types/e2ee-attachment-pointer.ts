@@ -18,6 +18,8 @@
  */
 import { z } from 'zod';
 
+import { e2eeAttachmentProtectionSchema, type E2EEAttachmentProtection } from './e2ee-attachment-protection.js';
+
 /** Le seul format de blob que cette version sait rouvrir. */
 export const E2EE_ATTACHMENT_SCHEME_CLIENT_V1 = 'client-v1' as const;
 
@@ -67,6 +69,14 @@ export const e2eeAttachmentPointerSchema = z.object({
   transcript: optionally(z.object({ text: z.string(), language: optionally(z.string()) })),
   /** L'affiche d'une vidéo ou la vignette d'une photo : un autre blob, sous sa propre clé. */
   thumbnail: optionally(e2eeAttachmentThumbnailSchema),
+  /**
+   * Ce que l'auteur impose à la pièce (#26446). Absente ou hors contrat, elle est
+   * INCONNUE et ne fait jamais tomber la pièce (#9223).
+   */
+  protection: z.unknown().optional().transform((value): E2EEAttachmentProtection | undefined => {
+    const protection = e2eeAttachmentProtectionSchema.safeParse(value);
+    return protection.success ? protection.data : undefined;
+  }),
 });
 
 export type E2EEAttachmentPointer = Readonly<z.output<typeof e2eeAttachmentPointerSchema>>;

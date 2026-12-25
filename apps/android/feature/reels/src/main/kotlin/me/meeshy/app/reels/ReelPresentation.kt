@@ -1,5 +1,6 @@
 package me.meeshy.app.reels
 
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.app.feed.SocialTexts
 import me.meeshy.app.feed.SocialTranslationRow
 import me.meeshy.app.feed.versionOf
@@ -17,6 +18,10 @@ import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
+import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.RenderedKeepWork
+import me.meeshy.sdk.model.renderedKeep
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
@@ -80,6 +85,17 @@ data class ReelPresentation(
     val commentsDisabled: Boolean = false,
     /** Fermés par ce réel ou par celui qu'il republie : la feuille se lit, son composeur cède la place au bandeau. */
     val commentsClosed: Boolean = false,
+    /** Ce que le réel laisse entrer dans le Kernel de ce lecteur (#24654), et le média qu'il montre quand il n'y en a qu'un à l'image. */
+    val kernelKeep: PublicationKernelKeep? = null,
+    /** Mon œuvre composée porte la coche « Autoriser à garder dans le Kernel » (#22821), avec l'état servi. */
+    val offersKeepingPermission: Boolean = false,
+    val allowsKeeping: Boolean = false,
+    /** L'auteur laisse garder le RENDU : l'offre quand les fichiers ne se gardent pas. */
+    val renderedKeep: RenderedKeepWork? = null,
+    /** De qui vient l'œuvre, et de quand : dit sous le rendu avant de le garder (#24654). */
+    val kernelProvenance: KeepProvenance? = null,
+    /** Les identifiants des images de [imageUrls], au même rang : la page montrée dit lequel est « ce média ». */
+    val imageIds: List<String> = emptyList(),
 ) {
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
@@ -110,6 +126,7 @@ object ReelBuilder {
         posts: List<ApiPost>,
         mediaBaseUrl: String?,
         preferences: LanguageResolver.ContentLanguagePreferences? = null,
+        viewerId: String? = null,
     ): List<ReelPresentation> =
         posts.asSequence()
             .filter { it.type?.uppercase() == "REEL" }
@@ -121,7 +138,7 @@ object ReelBuilder {
                 val scene = ReelScene.project(post, mediaBaseUrl, preferences)
                 if (layout is ReelMediaLayout.Empty && scene == null) return@mapNotNull null
                 val resolve = { url: String -> resolveMediaUrl(url, mediaBaseUrl) }
-                val images = feedMedia.filter { it.type == FeedMediaType.IMAGE }.mapNotNull { it.url?.let(resolve) }
+                val images = feedMedia.filter { it.type == FeedMediaType.IMAGE && it.url != null }
                 val audioMedia = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }
                     .firstOrNull { it.mimeType.orEmpty().startsWith("audio/") && !it.fileUrl.isNullOrBlank() }
                 val audio = audioMedia?.servedAudioUrl(
@@ -137,7 +154,8 @@ object ReelBuilder {
                     posterUrl = (video?.thumbnailUrl ?: feedMedia.firstOrNull()?.thumbnailUrl)?.let(resolve),
                     posterThumbHash = (video?.thumbHash ?: feedMedia.firstOrNull()?.thumbHash)?.takeIf { it.isNotBlank() },
                     layout = layout,
-                    imageUrls = images,
+                    imageUrls = images.mapNotNull { it.url?.let(resolve) },
+                    imageIds = images.map { it.id },
                     audioUrl = audio,
                     username = post.author?.username?.takeIf { it.isNotBlank() },
                     authorId = post.author?.id,
@@ -165,6 +183,11 @@ object ReelBuilder {
                     backdrop = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }.firstNotNullOfOrNull { MediaChromeBackdrop.postMedia(it) },
                     commentsDisabled = post.commentsDisabled,
                     commentsClosed = post.commentsClosed,
+                    offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
+                    allowsKeeping = post.allowKeeping,
+                    renderedKeep = post.renderedKeep,
+                    kernelProvenance = KeepProvenance.of(post),
+                    kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )
             }
             .toList()

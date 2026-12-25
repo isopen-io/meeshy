@@ -52,6 +52,8 @@ private struct CommentCameraModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // L'appui long « Ajouter au Kernel » des pièces, pour les trois hôtes de commentaire (#23134).
+            .modifier(KernelPendingPiecesHost())
             .environment(\.composerCameraDoor, ComposerCameraDoor(open: {
                 onOpen()
                 isPresented = true

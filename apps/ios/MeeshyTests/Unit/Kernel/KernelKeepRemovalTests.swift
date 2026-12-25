@@ -221,7 +221,7 @@ final class KernelKeepRemovalTests: XCTestCase {
 
     /// Un média à vue unique ou flouté n'arrive jamais jusqu'à la feuille : le portillon de sortie refuse avant.
     func test_protectedMedia_neverReachesTheSheet() async {
-        let coordinator = MediaSaveCoordinator(exitGate: .sealed)
+        let coordinator = MediaSaveCoordinator(exitGate: .sealed, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/p1.jpg", attachmentId: "p1", mimeType: "image/jpeg")
         await coordinator.keepInKernel(request, source: .conversation)
         XCTAssertNil(coordinator.kernelBatch)
@@ -315,7 +315,8 @@ final class KernelKeepRemovalTests: XCTestCase {
     /// jetait le message, et le bon code ne gardait rien.
     func test_presentedByItsHost_whileAnotherSheetCloses_keepsEverythingOnceOpened() async throws {
         for delay in [0, 100, 300] {
-            let bench = try await bench()
+            // L'hôte ne nomme aucun compte : la feuille et la garde suivent celui de la session.
+            let bench = try await bench(owner: AuthManager.shared.activeAccountId)
             let host = Hosted()
             let coordinator = MediaSaveCoordinator()
             let screen = RenderedScreen(HostScreen(host: host, coordinator: coordinator, model: bench.model, keeper: bench.keeper)
@@ -325,7 +326,7 @@ final class KernelKeepRemovalTests: XCTestCase {
 
             host.showsOther = false
             try await Task.sleep(for: .milliseconds(delay))
-            coordinator.kernelBatch = KernelKeepBatch(items: photos(2))
+            coordinator.kernelBatch = KernelKeepBatch(items: photos(2), owner: AuthManager.shared.activeAccountId)
             try await settle()
             try await settle()
             XCTAssertTrue(screen.says(KernelKeepCopy.mediaCount(2)), "la feuille est revenue, \(delay) ms")
@@ -455,7 +456,7 @@ final class KernelKeepRemovalTests: XCTestCase {
         let accounts: AnyPublisher<String?, Never>
     }
 
-    private func bench() async throws -> Bench {
+    private func bench(owner: String? = "compte-a") async throws -> Bench {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(), categoryKey: KernelCrypto.randomKey())
         let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant)
@@ -465,14 +466,14 @@ final class KernelKeepRemovalTests: XCTestCase {
         await model.refresh()
         let announcer = Announcer()
         let accounts = Empty<String?, Never>(completeImmediately: false).eraseToAnyPublisher()
-        let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { "compte-a" },
+        let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { owner },
                                           accounts: accounts, sessionEnding: nil)
         return Bench(model: model, service: service, keeper: keeper, announcer: announcer, accounts: accounts)
     }
 
     private func scene(_ items: [KernelIncoming], message: KernelKeptParcel? = nil, isStillAsked: @escaping @MainActor () -> Bool = { false }) async throws -> Scene {
         let bench = try await bench(), closings = Closings()
-        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: bench.model, owner: "compte-a", accounts: bench.accounts,
+        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message, owner: "compte-a"), model: bench.model, accounts: bench.accounts,
                                     keeper: bench.keeper, onClose: { closings.count += 1 }, isStillAsked: isStillAsked)
         let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active),
                                     size: CGSize(width: 402, height: 874))

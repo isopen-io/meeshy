@@ -315,6 +315,15 @@ nonisolated struct AudioFullscreenOffer: Equatable, Sendable {
     var isEmpty: Bool { !react && !reply && !compose }
 }
 
+/// **« Télécharger » dans la même rangée** (G3, #22963) : derrière la porte de
+/// sortie de la page, jamais pour un son protégé.
+@MainActor
+enum AudioFullscreenSave {
+    static func offers(_ attachment: MessageAttachment, mayLeave: Bool) -> Bool {
+        mayLeave && !ComposableAttachment.isProtected(attachment)
+    }
+}
+
 /// **« Kernel » dans la rangée du plein écran d'un vocal** (G3, #22799) : par la
 /// loi du « ⋯ » d'une pièce (`KernelKeepMenuEntry.offers`), jamais sur une pièce
 /// protégée, jamais pour un invité. Seul le FICHIER SON part : la piste

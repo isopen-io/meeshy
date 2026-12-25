@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import me.meeshy.core.kernel.service.KernelServiceError
 import org.junit.Test
 
 /**
@@ -73,5 +74,23 @@ class KernelVaultPauseTest {
         assertThat(phase).isInstanceOf(KernelPhase.PausedUntil::class.java)
         assertThat((phase as KernelPhase.PausedUntil).untilEpochMs).isEqualTo(clock.now + 3_600_000)
         assertThat(vault.state.value.statusReads).isEqualTo(2)
+    }
+
+    /** #24587 : le refus porte son échéance ; hors ligne juste après, l'écran de pause paraît quand même. */
+    @Test
+    fun `la pause que porte un refus se montre même quand la relecture de l'état échoue`() = runTest {
+        val gateway = FakeGateway()
+        val clock = Clock()
+        val vault = pausedVault(gateway, clock, pauseMs = 0)
+        gateway.lockedUntil = null
+        vault.refresh()
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+
+        val until = clock.now + 3_600_000
+        gateway.onStatus = { throw IOException("hors ligne") }
+        gateway.onUnlockFinish = { throw KernelServiceError.Locked(Instant.ofEpochMilli(until).toString(), failures = 3) }
+
+        assertThat(vault.unlock("1234")).isEqualTo(KernelUnlockOutcome.Paused(until))
+        assertThat(vault.state.value.phase).isEqualTo(KernelPhase.PausedUntil(until, failures = 3))
     }
 }

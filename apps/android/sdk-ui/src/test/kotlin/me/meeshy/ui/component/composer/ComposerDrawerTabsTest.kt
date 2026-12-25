@@ -170,4 +170,13 @@ class ComposerDrawerTabsTest {
         assertThat(ComposerPlusBadge.count(pending = 3)).isEqualTo(3)
         assertThat(ComposerPlusBadge.count(pending = -1)).isEqualTo(0)
     }
+
+    @Test
+    fun `sortir du Kernel rend l'onglet d'avant, ou le premier du panneau s'il n'y est plus`() {
+        val tabs = listOf(ComposerDrawerTab.Gallery, ComposerDrawerTab.Contact, ComposerDrawerTab.Kernel)
+
+        assertThat(ComposerDrawerTabs.leftFor(ComposerDrawerTab.Kernel, before = ComposerDrawerTab.Contact, tabs)).isEqualTo(ComposerDrawerTab.Contact)
+        assertThat(ComposerDrawerTabs.leftFor(ComposerDrawerTab.Kernel, before = ComposerDrawerTab.Emoji, tabs)).isEqualTo(ComposerDrawerTab.Gallery)
+        assertThat(ComposerDrawerTabs.leftFor(ComposerDrawerTab.Kernel, before = null, tabs)).isEqualTo(ComposerDrawerTab.Gallery)
+    }
 }

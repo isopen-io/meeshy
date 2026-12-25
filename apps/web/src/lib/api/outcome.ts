@@ -79,6 +79,8 @@ export function outcomeOf(result: unknown): Outcome {
 export function isPermanentFailure(failure: { readonly status: number; readonly code?: string } | undefined): boolean {
   if (failure === undefined) return false;
   if (isStaleAttachmentRefusal(failure)) return false;
+  /* La pièce n'est plus sur l'appareil (`uploadPhase`, statut 0) : aucun rejeu ne la rendra (#24421). */
+  if (failure.status === 0 && failure.code === 'UPLOAD_PARTIAL') return true;
   return outcomeOf({ ok: false, status: failure.status }) === 'permanent';
 }
 

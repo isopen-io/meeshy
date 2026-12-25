@@ -1,6 +1,8 @@
 package me.meeshy.core.kernel.vault
 
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -17,6 +19,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelItemRow
@@ -44,15 +47,24 @@ public class KernelLibrary internal constructor(
     private val mutable = MutableStateFlow(KernelLibraryState())
     public val state: StateFlow<KernelLibraryState> = mutable.asStateFlow()
 
+    /** Les éléments retirés, dans l'ordre, lus et écrits sous le verrou du coffre ([KernelVault.publishIfInside]). */
+    private val removed = mutableListOf<String>()
+
     // Lister (N8, #23824)
 
     /**
      * Un dossier, page après page : chaque page se déchiffre hors du fil principal et paraît dès qu'elle est lue —
-     * une relecture ne raccourcit jamais une liste déjà montrée. [pageLimit] borne les pages lues.
+     * une relecture ne raccourcit jamais une liste déjà montrée, et ne ramène jamais un élément retiré pendant qu'elle
+     * lisait (#24586). [pageLimit] borne les pages lues.
      */
     public suspend fun loadEntries(category: KernelCategory, pageLimit: Int = Int.MAX_VALUE) {
         val startedAt = vault.epoch
-        if (!vault.publishIfInside(startedAt) { setListing(category, true) }) return
+        var removedBefore = 0
+        val entered = vault.publishIfInside(startedAt) {
+            removedBefore = removed.size
+            setListing(category, true)
+        }
+        if (!entered) return
         try {
             val token = vault.session()
             val collected = mutableListOf<KernelEntry>()
@@ -68,13 +80,14 @@ public class KernelLibrary internal constructor(
                 collected += opened.mapNotNull { it.second }
                 unreadable += opened.filter { (row, entry) -> entry == null && row.isDeposit }.map { it.first }
                 val published = vault.publishIfInside(startedAt, category) {
-                    if ((entries(category)?.size ?: 0) <= collected.size) setEntries(category, collected.toList(), unreadable.toList())
+                    val gone = removedSince(removedBefore)
+                    if ((entries(category)?.size ?: 0) <= collected.count { it.id !in gone }) setEntries(category, collected, unreadable, gone)
                 }
                 if (!published) return
                 cursor = page.nextCursor
                 pages++
             } while (cursor != null && pages < pageLimit && collected.size < LISTING_CEILING)
-            vault.publishIfInside(startedAt, category) { setEntries(category, collected.toList(), unreadable.toList()) }
+            vault.publishIfInside(startedAt, category) { setEntries(category, collected, unreadable, removedSince(removedBefore)) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -88,13 +101,21 @@ public class KernelLibrary internal constructor(
      * Une fois le code saisi, tout ce qu'il ouvre se déchiffre : chaque dossier lisible dont la liste manque ou dont
      * le compte servi a changé, TOUS EN MÊME TEMPS. Rien de déchiffré n'est écrit sur le disque.
      */
-    public suspend fun decodeEverything(firstPagesOnly: Boolean = false) {
+    public suspend fun decodeEverything(firstPagesOnly: Boolean = false, onFolderRead: (done: Int, total: Int) -> Unit = { _, _ -> }) {
         val listing = state.value.listing
         val folders = KernelCategory.entries.filter {
             vault.isReadable(it) && it !in listing && KernelFeed.needsListing(listed(it), vault.servedCount(it))
         }
         val pageLimit = if (firstPagesOnly) 1 else Int.MAX_VALUE
-        coroutineScope { folders.map { async { loadEntries(it, pageLimit) } }.awaitAll() }
+        val done = AtomicInteger()
+        coroutineScope {
+            folders.map {
+                async {
+                    loadEntries(it, pageLimit)
+                    onFolderRead(done.incrementAndGet(), folders.size)
+                }
+            }.awaitAll()
+        }
     }
 
     /** Récents : les photos et vidéos des dossiers lisibles qui héritent du code du Kernel, du plus récent au plus ancien. */
@@ -105,20 +126,26 @@ public class KernelLibrary internal constructor(
 
     /**
      * Chiffre sur l'appareil, envoie les parts, valide. La passerelle ne reçoit que des octets scellés. La garde tient SA
-     * copie de la clé, du manifeste à la dernière part ; un média relâché ne se range plus.
+     * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus. L'élément paraît aussitôt ; [relists] faux laisse
+     * à l'appelant d'un lot UNE relecture à la fin ([relist]), au lieu d'une par élément (#24641).
      */
-    public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
-        val itemKey = incoming.itemKey.copy() ?: return@working false
-        itemKey.use { add(incoming, it) }
+    public suspend fun add(incoming: KernelIncoming, relists: Boolean = true): Boolean = vault.working {
+        val plain = incoming.hold() ?: return@working false
+        try {
+            val itemKey = incoming.itemKey.copy() ?: return@working false
+            itemKey.use { add(incoming, plain, it, relists) }
+        } finally {
+            plain.letGo()
+        }
     }
 
-    private suspend fun add(incoming: KernelIncoming, dek: ByteArray): Boolean {
+    private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray, relists: Boolean): Boolean {
         val startedAt = vault.epoch
         return try {
-            if (incoming.source.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
+            if (incoming.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
             val token = vault.session()
-            val manifest = incoming.manifest(vault.now())
-            val partCount = KernelCrypto.partCount(incoming.source.size)
+            val manifest = incoming.manifest(plain, vault.now())
+            val partCount = KernelCrypto.partCount(incoming.size)
             val (sealedManifest, wrappedDek) = withContext(crypto) {
                 vault.categoryKey(incoming.category).use { ck ->
                     KernelCrypto.sealManifest(manifest, dek) to KernelCrypto.wrapItemKey(dek, ck, incoming.clientItemId)
@@ -127,12 +154,28 @@ public class KernelLibrary internal constructor(
             incoming.provenance = KernelProvenance.Session
             val created = service.createItem(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
-                KernelCrypto.cipherSize(incoming.source.size), partCount, token,
+                KernelCrypto.cipherSize(incoming.size), partCount, token,
             )
-            if (!created.isCommitted) sendParts(incoming, dek, created.id, partCount, token, startedAt)
+            // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+            incoming.mayBeKept = false
+            if (!created.isCommitted) {
+                sendParts(plain.source, dek, created.id, partCount, token, startedAt)
+                commit(incoming, created.id, token)
+            }
             if (vault.epoch != startedAt) return true
-            loadEntries(incoming.category)
-            vault.refresh()
+            show(
+                startedAt,
+                KernelEntry(
+                    created.id,
+                    KernelItemRow(
+                        id = created.id, clientItemId = incoming.clientItemId, category = incoming.category,
+                        cipherSize = KernelCrypto.cipherSize(incoming.size), partCount = partCount, encryptedManifest = sealedManifest,
+                        wrappedDek = wrappedDek, createdAt = Instant.ofEpochMilli(vault.now()).toString(),
+                    ),
+                    manifest,
+                ),
+            )
+            if (relists) relist(setOf(incoming.category))
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -142,16 +185,45 @@ public class KernelLibrary internal constructor(
         }
     }
 
-    /** Une part scellée à la fois, puis la validation : la mémoire reste bornée à une part, quelle que soit la source. */
-    private suspend fun sendParts(incoming: KernelIncoming, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
+    /** En tête de son dossier s'il est déjà lu ; un dossier jamais lu reste à lire, sans se faire passer pour complet. */
+    private fun show(startedAt: Int, entry: KernelEntry) {
+        val category = entry.row.category
+        vault.publishIfInside(startedAt, category) {
+            entries(category)?.let { listed ->
+                setEntries(category, listOf(entry) + listed.filter { it.id != entry.id }, state.value.unreadable[category].orEmpty(), emptySet())
+            }
+        }
+    }
+
+    /** Après un ajout ou un lot (#24641) : chaque dossier touché relu UNE fois, puis l'état du coffre. Rien si l'on est sorti. */
+    public suspend fun relist(categories: Set<KernelCategory>) {
+        val open = KernelCategory.entries.filter { it in categories && vault.isReadable(it) }
+        if (open.isEmpty()) return
+        open.forEach { loadEntries(it) }
+        vault.refresh()
+    }
+
+    /** Une part scellée à la fois : la mémoire reste bornée à une part, quelle que soit la source. */
+    private suspend fun sendParts(source: KernelPlainSource, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
         for (index in 0 until partCount) {
             stillInside(startedAt)
-            val part = withContext(crypto) { KernelCrypto.sealPart(incoming.source, index, dek) }
+            val part = withContext(crypto) { KernelCrypto.sealPart(source, index, dek) }
             stillInside(startedAt)
             service.uploadPart(itemId, index, part, token)
         }
         stillInside(startedAt)
-        service.commitItem(itemId, token)
+    }
+
+    /** Refusée avant d'agir, la validation n'a rien rangé ; toute autre erreur, ou la garde coupée, laisse le doute. */
+    private suspend fun commit(incoming: KernelIncoming, itemId: String, token: String) {
+        incoming.mayBeKept = true
+        try {
+            service.commitItem(itemId, token)
+            incoming.mayBeKept = false
+        } catch (error: KernelServiceError) {
+            if (error is KernelServiceError.SessionRequired || error is KernelServiceError.AccountSessionExpired) incoming.mayBeKept = false
+            throw error
+        }
     }
 
     // Lire (N10, #23824)
@@ -260,9 +332,7 @@ public class KernelLibrary internal constructor(
         try {
             service.deleteItem(entry.id, vault.session())
             val category = entry.row.category
-            vault.publishIfInside(startedAt, category) {
-                mutable.update { s -> s.copy(entries = s.entries + (category to s.entries[category].orEmpty().filter { it.id != entry.id })) }
-            }
+            withdraw(startedAt, category, setOf(entry.id))
             vault.refresh()
             true
         } catch (cancelled: CancellationException) {
@@ -287,13 +357,11 @@ public class KernelLibrary internal constructor(
                 val token = vault.session()
                 val ids = discardable(category).toSet()
                 val (converted, sealed) = state.value.unreadable[category].orEmpty().filter { it.id in ids }.partition { it.depositSeal == null }
-                val gone = vault.deposits.discard(sealed.map { it.id }, sealed.filterNot { it.unreadable }.map { it.id }, token).toMutableSet()
+                val gone = vault.deposits.discard(sealed.map { it.id }, sealed.filterNot { it.unreadable }.map { it.id }, token)
+                withdraw(startedAt, category, gone.toSet())
                 converted.forEach { row ->
                     service.deleteItem(row.id, token)
-                    gone += row.id
-                }
-                vault.publishIfInside(startedAt, category) {
-                    mutable.update { s -> s.copy(unreadable = s.unreadable + (category to s.unreadable[category].orEmpty().filter { it.id !in gone })) }
+                    withdraw(startedAt, category, setOf(row.id))
                 }
                 vault.refresh()
                 true
@@ -306,9 +374,20 @@ public class KernelLibrary internal constructor(
         }
     }
 
+    /** Retire [ids] de ce qui est montré, et de toute liste déjà partie qui les tiendrait encore. */
+    private fun withdraw(startedAt: Int, category: KernelCategory, ids: Set<String>) {
+        vault.publishIfInside(startedAt) { removed += ids }
+        vault.publishIfInside(startedAt, category) {
+            entries(category)?.let { setEntries(category, it, state.value.unreadable[category].orEmpty(), ids) }
+        }
+    }
+
+    private fun removedSince(start: Int): Set<String> = removed.drop(start).toSet()
+
     // Mémoire
 
     internal fun forget() {
+        removed.clear()
         mutable.value = KernelLibraryState()
     }
 
@@ -321,8 +400,10 @@ public class KernelLibrary internal constructor(
     /** Ce que le dossier a montré, lisible ou non : le compte servi compte les deux. */
     private fun listed(category: KernelCategory): Int? = entries(category)?.let { it.size + state.value.unreadable[category].orEmpty().size }
 
-    private fun setEntries(category: KernelCategory, list: List<KernelEntry>, unreadable: List<KernelItemRow>) {
-        mutable.update { it.copy(entries = it.entries + (category to list), unreadable = it.unreadable + (category to unreadable)) }
+    private fun setEntries(category: KernelCategory, list: List<KernelEntry>, unreadable: List<KernelItemRow>, gone: Set<String>) {
+        val shown = list.filter { it.id !in gone }
+        val sealed = unreadable.filter { it.id !in gone }
+        mutable.update { it.copy(entries = it.entries + (category to shown), unreadable = it.unreadable + (category to sealed)) }
     }
 
     private fun setListing(category: KernelCategory, on: Boolean) {

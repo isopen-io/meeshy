@@ -203,6 +203,7 @@ struct ConversationHeaderTalkieButton: View {
     private func symbol(_ look: TalkieHoldLook) -> some View {
         let image = Image(systemName: holdGlyph.symbol(rest: "antenna.radiowaves.left.and.right"))
             .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
+            .modifier(DiscGlyphScale())
         if look == .idle {
             image.foregroundStyle(
                 gradient

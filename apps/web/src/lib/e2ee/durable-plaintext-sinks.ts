@@ -54,7 +54,7 @@ export const DURABLE_PLAINTEXT_SINKS = [
     id: 'outbox',
     where: "IndexedDB `thread-outbox:<lecteur>` — la file d'envoi durable, texte et fichiers",
     guardFile: 'lib/send/outbox-durability.ts',
-    guardCall: 'entries.length > 0 && mayPersist(conversationId)',
+    guardCall: '.filter(([conversationId]) => mayPersist(conversationId))',
   },
   {
     id: 'device-translation',

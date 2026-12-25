@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
 import me.meeshy.core.e2ee.attachment.E2eeAttachmentCipher
+import me.meeshy.core.kernel.keep.KernelKeepAddress
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -100,5 +101,15 @@ class EndToEndPieceStoreTest {
     @Test
     fun anIdentifierThatIsNotTheServers_hasNoAddress() {
         assertThat(store().addressOf("../users/me", "image/png", null, sealed.secret)).isNull()
+    }
+
+    /** #24618 : le Kernel reconnaît l'adresse que l'application remet en vrai, sans dépendre de ce magasin. */
+    @Test
+    fun anAddressOfThisStore_isTheOneTheKernelReads() {
+        val authority = "me.meeshy.app" + EndToEndPieceStore.AUTHORITY_SUFFIX
+        val store = EndToEndPieceStore(directory, authority, { server.url("/api/v1/").toString() }, { OkHttpClient() })
+        val address = requireNotNull(store.addressOf(blobId, "image/png", null, sealed.secret))
+
+        assertThat(KernelKeepAddress.isOpenedPiece(address)).isTrue()
     }
 }

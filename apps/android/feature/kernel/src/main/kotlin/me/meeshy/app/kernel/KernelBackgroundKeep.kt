@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelKeepPermit
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.sdk.session.SessionRepository
@@ -38,11 +39,26 @@ class SessionKernelKeepAccount @Inject constructor(private val session: SessionR
 interface KernelKeepAnnouncing {
     fun kept(items: List<KernelIncoming>)
 
-    /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). */
-    fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit)
+    /**
+     * [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). [failed] :
+     * les noms de ce qui n'est pas gardé. [forget] : le nouvel essai s'en est allé sans être demandé, rien ne le redemandera.
+     */
+    fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit = {}, retry: () -> Unit)
 
-    /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. */
-    fun refused(reason: KernelKeepRefusal, retry: () -> Unit)
+    /** La validation est partie, sa réponse s'est perdue : [doubtful] est peut-être gardé, et [retry] ne le gardera pas deux fois. */
+    fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit = {}, retry: () -> Unit)
+
+    /** On renonce à ce qui est peut-être gardé : seul le Kernel, ouvert, le dira. */
+    fun unconfirmed()
+
+    /**
+     * [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. [forget] : rien ne le relancera —
+     * aucun nouvel essai offert, ou celui offert s'en est allé. L'un OU l'autre, une fois. [name] : celui du média refusé.
+     */
+    fun refused(reason: KernelKeepRefusal, name: String?, forget: () -> Unit, retry: () -> Unit)
+
+    /** Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va. */
+    fun retryWithdrawn()
 }
 
 /**
@@ -56,6 +72,7 @@ interface KernelKeepAnnouncing {
 class KernelBackgroundKeep @Inject constructor(
     private val account: KernelKeepAccount,
     private val announcer: KernelKeepAnnouncing,
+    private val retries: KernelKeepRetries,
     private val stateEvents: KernelStateEvents,
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
@@ -81,32 +98,47 @@ class KernelBackgroundKeep @Inject constructor(
     fun holds(vault: KernelVault): Boolean = synchronized(lock) { runs.containsKey(vault) }
 
     /**
-     * Garde [items] à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
+     * Garde [items], demandés par [owner], à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
      * [retry] rouvre la feuille sur ce qui reste, sous les MÊMES instances. Appelée sur le fil principal. La garde démarre
      * atomiquement : coupée avant même sa première instruction (l'app passe en arrière-plan aussitôt), elle passe quand
      * même par sa fin — elle sort du Kernel, le dit, et rend le coffre.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, retry: (List<KernelIncoming>) -> Unit): Job {
+    fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, owner: String?, retry: (List<KernelIncoming>) -> Unit): Job {
         watchForeground()
         val run = synchronized(lock) {
             runs[vault]?.job?.let { return it }
-            Run(account.current()).also { runs[vault] = it }
+            Run(owner).also { runs[vault] = it }
         }
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()
         val job = appScope.launch(start = CoroutineStart.ATOMIC) {
-            var kept = from
+            var done = from
+            var isUnread = false
+            val refused = mutableListOf<KernelIncoming>()
             try {
                 KernelKeepRun.resume(items, from) { item ->
-                    isActive && vault.library.add(item).also { added -> if (added) kept++ }
+                    if (!isActive || account.current() != owner) return@resume false
+                    val permit = item.permit()
+                    if (!isActive) return@resume false
+                    when (permit) {
+                        KernelKeepPermit.GRANTED -> Unit
+                        KernelKeepPermit.UNREADABLE -> return@resume false.also { isUnread = true }
+                        KernelKeepPermit.WITHDRAWN -> {
+                            refused += item
+                            done++
+                            return@resume true
+                        }
+                    }
+                    isActive && account.current() == owner && vault.library.add(item, relists = false).also { added -> if (added) done++ }
                 }
+                if (vault.state.value.lastError == null) vault.library.relist(items.subList(from, done).map { it.category }.toSet())
                 vault.deposits.settled()
             } finally {
                 withContext(NonCancellable) {
-                    val problem = vault.state.value.lastError
+                    val problem = vault.state.value.lastError ?: KernelProblem.GENERIC.takeIf { isUnread }
                     vault.leave()
-                    finish(vault, run, items, kept, problem, retry)
+                    finish(vault, run, items, done, refused, problem, retry)
                 }
             }
         }
@@ -144,14 +176,17 @@ class KernelBackgroundKeep @Inject constructor(
         vault: KernelVault,
         run: Run,
         items: List<KernelIncoming>,
-        kept: Int,
+        done: Int,
+        refused: List<KernelIncoming>,
         problem: KernelProblem?,
         retry: (List<KernelIncoming>) -> Unit,
     ) {
         synchronized(lock) { if (runs[vault] === run) runs.remove(vault) }
-        val rest = items.drop(kept)
+        val rest = items.drop(done)
         if (run.silenced || account.current() != run.owner) return KernelKeepRun.discard(rest)
-        if (rest.isEmpty()) return announcer.kept(items)
-        announcer.stopped(problem, kept, items.size) { retry(rest) }
+        retries.refuse(refused, run.owner)
+        val kept = items.take(done) - refused.toSet()
+        if (rest.isNotEmpty()) return retries.offer(rest, run.owner, problem, kept.size, items.size, retry)
+        if (kept.isNotEmpty()) announcer.kept(kept)
     }
 }
