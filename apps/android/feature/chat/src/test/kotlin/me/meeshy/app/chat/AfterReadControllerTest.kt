@@ -119,4 +119,24 @@ class AfterReadControllerTest {
 
         verify(exactly = 0) { consumption.consumeViewOnce(any(), any()) }
     }
+
+    @Test
+    fun `an opening whose erasure failed is retried by the next close, and announced once`() = runTest {
+        val performed = mutableListOf<EndToEndGesture>()
+        val thread = object : EndToEndThreadAccess by EndToEndThreadAccess.None {
+            override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
+                CompletableDeferred(performed.add(gesture))
+        }
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+        every { consumption.consumeViewOnce("c1", "clear") } returnsMany listOf(CompletableDeferred(false), CompletableDeferred(true))
+        every { consumption.forgetViewOnce("sealed") } returnsMany listOf(CompletableDeferred(false), CompletableDeferred(true))
+        val controller = AfterReadController(consumption, session(), thread).apply { attach(FakeHost(backgroundScope)) }
+
+        repeat(3) { controller.consumeViewOnce("clear") }
+        repeat(3) { controller.consumeViewOnce("sealed") }
+
+        verify(exactly = 2) { consumption.consumeViewOnce("c1", "clear") }
+        verify(exactly = 2) { consumption.forgetViewOnce("sealed") }
+        assertThat(performed).containsExactly(EndToEndGesture.ViewOnceOpened("sealed"))
+    }
 }

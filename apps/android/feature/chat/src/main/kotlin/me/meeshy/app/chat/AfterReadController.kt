@@ -8,6 +8,8 @@ import dagger.multibindings.IntoSet
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.PlainSignalAdmission
@@ -29,8 +31,14 @@ class AfterReadController @Inject constructor(
 
     private var host: ChatControllerHost? = null
 
-    /** La visionneuse, la bulle et la sortie ferment la MÊME ouverture : elle ne se compte qu'une fois. */
+    /**
+     * La visionneuse, la bulle et la sortie ferment la MÊME ouverture : elle ne se compte qu'une fois. Réservée au départ,
+     * elle se libère si l'effacement échoue, pour que la fermeture suivante le retente.
+     */
     private val closedViewOnce = ConcurrentHashMap.newKeySet<String>()
+
+    /** Le signal chiffré déjà parti : un effacement retenté ne l'annonce pas une seconde fois. */
+    private val announcedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
     override fun attach(host: ChatControllerHost) {
@@ -76,11 +84,16 @@ class AfterReadController @Inject constructor(
         val state = host.uiState.value
         val readByServer = host.messages.value.firstOrNull { it.message.id == messageId }?.let { PlainSignalAdmission.rowReadByServer(it.message) }
         if (state.isEndToEnd && readByServer != true) {
-            consumption.forgetViewOnce(messageId)
-            state.directPeerUserId?.let { endToEnd.perform(host.conversationId, it, EndToEndGesture.ViewOnceOpened(messageId)) }
+            releaseUnlessErased(messageId, consumption.forgetViewOnce(messageId))
+            state.directPeerUserId?.takeIf { announcedViewOnce.add(messageId) }?.let { endToEnd.perform(host.conversationId, it, EndToEndGesture.ViewOnceOpened(messageId)) }
             return
         }
-        consumption.consumeViewOnce(host.conversationId, messageId)
+        releaseUnlessErased(messageId, consumption.consumeViewOnce(host.conversationId, messageId))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun releaseUnlessErased(messageId: String, erased: Deferred<Boolean>) {
+        erased.invokeOnCompletion { failure -> if (failure != null || !erased.getCompleted()) closedViewOnce.remove(messageId) }
     }
 
     override fun detach() {
