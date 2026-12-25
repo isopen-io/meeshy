@@ -38,7 +38,7 @@ struct MeeshySpaceScreen: View {
             SourcesSheet(onPick: { taking.take($0) })
                 .environment(\.composerMeeshyFilter, shown)
                 .environment(\.composerSourcePieces, ComposerSourcePieces(
-                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, keep: $1) }))
+                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, mark: $1) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { exits }
         .background(Color(.systemBackground).ignoresSafeArea())
@@ -79,7 +79,8 @@ struct MeeshySpaceScreen: View {
     // MARK: - Les destinations
 
     @ViewBuilder private var exits: some View {
-        let offered = taking.exits(offersKernel: KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered))
+        let offered = taking.exits(offersKernel: KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered),
+                                   keepsLinks: KernelKeptAvailability.shared.verdict() == .served)
         if !offered.isEmpty {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: MeeshySpacing.sm) { buttons(offered) }
@@ -105,7 +106,11 @@ struct MeeshySpaceScreen: View {
         case .send:
             sent = SentPieces(incoming: taking.incoming)
         case .keep:
-            await saver.keepInKernel(taking.keepRequests, source: taking.keepSource)
+            switch taking.keep {
+            case .files(let requests): await saver.keepInKernel(requests, source: .conversation)
+            case .link(let mark): await saver.keepInKernel(mark)
+            case nil: break
+            }
         case .save:
             await taking.save(with: saver)
         case .publish:

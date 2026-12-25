@@ -109,35 +109,6 @@ final class KernelBackgroundKeepTests: XCTestCase {
         }
     }
 
-    /// #22821 — la feuille du code a pu rester ouverte longtemps : la permission se relit au moment de sceller.
-    func test_keep_aPermissionWithdrawnWhenTheCodeIsGiven_sealsNothing_andSaysSo() async throws {
-        let (model, service) = try await openedModel()
-        let (keeper, announcer, _) = makeKeeper()
-        var rendered = photo("oeuvre.jpg")
-        rendered.permits = { false }
-
-        await keeper.keep([rendered, photo("plage.jpg")], from: 0, with: model).value
-
-        let created = await service.created
-        XCTAssertEqual(created.count, 1, "seul le média sans permission à tenir part")
-        XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(in: .image)])
-        XCTAssertEqual(announcer.refusals, [MediaSaveError.sourceUnavailable.errorDescription ?? ""])
-        XCTAssertTrue(announcer.stops.isEmpty)
-    }
-
-    func test_keep_aPermissionStillThere_keepsTheRendering() async throws {
-        let (model, service) = try await openedModel()
-        let (keeper, announcer, _) = makeKeeper()
-        var rendered = photo("oeuvre.jpg")
-        rendered.permits = { true }
-
-        await keeper.keep([rendered], from: 0, with: model).value
-
-        let created = await service.created
-        XCTAssertEqual(created.count, 1)
-        XCTAssertTrue(announcer.refusals.isEmpty)
-    }
-
     /// #26230 — le partage qui tient une copie sur le disque l'oublie quand la pièce est gardée, jamais avant.
     func test_keep_releasesEachPieceOnlyOnceItIsKept() async throws {
         let (model, service) = try await openedModel()

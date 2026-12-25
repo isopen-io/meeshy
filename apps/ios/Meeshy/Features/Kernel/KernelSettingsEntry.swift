@@ -60,6 +60,9 @@ struct KernelSettingsSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
         .onDisappear { KernelLingering.shared.hostClosed(model) }
+        // Une publication gardée s'ouvre là où elle vit : le Kernel se referme d'abord, clés effacées (#26059). Seul « Voir
+        // dans la conversation » le retient (`KernelLingering.leave`).
+        .closesForConversationOpening(.sheet, close: close)
     }
 
     private func close() {

@@ -41,8 +41,6 @@ final class KernelDepositor {
     /// Où s'est arrêté un lot. `error` absent : tout est gardé.
     struct Ending {
         var kept = 0
-        /// Ceux dont l'auteur ne permet plus la garde, ou dont la permission ne se relit pas : rien n'en est parti.
-        var refused: [KernelIncoming] = []
         var error: (any Error)?
         /// L'élément coupé est peut-être déjà gardé : sa validation est partie, la réponse s'est perdue.
         var isUnsure = false
@@ -123,10 +121,6 @@ final class KernelDepositor {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
             do {
                 try await stays(account)()
-                guard await item.isStillPermitted() else {
-                    ending.refused.append(item)
-                    continue
-                }
                 let job = try await Self.job(item, under: pin, box: box)
                 _ = try await sender.send(job, KernelDepositSender.Steps(
                     goOn: stays(account),

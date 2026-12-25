@@ -140,7 +140,7 @@ struct ReelFeedCard: View, Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.trackedLinkMap == rhs.post.trackedLinkMap
             && lhs.post.translatedContent == rhs.post.translatedContent
-            && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping && lhs.post.repost?.allowKeeping == rhs.post.repost?.allowKeeping
+            && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping
             && (lhs.onToggleComments == nil) == (rhs.onToggleComments == nil)
             && (lhs.onTapAuthor == nil) == (rhs.onTapAuthor == nil)
     }
@@ -599,8 +599,7 @@ struct ReelFeedCard: View, Equatable {
                     Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: "arrow.down.to.line")
                 }
             }
-            KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator,
-                                                                           shownMediaId: post.primaryReelDisplayMedia?.id))
+            KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
             if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
             }

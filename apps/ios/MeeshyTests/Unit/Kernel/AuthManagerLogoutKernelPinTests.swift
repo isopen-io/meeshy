@@ -22,6 +22,9 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         originalAuthToken = APIClient.shared.authToken
         originalKeychain = AuthManager.shared.keychain
         AuthManager.shared.keychain = PerAccountKeychain()
+        // L'app hôte a pu reprendre une session au lancement : `applySession` refuserait d'en poser une autre par-dessus.
+        AuthManager.shared.isAuthenticated = false
+        AuthManager.shared.currentUser = nil
     }
 
     override func tearDown() async throws {

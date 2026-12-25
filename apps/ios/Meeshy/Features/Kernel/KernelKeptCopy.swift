@@ -25,6 +25,13 @@ enum KernelKeptCopy {
                defaultValue: "Gardés dans un message, photos et fichiers s'ouvrent avec le code du Kernel.")
     }
 
+    /// Ce qui se garde est un message, ou le lien d'une publication (#26059) : chaque phrase le nomme.
+    static func kept(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? kept : KernelBookmarkCopy.kept }
+    static func notKept(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? notKept : KernelBookmarkCopy.notKept }
+    static func maybeKept(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? maybeKept : KernelBookmarkCopy.maybeKept }
+    static func inProgress(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? inProgress : KernelBookmarkCopy.inProgress }
+    static func unconfirmed(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? unconfirmed : KernelBookmarkCopy.unconfirmed }
+
     static var kept: String { String(localized: "kernel.kept.done", defaultValue: "Message gardé dans le Kernel") }
     static var tooLarge: String { String(localized: "kernel.kept.tooLarge", defaultValue: "Ce message est trop volumineux pour le Kernel.") }
 
