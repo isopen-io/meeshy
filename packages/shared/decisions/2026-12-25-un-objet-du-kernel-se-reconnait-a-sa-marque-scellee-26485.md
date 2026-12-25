@@ -96,9 +96,22 @@ Relectures indépendantes du même jour, « bloquant » sur le premier point, co
 | D5, que lira #26058, ne disait rien de la marque ni de l'exception | **Corrigé** dans D5 et ci-dessus. |
 | Deux lignes peuvent désigner deux survivantes différentes (une douteuse avec code, deux marquées avec code, un dépôt marqué) | Voulu : la douteuse fait partir un dépôt, jamais un ajout avec code. Les deux désignées restent, rien ne se perd. |
 
+### Ce que les derniers relevés ont changé
+
+Dernier audit (18:01) et dernière relecture (18:03) du 2026-12-25, sur `50bceb739ab` : six points mineurs, aucun bloquant. Réponses du 2026-12-26.
+
+| Point | Réponse |
+|---|---|
+| Aucune scène « marque douteuse et origine inconnue » | **Corrigé** : deux scènes. La loi était juste. |
+| Un média aux 512 listes imbriquées dans un champ inconnu : la bonne copie lui cédait | **Corrigé dans la loi** : au-delà de 64 niveaux, aucun objet. Rejoué sous macOS 27 : `JSONDecoder` lit 511 listes dans un champ, et refuse le manifeste à 512. |
+| Un octet UTF-8 invalide, remplacé au décodage, donnait un objet | **Écrit dans le contrat** : l'appelant décode strictement. La loi reçoit un texte, elle ne peut plus voir l'octet. Rejoué : Swift refuse le manifeste. À tenir par #26487 et par chaque miroir. |
+| #26485 disait encore deux règles d'avant l'audit | **Amendée** en commentaire : une origine inconnue ne cède jamais ; une marque douteuse avec code fait partir un dépôt marqué. |
+| Deux ajouts sans code peuvent aussi rester en double pour des votes, un nom affiché ou une vignette | **Écrit** dans « Conséquences ». Même raison que pour le nom : le déposant n'est pas authentifié. |
+| Coût quadratique de `supersededBy` sur un Kernel entier | **Écrit dans le contrat** : l'appelant groupe par `reading.object`. |
+
 ### Conséquences
 
-- **Le même média ajouté deux fois sans code, sous deux noms ou deux sources, reste en double** tant qu'aucune copie ne fut ajoutée avec code.
+- **Le même média ajouté deux fois sans code, sous deux noms ou deux sources, reste en double** tant qu'aucune copie ne fut ajoutée avec code. De même pour un message dont les votes, un nom affiché ou une vignette ont changé entre les deux ajouts.
 - **Un nom ou un texte se coupe entre deux caractères, jamais au milieu d'un emoji** : à respecter par chaque client qui écrit un manifeste (#26486, #26488), sinon l'iPhone ne l'ouvre pas.
 - **Une réponse peut rester en double.** Le texte de sa citation est celui que l'app affichait, donc parfois traduit entre deux gardes, et sa date manque quand le message cité n'était pas en mémoire. Un double visible vaut mieux qu'une perte.
 - **Une traduction, une transcription ou une piste que seule la copie retirée portait est perdue.** C'est le choix de #26484, à redire au porteur avant #26487.

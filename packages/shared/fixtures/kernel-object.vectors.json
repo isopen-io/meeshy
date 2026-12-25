@@ -349,6 +349,42 @@
       "expected": null
     },
     {
+      "label": "64 niveaux, manifeste compris : la borne",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"futur\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": false
+      }
+    },
+    {
+      "label": "65 niveaux : aucun objet",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"futur\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "65 niveaux dans un gardé : aucun objet",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\",\"futur\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "mille listes côte à côte ne sont pas imbriquées",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"futur\":[[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]],\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": false
+      }
+    },
+    {
       "label": "message, marque douteuse : un nombre",
       "folder": "KEPT",
       "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":42}",
@@ -2670,6 +2706,48 @@
       "cedes": {}
     },
     {
+      "label": "marque douteuse d’origine inconnue : un dépôt marqué ne lui cède pas",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "marque douteuse d’origine inconnue plus récente : rien ne cède",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
       "label": "trois lignes marquées désignent la même",
       "lines": [
         {
@@ -3847,6 +3925,30 @@
           "folder": "IMAGE",
           "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10.0,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à une copie imbriquée en 512 listes, que l’iPhone n’ouvre pas",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"futur\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}",
           "partCount": 1,
           "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
         },
