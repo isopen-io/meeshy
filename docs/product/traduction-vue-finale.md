@@ -93,10 +93,17 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
 
 Une rangée de réglage en tête de K58, rendue par `translation-sheet.ts` et écrite par l'hôte avec retour immédiat :
 
-- sous un message : « Toujours traduire cette conversation » (réglage de la conversation) ;
+- sous un contenu d'une conversation (message, vocal, légende, transcription) : « Toujours traduire cette conversation » (réglage de la conversation) ;
 - sous un post, un commentaire, un réel ou une story : « Traduire automatiquement en français » (réglage du compte).
 
 Lancer ou arrêter la traduction d'une conversation prend deux gestes : appui long sur une marque, puis l'interrupteur.
+
+- **Dans la loi** : `resolveTranslationSheet()` reçoit, en option, ce que l'hôte sait du réglage (`setting`) et rend la rangée (`setting`), ou `null`. Sans cette entrée, elle rend exactement la feuille d'avant. Vecteurs : `translation-sheet.vectors.json`. Les miroirs Swift et Kotlin passent les mêmes vecteurs, dans le même lot.
+  - **La portée est dite par l'hôte**, jamais déduite du genre de contenu : `conversation` (il remet le réglage de la conversation et celui du compte) ou `account` (il remet celui du compte).
+  - **L'état** : allumée quand le mode d'avant le contenu est `translated` (`translationDisplayMode`, sans seconde écriture de l'héritage). Quand ni la conversation ni le compte n'ont tranché, les règles du serveur décident paire par paire, et la rangée est éteinte.
+  - **Ce que l'interrupteur écrit** est rendu par la loi (`writes`), pour qu'aucun hôte ne le décide. Sous une conversation : `inherit` chaque fois que le réglage du compte donne déjà l'état voulu, sinon `translated` ou `original`. Sur le compte : `translated` pour allumer, `original` pour éteindre, un choix explicite qui gagne sur les règles du serveur.
+  - **La langue** que nomme la rangée du compte est celle de l'interface.
+  - **Pas de rangée** pour une session anonyme, qui n'a pas de compte pour tenir un réglage ; ni sous une conversation chiffrée de bout en bout sans appareil capable de traduire, tant que la rangée serait éteinte : l'interrupteur n'aurait aucun effet. Une rangée allumée reste toujours, pour qu'on puisse l'éteindre. Être hors ligne ne la retire pas, un contenu protégé non plus.
 
 ### Loi 7 · Une voix s'écoute, et se nomme
 
