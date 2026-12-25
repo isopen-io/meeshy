@@ -463,10 +463,10 @@ struct RecentMediaStrip: View {
     /// **Le cercle sélectionne, il ne joint rien** (#25154) : il entre en
     /// sélection avec ce média ou le bascule, et monte le panneau à au moins 4/5.
     private func tapCircle(_ asset: PHAsset) {
-        guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
+        guard !attachedAssetIds.contains(asset.localIdentifier) else { return }
         let entering = !session.selection.isActive
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            if !session.selection.tapCircle(asset.localIdentifier) { HapticFeedback.warning() }
+            session.selection.tapCircle(asset.localIdentifier)
         }
         if entering, let selectionDetent { panelNeeds?(selectionDetent) }
     }
@@ -485,16 +485,19 @@ struct RecentMediaStrip: View {
         keepInKernel(session.selection.ids.compactMap { samples.asset(withId: $0) }, from: .selectionBar)
     }
 
+    /// Une tuile déjà jointe REFUSE d'être reprise, et ne retire rien (#9683) :
+    /// la pièce de la zone peut avoir été retouchée, et un toucher sur la
+    /// grille ne doit jamais défaire ce travail en silence. On la retire
+    /// depuis la zone d'attachement — le geste qui existe déjà —, ce qui
+    /// libère la tuile.
+    ///
     /// Plain tap: stages the media in normal mode, toggles membership while
     /// multi-selecting.
     private func tap(_ asset: PHAsset) {
-        if attachedAssetIds.contains(asset.localIdentifier) {
-            refuseAttached()
-            return
-        }
+        guard !attachedAssetIds.contains(asset.localIdentifier) else { return }
         if session.selection.isActive {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                if !session.selection.toggle(asset.localIdentifier) { HapticFeedback.warning() }
+                session.selection.toggle(asset.localIdentifier)
             }
             return
         }
@@ -520,15 +523,6 @@ struct RecentMediaStrip: View {
         )
     }
 
-    /// Une tuile déjà jointe REFUSE d'être reprise, et ne retire rien (#9683) :
-    /// la pièce de la zone peut avoir été retouchée, et un toucher sur la
-    /// grille ne doit jamais défaire ce travail en silence. On la retire
-    /// depuis la zone d'attachement — le geste qui existe déjà —, ce qui
-    /// libère la tuile.
-    private func refuseAttached() {
-        HapticFeedback.warning()
-    }
-
     private func deliver(_ asset: PHAsset) async -> Bool {
         await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
     }
@@ -548,7 +542,7 @@ struct RecentMediaStrip: View {
     /// "Sélectionner" from the context menu: enters (or extends) the
     /// multi-selection with this asset; toggles it off when already selected.
     private func toggleSelection(_ asset: PHAsset) {
-        guard !attachedAssetIds.contains(asset.localIdentifier) else { return refuseAttached() }
+        guard !attachedAssetIds.contains(asset.localIdentifier) else { return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
             if session.selection.isActive {
                 session.selection.toggle(asset.localIdentifier)

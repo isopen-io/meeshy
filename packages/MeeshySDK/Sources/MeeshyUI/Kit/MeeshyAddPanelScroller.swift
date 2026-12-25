@@ -144,7 +144,6 @@ public struct MeeshyAddPanelScroller: View {
                                                                  count: marks.marks.count),
                       index != dragged else { return }
                 dragged = index
-                HapticFeedback.soft()
                 marks.onJump(marks.marks[index])
             }
             .onEnded { _ in
