@@ -16,8 +16,10 @@ struct ConversationBackgroundPieceLayer: View {
     let veil: Double
     let blur: Int
     let isDark: Bool
-    /// L'économie d'énergie ou la chaleur fige le décor.
+    /// L'économie d'énergie ou la chaleur fige le décor ; une vignette n'est jamais qu'une image.
     let isStill: Bool
+    /// La taille peinte ; sans elle, la fenêtre.
+    var size: CGSize?
     let knownAttachment: (String) -> MeeshyMessageAttachment?
     /// La pièce a disparu, m'est refusée, ou se lit avec une clé que l'appareil n'a pas.
     let onUnreadable: () -> Void
@@ -53,7 +55,6 @@ struct ConversationBackgroundPieceLayer: View {
             MeeshyColors.backgroundPrimary(isDark: isDark)
                 .opacity(veil)
         }
-        .ignoresSafeArea()
         .accessibilityHidden(true)
         .onReceive(NetworkConditionMonitor.shared.$condition.dropFirst().receive(on: DispatchQueue.main)) { network = $0 }
         .task(id: Occasion(network: network, plays: plays)) { await load() }
@@ -68,7 +69,7 @@ struct ConversationBackgroundPieceLayer: View {
                     thumbnailUrl: photo.thumbnailUrl,
                     fullUrl: photo.fullUrl,
                     autoLoad: true,
-                    targetSize: DeviceLayout.windowSize,
+                    targetSize: size ?? DeviceLayout.windowSize,
                     onFullImageFailure: { settleFailedPicture() },
                     reloadToken: picture.attempt
                 ) {
@@ -86,7 +87,7 @@ struct ConversationBackgroundPieceLayer: View {
         let known = knownAttachment(attachmentId)
         guard ConversationBackgroundPhotoVerdict.source(for: known) == .clear else { return onUnreadable() }
         let remembered = ConversationBackgroundPhotoMemory().photo(for: attachmentId)
-        if isVideo, film == nil {
+        if isVideo, film == nil, plays {
             film = ConversationBackgroundFilm.onDevice([known?.fileUrl, remembered?.fullUrl])
         }
         let first = ConversationBackgroundPhoto.firstPaint(

@@ -105,6 +105,27 @@ enum ConversationBackgroundResolution: Equatable {
     }
 }
 
+// MARK: - Les deux tuiles sans modèle (#26356, loi 6 de la planche)
+
+/// « Commun » suit le fond de tous, et n'est là que s'il y en a un ; « Signature » est le fond du type de la conversation.
+nonisolated enum ConversationBackgroundBaseTile: Hashable, Identifiable {
+    case shared
+    case signature
+
+    var id: Self { self }
+
+    static func offered(shared: SharedConversationBackground?) -> [ConversationBackgroundBaseTile] {
+        shared == nil ? [.signature] : [.shared, .signature]
+    }
+
+    /// Ce que la tuile écrit pour moi. « Rien de choisi » suit le fond de tous dès qu'il y en a un : par-dessus lui,
+    /// Signature s'écrit donc en modèle.
+    func background(shared: SharedConversationBackground?, conversationType: Conversation.ConversationType) -> ConversationBackground {
+        guard self == .signature, shared != nil else { return .signature }
+        return ConversationBackground.explicitSignature(forConversationType: conversationType.rawValue)
+    }
+}
+
 // MARK: - D'où vient la photo d'un fond
 
 nonisolated struct ConversationBackgroundPhoto: Equatable, Codable, Sendable {

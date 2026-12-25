@@ -18,54 +18,50 @@ enum ConversationAppearancePreviewBackground: Equatable {
     case solid(hex: String)
     case photo(attachmentId: String, veil: Double, blur: Int)
 
+    /// Le fond tel qu'il est enregistré. Une vidéo s'y montre par son image fixe : ni l'aperçu ni une vignette ne
+    /// montent de lecteur.
+    init(_ resolution: ConversationBackgroundResolution) {
+        switch resolution {
+        case .signature: self = .signature
+        case .design(let design): self = .design(design)
+        case .solid(let hex): self = .solid(hex: hex)
+        case .photo(let attachmentId, let veil, let blur), .video(let attachmentId, let veil, let blur):
+            self = .photo(attachmentId: attachmentId, veil: veil, blur: blur)
+        }
+    }
+
+    /// Les curseurs règlent MON fichier : le fond de tous garde le voile et le flou qu'il porte (#26356).
     static func resolve(
         _ resolution: ConversationBackgroundResolution,
+        mine: ConversationBackground,
         veilDraft: Double,
         blurDraft: Double
     ) -> ConversationAppearancePreviewBackground {
-        switch resolution {
-        case .signature: return .signature
-        case .design(let design): return .design(design)
-        case .solid(let hex): return .solid(hex: hex)
-        // Une vidéo se montre ici par son image fixe : l'aperçu ne monte aucun lecteur.
-        case .photo(let attachmentId, _, _), .video(let attachmentId, _, _):
-            let veil = min(max(veilDraft, 0), ConversationBackground.photoVeilMax)
-            let blur = min(max(Int(blurDraft.rounded()), 0), ConversationBackground.photoBlurMax)
-            return .photo(attachmentId: attachmentId, veil: veil, blur: blur)
-        }
+        let saved = ConversationAppearancePreviewBackground(resolution)
+        guard case .photo(let attachmentId, _, _) = saved, mine.file?.attachmentId == attachmentId else { return saved }
+        return .photo(
+            attachmentId: attachmentId,
+            veil: min(max(veilDraft, 0), ConversationBackground.photoVeilMax),
+            blur: min(max(Int(blurDraft.rounded()), 0), ConversationBackground.photoBlurMax)
+        )
     }
 }
 
-struct ConversationAppearancePreview: View {
+/// Un fond peint dans le cadre qu'on lui donne : l'aperçu, ou une vignette.
+struct ConversationAppearanceBackdrop: View {
     let background: ConversationAppearancePreviewBackground
-    let photo: ConversationBackgroundPhoto?
+    /// Le fichier du fond est une vidéo : c'est sa vignette qui se peint.
+    let isVideo: Bool
     let signature: ConversationBackgroundConfig
     let accentColor: String
-    let readingMode: ConversationReadingMode
     let isDark: Bool
+    /// La taille d'une vignette ; sans elle, l'image se décode pour l'écran, comme celle du fil.
+    var size: CGSize?
+    let knownAttachment: (String) -> MeeshyMessageAttachment?
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    static let height: CGFloat = 176
-
     var body: some View {
-        ZStack(alignment: .bottom) {
-            backgroundLayer
-            sampleMessages
-                .padding(MeeshySpacing.md)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-        .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                .strokeBorder(Color(hex: accentColor).opacity(0.35), lineWidth: 1)
-        )
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "conversation.appearance.preview.a11y", defaultValue: "Aperçu de la conversation", bundle: .main))
-    }
-
-    @ViewBuilder private var backgroundLayer: some View {
         switch background {
         case .signature:
             ConversationAnimatedBackground(config: signature)
@@ -81,29 +77,62 @@ struct ConversationAppearancePreview: View {
                 .clipped()
         case .solid(let hex):
             Color(hex: hex)
-        case .photo(_, let veil, let blur):
-            ZStack {
-                MeeshyColors.backgroundPrimary(isDark: isDark)
-                if let photo {
-                    Color.clear
-                        .overlay {
-                            ProgressiveCachedImage(
-                                thumbHash: photo.thumbHash,
-                                thumbnailUrl: photo.thumbnailUrl,
-                                fullUrl: photo.fullUrl,
-                                autoLoad: true
-                            ) {
-                                Color.clear
-                            }
-                            .scaledToFill()
-                            .blur(radius: CGFloat(blur))
-                        }
-                        .clipped()
-                }
-                MeeshyColors.backgroundPrimary(isDark: isDark)
-                    .opacity(ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency))
-            }
+        case .photo(let attachmentId, let veil, let blur):
+            ConversationBackgroundPieceLayer(
+                attachmentId: attachmentId,
+                isVideo: isVideo,
+                veil: ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency),
+                blur: scaledBlur(blur),
+                isDark: isDark,
+                isStill: true,
+                size: size,
+                knownAttachment: knownAttachment,
+                onUnreadable: {}
+            )
+            .id(attachmentId)
         }
+    }
+
+    /// Le flou suit l'échelle : le rayon du fil effacerait une vignette.
+    private func scaledBlur(_ blur: Int) -> Int {
+        guard let size else { return blur }
+        return Int((CGFloat(blur) * size.width / max(DeviceLayout.windowSize.width, 1)).rounded())
+    }
+}
+
+struct ConversationAppearancePreview: View {
+    let background: ConversationAppearancePreviewBackground
+    let isVideo: Bool
+    let signature: ConversationBackgroundConfig
+    let accentColor: String
+    let readingMode: ConversationReadingMode
+    let isDark: Bool
+    let knownAttachment: (String) -> MeeshyMessageAttachment?
+
+    static let height: CGFloat = 176
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            ConversationAppearanceBackdrop(
+                background: background,
+                isVideo: isVideo,
+                signature: signature,
+                accentColor: accentColor,
+                isDark: isDark,
+                knownAttachment: knownAttachment
+            )
+            sampleMessages
+                .padding(MeeshySpacing.md)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height)
+        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
+        .overlay(
+            RoundedRectangle(cornerRadius: MeeshyRadius.lg)
+                .strokeBorder(Color(hex: accentColor).opacity(0.35), lineWidth: 1)
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "conversation.appearance.preview.a11y", defaultValue: "Aperçu de la conversation", bundle: .main))
     }
 
     private var sampleMessages: some View {

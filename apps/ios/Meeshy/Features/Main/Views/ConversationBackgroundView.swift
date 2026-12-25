@@ -146,6 +146,7 @@ struct ConversationBackgroundView: View {
             knownAttachment: knownAttachment,
             onUnreadable: { unreadablePieces.insert(attachmentId) }
         )
+        .ignoresSafeArea()
         .id(attachmentId)
     }
 }

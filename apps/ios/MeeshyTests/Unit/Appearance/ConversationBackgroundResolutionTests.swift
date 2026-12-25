@@ -141,6 +141,27 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
         XCTAssertEqual(designKey(resolve(nil, shared: SharedConversationBackground(.design(pack: "inconnu", design: "zellige")), type: .group)), "signature-bulles")
     }
 
+    /// Loi 6 de la planche : « Commun » d'abord, et seulement s'il y a un fond commun.
+    func test_baseTiles_everyoneComesFirst_onlyWhenThereIsSuchABackground() {
+        XCTAssertEqual(ConversationBackgroundBaseTile.offered(shared: nil), [.signature])
+        XCTAssertEqual(ConversationBackgroundBaseTile.offered(shared: sharedSable), [.shared, .signature])
+    }
+
+    func test_baseTiles_everyoneFollowsTheSharedBackground_signatureHidesIt() {
+        let sable = resolve(nil, shared: sharedSable, type: .group)
+        let everyone = ConversationBackgroundBaseTile.shared.background(shared: sharedSable, conversationType: .group)
+        XCTAssertEqual(resolve(ConversationAppearance(background: everyone), shared: sharedSable, type: .group), sable)
+
+        let mine = ConversationBackgroundBaseTile.signature.background(shared: sharedSable, conversationType: .group)
+        XCTAssertEqual(designKey(resolve(ConversationAppearance(background: mine), shared: sharedSable, type: .group)), "signature-bulles")
+        XCTAssertNotEqual(everyone, mine, "une seule des deux tuiles est cochée")
+    }
+
+    /// Sans fond commun, « Signature » reste « rien de choisi » : le fond suit celui qu'on posera pour tous.
+    func test_baseTiles_withoutABackgroundOfEveryone_signatureIsNoChoice() {
+        XCTAssertEqual(ConversationBackgroundBaseTile.signature.background(shared: nil, conversationType: .group), .signature)
+    }
+
     // MARK: Vidéo (#26356)
 
     func test_resolve_video_keepsAttachmentVeilAndBlur_andItsPieceIsTheOneOfAPhoto() {

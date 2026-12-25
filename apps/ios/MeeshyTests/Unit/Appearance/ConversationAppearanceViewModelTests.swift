@@ -113,6 +113,16 @@ final class ConversationAppearanceViewModelTests: XCTestCase {
         XCTAssertEqual(service.updateConversationPreferencesCallCount, 1, "l'écho d'un autre appareil ne se réécrit pas")
     }
 
+    /// #26356 — par-dessus un fond commun, « rien de choisi » le ramènerait : Signature s'écrit en modèle.
+    func test_reset_toTheSignatureOfTheType_dropsTheAccent_andWritesThatBackground() async {
+        let signature = ConversationBackground.explicitSignature(forConversationType: "group")
+        let (viewModel, service) = makeViewModel(initial: ConversationAppearance(background: .solid(color: "azur"), accent: "corail"))
+        viewModel.reset(to: signature)
+        XCTAssertEqual(viewModel.appearance, ConversationAppearance(background: signature))
+        await waitUntil { service.updateConversationPreferencesCallCount == 1 }
+        XCTAssertEqual(service.lastUpdateConversationPreferencesRequest?.appearance?.background, signature)
+    }
+
     func test_selectPhoto_remembersItsSourceOnThisDevice() {
         let suite = UserDefaults(suiteName: "appearance-vm-\(UUID().uuidString)")!
         let memory = ConversationBackgroundPhotoMemory(defaults: suite)

@@ -67,6 +67,14 @@ final class ConversationViewReadingModeAffordanceTests: XCTestCase {
                       "l'aperçu lit les curseurs PENDANT le glisser, pas la valeur enregistrée au lâcher")
     }
 
+    /// #26356 — la feuille offre « Commun » quand il y en a un, et « Rétablir Signature » écrit ce qu'écrit la tuile Signature.
+    func test_appearanceSheet_offersTheBaseTiles_andResetsToWhatTheSignatureTileWrites() throws {
+        let sheet = try strippedSource(Self.sheetPath)
+        XCTAssertTrue(sheet.contains("ConversationBackgroundBaseTile.offered(shared: sharedBackground)"))
+        XCTAssertTrue(sheet.contains("let signature = choice(of: .signature)") && sheet.contains("viewModel.reset(to: signature)"))
+        XCTAssertFalse(sheet.contains("viewModel.reset()"), "« rien de choisi » ramènerait le fond commun")
+    }
+
     func test_displaySection_isOfferedOnlyWhenTheLawOffersMoreThanBubbles() {
         let off = ReadingModeOrchestrator.resolveCapabilities(
             .init(identity: .init(isAnonymous: false), isFlagEnabled: false, conversationType: .group, activeParticipantCount: 3)
@@ -143,6 +151,7 @@ final class ConversationViewReadingModeAffordanceTests: XCTestCase {
     func test_previewBackground_photoTakesTheDraftVeilAndBlur_clamped() {
         let resolved = ConversationAppearancePreviewBackground.resolve(
             .photo(attachmentId: "a1", veil: 0.3, blur: 0),
+            mine: .photo(attachmentId: "a1", veil: 0.3, blur: 0),
             veilDraft: 5,
             blurDraft: 11.6
         )
@@ -153,15 +162,31 @@ final class ConversationViewReadingModeAffordanceTests: XCTestCase {
     func test_previewBackground_aVideoIsAStillImage_underTheSameSliders() {
         let resolved = ConversationAppearancePreviewBackground.resolve(
             .video(attachmentId: "a1", veil: 0.3, blur: 0),
+            mine: .video(attachmentId: "a1", veil: 0.3, blur: 0),
             veilDraft: 0.6,
             blurDraft: 4
         )
         XCTAssertEqual(resolved, .photo(attachmentId: "a1", veil: 0.6, blur: 4))
     }
 
+    /// #26356 — les curseurs règlent MON fichier : le fond de tous se voit sous le voile et le flou qu'il porte.
+    func test_previewBackground_theBackgroundOfEveryone_keepsItsOwnVeilAndBlur() {
+        let everyone = ConversationBackgroundResolution.photo(attachmentId: "a1", veil: 0.55, blur: 14)
+        for mine in [ConversationBackground.signature, .photo(attachmentId: "a2", veil: 0.3, blur: 0)] {
+            XCTAssertEqual(
+                ConversationAppearancePreviewBackground.resolve(everyone, mine: mine, veilDraft: 0.3, blurDraft: 0),
+                .photo(attachmentId: "a1", veil: 0.55, blur: 14)
+            )
+        }
+        XCTAssertEqual(
+            ConversationAppearancePreviewBackground.resolve(.video(attachmentId: "v1", veil: 0.2, blur: 3), mine: .signature, veilDraft: 0.3, blurDraft: 0),
+            .photo(attachmentId: "v1", veil: 0.2, blur: 3)
+        )
+    }
+
     func test_previewBackground_nonPhotoIgnoresTheDrafts() {
-        XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.solid(hex: "112233"), veilDraft: 0.5, blurDraft: 9), .solid(hex: "112233"))
-        XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.signature, veilDraft: 0.5, blurDraft: 9), .signature)
+        XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.solid(hex: "112233"), mine: .solid(color: "indigo"), veilDraft: 0.5, blurDraft: 9), .solid(hex: "112233"))
+        XCTAssertEqual(ConversationAppearancePreviewBackground.resolve(.signature, mine: .signature, veilDraft: 0.5, blurDraft: 9), .signature)
     }
 
     // MARK: - Les fichiers de peau gardent leurs règles (R15, Button)
