@@ -51,11 +51,11 @@ const bodyFingerprint = (page: ContentPage): string =>
  */
 describe('Pages longues — le texte reste mot pour mot', () => {
   const recorded: Record<(typeof LONG_PAGES)[number][0], string> = {
-    about: '440934f41ee5918b',
+    about: 'ff9511bbf3fe072a',
     'child-safety': '6df7ae14a3a50cbd',
     minors: 'f5faa39d25e6af05',
     partners: '4dcbeb4b485f5776',
-    privacy: '08d12098fd4a93a5',
+    privacy: 'bc3c5f84b8d6d6d5',
     terms: '82c900bd169b85f2',
   };
   for (const [route, page] of LONG_PAGES) {
@@ -118,7 +118,7 @@ describe('Pages longues — le gabarit rendu', () => {
   });
 
   test('la date et la durée de lecture suivent le titre', () => {
-    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 15 décembre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
+    expect(html).toMatch(/<h1 class="inst-h1">Politique de confidentialité<\/h1><p class="inst-meta"><span>Dernière mise à jour : 25 décembre 2026<\/span><span>\d+ min de lecture<\/span><\/p>/);
   });
 
   test('le titre de page n’emploie plus `text-screen`', () => {

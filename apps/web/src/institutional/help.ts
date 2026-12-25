@@ -137,7 +137,7 @@ export const PAGE_HELP: ContentPage = {
           cards: [
             {
               title: 'Chiffrement de bout en bout',
-              body: 'Les conversations privées sont chiffrées. Les traductions sont calculées sur nos serveurs, jamais envoyées à un service tiers.',
+              body: 'Il s’active conversation par conversation et ne se défait pas. Meeshy ne peut alors plus lire vos messages : ils se traduisent sur votre appareil. Ailleurs, les traductions sont calculées sur nos serveurs, jamais envoyées à un service tiers.',
             },
             {
               title: 'Message éphémère',
