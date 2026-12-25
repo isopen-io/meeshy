@@ -39,4 +39,11 @@ class RecentMediaDensityTest {
         assertThat(RecentMediaDensity.circleTarget(40f)).isWithin(0.01f).of(22f)
         assertThat(RecentMediaDensity.circleTarget(-1f)).isEqualTo(0f)
     }
+
+    @Test
+    fun `la bande parait en selection ou panneau agrandi, jamais au repos`() {
+        assertThat(RecentMediaBandLaw.shows(selectionActive = false, expanded = false)).isFalse()
+        assertThat(RecentMediaBandLaw.shows(selectionActive = true, expanded = false)).isTrue()
+        assertThat(RecentMediaBandLaw.shows(selectionActive = false, expanded = true)).isTrue()
+    }
 }

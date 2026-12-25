@@ -59,6 +59,7 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.composer.RecentMediaAttachmentLink
+import me.meeshy.sdk.model.composer.RecentMediaBandLaw
 import me.meeshy.sdk.model.composer.RecentMediaDensity
 import me.meeshy.sdk.model.composer.RecentMediaSelection
 import me.meeshy.sdk.model.media.MediaPermissionState
@@ -92,6 +93,7 @@ internal fun ComposerRecentMedia(
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
     onEnterSelection: () -> Unit = {},
+    expanded: Boolean = false,
     search: ComposerPanelPageSearch? = null,
 ) {
     if (!canCapture) return
@@ -104,6 +106,7 @@ internal fun ComposerRecentMedia(
         onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem, uri: Uri -> stage(uri) } },
         onOpenLibrary = onOpenLibrary,
         onEnterSelection = onEnterSelection,
+        expanded = expanded,
         search = search,
     )
 }
@@ -119,6 +122,7 @@ internal fun ComposerRecentMedia(
  * attachment zone, derived by the host through [RecentMediaAttachmentLink]: their tile is
  * veiled, ticked and refuses (warning haptic) to be taken twice. With [selectDoor] the host
  * shows « Sélectionner » itself (the panel's title row); without it the grid keeps its own row.
+ * The density bar shows while selecting, or once the panel is [expanded] ([RecentMediaBandLaw]).
  */
 @Composable
 internal fun RecentMediaGrid(
@@ -132,6 +136,7 @@ internal fun RecentMediaGrid(
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
     onEnterSelection: () -> Unit = {},
+    expanded: Boolean = false,
     search: ComposerPanelPageSearch? = null,
 ) {
     val context = LocalContext.current
@@ -281,7 +286,7 @@ internal fun RecentMediaGrid(
                 },
             )
         }
-        if (canRead && items.isNotEmpty()) RecentMediaDensityBar(mediaDensity)
+        if (canRead && items.isNotEmpty() && RecentMediaBandLaw.shows(selection.isActive, expanded)) RecentMediaDensityBar(mediaDensity)
         if (offersSelection && selectDoor == null) SelectButtonRow(accentColor, ::beginSelection)
         if (access == MediaPermissionState.LIMITED) LimitedAccessRow(accentColor) { context.openAppSettings() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
