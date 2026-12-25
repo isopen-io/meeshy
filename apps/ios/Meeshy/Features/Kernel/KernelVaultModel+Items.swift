@@ -49,12 +49,20 @@ nonisolated struct KernelIncoming: Identifiable {
     var source: String?
     /// Un essai précédent l'a peut-être déjà rangé : sa validation est partie, la réponse s'est perdue.
     var mayBeKept = false
+    /// La pièce d'un partage venu d'une autre app, dont une copie attend sur le disque que celle-ci soit gardée.
+    var sharedPiece: KernelSharedPiece?
 
     /// Une vidéo reçoit son affiche ici, tirée du clair en mémoire (#23119) : toutes les entrées passent par là.
     func manifest() async -> KernelManifest {
         KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width, height: height, durationMs: durationMs,
                        thumbnail: await KernelThumbnail.make(from: data, mimeType: mimeType, existing: thumbnail), source: source)
     }
+}
+
+/// Une pièce d'un partage relayé par l'extension (#26230) : sa fiche, et sa place dans la fiche.
+nonisolated struct KernelSharedPiece: Equatable, Sendable {
+    let shareId: String
+    let id: String
 }
 
 /// Une ligne ouverte hors du fil principal : son manifeste et sa vignette décodée.

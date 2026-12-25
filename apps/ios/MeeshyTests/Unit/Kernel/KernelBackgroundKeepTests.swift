@@ -95,6 +95,26 @@ final class KernelBackgroundKeepTests: XCTestCase {
         }
     }
 
+    /// #26230 — le partage qui tient une copie sur le disque l'oublie quand la pièce est gardée, jamais avant.
+    func test_keep_releasesEachPieceOnlyOnceItIsKept() async throws {
+        let (model, service) = try await openedModel()
+        var released: [String] = []
+        let (keeper, _, _) = makeKeeper(released: { released.append($0.name) })
+        var shared = photo("plage.jpg")
+        shared.sharedPiece = KernelSharedPiece(shareId: "cid_k", id: "cid_k/plage.jpg")
+        await service.hold(.uploadPart)
+
+        let keeping = keeper.keep([shared], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+        XCTAssertEqual(released, [])
+        XCTAssertTrue(keeper.holds(share: "cid_k"))
+        await service.release(.uploadPart)
+        await keeping.value
+
+        XCTAssertEqual(released, ["plage.jpg"])
+        XCTAssertFalse(keeper.holds(share: "cid_k"))
+    }
+
     func test_keep_resumesFromWhatTheSheetAlreadyKept() async throws {
         let (model, service) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
@@ -405,13 +425,14 @@ final class KernelBackgroundKeepTests: XCTestCase {
     }
 
     private func makeKeeper(center: NotificationCenter = NotificationCenter(),
-                            accounts: PassthroughSubject<String?, Never> = PassthroughSubject())
+                            accounts: PassthroughSubject<String?, Never> = PassthroughSubject(),
+                            released: @escaping @MainActor (KernelIncoming) -> Void = { _ in })
         -> (KernelBackgroundKeep, RecordingAnnouncer, RetryRecorder) {
         let announcer = RecordingAnnouncer()
         let retried = RetryRecorder()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { retried.batches.append($0) }, center: center,
                                           owner: { "compte-a" }, accounts: accounts.eraseToAnyPublisher(),
-                                          sessionEnding: nil)
+                                          sessionEnding: nil, released: released)
         return (keeper, announcer, retried)
     }
 

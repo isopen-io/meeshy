@@ -40,7 +40,7 @@ extension KernelBackgroundKeep {
                     ending = { $0.stopped(batch, rest: [], by: error) }
                 }
             } else {
-                let end = await depositor.deposit(batch.items, under: pin, for: account)
+                let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
                 var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in

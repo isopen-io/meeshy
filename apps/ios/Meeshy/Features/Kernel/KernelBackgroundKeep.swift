@@ -34,6 +34,7 @@ final class KernelBackgroundKeep {
         var task: Task<Void, Never>?
         var silenced = false
         var parcel: KernelKeptParcel?
+        var shares: Set<String> = []
     }
 
     /// Ce qui attend un nouvel essai, message ou médias : tenu par le toast seul, vidé dès que le Kernel ou le compte se ferme.
@@ -67,6 +68,8 @@ final class KernelBackgroundKeep {
     private let retry: @MainActor ([KernelIncoming]) -> Void
     private let retryMessage: @MainActor (KernelKeptParcel) -> Void
     let owner: @MainActor () -> String?
+    /// Une pièce gardée, ou à laquelle on renonce : le partage qui la tenait sur le disque l'oublie (#26230).
+    let released: @MainActor (KernelIncoming) -> Void
     private let revocations: KernelRevocations
     private var runs: [ObjectIdentifier: Run] = [:]
     private weak var waiting: Waiting?
@@ -87,7 +90,9 @@ final class KernelBackgroundKeep {
          depositor: KernelDepositor = .shared,
          askCode: @escaping @MainActor (KernelKeepBatch) -> Bool = { KernelKeepRetryPresenter.shared.askCode($0) },
          backgroundTasks: any BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
-         isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background }) {
+         isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+         released: @escaping @MainActor (KernelIncoming) -> Void = { ShareRelayConsumer.shared.released($0) }) {
+        self.released = released
         self.depositor = depositor
         self.askCode = askCode
         self.backgroundTasks = backgroundTasks
@@ -125,6 +130,14 @@ final class KernelBackgroundKeep {
     /// La garde tient-elle CE modèle ? Seulement alors la feuille lui laisse ses clés en se fermant.
     func holds(_ model: KernelVaultModel) -> Bool { runs[ObjectIdentifier(model)] != nil }
 
+    /// Une garde tient-elle ce partage, en vol ou prête à être reprise ? Sa fiche ne se sert alors pas une seconde fois.
+    func holds(share shareId: String) -> Bool {
+        let resumable = [waiting].compactMap { $0 } + Array(doubts.values)
+        return runs.values.contains { $0.shares.contains(shareId) }
+            || depositRuns.values.contains { $0.batch.shares.contains(shareId) }
+            || resumable.contains { $0.items.shares.contains(shareId) }
+    }
+
     /// Garde `items` à partir de `kept` sous `model`, déjà ouvert. Rend la tâche, que les témoins attendent.
     /// Un modèle déjà en garde n'en reçoit pas une seconde : on rend celle qui tourne.
     @discardableResult
@@ -134,11 +147,13 @@ final class KernelBackgroundKeep {
         items.forEach { doubts[$0.id.uuidString] = nil }
         model.narrowKeys(to: Set(items.map(\.category)))
         model.lastError = nil
-        runs[key] = Run(model: model, owner: owner())
+        runs[key] = Run(model: model, owner: owner(), shares: items.shares)
         let task = Task { [weak self] in
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
-                return await model.add(item)
+                guard await model.add(item) else { return false }
+                self?.released(item)
+                return true
             }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
@@ -384,6 +399,10 @@ final class KernelKeepRetryPresenter {
     static let shared = KernelKeepRetryPresenter()
 
     private weak var host: UIViewController?
+    private var shares: Set<String> = []
+
+    /// La feuille d'un nouvel essai montre-t-elle ce partage ?
+    func holds(share shareId: String) -> Bool { host != nil && shares.contains(shareId) }
 
     func present(_ items: [KernelIncoming]) {
         guard !items.isEmpty else { return }
@@ -409,6 +428,7 @@ final class KernelKeepRetryPresenter {
             KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() })
         })
         host = controller
+        shares = batch.shares
         top.present(controller, animated: true)
         return true
     }

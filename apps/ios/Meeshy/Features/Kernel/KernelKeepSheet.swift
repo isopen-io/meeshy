@@ -302,6 +302,8 @@ struct KernelKeepSheet: View {
         isSettled = true
         guard let message else {
             model.leave()
+            // Présentée par la garde elle-même : la fermer renonce à ce partage. Sinon, c'est l'hôte qui le solde.
+            if onClose != nil, items.first?.mayBeKept != true, keeper.owner() == owner { items.forEach(keeper.released) }
             return keeper.giveBack(items)
         }
         guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
@@ -344,7 +346,9 @@ struct KernelKeepSheet: View {
         }
         guard let place = items.firstIndex(where: { $0.id.uuidString == line.id }) else { return }
         // Peut-être déjà gardé par un essai coupé : le retirer ne tait pas ce doute.
-        keeper.gaveUp([items.remove(at: place)])
+        let removed = items.remove(at: place)
+        keeper.released(removed)
+        keeper.gaveUp([removed])
         UIAccessibility.post(notification: .announcement, argument: KernelKeepCopy.mediaCount(items.count))
     }
 

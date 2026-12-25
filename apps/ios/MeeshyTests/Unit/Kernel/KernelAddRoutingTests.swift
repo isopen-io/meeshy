@@ -4,7 +4,7 @@ import XCTest
 @testable import MeeshySDK
 
 /// #25158 — quel que soit l'écran d'où part « Ajouter au Kernel », le lot passe par la porte : parti sans code, aucune feuille ne
-/// s'ouvre ; sinon c'est la feuille d'avant. Et ce qu'une autre app partage finit depuis la mémoire, sa copie effacée aussitôt.
+/// s'ouvre ; sinon c'est la feuille d'avant. Et ce qu'une autre app partage reste sur le disque jusqu'à être gardé, pas au-delà (#26230).
 @MainActor
 final class KernelAddRoutingTests: XCTestCase {
 
@@ -75,13 +75,36 @@ final class KernelAddRoutingTests: XCTestCase {
         let consumer: ShareRelayConsumer
         let phone: KernelPhone
         let sheets: URL
+        let media: URL
         let copies: URL
+        let releases: Releases
         let content: Data
+    }
+
+    /// Ce que la garde rend au partage, et si sa copie était encore là à cet instant.
+    @MainActor
+    private final class Releases {
+        nonisolated deinit {}
+        weak var consumer: ShareRelayConsumer?
+        var copy: URL?
+        private(set) var hadCopy: [Bool] = []
+        func released(_ item: KernelIncoming) {
+            hadCopy.append(copy.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
+            consumer?.released(item)
+        }
+    }
+
+    private func consumer(sheets: URL, media: URL, phone: KernelPhone) -> ShareRelayConsumer {
+        ShareRelayConsumer(directory: { sheets }, mediaRoot: { media }, pendingSends: { nil },
+                           now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { KernelKeptVaultTests.account },
+                           kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) }),
+                           isHeld: { phone.keeper.holds(share: $0) })
     }
 
     /// Un fichier partagé depuis une autre app vers le Kernel, sur un téléphone qui l'a déjà ouvert ou non.
     private func relay(opened: Bool) async throws -> Relay {
-        let phone = KernelPhone(KernelGatewayDouble())
+        let releases = Releases()
+        let phone = KernelPhone(KernelGatewayDouble(), released: { releases.released($0) })
         if opened { try await phone.openOnce() }
         let sheets = try directory(), media = try directory()
         let copies = media.appendingPathComponent("cid_k", isDirectory: true)
@@ -91,11 +114,12 @@ final class KernelAddRoutingTests: XCTestCase {
                                       media: [.init(relPath: "cid_k/plage.jpg", mime: "image/jpeg", bytes: 9, originalName: "plage.jpg")],
                                       conversationIds: [], ownerUserId: KernelKeptVaultTests.account, destination: .kernel)
         try fiche.write(in: sheets)
-        let consumer = ShareRelayConsumer(directory: { sheets }, mediaRoot: { media }, pendingSends: { nil },
-                                          now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { KernelKeptVaultTests.account },
-                                          kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) }))
+        let consumer = consumer(sheets: sheets, media: media, phone: phone)
+        releases.consumer = consumer
+        releases.copy = picture
         consumer.consumeNext()
-        return Relay(consumer: consumer, phone: phone, sheets: sheets, copies: copies, content: try Data(contentsOf: picture))
+        return Relay(consumer: consumer, phone: phone, sheets: sheets, media: media, copies: copies, releases: releases,
+                     content: try Data(contentsOf: picture))
     }
 
     private func open(_ relay: Relay) async throws {
@@ -104,16 +128,17 @@ final class KernelAddRoutingTests: XCTestCase {
         await relay.consumer.openInKernel(pending)
     }
 
-    func test_aShareAddedWithoutTheCode_isSettledAtOnce_andFinishesFromMemory() async throws {
+    func test_aShareAddedWithoutTheCode_leavesTheScreenAtOnce_andTheDiskOnceKept() async throws {
         let relay = try await relay(opened: true)
 
         try await open(relay)
 
         XCTAssertNil(relay.consumer.kernelKeep.kernelBatch)
         XCTAssertNil(relay.consumer.pending)
+        await relay.phone.depositsAreOver()
+        XCTAssertEqual(relay.releases.hadCopy, [true], "la copie reste jusqu'à ce que le Kernel tienne le fichier")
         XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: relay.sheets), [])
         XCTAssertFalse(FileManager.default.fileExists(atPath: relay.copies.path))
-        await relay.phone.depositsAreOver()
         XCTAssertEqual(relay.phone.gateway.items.map(\.state), ["DEPOSITED"])
         let read = try await KernelPhone(relay.phone.gateway).contents()
         XCTAssertEqual(read, ["plage.jpg": relay.content])
@@ -135,16 +160,48 @@ final class KernelAddRoutingTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: relay.copies.path))
     }
 
-    func test_aShareRefusedLate_goesToTheCodePad_fromMemory() async throws {
+    /// L'app quittée pendant l'envoi, ou tuée : le partage revient, sous le compte qui l'a fait.
+    func test_aShareCutByTheBackground_comesBack_evenInANewApp() async throws {
+        let relay = try await relay(opened: false)
+        try await open(relay)
+        let batch = try XCTUnwrap(relay.consumer.kernelKeep.kernelBatch)
+        let model = try await relay.phone.openKernel(forKeeping: true)
+
+        let keeping = relay.phone.keeper.keep(batch.items, from: 0, with: model)
+        relay.consumer.kernelKeep.kernelBatch = nil
+        relay.consumer.kernelClosed()
+        XCTAssertNil(relay.consumer.pending, "en cours de garde, il ne se redemande pas")
+        relay.phone.keeper.leaveAll()
+        await keeping.value
+
+        XCTAssertEqual(relay.releases.hadCopy, [])
+        XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: relay.sheets), ["cid_k"])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: relay.copies.path))
+        relay.consumer.consumeNext()
+        XCTAssertNil(relay.consumer.pending, "« Réessayer » le tient encore")
+
+        relay.phone.center.post(name: .kernelLockedHere, object: nil)
+        relay.consumer.consumeNext()
+        XCTAssertEqual(relay.consumer.pending?.shareId, "cid_k")
+
+        let relaunched = consumer(sheets: relay.sheets, media: relay.media, phone: KernelPhone(KernelGatewayDouble()))
+        relaunched.consumeNext()
+        let file = try XCTUnwrap(relaunched.pending?.incoming.media.first?.fileURL)
+        XCTAssertEqual(try Data(contentsOf: file), relay.content)
+    }
+
+    func test_aShareRefusedLate_goesToTheCodePad_andLeavesTheDiskOnceKept() async throws {
         let relay = try await relay(opened: true)
         relay.phone.gateway.refuse("POST /me/kernel/deposits/:id/commit", 500, "INTERNAL_ERROR")
 
         try await open(relay)
         await relay.phone.depositsAreOver()
 
-        XCTAssertFalse(FileManager.default.fileExists(atPath: relay.copies.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: relay.copies.path), "rien n'est encore gardé")
         XCTAssertEqual(relay.phone.asked.last?.items.map(\.name), ["plage.jpg"])
         try await relay.phone.answerWithTheCode()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: relay.copies.path))
+        XCTAssertEqual(ShareRelayConsumer.liveShareIds(in: relay.sheets), [])
         let read = try await KernelPhone(relay.phone.gateway).contents()
         XCTAssertEqual(read, ["plage.jpg": relay.content])
     }

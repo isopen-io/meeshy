@@ -166,6 +166,10 @@ enum KernelKeepRun {
     }
 }
 
+nonisolated extension [KernelIncoming] {
+    var shares: Set<String> { Set(compactMap(\.sharedPiece?.shareId)) }
+}
+
 /// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).
 struct KernelKeepBatch: Identifiable {
     let id = UUID()
@@ -176,6 +180,9 @@ struct KernelKeepBatch: Identifiable {
 
     /// Les dossiers que ce lot remplit ; un message entier va au sien.
     var folders: Set<String> { message == nil ? Set(items.map(\.category.rawValue)) : [KernelKept.folder] }
+
+    /// Les partages d'une autre app dont ce lot tient des pièces.
+    var shares: Set<String> { items.shares }
 
     init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
         self.items = KernelIncomingName.distinct(items)

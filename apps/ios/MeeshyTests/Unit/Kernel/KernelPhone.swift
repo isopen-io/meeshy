@@ -53,7 +53,7 @@ final class KernelPhone {
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
-    init(_ gateway: KernelGatewayDouble) {
+    init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
         service = gateway.service()
         depositor = KernelDepositor(status: { [service] in try await service.status() }, service: service, box: KernelDepositBox(), pins: pins,
@@ -63,7 +63,8 @@ final class KernelPhone {
             announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true) }, center: center,
             owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true) }, depositor: depositor,
-            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway })
+            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
+            released: released)
     }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }

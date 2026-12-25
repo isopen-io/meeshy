@@ -366,8 +366,10 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
-    func keepInKernel(shared incoming: ShareIncoming) async {
-        let files = incoming.media.compactMap { piece in
+    /// `shareId` : la fiche qui les garde sur le disque ; chaque pièce s'en retire une fois rangée (#26230).
+    func keepInKernel(shared incoming: ShareIncoming, shareId: String? = nil) async {
+        let media = incoming.media.filter { $0.fileURL != nil }
+        let files = media.compactMap { piece in
             piece.fileURL.map { KernelLocalFile(url: $0, name: piece.originalName ?? $0.lastPathComponent, mimeType: piece.mimeType) }
         }
         let text = incoming.text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
@@ -375,10 +377,11 @@ final class MediaSaveCoordinator: ObservableObject {
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
-        await prepareLocal(files, text: text)
+        let pieces = shareId.map { id in (media.map(\.id) + [ShareRelayHandoff.textPiece]).map { KernelSharedPiece(shareId: id, id: $0) } }
+        await prepareLocal(files, text: text, pieces: pieces ?? [])
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil) async {
+    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil, pieces: [KernelSharedPiece] = []) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
@@ -390,6 +393,7 @@ final class MediaSaveCoordinator: ObservableObject {
             items.append(incoming)
         }
         if let text { items.append(.fromSharedText(text, at: now)) }
+        for (index, piece) in pieces.enumerated() where items.indices.contains(index) { items[index].sharedPiece = piece }
         await routeKernelBatch(KernelKeepBatch(items: items))
     }
 
