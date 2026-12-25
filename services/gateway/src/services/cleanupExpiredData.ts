@@ -12,6 +12,15 @@ import type { DepartedMemberEphemeralState } from '../socketio/endConversationMe
 /** Une empreinte de visiteur ne survit pas à la période de rotation de sa clé. */
 const VISIT_BUCKET_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const ANONYMOUS_PARTICIPANT_TTL_MS = 24 * 60 * 60 * 1000;
+/** Trois jours couvrent le jour courant de tous les fuseaux. */
+const DAY_BUCKET_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * La purge des compteurs quotidiens n'efface que si `ENGAGEMENT_DAY_PURGE_ENABLED` vaut exactement `true`. Désarmée
+ * (production, en attendant le feu vert du porteur et une sauvegarde vérifiée), elle dit au journal ce qu'elle effacerait.
+ */
+export const engagementDayPurgeArmed = (env: Readonly<Record<string, string | undefined>> = process.env): boolean =>
+  env.ENGAGEMENT_DAY_PURGE_ENABLED === 'true';
 
 /**
  * Le balayage des données expirées du nettoyage journalier
@@ -185,6 +194,14 @@ export async function cleanupExpiredData(prisma: PrismaClient, live: ShareLinkRe
     if (purged > 0) logger.info(`🧹 ${purged} empreintes de visiteurs de lien purgées`);
   } catch (error) {
     logger.error('❌ Erreur lors de la purge des empreintes de visiteurs:', error);
+  }
+
+  try {
+    const apply = engagementDayPurgeArmed();
+    const stale = await new EngagementQuotas(prisma as never).purgeDayBuckets({ olderThanMs: DAY_BUCKET_RETENTION_MS, apply });
+    if (stale > 0) logger.info(apply ? `🧹 ${stale} compteurs quotidiens de points purgés` : `🧹 ${stale} compteurs quotidiens de points à purger (purge désarmée)`);
+  } catch (error) {
+    logger.error('❌ Erreur lors de la purge des compteurs quotidiens:', error);
   }
 
   // Les jours d'activité des trente premiers jours (#20620) : un compte de plus de quatorze semaines n'est plus lu par
