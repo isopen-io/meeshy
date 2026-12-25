@@ -10,6 +10,10 @@ public final class SessionEndingHooks {
 
     public static let shared = SessionEndingHooks()
 
+    /// Le compte quitte l'écran en GARDANT sa session (changement de compte, ajout d'un compte) : ce qui doit partir
+    /// sous son jeton avant qu'il ne s'efface (#23677). Distinct de `shared`, qui défait ce que seule une session FINIE perd.
+    public static let suspending = SessionEndingHooks(timeout: 3)
+
     private let timeout: TimeInterval
     private var hooks: [Hook] = []
 

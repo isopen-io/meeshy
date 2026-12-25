@@ -65,7 +65,8 @@ extension FeedPostCard {
                 ),
                 accentColor: accentColor,
                 onOpen: { openFullscreen($0) },
-                scrollTarget: SocialTarget(kind: .post, id: post.id)
+                scrollTarget: SocialTarget(kind: .post, id: post.id),
+                onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: post.id) }
             )
         }
     }

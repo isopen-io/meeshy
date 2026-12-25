@@ -20,7 +20,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,7 +94,7 @@ fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: K
 private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit, createPassword: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
-    var settingUp by rememberSaveable { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
     val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }

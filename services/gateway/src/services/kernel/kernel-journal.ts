@@ -13,6 +13,7 @@ export const KERNEL_EVENT_TYPES = [
   'KERNEL_CATEGORY_CODE_CHANGED',
   'KERNEL_DESTROY_PASSWORD_BLOCKED',
   'KERNEL_DESTROYED',
+  'KERNEL_DESTROYED_BY_OWNER',
 ] as const;
 
 export type KernelEventType = (typeof KERNEL_EVENT_TYPES)[number];

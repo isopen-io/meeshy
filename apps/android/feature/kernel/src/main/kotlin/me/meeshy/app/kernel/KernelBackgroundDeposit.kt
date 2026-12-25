@@ -104,6 +104,7 @@ class KernelBackgroundDeposit @Inject constructor(
     ) {
         synchronized(lock) { runs.remove(run) }
         val rest = run.items.drop(kept)
+        val owner = run.owner
         when {
             run.silenced || account.current() != run.owner -> KernelKeepRun.discard(rest)
             rest.isEmpty() -> announcer.kept(run.items)
@@ -111,8 +112,8 @@ class KernelBackgroundDeposit @Inject constructor(
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }
                 askCode(rest)
             }
-            else -> announcer.stopped((failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size) {
-                if (account.current() == run.owner) retry(rest) else KernelKeepRun.discard(rest)
+            else -> announcer.stopped((failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size, rest.map { it.name }) {
+                if (account.current() == owner) retry(rest) else KernelKeepRun.discard(rest)
             }
         }
     }

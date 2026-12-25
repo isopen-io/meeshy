@@ -38,11 +38,11 @@ class SessionKernelKeepAccount @Inject constructor(private val session: SessionR
 interface KernelKeepAnnouncing {
     fun kept(items: List<KernelIncoming>)
 
-    /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). */
-    fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit)
+    /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). [failed] : les noms de ce qui n'est pas gardé. */
+    fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit)
 
-    /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. */
-    fun refused(reason: KernelKeepRefusal, retry: () -> Unit)
+    /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. [name] : celui du média refusé, s'il en a un. */
+    fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit)
 
     /** Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va. */
     fun retryWithdrawn()
@@ -155,9 +155,10 @@ class KernelBackgroundKeep @Inject constructor(
         val rest = items.drop(kept)
         if (run.silenced || account.current() != run.owner) return KernelKeepRun.discard(rest)
         if (rest.isEmpty()) return announcer.kept(items)
-        announcer.stopped(problem, kept, items.size) {
+        val owner = run.owner
+        announcer.stopped(problem, kept, items.size, rest.map { it.name }) {
             // Ces médias sont à un compte : un autre ne les reçoit pas (#26073).
-            if (account.current() == run.owner) retry(rest) else KernelKeepRun.discard(rest)
+            if (account.current() == owner) retry(rest) else KernelKeepRun.discard(rest)
         }
     }
 }

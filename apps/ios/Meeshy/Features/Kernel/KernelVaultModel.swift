@@ -87,6 +87,8 @@ final class KernelVaultModel: ObservableObject {
     @Published var lastError: String?
     /// Les médias dont la validation est partie sans réponse : on ne sait pas s'ils sont rangés.
     var uncertain: Set<UUID> = []
+    /// Les éléments retirés depuis l'ouverture, dans l'ordre : une liste partie avant un retrait n'en ramène aucun (#24586).
+    private(set) var removed: [String] = []
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
     @Published private(set) var createdWhileLeaving = false
@@ -204,6 +206,15 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
+    /// N4 — la pause est finie : l'horloge de l'appareil rend le pavé d'abord, hors ligne compris (#24575). La relecture qui
+    /// suit garde le dernier mot : une pause prolongée ailleurs reste une pause.
+    func pauseElapsed(now: Date = Date()) async {
+        if case .pausedUntil = phase, let status {
+            phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil, now: now)
+        }
+        await refresh()
+    }
+
     static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase {
         switch status.state {
         case .noVault:
@@ -231,7 +242,8 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - Création (N1)
 
-    func create(code: String) async -> KernelCreateOutcome {
+    /// `kind` : la forme choisie, pour que le pavé s'ouvre dedans la prochaine fois (#22929).
+    func create(code: String, kind: KernelCodeKind? = nil) async -> KernelCreateOutcome {
         guard let opaque, !isAway else { return .failed }
         isWorking = true
         defer { isWorking = false }
@@ -253,7 +265,7 @@ final class KernelVaultModel: ObservableObject {
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
             let proposal = KernelSetupProposal(registrationRecord: fin.record, wrappedMasterKey: try door.wrap(exportKey: exportKey),
-                                               categories: wrapped, epoch: started.epoch)
+                                               categories: wrapped, epoch: started.epoch, codeKind: kind)
             let login = try await opaque.startLogin(code: code)
             let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
             let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
@@ -536,6 +548,7 @@ final class KernelVaultModel: ObservableObject {
         unreadableDeposits = [:]
         deposits.forget()
         listing = []
+        removed = []
         categoryGrace.reset()
         graceExpiry?.cancel()
         graceExpiry = nil
@@ -603,6 +616,14 @@ final class KernelVaultModel: ObservableObject {
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
 
+    /// Retire ces éléments de ce qui est montré, et de toute liste déjà partie qui les tiendrait encore.
+    func withdraw(_ ids: Set<String>, from category: KernelCategory) {
+        removed += ids
+        for id in ids { thumbnails.remove(id) }
+        if let shown = entries[category] { entries[category] = shown.filter { !ids.contains($0.id) } }
+        if let rows = unreadableDeposits[category] { unreadableDeposits[category] = rows.filter { !ids.contains($0.id) } }
+    }
+
     func setUnreadableDeposits(_ rows: [KernelItemRow], for category: KernelCategory) {
         guard unreadableDeposits[category] ?? [] != rows else { return }
         unreadableDeposits[category] = rows
@@ -629,6 +650,13 @@ final class KernelVaultModel: ObservableObject {
         guard !(error is KernelLeftDuringOperation) else { return }
         if case KernelServiceError.sessionRequired = error { forgetKeys(); Task { await refresh() } }
         lastError = Self.message(for: error)
+    }
+
+    /// L'issue d'une écriture partie sous l'époque `sentAt` (#24521) : si on a quitté le Kernel depuis, elle ne touche ni
+    /// les clés d'un coffre rouvert ni l'erreur affichée. `nil` : rien n'était encore parti, l'erreur est d'ici.
+    func handle(_ error: Error, sentAt: Int?) {
+        guard sentAt == nil || sentAt == epoch else { return }
+        handle(error)
     }
 
     static func message(for error: Error) -> String {

@@ -8,8 +8,8 @@ extension KernelVaultModel {
 
     /// Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée.
     /// Aucun fichier n'est rechiffré.
-    func changeVaultCode(to code: String) async -> Bool {
-        await reRegister(code, reason: "code-changed") { .vault(masterKey: $0) }
+    func changeVaultCode(to code: String, kind: KernelCodeKind? = nil) async -> Bool {
+        await reRegister(code, kind: kind, reason: "code-changed") { .vault(masterKey: $0) }
     }
 
     /// Active (ou change) le code propre d'une catégorie : sa clé est
@@ -24,22 +24,24 @@ extension KernelVaultModel {
     func removeOwnCode(for category: KernelCategory) async -> Bool {
         isWorking = true
         defer { isWorking = false }
+        var sentAt: Int?
         do {
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             let folderKey = try key(for: category)
             let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: mk, category: category.rawValue)
             let token = try session()
+            sentAt = epoch
             let trial = try await service.codeTrial(target: category.rawValue, mode: .inherited, registrationRecord: "", wrappedKey: wrapped,
                                                     startLoginRequest: "", session: token)
             let proof = try trial?.proveReturned(category, key: folderKey, masterKey: mk)
             guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof)
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof, codeKind: nil)
             }
             await refresh()
             return true
         } catch {
-            handle(error)
+            handle(error, sentAt: sentAt)
             return false
         }
     }
@@ -54,14 +56,16 @@ extension KernelVaultModel {
         guard pendingCodeOnAdd == nil, required != asksCodeOnAdd else { return }
         pendingCodeOnAdd = required
         defer { pendingCodeOnAdd = nil }
+        var sentAt: Int?
         do {
             _ = try session()
+            sentAt = epoch
             try await withOwnEcho("deposit-setting-changed") { origin in
                 try await self.deposits.requireCode(required, above: self.status?.deposit, origin: origin)
             }
         } catch KernelServiceError.depositSettingConflict {
         } catch {
-            return handle(error)
+            return handle(error, sentAt: sentAt)
         }
         await refresh()
     }
@@ -79,12 +83,14 @@ extension KernelVaultModel {
     }
 
     /// Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste.
-    private func reRegister(_ code: String, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
+    private func reRegister(_ code: String, kind: KernelCodeKind? = nil, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
         guard let opaque else { return false }
         isWorking = true
         defer { isWorking = false }
+        var sentAt: Int?
         do {
             let token = try session()
+            sentAt = epoch
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
             let door = try makeDoor(mk)
             let reg = try await opaque.startRegistration(code: code)
@@ -99,21 +105,24 @@ extension KernelVaultModel {
             guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho(reason) { origin in
                 _ = try await self.service.codeFinish(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
-                                                      session: token, origin: origin, proof: proof)
+                                                      session: token, origin: origin, proof: proof, codeKind: kind)
             }
             await refresh()
             return true
         } catch {
-            handle(error)
+            handle(error, sentAt: sentAt)
             return false
         }
     }
 
     func attempts() async -> [KernelAttemptRow] {
+        var sentAt: Int?
         do {
-            return try await service.attempts(session: try session())
+            let token = try session()
+            sentAt = epoch
+            return try await service.attempts(session: token)
         } catch {
-            handle(error)
+            handle(error, sentAt: sentAt)
             return []
         }
     }

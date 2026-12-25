@@ -111,10 +111,12 @@ class KernelBackgroundKeepTest {
         assertThat(stop.problem).isEqualTo(KernelProblem.UNAVAILABLE)
         assertThat(stop.kept).isEqualTo(1)
         assertThat(stop.total).isEqualTo(3)
+        assertThat(stop.failed).containsExactly("b.jpg", "c.jpg").inOrder()
         assertThat(parts.announcer.kept).isEmpty()
         stop.retry()
         assertThat(retried.single()).containsExactly(items[1], items[2]).inOrder()
         assertThat(retried.single()[0]).isSameInstanceAs(items[1])
+        assertThat(items.map { it.source == null }).containsExactly(true, false, false).inOrder()
         until { gateway.inner.revoked.isNotEmpty() }
     }
 

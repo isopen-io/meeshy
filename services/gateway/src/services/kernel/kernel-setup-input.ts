@@ -3,12 +3,26 @@ import { KERNEL_CATEGORIES, type KernelCategory } from '@meeshy/shared/types/ker
 import { KernelServiceError } from './kernel-errors';
 import { isSealedKey, readKeptFolderKey } from './kernel-kept-store';
 
+/** La forme du code, que l'appareil déclare : la passerelle ne voit jamais le code, elle ne peut ni la vérifier ni s'y fier (#22929). */
+export const KERNEL_CODE_KINDS = ['digits', 'alphanumeric'] as const;
+export type KernelCodeKind = (typeof KERNEL_CODE_KINDS)[number];
+
+/** Une valeur inconnue se lit comme une absence : le pavé garde alors sa bascule. */
+export const readCodeKind = (value: unknown): KernelCodeKind | null => KERNEL_CODE_KINDS.find((kind) => kind === value) ?? null;
+
+/** Ce que l'état en dit : rien tant que l'appareil ne l'a pas déclarée. */
+export const servedCodeKind = (value: unknown): { readonly codeKind?: KernelCodeKind } => {
+  const codeKind = readCodeKind(value);
+  return codeKind ? { codeKind } : {};
+};
+
 export type KernelSetupInput = {
   readonly registrationRecord: string;
   readonly wrappedMasterKey: string;
   readonly categories: ReadonlyArray<{ category: string; wrappedKey: string }>;
   readonly folders?: ReadonlyArray<{ folder: string; wrappedKey: string }>;
   readonly epoch?: unknown;
+  readonly codeKind?: unknown;
 };
 
 export type KernelCodeInput = {
@@ -16,6 +30,8 @@ export type KernelCodeInput = {
   readonly mode?: 'INHERITED' | 'OWN_CODE';
   readonly registrationRecord?: string | null;
   readonly wrappedKey: string;
+  /** Du code du COFFRE seulement ; ignorée pour un dossier. */
+  readonly codeKind?: unknown;
 };
 
 /** Les clés d'une création ; `sealed` les aligne dans un ordre fixe, pour l'empreinte de l'essai (#26067). */

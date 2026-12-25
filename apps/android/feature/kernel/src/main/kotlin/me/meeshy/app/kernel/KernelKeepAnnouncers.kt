@@ -1,14 +1,18 @@
 package me.meeshy.app.kernel
 
 import android.content.Context
+import android.text.BidiFormatter
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,9 +24,33 @@ import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 
-/** Les mots d'une garde finie : le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
+/** Les mots d'une garde finie : ce qui a échoué, par son nom, le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
 internal object KernelKeepCopy {
     fun withAction(message: String, action: String): String = "$message · $action"
+
+    /**
+     * Ce qui a échoué, au-dessus de la raison : les premiers noms, puis combien suivent. Un nom vient parfois d'une autre
+     * app : il tient sur une ligne, garde son extension, et ne change pas le sens de lecture du reste.
+     */
+    fun named(names: List<String>, message: String): String {
+        if (names.isEmpty()) return message
+        val bidi = BidiFormatter.getInstance()
+        val said = names.take(NAMES).map { bidi.unicodeWrap(shortened(it)) }
+        val more = listOfNotNull((names.size - NAMES).takeIf { it > 0 }?.let { "+$it" })
+        return "${(said + more).joinToString(" · ")}\n$message"
+    }
+
+    private fun shortened(name: String): String {
+        val line = name.replace(BLANKS, " ").trim()
+        val length = line.codePointCount(0, line.length)
+        if (length <= HEAD + TAIL + 1) return line
+        return line.substring(0, line.offsetByCodePoints(0, HEAD)) + "…" + line.substring(line.offsetByCodePoints(0, length - TAIL))
+    }
+
+    private const val NAMES = 3
+    private const val HEAD = 18
+    private const val TAIL = 9
+    private val BLANKS = Regex("\\s+")
 
     /** L'échec d'un lot dit aussi ce qui est déjà gardé. */
     fun failure(reason: String, partial: String?): String = partial?.let { "$reason\n$it" } ?: reason
@@ -53,11 +81,12 @@ class KernelKeepToasts @Inject constructor(
         )
     }
 
-    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit) {
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit) {
         val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
         val partial = context.getString(R.string.kernel_keep_partial, kept, total).takeIf { kept > 0 }
+        val said = KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial), context.getString(R.string.kernel_retry))
         toasts.show(
-            KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial), context.getString(R.string.kernel_retry)),
+            KernelKeepCopy.named(failed, said),
             FeedbackToastKind.ERROR,
             onTap = retry,
         )
@@ -74,13 +103,14 @@ class KernelKeepToasts @Inject constructor(
      * Trop lourd (pour le Kernel, ou pour la mémoire libre de ce téléphone) ou introuvable se disent sans geste ; une
      * coupure réseau se réessaie d'un toucher.
      */
-    override fun refused(reason: KernelKeepRefusal, retry: () -> Unit) {
+    override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) {
+        fun said(message: String) = KernelKeepCopy.named(listOfNotNull(name), message)
         when (reason) {
-            KernelKeepRefusal.TOO_LARGE -> toasts.show(context.getString(R.string.kernel_keep_tooLarge), FeedbackToastKind.ERROR)
-            KernelKeepRefusal.DEVICE_MEMORY -> toasts.show(context.getString(R.string.kernel_keep_device_memory), FeedbackToastKind.ERROR)
-            KernelKeepRefusal.UNREADABLE -> toasts.show(context.getString(R.string.kernel_keep_unreadable), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.TOO_LARGE -> toasts.show(said(context.getString(R.string.kernel_keep_tooLarge)), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.DEVICE_MEMORY -> toasts.show(said(context.getString(R.string.kernel_keep_device_memory)), FeedbackToastKind.ERROR)
+            KernelKeepRefusal.UNREADABLE -> toasts.show(said(context.getString(R.string.kernel_keep_unreadable)), FeedbackToastKind.ERROR)
             KernelKeepRefusal.UNREACHABLE -> toasts.show(
-                KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry)),
+                said(KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry))),
                 FeedbackToastKind.ERROR,
                 onTap = retry,
             )
@@ -105,8 +135,16 @@ class ContextKernelKeepLabels @Inject constructor(@ApplicationContext private va
 /** L'instant d'un nom de média, à l'heure de l'appareil : sans deux-points, qu'aucun système de fichiers ne refuse. */
 internal object KernelKeepStamp {
     private val PATTERN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm.ss", Locale.ROOT)
+    private val CAPTURED = DateTimeFormatter.ofPattern("uuuu:MM:dd HH:mm:ss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT)
 
     fun format(epochMs: Long, zone: ZoneId): String = PATTERN.format(Instant.ofEpochMilli(epochMs).atZone(zone))
+
+    /** L'heure de l'EXIF (« 2024:07:14 18:32:05 »), celle du lieu de la prise ; `null` si elle n'en est pas une. */
+    fun ofCapture(exif: String): String? = try {
+        PATTERN.format(LocalDateTime.parse(exif.trim(), CAPTURED))
+    } catch (_: DateTimeParseException) {
+        null
+    }
 }
 
 @Module
@@ -123,4 +161,7 @@ internal interface KernelKeepModule {
 
     @Binds
     fun bindLabels(impl: ContextKernelKeepLabels): KernelKeepLabels
+
+    @Binds
+    fun bindThumbnails(impl: DeviceKernelKeepThumbnails): KernelKeepThumbnails
 }

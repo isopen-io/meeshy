@@ -79,13 +79,14 @@ public class KernelDepositor(
     }
 
     private class Media(private val incoming: KernelIncoming, private val now: Long) : KernelDepositItem {
+        private val plain = incoming.plain ?: throw CancellationException("released")
         override val clientItemId get() = incoming.clientItemId
         override val folder get() = incoming.category.name
-        override val source get() = incoming.source
+        override val source get() = plain.source
         override val itemKey get() = incoming.itemKey
         override var provenance by incoming::provenance
 
-        override fun sealManifest(dek: ByteArray): String = KernelCrypto.sealManifest(incoming.manifest(now), dek)
+        override fun sealManifest(dek: ByteArray): String = KernelCrypto.sealManifest(incoming.manifest(plain, now), dek)
     }
 
     /** Rend l'identifiant de l'élément gardé. Un jeton mort se redemande UNE fois, avec le même sceau. */

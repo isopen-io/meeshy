@@ -40,6 +40,8 @@ struct FeedPostCardCarousel: View {
     let onOpen: (FeedMedia) -> Void
     /// #10509 — le contenu dont on mesure le parcours (`scroll.content`).
     var scrollTarget: SocialTarget? = nil
+    /// Le média montré, dit à l'hôte sans qu'il s'y abonne (#22801).
+    var onShownMedia: (String) -> Void = { _ in }
 
     @State private var index: Int = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -104,6 +106,7 @@ struct FeedPostCardCarousel: View {
         .tabViewStyle(.page(indexDisplayMode: .never))
         .adaptiveOnChange(of: index) { _, newIndex in
             scrollTracker?.noteIndex(newIndex)
+            noteShown(newIndex)
         }
         // Le post perd un média sous la carte (édition, média retiré) : la page
         // restait au-delà de la fin — compteur « 3 / 2 », page blanche.
@@ -112,12 +115,17 @@ struct FeedPostCardCarousel: View {
             if page != index { index = page }
         }
         .onAppear {
+            noteShown(index)
             guard scrollTracker == nil, let scrollTarget else { return }
             scrollTracker = ContentScrollTracker(target: scrollTarget, contentKind: .carousel, itemsTotal: media.count, surface: SocialSurface(.feed))
         }
         .onDisappear {
             scrollTracker?.finish()
         }
+    }
+
+    private func noteShown(_ page: Int) {
+        if media.indices.contains(page) { onShownMedia(media[page].id) }
     }
 
     @ViewBuilder

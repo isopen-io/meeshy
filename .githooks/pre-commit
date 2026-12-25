@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuse un project.pbxproj régénéré en mode Kernel local (#23016) : il
+# allumerait un client de chiffrement construit sur le poste. Installation : voir
+# commit-msg. Lit ce qui PART (l'index), jamais le fichier du disque.
+set -eu
+pbxproj=apps/ios/Meeshy.xcodeproj/project.pbxproj
+git diff --cached --quiet -- "$pbxproj" && exit 0
+if git show ":$pbxproj" 2>/dev/null | grep -qw KERNEL_LOCAL; then
+    echo "pre-commit : $pbxproj est en mode Kernel local (KERNEL_LOCAL), commit refusé." >&2
+    echo "Réparer : bash apps/ios/scripts/kernel-local.sh off, puis git add $pbxproj" >&2
+    exit 1
+fi

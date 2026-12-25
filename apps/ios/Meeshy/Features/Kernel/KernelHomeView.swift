@@ -19,6 +19,7 @@ struct KernelHomeView: View {
     @State private var selection = KernelSelection()
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
+    @Environment(\.composerPanelSelectionCap) private var panelCap
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -116,13 +117,14 @@ struct KernelHomeView: View {
 
     private func touch(_ entry: KernelEntry) {
         switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
-        case .toggle: selection.toggle(entry.id)
+        case .toggle: if !selection.toggle(entry.id) { HapticFeedback.warning() }
         case .view, .previewToSend: viewing = entry
         }
     }
 
     private func hold(_ entry: KernelEntry) {
         HapticFeedback.medium()
+        selection.cap = deliver == nil ? nil : panelCap
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
     }
 

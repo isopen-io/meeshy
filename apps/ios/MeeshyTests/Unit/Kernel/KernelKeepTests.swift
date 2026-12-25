@@ -481,6 +481,18 @@ final class KernelKeepTests: XCTestCase {
                           in: try source("Meeshy/Features/Main/Views/ReelFeedCard.swift"), "ReelFeedCard")
     }
 
+    /// #22801 — le ⋯ du lecteur plein écran, sous « Sauvegarder », et la page de chaque carrousel.
+    func test_reelPlayer_offersKeepRightAfterSave_andKnowsTheShownMedia() throws {
+        try assertInOrder(["struct ReelMoreOptionsMenu", "\"feed.reel.save_media\"", "KernelKeepMenuButton(action: keepInKernel)",
+                           "CommentSettingsMenuItem("],
+                          in: try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift"), "ReelMoreOptionsMenu")
+        try assertInOrder(["onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: reel.id) }", "ReelMoreOptionsMenu(",
+                           "keepInKernel: PostSaveAction.keepInKernelAction(for: reel"],
+                          in: try source("Meeshy/Features/Main/Views/ReelsPlayerView.swift"), "ReelsPlayerView")
+        try assertInOrder(["FeedPostCardCarousel(", "onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: post.id) }"],
+                          in: try source("Meeshy/Features/Main/Views/FeedPostCard+Media.swift"), "FeedPostCard+Media")
+    }
+
     func test_feedCard_passesKeepToTheSharedSaveItems() throws {
         try assertInOrder(["let keepInKernel = PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)",
                            "PostSaveMenuItems(", "save:", "keepInKernel: keepInKernel",
@@ -546,6 +558,27 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(page.contains("AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep"))
         let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AudioFullscreen.swift"))
         XCTAssertTrue(host.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
+    }
+
+    /// #22963 — « Télécharger » suit la porte de sortie et la protection du son.
+    func test_audioFullscreenSave_isOfferedOnlyForAClearSoundThatMayLeave() {
+        XCTAssertTrue(AudioFullscreenSave.offers(voice(), mayLeave: true))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(), mayLeave: false))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(isViewOnce: true), mayLeave: true))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(isBlurred: true), mayLeave: true))
+    }
+
+    /// Un seul chemin : la rangée, avant « Kernel » (loi des actions d'un média) ;
+    /// la feuille de destinations et celle du Kernel tiennent à la rangée.
+    func test_audioFullscreen_downloadLeavesTheHeader_forTheRail() throws {
+        let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
+        XCTAssertEqual(page.components(separatedBy: "{ downloadButton }").count - 1, 1)
+        try assertInOrder(["private var topBar: some View", "private func hero(", "FullscreenActionRail { actionButtons }", ".mediaSaveFlow(saveCoordinator)", "save: offersSave,",
+                           "case .save:", "ContentExitGated(contentId: attachment.id) { downloadButton }"],
+                          in: page, "AudioFullscreenPage")
+        let rail = MediaPieceActionLaw.actions(.init(react: true, reply: true, save: true, keepInKernel: true, postIt: true),
+                                               isProtected: false)
+        XCTAssertEqual(rail, [.react, .reply, .save, .keepInKernel, .postIt])
     }
 
     // MARK: - G5 : une image de la Galerie du panneau

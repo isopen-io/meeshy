@@ -169,7 +169,7 @@ private fun rememberKeepPicture(item: KernelIncoming): ImageBitmap? {
     val holder = remember(item.clientItemId) { KernelPlainHolder() }
     DisposableEffect(holder) { onDispose { holder.wipe() } }
     val image by produceState<ImageBitmap?>(null, item.clientItemId) {
-        if (!kernelShowsPicture(item.mimeType) || item.source.size > PICTURE_MAX_BYTES) return@produceState
+        if (!kernelShowsPicture(item.mimeType) || item.size > PICTURE_MAX_BYTES) return@produceState
         val bitmap: Bitmap = item.readPlain()?.takeIf(holder::keep)?.let { decodeErasingOnCancel(it, PICTURE_EDGE) } ?: return@produceState holder.wipePlain()
         holder.wipePlain()
         if (holder.keep(bitmap)) value = bitmap.asImageBitmap()
@@ -180,7 +180,7 @@ private fun rememberKeepPicture(item: KernelIncoming): ImageBitmap? {
 /** Une COPIE des octets que la garde tient déjà : ni réseau, ni disque, et l'élément à garder reste intact quand elle s'efface. */
 internal suspend fun KernelIncoming.readPlain(): ByteArray? = withContext(Dispatchers.Default) {
     try {
-        source.read(0, source.size.toInt())
+        source?.let { it.read(0, it.size.toInt()) }
     } catch (_: OutOfMemoryError) {
         null
     }

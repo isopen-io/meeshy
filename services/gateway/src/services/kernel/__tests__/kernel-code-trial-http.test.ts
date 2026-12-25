@@ -23,9 +23,10 @@ async function harness() {
     return refusal ? reply.code(429).send(refusal) : reply.code(500).send({ error: 'panne' });
   });
   await app.register(rateLimit, { global: false });
-  app.decorate('prisma', fakeKernelPrisma() as never);
+  const prisma = fakeKernelPrisma();
+  app.decorate('prisma', prisma as never);
   app.decorate('authenticate', (async (request: FastifyRequest) => {
-    Object.assign(request, { authContext: { isAuthenticated: true, registeredUser: { id: String(request.headers['x-test-user'] ?? 'a').repeat(24) } } });
+    Object.assign(request, { authContext: { isAuthenticated: true, sessionId: String(request.headers['x-test-device'] ?? '1').repeat(24), registeredUser: { id: String(request.headers['x-test-user'] ?? 'a').repeat(24) } } });
   }) as never);
   const effects = { async sendAlert() {}, async recordSecurityEvent() {}, emitState() {}, async removeBlobs() {} };
   await app.register(routes, { opaque: serenityKernelOpaqueServer(opaque.server.createSetup()), effects, store: {} as never });
@@ -42,7 +43,7 @@ async function harness() {
   const login = opaque.client.startLogin({ password: CODE });
   const trial = await post('/kernel/setup/trial', { ...proposal, startLoginRequest: login.startLoginRequest });
   const { finishLoginRequest } = opaque.client.finishLogin({ password: CODE, loginResponse: trial.body.data.loginResponse, clientLoginState: login.clientLoginState, identifiers, keyStretching })!;
-  return { post, proposal, startLoginRequest: login.startLoginRequest, proof: { trialToken: trial.body.data.trialToken as string, finishLoginRequest }, logged };
+  return { prisma, post, proposal, startLoginRequest: login.startLoginRequest, proof: { trialToken: trial.body.data.trialToken as string, finishLoginRequest }, logged };
 }
 
 describe('les routes de l’essai du code (#26067)', () => {
@@ -56,6 +57,23 @@ describe('les routes de l’essai du code (#26067)', () => {
     expect((await h.post('/kernel/setup/finish', { ...h.proposal, proof: h.proof })).status).toBe(200);
     expect((await h.post('/kernel/setup/trial', { ...h.proposal, startLoginRequest: h.startLoginRequest })).status).toBe(409);
     expect(h.logged.join('')).not.toContain(h.proof.trialToken.slice(0, 40));
+  });
+
+  it('l’ouverture note la session de compte qui la demande, et rouvre après un lancement en refermant la précédente (#22782)', async () => {
+    const h = await harness();
+    await h.post('/kernel/setup/finish', { ...h.proposal, proof: h.proof });
+    const open = async (extra: object) => {
+      const login = opaque.client.startLogin({ password: CODE });
+      const { body } = await h.post('/kernel/unlock/start', { startLoginRequest: login.startLoginRequest });
+      const { finishLoginRequest } = opaque.client.finishLogin({ password: CODE, loginResponse: body.data.loginResponse, clientLoginState: login.clientLoginState, identifiers, keyStretching })!;
+      return h.post('/kernel/unlock/finish', { loginId: body.data.loginId, finishLoginRequest, ...extra });
+    };
+    const accounts = () => h.prisma.kernelSession.rows.map((row: { accountSessionId?: string | null }) => row.accountSessionId);
+    expect(accounts()).toEqual(['1'.repeat(24)]);
+    await open({});
+    expect(accounts()).toHaveLength(2);
+    expect((await open({ firstSinceLaunch: true })).status).toBe(200);
+    expect(accounts()).toEqual(['1'.repeat(24)]);
   });
 
   it.each(['/kernel/code/start', '/kernel/code/trial'])('%s se borne par compte, sans gêner un autre compte', async (url) => {

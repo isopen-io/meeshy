@@ -45,11 +45,12 @@ struct KernelUnlockView: View {
                     subtitle: subtitle,
                     warning: warning,
                     minimumLength: 6,
+                    kind: Self.codeKind(of: model.status, category: category),
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
                     givenHeight: available.height > 0 ? KernelVaultDoorLayout.padHeight(in: available.height, below: vaultSide) : nil,
-                    onSubmit: submit)
+                    onSubmit: { code, _ in submit(code) })
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .top) {
@@ -93,6 +94,11 @@ struct KernelUnlockView: View {
     /// s'ouvre rempli. Garder (G6) ou ouvrir un dossier n'en montre aucun : rien à précharger.
     static func warmsRecents(category: KernelCategory?, forKeeping: Bool) -> Bool {
         category == nil && !forKeeping
+    }
+
+    /// La forme servie est celle du code du coffre : un dossier à code propre garde la bascule (#22929).
+    static func codeKind(of status: KernelStatus?, category: KernelCategory?) -> KernelCodeKind? {
+        category == nil ? status?.vaultCodeKind : nil
     }
 
     /// La page du code ne dit qu'UNE phrase (#26179), à l'ouverture comme à l'ajout ; un dossier à code propre y met
@@ -345,7 +351,7 @@ enum KernelCategoryLabel {
         case .image: return String(localized: "kernel.category.image", defaultValue: "Images")
         case .video: return String(localized: "kernel.category.video", defaultValue: "Vidéos")
         case .document: return String(localized: "kernel.category.document", defaultValue: "Documents")
-        case .audio: return String(localized: "kernel.category.audio", defaultValue: "Musique")
+        case .audio: return String(localized: "kernel.category.audio", defaultValue: "Audio")
         }
     }
 

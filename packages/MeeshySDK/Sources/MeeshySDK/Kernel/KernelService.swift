@@ -38,6 +38,12 @@ public enum KernelCategoryMode: String, Codable, Sendable {
     case ownCode = "OWN_CODE"
 }
 
+/// La forme du code du coffre (#22929), déclarée par l'appareil qui le pose : le pavé s'ouvre dedans.
+public enum KernelCodeKind: String, Codable, Sendable, Equatable {
+    case alphanumeric
+    case digits
+}
+
 public struct KernelStatus: Decodable, Sendable, Equatable {
     public enum State: String, Decodable, Sendable { case noVault = "NONE", active = "ACTIVE", destroyed = "DESTROYED" }
 
@@ -68,6 +74,11 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let folders: [Folder]?
     /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
     public let deposit: KernelDepositStatus?
+    /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
+    let codeKind: String?
+
+    /// La forme du code du COFFRE ; `nil` si personne ne l'a dite, ou si elle est inconnue de cette version.
+    public var vaultCodeKind: KernelCodeKind? { codeKind.flatMap(KernelCodeKind.init(rawValue:)) }
 
     /// `folder` reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible.
     public struct Folder: Decodable, Sendable, Equatable {
@@ -206,8 +217,9 @@ public protocol KernelServiceProviding: Sendable {
     func unlockAbort(loginId: String) async -> KernelServiceError
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
+    /// `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `nil` pour un dossier.
     func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
-                    proof: KernelCodeProof?) async throws -> KernelStatus
+                    proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                     cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
@@ -401,11 +413,13 @@ public final class KernelService: KernelServiceProviding {
         /// Absent quand la passerelle n'en a pas rendu : `null` serait refusé.
         let epoch: Int?
         var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
     public func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
         let body = SetupFinishBody(registrationRecord: proposal.registrationRecord, wrappedMasterKey: proposal.wrappedMasterKey,
-                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof)
+                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof,
+                                   codeKind: proposal.codeKind)
         let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
         return try decode(KernelSessionGrant.self, data)
     }
@@ -460,11 +474,13 @@ public final class KernelService: KernelServiceProviding {
         let wrappedKey: String
         let origin: String?
         var proof: KernelCodeProof?
+        var codeKind: KernelCodeKind?
     }
 
     public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
-                           proof: KernelCodeProof?) async throws -> KernelStatus {
-        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof)
+                           proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof,
+                                  codeKind: codeKind)
         let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
         return try decode(KernelStatus.self, data)
     }

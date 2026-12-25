@@ -265,3 +265,35 @@ describe('aucune clé remplacée sans avoir été rouverte (#26438)', () => {
     expect(h.folder()).toMatchObject({ mode: 'INHERITED' });
   });
 });
+
+describe('la forme du code ouvre le bon pavé (#22929)', () => {
+  const kindOf = async (h: Awaited<ReturnType<typeof world>>) => (await h.service.status(USER)) as { codeKind?: string };
+
+  it('déclarée à la création puis au changement, elle est servie ; un appareil qui ne la dit pas l’efface', async () => {
+    const h = await world();
+    const { sessionToken } = await h.service.finishSetup(USER, { ...(await h.newVault(OLD)), codeKind: 'digits' });
+    expect(await kindOf(h)).toMatchObject({ codeKind: 'digits' });
+    await h.service.finishCodeChange(USER, sessionToken, { ...(await h.newCode(sessionToken, NEW)), codeKind: 'alphanumeric' });
+    expect(await kindOf(h)).toMatchObject({ codeKind: 'alphanumeric' });
+    await h.service.finishCodeChange(USER, sessionToken, await h.newCode(sessionToken, OLD));
+    expect(await kindOf(h)).not.toHaveProperty('codeKind');
+  });
+
+  it('le code d’un dossier ne change pas celle du coffre, et une valeur inconnue vaut une absence', async () => {
+    const h = await world();
+    const { sessionToken } = await h.service.finishSetup(USER, { ...(await h.newVault(OLD)), codeKind: 'digits' });
+    await h.service.finishCodeChange(USER, sessionToken, { ...(await h.newCode(sessionToken, NEW, 'IMAGE')), codeKind: 'alphanumeric' });
+    expect(await kindOf(h)).toMatchObject({ codeKind: 'digits' });
+    await h.service.finishCodeChange(USER, sessionToken, { ...(await h.newCode(sessionToken, NEW)), codeKind: 'emoji' });
+    expect(await kindOf(h)).not.toHaveProperty('codeKind');
+  });
+
+  it('elle part avec le coffre : le suivant ne l’hérite pas', async () => {
+    const h = await world();
+    await h.service.finishSetup(USER, { ...(await h.newVault(OLD)), codeKind: 'alphanumeric' });
+    await h.service.destroy(USER, 'USER_REQUEST', null);
+    expect(h.prisma.kernelVault.rows[0]).toMatchObject({ codeKind: null });
+    await h.service.finishSetup(USER, await h.newVault(NEW));
+    expect(await kindOf(h)).not.toHaveProperty('codeKind');
+  });
+});

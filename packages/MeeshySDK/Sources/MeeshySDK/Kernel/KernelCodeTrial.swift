@@ -118,12 +118,15 @@ public struct KernelSetupProposal: Sendable {
     public let wrappedMasterKey: String
     public let categories: [KernelService.WrappedCategory]
     public let epoch: Int?
+    public let codeKind: KernelCodeKind?
 
-    public init(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], epoch: Int?) {
+    public init(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], epoch: Int?,
+                codeKind: KernelCodeKind? = nil) {
         self.registrationRecord = registrationRecord
         self.wrappedMasterKey = wrappedMasterKey
         self.categories = categories
         self.epoch = epoch
+        self.codeKind = codeKind
     }
 }
 

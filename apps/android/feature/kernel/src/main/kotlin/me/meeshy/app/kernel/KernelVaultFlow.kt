@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
@@ -73,6 +75,9 @@ internal fun KernelVaultFlow(
         if (creating) onSettingUp(true) else if (state.phase != KernelPhase.Loading && !recreating) onSettingUp(false)
     }
     if (KernelRootLaw.showsSetup(state.phase, settingUp = creating || recreating)) {
+        // Composé avant l'assistant, qui défait d'abord ses propres étapes.
+        val back = KernelBack.resolve(recreating = recreating && !creating)
+        BackHandler(enabled = back == KernelBack.LEAVE_ASSISTANT) { if (!state.isWorking) onSettingUp(false) }
         KernelSetup(vault.setup, state, actions)
         return
     }

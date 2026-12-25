@@ -68,6 +68,7 @@ public class KernelVault(
     depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -92,6 +93,10 @@ public class KernelVault(
     /** L'assistant de création (#23918) : il vit autant que le coffre, jamais sur le disque. */
     public val setup: KernelSetupAssistant = KernelSetupAssistant(this)
     internal val owed = KernelOwedWithdrawals(this, service, depositPins)
+
+    init {
+        openVaults.add(this)
+    }
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -415,7 +420,8 @@ public class KernelVault(
         return token?.let(::revoke) ?: Job().apply { complete() }
     }
 
-    private fun revoke(token: String): Job = scope.launch(NonCancellable) { runCatching { service.lock(token) } }
+    private fun revoke(token: String): Job =
+        scope.launch(NonCancellable) { runCatching { service.lock(token) } }.also(openVaults::revoking)
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
@@ -461,9 +467,12 @@ public class KernelVault(
 
     // Session, clés
 
-    /** Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. */
+    /**
+     * Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. L'état se
+     * relit aussitôt : la sortie change l'époque, et l'opération qui lève n'est alors plus celle qui rendrait la porte.
+     */
     internal fun session(): String = ring.session(clock()) ?: run {
-        leave()
+        screenLeft()
         throw KernelServiceError.SessionRequired
     }
 
@@ -514,6 +523,19 @@ public class KernelVault(
 
     public fun clearError() {
         mutable.update { it.copy(lastError = null) }
+    }
+
+    /**
+     * Le contenu d'un élément, pour la visionneuse. Un échec passe par [handle] : une session que la passerelle ne connaît
+     * plus referme le coffre et relit la porte, au lieu de laisser l'écran attendre (#23916). `null` ⇒ rien à montrer.
+     */
+    public suspend fun read(entry: KernelEntry, progress: (Double) -> Unit = {}): ByteArray? = try {
+        library.content(entry, progress)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        handle(error)
+        null
     }
 
     // Échos, minute des dossiers (K3)

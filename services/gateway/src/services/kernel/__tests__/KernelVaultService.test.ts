@@ -9,6 +9,7 @@
  */
 import * as opaque from '@serenity-kit/opaque';
 import { KernelVaultService, KERNEL_CATEGORIES, KernelServiceError, type KernelAlertRequest, type KernelSideEffects } from '../KernelVaultService';
+import type { KernelOpener } from '../kernel-session';
 import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../KernelOpaqueServer';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
 import { sealedKey } from './kernel-sealed-fixtures';
@@ -33,9 +34,10 @@ function harness() {
   const states: string[] = [];
   const origins: Array<string | undefined> = [];
   const removed: string[] = [];
+  let onEvent: (eventType: string) => Promise<void> = async () => {};
   const effects: KernelSideEffects = {
     async sendAlert(r) { alerts.push(r); },
-    async recordSecurityEvent(e) { events.push(e.eventType); },
+    async recordSecurityEvent(e) { events.push(e.eventType); await onEvent(e.eventType); },
     emitState(_u, reason, _epoch, origin) { states.push(reason); origins.push(origin); },
     async removeBlobs(keys) { removed.push(...keys); },
   };
@@ -57,19 +59,62 @@ function harness() {
   }
 
   /** Un essai complet : le client finit localement ; s'il échoue, il déclare l'abandon. */
-  async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null) {
+  async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null, opener: KernelOpener | null = null) {
     const start = opaque.client.startLogin({ password: code });
     const { loginId, loginResponse } = await service.startUnlock(USER, target, start.startLoginRequest, session);
     const done = opaque.client.finishLogin({
       password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained',
     });
     if (!done) return { ok: false as const, failure: await service.abortUnlock(USER, loginId, null) };
-    const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, session);
+    const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, session, opener);
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
-  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt };
+  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
 }
+
+describe('les sessions laissées par une app tuée (#22782)', () => {
+  const PHONE = '65f000000000000000000001';
+  const TABLET = '65f000000000000000000002';
+  const opened = async (h: ReturnType<typeof harness>, accountSessionId: string | null, firstSinceLaunch: boolean) => {
+    const result = await h.attempt('483920', 'VAULT', null, { accountSessionId, firstSinceLaunch });
+    if (!result.ok) throw new Error('le code est juste');
+    return result.grant.sessionToken;
+  };
+  const isOpen = (h: ReturnType<typeof harness>, token: string) => h.service.requireSession(USER, token).then(() => true, () => false);
+
+  it('la première ouverture après un lancement referme celles de cet appareil, jamais celles d’un autre', async () => {
+    const h = harness();
+    await h.create('483920');
+    const [killed, elsewhere] = [await opened(h, PHONE, true), await opened(h, TABLET, true)];
+    const fresh = await opened(h, PHONE, true);
+    expect([await isOpen(h, killed), await isOpen(h, elsewhere), await isOpen(h, fresh)]).toEqual([false, true, true]);
+  });
+
+  it('une seconde ouverture pendant que l’app vit ne coupe pas la première', async () => {
+    const h = harness();
+    await h.create('483920');
+    const [first, second] = [await opened(h, PHONE, true), await opened(h, PHONE, false)];
+    expect([await isOpen(h, first), await isOpen(h, second)]).toEqual([true, true]);
+  });
+
+  it('un appelant sans session de compte ne referme rien', async () => {
+    const h = harness();
+    await h.create('483920');
+    const [first, second] = [await opened(h, null, true), await opened(h, null, true)];
+    expect([await isOpen(h, first), await isOpen(h, second)]).toEqual([true, true]);
+  });
+
+  it('jamais révoquée, une session s’éteint quinze minutes après son dernier usage', async () => {
+    const h = harness();
+    await h.create('483920');
+    const token = await opened(h, PHONE, true);
+    h.advance(15 * 60_000 - 1);
+    expect(await isOpen(h, token)).toBe(true);
+    h.advance(15 * 60_000);
+    expect(await isOpen(h, token)).toBe(false);
+  });
+});
 
 describe('KernelVaultService — création et ouverture', () => {
   it('ouvre avec le bon code, rend la même export_key et les clés héritées', async () => {
@@ -126,6 +171,23 @@ describe('KernelVaultService — l’échelle 3 / 5 / 7 / 10', () => {
     await expect(h.attempt('483920')).rejects.toMatchObject({ code: 'LOCKED' });
     h.advance(HOUR);
     expect((await h.attempt('483920')).ok).toBe(true);
+  });
+
+  it('la pause est posée avec l’échec : aucun essai ne passe avant elle, même si la suite échoue (#21491)', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.attempt('bad0'); await h.attempt('bad1');
+    const slipped: unknown[] = [];
+    h.onEvent(async (eventType) => {
+      if (eventType !== 'KERNEL_UNLOCK_FAILED') return;
+      const start = opaque.client.startLogin({ password: '483920' });
+      await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null).then((r) => slipped.push(r), (error) => expect(error).toMatchObject({ code: 'LOCKED' }));
+      throw new Error('journal indisponible');
+    });
+    await expect(h.attempt('bad2')).rejects.toThrow('journal indisponible');
+    expect(slipped).toEqual([]);
+    h.onEvent(async () => {});
+    await expect(h.attempt('483920')).rejects.toMatchObject({ code: 'LOCKED' });
   });
 
   it('suit toute l’échelle jusqu’à la destruction au 10e échec, en 157 h au minimum', async () => {

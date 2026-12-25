@@ -280,6 +280,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             previousTab = old ?? seed.openingTab(among: tabs)
             if let asked = ComposerDrawerTabs.asked(new) { askedTab = asked }
         }
+        .background {
+            if tabs.contains(.kernel), wiring.inline?.page(.kernel) != nil {
+                KernelInlineHostProbe { selection = .kernel }
+            }
+        }
     }
 
     /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
@@ -365,6 +370,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
+            .environment(\.composerPanelSelectionCap, seed.selection.limit)
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))
@@ -506,10 +512,25 @@ struct ComposerAddPanelSheet: View {
 
     private var verb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: picked.count).map { action in
-            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb") {
+            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb", companion: verbCompanion) {
                 committing = true
                 commitRequest += 1
             }
+        }
+    }
+
+    /// « Kernel » ne pose rien et garde la sélection (`RecentMediaKernelKeepExit`) : la grille le joue.
+    private var verbCompanion: MeeshyAddPanelVerb.Companion? {
+        ComposerAddPanelVerbLaw.sheetCompanion(
+            picked: picked.count,
+            offersKernel: KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+        ).map { option in
+            MeeshyAddPanelVerb.Companion(
+                title: String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
+                systemImage: MessageActionVerb.keepInKernel.symbol,
+                accessibilityLabel: String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main),
+                identifier: "composer.addPanel.kernel"
+            ) { recentMedia.grid.ask(option) }
         }
     }
 

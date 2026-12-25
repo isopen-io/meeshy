@@ -12,26 +12,66 @@ nonisolated enum KernelVideoPoster {
         await poster(from: data, mimeType: mimeType)?.poster
     }
 
+    /// Ce qu'une vidéo dit d'elle à son entrée : son affiche, sa durée, et ses dimensions telles qu'on la voit (#23820).
+    struct Reading: Sendable {
+        var poster: Data?
+        var width: Int?
+        var height: Int?
+        var durationMs: Int?
+        /// Les octets que le chargeur a dû servir pour tout lire.
+        var servedBytes = 0
+    }
+
     /// L'affiche et les octets que le chargeur a dû servir pour la tirer.
     @concurrent static func poster(from data: Data, mimeType: String) async -> (poster: Data, servedBytes: Int)? {
+        guard let reading = await read(from: data, mimeType: mimeType), let poster = reading.poster else { return nil }
+        return (poster, reading.servedBytes)
+    }
+
+    /// `nil` : ce n'est pas une vidéo. Ce qui ne se lit pas reste vide, sans emporter le reste.
+    @concurrent static func read(from data: Data, mimeType: String, withPoster: Bool = true) async -> Reading? {
         guard mimeType.hasPrefix("video/"), !data.isEmpty else { return nil }
         let interval = KernelSignpost.begin(.poster)
         defer { KernelSignpost.end(interval) }
         let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType, label: "me.meeshy.kernel.poster")
-        guard let asset = loader.asset(scheme: "meeshy-memory") else { return nil }
+        guard let asset = loader.asset(scheme: "meeshy-memory") else { return Reading() }
+        var reading = Reading()
+        if withPoster { reading.poster = await firstImage(of: asset) }
+        if let duration = try? await asset.load(.duration) { reading.durationMs = milliseconds(duration) }
+        if let size = await shownSize(of: asset) {
+            reading.width = size.width
+            reading.height = size.height
+        }
+        reading.servedBytes = withExtendedLifetime(loader) { loader.servedBytes }
+        return reading
+    }
+
+    private static func firstImage(of asset: AVURLAsset) async -> Data? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: side, height: side)
         generator.requestedTimeToleranceAfter = .positiveInfinity
         do {
-            let image = try await generator.image(at: .zero).image
-            return withExtendedLifetime(loader) {
-                KernelThumbnail.jpeg(image).map { ($0, loader.servedBytes) }
-            }
+            return KernelThumbnail.jpeg(try await generator.image(at: .zero).image)
         } catch {
             KernelSignpost.log.info("kernel poster unavailable: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    /// Une vidéo filmée debout est rangée couchée, avec une rotation : ce qu'on garde est ce qu'on voit.
+    private static func shownSize(of asset: AVURLAsset) async -> (width: Int, height: Int)? {
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let (size, transform) = try? await track.load(.naturalSize, .preferredTransform) else { return nil }
+        let shown = CGRect(origin: .zero, size: size).applying(transform)
+        guard shown.width >= 1, shown.height >= 1 else { return nil }
+        return (Int(shown.width.rounded()), Int(shown.height.rounded()))
+    }
+
+    static func milliseconds(_ duration: CMTime) -> Int? {
+        let seconds = duration.seconds
+        guard seconds.isFinite, seconds > 0 else { return nil }
+        return Int((seconds * 1000).rounded())
     }
 }
 

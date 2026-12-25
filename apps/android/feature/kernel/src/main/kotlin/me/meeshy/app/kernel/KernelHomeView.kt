@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
@@ -87,7 +89,12 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     var selection by remember { mutableStateOf(KernelSelection()) }
     var viewing by remember { mutableStateOf<KernelEntry?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
+    var swept by remember { mutableStateOf<KernelEntry?>(null) }
     LaunchedEffect(facts.decodeKey) { actions.decodeEverything() }
+    val back = KernelBack.resolve(selecting = selection.isActive, shown = shown)
+    BackHandler(enabled = back != KernelBack.CLOSE) {
+        if (back == KernelBack.END_SELECTION) selection = selection.end() else shown = KernelHomeChip.HOME
+    }
 
     val listed = KernelCategory.entries.flatMap { facts.library.entries[it].orEmpty() }
     val touch: (KernelEntry) -> Unit = { entry ->
@@ -109,7 +116,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
                 if (folder == null) {
                     RecentsFeed(facts, selection, thumbnails, touch, hold)
                 } else {
-                    CategoryContent(folder, facts, selection, thumbnails, actions, touch, hold, onBack = { shown = KernelHomeChip.HOME })
+                    CategoryContent(folder, facts, selection, thumbnails, actions, touch, hold, onSweep = { swept = it }, onBack = { shown = KernelHomeChip.HOME })
                 }
             }
             if (selection.isActive) {
@@ -131,21 +138,39 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     }
 
     if (confirmingDelete) {
-        val count = selection.ids.size
-        ComposerConfirmationDialog(
-            title = pluralStringResource(R.plurals.kernel_selection_deleteQuestion, count, count),
-            destructiveLabel = stringResource(R.string.kernel_delete),
-            onDestructive = {
+        DeleteQuestion(
+            count = selection.ids.size,
+            onDelete = {
                 val picked = selection.picked(listed)
                 confirmingDelete = false
                 selection = selection.end()
                 actions.delete(picked)
             },
-            safeLabel = stringResource(R.string.kernel_selection_cancel),
-            onSafe = { confirmingDelete = false },
-            onDismissRequest = { confirmingDelete = false },
+            onDismiss = { confirmingDelete = false },
         )
     }
+    swept?.let { entry ->
+        DeleteQuestion(
+            count = 1,
+            onDelete = {
+                swept = null
+                actions.delete(listOf(entry))
+            },
+            onDismiss = { swept = null },
+        )
+    }
+}
+
+@Composable
+private fun DeleteQuestion(count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ComposerConfirmationDialog(
+        title = pluralStringResource(R.plurals.kernel_selection_deleteQuestion, count, count),
+        destructiveLabel = stringResource(R.string.kernel_delete),
+        onDestructive = onDelete,
+        safeLabel = stringResource(R.string.kernel_selection_cancel),
+        onSafe = onDismiss,
+        onDismissRequest = onDismiss,
+    )
 }
 
 /** Les puces qui filtrent défilent ; « Réglages », épinglée au bout, ouvre les réglages (miroir de `KernelHomeChipsBar`). */
@@ -223,6 +248,7 @@ private fun CategoryContent(
     actions: KernelHomeActions,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onSweep: (KernelEntry) -> Unit,
     onBack: () -> Unit,
 ) {
     DisposableEffect(category) {
@@ -252,7 +278,7 @@ private fun CategoryContent(
             )
         }
         Box(modifier = Modifier.weight(1f)) {
-            FolderEntries(category, facts, hasUnreadable = unreadable > 0, selection, thumbnails, onTouch, onHold)
+            FolderEntries(category, facts, hasUnreadable = unreadable > 0, selection, thumbnails, onTouch, onHold, onSweep)
         }
     }
 }
@@ -266,12 +292,13 @@ private fun FolderEntries(
     thumbnails: KernelThumbnails,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onSweep: (KernelEntry) -> Unit,
 ) {
     val entries = facts.library.entries[category]
     when {
         !entries.isNullOrEmpty() && KernelHomeChip.entries.first { it.folder == category }.showsGrid ->
             KernelEntryGrid(entries, selection, thumbnails, onTouch, onHold)
-        !entries.isNullOrEmpty() -> KernelEntryList(entries, selection, onTouch, onHold)
+        !entries.isNullOrEmpty() -> KernelEntryList(entries, selection, onTouch, onHold, onDelete = onSweep)
         entries == null || category in facts.library.listing -> KernelTilePlaceholders()
         !hasUnreadable -> KernelEmptyFolder()
     }
@@ -286,7 +313,7 @@ private fun SelectionBar(count: Int, onCancel: () -> Unit, onDelete: () -> Unit)
     ) {
         MeeshyButton(title = stringResource(R.string.kernel_selection_cancel), onClick = onCancel, kind = MeeshyButtonKind.Text)
         Text(
-            text = if (count == 0) stringResource(R.string.kernel_selection_empty) else pluralStringResource(R.plurals.kernel_selection_count, count, count),
+            text = pluralStringResource(R.plurals.kernel_selection_count, count, count),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MeeshyTheme.tokens.textPrimary,

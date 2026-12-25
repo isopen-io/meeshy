@@ -49,7 +49,8 @@ final class KernelLingering {
     private var observers: [NSObjectProtocol] = []
     private var accountWatch: AnyCancellable?
 
-    init(center: NotificationCenter = .default, accounts: AnyPublisher<String?, Never>? = nil, sessionEnding: SessionEndingHooks? = .shared) {
+    init(center: NotificationCenter = .default, accounts: AnyPublisher<String?, Never>? = nil,
+         sessionEnding: SessionEndingHooks? = .shared, sessionSuspending: SessionEndingHooks? = .suspending) {
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { _ = self?.drop() }
@@ -63,7 +64,7 @@ final class KernelLingering {
             guard let self, let held, held.account != account else { return }
             drop()
         }
-        sessionEnding?.add { [weak self] in await self?.drop()?.value }
+        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.drop()?.value } }
     }
 
     var isHolding: Bool { held != nil }
@@ -173,7 +174,7 @@ struct KernelChatsDoor {
 struct KernelOpenConversationButton: View {
     let origin: KernelKeptOrigin
     /// Ferme ce message et l'écran du Kernel, puis ouvre la conversation.
-    let onReachable: () -> Void
+    let onReachable: @MainActor () -> Void
     var door = KernelChatsDoor()
     @StateObject private var request = KernelConversationRequest()
 
