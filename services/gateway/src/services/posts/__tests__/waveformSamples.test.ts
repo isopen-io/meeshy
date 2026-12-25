@@ -2,7 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import {
   parseWaveformField,
   cleanWaveformSamples,
-  pcm16ToWaveform,
+  pcm16Waveform,
   MAX_WAVEFORM_SAMPLES,
   COMPUTED_WAVEFORM_SAMPLES,
 } from '../waveformSamples';
@@ -63,7 +63,14 @@ describe('cleanWaveformSamples', () => {
 
 /** #6602 — la SEULE couverture de la réduction PCM → forme d'onde CALCULÉE
  *  côté serveur (`SoundCaptureService`, quand le client n'en fournit aucune). */
-describe('pcm16ToWaveform', () => {
+/** Le flux entier, reçu en un morceau. */
+const pcm16ToWaveform = (pcm: Buffer, targetSamples?: number): number[] => {
+  const waveform = pcm16Waveform();
+  waveform.add(pcm);
+  return waveform.samples(targetSamples);
+};
+
+describe('pcm16Waveform', () => {
   it('test_emptyBuffer_returnsEmptyArray', () => {
     expect(pcm16ToWaveform(Buffer.alloc(0))).toEqual([]);
   });
@@ -114,5 +121,47 @@ describe('pcm16ToWaveform', () => {
     // comme un demi-échantillon.
     const pcm = Buffer.concat([pcm16le([16384]), Buffer.from([0xff])]);
     expect(pcm16ToWaveform(pcm, 10)).toEqual([0.5]);
+  });
+});
+
+describe('pcm16Waveform — les mêmes crêtes, au fil du flux', () => {
+  const RATE = 8_000;
+  const wave = (samples: number): readonly number[] => Array.from({ length: samples }, (_, i) => Math.round(Math.sin(i / 7) * 30_000 * ((i % RATE) / RATE)));
+  /** La définition, sur le son entier : la crête de chaque centième. */
+  const peaksOf = (samples: readonly number[]): readonly number[] => {
+    const size = Math.floor(samples.length / COMPUTED_WAVEFORM_SAMPLES);
+    return Array.from({ length: COMPUTED_WAVEFORM_SAMPLES }, (_, i) =>
+      samples.slice(i * size, (i + 1) * size).reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0) / 32768);
+  };
+  const through = (pcm: Buffer, cut: number): number[] => {
+    const waveform = pcm16Waveform();
+    for (let at = 0; at < pcm.length; at += cut) waveform.add(pcm.subarray(at, at + cut));
+    return waveform.samples();
+  };
+
+  it('rend ce que rend le flux entier, où que ses morceaux soient coupés', () => {
+    const samples = wave(3 * RATE);
+    for (const cut of [1, 7, 4_096, 1_000_000]) expect(through(pcm16le([...samples]), cut)).toEqual(peaksOf(samples));
+  });
+
+  it('garde la forme d’un son bien plus long que ce qu’il retient', () => {
+    const samples = wave(60 * RATE);
+    const whole = peaksOf(samples);
+    const folded = through(pcm16le([...samples]), 65_536);
+    expect(folded).toHaveLength(whole.length);
+    folded.forEach((peak, i) => expect(Math.abs(peak - whole[i])).toBeLessThan(0.02));
+  });
+
+  it('ne garde pas les morceaux reçus', () => {
+    const chunk = pcm16le([16_384, 16_384]);
+    const waveform = pcm16Waveform();
+    waveform.add(chunk);
+    chunk.fill(0);
+    expect(waveform.samples()).toEqual([0.5, 0.5]);
+  });
+
+  it('un flux vide, ou d’un seul octet, ne rend rien', () => {
+    expect(through(Buffer.alloc(0), 1)).toEqual([]);
+    expect(through(Buffer.alloc(1), 1)).toEqual([]);
   });
 });
