@@ -114,4 +114,16 @@ describe('notification:counts pendant une salve (#26466)', () => {
 
     expect(countsFor(READER)).toEqual([{ unread: 2, total: 2 }]);
   });
+
+  it('un comptage qui ne revient jamais ne fige pas la pastille de cette personne', async () => {
+    const { prisma, notify, countsFor } = world();
+    prisma.notification.count.mockImplementationOnce(() => new Promise(() => undefined));
+
+    void notify(READER).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(60_000);
+    await notify(READER);
+    await jest.advanceTimersByTimeAsync(1_000);
+
+    expect(countsFor(READER)).toEqual([{ unread: 2, total: 2 }]);
+  });
 });
