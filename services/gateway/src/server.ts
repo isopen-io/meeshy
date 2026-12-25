@@ -56,6 +56,7 @@ import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
 import { requestIdPlugin } from './middleware/request-id';
 import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
 import { writeCrashLog } from './utils/crash-log';
+import { flushNotificationsAtShutdown } from './services/notifications/flushAtShutdown';
 import { createShutdownDrain, registerShutdownDrain, resolveDrainMs, runTwoPhaseShutdown } from './utils/shutdown-drain';
 import { fastifyCorsOrigin, isCorsRejection, CORS_REJECTION_MESSAGE } from './config/cors-origins';
 import { conditionalGetOnSend } from './utils/etag';
@@ -1251,20 +1252,18 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       // Appels en mode arrêt, puis sockets fermées : les clients rejoignent
       // aussitôt la nouvelle instance (#8297).
       await this.socketIOHandler.close();
+      await flushNotificationsAtShutdown();
 
-      // Stop call cleanup service
       if (this.callCleanupService) {
         this.callCleanupService.stop();
         logger.info('✓ Call cleanup service stopped');
       }
 
-      // Stop background jobs
       if (this.backgroundJobs) {
         this.backgroundJobs.stopAll();
         logger.info('✓ Background jobs stopped');
       }
 
-      // Stop tus cleanup cron
       if (this.tusCleanup) {
         this.tusCleanup.stop();
         logger.info('✓ TUS cleanup service stopped');
