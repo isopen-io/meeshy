@@ -8,8 +8,11 @@
  */
 import { it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
+import { consumeAfterReadMessages } from '../../../services/messaging/consumeAfterReadMessages';
+import { recordViewOnceConsumption } from '../../../services/messaging/recordViewOnceConsumption';
 
 jest.setTimeout(120_000);
 
@@ -160,16 +163,16 @@ describeWithMongod('graver une remise ensemble', () => {
   });
 
   /** Le même client, devancé une fois : la remise groupée grave ses lignes entre la lecture et l'écriture d'un accusé. */
-  const overtakenBy = (deliver: () => Promise<unknown>): PrismaClient => {
+  const overtakenBy = (deliver: () => Promise<unknown>, creation: 'createMany' | 'create' = 'createMany'): PrismaClient => {
     let pending = true;
-    const entries = new Proxy(prisma.messageStatusEntry, { get: (model, method) => method !== 'createMany' ? Reflect.get(model, method) as unknown : async (args: never) => {
+    const entries = new Proxy(prisma.messageStatusEntry, { get: (model, method) => method !== creation ? Reflect.get(model, method) as unknown : async (args: never) => {
       if (pending) { pending = false; await deliver(); }
-      return model.createMany(args);
+      return (model[creation] as (args: never) => Promise<unknown>)(args);
     } });
     return new Proxy(prisma, { get: (target, key) => (key === 'messageStatusEntry' ? entries : Reflect.get(target, key)) as unknown });
   };
   const entryOf = (conversation: number, n: number) =>
-    prisma.messageStatusEntry.findFirst({ where: { messageId: messageId(conversation, n), participantId: readerId(conversation, 0) }, select: { readAt: true, deliveredAt: true } });
+    prisma.messageStatusEntry.findFirst({ where: { messageId: messageId(conversation, n), participantId: readerId(conversation, 0) }, select: { readAt: true, deliveredAt: true, viewedOnceAt: true, ephemeralExpiresAt: true } });
 
   it('une lecture que la remise groupée devance se grave quand même', async () => {
     await seed(10);
@@ -179,7 +182,7 @@ describeWithMongod('graver une remise ensemble', () => {
 
     expect(await reading.markMessagesAsRead(readerId(10, 0), conversationId, newest, { messageIds: [newest] })).toBe(1);
 
-    expect(await entryOf(10, NEWEST)).toEqual({ readAt: expect.any(Date), deliveredAt: expect.any(Date) });
+    expect(await entryOf(10, NEWEST)).toMatchObject({ readAt: expect.any(Date), deliveredAt: expect.any(Date) });
   });
 
   it('un accusé de deux messages, dont l’un vient d’être remis en groupe, grave l’autre', async () => {
@@ -192,7 +195,30 @@ describeWithMongod('graver une remise ensemble', () => {
 
     await receiving.markMessagesAsReceived(readerId(11, 0), conversationId, messageId(11, NEWEST + 1));
 
-    expect(await entryOf(11, NEWEST + 1)).toEqual({ readAt: null, deliveredAt: expect.any(Date) });
+    expect(await entryOf(11, NEWEST + 1)).toMatchObject({ readAt: null, deliveredAt: expect.any(Date) });
+  });
+
+  it('une vue unique ouverte pendant la remise groupée reste ouverte une seule fois', async () => {
+    await seed(12, { isViewOnce: true });
+    const opening = { conversationId: id(1, 12), messageId: messageId(12, NEWEST), participantId: readerId(12, 0), currentViewOnceCount: 0, at: at(NEWEST + 1) };
+    const overtaken = overtakenBy(() => service.markReceivedTogether({ ...opening, participantIds: readerIds(12) }), 'create');
+
+    expect(await recordViewOnceConsumption(overtaken, opening)).toEqual({ viewOnceCount: 1, firstConsumption: true });
+    expect(await recordViewOnceConsumption(prisma, { ...opening, currentViewOnceCount: 1 })).toEqual({ viewOnceCount: 1, firstConsumption: false });
+
+    expect(await entryOf(12, NEWEST)).toEqual({ readAt: null, deliveredAt: expect.any(Date), viewedOnceAt: at(NEWEST + 1), ephemeralExpiresAt: null });
+  });
+
+  it('un message à faire disparaître après lecture, quitté pendant la remise groupée, disparaît quand même', async () => {
+    await seed(13, { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ });
+    const conversationId = id(1, 13);
+    const newest = messageId(13, NEWEST);
+    const overtaken = overtakenBy(() => service.markReceivedTogether({ conversationId, messageId: newest, participantIds: readerIds(13) }), 'create');
+
+    const { consumed } = await consumeAfterReadMessages(overtaken, { conversationId, participantId: readerId(13, 0), messageIds: [newest], now: at(NEWEST + 1) });
+
+    expect(consumed).toEqual([newest]);
+    expect(await entryOf(13, NEWEST)).toEqual({ readAt: null, deliveredAt: expect.any(Date), viewedOnceAt: null, ephemeralExpiresAt: at(NEWEST + 1) });
   });
 
   it('écrit les mêmes champs, du même type, que l’accusé unitaire', async () => {

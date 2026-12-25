@@ -123,19 +123,21 @@ export async function recordViewOnceConsumption(
 ): Promise<ViewOnceConsumption> {
   const { messageId, conversationId, participantId, currentViewOnceCount, at } = params;
 
-  const claimed = await prisma.messageStatusEntry.updateMany({
-    where: { messageId, participantId, ...NOT_YET_VIEWED },
-    data: { viewedOnceAt: at, revealedAt: at },
-  });
+  const claim = async () =>
+    (await prisma.messageStatusEntry.updateMany({
+      where: { messageId, participantId, ...NOT_YET_VIEWED },
+      data: { viewedOnceAt: at, revealedAt: at },
+    })).count !== 0;
 
-  if (claimed.count === 0) {
+  if (!(await claim())) {
     try {
       await prisma.messageStatusEntry.create({
         data: { messageId, conversationId, participantId, viewedOnceAt: at, revealedAt: at },
       });
     } catch (error: unknown) {
       if (!isUniqueViolation(error)) throw error;
-      return { viewOnceCount: currentViewOnceCount, firstConsumption: false };
+      // La ligne vient d'apparaître : une ouverture gagnante, ou la remise du message, qui ne dit rien de l'ouverture.
+      if (!(await claim())) return { viewOnceCount: currentViewOnceCount, firstConsumption: false };
     }
   }
 
