@@ -80,7 +80,10 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
       incoming.release();
     }
     exit();
-    if (isAlone && session.account() === owner) onEnd({ reason, kept, rest: items.slice(kept.length) });
+    if (!isAlone || session.account() !== owner) return;
+    const rest = items.slice(kept.length);
+    session.leftover.put(rest);
+    onEnd({ reason, kept, rest });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
@@ -103,6 +106,7 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
     if (waiting !== undefined) return;
     handed = false;
+    session.leftover.settle(item.id);
     store.setState({ kept: [...kept, incoming.category], incoming: null });
     return step();
   };

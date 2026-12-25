@@ -11,11 +11,13 @@ import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { clockOf, isGrid, KERNEL_TABS, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
+import { KernelLeftoverNotice } from './kernel-leftover-notice';
 import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
@@ -158,7 +160,7 @@ export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; 
 /** Où montrer ce qu'on vient de choisir : Récents ne tient que des images et des vidéos. */
 export type KernelLanding = { readonly tab: KernelTab };
 
-export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly adding: KernelAddingQueue; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
+export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly session: KernelSession; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
   const text = useKernelText();
   const [tab, setTab] = useState<KernelTab>(landing?.tab ?? 'RECENTS');
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
@@ -226,7 +228,8 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 py-2" data-kernel-home={tab}>
       <KernelTabs tab={tab} onTab={change} />
-      <AddingList adding={adding} />
+      <KernelLeftoverNotice session={session} />
+      <AddingList adding={session.adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
       ) : entries.length === 0 && problem !== null && !isListing ? (

@@ -70,7 +70,7 @@ function Kept({ items, category, onClose, onOpenKernel }: Pick<KernelKeepSheetPr
   const isMany = items.length > 1;
   return (
     <div role="status" className="px-4 pb-4">
-      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={isMany ? text.say('kernel.web.keep.doneMany', items.length) : text.say('kernel.keep.done', text.say(TAB_NAMES[category]))} body={isMany ? undefined : items[0]?.name}>
+      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={isMany ? text.count('kernel.web.keep.doneMany', items.length) : text.say('kernel.keep.done', text.say(TAB_NAMES[category]))} body={isMany ? undefined : items[0]?.name}>
         <ActionButton onClick={onClose} data={{ 'data-kernel-action': 'keep-close' }}>
           {text.say('kernel.close')}
         </ActionButton>

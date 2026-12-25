@@ -114,7 +114,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
         <KernelThreshold state={threshold} waiting={waiting} names={names} sendPasswordLink={sendPasswordLink} onLeave={onLeave}>
           {() =>
             settingsPage === null ? (
-              <KernelHome vault={vault} adding={session.adding} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+              <KernelHome vault={vault} session={session} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />
             )

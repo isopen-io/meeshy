@@ -14,6 +14,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel/kernel-gate';
 import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit } from './kernel/kernel-home';
+import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
 import { CARD, INK_2, problemText, TAB_NAMES, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
@@ -54,12 +55,12 @@ export default function KernelPage(props: KernelPageProps) {
   return vault === null ? null : <Entered {...props} vault={vault} />;
 }
 
-function Entered({ vault, names, sendPasswordLink, onExit, ...pick }: KernelPageProps & { readonly vault: KernelVault }) {
+function Entered({ vault, session, names, sendPasswordLink, onExit, ...pick }: KernelPageProps & { readonly vault: KernelVault }) {
   const threshold = useKernelThreshold(vault);
   return (
     <div data-kernel-page style={HOST}>
       <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onExit}>
-        {() => <Pick vault={vault} {...pick} />}
+        {() => <Pick vault={vault} session={session} {...pick} />}
       </KernelThreshold>
     </div>
   );
@@ -104,7 +105,7 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
@@ -134,6 +135,7 @@ function Pick({ vault, attached, zone = null, onJoin, onLeave }: Pick<KernelPage
   return (
     <div className="grid content-start gap-3">
       <KernelTabs tab={tab} onTab={change} />
+      <KernelLeftoverNotice session={session} />
       {problem === null ? null : (
         <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-error)' }}>
           {problemText(text, problem)}
