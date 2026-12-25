@@ -129,13 +129,22 @@ public class KernelVault(
     // État
 
     public suspend fun refresh() {
-        if (opaque == null) return mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+        reread()
+    }
+
+    /** `true` : l'état a été relu. */
+    private suspend fun reread(): Boolean {
+        if (opaque == null) {
+            mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+            return false
+        }
         try {
             val status = service.status()
             deposits.statusRead(status)
             mutable.update {
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }
+            return true
         } catch (error: KernelServiceError.Unavailable) {
             mutable.update { it.copy(phase = KernelPhase.Unavailable) }
         } catch (cancelled: CancellationException) {
@@ -143,6 +152,7 @@ public class KernelVault(
         } catch (error: Exception) {
             mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
         }
+        return false
     }
 
     /**
@@ -312,8 +322,9 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
+    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587). */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        refresh()
+        if (!reread()) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure
