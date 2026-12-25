@@ -159,6 +159,104 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertEqual(model.door, .closed)
     }
 
+    // MARK: - La vibration du code (#25157)
+
+    /// Rien ne vibre tant que la réponse n'est pas là ; l'impact doux accompagne la porte qui s'entrouvre.
+    func test_codeHaptic_accepted_playsOnceWithTheDoor_neverBeforeTheAnswer() async throws {
+        let (model, service) = try locked()
+        await service.holdUnlockFinish()
+        await service.hold(.items)
+        let tape = HapticTape()
+        let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {}), tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("284917", on: screen)
+        await service.untilUnlockFinishWaits()
+        XCTAssertEqual(tape.played, [], "le code est parti, personne n'a répondu")
+
+        await service.releaseUnlockFinish()
+        await service.untilWaiting(at: .items)
+        XCTAssertEqual(tape.played, [.soft])
+
+        await service.release(.items)
+        try await until("l'ouverture finie") { !model.isWorking }
+        XCTAssertEqual(tape.played, [.soft], "un seul impact pour un code accepté")
+    }
+
+    func test_codeHaptic_refused_playsTheFailureAlone() async throws {
+        let (model, service) = try locked()
+        await service.rejectNextUnlock(with: try Self.failure())
+        let tape = HapticTape()
+        let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {}), tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("284917", on: screen)
+        try await until("le refus") { !tape.played.isEmpty }
+
+        XCTAssertEqual(tape.played, [.error])
+    }
+
+    func test_codeHaptic_ofANewCode_playsForEachAcceptedCode_andTheFailureForARefusedOne() async throws {
+        let tape = HapticTape()
+        let screen = codeScreen(KernelNewCodeSheet(title: "Nouveau code") { _, _ in
+            tape.playedWhenSaving = tape.played
+            return true
+        }, tape: tape)
+        defer { screen.dismount() }
+
+        try await enter("123456", on: screen)
+        try await until("le refus") { tape.played == [.error] }
+        try await enter("284917", on: screen)
+        try await until("le premier code") { tape.played == [.error, .soft] }
+        try await enter("284917", on: screen)
+        try await until("le code posé") { tape.played == [.error, .soft, .soft] }
+
+        XCTAssertEqual(tape.playedWhenSaving, [.error, .soft], "le code confirmé ne vibre qu'une fois posé")
+    }
+
+    /// La création : un code trivial et une confirmation qui diffère vibrent l'échec, les bons vibrent doucement.
+    func test_codeHaptic_ofTheSetup_followsEachAnswer() async throws {
+        let (model, _) = try locked()
+        model.setupFlow.start()
+        model.setupFlow.chooseKind(.digits)
+        model.setupFlow.continueFromKind()
+        let tape = HapticTape()
+        let screen = codeScreen(KernelSetupView(model: model, onClose: {}), tape: tape)
+        defer { screen.dismount() }
+
+        for (code, answers) in [("123456", [.error]), ("284917", [.error, .soft]), ("284916", [.error, .soft, .error]),
+                                ("284917", [.error, .soft, .error, .soft])] as [(String, [HapticSignature.Intent])] {
+            try await enter(code, on: screen)
+            try await until("la réponse à \(code)") { tape.played == answers }
+            // Le pavé quitté s'efface : une touche ne se prend pas chez lui.
+            try await Task.sleep(for: .milliseconds(600))
+        }
+        XCTAssertEqual(model.setupFlow.step, .consent)
+    }
+
+    @MainActor
+    private final class HapticTape {
+        nonisolated deinit {}
+        var played: [HapticSignature.Intent] = []
+        var playedWhenSaving: [HapticSignature.Intent] = []
+    }
+
+    private func codeScreen(_ content: some View, tape: HapticTape) -> RenderedScreen {
+        RenderedScreen(content.environment(\.scenePhase, .active).environment(\.kernelCodeHaptic) { tape.played.append($0) })
+    }
+
+    private func enter(_ code: String, on screen: RenderedScreen) async throws {
+        for key in code {
+            XCTAssertTrue(screen.activate(labeled: String(key)), "la touche \(key) ne répond pas")
+            try await Task.sleep(for: .milliseconds(60))
+        }
+    }
+
+    private func until(_ what: String, _ condition: () -> Bool) async throws {
+        for _ in 0..<250 where !condition() { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertTrue(condition(), what)
+    }
+
     // MARK: - La place
 
     func test_side_theVaultShrinksThenLeaves_beforeThePadDoes() {

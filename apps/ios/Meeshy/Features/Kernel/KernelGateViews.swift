@@ -22,6 +22,7 @@ struct KernelUnlockView: View {
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
     @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
     @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
+    @Environment(\.kernelCodeHaptic) private var haptic
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
     @State private var chrome: CGFloat?
@@ -175,7 +176,8 @@ struct KernelUnlockView: View {
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
-                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
+                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
+                                             accepted: { haptic(.soft) })
             if outcome == .opened {
                 if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
                 return onOpened()

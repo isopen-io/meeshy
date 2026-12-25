@@ -75,6 +75,7 @@ struct KernelNewCodeSheet: View {
     @State private var rejection = 0
     @State private var working = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.kernelCodeHaptic) private var haptic
 
     var body: some View {
         NavigationStack {
@@ -93,6 +94,7 @@ struct KernelNewCodeSheet: View {
             switch flow.receive(code) {
             case .confirm:
                 warning = nil
+                haptic(.soft)
             case .rejected(let reason):
                 warning = reason
                 rejection += 1
@@ -101,7 +103,9 @@ struct KernelNewCodeSheet: View {
                 Task {
                     let ok = await save(code, kind)
                     working = false
-                    if ok { dismiss() } else { rejection += 1 }
+                    guard ok else { return rejection += 1 }
+                    haptic(.soft)
+                    dismiss()
                 }
             }
         }
