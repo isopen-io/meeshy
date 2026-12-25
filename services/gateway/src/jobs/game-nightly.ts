@@ -1,7 +1,8 @@
 /**
  * Le job NOCTURNE du Jeu Meeshy (#9390) : l'instantané de rareté des succès et
- * le drapeau Mythe (les 100 Légendes les plus glorieuses). Une fois par jour
- * UTC, à partir de 3 h : le job se réveille toutes les 30 minutes.
+ * le drapeau Mythe (les 100 Légendes les plus glorieuses), puis le règlement des
+ * saisons terminées qu'un échec a laissées sans récompense (#26477). Une fois par
+ * jour UTC, à partir de 3 h : le job se réveille toutes les 30 minutes.
  *
  * Le jour se RÉSERVE dans le magasin partagé (`game:nightly:<jour>`, `SET NX`,
  * #9691) : un redémarrage passé 3 h ou une seconde instance ne rejoue plus les
@@ -14,6 +15,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { AchievementRarityService } from '../services/game/AchievementRarityService.js';
+import { SeasonSettlement } from '../services/game/SeasonSettlement.js';
 import { getCacheStore, type CacheStore } from '../services/CacheStore.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer.js';
@@ -40,8 +42,11 @@ export class GameNightlyJob {
 
   private readonly claimsOverride: NightlyClaims | undefined;
 
-  constructor(prisma: PrismaClient, rarity?: AchievementRarityService, claims?: NightlyClaims) {
+  private readonly seasons: Pick<SeasonSettlement, 'settleForgotten'>;
+
+  constructor(prisma: PrismaClient, rarity?: AchievementRarityService, claims?: NightlyClaims, seasons?: Pick<SeasonSettlement, 'settleForgotten'>) {
     this.rarity = rarity ?? new AchievementRarityService(prisma);
+    this.seasons = seasons ?? new SeasonSettlement(prisma);
     this.claimsOverride = claims;
   }
 
@@ -106,6 +111,7 @@ export class GameNightlyJob {
         logger.error(`Nightly ${name} failed`, error);
       }
     }
+    await this.seasons.settleForgotten(now).catch((error: unknown) => logger.error('Forgotten seasons pass failed', error));
     return !failed;
   }
 

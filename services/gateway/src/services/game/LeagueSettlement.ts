@@ -7,8 +7,8 @@
  *
  * ## Idempotent et rejouable
  *
- *  - un groupe se pose une fois (`groupId` unique) ; une semaine déjà placée ne
- *    l'est pas deux fois ;
+ *  - les groupes d'une semaine s'écrivent tous ou aucun ; l'instantané de chacun
+ *    porte ses membres prévus, et un passage interrompu se complète d'après lui ;
  *  - un groupe se règle une fois (`settledAt`) ; la Gloire et les coupes portent
  *    leur propre clé (`league:<semaine>`, `trophy.league-cup.…`) — rejouer un
  *    règlement interrompu ne paie rien deux fois ;
@@ -33,7 +33,7 @@
  *  - un inscrit en cours de semaine est placé la semaine SUIVANTE.
  */
 
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { addDays } from '@meeshy/shared/utils/game/day-prng';
 import {
   isLeagueWeekPlaceable,
@@ -65,6 +65,7 @@ const log = enhancedLogger.child({ module: 'LeagueSettlement' });
 /** Combien de semaines récentes mesurent l'activité qui répartit les groupes. */
 const ACTIVITY_WEEKS = 3;
 const PAGE = 500;
+const PLAN_TIMEOUT_MS = 60_000;
 /** La conservation : 4 semaines après la fin de la saison. */
 export const LEAGUE_RETENTION_DAYS = 28;
 
@@ -113,11 +114,30 @@ const ENTRANT_SELECT = {
   blockedUserIds: true,
 } as const;
 
+type EntrantRow = Prisma.UserGetPayload<{ select: typeof ENTRANT_SELECT }>;
+
 /** Le fuseau le plus fréquent des membres (égalité : ordre alphabétique — déterministe). */
 export function modalTimezone(zones: readonly (string | null)[]): string {
   const counts = new Map<string, number>();
   for (const zone of zones) counts.set(effectiveZone(zone), (counts.get(effectiveZone(zone)) ?? 0) + 1);
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? 'UTC';
+}
+
+/** Le groupe tel qu'il s'écrit : son instantané à zéro EST la liste de ses membres prévus. */
+function groupRow(group: LeagueGroup, entrants: ReadonlyMap<string, Entrant>, now: Date): Prisma.LeagueGroupWeekCreateManyInput {
+  const timezone = modalTimezone(group.memberIds.map((id) => entrants.get(id)?.timezone ?? null));
+  const close = leagueWeekClose(group.weekKey);
+  return {
+    groupId: group.groupId,
+    weekKey: group.weekKey,
+    league: group.league,
+    timezone,
+    memberCount: group.memberIds.length,
+    closeAt: instantOfLocal({ dayKey: close.dayKey, minuteOfDay: close.minuteOfDay, timezone }),
+    snapshotDay: leagueSnapshotDay({ dayKey: dayKeyOf(now, timezone), minuteOfDay: minuteOfDayInTimezone(now, timezone) }),
+    snapshot: Object.fromEntries(group.memberIds.map((id) => [id, 0])),
+    settledAt: null,
+  };
 }
 
 export type LeagueSettlementDeps = {
@@ -274,7 +294,7 @@ export class LeagueSettlement {
 
   /**
    * Place la semaine courante (celle du lundi UTC) quand la précédente est close
-   * pour tout le monde. Ne fait rien si elle est déjà placée.
+   * pour tout le monde. Déjà placée, elle est seulement complétée.
    */
   async placeCurrentWeek(now: Date = new Date()): Promise<number> {
     const weekKey = leagueWeekKey(dayKeyOf(now, 'UTC'));
@@ -285,7 +305,7 @@ export class LeagueSettlement {
     // Les ligues ont leur propre première semaine (2026-10-12), indépendante de
     // l'ouverture des saisons (repoussée au 2026-12-21, #10014).
     if (!isLeagueWeekPlaceable(weekKey)) return 0;
-    if ((await this.prisma.leagueGroupWeek.count({ where: { weekKey } })) > 0) return 0;
+    if ((await this.prisma.leagueGroupWeek.count({ where: { weekKey } })) > 0) return this.completeMemberships(weekKey, now);
     // On attend les groupes pas encore fermés, et ceux qu'on vient de fermer le temps
     // de les régler ; un groupe dont le règlement échoue encore `SETTLEMENT_GRACE_MS`
     // après sa fermeture ne retient plus la semaine de tout le monde (ses membres
@@ -313,17 +333,71 @@ export class LeagueSettlement {
 
     const blocked = blockPairs(entrants.map((e) => ({ id: e.userId, blockedUserIds: e.blockedUserIds })));
     const byId = new Map(entrants.map((e) => [e.userId, e]));
-    let placed = 0;
-    for (const [league, members] of [...byLeague.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-      const groups = separateBlockedMembers(
+    const data = [...byLeague.entries()].flatMap(([league, members]) =>
+      separateBlockedMembers(
         partitionLeagueGroups({ weekKey, league, entrants: members.map((m) => ({ userId: m.userId, activity: activity.get(m.userId) ?? 0 })) }),
         blocked,
-      );
-      for (const group of groups) {
-        placed += await this.createGroup(group, byId, now);
+      ).map((group) => groupRow(group, byId, now)),
+    );
+    await this.writePlan(data);
+    return this.completeMemberships(weekKey, now);
+  }
+
+  /** Tous les groupes ou aucun : « un groupe existe » veut dire « le plan de la semaine est entier ». */
+  private async writePlan(data: Prisma.LeagueGroupWeekCreateManyInput[]): Promise<void> {
+    try {
+      await this.prisma.$transaction((tx) => tx.leagueGroupWeek.createMany({ data }), { timeout: PLAN_TIMEOUT_MS });
+    } catch (err) {
+      // Une autre passerelle a écrit le sien : on complète celui-là.
+      if (!isP2002(err)) throw err;
+    }
+  }
+
+  /**
+   * Inscrit les membres prévus et encore absents. Une erreur remonte : tant que le
+   * plan n'est pas servi, `refreshSnapshots` ne doit pas réécrire l'instantané qui le porte.
+   */
+  private async completeMemberships(weekKey: string, now: Date): Promise<number> {
+    const [groups, counts] = await Promise.all([
+      this.prisma.leagueGroupWeek.findMany({ where: { weekKey, settledAt: null }, select: { groupId: true, league: true, snapshot: true } }),
+      this.prisma.leagueMembership.groupBy({ by: ['groupId'], where: { weekKey }, _count: { _all: true } }),
+    ]);
+    const present = new Map(counts.map((row) => [row.groupId, row._count._all]));
+    let placed = 0;
+    for (const group of groups) {
+      const planned = Object.keys((group.snapshot ?? {}) as Record<string, number>);
+      if ((present.get(group.groupId) ?? 0) >= planned.length) continue;
+      const already = new Set(await this.memberIds(group.groupId));
+      const missing = await this.stillEligible(planned.filter((id) => !already.has(id)), now);
+      placed += await this.enrol({ weekKey, groupId: group.groupId, league: group.league, userIds: missing });
+    }
+    return placed;
+  }
+
+  private async enrol(params: { readonly weekKey: string; readonly groupId: string; readonly league: string; readonly userIds: readonly string[] }): Promise<number> {
+    const { weekKey, groupId, league } = params;
+    let placed = 0;
+    for (const userId of params.userIds) {
+      try {
+        await this.prisma.leagueMembership.create({ data: { userId, weekKey, groupId, league, settledAt: null }, select: { id: true } });
+        placed += 1;
+      } catch (err) {
+        if (!isP2002(err)) throw err;
       }
     }
     return placed;
+  }
+
+  private async stillEligible(userIds: readonly string[], now: Date): Promise<string[]> {
+    if (userIds.length === 0) return [];
+    const users = await this.prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: ENTRANT_SELECT, take: userIds.length });
+    return (await this.eligibleAmong(users, now)).map((user) => user.id);
+  }
+
+  private async eligibleAmong<T extends EntrantRow>(users: readonly T[], now: Date): Promise<T[]> {
+    const open = users.filter((user) => accessOf(leagueFactsOf(user, now)).status === 'open');
+    const suspended = await suspendedAmong(this.prisma, open.map((user) => user.id));
+    return open.filter((user) => !suspended.has(user.id));
   }
 
   /** Les inscrits dont l'accès est ouvert et l'appartenance non suspendue, pseudonyme posé. */
@@ -339,9 +413,7 @@ export class LeagueSettlement {
       });
       if (page.length === 0) break;
       cursor = page[page.length - 1]!.id;
-      const eligible = page.filter((user) => accessOf(leagueFactsOf(user, now)).status === 'open');
-      const suspended = await suspendedAmong(this.prisma, eligible.map((u) => u.id));
-      for (const user of eligible.filter((u) => !suspended.has(u.id))) {
+      for (const user of await this.eligibleAmong(page, now)) {
         await this.pseudonyms.ensure(user.id, now);
         entrants.push({ userId: user.id, timezone: user.timezone ?? null, blockedUserIds: (user.blockedUserIds ?? []) as string[] });
       }
@@ -380,44 +452,6 @@ export class LeagueSettlement {
       for (const row of rows) totals.set(row.userId, (totals.get(row.userId) ?? 0) + row.points);
     }
     return totals;
-  }
-
-  private async createGroup(group: LeagueGroup, entrants: ReadonlyMap<string, Entrant>, now: Date): Promise<number> {
-    const timezone = modalTimezone(group.memberIds.map((id) => entrants.get(id)?.timezone ?? null));
-    const close = leagueWeekClose(group.weekKey);
-    const day = leagueSnapshotDay({ dayKey: dayKeyOf(now, timezone), minuteOfDay: minuteOfDayInTimezone(now, timezone) });
-    try {
-      await this.prisma.leagueGroupWeek.create({
-        data: {
-          groupId: group.groupId,
-          weekKey: group.weekKey,
-          league: group.league,
-          timezone,
-          memberCount: group.memberIds.length,
-          closeAt: instantOfLocal({ dayKey: close.dayKey, minuteOfDay: close.minuteOfDay, timezone }),
-          snapshotDay: day,
-          snapshot: Object.fromEntries(group.memberIds.map((id) => [id, 0])),
-          settledAt: null,
-        },
-        select: { id: true },
-      });
-    } catch (err) {
-      if (isP2002(err)) return 0;
-      throw err;
-    }
-    let placed = 0;
-    for (const userId of group.memberIds) {
-      try {
-        await this.prisma.leagueMembership.create({
-          data: { userId, weekKey: group.weekKey, groupId: group.groupId, league: group.league, settledAt: null },
-          select: { id: true },
-        });
-        placed += 1;
-      } catch (err) {
-        if (!isP2002(err)) throw err;
-      }
-    }
-    return placed;
   }
 
   // --- La conservation ---

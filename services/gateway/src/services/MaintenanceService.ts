@@ -859,7 +859,7 @@ export class MaintenanceService {
       const expiredRequests = await this.prisma.accountDeletionRequest.findMany({
         where: {
           status: 'CONFIRMED',
-          gracePeriodEndsAt: { lt: now }
+          gracePeriodEndsAt: { not: null, lt: now }
         }
       });
 

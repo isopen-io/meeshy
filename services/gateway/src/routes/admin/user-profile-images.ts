@@ -45,6 +45,8 @@ import { UnifiedAuthContext, UnifiedAuthRequest, authUserCacheKey } from '../../
 import { getCacheStore } from '../../services/CacheStore';
 import { calculateProfileCompletionRate } from '../../utils/profile-completion';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { countByIds, newestByIds } from '../../utils/read-by-ids';
+import { authoredPostIds } from '../../services/posts/authoredPosts';
 import { validatePagination } from '../../utils/pagination';
 import { ADMIN_USER_FICHE_INCLUDE } from '../../services/admin/user-management.service';
 import { sendBadRequest, sendError, sendForbidden, sendInternalError, sendNotFound, sendPaginatedSuccess, sendSuccess } from '../../utils/response';
@@ -67,23 +69,18 @@ const bodySchema = z.discriminatedUnion('source', [
 ]);
 
 /**
- * LA requête d'éligibilité — partagée par la liste et par l'écriture, pour
- * qu'on ne puisse jamais choisir ce que la liste n'offre pas, ni offrir ce que
- * l'écriture refuserait.
+ * LA règle d'éligibilité — une image, dans une publication que tout le monde
+ * voit — partagée par la liste et par l'écriture, pour qu'on ne puisse jamais
+ * choisir ce que la liste n'offre pas, ni offrir ce que l'écriture refuserait.
+ * L'écriture juge UN média, par sa publication ; la liste part des publications.
  */
-export function profileImageCandidateWhere(userId: string) {
-  return {
-    mimeType: { startsWith: 'image/' },
-    post: {
-      is: {
-        authorId: userId,
-        visibility: 'PUBLIC' as const,
-        type: { in: ['POST' as const, 'REEL' as const] },
-        ...unsetOrNull('deletedAt'),
-      },
-    },
-  };
-}
+const CANDIDATE_IMAGE = { mimeType: { startsWith: 'image/' } } as const;
+const candidatePostWhere = (userId: string) => ({
+  authorId: userId,
+  visibility: 'PUBLIC' as const,
+  type: { in: ['POST' as const, 'REEL' as const] },
+  ...unsetOrNull('deletedAt'),
+});
 
 const CANDIDATE_SELECT = {
   id: true,
@@ -133,7 +130,7 @@ async function resolveSource(
 
   if (body.source === 'media') {
     const media = await fastify.prisma.postMedia.findFirst({
-      where: { id: body.mediaId, ...profileImageCandidateWhere(params.userId) },
+      where: { id: body.mediaId, ...CANDIDATE_IMAGE, post: { is: candidatePostWhere(params.userId) } },
       select: { fileUrl: true },
     });
     return media ? { url: media.fileUrl } : { refused: 'PROFILE_IMAGE_NOT_ELIGIBLE' };
@@ -167,11 +164,15 @@ export function registerUserProfileImageRoutes(fastify: FastifyInstance, deps: D
         defaultLimit: 30,
         maxLimit: 100,
       });
-      const where = profileImageCandidateWhere(userId);
-      const [candidates, total] = await Promise.all([
-        fastify.prisma.postMedia.findMany({ where, select: CANDIDATE_SELECT, orderBy: { createdAt: 'desc' }, skip: offsetNum, take: limitNum }),
-        fastify.prisma.postMedia.count({ where }),
+      const postIds = await authoredPostIds(fastify.prisma, candidatePostWhere(userId));
+      const window = offsetNum + limitNum;
+      const [newest, total] = await Promise.all([
+        newestByIds(postIds, window, (ids) => fastify.prisma.postMedia.findMany({
+          where: { postId: { in: ids }, ...CANDIDATE_IMAGE }, select: CANDIDATE_SELECT, orderBy: { createdAt: 'desc' }, take: window,
+        })),
+        countByIds(postIds, (ids) => fastify.prisma.postMedia.count({ where: { postId: { in: ids }, ...CANDIDATE_IMAGE } })),
       ]);
+      const candidates = newest.slice(offsetNum);
       return sendPaginatedSuccess(reply, candidates, {
         total,
         offset: offsetNum,

@@ -20,7 +20,7 @@ export function adminPostStateWhere(state: AdminPostState, now: Date): Prisma.Po
     case 'offline':
       return { deletedAt: NOT_DELETED, moderationHiddenAt: { not: null } };
     case 'expired':
-      return { deletedAt: NOT_DELETED, expiresAt: { lte: now }, AND: [NOT_HIDDEN] };
+      return { deletedAt: NOT_DELETED, expiresAt: { not: null, lte: now }, AND: [NOT_HIDDEN] };
     case 'private':
       return { deletedAt: NOT_DELETED, visibility: 'PRIVATE', AND: [NOT_HIDDEN, notExpired(now)] };
     case 'published':

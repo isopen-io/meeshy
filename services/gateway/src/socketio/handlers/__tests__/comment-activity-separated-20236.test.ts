@@ -26,6 +26,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SocialEventsHandler } from '../SocialEventsHandler';
 import { CommentReactionHandler } from '../CommentReactionHandler';
 import { invalidateSeparationAround, resetSeparationCacheForTests } from '../../separatedRooms';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -71,7 +72,7 @@ function fauxPrisma(blocages: Blocages, lectures: string[][]) {
       .filter(([, cibles]) => cibles.some((cible) => sujets.includes(cible)))
       .map(([bloqueur]) => ({ id: bloqueur }));
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         if (blocages === 'panne') throw new Error('mongo indisponible');
         /* « qui a bloqué l'un de ces sujets ? » */
@@ -85,7 +86,7 @@ function fauxPrisma(blocages: Blocages, lectures: string[][]) {
       }),
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
-    },
+    }),
     friendRequest: { findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     postComment: { findUnique: jest.fn(async () => ({ authorId: AUTEUR_COMMENTAIRE, content: 'bonjour' })) },

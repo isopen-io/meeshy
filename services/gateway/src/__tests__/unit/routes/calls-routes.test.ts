@@ -262,18 +262,18 @@ describe('callRoutes', () => {
       });
     });
 
-    it('returns 400 with full message as code when error has no colon', async () => {
+    it('une panne sans code rend un 500, sans son texte', async () => {
       const { routes, reply } = setup();
       mockInitiateCall.mockRejectedValueOnce(new Error('Unexpected failure'));
 
       const req = makeRequest({ body: { conversationId: CONV_ID, type: 'video' } });
       await getRoute(routes, 'POST', '/calls')(req, reply);
 
-      expect(reply.status).toHaveBeenCalledWith(400);
+      expect(reply.status).toHaveBeenCalledWith(500);
       expect(reply._body).toMatchObject({
         success: false,
-        error: 'Unexpected failure',
-        message: 'Unexpected failure',
+        error: 'Failed to initiate call',
+        message: 'Failed to initiate call',
       });
     });
 
@@ -284,7 +284,7 @@ describe('callRoutes', () => {
       const req = makeRequest({ body: { conversationId: CONV_ID, type: 'video' } });
       await getRoute(routes, 'POST', '/calls')(req, reply);
 
-      expect(reply.status).toHaveBeenCalledWith(400);
+      expect(reply.status).toHaveBeenCalledWith(500);
       expect(reply._body?.error).toBe('Failed to initiate call');
     });
 

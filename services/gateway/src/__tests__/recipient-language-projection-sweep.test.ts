@@ -293,6 +293,24 @@ describe('ce que la remontée sait suivre, et ce qu’elle refuse de deviner', (
     ]);
   });
 
+  it('traverse une lecture REJOUÉE (`readAgain`) — et accuse sa projection étroite', () => {
+    const envoi = (select: string) => bacAvec({
+      'utils/recipient-language.ts': SSOT_MINIMALE,
+      'rejouee.ts': [
+        "import { RECIPIENT_LANG_SELECT, recipientLanguage } from './utils/recipient-language';",
+        'export async function diffuser(prisma, page) {',
+        `  const users = await readAgain(() => prisma.user.findMany({ ...page, select: { id: true, ${select} } }), [0]);`,
+        "  for (const user of users) envoyer(recipientLanguage(user, 'fr'));",
+        '}',
+      ].join('\n'),
+    });
+
+    expect(balayerAppelsDeCadrage(envoi('...RECIPIENT_LANG_SELECT')).map((a) => a.verdict)).toEqual(['complete']);
+    expect(projectionsEtroites(envoi('systemLanguage: true'))).toEqual([
+      'rejouee.ts — recipientLanguage(user) sans regionalLanguage, customDestinationLanguage, deviceLocale',
+    ]);
+  });
+
   it('suit le rappel d’une chaîne de tableau et un élément de `Promise.all` — et accuse leur projection étroite', () => {
     // La forme de `services/notifications/contact-joined.ts` (#8105) : trois
     // lectures en parallèle, puis `rows.filter(…).map((user) => …)`. Le
