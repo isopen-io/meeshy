@@ -63,6 +63,7 @@ import { sendNotificationRevocationPushes } from './notificationRevocationPush';
 import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushData, staleBannerOf } from './reproducedNotificationPush';
 import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
+import { NotificationCountsEmitter } from './notificationCountsEmitter';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
 import { EmailService } from '../EmailService';
@@ -2582,21 +2583,11 @@ export class NotificationService {
    * Called after every notification create/read/delete mutation so clients
    * can update badge counters without REST polling.
    */
-  private async emitCountsUpdate(userId: string): Promise<void> {
-    if (!this.io) return;
-    try {
-      // `isRead: false` — même prédicat (indexé [userId, isRead, expiresAt])
-      // que la liste et le badge REST. `readAt: null` divergeait sur les
-      // données legacy et tournait en collscan (aucun index sur readAt).
-      const [unread, total] = await Promise.all([
-        this.prisma.notification.count({ where: visibleNotificationsWhere({ userId, unreadOnly: true }) }),
-        this.prisma.notification.count({ where: visibleNotificationsWhere({ userId }) }),
-      ]);
-      this.io.to(ROOMS.user(userId)).emit(SERVER_EVENTS.NOTIFICATION_COUNTS, { unread, total });
-    } catch (error) {
-      notificationLogger.error('Failed to emit notification counts', { error, userId });
-    }
+  private emitCountsUpdate(userId: string): Promise<void> {
+    return this.counts.request(userId);
   }
+
+  private readonly counts = new NotificationCountsEmitter(() => ({ prisma: this.prisma, io: this.io }));
 
   /**
    * Annonce aux AUTRES appareils le prédicat qu'un marquage en masse vient
@@ -3182,9 +3173,7 @@ export class NotificationService {
 
     this.revokeDeliveredPushes(retracted);
 
-    await Promise.all(
-      [...affectedUserIds].map((userId) => this.emitCountsUpdate(userId).catch(() => {}))
-    );
+    await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
 
   /**
@@ -3286,9 +3275,7 @@ export class NotificationService {
     this.revokeDeliveredPushes(revoked);
     this.queueDeviceWork(() => this.pushReproducedNotifications(replacements));
 
-    await Promise.all(
-      [...affectedUserIds].map((userId) => this.emitCountsUpdate(userId).catch(() => {}))
-    );
+    await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
 
   /**
