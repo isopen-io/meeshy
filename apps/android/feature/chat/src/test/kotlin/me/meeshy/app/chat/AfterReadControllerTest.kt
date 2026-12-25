@@ -56,4 +56,15 @@ class AfterReadControllerTest {
         verify(exactly = 0) { consumption.consumeViewOnce("c1", "unknown") }
         verify { consumption.forgetViewOnce("unknown") }
     }
+
+    @Test
+    fun `the viewer and the bubble closing the same opening consume it once`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+        val controller = AfterReadController(consumption, mockk(relaxed = true), EndToEndThreadAccess.None).apply { attach(FakeHost(backgroundScope)) }
+
+        controller.consumeViewOnce("clear")
+        controller.consumeViewOnce("clear")
+
+        verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+    }
 }

@@ -474,7 +474,11 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     trayNotices = controllers.find<ComposerTrayController>()?.notices ?: emptyFlow(),
     composerMinimized = controllers.find<ComposerFoldController>()?.minimized,
     setComposerMinimized = { minimized -> controllers.find<ComposerFoldController>()?.setMinimized(minimized) },
-    dismissImageViewer = this::dismissImageViewer,
+    dismissImageViewer = {
+        val shown = state.value.imageViewer?.viewOnceMessageIds.orEmpty()
+        dismissImageViewer()
+        controllers.find<AfterReadController>()?.let { reader -> shown.forEach(reader::consumeViewOnce) }
+    },
     openEmojiPicker = this::openEmojiPicker,
     startEdit = this::startEdit,
     deleteForEveryone = this::deleteForEveryone,

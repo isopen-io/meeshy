@@ -5,6 +5,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
@@ -27,6 +28,9 @@ class AfterReadController @Inject constructor(
 ) : ChatController {
 
     private var host: ChatControllerHost? = null
+
+    /** La visionneuse et la bulle ferment la MÊME ouverture : elle ne se compte qu'une fois. */
+    private val closedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
     override fun attach(host: ChatControllerHost) {
@@ -56,6 +60,7 @@ class AfterReadController @Inject constructor(
      */
     fun consumeViewOnce(messageId: String) {
         val host = host ?: return
+        if (!closedViewOnce.add(messageId)) return
         val state = host.uiState.value
         val readByServer = host.messages.value.firstOrNull { it.message.id == messageId }?.let { PlainSignalAdmission.rowReadByServer(it.message) }
         if (state.isEndToEnd && readByServer != true) {
