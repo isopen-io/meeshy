@@ -1,6 +1,8 @@
 package me.meeshy.app.kernel
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.vault.KernelStateEvent
+import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.location.recentKnownLocation
 import me.meeshy.sdk.socket.MessageSocketManager
 
@@ -63,11 +66,25 @@ class SystemKernelClock @Inject constructor() : KernelClock {
 /** La dernière position connue de l'appareil, pour l'alerte d'un essai de code (#22777) : lue sans attendre ni demander. */
 fun interface KernelPositionSource {
     fun lastKnown(): KernelAlertPosition?
+
+    /** Le pavé paraît : un relevé part à côté, pour que l'essai en trouve un récent. Ne demande jamais l'autorisation. */
+    suspend fun prepare() {}
 }
 
 class DeviceKernelPositionSource @Inject constructor(@ApplicationContext private val context: Context) : KernelPositionSource {
     override fun lastKnown(): KernelAlertPosition? =
-        context.recentKnownLocation()?.let { KernelAlertPosition(it.latitude, it.longitude, it.accuracy) }
+        context.recentKnownLocation(MAX_AGE_MILLIS)?.let { KernelAlertPosition(it.latitude, it.longitude, it.accuracy) }
+
+    override suspend fun prepare() {
+        if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) context.awaitFreshLocationFix()
+    }
+
+    private fun granted(permission: String): Boolean = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    private companion object {
+        /** Plus vieille, elle ne dit plus où est l'appareil (`KernelAlertPositionSource.freshness` d'iOS). */
+        const val MAX_AGE_MILLIS = 300_000L
+    }
 }
 
 @Module

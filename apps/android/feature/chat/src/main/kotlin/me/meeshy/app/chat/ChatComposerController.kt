@@ -475,7 +475,7 @@ internal class ChatComposerController(
         // #13558 : l'envoi appartient au compte du GESTE — la lecture des fichiers de travail et leur mise en file qui
         // finissent après un changement de compte ne partent jamais sous le suivant.
         val gesture = mediaUploadQueue.ticket()
-        scope.launch(gesture.asCoroutineContext()) {
+        val sending = scope.launch(gesture.asCoroutineContext()) {
             try {
                 val senderLanguage = LanguageResolver.resolveUserLanguage(user)
                 // Une pièce sans légende n'a aucun texte à identifier : sa bulle ne passe pas derrière l'identifieur.
@@ -527,11 +527,13 @@ internal class ChatComposerController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                batch?.let { tray?.wipeHeld(it) }
                 if (endToEndPeer != null) restoreEndToEndSend(text, replyToId) else state.update { it.copy(errorMessage = e.message) }
                 SendPlaceTileLaw.restoration(place, sent = false, current = _pendingPlace.value)?.let { _pendingPlace.value = it }
             }
         }
+        // Scellé, échoué ou annulé — même avant d'avoir commencé — l'envoi ne laisse en mémoire aucun octet d'une pièce du
+        // Kernel. La fin du travail attend l'écriture en vol : la file ne lit plus rien quand ils s'effacent.
+        sending.invokeOnCompletion { batch?.let { tray?.wipeHeld(it) } }
     }
 
     /**

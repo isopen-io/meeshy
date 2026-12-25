@@ -303,6 +303,7 @@ internal fun KernelSetupOwnCodesPending(
                 onCancel = keep.onClick,
                 codeKind = state.status?.codeKind,
                 door = state.door,
+                onShown = assistant::codePadShown,
             )
         }
         MeeshyButton(

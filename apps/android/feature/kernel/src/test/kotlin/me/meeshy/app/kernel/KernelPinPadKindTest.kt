@@ -31,6 +31,7 @@ class KernelPinPadKindTest {
 
     @get:Rule val compose = createComposeRule()
 
+    private var padsShown = 0
     private val submitted = mutableListOf<Pair<String, KernelCodeKind>>()
     private val served = mutableStateOf<KernelCodeKind?>(null)
 
@@ -48,7 +49,7 @@ class KernelPinPadKindTest {
             MeeshyTheme {
                 KernelUnlockGate(
                     info = KernelLockInfo(0, 3, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false), statusReads = 1, isWorking = false, createdWhileLeaving = false, creationUnconfirmed = false,
-                    onUnlock = { null }, onCancel = {}, category = category, codeKind = KernelCodeKind.ALPHANUMERIC,
+                    onUnlock = { null }, onCancel = {}, category = category, codeKind = KernelCodeKind.ALPHANUMERIC, onShown = { padsShown += 1 },
                 )
             }
         }
@@ -110,6 +111,13 @@ class KernelPinPadKindTest {
         gate(category = null)
         assertThat(hasField()).isTrue()
         assertThat(shows(TO_DIGITS)).isTrue()
+    }
+
+    @Test
+    fun `a gate that appears says so, once, so the alert position is read ahead of the trial (22777)`() {
+        gate(category = KernelCategory.VIDEO)
+        compose.waitForIdle()
+        assertThat(padsShown).isEqualTo(1)
     }
 
     @Test
