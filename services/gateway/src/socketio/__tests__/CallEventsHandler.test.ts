@@ -3771,7 +3771,7 @@ describe('CallEventsHandler', () => {
 
   describe('call:end null endReason and error message parsing', () => {
     it('defaults endReason to completed when callSession.endReason is null', async () => {
-      const callSession = makeCallSession({ endReason: null as any, duration: 30 });
+      const callSession = makeCallSession({ status: 'ended', endReason: null as any, duration: 30 });
       mockCallServiceEndCall.mockResolvedValue(callSession);
       // Single active participant (this ender, alone) — makes the authorized
       // ender resolution AND the group-vs-direct check (calling-stack audit

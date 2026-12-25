@@ -3240,13 +3240,9 @@ export class CallEventsHandler {
         // pure. Le broadcast autoritatif (durée réelle, raison normalisée,
         // audience élargie conversation + user rooms) suit — les clients
         // dédupliquent sur leur état terminal.
-        announceHangUpToRoom({
-          socket,
-          callId: data.callId,
-          userId,
-          leaving: willContinueAsGroupLeave ? endParticipantDetail : null,
-          endReason: () => this.callService.resolveEndReason(data.reason)
-        });
+        const announceToRoom = (leaving: typeof endParticipantDetail) =>
+          announceHangUpToRoom({ socket, callId: data.callId, userId, leaving, endReason: () => this.callService.resolveEndReason(data.reason) });
+        announceToRoom(willContinueAsGroupLeave ? endParticipantDetail : null);
 
         const callSession = await this.callService.endCall(
           data.callId, userId, endParticipantId, isAnonymous, data.reason,
@@ -3272,22 +3268,21 @@ export class CallEventsHandler {
         // Group hang-up (calling-stack audit 2026-08-16) — mirrors the preJoinDecline branch
         // above. `endCall()` delegated to `leaveCall()` (see its doc comment) because other participants
         // were still active when we snapshotted the call; re-check the
-        // AUTHORITATIVE post-transaction status rather than trusting the
-        // pre-call `willContinueAsGroupLeave` flag alone — a race where every
-        // other participant also left between our snapshot and the write
-        // must still fall through to the normal call:ended path below.
+        // AUTHORITATIVE post-transaction status, never the pre-call
+        // `willContinueAsGroupLeave` flag: every other participant may have left
+        // (normal call:ended path below), or one may have JOINED (#26465).
         // Cleanup here mirrors call:leave's own non-terminal branch exactly
         // (this participant's socket only — not the whole room; no
         // call:ended broadcast, no summary, no missed-call notification): the
         // PARTICIPANT_LEFT covers the room; a ring-joined REFUSAL also quiets the leaver's devices (#25563).
-        if (willContinueAsGroupLeave && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
+        if (!(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
           this.invalidateSignalSession(data.callId);
+          if (!willContinueAsGroupLeave && endParticipantDetail) announceToRoom(endParticipantDetail);
           // Group-calls gap analysis S3 regression fix: `ringingTimeouts` is
           // keyed by callId, not by participant (CallService.ts) — it is the
           // ONLY thing standing between "an invitee never answered" and a
           // missed-call notification for them. This branch is reached only
-          // when the call is KNOWN to continue for other participants (see
-          // `willContinueAsGroupLeave` above), so the call-wide timer is NOT
+          // when the call is KNOWN to continue, so the call-wide timer is NOT
           // this hanger-up's to clear — `call:signal`'s answer handler
           // deliberately leaves it armed for exactly this reason. Do NOT
           // call `this.callService.clearRingingTimeout(data.callId)` here.
