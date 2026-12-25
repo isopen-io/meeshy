@@ -80,6 +80,9 @@ internal class KernelWireGateway : KernelTransport {
     /** Les codes `HTTP code` que la prochaine requête de ce chemin reçoit. */
     val refusals = mutableMapOf<String, Pair<Int, String>>()
 
+    /** Joué pendant qu'une page d'éléments, déjà lue côté passerelle, est encore en vol. */
+    var whileListing: suspend () -> Unit = {}
+
     var lastOrigin: String? = null
         private set
 
@@ -92,7 +95,7 @@ internal class KernelWireGateway : KernelTransport {
         tape += line(request, body)
         return try {
             refusals.remove(request.path)?.let { (status, code) -> refuse(status, code) }
-            answer(request, body)
+            answer(request, body).also { if (request.path == "me/kernel/items" && request.method == "GET") whileListing() }
         } catch (refused: Refused) {
             KernelResponse(refused.status, refused.body.toString().encodeToByteArray())
         }

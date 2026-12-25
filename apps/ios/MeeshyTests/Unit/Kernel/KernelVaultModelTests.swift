@@ -610,6 +610,37 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertNil(thumbnails.image(for: "gone"))
     }
 
+    /// Une liste partie avant une suppression rapporte encore l'élément : elle ne le ramène pas (#24586).
+    func test_delete_duringAListingInFlight_neverBringsTheItemBack() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        let kept = try Self.sealedRow(id: "kept", categoryKey: ck)
+        await service.serve(rows: [kept, try Self.sealedRow(id: "gone", categoryKey: ck)])
+        await model.loadEntries(.image)
+        let gone = try XCTUnwrap(model.entries[.image]?.first { $0.id == "gone" })
+        await service.hold(.items)
+
+        let listing = Task { await model.loadEntries(.image) }
+        await service.untilWaiting(at: .items)
+        let deleting = Task { await model.delete(gone) }
+        var waiting = 0
+        for _ in 0..<200 where waiting < 2 {
+            waiting = await service.waiting(at: .items)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"], "retiré sans attendre la relecture")
+        await service.releaseOne(.items)
+        await listing.value
+
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
+        XCTAssertNil(thumbnails.image(for: "gone"))
+        await service.serve(rows: [kept])
+        await service.release(.items)
+        await deleting.value
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
+    }
+
     /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi : chaque part
     /// part dans l'ordre, et leur suite s'ouvre en l'original.
     func test_add_sealsAndSendsEachPartInTurn_andTheirSequenceOpensToTheOriginal() async throws {
