@@ -48,22 +48,11 @@ struct KernelEntryList: View {
     var body: some View {
         List(entries) { entry in
             HStack(spacing: MeeshySpacing.sm) {
-                if selection.isActive {
-                    ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
+                line(entry)
+                if !selection.isActive, entry.manifest.mimeType.hasPrefix("audio/") {
+                    KernelSoundButton { try await sound(of: entry, progress: $0) }
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.manifest.name).lineLimit(1)
-                    Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
             }
-            .contentShape(Rectangle())
-            .modifier(OpensCard { onTouch(entry) })
-            .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
-            .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
             .swipeActions(allowsFullSwipe: false) {
                 Button(role: .destructive) { pendingDelete = entry } label: {
                     Label(KernelHomeCopy.delete, systemImage: "trash")
@@ -81,6 +70,38 @@ struct KernelEntryList: View {
             Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
         }
         .modifier(KernelRefusalAlert(message: $refusal))
+    }
+
+    private func line(_ entry: KernelEntry) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            if selection.isActive {
+                ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.manifest.name).lineLimit(1)
+                Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        .modifier(OpensCard { onTouch(entry) })
+        .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
+        .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
+    }
+
+    /// Le contenu d'un son, en mémoire seulement ; un ancien y gagne sa durée.
+    private func sound(of entry: KernelEntry, progress: @escaping @MainActor (Double) -> Void) async throws -> Data {
+        do {
+            let content = try await model.content(of: entry, progress: progress)
+            await model.readMissingDuration(of: entry, from: content)
+            return content
+        } catch {
+            if !Task.isCancelled { model.handle(error) }
+            throw error
+        }
     }
 }
 

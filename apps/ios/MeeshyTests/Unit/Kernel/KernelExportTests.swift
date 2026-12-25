@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// #22774 — exporter depuis le Kernel sans rien écrire en clair, et dire d'un document ou d'un son ce qu'il est.
 @MainActor
@@ -113,6 +114,42 @@ final class KernelExportTests: XCTestCase {
 
         XCTAssertNotNil(model.entries[.audio]?.first?.manifest.durationMs)
         XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+    }
+
+    // MARK: - Un son se lit depuis sa ligne
+
+    func test_aSoundLine_offersToPlay_exceptWhileSelecting_andADocumentNever() async throws {
+        let play = MeeshyMediaTransferWords.name(of: .play(caption: nil, isPlaying: false))
+        let sound = try await kept(Self.oneSecondOfSound(), name: "note.wav", mimeType: "audio/wav", category: .audio)
+        let text = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+        var selecting = KernelSelection()
+        selecting.begin(with: sound.2.id)
+        for (item, selection, offered) in [(sound, KernelSelection(), true), (sound, selecting, false), (text, KernelSelection(), false)] {
+            let screen = list(item.1, item.2, selection)
+            XCTAssertTrue(screen.says(item.2.manifest.name))
+            XCTAssertEqual(screen.frame(labeled: play) != nil, offered)
+            screen.dismount()
+        }
+    }
+
+    func test_playingASoundFromItsLine_readsItOnce_andWritesNoFile() async throws {
+        let (phone, model, entry) = try await kept(Self.oneSecondOfSound(), name: "note.wav", mimeType: "audio/wav", category: .audio)
+        let before = try files()
+        phone.gateway.forgetTape()
+        let screen = list(model, entry, KernelSelection())
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.activate(labeled: MeeshyMediaTransferWords.name(of: .play(caption: nil, isPlaying: false))))
+        try await Task.sleep(for: .milliseconds(400))
+
+        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/\(entry.id)/parts/0"])
+        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("note") || $0.contains("wav") }, [], "aucun clair sur le disque")
+        XCTAssertTrue(KernelKeptVoice().load(Self.oneSecondOfSound()), "ces octets se jouent sans fichier")
+    }
+
+    private func list(_ model: KernelVaultModel, _ entry: KernelEntry, _ selection: KernelSelection) -> RenderedScreen {
+        RenderedScreen(KernelEntryList(model: model, entries: [entry], selection: selection, onTouch: { _ in }, onHold: { _ in }),
+                       size: CGSize(width: 402, height: 400))
     }
 
     // MARK: - La barre de la sélection

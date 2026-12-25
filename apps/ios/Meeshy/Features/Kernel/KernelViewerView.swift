@@ -160,6 +160,7 @@ private struct KernelMemoryPlayer: View {
                 self.loader = loader
                 let item = AVPlayerItem(asset: asset)
                 MediaPolicyMonitor.shared.adopt(item, role: .watched)
+                PlaybackCoordinator.shared.quietForCover()
                 player = AVPlayer(playerItem: item)
             }
             .onDisappear {
