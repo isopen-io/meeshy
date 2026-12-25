@@ -79,6 +79,8 @@ export type KernelVault = {
   applyOwnCodes(codes: KernelOwnCodes): Promise<KernelOwnCodes>;
   attempts(): Promise<KernelAttemptsRead>;
   destroy(accountPassword: string): Promise<KernelProblem | null>;
+  /** `null` : inconnu, l'écran demande le mot de passe et la passerelle tranche. */
+  accountHasPassword(): Promise<boolean | null>;
 };
 
 const HOUR_MS = 3_600_000;
@@ -560,5 +562,6 @@ export function createKernelVault(params: { readonly service: KernelService; rea
         await service.destroy(accountPassword);
         forgetKeys();
       }),
+    accountHasPassword: () => service.accountHasPassword().catch(() => null),
   };
 }

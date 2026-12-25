@@ -111,6 +111,12 @@ export const dateOf = (value: unknown): number | null => {
   return Number.isNaN(at) ? null : at;
 };
 
+/** `null` : la réponse ne le dit pas. */
+export const decodeHasPassword = (me: unknown): boolean | null => {
+  const { hasPassword } = fieldsOf(fieldsOf(fieldsOf(me).user).security);
+  return typeof hasPassword === 'boolean' ? hasPassword : null;
+};
+
 const modeOf = (value: unknown): KernelCategoryMode => (value === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED');
 const kindOf = (value: unknown): KernelCodeKind | null => (value === 'digits' || value === 'alphanumeric' ? value : null);
 const categoryOf = (value: unknown): KernelCategory => (isKernelCategory(value) ? value : unreadable());

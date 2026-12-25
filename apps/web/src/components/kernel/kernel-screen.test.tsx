@@ -103,6 +103,13 @@ const created = async (): Promise<Bench> => {
   return bench;
 };
 
+const opened = async (bench?: Bench) => {
+  const s = await screen(bench ?? (await created()));
+  await s.typeCode(CODE);
+  await s.shows('[data-kernel-home]');
+  return s;
+};
+
 describe('créer son Kernel', () => {
   test('présentation, type de code, code, confirmation, accord, catégories, puis l’accueil', async () => {
     const s = await screen();
@@ -182,13 +189,6 @@ describe('ouvrir', () => {
 });
 
 describe('dedans', () => {
-  const opened = async (bench?: Bench) => {
-    const s = await screen(bench ?? (await created()));
-    await s.typeCode(CODE);
-    await s.shows('[data-kernel-home]');
-    return s;
-  };
-
   test('après le code, le focus vient à l’accueil ; après une visionneuse ou le code d’un dossier aussi', async () => {
     const bench = await created();
     const owner = bench.another();
@@ -395,6 +395,54 @@ describe('dedans', () => {
     expect(submit()?.disabled).toBe(false);
     await act(async () => void s.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     await s.says('Ton Kernel a été détruit');
+  });
+});
+
+describe('un compte sans mot de passe est mené à en créer un, dès l’ouverture (#26091)', () => {
+  const account = (hasPassword: boolean) => ({ user: { id: 'lea', security: { hasPassword } } });
+
+  test('ni mot à taper ni mot de passe inventé ; le lien part au geste, et le retour sur l’onglet relit le compte', async () => {
+    const s = await opened();
+    const { gateway } = s.bench;
+    gateway.answer('/api/v1/me', () => gateway.ok(account(false)));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-setting="destroy"]');
+    await s.says('Crée d’abord le tien');
+    expect(s.find('[data-kernel-destroy] input')).toBeNull();
+    expect(s.seen.links).toBe(0);
+    await s.button('Créer un mot de passe');
+    expect(s.seen.links).toBe(1);
+    await s.says('Un courriel pour créer ton mot de passe');
+    gateway.answer('/api/v1/me', () => gateway.ok(account(true)));
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    await s.shows('[data-kernel-destroy] input[type="password"]');
+  });
+
+  test('une passerelle qui ne le dit qu’à l’effacement y mène aussi', async () => {
+    const s = await opened();
+    const { gateway } = s.bench;
+    gateway.answer('/api/v1/me/kernel/destroy', () => gateway.refuse(409, 'PASSWORD_NOT_SET'));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-setting="destroy"]');
+    mounter.type(s.host, '[data-kernel-destroy] input[type="text"]', 'SUPPRIMER');
+    mounter.type(s.host, '[data-kernel-destroy] input[type="password"]', 'inventé');
+    await act(async () => void s.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await s.button('Créer un mot de passe');
+    expect(s.seen.links).toBe(1);
+  });
+
+  test('un compte qui en a un, ou une réponse qui ne le dit pas, garde le formulaire', async () => {
+    for (const reply of [account(true), { user: { id: 'lea' } }]) {
+      const s = await opened();
+      const { gateway } = s.bench;
+      gateway.answer('/api/v1/me', () => gateway.ok(reply));
+      await s.press('[data-kernel-action="settings"]');
+      await s.press('[data-kernel-setting="destroy"]');
+      await s.until('le compte lu', () => gateway.seen.some(({ path }) => path.startsWith('/api/v1/me?')));
+      await act(() => settle(5));
+      expect(s.find('[data-kernel-destroy] input[type="password"]')).not.toBeNull();
+      await mounter.unmountAll();
+    }
   });
 });
 

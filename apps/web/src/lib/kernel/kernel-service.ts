@@ -8,6 +8,7 @@ import type { KernelRequest, KernelResponse, KernelTransport } from './kernel-tr
 import {
   decodeAttempts,
   decodeGrant,
+  decodeHasPassword,
   decodeItems,
   decodeStatus,
   decodeTrial,
@@ -54,6 +55,7 @@ export type KernelService = {
   deleteItem(itemId: string, session: string): Promise<void>;
   attempts(session: string): Promise<readonly KernelAttemptRow[]>;
   destroy(accountPassword: string): Promise<void>;
+  accountHasPassword(): Promise<boolean | null>;
 };
 
 const PAGE_SIZE = 60;
@@ -185,6 +187,9 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     },
     async destroy(accountPassword) {
       await post(meEndpoints.kernelDestroy, { password: accountPassword });
+    },
+    async accountHasPassword() {
+      return decodeHasPassword(dataOf(await send({ method: 'GET', path: `${meEndpoints.root}?fields=id&expand=security` })));
     },
   };
 }
