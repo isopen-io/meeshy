@@ -248,7 +248,7 @@ describe('l’adresse d’aperçu d’une pièce envoyée', () => {
     new Response(JSON.stringify({ success: true, data: String(input).includes('/attachments/upload') ? { attachments: [{ id: 'att-1' }] } : { id: 'srv-1', conversationId: 'c-a', createdAt: '2026-12-25T10:00:00.000Z' } }), { status: 200 })) as unknown as typeof fetch;
   const readable = (url: string) => fetch(url).then((answer) => answer.text(), () => 'morte');
 
-  test('l’accusé arrivé avant l’écho la laisse vivante : la bulle du fil la porte encore', async () => {
+  test('l’accusé arrivé avant l’écho la laisse vivante, l’écho la rend', async () => {
     const d = device();
     d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), threadPages([]));
     await d.durabilityOf().start();
@@ -258,6 +258,10 @@ describe('l’adresse d’aperçu d’une pièce envoyée', () => {
     expect(row?.attachments?.[0]?.fileUrl?.startsWith('blob:')).toBe(true);
     expect(await readable(row?.attachments?.[0]?.fileUrl ?? '')).toBe('abc');
     expect(entriesOf(d.outbox.getState(), 'c-a')).toEqual([]);
+
+    const url = row?.attachments?.[0]?.fileUrl ?? '';
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), threadPages([{ ...row, attachments: [{ ...row?.attachments?.[0], fileUrl: 'https://cdn/note.m4a' }] } as Message]));
+    expect(await readable(url)).toBe('morte');
   });
 
   test('le serveur redit le message avec ses propres adresses : la file et l’aperçu s’en vont', async () => {
