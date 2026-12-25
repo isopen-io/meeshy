@@ -123,6 +123,33 @@ describe('avatarMenuEntries — le menu d’un avatar (#24836, miroir AvatarPers
     expect(avatarMenuEntries({ username: null, details: false })).toEqual([]);
   });
 
+  test('sans porte « écrire » de l’hôte, « écrire » se tait — même hors directe et pour autrui', () => {
+    const entries = avatarMenuEntries({
+      username: 'nour',
+      storyRing: { entryStoryId: 's1', unseen: false },
+      hasPhoto: true,
+      details: true,
+      isDirect: false,
+      isSelf: false,
+      profileShown: false,
+      hasWriteDoor: false,
+    });
+
+    expect(kinds(entries)).toEqual(['story', 'photo', 'profile', 'details']);
+  });
+
+  test('avec porte « écrire », l’entrée reste — la loi ne la retire que sans gestionnaire', () => {
+    const entries = avatarMenuEntries({
+      username: 'nour',
+      details: false,
+      isDirect: false,
+      isSelf: false,
+      hasWriteDoor: true,
+    });
+
+    expect(kinds(entries)).toEqual(['profile', 'write']);
+  });
+
   test('sans hôte de détails, pas d’entrée détails', () => {
     const entries = avatarMenuEntries({
       username: 'nour',

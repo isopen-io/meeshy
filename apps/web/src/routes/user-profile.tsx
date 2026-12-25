@@ -265,6 +265,10 @@ export function UserProfileView({ username }: { readonly username: string }) {
     preloadRelationRowsWhenIdle(browserIdle);
   }, [showsFaces, language]);
   const write = showsFaces && signedIn && face === 'vitrine' ? openWriteOf(items, actions) : null;
+  /* UN DIRECT EXISTE DÉJÀ AVEC ELLE (#24836) : lu dans les conversations en
+     commun déjà chargées ci-dessus — aucune requête de plus. Sans lui, le
+     héros offrait « Écrire » depuis la conversation directe avec elle. */
+  const isDirect = shared.data?.some((conversation) => conversation.type === 'direct') === true;
 
   const relationPill =
     served === null || isSelf || !signedIn || relation.kind === 'blocked' ? null : (
@@ -311,6 +315,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
               relationPill={relationPill}
               storyRing={storyRingOf(person.id)}
               canWrite={!isSelf && relation.kind !== 'blocked'}
+              isDirect={isDirect}
               isMuted={relation.kind === 'blocked'}
               onWrite={() => onAction('write')}
               game={

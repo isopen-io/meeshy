@@ -86,9 +86,11 @@ export function AuthorAvatar({
     storyRing: props.storyRing,
     hasPhoto: onOpenPhoto !== undefined && typeof props.src === 'string' && props.src !== '',
     details: openDetails !== null,
-    /* Sans porte « écrire » de l'hôte, l'entrée se tait comme en directe. */
-    isDirect: isDirect || onWrite === undefined,
+    /* Sans porte « écrire » de l'hôte, l'entrée se tait — dite comme telle,
+       sans prêter à l'avatar une conversation directe qu'il n'a pas. */
+    isDirect,
     isSelf,
+    hasWriteDoor: onWrite !== undefined,
   });
   /* Sans identité (participant anonyme, message sans pseudo), l'avatar ne
      mène nulle part : il ne prend pas non plus l'appui long, qui revient au
