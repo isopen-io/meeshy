@@ -459,8 +459,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // #17076 — la raison d'exemption d'avant (« une valeur stockée une fois et lue
   // par tout le monde ») est devenue à moitié fausse : ce fichier a désormais
   // DEUX fenêtres de régimes opposés, lues par la même page (`foldByPages`,
-  // #26457). `recompute()` reconstruit la ligne
-  // PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
+  // #26457). `recompute()` reconstruit la ligne PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
   // `foldFlooredWindow` plie la fenêtre d'UN lecteur, et c'est le régime où
   // `clear-history` et `delete-for-me` veulent dire quelque chose : il applique.
   'ConversationMessageStatsService.ts': { kind: 'applies', reads: 1, applications: 1 },
