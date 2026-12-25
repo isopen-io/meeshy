@@ -155,10 +155,6 @@ jest.mock('../../../services/message-translation/EncryptionHelper', () => ({
       encryptionAuthTag: 'tag-1'
     }),
     decryptTranslation: (jest.fn() as MockFn).mockResolvedValue('decrypted-text'),
-    shouldEncryptTranslation: (jest.fn() as MockFn).mockResolvedValue({
-      shouldEncrypt: false,
-      conversationId: null
-    })
   }))
 }));
 
@@ -179,6 +175,7 @@ import {
   makeAudioProcessCompletedData,
   makeTranslatedAudio, POST_FIXTURE_ID, POST_MEDIA_FIXTURE_ID,
 } from '../../helpers/message-translation-audio-doubles';
+import { messageFound } from '../../helpers/messageTranslationWrites';
 
 // ---------------------------------------------------------------------------
 // TEST SUITES
@@ -202,7 +199,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     prisma.messageAttachment.update.mockResolvedValue({} as any);
     prisma.messageAttachment.findUnique.mockResolvedValue(null);
     prisma.message.findUnique.mockResolvedValue({ id: 'msg-1', originalLanguage: 'en', translations: {} });
-    prisma.message.update.mockResolvedValue({} as any);
     prisma.userVoiceModel.upsert.mockResolvedValue({} as any);
     prisma.userVoiceModel.findUnique.mockResolvedValue(null);
     prisma.userStats.upsert.mockResolvedValue({} as any);
@@ -242,8 +238,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       svc.on('translationReady', (d) => received.push(d));
 
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-1', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
-      prisma.message.findFirst.mockResolvedValue({ senderId: null });
 
       const translationData = {
         taskId: 'cleanup-task',
@@ -392,7 +386,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       prisma.message.findUnique
         .mockResolvedValueOnce({ id: 'msg-cache', originalLanguage: 'en', translations: {} })
         .mockResolvedValue({ id: 'msg-cache', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
       const cacheEmits: unknown[] = [];
       svc.on('translationCompleted', (d) => cacheEmits.push(d));
@@ -460,10 +453,9 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
   // Encryption helper delegation methods
   // =========================================================================
   describe('encryption helper delegation', () => {
-    it('_saveTranslationToDatabase uses encryption when shouldEncrypt=true', async () => {
+    it('stores an encrypted translation for a message encrypted at rest', async () => {
       // Override EncryptionHelper mock for this service instance
       const encHelper = (svc as any).encryptionHelper;
-      encHelper.shouldEncryptTranslation.mockResolvedValue({ shouldEncrypt: true, conversationId: 'conv-enc' });
       encHelper.encryptTranslation.mockResolvedValue({
         encryptedContent: 'enc-content',
         isEncrypted: true,
@@ -472,9 +464,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
         encryptionAuthTag: 'tag-abc'
       });
 
-      prisma.message.findUnique.mockResolvedValue({ id: 'msg-enc', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
-      prisma.message.findFirst.mockResolvedValue({ senderId: null });
+      prisma.message.findUnique.mockResolvedValue({ conversationId: 'conv-enc', encryptionMode: 'server', deletedAt: null });
 
       mockZmqClient.emit('translationCompleted', {
         taskId: 'enc-task-1',
@@ -492,6 +482,8 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       await flushAsync(3);
 
       expect(encHelper.encryptTranslation).toHaveBeenCalledWith('Secret text', 'conv-enc');
+      expect(JSON.stringify(prisma.$runCommandRaw.mock.calls)).toContain('enc-content');
+      expect(JSON.stringify(prisma.$runCommandRaw.mock.calls)).not.toContain('Secret text');
     });
 
     it('getTranslation decrypts encrypted translation', async () => {
@@ -602,7 +594,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
         originalLanguage: 'en'
       } as any);
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-r2', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
       await svc.handleNewMessage({
         id: 'msg-r2',
@@ -833,8 +824,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
   describe('_handleTranslationCompleted', () => {
     beforeEach(() => {
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-tx', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
-      prisma.message.findFirst.mockResolvedValue({ senderId: null });
     });
 
     it('deduplicates: same taskId+lang emitted twice only emits translationReady once', async () => {
@@ -939,7 +928,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       });
       await flushAsync(4);
 
-      expect(prisma.message.update).not.toHaveBeenCalled();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
       expect(events).toHaveLength(0);
     });
 
@@ -971,15 +960,14 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
   });
 
   // =========================================================================
-  // _incrementUserTranslationStats
+  // translation counter of the sender
   // =========================================================================
-  describe('_incrementUserTranslationStats', () => {
+  describe('translation counter of the sender', () => {
     it('upserts userStats when senderId resolves to a userId', async () => {
-      prisma.message.findFirst.mockResolvedValue({ senderId: 'part-1' });
+      prisma.$runCommandRaw.mockResolvedValue(messageFound('part-1'));
       prisma.participant.findUnique.mockResolvedValue({ userId: 'user-real' });
       prisma.userStats.upsert.mockResolvedValue({} as any);
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-stats', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
       mockZmqClient.emit('translationCompleted', {
         taskId: 'stats-task',
@@ -1002,10 +990,9 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('does nothing when senderId participant has no userId', async () => {
-      prisma.message.findFirst.mockResolvedValue({ senderId: 'part-no-user' });
+      prisma.$runCommandRaw.mockResolvedValue(messageFound('part-no-user'));
       prisma.participant.findUnique.mockResolvedValue({ userId: null });
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-no-stats', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
 
       mockZmqClient.emit('translationCompleted', {
         taskId: 'no-stats-task',
@@ -2539,13 +2526,12 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
   });
 
   // =========================================================================
-  // _saveTranslationToDatabase — error path
+  // storing a translation — error path
   // =========================================================================
-  describe('_saveTranslationToDatabase — error handling', () => {
+  describe('storing a translation — error handling', () => {
     it('increments errors when DB update fails during translationCompleted', async () => {
       prisma.message.findUnique.mockResolvedValue({ id: 'msg-db-fail', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockRejectedValue(new Error('update failed'));
-      prisma.message.findFirst.mockResolvedValue({ senderId: null });
+      prisma.$runCommandRaw.mockRejectedValue(new Error('update failed'));
 
       const events: unknown[] = [];
       svc.on('translationReady', (e) => events.push(e));
@@ -2580,8 +2566,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       try {
         mockZmqClient.sendTranslationRequest.mockResolvedValue('task-timeout');
         prisma.message.findUnique.mockResolvedValue({ id: 'x', originalLanguage: 'en', translations: {} });
-        prisma.message.update.mockResolvedValue({} as any);
-        prisma.message.findFirst.mockResolvedValue({ senderId: null });
 
         const promise = svc.translateTextDirectly('Hello', 'en', 'fr');
 
@@ -2624,8 +2608,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       mockZmqClient.sendTranslationRequest.mockResolvedValue(taskId);
 
       prisma.message.findUnique.mockResolvedValue({ id: 'x', originalLanguage: 'en', translations: {} });
-      prisma.message.update.mockResolvedValue({} as any);
-      prisma.message.findFirst.mockResolvedValue({ senderId: null });
 
       // When translateTextDirectly registers its translationCompleted listener, emit immediately
       const onNewListener = (event: string) => {

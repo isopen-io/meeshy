@@ -21,6 +21,7 @@ import { ConversationLanguages } from './ConversationLanguages';
 import { ArrivalHistoryBackfill } from './ArrivalHistoryBackfill';
 import { TranslationStats, TranslationServiceStats } from './TranslationStats';
 import { EncryptionHelper } from './EncryptionHelper';
+import { MessageTranslationStore } from './MessageTranslationStore';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
 import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
@@ -29,7 +30,7 @@ import { voiceCloningAllowedFor, voiceOwnerOfAttachment } from '../voice-cloning
 import { MultiLevelJobMappingCache } from '../MultiLevelJobMappingCache';
 import type { AttachmentTranscription, AttachmentTranslations, TranscriptionSegment } from '@meeshy/shared/types/attachment-audio';
 import { toSocketIOTranslation } from '@meeshy/shared/types/attachment-audio';
-import { createTranslationJSON, type MessageTranslationJSON } from '../../utils/translation-transformer';
+import type { MessageTranslationJSON } from '../../utils/translation-transformer';
 import { isBlankTranscriptionText } from '../../utils/transcription';
 import { isUrlOnly } from '../../utils/url-content';
 import { KeyedMutex } from '../../utils/keyed-mutex';
@@ -61,13 +62,6 @@ export interface MessageData {
   modelType?: string;
 }
 
-interface TranslationEncryptionData {
-  isEncrypted: boolean;
-  encryptionKeyId: string | null;
-  encryptionIv: string | null;
-  encryptionAuthTag: string | null;
-}
-
 export class MessageTranslationService extends EventEmitter {
   private readonly prisma: PrismaClient;
   private zmqClient: ZmqTranslationClient | null = null;
@@ -81,10 +75,9 @@ export class MessageTranslationService extends EventEmitter {
   // Sérialise les updates de translations par attachment (évite le lost-update
   // quand plusieurs langues complètent en concurrence sur le même attachment).
   private readonly attachmentTranslationMutex = new KeyedMutex();
-  // Idem pour les traductions TEXTE par message (Message.translations).
-  private readonly messageTranslationMutex = new KeyedMutex();
   private readonly stats: TranslationStats;
   private readonly encryptionHelper: EncryptionHelper;
+  private readonly translationStore: MessageTranslationStore;
   private readonly atRestKeyring: AtRestKeyring;
 
   // Déduplication — Map<key, timestampMs> avec TTL 1h pour éviter la fuite mémoire
@@ -130,6 +123,7 @@ export class MessageTranslationService extends EventEmitter {
     });
     this.stats = new TranslationStats();
     this.encryptionHelper = new EncryptionHelper(prisma);
+    this.translationStore = new MessageTranslationStore(prisma, this.encryptionHelper);
     this.atRestKeyring = gatewayKeyring(prisma);
 
     // Utiliser le cache partagé si fourni, sinon en créer un (rétro-compatibilité)
@@ -367,13 +361,6 @@ export class MessageTranslationService extends EventEmitter {
   // ENCRYPTION HELPERS - DELEGATED TO EncryptionHelper MODULE
   // ============================================================================
 
-  private async _encryptTranslation(
-    plaintext: string,
-    conversationId: string
-  ): Promise<TranslationEncryptionData & { encryptedContent: string }> {
-    return this.encryptionHelper.encryptTranslation(plaintext, conversationId);
-  }
-
   private async _decryptTranslation(
     encryptedContent: string,
     encryptionKeyId: string,
@@ -381,10 +368,6 @@ export class MessageTranslationService extends EventEmitter {
     encryptionAuthTag: string
   ): Promise<string> {
     return this.encryptionHelper.decryptTranslation(encryptedContent, encryptionKeyId, encryptionIv, encryptionAuthTag);
-  }
-
-  private async _shouldEncryptTranslation(messageId: string): Promise<{ shouldEncrypt: boolean; conversationId: string | null }> {
-    return this.encryptionHelper.shouldEncryptTranslation(messageId);
   }
 
   // ==========================================================
@@ -667,7 +650,7 @@ export class MessageTranslationService extends EventEmitter {
       //   • les QUATRE transports d'édition écrivent déjà `translations: null`
       //     dans l'écriture du contenu elle-même (c'est ce qui ferme la fenêtre
       //     « texte d'après + traductions d'avant ») ;
-      //   • `_saveTranslationToDatabase` REMPLACE `translations[langue]` quoi
+      //   • `MessageTranslationStore` REMPLACE `translations[langue]` quoi
       //     qu'il s'y trouve.
       // Elle ne pouvait donc que détruire — notamment sur une retraduction
       // ciblée, qui n'accompagne aucune réécriture de contenu.
@@ -846,59 +829,31 @@ export class MessageTranslationService extends EventEmitter {
         return;
       }
 
-      // Deletion guard : un message soft-supprimé pendant que sa traduction était
-      // en vol ne doit être ni ré-hydraté ni re-diffusé. handleMessageDelete remet
-      // atomiquement translations:null + deletedAt ; réécrire translations ici
-      // annulerait ce nettoyage (fuite de contenu) et diffuserait message:translation
-      // pour un message que tous les clients ont déjà rendu supprimé. Même invariant
-      // deletedAt que chaque write path frère (ReactionService, message edit/delete).
-      // Fail-open : une erreur de lookup ne fait PAS tomber une traduction valide
-      // (même contrat de résilience que la sauvegarde ci-dessous).
-      let messageDeleted = false;
-      try {
-        const messageState = await this.prisma.message.findUnique({
-          where: { id: data.result.messageId },
-          select: { deletedAt: true }
-        });
-        messageDeleted = messageState?.deletedAt != null;
-      } catch (error) {
-        logger.warn(
-          `⚠️ [TranslationService] Lookup deletedAt échoué pour ${data.result.messageId}, on continue: ${error}`
-        );
-      }
-      if (messageDeleted) {
-        logger.debug(
-          `⏭️ [TranslationService] Traduction droppée : message ${data.result.messageId} supprimé pendant la traduction`
-        );
+      // Une panne de base ne prive pas les écrans ouverts : la traduction s'annonce, elle n'est simplement pas rangée.
+      const stored = await this.translationStore.store(data.result).catch((error: unknown) => {
+        logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error}`);
+        return null;
+      });
+      if (stored?.kind === 'gone') {
+        logger.debug(`⏭️ [TranslationService] Traduction droppée : message ${data.result.messageId} supprimé pendant la traduction`);
         return;
       }
 
       this.stats.recordTranslationReceived(data.result.processingTime); // compte + moyenne (s → ms)
-      
-      // SAUVEGARDE EN BASE DE DONNÉES (traduction validée par le Translator)
-      let translationId: string | null = null;
-      try {
-        translationId = await this._saveTranslationToDatabase(data.result);
-      } catch (error) {
-        logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error}`);
-        // Continuer même si la sauvegarde échoue
-      }
-      
+
       // Mettre en cache avec métadonnées (écrase l'ancienne traduction)
       const cacheKey = `${data.result.messageId}_${data.result.sourceLanguage}_${data.targetLanguage}`;
       this._addToCache(cacheKey, data.result);
-      
-      // Incrémenter le compteur de traductions pour l'utilisateur
-      await this._incrementUserTranslationStats(data.result.messageId);
-      
-      // Émettre événement avec métadonnées et ID de traduction
+
       this.emit('translationReady', {
         taskId: data.taskId,
         result: data.result,
         targetLanguage: data.targetLanguage,
-        translationId: translationId, // Ajouter l'ID de la traduction
+        translationId: stored ? `${data.result.messageId}-${data.result.targetLanguage}` : null,
         metadata: data.metadata || {}
       });
+
+      await this.translationStore.countForSender(stored?.senderId ?? null);
 
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement: ${error}`);
@@ -2667,144 +2622,6 @@ export class MessageTranslationService extends EventEmitter {
   private _addToCache(key: string, result: TranslationResult) {
     this.translationCache.set(key, result);
   }
-
-
-  /**
-   * Incrémente le compteur de traductions pour l'utilisateur qui a envoyé le message
-   */
-  private async _incrementUserTranslationStats(messageId: string) {
-    try {
-      // Récupérer le message pour obtenir l'ID de l'utilisateur
-      const message = await this.prisma.message.findFirst({
-        where: { id: messageId },
-        select: { senderId: true }
-      });
-      
-      if (message?.senderId) {
-        // Resolve Participant ID → User ID
-        const sender = await this.prisma.participant.findUnique({
-          where: { id: message.senderId },
-          select: { userId: true }
-        });
-        const senderUserId = sender?.userId;
-
-        if (senderUserId) {
-          // Incrémenter le compteur de traductions utilisées
-          await this.prisma.userStats.upsert({
-            where: { userId: senderUserId },
-            update: {
-              translationsUsed: {
-                increment: 1
-              }
-            },
-            create: {
-              userId: senderUserId,
-              translationsUsed: 1
-            }
-          });
-        }
-      }
-    } catch (error) {
-      logger.error(`❌ [TranslationService] Erreur lors de l'incrémentation des stats: ${error}`);
-    }
-  }
-
-  /**
-   * Extrait les informations techniques du champ translationModel
-   * Format: "modelType|workerId|poolType|translationTime|queueTime|memoryUsage|cpuUsage"
-   */
-
-
-  /**
-   * OPTIMISATION: Sauvegarde une traduction avec upsert simple
-   * Au lieu de findMany + deleteMany + update/create (3-5 requêtes),
-   * on utilise directement upsert (1 requête)
-   *
-   * SECURITY: Encrypts translation content for server/hybrid mode conversations
-   * using the same encryption key as the parent message
-   */
-  private async _saveTranslationToDatabase(result: TranslationResult): Promise<string> {
-    try {
-      // Extraire les informations techniques du modèle
-      const modelInfo = result.translatorModel || result.modelType || 'basic';
-      const confidenceScore = result.confidenceScore || 0.9;
-
-      // SECURITY: Check if translation should be encrypted
-      const { shouldEncrypt, conversationId } = await this._shouldEncryptTranslation(result.messageId);
-
-      let contentToStore = result.translatedText;
-      let encryptionData: TranslationEncryptionData = {
-        isEncrypted: false,
-        encryptionKeyId: null,
-        encryptionIv: null,
-        encryptionAuthTag: null
-      };
-
-      if (shouldEncrypt && conversationId) {
-        const encrypted = await this._encryptTranslation(result.translatedText, conversationId);
-        contentToStore = encrypted.encryptedContent;
-        encryptionData = {
-          isEncrypted: encrypted.isEncrypted,
-          encryptionKeyId: encrypted.encryptionKeyId,
-          encryptionIv: encrypted.encryptionIv,
-          encryptionAuthTag: encrypted.encryptionAuthTag
-        };
-        logger.debug('Translation encrypted before storage', {
-          messageId: result.messageId,
-          targetLanguage: result.targetLanguage,
-          isEncrypted: encryptionData.isEncrypted
-        });
-      }
-
-      // NOUVELLE ARCHITECTURE: Utiliser Message.translations (JSON)
-      // Plus de doublons possibles, plus de contraintes uniques nécessaires
-
-      // Read-modify-write de Message.translations SÉRIALISÉ par messageId.
-      // Plusieurs langues complètent en concurrence (emit non sérialisé) ;
-      // sans lock, chaque handler lisait l'objet translations puis le réécrivait
-      // entier → lost update (traductions texte écrasées/manquantes). Le
-      // findUnique sert de re-lecture DANS le lock (état committé des autres).
-      await this.messageTranslationMutex.runExclusive(result.messageId, async () => {
-        // 1. Lire le message actuel
-        const message = await this.prisma.message.findUnique({
-          where: { id: result.messageId },
-          select: { translations: true }
-        });
-
-        // 2. Parser et mettre à jour les translations
-        const translations = (message?.translations as unknown as Record<string, MessageTranslationJSON>) || {};
-
-        // Préserver createdAt existant si présent (pour updatedAt correct)
-        const existingCreatedAt = translations[result.targetLanguage]?.createdAt;
-
-        translations[result.targetLanguage] = createTranslationJSON({
-          text: contentToStore,
-          translationModel: modelInfo as 'basic' | 'medium' | 'premium',
-          confidenceScore: confidenceScore,
-          isEncrypted: encryptionData.isEncrypted,
-          encryptionKeyId: encryptionData.encryptionKeyId,
-          encryptionIv: encryptionData.encryptionIv,
-          encryptionAuthTag: encryptionData.encryptionAuthTag,
-          preserveCreatedAt: existingCreatedAt
-        });
-
-        // 3. Sauvegarder dans MongoDB
-        await this.prisma.message.update({
-          where: { id: result.messageId },
-          data: { translations: translations as any }
-        });
-      });
-
-      // Retourner ID synthétique pour compatibilité logging
-      return `${result.messageId}-${result.targetLanguage}`;
-
-    } catch (error: any) {
-      logger.error(`❌ [TranslationService] Erreur sauvegarde traduction: ${error.message}`);
-      throw error; // Remonter l'erreur pour la gestion dans _handleTranslationCompleted
-    }
-  }
-
-
 
   /**
    * Get a translation from cache or database
