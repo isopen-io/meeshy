@@ -17,6 +17,7 @@ jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { getDashboardStats, searchUsers } from '../../../../routes/users/preferences';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -36,32 +37,36 @@ const baseConversation = {
 
 // ─── App factory ──────────────────────────────────────────────────────────────
 
-async function buildApp(conversations: any[]): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+/**
+ * Ce que la route lit (#16590, #26481) : les places et les adhésions de la
+ * personne, puis le reste par identifiant. Une participation vide suffit ici :
+ * ces témoins portent sur le TITRE et le compte de membres, pas sur l'aperçu.
+ */
+const dashboardPrisma = (rows: { conversations: jest.Mock<any>; communities?: any[] }) => servingRowRelations({
+  participant: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'part-me', conversationId: CONV_ID }]) },
+  messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
+  userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
+  userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
+  conversation: { findMany: rows.conversations },
+  communityMember: { findMany: jest.fn<any>().mockResolvedValue((rows.communities ?? []).map(({ id }) => ({ communityId: id }))) },
+  community: { findMany: jest.fn<any>().mockResolvedValue(rows.communities ?? []) },
+  message: { count: jest.fn<any>().mockResolvedValue(0), groupBy: jest.fn<any>().mockResolvedValue([]) },
+  conversationShareLink: { count: jest.fn<any>().mockResolvedValue(0) },
+});
 
-  app.decorate('prisma', {
-    // #16590 — les surfaces que la résolution d'aperçu par lecteur LIT. Ces
-    // témoins portent sur le TITRE affiché, pas sur l'aperçu : une
-    // participation vide suffit, et rend `lastMessage: null`. Un double
-    // partiel ne se signale qu'au moment où le module GRANDIT.
-    participant: { count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
-    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    conversation: { findMany: jest.fn<any>().mockResolvedValue(conversations) },
-    communityMember: { count: jest.fn<any>().mockResolvedValue(0) },
-    community: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    message: { count: jest.fn<any>().mockResolvedValue(0) },
-    conversationShareLink: { count: jest.fn<any>().mockResolvedValue(0) },
-  });
+async function dashboardApp(prisma: object): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+  app.decorate('prisma', prisma as never);
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
   });
-
   await getDashboardStats(app);
   await app.ready();
   return app;
 }
+
+const buildApp = (conversations: any[]): Promise<FastifyInstance> =>
+  dashboardApp(dashboardPrisma({ conversations: jest.fn<any>().mockResolvedValue(conversations) }));
 
 // ─── Line 278: direct conversation without a matching participant user ─────────
 
@@ -196,105 +201,29 @@ describe('GET /users/me/dashboard-stats — direct conv displayTitle fallbacks (
   });
 });
 
-// ─── Lines 312-325: community _count fallbacks ────────────────────────────────
+// ─── Communities ──────────────────────────────────────────────────────────────
 
-async function buildAppWithCommunities(
-  conversations: any[],
-  communities: any[]
-): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', {
-    // #16590 — les surfaces que la résolution d'aperçu par lecteur LIT. Ces
-    // témoins portent sur le TITRE affiché, pas sur l'aperçu : une
-    // participation vide suffit, et rend `lastMessage: null`. Un double
-    // partiel ne se signale qu'au moment où le module GRANDIT.
-    participant: { count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
-    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    conversation: { findMany: jest.fn<any>().mockResolvedValue(conversations) },
-    communityMember: { count: jest.fn<any>().mockResolvedValue(0) },
-    community: { findMany: jest.fn<any>().mockResolvedValue(communities) },
-    message: { count: jest.fn<any>().mockResolvedValue(0) },
-    conversationShareLink: { count: jest.fn<any>().mockResolvedValue(0) },
-  });
-  app.decorate('authenticate', async (req: FastifyRequest) => {
-    (req as any).authContext = { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
-  });
-  await getDashboardStats(app);
-  await app.ready();
-  return app;
-}
-
-describe('GET /users/me/dashboard-stats — community _count fallbacks (lines 312-325)', () => {
-  it('uses members.length when _count is undefined (line 312)', async () => {
-    const community = {
-      id: 'comm-1',
-      name: 'No Count Community',
-      description: 'Test',
-      avatar: null,
-      isPrivate: false,
-      updatedAt: new Date('2026-01-01'),
-      _count: undefined,
-      members: [{ user: null }, { user: null }],
-    };
-    const app = await buildAppWithCommunities([], [community]);
+describe('GET /users/me/dashboard-stats — nombre de membres d’une communauté', () => {
+  it('rend le compte des adhésions actives que la base a fait', async () => {
+    const community = { id: 'comm-1', name: 'Ma communauté', description: 'Test', isPrivate: false, _count: { members: 2 } };
+    const app = await dashboardApp(dashboardPrisma({ conversations: jest.fn<any>().mockResolvedValue([]), communities: [community] }));
     const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
     expect(res.statusCode).toBe(200);
-    const body = res.json();
-    // memberCount falls back to members.length (2) when _count is undefined
-    expect(body.data.recentCommunities[0].memberCount).toBe(2);
-    await app.close();
-  });
-
-  it('uses members.length when _count.members is 0 (falsy) and Conversation is absent (line 312-313)', async () => {
-    const community = {
-      id: 'comm-2',
-      name: 'Zero Count Community',
-      description: 'Test',
-      avatar: null,
-      isPrivate: false,
-      updatedAt: new Date('2026-01-01'),
-      _count: { members: 0 },
-      members: [{ user: null }, { user: null }, { user: null }],
-    };
-    const app = await buildAppWithCommunities([], [community]);
-    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json();
-    // memberCount falls back to members.length (3) when _count.members is 0
-    expect(body.data.recentCommunities[0].memberCount).toBe(3);
+    expect(res.json().data.recentCommunities[0].memberCount).toBe(2);
+    expect(res.json().data.stats.totalCommunities).toBe(1);
     await app.close();
   });
 });
 
-// ─── Lines 322-325: getDashboardStats catch block ─────────────────────────────
+// ─── getDashboardStats catch block ────────────────────────────────────────────
 
-describe('GET /users/me/dashboard-stats — catch block (lines 322-325)', () => {
+describe('GET /users/me/dashboard-stats — catch block', () => {
   it('returns 500 when prisma.conversation.findMany throws', async () => {
-    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-    app.decorate('prisma', {
-      // #16590 — les surfaces que la résolution d'aperçu par lecteur LIT. Ces
-    // témoins portent sur le TITRE affiché, pas sur l'aperçu : une
-    // participation vide suffit, et rend `lastMessage: null`. Un double
-    // partiel ne se signale qu'au moment où le module GRANDIT.
-    participant: { count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
-    messageStatusEntry: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
-    userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      conversation: { findMany: jest.fn<any>().mockRejectedValue('DB failure string') },
-      communityMember: { count: jest.fn<any>().mockResolvedValue(0) },
-      community: { findMany: jest.fn<any>().mockResolvedValue([]) },
-      message: { count: jest.fn<any>().mockResolvedValue(0) },
-      conversationShareLink: { count: jest.fn<any>().mockResolvedValue(0) },
-    });
-    app.decorate('authenticate', async (req: FastifyRequest) => {
-      (req as any).authContext = { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
-    });
-    await getDashboardStats(app);
-    await app.ready();
+    const conversations = jest.fn<any>().mockRejectedValue('DB failure string');
+    const app = await dashboardApp(dashboardPrisma({ conversations }));
     const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
     expect(res.statusCode).toBe(500);
+    expect(conversations).toHaveBeenCalledTimes(1);
     await app.close();
   });
 });

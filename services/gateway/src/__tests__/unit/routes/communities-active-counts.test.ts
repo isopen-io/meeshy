@@ -64,7 +64,10 @@ function makePrisma() {
       findUnique: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue(communityRow()),
     },
-    communityMember: { count: jest.fn<any>().mockResolvedValue(0) },
+    communityMember: {
+      count: jest.fn<any>().mockResolvedValue(0),
+      findMany: jest.fn<any>().mockResolvedValue([{ communityId: COMMUNITY }]),
+    },
     conversation: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: { count: jest.fn<any>().mockResolvedValue(0), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: { count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -131,13 +134,15 @@ describe('PUT /communities/:id', () => {
 describe('GET /users/me/dashboard-stats', () => {
   it('ne rend plus une communauté quittée, ni ses membres partis, et compte les actifs', async () => {
     const { app, prisma } = await build(getDashboardStats);
-    await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
+    expect(res.statusCode).toBe(200);
 
+    // Les adhésions actives de la personne, puis ces communautés-là seulement, sans leurs membres (#26481).
+    expect(firstArg(prisma.communityMember.findMany).where).toEqual({ userId: USER, isActive: true });
     const args = firstArg(prisma.community.findMany);
-    expect((args.where as { members: { some: Row } }).members.some).toEqual({ userId: USER, isActive: true });
-    expect(((args.select as Row).members as Row).where).toEqual({ isActive: true });
-    expect((args.select as Row)._count).toEqual({ select: COMMUNITY_ACTIVE_COUNTS });
-    expect(firstArg(prisma.communityMember.count).where).toEqual({ userId: USER, isActive: true });
+    expect(args.where).toEqual({ id: { in: [COMMUNITY] } });
+    expect(args.select).not.toHaveProperty('members');
+    expect((args.select as Row)._count).toEqual({ select: { members: COMMUNITY_ACTIVE_COUNTS.members } });
     await app.close();
   });
 });
