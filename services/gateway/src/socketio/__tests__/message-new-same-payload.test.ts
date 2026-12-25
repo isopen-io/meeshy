@@ -49,6 +49,19 @@ const MESSAGES: Readonly<Record<string, Record<string, unknown>>> = {
     metadata: { postReplyTo: { id: 'post-999999999999', type: 'STORY', authorId: 'auteur-userId', authorName: 'Origine', content: 'ma story' } } },
 };
 
+/** Ce que chaque message fait arriver. Les deux chemins composent au même endroit : un champ perdu des deux côtés resterait égal. */
+const ARRIVES: Readonly<Record<string, Record<string, unknown>>> = {
+  'un message qui nomme quelqu’un': { mentionedUsers: [expect.objectContaining({ userId: 'peer-userId', username: 'bob' })] },
+  'un message avec un lien suivi': { trackingLinks: [{ url: 'https://meeshy.me/a', token: 'abc' }] },
+  'un lieu partagé': { location: expect.objectContaining({ latitude: 4.05, longitude: 9.7, name: 'Douala' }) },
+  'un transfert': {
+    forwardedFrom: expect.objectContaining({ id: SOURCE.id, content: 'le message d’origine', location: expect.objectContaining({ latitude: 4.05 }) }),
+    forwardedFromConversation: expect.objectContaining({ title: 'Le groupe source' }) },
+  'une réponse': { replyTo: expect.objectContaining({ id: 'msg-cite-000000000', content: 'on se voit où ?', location: expect.objectContaining({ latitude: 4.05 }),
+    sender: expect.objectContaining({ displayName: 'Bobby', username: 'bob' }) }) },
+  'une réponse à une story': { postReplyTo: expect.objectContaining({ id: 'post-999999999999', authorName: 'Origine' }) },
+};
+
 describe('message:new part avec la même charge par les deux chemins d’envoi', () => {
   let manager: any;
   let prisma: any;
@@ -84,13 +97,14 @@ describe('message:new part avec la même charge par les deux chemins d’envoi',
   const common = (emissions: readonly Emission[]) => emissions.map((emission) => ({
     ...emission, payload: Object.fromEntries(Object.entries(emission.payload).filter(([key]) => !REST_ONLY.includes(key))) }));
 
-  it.each(Object.entries(MESSAGES))('%s', async (_name, more) => {
+  it.each(Object.entries(MESSAGES))('%s', async (name, more) => {
     const message = makeContractMessage(more);
 
     const socket = await bySocket(message);
     const rest = await byRest(message);
 
     expect(socket.length).toBeGreaterThan(0);
+    socket.forEach(({ payload }) => expect(payload).toMatchObject(ARRIVES[name] ?? { content: message.content }));
     expect(common(rest)).toEqual(socket);
   });
 
