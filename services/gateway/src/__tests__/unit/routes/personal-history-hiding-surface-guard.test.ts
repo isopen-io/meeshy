@@ -405,6 +405,26 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       'les pièces sur le disque ; aucun lecteur, aucun contenu servi.',
   },
   /**
+   * #26474 — la galerie et la recherche de pièces : l'agrégation ne rend que des
+   * identifiants de pièces CANDIDATES. L'appelant les relit sous sa garde, qui
+   * porte le masquage : `messageFilter` pour la galerie, le second passage de
+   * `routes/attachments/search.ts` pour la recherche.
+   */
+  'attachments/newestPieces.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why: "Désigne des pièces candidates par leur identifiant ; aucun contenu servi, l'appelant relit chacune sous sa garde.",
+  },
+  /**
+   * #26474 — la page des réactions d'une conversation, sous la même règle que la
+   * route qui la relit (`conversations/messages-advanced-reads.ts`, déclarée plus haut).
+   */
+  'reactions/conversationReactionPage.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why: "Rend des identifiants de réactions et leur compte, jamais un message ; la route relit les lignes sous son plancher d'historique.",
+  },
+  /**
    * #9646 — relit la protection (cinq colonnes) des messages porteurs de pièces
    * DÉJÀ choisies et filtrées par l'appelant (galerie, détail — plancher et
    * masquage appliqués là), pour signer les adresses de celles qui
