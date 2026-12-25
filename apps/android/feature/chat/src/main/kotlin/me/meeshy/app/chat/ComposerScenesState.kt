@@ -35,7 +35,9 @@ internal class ComposerScenesState(private val source: SceneSource, private val 
     /** Le champ n'existe que s'il peut trouver quelque chose : une publication servie avec son texte. */
     val servesSearch: Boolean by derivedStateOf { query.isNotEmpty() || sections.any { it.excerpt != null } }
 
-    suspend fun follow() = source.state.collect { next: SceneSourceState -> served = next }
+    suspend fun follow() {
+        source.state.collect { next: SceneSourceState -> served = next }
+    }
 
     suspend fun show(filter: ComposerFilesFilter) {
         val needle = query
