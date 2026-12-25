@@ -8,7 +8,7 @@ import {
 } from '@meeshy/shared/types/delivery-queue';
 import { carriesMessageText } from '../socketio/queuedEventContract';
 import { destroyedAtBound, readBoundedPushReply } from './deliveryQueueBound';
-import { messageIndexKey, pushToQueue, putBackInQueue, queueKey, removeFromQueue, takeWholeQueue } from './deliveryQueueScripts';
+import { markDestroyed, messageIndexKey, pushToQueue, putBackInQueue, queueKey, removeFromQueue, takeWholeQueue } from './deliveryQueueScripts';
 import { byEnqueuedAt, dedupIdentity, normalizedEventType } from './deliveryQueueOrdering';
 import type { ReplayHold } from './deliveryQueueHold';
 import {
@@ -497,7 +497,7 @@ export class RedisDeliveryQueue {
 
     const indexKey = messageIndexKey(messageId);
     try {
-      const holders = await redis.smembers(indexKey);
+      const holders = await markDestroyed(redis, messageId);
       for (const holder of holders) {
         const key = queueKey(holder);
         const raw = await redis.lrange(key, 0, -1);
@@ -541,9 +541,11 @@ export class RedisDeliveryQueue {
    * #26458 — les entrées en cours de rejeu ne sont plus ni dans Redis, ni dans
    * le tas : sans ce balayage, une prise rendue ramènerait le texte détruit.
    * En DERNIER : la réponse d'un drain parti avant nos lectures est alors arrivée.
+   * Et le tas se relit : une prise rendue pendant ces lectures y est revenue.
    */
   private purgeHolds(messageId: string): number {
-    return [...this.holds].reduce((removed, hold) => removed + hold.forget((entry) => isTextOf(entry, messageId)), 0);
+    const held = [...this.holds].reduce((removed, hold) => removed + hold.forget((entry) => isTextOf(entry, messageId)), 0);
+    return held + this.purgeMemorySlice(messageId);
   }
 
   /**
