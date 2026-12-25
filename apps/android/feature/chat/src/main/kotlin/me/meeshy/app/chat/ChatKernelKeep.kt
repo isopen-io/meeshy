@@ -40,10 +40,25 @@ internal fun ForwardUiState.kernelKeepRequest(
 ): KernelKeepRequest? {
     if (refusal != null || additionalSourceMessageIds.isNotEmpty()) return null
     val source = messages.firstOrNull { it.messageId == sourceMessageId } ?: return null
-    val sent = pieceAttachmentId?.let(source::onlyPiece) ?: source
-    val facts = sent.menuEntryFacts(hasThread = false, conversationIsEndToEnd, nowMillis, offersKernel = true)
+    return (pieceAttachmentId?.let(source::onlyPiece) ?: source).menuKernelKeepRequest(conversationIsEndToEnd, nowMillis)
+}
+
+/**
+ * « Ajouter au Kernel » d'un document montré par sa visionneuse (#24616, G2) : la pièce [attachmentId] de son porteur, sous
+ * la loi ENTIÈRE du menu. `null` — donc aucun verbe — pour une pièce protégée, ou dont le fil ne tient pas le porteur.
+ */
+internal fun List<BubbleContent>.documentKernelKeepRequest(
+    attachmentId: String,
+    conversationIsEndToEnd: Boolean,
+    nowMillis: Long,
+): KernelKeepRequest? = firstOrNull { bubble -> bubble.files.any { it.attachmentId == attachmentId } }
+    ?.onlyPiece(attachmentId)
+    ?.menuKernelKeepRequest(conversationIsEndToEnd, nowMillis)
+
+private fun BubbleContent.menuKernelKeepRequest(conversationIsEndToEnd: Boolean, nowMillis: Long): KernelKeepRequest? {
+    val facts = menuEntryFacts(hasThread = false, conversationIsEndToEnd, nowMillis, offersKernel = true)
     if (MessageMenuEntries.Entry.KEEP_IN_KERNEL !in MessageMenuEntries.offers(facts)) return null
-    return sent.onlyKernelKeepRequest(conversationIsEndToEnd)
+    return onlyKernelKeepRequest(conversationIsEndToEnd)
 }
 
 private fun BubbleContent.onlyPiece(attachmentId: String): BubbleContent = copy(

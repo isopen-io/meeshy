@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -18,6 +19,9 @@ import me.meeshy.sdk.model.composer.RecentMediaSelection
 import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +88,32 @@ class RecentMediaKernelKeepTest {
         show(Keeping(offered = true), 0, emptyList())
 
         compose.onNodeWithContentDescription(keepSelection).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `the quick look of one media offers the verb, and only when the Kernel is there`() {
+        val picked = item("i1")
+        val offered = Keeping(offered = true)
+        var present by mutableStateOf<KernelKeeping>(offered)
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides present) {
+                MeeshyTheme(darkTheme = false) {
+                    val keep = rememberRecentMediaKernelKeep()
+                    RecentMediaPreviewDialog(
+                        item = picked, poster = null, accentColor = Color.Blue, isAttached = false, isSelected = false, canEdit = false,
+                        onAdd = {}, onToggleSelect = {}, onEdit = {}, onKeepInKernel = keep?.let { { it(listOf(picked)) } }, onDismiss = {},
+                    )
+                }
+            }
+        }
+        val label = context.getString(R.string.chat_action_keep_in_kernel)
+
+        compose.onNodeWithText(label).performClick()
+        assertThat(offered.asked.single().single().url).isEqualTo("content://media/external/i1")
+
+        present = Keeping(offered = false)
+        compose.waitForIdle()
+        compose.onNodeWithText(label).assertDoesNotExist()
     }
 
     @Test

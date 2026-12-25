@@ -144,6 +144,31 @@ class ChatKernelKeepTest {
         assertThat(tiers.primary).contains(MessageAction.KeepInKernel)
     }
 
+    private fun BubbleContent.shownDocument(conversationIsEndToEnd: Boolean = false) =
+        listOf(this).documentKernelKeepRequest("a2", conversationIsEndToEnd, nowMillis = 0L)
+
+    @Test
+    fun `the viewer of a document keeps the piece it shows, among the others of its message`() {
+        val request = checkNotNull(bubble(images = listOf(photo), files = listOf(contract)).shownDocument())
+
+        assertThat(request.url).isEqualTo(contract.url)
+        assertThat(request.name).isEqualTo("contrat.pdf")
+    }
+
+    @Test
+    fun `the viewer of a protected document, or of one the thread does not hold, has no verb`() {
+        val withheld = listOf(
+            bubble(files = listOf(contract.copy(isProtected = true))),
+            bubble(files = listOf(contract), isViewOnce = true),
+            bubble(files = listOf(contract)).copy(isBlurred = true),
+            bubble(files = listOf(contract), isDeleted = true),
+            bubble(files = listOf(contract), isEndToEndSealed = true),
+            bubble(files = listOf(contract), exitOffer = MessageExitOffer(ContentExitLaw.of(ContentExitLaw.Subject(ephemeralDuration = 10.0)), holdsBlur = false, isEncrypted = false)),
+        )
+        withheld.forEach { assertThat(it.shownDocument()).isNull() }
+        assertThat(emptyList<BubbleContent>().documentKernelKeepRequest("a2", conversationIsEndToEnd = false, nowMillis = 0L)).isNull()
+    }
+
     private fun piece(id: String, mime: String = "image/jpeg") =
         ApiMessageAttachment(id = id, mimeType = mime, fileUrl = "/full/$id", originalName = "$id.jpg", width = 400, height = 300)
 

@@ -336,6 +336,7 @@ internal fun RecentMediaGrid(
             isAttached = item.id in attachedAssetIds,
             isSelected = selection.position(item.id) != null,
             canEdit = onEdit != null,
+            onKeepInKernel = keepInKernel?.let { keep -> { previewItem = null; keep(listOf(item)) } },
             onAdd = {
                 previewItem = null
                 addSingle(item)
