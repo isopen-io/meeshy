@@ -65,6 +65,9 @@ const post = (postId, type = 'STORY') => ({ keptAt: KEPT_AT, ref: { postId, type
 const community = (communityId) => ({ keptAt: KEPT_AT, ref: { communityId } });
 const media = (more = {}) => ({ name: 'plage.jpg', mimeType: 'image/jpeg', plainSize: 10, width: 4032, height: 3024, addedAt: 788000000.5, source: 'gallery', ...more });
 const marked = (manifest, object) => ({ ...manifest, object });
+// Le même texte pour l'œil et pour le `==` de Swift ; deux textes pour la loi.
+const COMPOSED = 'caf\u00e9';
+const DECOMPOSED = 'cafe\u0301';
 
 // ── Identité et marque ─────────────────────────────────────────────────
 const objects = [];
@@ -115,6 +118,18 @@ read('une clé répétée dans le corps', 'KEPT', repeated('"messageId":', '"mes
 read('une clé répétée dans un média', 'IMAGE', ascii(marked(media(), `media:${D1}`)).replace('{', '{"object":null,'), null, { contentDigest: D1 });
 read('la même clé dans deux objets voisins, et un texte qui imite une clé', 'KEPT',
   marked(kept('message', { ...message, text: { content: '{"a":1,"a":2} \\" "object":', language: 'en', translations: [{ language: 'fr', text: 'a' }, { language: 'es', text: 'a' }] } }), `message:${M1}`), is(`message:${M1}`, 'held'));
+for (const [genre, linkTo] of [['message', (value) => kept('message', { ...message, ref: { ...message.ref, messageId: value } })], ['post', (value) => kept('post', post(value))], ['community', (value) => kept('community', community(value))]]) {
+  read(`${genre}, identifiant composé et marque décomposée`, 'KEPT', marked(linkTo(COMPOSED), `${genre}:${DECOMPOSED}`), is(`${genre}:${COMPOSED}`, 'doubtful'));
+}
+// Une moitié d'emoji isolée, reste d'un texte coupé : JavaScript la lit, l'iPhone refuse tout le manifeste. Aucun objet, sinon la copie que l'iPhone lit céderait à celle qu'il ne lit pas.
+const HALVES = [['une première moitié d’emoji seule', '\ud83d'], ['une seconde moitié d’emoji seule', '\ude00'], ['les deux moitiés à l’envers', '\ude00\ud83d']];
+for (const [name, half] of HALVES) {
+  read(`${name}, dans le nom d’un média`, 'IMAGE', marked(media({ name: `plage${half}.jpg` }), `media:${D1}`), null, { contentDigest: D1 });
+  read(`${name}, dans le texte d’un message`, 'KEPT', marked(kept('message', { ...message, text: { ...message.text, content: `Hello ${half}` } }), `message:${M1}`), null);
+}
+read('une moitié d’emoji dans une clé', 'IMAGE', marked(media({ 'x\ud83d': 1 }), `media:${D1}`), null, { contentDigest: D1 });
+read('un emoji entier dans le nom d’un média', 'IMAGE', marked(media({ name: 'plage\ud83d\ude00.jpg' }), `media:${D1}`), is(`media:${D1}`, 'held'), { contentDigest: D1 });
+read('un texte qui écrit « \\ud83d » en toutes lettres', 'KEPT', marked(kept('message', { ...message, text: { ...message.text, content: '\\ud83d' } }), `message:${M1}`), is(`message:${M1}`, 'held'));
 
 read('kept.v: 2', 'KEPT', marked({ ...kept('message', message), kept: { v: 2, kind: 'message', body: message } }, `message:${M1}`), null);
 read('kind inconnu', 'KEPT', marked(kept('hologram', message), `message:${M1}`), null);
@@ -152,6 +167,9 @@ for (const field of ['width', 'height', 'durationMs']) {
 unreadableMedia('vignette en nombre', { thumbnail: 42 });
 unreadableMedia('vignette qui n’est pas du base64', { thumbnail: '/9j_' });
 unreadableMedia('vignette en base64 sans remplissage', { thumbnail: '/9j/4A' });
+unreadableMedia('vignette à trois signes de remplissage', { thumbnail: 'A===' });
+unreadableMedia('vignette faite de seul remplissage', { thumbnail: '====' });
+unreadableMedia('vignette au remplissage en plein milieu', { thumbnail: 'AA=A' });
 unreadableMedia('source en nombre', { source: 7 });
 read('média de deux parts', 'VIDEO', marked(media({ plainSize: PART + 1 }), D1_MARK), is(D1_MARK, 'held'), { partCount: 2 });
 read('média de 512 parts juste', 'VIDEO', marked(media({ plainSize: 512 * PART }), D1_MARK), is(D1_MARK, 'held'), { partCount: 512 });
@@ -221,6 +239,30 @@ differs('messageType différent', { messageType: 'image' });
 differs('conversation différente', { ref: { ...rich.ref, conversationId: C1.replace('c001', 'c002') } });
 differs('texte original différent', { text: { ...rich.text, content: 'Hello.' } });
 pair('« é » composé contre « é » décomposé', { ...message, text: { ...message.text, content: 'caf\u00e9' } }, { ...message, text: { ...message.text, content: 'cafe\u0301' } }, false);
+const EXACT = {
+  'le genre du message': (value) => ({ messageType: value }),
+  'la conversation': (value) => ({ ref: { ...rich.ref, conversationId: value } }),
+  'le compte de l’auteur': (value) => ({ author: { ...rich.author, userId: value } }),
+  'le nom d’un invité': (value) => ({ author: { displayName: value, isGuest: true } }),
+  'le type d’une pièce': (value) => piece({ mimeType: value }),
+  'le titre d’une pièce': (value) => piece({ title: value }),
+  'le texte alternatif d’une pièce': (value) => piece({ alt: { text: value, language: 'en' } }),
+  'la légende d’une pièce': (value) => piece({ caption: { text: value } }),
+  'le texte dessiné dans un sticker': (value) => ({ sticker: { ...rich.sticker, ref: { ...rich.sticker.ref, slots: { titre: value } } } }),
+  'l’emoji d’un sticker': (value) => ({ sticker: { ...rich.sticker, emoji: value } }),
+  'le texte d’un sticker': (value) => ({ sticker: { ...rich.sticker, alt: value } }),
+  'le nom du lieu': (value) => ({ place: { ...rich.place, name: value } }),
+  'l’adresse du lieu': (value) => ({ place: { ...rich.place, address: value } }),
+  'le genre du lieu': (value) => ({ place: { ...rich.place, category: value } }),
+  'la question du sondage': (value) => ({ poll: { ...rich.poll, question: value } }),
+  'un choix du sondage': (value) => ({ poll: { ...rich.poll, options: [rich.poll.options[0], { ...rich.poll.options[1], text: value }] } }),
+  'le genre de la citation': (value) => ({ quote: { ...rich.quote, kind: value } }),
+  'l’auteur de la citation': (value) => ({ quote: { ...rich.quote, author: value } }),
+  'le texte de la citation': (value) => ({ quote: { ...rich.quote, text: value } }),
+  'l’emoji de la citation': (value) => ({ quote: { ...rich.quote, emoji: value } }),
+  'l’auteur d’origine du transfert': (value) => ({ forward: { author: value } }),
+};
+for (const [field, change] of Object.entries(EXACT)) pair(`« é » composé contre « é » décomposé : ${field}`, { ...rich, ...change(COMPOSED) }, { ...rich, ...change(DECOMPOSED) }, false);
 pair('« é » composé des deux côtés', { ...message, text: { ...message.text, content: 'caf\u00e9' } }, { ...message, text: { ...message.text, content: 'caf\u00e9' } }, true);
 pair('texte absent et texte vide', without(message, 'text'), { ...message, text: { content: '', language: 'en', translations: [] } }, true);
 pair('texte d’un seul côté', without(message, 'text'), message, false);
@@ -330,6 +372,8 @@ scene('un même _id, en majuscules, pour deux éléments', [{ ...line(101, mark)
 scene('même clientItemId sous deux _id', [line(101, mark), { ...line(102, mark), clientItemId: 'item-101' }]);
 scene('une ligne illisible et une plus récente dans la liste', [line(100, { ...mark, kept: { ...mark.kept, v: 2 } }), line(101, { name: 'kept' }), line(102, mark), line(103, mark)], { [id(103)]: id(102) });
 scene('deux messages au messageId vide', [101, 102].map((n) => line(n, marked(kept('message', { ...message, ref: { ...message.ref, messageId: '' } }), 'message:'))));
+scene('deux identifiants, « é » composé et « é » décomposé : deux messages', [COMPOSED, DECOMPOSED].map((value, index) => line(101 + index, marked(kept('message', { ...message, ref: { ...message.ref, messageId: value } }), `message:${value}`))));
+scene('deux clientItemId, « é » composé et « é » décomposé : deux lignes', [{ ...line(101, mark), clientItemId: COMPOSED }, { ...line(102, mark), clientItemId: DECOMPOSED }], { [id(102)]: id(101) });
 scene('deux messages différents', [line(101, mark), line(102, marked(kept('message', { ...message, ref: { ...message.ref, messageId: M2 } }), `message:${M2}`))]);
 scene('message modifié entre deux gardes : les deux restent', [line(101, mark), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))]);
 scene('modifié, face à un ajout avec code : les deux restent', [line(101, mark, CODE), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))]);
@@ -344,6 +388,9 @@ scene('marque douteuse plus récente : rien ne cède', [line(101, mark), line(10
 scene('marque douteuse avec code : un dépôt marqué lui cède', [line(101, mark), line(102, doubtful, CODE)], { [id(101)]: id(102) });
 scene('marque douteuse et ajout marqué, tous deux avec code : rien ne cède', [line(101, mark, CODE), line(102, doubtful, CODE)]);
 scene('marque douteuse en tête et ajout marqué, tous deux avec code : rien ne cède', [line(101, doubtful, CODE), line(102, mark, CODE)]);
+scene('marque douteuse avec code, puis sans marque avec code : la sans marque est désignée', [line(101, mark), line(102, doubtful, CODE), line(103, plain, CODE)], { [id(101)]: id(103) });
+scene('marque douteuse et marque tenue, toutes deux avec code : même rang, la douteuse plus ancienne est désignée', [line(101, mark), line(102, doubtful, CODE), line(103, mark, CODE)], { [id(101)]: id(102) });
+scene('marque tenue et marque douteuse, toutes deux avec code : même rang, la tenue plus ancienne est désignée', [line(101, mark), line(102, mark, CODE), line(103, doubtful, CODE)], { [id(101)]: id(102) });
 scene('marque douteuse et ligne sans marque', [line(101, plain), line(102, doubtful)]);
 scene('marque douteuse en tête, la suivante est désignée', [line(101, doubtful), line(102, mark), line(103, mark)], { [id(103)]: id(102) });
 scene('un champ inconnu sur la ligne qui céderait : elle reste', [line(101, mark), line(102, marked(kept('message', { ...message, ...unknown }), M))]);
@@ -356,6 +403,7 @@ for (const [name, manifest] of [['un objet vide', {}], ['sans nom', media({ name
   scene(`la bonne photo ne cède pas à un média illisible : ${name}`, [photo(101, manifest, { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
 }
 scene('la bonne photo ne cède pas à un média illisible, tous deux avec code', [photo(101, {}, { ...CODE, contentDigest: D1 }), photo(102, heldPhoto, { ...CODE, contentDigest: D1 })]);
+scene('la bonne photo ne cède pas à une copie au nom coupé en plein emoji, que l’iPhone n’ouvre pas', [photo(101, marked(media({ name: 'plage\ud83d' }), `media:${D1}`), { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
 scene('même média sous un autre nom', [photo(101, heldPhoto), photo(102, marked(media({ name: 'autre.jpg', source: 'files' }), `media:${D1}`))], { [id(102)]: id(101) });
 scene('même média dans deux dossiers', [photo(101, heldPhoto), line(102, heldPhoto, { folder: 'DOCUMENT' })]);
 scene('un octet différent', [photo(101, heldPhoto), photo(102, marked(media(), `media:${D2}`))]);
