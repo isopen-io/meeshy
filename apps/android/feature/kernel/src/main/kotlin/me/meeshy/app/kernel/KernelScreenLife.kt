@@ -1,9 +1,14 @@
 package me.meeshy.app.kernel
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -35,4 +40,17 @@ internal fun WhileOffScreen(onStopped: () -> Unit, onBack: () -> Unit = {}) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+}
+
+/** L'activité se recrée (rotation, thème, langue, taille de texte) : l'écran qui part va revenir, ce n'est pas une sortie. */
+@Composable
+internal fun rememberIsRecreating(): () -> Boolean {
+    val context = LocalContext.current
+    return remember(context) { { context.isRecreating() } }
+}
+
+internal tailrec fun Context.isRecreating(): Boolean = when (this) {
+    is Activity -> isChangingConfigurations
+    is ContextWrapper -> baseContext.isRecreating()
+    else -> false
 }

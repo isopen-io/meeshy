@@ -39,7 +39,8 @@ fun KernelPanelPage(
 ) {
     if (!current) return
     KernelSecureWindow()
-    DisposableEffect(viewModel) { onDispose { viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { viewModel.screenLeft(isRecreating()) } }
     CompositionLocalProvider(LocalKernelHostTint provides accent) { KernelPanelContent(onLeave, onPick, onCreatePassword, viewModel) }
 }
 

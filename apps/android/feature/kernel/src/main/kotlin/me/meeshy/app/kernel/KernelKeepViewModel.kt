@@ -158,9 +158,9 @@ class KernelKeepViewModel @Inject constructor(
     }
 
     /** La feuille a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
-    fun screenLeft() {
+    fun screenLeft(isRecreating: Boolean) {
         if (isLeaving) return
-        vault?.takeUnless(background::holds)?.screenLeft()
+        vault?.takeUnless(background::holds)?.screenLeft(isRecreating)
     }
 
     override fun onCleared() {

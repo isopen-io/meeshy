@@ -109,7 +109,7 @@ class KernelVaultTest {
         val vault = vault(gateway)
         vault.create("1234")
 
-        vault.screenLeft().join()
+        vault.screenLeft(isRecreating = true).join()
 
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
         assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
