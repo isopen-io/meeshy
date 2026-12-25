@@ -18,6 +18,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -114,7 +115,7 @@ const projete = (ligne: LigneDemande, select: unknown): Partial<LigneDemande> =>
 function prismaDouble(bloquesParLeLecteur: readonly string[] = [], demandes: readonly LigneDemande[] = []) {
   return {
     profileAddress: { findMany: async () => [] }, communityMember: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async () => []),
       // La ligne rend PLUS que la projection publique — c'est le point : si le
       // `select` venait à recharger les six champs, ils seraient là, et seule
@@ -146,7 +147,7 @@ function prismaDouble(bloquesParLeLecteur: readonly string[] = [], demandes: rea
         };
       }),
       findUnique: jest.fn<any>(async () => ({ createdAt: new Date('2025-01-01T00:00:00Z') })),
-    },
+    }),
     message: { count: jest.fn<any>(async () => 69), groupBy: jest.fn<any>(async () => []) },
     participant: { findMany: jest.fn<any>(async () => [{ id: 'p1' }]), count: jest.fn<any>(async () => 12) },
     friendRequest: {

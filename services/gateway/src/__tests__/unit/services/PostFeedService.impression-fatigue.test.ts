@@ -59,6 +59,7 @@ const prismaWith = (consent: Consent, posts: readonly unknown[], seenPostId: str
     user: {
       findUnique: jest.fn((args: { select?: Record<string, unknown> }) => Promise.resolve(args?.select?.analyticsConsentAt ? consent : null)),
       findMany: empty(),
+      findRaw: empty(),
     },
     postMention: { findMany: empty() },
   }) as unknown as PrismaClient;

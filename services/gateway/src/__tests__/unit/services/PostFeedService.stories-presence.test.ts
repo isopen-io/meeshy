@@ -11,6 +11,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeEach, jest as jestGlobal } from '@jest/globals';
 
 const mockResolveForTargets = jestGlobal.fn<any>();
@@ -45,10 +46,10 @@ beforeEach(() => {
     postView: { findMany: jest.fn().mockResolvedValue([]) } as unknown as PrismaClient['postView'],
     postBookmark: { findMany: jest.fn().mockResolvedValue([]) } as unknown as PrismaClient['postBookmark'],
     postImpression: { groupBy: jest.fn().mockResolvedValue([]) } as unknown as PrismaClient['postImpression'],
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([]),
-    } as unknown as PrismaClient['user'],
+    }) as unknown as PrismaClient['user'],
     postMention: { findMany: jest.fn().mockResolvedValue([]) } as unknown as PrismaClient['postMention'],
   } as unknown as PrismaClient;
 });

@@ -7,6 +7,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 import { EPHEMERAL_AUTHOR_ARCHIVE_MS } from '../../../services/posts/ephemeralPosts';
@@ -201,11 +202,11 @@ beforeEach(() => {
       aggregate: jest.fn(),
       fields: {} as any,
     } as unknown as PrismaClient['postImpression'],
-    user: {
+    user: withBlockRawRead({
       findUnique: mockUserFindUnique,
       findMany: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn(),
-    } as unknown as PrismaClient['user'],
+    }) as unknown as PrismaClient['user'],
     postMention: {
       findMany: mockPostMentionFindMany,
       findFirst: jest.fn(),

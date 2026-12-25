@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import fastJsonStringify from 'fast-json-stringify';
 
@@ -31,10 +32,10 @@ const user = (equippedAvatarRing: string | null) => ({
 const prismaWith = (users: unknown[]) => ({
   userPreferences: { findMany: jest.fn<any>(async () => []) },
   userPreference: { findMany: jest.fn<any>(async () => []) },
-  user: {
+  user: withBlockRawRead({
     findMany: jest.fn<any>(async (args: any) => (args?.where?.blockedUserIds ? [] : users)),
     findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
-  },
+  }),
   userContact: { findMany: jest.fn<any>(async () => []) },
 }) as any;
 

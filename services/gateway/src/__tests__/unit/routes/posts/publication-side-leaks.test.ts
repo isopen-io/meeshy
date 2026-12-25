@@ -25,6 +25,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -199,7 +200,7 @@ function doublePrisma(posts: readonly Ligne[]) {
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
     participant: { findMany: jest.fn(async () => []) },
     communityMember: { findMany: jest.fn(async () => []) },
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) }),
     hashtag: { findUnique: jest.fn(async () => ({ id: 'h1' })) },
     postHashtag: { findMany: jest.fn(async () => posts.map((p) => ({ postId: p.id }))) },
     post: {

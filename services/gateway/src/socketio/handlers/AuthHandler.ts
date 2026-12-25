@@ -12,6 +12,7 @@ import type { DisconnectParticipation } from '../CallEventsHandler';
 import { hashSessionToken } from '../../utils/session-token';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
 import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
+import { socketStillAlive } from '../utils/socketStillAlive';
 import { attachSocketSessionId } from './attachSocketSessionId';
 import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
@@ -432,6 +433,7 @@ export class AuthHandler {
 
     // #16796 — room d'identité acquise : `admitPersonalRooms` (#20817) a refusé et fermé la socket plus haut sinon.
     const failedRooms = await joinUserConversations(this.prisma, socket, user.id, false);
+    if (this._diedDuringAdmission(socket, user.id)) return;
     // `undefined` ⇒ la lecture est tombée : aucune room rejointe, et aucune
     // liste à nommer. Un ensemble ne peut pas dire « toutes, dont j'ignore la
     // liste » — ce drapeau le dit, et la file le lit comme injoignable pour
@@ -614,6 +616,7 @@ export class AuthHandler {
     // qui en perd une sur trente perd une fraction. La porte qui avait le plus
     // besoin du réessai était la seule à ne pas l'avoir.
     const guestJoinFailed = await joinConversationRoomsWithRetry(socket, [participant.conversationId]);
+    if (this._diedDuringAdmission(socket, participant.id)) return;
     if (guestJoinFailed.length > 0) {
       logger.error('conversation room join failed after retries for anonymous user — no live message can reach this session', {
         anonymousId: socketUser.id,
@@ -649,6 +652,18 @@ export class AuthHandler {
     this.emitViewingSnapshots?.(socket).catch(error => {
       logger.error('failed to emit viewing snapshots for anonymous', { anonymousId: socketUser.id, error });
     });
+  }
+
+  /**
+   * Le `disconnect` d'une socket fermée pendant les lectures d'admission est
+   * DÉJÀ passé : l'inscrire laisserait le compte « connecté » pour la vie du
+   * processus et désarmerait sa file hors ligne. Aucun `await` entre cette
+   * garde et `_registerUser`.
+   */
+  private _diedDuringAdmission(socket: Socket, key: string): boolean {
+    if (socketStillAlive(socket)) return false;
+    logger.info('socket closed during admission, not registered', { socketId: socket.id, userId: key });
+    return true;
   }
 
   /**

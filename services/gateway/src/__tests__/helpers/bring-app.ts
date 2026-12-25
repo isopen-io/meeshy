@@ -6,6 +6,7 @@
  * push qui note ce qu'on lui remet. Le limiteur de débit est le VRAI, sur son
  * magasin mémoire (aucun Redis) : c'est le quota réel qui parle.
  */
+import { withBlockRawRead } from './block-raw-read';
 import { jest } from '@jest/globals';
 import { notificationRawStore, type StoredNotification } from './notification-raw-store';
 import Fastify from 'fastify';
@@ -96,7 +97,7 @@ export async function buildBringApp(
   const notes = notificationRawStore(options.notifications ?? []);
   const prisma = {
     notification: notes.prisma.notification,
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn(async (args: { where: { id: string } }) => users.get(args.where.id) ?? null),
       // Honore `blockedUserIds: { has }` (qui m'a bloqué ?) : sans lui, tous les candidats se lisaient bloqués.
       findMany: jest.fn(async (args: { where: { id: { in: string[] }; blockedUserIds?: { has: string } } }) =>
@@ -114,7 +115,7 @@ export async function buildBringApp(
         if (pushed) u.blockedUserIds = [...(u.blockedUserIds as string[]), pushed];
         return u;
       }),
-    },
+    }),
     friendRequest: store.prisma.friendRequest,
     userRelation: store.prisma.userRelation,
     relationFeatureSetting: {

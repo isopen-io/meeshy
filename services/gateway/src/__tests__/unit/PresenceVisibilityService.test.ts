@@ -528,3 +528,30 @@ describe('PresenceVisibilityService — le niveau effectif atteint le verdict SE
     await expect(resolve(serviceWithRelation(null, true))).resolves.toEqual(ONLINE_ONLY);
   });
 });
+
+describe('PresenceVisibilityService.resolveForTargets — une longue liste se lit par paquets (#26459)', () => {
+  const ids = Array.from({ length: 250 }, (_, n) => `target-${n}`);
+  const GONE = 'target-240';
+  const row = (id: string) => ({ id, role: 'USER', isActive: id !== GONE, deletedAt: null, deactivatedAt: id === GONE ? new Date() : null, birthDate: null });
+
+  it('un compte désactivé reste masqué à un ADMIN, même au dernier paquet', async () => {
+    const { service, prisma } = makeMocks();
+    prisma.user.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map(row));
+
+    const verdicts = await service.resolveForTargets({ userId: VIEWER, role: 'ADMIN' }, ids);
+
+    expect([...verdicts].filter(([, verdict]) => !verdict.showOnline).map(([id]) => id)).toEqual([GONE]);
+    expect(verdicts.size).toBe(250);
+    const sizes = prisma.user.findMany.mock.calls.map(([args]: [{ where: { id: { in: string[] } } }]) => args.where.id.in.length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(100);
+  });
+
+  it('un paquet en panne fait échouer la lecture : jamais un verdict rendu sur une liste incomplète', async () => {
+    const { service, prisma } = makeMocks();
+    prisma.user.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) => {
+      if (where.id.in.includes(GONE)) throw new Error('mongo down');
+      return where.id.in.map(row);
+    });
+    await expect(service.resolveForTargets({ userId: VIEWER, role: 'ADMIN' }, ids)).rejects.toThrow('mongo down');
+  });
+});

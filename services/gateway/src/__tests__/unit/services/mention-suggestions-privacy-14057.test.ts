@@ -11,6 +11,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -115,7 +116,7 @@ function fakePrisma(world: World) {
       findMany: jest.fn(async () => (world.members ?? []).map((m) => ({ user: PEOPLE[m] }))),
     },
     conversationMessageStats: { findUnique: jest.fn(async () => null) },
-    user: {
+    user: withBlockRawRead({
       // La confidentialité mesurée ici est celle de la DÉCOUVRABILITÉ ; le
       // blocage est une autre porte, et son verdict unitaire manquait au double
       // (#20717) — personne n'est bloqué dans ce monde.
@@ -126,7 +127,7 @@ function fakePrisma(world: World) {
         return [];
       }),
       findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
-    },
+    }),
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
   } as never;

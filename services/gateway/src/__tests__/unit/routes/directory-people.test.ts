@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -56,12 +57,12 @@ function buildApp(
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findMany,
       findUnique: jest.fn<any>(async () => ({
         blockedUserIds: blocage.bloquesParLAppelant ?? [],
       })),
-    },
+    }),
   };
   /** Les arguments de la RECHERCHE — la seconde requête, jamais la première. */
   const argsRecherche = () =>

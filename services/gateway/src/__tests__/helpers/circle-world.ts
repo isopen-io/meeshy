@@ -4,6 +4,7 @@
  * blocages, des communautés et des conversations directes. Les éventails le
  * lisent par la même loi que la production ; aucun témoin ne recopie une clause.
  */
+import { withBlockRawRead } from './block-raw-read';
 import { jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { relationPairKey, type RelationLevel } from '@meeshy/shared/types/relation';
@@ -107,7 +108,7 @@ export function monde(world: World = {}) {
 
   const prisma = {
     ...store.prisma,
-    user: {
+    user: withBlockRawRead({
       findUnique: async (args: { where: { id: string } }) => ({
         id: args.where.id,
         username: args.where.id,
@@ -135,7 +136,7 @@ export function monde(world: World = {}) {
           .filter((id) => !(world.inactive ?? []).includes(id) && livingMatches(docOf(id), args.where))
           .map((id) => ({ id }));
       },
-    },
+    }),
     userPreferences: {
       findUnique: async (args: { where: { userId: string } }) => {
         if (world.preferencesDown) throw new Error('mongo down');

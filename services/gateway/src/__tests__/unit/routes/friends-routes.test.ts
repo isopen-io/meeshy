@@ -11,6 +11,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
@@ -132,10 +133,10 @@ function mockFn<T>(v: T | Error): jest.Mock {
 
 function makePrisma(opts: PrismaOpts = {}) {
   return {
-    user: {
+    user: withBlockRawRead({
       findUnique: mockFn(opt(opts.userFindUnique, DB_USER)), findMany: jest.fn(async () => []), // #13298 blocage
       findFirst: jest.fn(async () => null), // #13933 blocage relu avant d'accepter
-    },
+    }),
     // #19362 — le réglage « accepter les demandes » de la cible, lu à l'envoi.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },

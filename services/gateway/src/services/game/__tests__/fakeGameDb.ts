@@ -14,6 +14,7 @@
  * réparation est #23627, et la phrase se lit maintenant sur le code qui la tient.
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { evaluateExpression, findAndModifyLikeMongo, type FindAndModifyCommand } from '../../engagement/__tests__/mongoLikeCounters';
 import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
@@ -326,7 +327,7 @@ export type FakeGameDb = {
 };
 
 export function fakeGameDb(): FakeGameDb {
-  const user = flattenCompound(new Model({ required: { currentStreakDays: 0, longestStreakDays: 0 } }));
+  const user = withBlockRawRead(flattenCompound(new Model({ required: { currentStreakDays: 0, longestStreakDays: 0 } })));
   const gloryLedger = flattenCompound(new Model({ uniques: [['userId', 'requestId']] }));
   const meeshLedger = flattenCompound(new Model({ uniques: [['userId', 'requestId']] }));
   const dailyMission = flattenCompound(new Model({ uniques: [['userId', 'dayKey', 'slot']], defaults: () => ({ progress: 0, seen: [], prism: false, glory: 0 }), optional: ['completedAt', 'paidPoints', 'rerolledAt', 'startsAt', 'endsAt', 'notifiedAt'] }));

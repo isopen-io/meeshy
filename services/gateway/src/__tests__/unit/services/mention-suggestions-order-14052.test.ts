@@ -10,6 +10,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -100,7 +101,7 @@ function fakePrisma(world: World) {
       findMany: jest.fn(async () => (world.members ?? []).map((m) => ({ user: PEOPLE[m] }))),
     },
     conversationMessageStats: { findUnique: jest.fn(async () => null) },
-    user: {
+    user: withBlockRawRead({
       // L'ORDRE des suggestions est ce que ce témoin mesure ; il n'en lit aucun
       // si la porte du post refuse, et elle interroge le blocage par
       // `findFirst` (#20717).
@@ -113,7 +114,7 @@ function fakePrisma(world: World) {
         return [PEOPLE[STRANGER]].filter((p) => !notIn.includes(p.id));
       }),
       findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
-    },
+    }),
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
   } as never;
