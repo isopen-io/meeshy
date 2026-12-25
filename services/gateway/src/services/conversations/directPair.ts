@@ -23,9 +23,12 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { conversationIdsWith } from './memberConversations';
 import { LEAVABLE_ACTIVE_MODES, SERVER_BLIND_REGIME_FILTER, SERVER_READABLE_REGIME_FILTER } from './encryptionRegime';
 
 export type DirectPair = { readonly userId: string; readonly peerId: string };
+
+type PairReader = Pick<PrismaClient, 'conversation' | 'participant'>;
 
 // #14643 — une conversation obsolète (contenu effacé, purge programmée) n'est
 // plus celle de la paire : la recréer en ouvre une neuve.
@@ -36,6 +39,25 @@ const bothActive = (pair: DirectPair): readonly Record<string, unknown>[] => [
   { participants: { some: { userId: pair.peerId, isActive: true } } },
   NOT_OBSOLETE,
 ];
+
+/**
+ * Les tête-à-tête où les DEUX sont actifs, par l'index de leurs participations.
+ * `bothActive` seul ferait lire tous les tête-à-tête de la plateforme
+ * (`memberConversations.ts`). Il reste le juge : ces identifiants ne font que
+ * lui désigner les candidats. Le type se lit AVANT lui, car il charge tous les
+ * membres de chaque candidate et la paire partage aussi le salon global.
+ */
+async function sharedDirectIds(prisma: PairReader, { userId, peerId }: DirectPair): Promise<string[]> {
+  const [mine, theirs] = await Promise.all([
+    conversationIdsWith(prisma, { userId, isActive: true }),
+    conversationIdsWith(prisma, { userId: peerId, isActive: true }),
+  ]);
+  const shared = new Set(theirs);
+  const candidates = mine.filter((id) => shared.has(id));
+  if (candidates.length === 0) return [];
+  const directs = await prisma.conversation.findMany({ where: { id: { in: candidates }, type: 'direct' }, take: candidates.length, select: { id: true } });
+  return directs.map((row) => row.id);
+}
 
 /**
  * « La paire est chiffrée de bout en bout » — UNE définition (#18036), pour la
@@ -91,6 +113,21 @@ export async function firstFound<T>(
 }
 
 /**
+ * `firstFound` parmi les tête-à-tête que la paire partage. Ils se relisent à
+ * CHAQUE régime : un chiffré ouvert pendant la première recherche doit encore se
+ * trouver à la seconde.
+ */
+export const firstSharedFound = <T>(
+  prisma: PairReader,
+  pair: DirectPair,
+  wheres: readonly Record<string, unknown>[],
+  find: (where: Record<string, unknown>) => Promise<T | null>,
+): Promise<T | null> => firstFound(wheres, async (where) => {
+  const ids = await sharedDirectIds(prisma, pair);
+  return ids.length === 0 ? null : find({ ...where, id: { in: ids } });
+});
+
+/**
  * Les deux personnes d'un tête-à-tête, ou `null` s'il n'a pas exactement deux
  * membres actifs inscrits — un invité sans compte en est un troisième.
  */
@@ -101,12 +138,14 @@ export function pairOfMembers(userIds: readonly (string | null | undefined)[]): 
 }
 
 const otherDirectOf = async (
-  prisma: Pick<PrismaClient, 'conversation'>,
+  prisma: PairReader,
   params: { readonly conversationId: string; readonly pair: DirectPair },
   regime: Readonly<Record<string, unknown>>,
 ): Promise<string | null> => {
+  const candidates = (await sharedDirectIds(prisma, params.pair)).filter((id) => id !== params.conversationId);
+  if (candidates.length === 0) return null;
   const others = await prisma.conversation.findMany({
-    where: { id: { not: params.conversationId }, AND: [...bothActive(params.pair), regime] },
+    where: { id: { in: candidates }, AND: [...bothActive(params.pair), regime] },
     select: { id: true },
     orderBy: { lastMessageAt: 'desc' },
     take: 1,
@@ -120,7 +159,7 @@ const otherDirectOf = async (
  * partagée avec la porte du talkie.
  */
 export const otherEndToEndDirectOf = (
-  prisma: Pick<PrismaClient, 'conversation'>,
+  prisma: PairReader,
   params: { readonly conversationId: string; readonly pair: DirectPair },
 ): Promise<string | null> => otherDirectOf(prisma, params, END_TO_END_DIRECT_CONVERSATION);
 
@@ -129,14 +168,16 @@ export const otherEndToEndDirectOf = (
  * (#23563) : la seconde moitié de la règle de la paire — au plus un lisible.
  */
 export const otherReadableDirectOf = (
-  prisma: Pick<PrismaClient, 'conversation'>,
+  prisma: PairReader,
   params: { readonly conversationId: string; readonly pair: DirectPair },
 ): Promise<string | null> => otherDirectOf(prisma, params, { type: 'direct', AND: [SERVER_READABLE_REGIME_FILTER] });
 
 /** Tous les tête-à-tête actifs de la paire (le chiffré et le lisible, au plus deux), par leur identifiant. */
-export async function directConversationIdsOf(prisma: Pick<PrismaClient, 'conversation'>, pair: DirectPair): Promise<readonly string[]> {
+export async function directConversationIdsOf(prisma: PairReader, pair: DirectPair): Promise<readonly string[]> {
+  const candidates = await sharedDirectIds(prisma, pair);
+  if (candidates.length === 0) return [];
   const rows = await prisma.conversation.findMany({
-    where: { type: 'direct', AND: [...bothActive(pair)] },
+    where: { id: { in: candidates }, type: 'direct', AND: [...bothActive(pair)] },
     select: { id: true },
   } as never) as ReadonlyArray<{ readonly id: string }>;
   return rows.map((row) => row.id);

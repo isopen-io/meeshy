@@ -1,5 +1,6 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { threadCollectionCalls } from './thread-collection-calls';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 // ─── Module mocks (must come before all imports — jest hoisting) ──────────────
 // Mocked fn refs declared at module scope (hoisted correctly)
@@ -314,7 +315,7 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
   function setup() {
     const fastify = createMockFastify();
     const prisma = createMockPrisma();
-    registerSearchRoutes(fastify, prisma, jest.fn());
+    registerSearchRoutes(fastify, servingRowRelations(prisma), jest.fn());
     const route = getRoute(fastify, 'GET', 'search');
     const reply = createMockReply();
     return { fastify, prisma, route, reply };
@@ -345,19 +346,16 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
   it('builds two-condition OR filter when matching users are found', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([{ id: VALID_USER_ID }]);
+    prisma.participant.findMany.mockResolvedValue([{ conversationId: VALID_CONV_ID }]);
     prisma.conversation.findMany.mockResolvedValue([]);
 
     await route.handler(makeSearchRequest('alice'), reply);
 
-    const convCall = prisma.conversation.findMany.mock.calls[0][0] as any;
-    const orFilter = convCall.where.AND[0].OR;
-    expect(orFilter).toHaveLength(2);
-    // First condition: title contains
-    expect(orFilter[0]).toMatchObject({ title: { contains: 'alice' } });
-    // Second condition: participants.some
-    expect(orFilter[1]).toMatchObject({
-      participants: { some: { userId: { in: [VALID_USER_ID] }, isActive: true } },
-    });
+    const convCall = prisma.conversation.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.orderBy) as any;
+    // A title match, or a conversation where a matching person sits, found by their participations
+    expect(convCall.where.AND[0].OR).toEqual([{ title: { contains: 'alice', mode: 'insensitive' } }, { id: { in: [VALID_CONV_ID] } }]);
+    const participationReads = prisma.participant.findMany.mock.calls.map(([args]: any[]) => args.where);
+    expect(participationReads).toContainEqual(expect.objectContaining({ userId: { in: [VALID_USER_ID] }, isActive: true }));
   });
 
   // ── Participant match filter — matchingUserIds.length === 0 ─────────────
@@ -1057,13 +1055,13 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
     expect(result[0].lastMessage.sender.avatar).toBeNull();
   });
 
-  // ── memberCount ?? 0 — when _count is null/undefined ─────────────────────
+  // ── memberCount — a conversation nobody is active in any more ─────────────
 
-  it('defaults memberCount to 0 when conversation._count is null', async () => {
+  it('serves memberCount 0 when no participant is active', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([]);
     prisma.conversation.findMany.mockResolvedValue([
-      makeConversation({ _count: null }),
+      makeConversation({ participants: [], _count: { participants: 0 } }),
     ]);
     mockGetUnreadCountsForUser.mockResolvedValue(new Map());
 
@@ -1526,7 +1524,7 @@ describe('registerSearchRoutes — plancher d’historique de l’aperçu', () =
     prisma.userMessageDeletion = { findMany: jest.fn<any>().mockResolvedValue([]) };
     prisma.userConversationPreferences = { findMany: jest.fn<any>().mockResolvedValue([]) };
     prisma.conversationShareLink.findMany = jest.fn<any>().mockResolvedValue([]);
-    registerSearchRoutes(fastify, prisma, jest.fn());
+    registerSearchRoutes(fastify, servingRowRelations(prisma), jest.fn());
     const route = getRoute(fastify, 'GET', 'search');
     const reply = createMockReply();
     return { prisma, route, reply };
@@ -1536,7 +1534,8 @@ describe('registerSearchRoutes — plancher d’historique de l’aperçu', () =
     const { prisma, route, reply } = setupBounded({ role: 'admin', joinedAt: JOINED }, null);
     await route.handler(makeSearchRequest('My'), reply);
 
-    expect(prisma.participant.findMany.mock.calls[0][0].select).toMatchObject({
+    const own = prisma.participant.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.where.conversationId?.in && args.where.role === undefined);
+    expect(own.select).toMatchObject({
       conversationId: true, role: true, joinedAt: true, shareLinkId: true, historyVisibleFrom: true, permissions: true,
     });
   });

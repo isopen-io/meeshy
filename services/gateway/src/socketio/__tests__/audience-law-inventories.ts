@@ -344,9 +344,11 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'routes/communities/core.ts#1': 'apercu-de-membres-servi',
   'routes/conversations/core-selects.ts#0': 'apercu-de-membres-servi',
   'routes/conversations/core-selects.ts#1': 'apercu-de-membres-servi',
-  'routes/conversations/search.ts#0': 'apercu-de-membres-servi',
-  'routes/conversations/search.ts#1': 'apercu-de-membres-servi',
   'routes/conversations/utils/active-member-count.ts#0': 'apercu-de-membres-servi',
+  // #26456 — les cinq premiers membres et l'effectif de la recherche (ses deux
+  // lectures `#0`, `#1`), et ceux de la liste, se lisent désormais ici : même clause.
+  'routes/conversations/utils/list-rows.ts#0': 'apercu-de-membres-servi',
+  'routes/conversations/utils/list-rows.ts#1': 'apercu-de-membres-servi',
   'routes/me/export.ts#0': 'apercu-de-membres-servi',
   'routes/users/preferences.ts#0': 'apercu-de-membres-servi',
   'services/search/globalMessageSearch.ts#0': 'apercu-de-membres-servi',

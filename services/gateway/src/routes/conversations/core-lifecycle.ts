@@ -56,7 +56,7 @@ import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/tal
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
-import { directLookupWheres, firstFound } from '../../services/conversations/directPair';
+import { directLookupWheres, firstSharedFound } from '../../services/conversations/directPair';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
 import {
@@ -252,10 +252,8 @@ export function registerCreateConversationRoute(
         // `plaintext: true` ne rouvre que le lisible, et en crée un à côté du
         // chiffré s'il n'y en a pas.
         const reopening = directReopeningFor(regimeRequest);
-        const lookups = directLookupWheres(
-          { userId, peerId: uniqueParticipantIds[0] },
-          { plaintext: reopening === 'readable', endToEnd: reopening === 'end-to-end' },
-        );
+        const pair = { userId, peerId: uniqueParticipantIds[0] };
+        const lookups = directLookupWheres(pair, { plaintext: reopening === 'readable', endToEnd: reopening === 'end-to-end' });
         // Des doublons historiques existent (5 DM atabeth↔jcnm datant d'avant ce
         // fix) : rouvrir la plus RÉCEMMENT ACTIVE, pas une arbitraire — sinon
         // l'utilisateur retombe sur une DM morte.
@@ -264,13 +262,13 @@ export function registerCreateConversationRoute(
         // `lastActivityAt`), #9026), pas le dernier message : le doublon où l'on
         // vient de réagir, de s'appeler ou d'épingler est le vivant.
         //
-        // **L'ORDRE DES DEUX DÉCISIONS EST STRUCTUREL : `firstFound` DEHORS (le
+        // **L'ORDRE DES DEUX DÉCISIONS EST STRUCTUREL : `firstSharedFound` DEHORS (le
         // régime), le rang DEDANS** (#12966, #12949). L'inverse confie le régime
         // à DEUX résolutions indépendantes — un flux par colonne, lancés
         // ensemble — et un `e2ee` apparu entre les deux lectures fait servir LE
         // CLAIR. Mesuré, avec les deux imbrications :
         // `__tests__/unit/services/conversations/conversation-reopen-regime-before-rank.test.ts`.
-        const existingDirect = await firstFound(lookups, (where) => highestRankedConversation((stream) => prisma.conversation.findFirst({
+        const existingDirect = await firstSharedFound(prisma, pair, lookups, (where) => highestRankedConversation((stream) => prisma.conversation.findFirst({
           where: { ...where, ...stream.where },
           orderBy: stream.orderBy,
           // #20103 — sans `where` : lecture d'IDENTITÉ (l'appelant, le créateur), pas une audience.

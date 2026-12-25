@@ -123,6 +123,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-list-views.ts': { kind: 'applies', reads: 2, applications: 2 },
 
   // ── Exemptes, avec leur raison ────────────────────────────────────────────
+  // #26456 — l'aperçu d'une ligne, qui était imbriqué dans la lecture des conversations.
+  'conversations/search.ts': { kind: 'exempt', reads: 1, why: "L'aperçu lu est remplacé par `resolveVisibleLastMessages`, gardé par PREVIEW_SURFACES." },
+  'conversations/utils/list-rows.ts': { kind: 'exempt', reads: 1, why: 'Rend la ligne à ses deux routes, qui la résolvent chacune : gardées par PREVIEW_SURFACES.' },
   // `sync.ts` → `sync/messages.ts` (#4171, intégré pendant ce lot : le
   // fichier unique est devenu un répertoire). Même lecture, même raison,
   // seul le CHEMIN a changé — vérifié : `sync/messages.ts` porte encore
@@ -284,14 +287,13 @@ const SURFACES: Record<string, Classification> = {
 };
 
 /**
- * Les DEUX aperçus de ligne de liste. Ce ne sont pas des `prisma.message.*` —
- * ce sont des sélections IMBRIQUÉES (`messages: { take: 1 }`) dans une requête
- * `conversation`, donc invisibles au balayage ci-dessus. C'est exactement la
- * forme qui échappe à un dénombrement naïf, d'où leur déclaration séparée.
+ * Les DEUX routes qui reçoivent un aperçu de ligne. La lecture vit dans
+ * `utils/list-rows.ts`, et c'est la ROUTE qui masque ce qu'elle en reçoit : un
+ * dénombrement des lectures ne dit rien de cela, d'où leur déclaration séparée.
  */
 // conversations/core.ts → conversations/core-list.ts (#4284 : GET
-// /conversations, seule route de ce fichier à porter l'aperçu imbriqué).
-const NESTED_PREVIEW_SURFACES = ['conversations/core-list.ts', 'conversations/search.ts'];
+// /conversations, seule route de ce fichier à porter l'aperçu).
+const PREVIEW_SURFACES = ['conversations/core-list.ts', 'conversations/search.ts'];
 
 const SOCKETIO_DIR = join(__dirname, '../../../socketio');
 
@@ -986,14 +988,12 @@ describe('personal history hiding — dénombrement des surfaces de lecture', ()
     expect(scan(SOCKETIO_DIR)).toEqual([]);
   });
 
-  it('resolves the nested list previews, which no prisma.message scan can see', () => {
-    const unresolved = NESTED_PREVIEW_SURFACES.filter((relative) => {
-      const source = readFileSync(join(ROUTES_DIR, relative), 'utf8');
-      const hasNestedPreview = /messages:\s*\{[\s\S]{0,400}?take:\s*1/.test(source);
-      const resolves = source.includes('resolveVisibleLastMessages(');
-      return hasNestedPreview && !resolves;
-    });
+  it('resolves every row preview a route receives, which counting reads cannot see', () => {
+    const receiving = walk(ROUTES_DIR)
+      .map((full) => ({ relative: full.slice(ROUTES_DIR.length + 1), source: readFileSync(full, 'utf8') }))
+      .filter(({ source }) => /await (completeListRows|loadRowRelations)\(/.test(source) && !/export async function loadRowRelations/.test(source))
+      .map(({ relative, source }) => [relative, source.includes('resolveVisibleLastMessages(')]);
 
-    expect(unresolved).toEqual([]);
+    expect(Object.fromEntries(receiving)).toEqual(Object.fromEntries(PREVIEW_SURFACES.map((relative) => [relative, true])));
   });
 });

@@ -21,6 +21,7 @@ import {
 import { buildLastMessagePreviewTranslations } from './utils/last-message-preview';
 import { loadConversationListActivity } from './utils/list-activity';
 import { loadRankedConversationPage } from './utils/list-rank';
+import { completeListRows, conversationListRowSelect } from './utils/list-rows';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
 import { loadListEphemeralExpiries, loadListInheritedExpiries } from './utils/list-ephemeral-expiry';
 import { inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
@@ -58,7 +59,7 @@ import type { ConversationType } from '@meeshy/shared/types/conversation';
 import { loadViewerBirthDate, servedListRowRestriction } from './viewerWriteRestriction';
 import { loadListViewerCapabilities } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode, type ServedMessageRequest } from '../../services/messaging/messageRequests';
-import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
+import { externalVisibilityClauses, resolveListScope } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
@@ -66,7 +67,6 @@ import { withIdentityRefs } from './list-identity-refs';
 import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
-  conversationListQuerySelect,
   conversationLastMessagePreviewSelect,
   type ConversationListRow,
   type ConversationListPreviewSender
@@ -183,40 +183,9 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir (#20209) — vit dans
-      // `utils/list-viewer-scope.ts`, avec ses raisons.
-      const whereClause: Prisma.ConversationWhereInput = conversationListScope(userId);
-
-      // Add type filter if specified
-      if (typeFilter) {
-        whereClause.type = typeFilter;
-      }
-
-      // Add withUserId filter - find conversations where BOTH users are members
-      if (withUserId) {
-        whereClause.participants = {
-          every: {
-            OR: [
-              { userId: userId, isActive: true },
-              { userId: withUserId, isActive: true }
-            ]
-          }
-        };
-        // Override to use AND with both conditions
-        whereClause.AND = [
-          { participants: { some: { userId: userId, isActive: true } } },
-          { participants: { some: { userId: withUserId, isActive: true } } }
-        ];
-        delete whereClause.participants;
-      }
-
-      // Visibilité DM vide (Prisme 2026-08-04) et boîte de demandes (#14107) : `utils/list-viewer-scope.ts`.
-      const ownClocks = await loadOwnClocks(prisma, userId);
-      whereClause.OR = emptyDirectVisibility(userId, [...ownClocks.keys()]);
-      if (request.query.requests) whereClause.AND = withViewerRequests(whereClause.AND, userId, request.query.requests);
-      // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
-      whereClause.AND = withExternalVisibility(whereClause.AND, announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations));
       appendVary(reply, CLIENT_CAPABILITIES_HEADER);
+
+      const ownClocks = await loadOwnClocks(prisma, userId);
 
       // Pagination par curseur — résolue DANS LE SCOPE DU LECTEUR (#6991).
       //
@@ -235,6 +204,17 @@ export function registerConversationListRoute(
       }
       // La borne du curseur porte sur le RANG de la ligne (#9026) : elle est posée
       // par `loadRankedConversationPage`, pas sur `whereClause`.
+
+      // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
+      // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
+      // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
+      const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
+      const whereClause: Prisma.ConversationWhereInput = {
+        ...scope.where,
+        ...(typeFilter ? { type: typeFilter } : {}),
+        // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
+        AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
+      };
 
       // Filtre delta-sync. DEUX consommateurs, qui doivent rester d'accord sur
       // ce que « mis à jour » veut dire :
@@ -281,17 +261,12 @@ export function registerConversationListRoute(
         : null;
 
       t0 = performance.now();
-      // Effectif compté par la base, PAS la colonne dénormalisée du même nom :
-      // voir `conversationActiveMemberCountSelect` (badge de groupe, saturation
-      // de la couleur d'accent). Le `select` est extrait dans `core-selects.ts`
-      // pour porter un type Prisma nommé (#3679).
-      //
       // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
       // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
-      const conversations: ConversationListRow[] = await loadRankedConversationPage({
+      const page = await loadRankedConversationPage({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
-          prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListQuerySelect(userId) }),
+          prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListRowSelect(userId) }),
         where: whereClause,
         curseur,
         deltaOrder: isDeltaPage,
@@ -299,6 +274,13 @@ export function registerConversationListRoute(
         offset: beforeCursor ? 0 : offset,
         ownClocks
       });
+      // L'aperçu, les cinq membres et l'effectif se lisent une fois la page CHOISIE (`utils/list-rows.ts`). L'effectif
+      // est compté par la base, PAS la colonne dénormalisée du même nom : voir `conversationActiveMemberCountSelect`.
+      const viewerSeesExactCount = (conversationId: string): boolean => canViewExactMemberCount({
+        platformRole: authRequest.authContext.registeredUser?.role ?? null,
+        conversationRole: scope.roleIn.get(conversationId) ?? null
+      });
+      const conversations: ConversationListRow[] = await completeListRows(prisma, { rows: page, viewerId: userId, seesExactCount: viewerSeesExactCount });
       perfTimings.conversationsQuery = performance.now() - t0;
 
       // Optimisation : Calculer tous les unreadCounts avec le système de curseur
@@ -835,14 +817,11 @@ export function registerConversationListRoute(
           // ADMIN/BIGBOSS/MODERATOR plateforme, OU creator/admin de CETTE
           // conversation. Le second titre est ce que ce site ignorait : un
           // admin de groupe administrait 250 personnes sans jamais pouvoir en
-          // lire l'effectif. `currentUserRoleMap` porte déjà son rôle, résolu
-          // plus haut par le top-5 et son repli batché — aucune requête de plus.
+          // lire l'effectif. `viewerSeesExactCount` lit son rôle dans le périmètre
+          // déjà résolu, la même réponse que celle qui a borné le décompte.
           // #10205 — un invité (sans compte) : aucun effectif, sa seule ligne.
           ...memberCountServedToViewer(presentMemberCount(activeMembers.participants, {
-            viewerSeesExactCount: canViewExactMemberCount({
-              platformRole: authRequest.authContext.registeredUser?.role ?? null,
-              conversationRole: currentUserRoleMap.get(conversation.id) ?? null
-            })
+            viewerSeesExactCount: viewerSeesExactCount(conversation.id)
           }), authRequest.authContext),
           participants: membersServedToViewer(membersWithUser, authRequest.authContext),
           title: displayTitle,
