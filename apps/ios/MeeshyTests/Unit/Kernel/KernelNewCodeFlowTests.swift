@@ -138,6 +138,21 @@ final class KernelNewCodeFlowTests: XCTestCase {
         XCTAssertNil(KernelUnlockView.codeKind(of: nil, category: .image, remembered: .alphanumeric), "le code d'un dossier est un autre code")
     }
 
+    /// #22846 : le type du code se lit sous le geste qui le change, et seulement si la passerelle le dit.
+    @MainActor
+    func test_settings_sayTheServedKind_andNothingWithoutIt() async throws {
+        for (field, isSaid) in [(#","codeKind":"alphanumeric""#, true), ("", false)] {
+            let status = try JSONDecoder().decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE"\#(field)}"#.utf8))
+            let service = MockKernelService(status: status, grant: try KernelVaultModelTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey()))
+            let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
+            await model.refresh()
+            let screen = RenderedScreen(NavigationStack { KernelSettingsView(model: model, accountHasPassword: { true }) }, size: CGSize(width: 402, height: 874))
+            try await Task.sleep(for: .milliseconds(500))
+            XCTAssertEqual(screen.says(KernelCodeKind.alphanumeric.title), isSaid)
+            screen.dismount()
+        }
+    }
+
     @MainActor private final class ServedKind: ObservableObject {
         @Published var kind: KernelCodeKind?
         nonisolated deinit {}

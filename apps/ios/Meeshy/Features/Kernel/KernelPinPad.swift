@@ -110,10 +110,10 @@ struct KernelPinPad: View {
 
     private var typeSwitch: some View {
         Button(alphanumeric
-                   ? String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+                   ? KernelCodeKind.digits.title
                    : recommendsAlphanumeric
                        ? String(localized: "kernel.pin.useAlphanumeric.recommended", defaultValue: "Utiliser un code alphanumérique (recommandé)")
-                       : String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")) {
+                       : KernelCodeKind.alphanumeric.title) {
                 let next: KernelCodeKind = alphanumeric ? .digits : .alphanumeric
                 entry.clear()
                 chosen = next
@@ -247,6 +247,16 @@ struct KernelPinPad: View {
         guard let code = entry.submit(minimumLength: minimumLength) else { return }
         HapticFeedback.soft()
         onSubmit(code, kind)
+    }
+}
+
+extension KernelCodeKind {
+    /// Le nom d'une forme : la bascule du pavé et les réglages disent le même mot.
+    nonisolated var title: String {
+        switch self {
+        case .digits: String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
+        case .alphanumeric: String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")
+        }
     }
 }
 
