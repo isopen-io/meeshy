@@ -36,6 +36,7 @@ import { runFfmpeg } from './ffmpeg-run.js';
 import { mediaDescriptionFields } from './mediaDescriptionInput.js';
 import { declaredProvenanceFields } from './declaredProvenance.js';
 import { lensAttributionFields } from '../packs/lensAttribution.js';
+import { withDeposit, type Deposit } from './unrecordedDeposit.js';
 import { triggerMessageAttachmentAltTranslation } from './MessageAttachmentAltTranslationService.js';
 
 export interface FileToUpload {
@@ -369,6 +370,13 @@ export class UploadProcessor {
     messageId?: string,
     providedMetadata?: any
   ): Promise<UploadResult> {
+    return withDeposit((deposit) => this.depositFile(deposit, file, userId, isAnonymous, messageId, providedMetadata));
+  }
+
+  private async depositFile(
+    deposit: Deposit,
+    ...[file, userId, isAnonymous = false, messageId, providedMetadata]: Parameters<UploadProcessor['uploadFile']>
+  ): Promise<UploadResult> {
     logger.debug('uploadFile called', {
       filename: file.filename,
       mimeType: file.mimeType,
@@ -381,7 +389,9 @@ export class UploadProcessor {
       throwUploadValidationError(validation.code, validation.error);
     }
 
-    const { saved, declaredMimeType } = await this.saveAdmittedFile(file, this.generateFilePath(userId, file.filename));
+    const target = this.generateFilePath(userId, file.filename);
+    deposit.placed(path.join(this.uploadBasePath, target));
+    const { saved, declaredMimeType } = await this.saveAdmittedFile(file, target);
     const filePath = saved.relativePath;
     const savedMimeType = saved.mimeType ?? declaredMimeType;
 
@@ -441,7 +451,7 @@ export class UploadProcessor {
       ? { audioEffectsTimeline: metadata.audioEffectsTimeline } as any
       : undefined;
 
-    const attachment = await this.prisma.messageAttachment.create({
+    const attachment = await deposit.record(this.prisma.messageAttachment, storedFilePath, async () => this.prisma.messageAttachment.create({
       data: {
         messageId: finalMessageId,
         fileName: path.basename(storedFilePath),
@@ -484,7 +494,7 @@ export class UploadProcessor {
         ...mediaDescriptionFields(providedMetadata?.alt),
         ...(deferred.length > 0 ? { processingState: 'pending' } : {}),
       },
-    });
+    }));
     // File muette : la pièce reste `pending`, le balayage du worker la reprend.
     await scheduleDeferred({ queue: this.mediaQueue, target: 'messageAttachment', recordId: attachment.id, kinds: deferred });
     if (attachment.alt) triggerMessageAttachmentAltTranslation(attachment.id);
@@ -531,6 +541,13 @@ export class UploadProcessor {
     isAnonymous: boolean = false,
     messageId?: string,
     providedMetadata?: any
+  ): Promise<EncryptedUploadResult> {
+    return withDeposit((deposit) => this.depositEncryptedFile(deposit, file, userId, encryptionMode, isAnonymous, messageId, providedMetadata));
+  }
+
+  private async depositEncryptedFile(
+    deposit: Deposit,
+    ...[file, userId, encryptionMode, isAnonymous = false, messageId, providedMetadata]: Parameters<UploadProcessor['uploadEncryptedFile']>
   ): Promise<EncryptedUploadResult> {
     logger.debug('uploadEncryptedFile called', {
       filename: file.filename,
@@ -587,6 +604,7 @@ export class UploadProcessor {
     });
 
     const filePath = this.generateFilePath(userId, `${file.filename}.enc`);
+    deposit.placed(path.join(this.uploadBasePath, filePath));
     await this.saveFile(encryptionResult.encryptedBuffer, filePath);
 
     let thumbnailPath: string | undefined;
@@ -599,6 +617,7 @@ export class UploadProcessor {
     let serverCopyPath: string | undefined;
     if (encryptionResult.serverCopy && attachmentType === 'audio') {
       serverCopyPath = this.generateFilePath(userId, `${file.filename}.server.enc`);
+      deposit.placed(path.join(this.uploadBasePath, serverCopyPath));
       await this.saveFile(encryptionResult.serverCopy.encryptedBuffer, serverCopyPath);
     }
 
@@ -628,7 +647,7 @@ export class UploadProcessor {
       ? { audioEffectsTimeline: metadata.audioEffectsTimeline } as any
       : undefined;
 
-    const attachment = await this.prisma.messageAttachment.create({
+    const attachment = await deposit.record(this.prisma.messageAttachment, filePath, async () => this.prisma.messageAttachment.create({
       data: {
         messageId: messageId || null,
         fileName: path.basename(filePath),
@@ -672,7 +691,7 @@ export class UploadProcessor {
         thumbnailEncryptionIv: encryptionResult.encryptedThumbnail?.iv,
         thumbnailEncryptionAuthTag: encryptionResult.encryptedThumbnail?.authTag,
       },
-    });
+    }));
 
     return {
       id: attachment.id,
