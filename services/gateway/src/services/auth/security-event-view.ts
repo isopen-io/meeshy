@@ -23,17 +23,8 @@
  * producteur `system` n'écrivant de trace). Les lignes stockées ne sont pas
  * réécrites : le masque se pose à la lecture.
  *
- * **ET UN QUATRIÈME LECTEUR NE LE POSE PAS** (#21621). Cette phrase disait
- * « ici et nulle part ailleurs » : MESURÉ FAUX. Quatre sites lisent
- * `SecurityEvent` ; trois passent par `forAdministration` / `forAccountHolder`
- * (`routes/admin/user-sessions.ts:505`, `routes/me/security-events.ts:75`,
- * `routes/me/export-security.ts:158`) et le quatrième — `routes/me/kernel.ts`,
- * le journal du coffre — sert ses lignes SANS masque, dont `geoLocation`
- * ENTIER. Conséquence à connaître avant de reclasser quoi que ce soit :
- * **le classement des types `KERNEL_*` ci-dessous est inerte sur ce
- * journal-là.** Reclasser `KERNEL_UNLOCK_FAILED` en `third_party` pour
- * protéger la trace d'un tiers ne changerait RIEN à ce qu'il sert — fail-OPEN
- * dans un registre fermé par défaut.
+ * Quatre lecteurs, trois vues, toutes ici : `forAdministration`, `forAccountHolder` (journal du compte et export RGPD)
+ * et `forVaultJournal` (#21621). Aucun ne sert une ligne sans passer par l'une d'elles.
  */
 export type SecurityEventActor =
   /** Le titulaire, et lui seul, a pu accomplir l'acte. */
@@ -112,12 +103,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
    * titulaire : elle s'écrit sans aucun contexte (#26124, voir #21622), et
    * reste `unproven` au cas où on lui en passerait un.
    *
-   * TROIS des quatre entrées `holder` sont par ailleurs INERTES aujourd'hui —
-   * `KERNEL_CREATED` (`:320`), `KERNEL_CODE_CHANGED` (`:625`) et
-   * `KERNEL_CATEGORY_CODE_CHANGED` (`:642`) passent `context: null`, donc il
-   * n'y a rien à démasquer. Le classement y est une déclaration sur l'avenir :
-   * bénigne (l'acteur de ces trois chemins est le titulaire authentifié) mais
-   * ARMÉE le jour où quelqu'un leur passe un contexte (#21623).
+   * La création et les changements de code portent l'appareil de l'acte depuis #21623 : les lignes d'avant n'en ont pas.
    */
   KERNEL_CREATED: 'holder',
   KERNEL_UNLOCKED: 'holder',
@@ -177,4 +163,15 @@ export function forAccountHolder<T extends ActorTrace>(event: T): T {
 export function forAdministration<T extends ActorTrace>(event: T): T {
   const actor = SECURITY_EVENT_ACTORS[event.eventType];
   return actor === 'holder' || actor === 'unproven' || actor === 'system' ? event : masked(event);
+}
+
+/**
+ * Le journal du Kernel, lu coffre OUVERT (#21621). Décision : le propriétaire y voit aussi la trace d'une tentative non
+ * prouvée — appareil, ville, IP tronquée par l'appelant —, celle que le courriel d'alerte lui donne déjà. C'est la raison
+ * d'être d'un journal d'effraction : reconnaître que ce n'était pas lui. Un autre compte identifié et un type non classé
+ * restent masqués, donc reclasser un type en `third_party` agit ici aussi.
+ */
+export function forVaultJournal<T extends ActorTrace>(event: T): T {
+  const actor = SECURITY_EVENT_ACTORS[event.eventType];
+  return actor === 'holder' || actor === 'unproven' ? event : masked(event);
 }

@@ -133,6 +133,8 @@ export interface KernelAlertRequest {
   readonly lockedUntil: Date | null;
   readonly destroyAt: number;
   readonly context: KernelAttemptContext | null;
+  /** Un effacement que le propriétaire a demandé : le courriel ne le lui prête jamais sans cela. */
+  readonly byOwner?: boolean;
   /** La position GPS, seulement si le propriétaire y a consenti. */
   readonly position?: KernelAlertPosition | null;
   /** Lien « Tout supprimer maintenant » (jeton en clair, jamais stocké en clair). */
@@ -373,7 +375,7 @@ export class KernelVaultService {
    * Étape 2 : dépôt de l'enregistrement OPAQUE, de la clé maîtresse enveloppée
    * et des quatre clés de catégorie (enveloppées par MK, mode hérité).
    */
-  async finishSetup(userId: string, input: KernelSetupInput & { origin?: string; proof?: KernelCodeProof; opener?: KernelOpener }): Promise<KernelSessionGrant> {
+  async finishSetup(userId: string, input: KernelSetupInput & { origin?: string; proof?: KernelCodeProof; opener?: KernelOpener; context?: KernelAttemptContext | null }): Promise<KernelSessionGrant> {
     const { vault, byCategory, kept, proposal } = await this.readSetup(userId, input);
     await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
     const now = this.now();
@@ -394,7 +396,7 @@ export class KernelVaultService {
     await resetKernelLedger(this.prisma, vault.id, now);
     this.effects.emitState(userId, 'created', vault.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
-      userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: null,
+      userId, eventType: 'KERNEL_CREATED', severity: 'LOW', status: 'SUCCESS', description: 'My Kernel created', context: input.context ?? null,
     });
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } });
     const opened = await openKernelSession(this.prisma, { vaultId: vault.id, userId, epoch: vault.epoch, now: this.now() }, input.opener ?? null);
@@ -713,8 +715,13 @@ export class KernelVaultService {
     const session = await this.prisma.kernelSession.findUnique({ where: { tokenHash: hashKernelToken(sessionToken) } });
     const now = this.now();
     if (!session || session.userId !== userId || session.expiresAt <= now) throw new KernelServiceError('SESSION_REQUIRED');
-    const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
-    if (!vault || vault.state !== 'ACTIVE' || vault.epoch !== session.epoch || vault.id !== session.vaultId) {
+    const [vault, ledger] = await Promise.all([
+      this.prisma.kernelVault.findUnique({ where: { userId } }),
+      this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId: session.vaultId }, select: { lockedUntil: true } }),
+    ]);
+    // La pause ferme toute session, avant même que sa ligne soit effacée (#21491).
+    const paused = Boolean(ledger?.lockedUntil && ledger.lockedUntil > now);
+    if (!vault || vault.state !== 'ACTIVE' || vault.epoch !== session.epoch || vault.id !== session.vaultId || paused) {
       throw new KernelServiceError('SESSION_REQUIRED');
     }
     const expiresAt = new Date(now.getTime() + KERNEL_SESSION_TTL_MS);
@@ -790,7 +797,7 @@ export class KernelVaultService {
    * - catégorie, `OWN_CODE` : enregistrement de la catégorie + CK ré-enveloppée sous HKDF(MK ‖ export_key) ;
    * - catégorie, `INHERITED` : retrait du code propre, CK ré-enveloppée sous MK.
    */
-  async finishCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput & { origin?: string; proof?: KernelCodeProof }): Promise<void> {
+  async finishCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput & { origin?: string; proof?: KernelCodeProof; context?: KernelAttemptContext | null }): Promise<void> {
     const { session, proposal } = await this.readCodeChange(userId, sessionToken, input);
     // Un essai qui n'a pas ouvert ne touche à rien : l'ancien code reste.
     await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
@@ -815,7 +822,7 @@ export class KernelVaultService {
       });
       if (changed !== 1) throw new KernelServiceError('SESSION_REQUIRED');
       this.effects.emitState(userId, 'code-changed', session.epoch, kernelOrigin(input.origin));
-      await this.effects.recordSecurityEvent({ userId, eventType: 'KERNEL_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS', description: 'My Kernel code changed', context: null });
+      await this.effects.recordSecurityEvent({ userId, eventType: 'KERNEL_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS', description: 'My Kernel code changed', context: input.context ?? null });
       return;
     }
     const mode = input.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED';
@@ -842,7 +849,7 @@ export class KernelVaultService {
     this.effects.emitState(userId, 'category-code-changed', session.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CATEGORY_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
-      description: `My Kernel category ${input.target} → ${mode}`, metadata: { category: input.target, mode }, context: null,
+      description: `My Kernel category ${input.target} → ${mode}`, metadata: { category: input.target, mode }, context: input.context ?? null,
     });
   }
 

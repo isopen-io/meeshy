@@ -57,7 +57,6 @@ export async function announceErased(
 ): Promise<void> {
   if (!(await reserve(prisma, notice, now))) return;
   const { id, userId, vaultId, reason, erasedAt, journaledAt, mailedAt } = notice;
-  // « 0 échec » fait écrire « à ta demande » au courriel.
   const consecutiveFailures = reason === 'FAILURES' ? destroyAt : 0;
   // Deux acteurs, deux types (#21620) : la trace d'un effacement demandé est celle du propriétaire, l'autre celle de qui s'est trompé dix fois.
   // Une raison inconnue n'est jamais prêtée au propriétaire.
@@ -70,7 +69,7 @@ export async function announceErased(
   })) !== false;
   if (journaled && !journaledAt) await mark({ journaledAt: now });
   const mailed = Boolean(mailedAt) || (await notices.sendAlert({
-    userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, destroyToken: null, at: erasedAt,
+    userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, byOwner, destroyToken: null, at: erasedAt,
   })) !== false;
   if (mailed && !mailedAt) await mark({ mailedAt: now });
   // Trop vieille, elle s'arrête ici, l'envoi tenté : une réservation coupée par un arrêt du serveur n'a, elle, rien envoyé.
