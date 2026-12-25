@@ -65,6 +65,7 @@ const post = (postId, type = 'STORY') => ({ keptAt: KEPT_AT, ref: { postId, type
 const community = (communityId) => ({ keptAt: KEPT_AT, ref: { communityId } });
 const media = (more = {}) => ({ name: 'plage.jpg', mimeType: 'image/jpeg', plainSize: 10, width: 4032, height: 3024, addedAt: 788000000.5, source: 'gallery', ...more });
 const marked = (manifest, object) => ({ ...manifest, object });
+const nested = (levels) => JSON.parse('['.repeat(levels) + ']'.repeat(levels));
 // Le même texte pour l'œil et pour le `==` de Swift ; deux textes pour la loi.
 const COMPOSED = 'caf\u00e9';
 const DECOMPOSED = 'cafe\u0301';
@@ -93,6 +94,10 @@ read('un média marqué, empreinte recalculée différente : le contenu gagne', 
 read('un média sans marque ni empreinte', 'IMAGE', media(), null);
 read('le nom et la source ne changent pas l’objet', 'IMAGE', marked(media({ name: 'autre.jpg', source: 'files' }), `media:${D1}`), is(`media:${D1}`, 'held'), { contentDigest: D1 });
 read('une empreinte recalculée mal formée : aucun objet, la marque ne la remplace pas', 'IMAGE', marked(media(), `media:${D1}`), null, { contentDigest: 'abc' });
+read('64 niveaux, manifeste compris : la borne', 'IMAGE', marked(media({ futur: nested(63) }), `media:${D1}`), is(`media:${D1}`, 'held', false));
+read('65 niveaux : aucun objet', 'IMAGE', marked(media({ futur: nested(64) }), `media:${D1}`), null);
+read('65 niveaux dans un gardé : aucun objet', 'KEPT', { ...marked(kept('message', message), `message:${M1}`), futur: nested(64) }, null);
+read('mille listes côte à côte ne sont pas imbriquées', 'IMAGE', marked(media({ futur: Array.from({ length: 1000 }, () => []) }), `media:${D1}`), is(`media:${D1}`, 'held', false));
 
 const FORMS = [
   ['un nombre', 42], ['un texte vide', ''], ['un objet', { kind: 'message', id: M1 }], ['un tableau', [`message:${M1}`]], ['un booléen', true],
@@ -392,6 +397,8 @@ scene('origine inconnue : elle ne cède pas, même à un ajout avec code', [line
 scene('origine inconnue plus récente : elle ne cède pas', [line(101, mark), line(102, mark, UNKNOWN_ORIGIN)]);
 scene('origine inconnue plus ancienne : elle reste, au rang d’un ajout sans code', [line(101, mark, UNKNOWN_ORIGIN), line(102, mark)], { [id(102)]: id(101) });
 scene('un ajout avec code ne cède pas à une origine inconnue', [line(101, plain, UNKNOWN_ORIGIN), line(102, mark, CODE)]);
+scene('marque douteuse d’origine inconnue : un dépôt marqué ne lui cède pas', [line(101, doubtful, UNKNOWN_ORIGIN), line(102, mark)]);
+scene('marque douteuse d’origine inconnue plus récente : rien ne cède', [line(101, mark), line(102, doubtful, UNKNOWN_ORIGIN)]);
 scene('trois lignes marquées désignent la même', [line(101, mark), line(102, mark), line(103, mark)], { [id(102)]: id(101), [id(103)]: id(101) });
 scene('avec code, sans marque, marquée : la première gagne', [line(101, mark), line(102, plain), line(103, mark, CODE)], { [id(101)]: id(103) });
 scene('deux doublons sans marque ne cèdent jamais', [line(101, plain), line(102, plain)]);
@@ -410,7 +417,7 @@ scene('deux messages au messageId vide', [101, 102].map((n) => line(n, marked(ke
 scene('deux identifiants, « é » composé et « é » décomposé : deux messages', [COMPOSED, DECOMPOSED].map((value, index) => line(101 + index, marked(kept('message', { ...message, ref: { ...message.ref, messageId: value } }), `message:${value}`))));
 scene('deux clientItemId, « é » composé et « é » décomposé : deux lignes', [{ ...line(101, mark), clientItemId: COMPOSED }, { ...line(102, mark), clientItemId: DECOMPOSED }], { [id(102)]: id(101) });
 scene('deux messages différents', [line(101, mark), line(102, marked(kept('message', { ...message, ref: { ...message.ref, messageId: M2 } }), `message:${M2}`))]);
-const deepPad = JSON.parse('['.repeat(600) + ']'.repeat(600));
+const deepPad = nested(600);
 scene('la bonne copie ne cède pas à un dépôt au bourrage en 600 listes, que l’iPhone n’ouvre pas', [line(101, kept('message', message, { pad: deepPad })), line(102, mark)]);
 scene('la bonne copie ne cède pas à un dépôt à la date trop petite, que l’iPhone n’ouvre pas', [{ ...line(101, plain), json: rewritten(plain, '788000000.5', '1e-400') }, line(102, mark)]);
 scene('message modifié entre deux gardes : les deux restent', [line(101, mark), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))]);
@@ -443,6 +450,7 @@ for (const [name, manifest] of [['un objet vide', {}], ['sans nom', media({ name
 scene('la bonne photo ne cède pas à un média illisible, tous deux avec code', [photo(101, {}, { ...CODE, contentDigest: D1 }), photo(102, heldPhoto, { ...CODE, contentDigest: D1 })]);
 scene('la bonne photo ne cède pas à une copie au nom coupé en plein emoji, que l’iPhone n’ouvre pas', [photo(101, marked(media({ name: 'plage\ud83d' }), `media:${D1}`), { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
 scene('la bonne photo ne cède pas à une copie de taille écrite 10.0, qu’Android n’ouvre pas', [{ ...photo(101, media()), json: rewritten(media(), '"plainSize":10', '"plainSize":10.0'), contentDigest: D1 }, photo(102, heldPhoto, { contentDigest: D1 })]);
+scene('la bonne photo ne cède pas à une copie imbriquée en 512 listes, que l’iPhone n’ouvre pas', [photo(101, media({ futur: nested(512) }), { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
 scene('même média sous un autre nom', [photo(101, heldPhoto), photo(102, marked(media({ name: 'autre.jpg', source: 'files' }), `media:${D1}`))], { [id(102)]: id(101) });
 scene('même média dans deux dossiers', [photo(101, heldPhoto), line(102, heldPhoto, { folder: 'DOCUMENT' })]);
 scene('un octet différent', [photo(101, heldPhoto), photo(102, marked(media(), `media:${D2}`))]);

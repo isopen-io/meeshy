@@ -91,7 +91,10 @@ export type KernelObjectReading = {
 
 export type KernelObjectInput = {
   readonly folder: KernelFolder;
-  /** Le manifeste déchiffré. */
+  /**
+   * Le manifeste déchiffré, décodé STRICTEMENT (`new TextDecoder('utf-8', { fatal: true })`). Un octet UTF-8 invalide : aucun objet.
+   * Remplacé par « \ufffd », il donnerait un objet à une ligne que l'iPhone n'ouvre pas.
+   */
   readonly json: string;
   readonly partCount: number;
   /** L'empreinte RECALCULÉE d'un média (`kernelContentDigest`), quand l'appelant l'a. Elle l'emporte sur la marque. */
@@ -112,6 +115,8 @@ const isJsonObject = (value: unknown): value is JsonObject => typeof value === '
 const isText = (value: unknown): value is string => typeof value === 'string';
 
 const JSON_TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?|[{}[\]]|-?\d[\d.eE+-]*/g;
+/** Un manifeste en a moins de dix. Au-delà de 512, l'iPhone le refuse : la borne passe loin en dessous. */
+const MAX_LEVELS = 64;
 const WRITTEN_NOT_ZERO = /^-?[0.]*[1-9]/;
 const MEDIA_WHOLE_NUMBERS = new Set(['plainSize', 'width', 'height', 'durationMs']);
 
@@ -120,15 +125,17 @@ const overflows = (token: string): boolean => !Number.isFinite(Number(token)) ||
 
 /**
  * Ce que deux lecteurs JSON ne lisent pas pareil, et que `JSON.parse` ne laisse plus voir : une clé écrite deux fois dans un même objet
- * (échappements compris), un nombre hors de portée, un entier de média qui ne s'écrit pas en chiffres seuls (Android refuse « 10.0 »).
+ * (échappements compris), plus de `MAX_LEVELS` niveaux, un nombre hors de portée, un entier de média qui ne s'écrit pas en chiffres seuls (Android refuse « 10.0 »).
  * Suppose un JSON bien formé.
  */
 const readsDifferently = (json: string, folder: KernelFolder): boolean => {
   const open: Set<string>[] = [];
   let lastKey = '';
   for (const [token, colon] of json.matchAll(JSON_TOKEN)) {
-    if (token === '{' || token === '[') open.push(new Set());
-    else if (token === '}' || token === ']') open.pop();
+    if (token === '{' || token === '[') {
+      open.push(new Set());
+      if (open.length > MAX_LEVELS) return true;
+    } else if (token === '}' || token === ']') open.pop();
     else if (colon !== undefined) {
       const key: unknown = JSON.parse(token.slice(0, -colon.length));
       const keys = open.at(-1);
@@ -222,7 +229,7 @@ const isReadableMedia = ({ name, mimeType, plainSize, addedAt, width, height, du
   && (thumbnail === undefined || (isText(thumbnail) && thumbnail.length % 4 === 0 && BASE64_BODY.test(thumbnail)))
   && (source === undefined || isText(source));
 
-/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, bourrage mal typé, clé répétée, nombre hors de portée, demi-paire Unicode, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
+/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, bourrage mal typé, clé répétée, imbrication de plus de 64 niveaux, nombre hors de portée, demi-paire Unicode, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
 export function kernelObjectOf(input: KernelObjectInput): KernelObjectReading | null {
   const manifest = parseManifest(input);
   if (manifest === null) return null;
@@ -303,6 +310,7 @@ const canSurvive = (candidate: KernelObjectLine, line: KernelObjectLine, reading
 /**
  * La ligne devant laquelle `line` cède : la PREMIÈRE du même objet, du même dossier et de la même version. `null` : elle reste.
  * Ce qu'un appareil ignore ne fait que retirer des cessions : deux appareils qui en savent plus ou moins ne retirent jamais tout.
+ * Parcourt toute la liste : pour juger un Kernel entier, l'appelant groupe d'abord les lignes par `reading.object`, sinon le coût est quadratique.
  */
 export function supersededBy(line: KernelObjectLine, lines: readonly KernelObjectLine[]): KernelObjectLine | null {
   const { reading } = line;
