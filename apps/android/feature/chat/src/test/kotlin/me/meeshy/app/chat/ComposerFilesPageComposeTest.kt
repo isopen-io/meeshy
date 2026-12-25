@@ -142,11 +142,11 @@ class ComposerFilesPageComposeTest {
     }
 
     private var scenes: (() -> SceneSource)? = null
-    private var kept = emptyList<KernelKeepRequest>()
+    private var keptInKernel = emptyList<KernelKeepRequest>()
     private val keeping = object : KernelKeeping {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(true)
         override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false)
-        override fun keep(requests: List<KernelKeepRequest>) { kept = kept + requests }
+        override fun keep(requests: List<KernelKeepRequest>) { keptInKernel = keptInKernel + requests }
     }
 
     private fun scene(id: String, index: Int, copy: Boolean? = null) = SceneMedia(
@@ -236,8 +236,17 @@ class ComposerFilesPageComposeTest {
         tile(2).performTouchInput { longClick() }
         compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).performClick()
         compose.onNodeWithText(string(UiR.string.kernel_keep_choice_shown, 2, 2)).performClick()
-        waitFor { kept.isNotEmpty() }
-        assertThat(kept.map { it.url }).containsExactly("https://gate.test/f/deux.jpg")
+        waitFor { keptInKernel.isNotEmpty() }
+        assertThat(keptInKernel.map { it.url }).containsExactly("https://gate.test/f/deux.jpg")
+        assertThat(joined).isEmpty()
+    }
+
+    @Test
+    fun `un appui long sur un fichier offre de l'ajouter au Kernel`() {
+        openMeeshy()
+        waitFor { rows("Contrat.pdf") == 1 }
+        row("Contrat.pdf").performTouchInput { longClick() }
+        compose.onNodeWithText(string(R.string.chat_action_keep_in_kernel)).assertExists()
         assertThat(joined).isEmpty()
     }
 

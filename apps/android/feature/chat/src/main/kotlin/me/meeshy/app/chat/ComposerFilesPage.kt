@@ -1,8 +1,9 @@
 package me.meeshy.app.chat
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,12 +24,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +73,7 @@ import me.meeshy.ui.component.kit.MeeshyStateArt
 import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockAction
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -85,6 +93,7 @@ internal fun ComposerFilesPage(
     rank: (ShareableFile) -> Int?,
     onToggle: (ShareableFile) -> Unit,
     onBrowse: () -> Unit,
+    onKeep: ((ShareableFile) -> Unit)? = null,
 ) {
     val scenes = state.scenes
     if (scenes != null && state.chosen.scenes.isNotEmpty()) return ComposerScenesPage(current, accent, state, scenes, rank, onToggle)
@@ -92,13 +101,13 @@ internal fun ComposerFilesPage(
     LaunchedEffect(current, state, state.ask, state.shared.turn) {
         if (current) state.ask?.let { state.shared.answer(it) }
     }
-    if (state.chosen.isServed) return ComposerSharedMediaPage(state, accent, onBrowse) { FilesList(state, accent, rank, onToggle) }
+    if (state.chosen.isServed) return ComposerSharedMediaPage(state, accent, onBrowse) { FilesList(state, accent, rank, onToggle, onKeep) }
     when (state.outcome) {
         ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(state.chosen.label(), accent, state::searchEverywhere)
         ComposerPanelSearchOutcome.NOTHING -> ComposerPanelNothingFound(accent, state::clearSearch)
         ComposerPanelSearchOutcome.READING -> ComposerPanelReading()
         ComposerPanelSearchOutcome.LIST -> when {
-            state.found.isNotEmpty() -> FilesList(state, accent, rank, onToggle)
+            state.found.isNotEmpty() -> FilesList(state, accent, rank, onToggle, onKeep)
             state.isLoaded -> NoFile(state.chosen, accent, onBrowse)
             else -> ComposerPanelReading()
         }
@@ -121,7 +130,13 @@ private fun NoFile(filter: ComposerFilesFilter, accent: Color, onBrowse: () -> U
 }
 
 @Composable
-private fun FilesList(state: ComposerFilesState, accent: Color, rank: (ShareableFile) -> Int?, onToggle: (ShareableFile) -> Unit) {
+private fun FilesList(
+    state: ComposerFilesState,
+    accent: Color,
+    rank: (ShareableFile) -> Int?,
+    onToggle: (ShareableFile) -> Unit,
+    onKeep: ((ShareableFile) -> Unit)?,
+) {
     val files = state.found
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
@@ -136,7 +151,10 @@ private fun FilesList(state: ComposerFilesState, accent: Color, rank: (Shareable
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             items(files, key = { it.attachmentId }) { file ->
-                FileRow(file, fileMeta(file, state.me, zone, locale), accent, rank(file), state.preparing == file.attachmentId) { onToggle(file) }
+                FileRow(
+                    file, fileMeta(file, state.me, zone, locale), accent, rank(file), state.preparing == file.attachmentId,
+                    onKeep = onKeep?.let { keep -> { keep(file) } },
+                ) { onToggle(file) }
             }
         }
         MeeshyAddPanelScroller(
@@ -155,9 +173,24 @@ private fun FilesList(state: ComposerFilesState, accent: Color, rank: (Shareable
     }
 }
 
-/** La pastille du type, le nom, le sens et la date ; au bout, la préparation ou la place du fichier dans la zone. */
+/**
+ * La pastille du type, le nom, le sens et la date ; au bout, la préparation ou la place du fichier dans la zone. Un appui long
+ * offre « Ajouter au Kernel » (#23874).
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileRow(file: ShareableFile, meta: String, accent: Color, rank: Int?, preparing: Boolean, onClick: () -> Unit) {
+private fun FileRow(
+    file: ShareableFile,
+    meta: String,
+    accent: Color,
+    rank: Int?,
+    preparing: Boolean,
+    onKeep: (() -> Unit)?,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberMeeshyHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    val keepLabel = stringResource(R.string.chat_action_keep_in_kernel)
     val state = when {
         preparing -> stringResource(R.string.composer_files_preparing)
         rank != null -> stringResource(R.string.composer_panel_joined_rank, rank)
@@ -170,7 +203,13 @@ private fun FileRow(file: ShareableFile, meta: String, accent: Color, rank: Int?
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(MeeshyRadius.md))
             .background(MeeshyTheme.tokens.surfaceFill)
-            .clickable(role = Role.Button, onClickLabel = hint, onClick = onClick)
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = hint,
+                onLongClickLabel = keepLabel.takeIf { onKeep != null },
+                onLongClick = onKeep?.let { { haptics.light(); menuOpen = true } },
+                onClick = onClick,
+            )
             .semantics {
                 contentDescription = "${file.name}, $meta"
                 state?.let { stateDescription = it }
@@ -188,6 +227,15 @@ private fun FileRow(file: ShareableFile, meta: String, accent: Color, rank: Int?
             preparing -> CircularProgressIndicator(Modifier.size(20.dp), color = accent, strokeWidth = 2.dp)
             rank != null -> Box(Modifier.size(24.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
                 Text(rank.toString(), Modifier.clearAndSetSemantics {}, color = Color.White, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        if (onKeep != null) {
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text(keepLabel) },
+                    leadingIcon = { Icon(MeeshyIcons.Lock, null) },
+                    onClick = { menuOpen = false; onKeep() },
+                )
             }
         }
     }

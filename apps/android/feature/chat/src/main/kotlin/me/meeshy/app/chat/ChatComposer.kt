@@ -658,6 +658,7 @@ internal fun ChatComposer(
                     interact()
                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
                 }
+                val keepFile = rememberFilesKernelKeep(panelFiles, ioScope)
                 val filesPage: @Composable (Boolean) -> Unit = { current ->
                     ComposerFilesPage(
                         current = current,
@@ -669,6 +670,7 @@ internal fun ChatComposer(
                             ioScope.launch { panelFiles.toggle(file, joinedPieces, onPickFile, context) }
                         },
                         onBrowse = browseFiles,
+                        onKeep = keepFile,
                     )
                 }
                 CompositionLocalProvider(LocalFocusManager provides focusManager) {
