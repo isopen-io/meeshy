@@ -124,6 +124,7 @@ function doublePrisma(etat: {
         const trouves = etat.posts.filter((p) => correspond(p, where));
         return typeof take === 'number' ? trouves.slice(0, take) : trouves;
       }),
+      aggregateRaw: jest.fn(async () => []),
     },
     postReaction: { findMany: parLecteur(etat.reactions ?? []) },
     postBookmark: { findMany: parLecteur(etat.bookmarks ?? []) },

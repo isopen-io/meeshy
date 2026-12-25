@@ -164,6 +164,7 @@ const prisma = () => ({
   post: {
     findMany: jest.fn(async (args: AnyRow = {}) => store.posts.filter((p) => matches(p, args.where))),
     count: jest.fn(async (args: AnyRow = {}) => store.posts.filter((p) => matches(p, args.where)).length),
+    aggregateRaw: jest.fn(async () => []),
   },
   postReaction: emptyTable(),
   postBookmark: emptyTable(),

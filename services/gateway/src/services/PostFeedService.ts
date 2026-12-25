@@ -2,7 +2,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { readSeenCounts } from './posts/seenCounts';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { decodeCursor, encodeCursor } from '../routes/posts/types';
-import { postInclude, statusPostSelect, storyPostInclude, trayStorySelect, NOT_DELETED, type PostPayload } from './posts/postIncludes';
+import { statusPostSelect, trayStorySelect, NOT_DELETED } from './posts/postIncludes';
+import { postListSelect, storyListSelect, withTopComments, type ListedPost } from './posts/topComments';
 import { withAudienceListFor } from './posts/audienceList';
 import { withMentions, type WireReader } from './posts/postReferences';
 import { storyTrayWindow } from './posts/storyTrayWindow';
@@ -37,9 +38,6 @@ const logger = enhancedLogger.child({ module: 'PostFeedService' });
 // même fenêtre delta est très large. Au-delà, la troncature est signalée (voir
 // getStories) et le reliquat attend le prochain fetch complet.
 const STORY_TOMBSTONE_LIMIT = 500;
-
-// Feed payloads share the canonical postInclude — alias kept for callsite clarity.
-const feedPostInclude = postInclude;
 
 // ============================================
 // SCORING FUNCTIONS
@@ -157,7 +155,7 @@ export class PostFeedService {
 
     const candidates = await this.prisma.post.findMany({
       where,
-      select: feedPostInclude,
+      select: postListSelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: candidateLimit,
     });
@@ -215,7 +213,8 @@ export class PostFeedService {
     scored.sort((a, b) => b.score - a.score);
     const items = scored;
 
-    const withState = await withViewerPostState(this.prisma, userId, items.map((s) => s.post));
+    const listed = await withTopComments(this.prisma, items.map((s) => s.post));
+    const withState = await withViewerPostState(this.prisma, userId, listed);
 
     return {
       items: withState.map((post) => withMentions(hoistLocationDeep(post), served)),
@@ -404,15 +403,15 @@ export class PostFeedService {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit + 1,
         })
-      : await this.prisma.post.findMany({
+      : await withTopComments(this.prisma, await this.prisma.post.findMany({
           where,
           // Story-scoped include : l'auteur embarque isOnline/lastActiveAt pour
           // que l'interstitiel d'identité du viewer résolve la présence AU
           // moment du switch de groupe (jamais après affichage du slide).
-          select: storyPostInclude,
+          select: storyListSelect,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit + 1,
-        });
+        }));
 
     const hasMore = fetched.length > limit;
     const stories = hasMore ? fetched.slice(0, limit) : fetched;
@@ -681,7 +680,7 @@ export class PostFeedService {
 
     const candidates = await this.prisma.post.findMany({
       where: { deletedAt: NOT_DELETED, type: PostType.REEL, AND: andClauses },
-      select: feedPostInclude,
+      select: postListSelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: candidatePoolSize,
     });
@@ -745,12 +744,12 @@ export class PostFeedService {
   }
 
   /** Enrichit des réels avec l'état viewer (réactions + like + favori). */
-  private async enrichReelsForViewer(items: PostPayload[], viewerUserId: string, reader?: WireReader) {
+  private async enrichReelsForViewer(items: ListedPost[], viewerUserId: string, reader?: WireReader) {
     // Aligné sur `getFeed` PAR LA MÊME FONCTION, et non par une recopie : la
     // version précédente disait déjà « aligné sur getFeed » tout en n'exposant
     // que `isBookmarkedByMe` — le rail du reel viewer ne pouvait donc pas
     // savoir que le lecteur avait déjà reposté.
-    const withState = await withViewerPostState(this.prisma, viewerUserId, items);
+    const withState = await withViewerPostState(this.prisma, viewerUserId, await withTopComments(this.prisma, items));
     return withState.map((p) => withMentions(hoistLocationDeep(p), reader));
   }
 
@@ -898,7 +897,7 @@ export class PostFeedService {
 
     const posts = await this.prisma.post.findMany({
       where,
-      select: feedPostInclude,
+      select: postListSelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
@@ -909,7 +908,7 @@ export class PostFeedService {
       ? encodeCursor(items[items.length - 1].createdAt, items[items.length - 1].id)
       : null;
 
-    const withState = await withViewerPostState(this.prisma, viewerUserId, items);
+    const withState = await withViewerPostState(this.prisma, viewerUserId, await withTopComments(this.prisma, items));
 
     return {
       items: withState.map((p) => withMentions(hoistLocationDeep(p), served)),
@@ -959,7 +958,7 @@ export class PostFeedService {
       where,
       include: {
         post: {
-          select: feedPostInclude,
+          select: postListSelect,
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -973,7 +972,7 @@ export class PostFeedService {
       : null;
 
     const posts = items.map((b) => b.post).filter((p) => p && !p.deletedAt);
-    const withState = await withViewerPostState(this.prisma, userId, posts);
+    const withState = await withViewerPostState(this.prisma, userId, await withTopComments(this.prisma, posts));
 
     return {
       // `isBookmarkedByMe: true` sans condition : la liste EST construite depuis

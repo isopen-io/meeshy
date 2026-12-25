@@ -92,6 +92,7 @@ beforeEach(() => {
       delete: jest.fn(),
       upsert: jest.fn(),
       aggregate: jest.fn(),
+      aggregateRaw: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn(),
       createMany: jest.fn(),
       updateMany: jest.fn(),

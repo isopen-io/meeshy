@@ -337,6 +337,7 @@ describe('getStories — le tray négocie la forme pour le lecteur', () => {
           media: [],
           storyEffects,
         }]),
+        aggregateRaw: jest.fn<any>().mockResolvedValue([]),
       },
       postView: { findMany: jest.fn<any>().mockResolvedValue([]) },
       postReaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
