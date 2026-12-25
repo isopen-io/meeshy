@@ -67,6 +67,8 @@ internal fun FeedMediaCarousel(images: List<FeedPostImage>, onImageTap: ((Int) -
     val tallest = remember(images) { images.minOf { feedImageAspectRatio(it) } }
     val openLabel = stringResource(R.string.feed_open_media)
     val current = pagerState.currentPage
+    val shownMedia = LocalPostShownMedia.current
+    LaunchedEffect(shownMedia, images, current) { shownMedia?.mediaId = images.getOrNull(current)?.id }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,

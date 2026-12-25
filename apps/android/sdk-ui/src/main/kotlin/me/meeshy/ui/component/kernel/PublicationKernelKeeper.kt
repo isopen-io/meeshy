@@ -23,6 +23,7 @@ import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.PublicationKeepMedia
 import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.ui.R
@@ -38,6 +39,7 @@ public fun PublicationKeepMedia.kernelKeepRequest(): KernelKeepRequest? = Kernel
     width = width,
     height = height,
     durationMs = durationMs,
+    provenance = provenance,
 ).takeIf { KernelKeepAddress.isFetchable(url) }
 
 /**
@@ -64,12 +66,13 @@ public class PublicationKernelKeeper internal constructor(private val keeping: K
      * Le geste qui LANCE un rendu : ce qu'il rend prend le fichier une fois écrit, à une adresse `content:` de Meeshy, et le
      * garde chez le compte du geste. Le fichier est lu, puis `release` l'efface ; une adresse illisible l'efface aussitôt.
      */
-    public fun rendering(): (address: String, mimeType: String, release: () -> Unit) -> Unit {
+    public fun rendering(provenance: KeepProvenance? = null): (address: String, mimeType: String, release: () -> Unit) -> Unit {
         if (!isAvailable) return { _, _, release -> release() }
         val keep = keeping.gesture()
         return { address, mimeType, release ->
             if (KernelKeepAddress.isOnDevice(address)) {
-                keep(listOf(KernelKeepRequest(url = address, source = KernelKeepSource.PUBLICATION, mimeType = mimeType, release = release)))
+                val rendered = KernelKeepRequest(url = address, source = KernelKeepSource.PUBLICATION, mimeType = mimeType, release = release)
+                keep(listOf(rendered.from(provenance)))
             } else {
                 release()
             }

@@ -86,6 +86,8 @@ class ReelsViewModel @Inject constructor(
     private val commentSettings: PostCommentSettingsRepository? = null,
 ) : ViewModel() {
 
+    internal val shownMedia = ReelShownMedia()
+
     /** Un appel est en cours : aucun réel ne démarre sous la voix, et la lecture reprend à sa fin. */
     val isCallActive: StateFlow<Boolean> = callGate.isActiveFlow
 

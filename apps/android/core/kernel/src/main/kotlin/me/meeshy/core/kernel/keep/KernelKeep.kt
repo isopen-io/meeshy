@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.MimeTypeResolver
 
 /**
@@ -38,7 +39,13 @@ public class KernelKeepRequest(
     public val durationMs: Long? = null,
     /** Appelé une fois la garde finie de lire, succès comme refus : l'hôte efface le fichier de travail qu'il lui a remis (#22821). */
     public val release: () -> Unit = {},
+    /** De qui vient le média, et de quand (#24654) : dit sous son nom avant de garder, jamais scellé avec lui. */
+    public val provenance: KeepProvenance? = null,
 ) {
+    /** Le même média, dont l'hôte dit la provenance. */
+    public fun from(provenance: KeepProvenance?): KernelKeepRequest =
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance)
+
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
@@ -239,6 +246,7 @@ public object KernelKeepIncoming {
             durationMs = request.durationMs,
             thumbnail = thumbnail,
             origin = request.source.wire,
+            cameFrom = request.provenance,
         )
     }
 

@@ -128,4 +128,18 @@ class PublicationKernelKeepTest {
         assertThat(PublicationKernelKeep.of(story.copy(originalRepostOfId = "x"), isOwnStory = true)).isNull()
         assertThat(PublicationKernelKeep.of(story.copy(copiesAnotherOnesWork = true), isOwnStory = true)).isNull()
     }
+
+    @Test
+    fun `each media says whose files are shown, and since when`() {
+        val at = "2026-12-20T10:00:00.000Z"
+        val mine = post().copy(author = ApiAuthor(id = author, username = "awa", displayName = "Awa D."), createdAt = at)
+        assertThat(PublicationKernelKeep.of(mine, viewer)!!.whole.map { it.provenance }.toSet()).containsExactly(KeepProvenance.of("Awa D.", at))
+
+        val repost = post(emptyList(), repostOf = source(effects = null).copy(author = ApiAuthor(id = author, username = "source"), createdAt = at))
+            .copy(createdAt = "2026-12-24T10:00:00.000Z")
+        assertThat(PublicationKernelKeep.of(repost, viewer)!!.whole.first().provenance).isEqualTo(KeepProvenance.of("source", at))
+        assertThat(PublicationKernelKeep.of(post(), viewer)!!.whole.first().provenance).isNull()
+        assertThat(KeepProvenance.of(" ", at)!!.author).isNull()
+        assertThat(KeepProvenance.of(StoryItem(id = "s", createdAt = at, repostAuthorName = "Lena"), "Awa")!!.author).isEqualTo("Lena")
+    }
 }

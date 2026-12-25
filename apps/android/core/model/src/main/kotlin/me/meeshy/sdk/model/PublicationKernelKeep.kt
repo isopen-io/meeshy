@@ -10,6 +10,8 @@ data class PublicationKeepMedia(
     val width: Int? = null,
     val height: Int? = null,
     val durationMs: Long? = null,
+    /** De qui vient le média, et de quand : l'œuvre dont les fichiers sont montrés. */
+    val provenance: KeepProvenance? = null,
 )
 
 /**
@@ -48,34 +50,45 @@ data class PublicationKernelKeep(
         fun of(post: ApiPost, viewerId: String?, resolveUrl: (String) -> String = { it }): PublicationKernelKeep? {
             if (!post.isProvablyPlain && !isOwner(post.workAuthorId, viewerId)) return null
             val shown = post.media.orEmpty().ifEmpty { post.repostOf?.media.orEmpty() }
-            return offering(post.id, shown, resolveUrl)
+            return offering(post.id, shown, resolveUrl, KeepProvenance.of(post))
         }
 
         /** La même loi pour une publication CITÉE, montrée dans la carte d'un autre. */
         fun of(quoted: ApiRepostOf, viewerId: String?, resolveUrl: (String) -> String = { it }): PublicationKernelKeep? {
             val owner = quoted.author?.id?.takeIf { quoted.originalRepostOfId.isNullOrBlank() && !quoted.copiesEphemeralSource }
             if (!quoted.isProvablyPlain && !isOwner(owner, viewerId)) return null
-            return offering(quoted.id, quoted.media.orEmpty(), resolveUrl)
+            return offering(quoted.id, quoted.media.orEmpty(), resolveUrl, KeepProvenance.of(quoted))
         }
 
         /**
          * Une story est une scène : seul son auteur garde ses fichiers. Une story repartagée se range chez celui qui repartage
          * mais montre les médias de la SOURCE — elle ne se garde donc jamais, pas plus que la copie d'une story d'un autre.
          */
-        fun of(story: StoryItem, isOwnStory: Boolean, resolveUrl: (String) -> String = { it }): PublicationKernelKeep? {
+        fun of(
+            story: StoryItem,
+            isOwnStory: Boolean,
+            authorName: String? = null,
+            resolveUrl: (String) -> String = { it },
+        ): PublicationKernelKeep? {
             if (!isOwnStory || story.repostOfId != null || story.originalRepostOfId != null || story.copiesAnotherOnesWork) return null
             val medias = story.media.mapNotNull { media ->
                 media.url?.takeIf { it.isNotBlank() }?.let { url ->
                     PublicationKeepMedia(
                         id = media.id, url = resolveUrl(url), name = media.fileName?.takeIf { it.isNotBlank() }, mimeType = media.type.keepKind,
                         width = media.width, height = media.height, durationMs = media.duration?.let { it * MILLIS_PER_SECOND },
+                        provenance = KeepProvenance.of(story, authorName),
                     )
                 }
             }
             return offering(story.id, medias)
         }
 
-        private fun offering(id: String, served: List<ApiPostMedia>, resolveUrl: (String) -> String): PublicationKernelKeep? =
+        private fun offering(
+            id: String,
+            served: List<ApiPostMedia>,
+            resolveUrl: (String) -> String,
+            provenance: KeepProvenance?,
+        ): PublicationKernelKeep? =
             offering(
                 id,
                 served.sortedBy { it.order ?: Int.MAX_VALUE }.mapNotNull { media ->
@@ -83,6 +96,7 @@ data class PublicationKernelKeep(
                         PublicationKeepMedia(
                             id = media.id, url = resolveUrl(url), name = (media.originalName ?: media.fileName)?.takeIf { it.isNotBlank() },
                             mimeType = media.mimeType, width = media.width, height = media.height, durationMs = media.duration?.toLong(),
+                            provenance = provenance,
                         )
                     }
                 },
@@ -101,7 +115,7 @@ data class PublicationKernelKeep(
 val ApiPost.isRepostSourceUnavailable: Boolean get() = repostOf == null && !repostOfId.isNullOrBlank()
 
 /** Les fichiers montrés sont ceux de la source : l'enveloppe n'en porte aucun à elle. */
-private val ApiPost.showsTheRepostFiles: Boolean get() = media.isNullOrEmpty() && repostOf != null
+internal val ApiPost.showsTheRepostFiles: Boolean get() = media.isNullOrEmpty() && repostOf != null
 
 /** La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni dans sa source. */
 private val ApiPost.isProvablyPlain: Boolean

@@ -1,6 +1,7 @@
 package me.meeshy.app.stories
 
 import androidx.compose.runtime.Immutable
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.audio.BackgroundAudioAnnouncement
 import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.PublicationKernelKeep
@@ -377,6 +378,8 @@ data class StoryViewerUiState(
     /** MA story : son menu porte la coche « Autoriser à garder dans le Kernel », avec l'état servi. */
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
+    /** De qui vient cette story, et de quand : dit sous le rendu avant de le garder (#24654). */
+    val kernelProvenance: KeepProvenance? = null,
 ) {
     val hasNextGroup: Boolean get() = groupIndex < groupCount - 1
     val hasPreviousGroup: Boolean get() = groupIndex > 0

@@ -2,6 +2,7 @@ package me.meeshy.app.stories
 
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.FeedMedia
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.scene.ForegroundMediaFrame
 import me.meeshy.sdk.game.GameMomentPresence
 import me.meeshy.sdk.model.net.MediaRequestCredential
@@ -716,6 +717,7 @@ class StoryViewerViewModel @Inject constructor(
         }
         _prefetch.value = StoryPrefetchPlanner.planWindow(playback, prefetchDirection.observe(playback))
         val isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId
+        val storyAuthor = playback.authorName
         _state.value = StoryViewerUiState(
             authorName = playback.authorName,
             slides = slides,
@@ -758,7 +760,8 @@ class StoryViewerViewModel @Inject constructor(
             keepsRendered = currentItem?.let(PublicationKeepingPermission::allowsRendered) == true,
             offersKeepingPermission = currentItem?.let { PublicationKeepingPermission.isOffered(it, isOwnStory) } == true,
             allowsKeeping = currentItem?.allowKeeping == true,
-            kernelKeep = currentItem?.let { item -> PublicationKernelKeep.of(item, isOwnStory) { resolveMediaUrl(it, config.apiBaseUrl) } },
+            kernelKeep = currentItem?.let { item -> PublicationKernelKeep.of(item, isOwnStory, storyAuthor) { resolveMediaUrl(it, config.apiBaseUrl) } },
+            kernelProvenance = currentItem?.let { KeepProvenance.of(it, storyAuthor) },
         )
     }
 

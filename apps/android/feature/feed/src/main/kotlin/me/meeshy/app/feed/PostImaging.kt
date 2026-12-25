@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import java.io.File
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.PublicationKeepingPermission
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.card.PostCardImaging
@@ -31,7 +32,7 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyTheme
 
 @Immutable
-data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?)
+data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?, val provenance: KeepProvenance? = null)
 
 /** Garde dans le Kernel le RENDU des scènes d'une œuvre dont l'auteur le permet (#22821) ; `null` hors de l'application. */
 typealias SceneKernelKeeper = (scenes: PostImagerScenes) -> Unit
@@ -53,7 +54,7 @@ data class FeedPostKeeping(
             allowed = post.allowKeeping,
             rendered = post.renderedKeepWork?.let { work ->
                 val scenes = work.sceneItems()?.items ?: listOf(work.toStoryItem()).filter { it.storyEffects.composesScene() }
-                scenes.takeIf { it.isNotEmpty() }?.let { PostImagerScenes(it, work.authorAccentHex()) }
+                scenes.takeIf { it.isNotEmpty() }?.let { PostImagerScenes(it, work.authorAccentHex(), KeepProvenance.of(work)) }
             },
         )
     }

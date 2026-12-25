@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.io.File
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.composer.scene.SceneExportPlan
 import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
@@ -18,12 +19,12 @@ import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
  * c'est faire le geste ; ce qu'elle rend reçoit le fichier. `null` : l'export a échoué ou s'est arrêté, et l'a déjà dit.
  */
 @Composable
-fun rememberRenderedKernelKeep(): () -> (File?) -> Unit {
+fun rememberRenderedKernelKeep(): (KeepProvenance?) -> (File?) -> Unit {
     val context = LocalContext.current
     val keeper by rememberUpdatedState(rememberPublicationKernelKeeper())
     return remember(context) {
-        {
-            val keep = keeper.rendering()
+        { provenance ->
+            val keep = keeper.rendering(provenance)
             val receive: (File?) -> Unit = { file ->
                 if (file != null) {
                     val address = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -37,14 +38,14 @@ fun rememberRenderedKernelKeep(): () -> (File?) -> Unit {
 
 /** La même garde pour les scènes d'une publication du fil, projetées au geste par la projection du lecteur. */
 @Composable
-fun rememberSceneKernelKeep(key: String): (scenes: List<StoryItem>, accentHex: String?) -> Unit {
+fun rememberSceneKernelKeep(key: String): (scenes: List<StoryItem>, accentHex: String?, provenance: KeepProvenance?) -> Unit {
     val projector: RepostSceneViewModel = hiltViewModel()
     val export by rememberUpdatedState(rememberSceneVideoExport(key) { emptyList() })
     val keep = rememberRenderedKernelKeep()
     return remember(projector, keep) {
-        { items, accentHex ->
+        { items, accentHex, provenance ->
             val accent = accentHex ?: EXPORT_FALLBACK_ACCENT
-            export.renderWhole(items.map { it to projector.slideOf(it, accentHex = accent) }, keep())
+            export.renderWhole(items.map { it to projector.slideOf(it, accentHex = accent) }, keep(provenance))
         }
     }
 }
