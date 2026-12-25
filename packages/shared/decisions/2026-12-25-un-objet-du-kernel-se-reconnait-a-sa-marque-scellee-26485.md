@@ -18,7 +18,7 @@ Décision du porteur du 2026-12-25 : « on ne garde qu'une copie d'un même obje
 
 ### Alternatives écartées
 
-- **Un `clientItemId` déterministe.** La réponse « déjà gardé » dirait au serveur, ou à qui tient le téléphone, ce que contient le Kernel. Et un envoi interrompu serait repris sous une autre clé : l'élément deviendrait illisible.
+- **Un `clientItemId` déterministe pour une garde à la main.** La réponse « déjà gardé » dirait au serveur, ou à qui tient le téléphone, ce que contient le Kernel. Et un envoi interrompu serait repris sous une autre clé : l'élément deviendrait illisible. Seule la copie automatique de #26058 en a un (D5 de la conception) : il dérive d'une clé secrète, un envoi interrompu ne se reprend que si l'enveloppe s'ouvre, et la marque s'y ajoute.
 - **Une clé d'empreinte sur l'appareil**, pour reconnaître un doublon sans le code. Elle ouvrirait la même brèche, téléphone déverrouillé en main.
 - **Le SHA-256 du fichier entier** : impossible dans un navigateur sans charger tout le fichier.
 
@@ -79,6 +79,22 @@ Relectures indépendantes du même jour, « bloquant » sur le premier point, co
 | Une moitié d'emoji isolée (demi-paire Unicode) dans un nom coupé : verdict non écrit | **Corrigé dans la loi** : aucun objet. JavaScript la lit, `JSONDecoder` de Swift refuse tout le manifeste (vérifié sous macOS 27) ; la copie que l'iPhone ouvre aurait cédé à celle qu'il n'ouvre pas. |
 | Remplissage de la vignette sans témoin | **Corrigé** : `A===`, `====` et `AA=A` sont illisibles. |
 | Rang d'une marque douteuse sans vecteur | **Corrigé** : trois scènes, dont une douteuse avec code devancée par une ligne sans marque avec code. |
+
+### Ce que l'audit de la version finale a changé
+
+`auditeur-adversarial` (15:56), relecture jumelle et recette du même jour, sur `efd020dab63` : des points mineurs, aucun bloquant. Tous ne visent que des manifestes fabriqués ou de futurs miroirs ; aucune app n'écrit ces formes.
+
+| Point | Réponse |
+|---|---|
+| `pad` jamais typé : une bonne copie cédait à une copie au bourrage en 600 listes, que l'iPhone n'ouvre pas | **Corrigé dans la loi** : un `pad` présent qui n'est pas un texte ne donne aucun objet. Rejoué sous macOS 27 : `JSONDecoder` refuse tout le manifeste. |
+| `addedAt: 1e-400` : JavaScript lit zéro, Swift refuse | **Corrigé dans la loi, pour tout nombre** : la latitude d'un lieu ou le rang d'une pièce ouvraient la même brèche. Trop grand ou trop petit pour un double, un nombre ne donne aucun objet. Rejoué : Swift refuse `1e-400` en date, kotlinx 1.7.3 lit `0.0`. Un miroir Swift bâti sur `StickerJSONValue` voit ce nombre en `.unreadable`. |
+| `plainSize: 10.0` d'un média : aucun vecteur ne tranchait | **Corrigé dans la loi** : aucun objet. Exécuté : le décodeur `Long` de kotlinx 1.7.3, celui de l'app Android, refuse `10.0` ; Swift l'accepte. `plainSize`, `width`, `height` et `durationMs` d'un média s'écrivent en chiffres seuls, donc `1e1` est refusé aussi. Un gardé n'est pas visé : ses trois lecteurs passent par un nombre à virgule. |
+| Un champ inconnu nommé `__proto__`, vide, passait pour connu | **Corrigé dans la loi** : seuls les champs écrits se comparent. |
+| `_id` en majuscules du côté de la ligne qui céderait, sans vecteur | **Corrigé** : la scène symétrique. La loi était juste. |
+| Clé répétée avec un blanc avant les deux-points, sans vecteur | **Corrigé** : une espace, un saut de ligne, et un cas sans répétition. La loi était juste. |
+| Texte comparé sans sa casse ou sans ses espaces de bord, sans vecteur | **Corrigé** : deux vecteurs. La loi était juste. |
+| D5, que lira #26058, ne disait rien de la marque ni de l'exception | **Corrigé** dans D5 et ci-dessus. |
+| Deux lignes peuvent désigner deux survivantes différentes (une douteuse avec code, deux marquées avec code, un dépôt marqué) | Voulu : la douteuse fait partir un dépôt, jamais un ajout avec code. Les deux désignées restent, rien ne se perd. |
 
 ### Conséquences
 
