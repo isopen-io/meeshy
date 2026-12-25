@@ -33,6 +33,7 @@ enum KernelKeptCopy {
     static func unconfirmed(_ subject: KernelKeptParcel.Subject) -> String { subject == .message ? unconfirmed : KernelBookmarkCopy.unconfirmed }
 
     static var kept: String { String(localized: "kernel.kept.done", defaultValue: "Message gardé dans le Kernel") }
+    static var alreadyKept: String { String(localized: "kernel.kept.already", defaultValue: "Déjà dans ton Kernel") }
     static var tooLarge: String { String(localized: "kernel.kept.tooLarge", defaultValue: "Ce message est trop volumineux pour le Kernel.") }
 
     static var notKept: String { String(localized: "kernel.kept.notKept", defaultValue: "Message non gardé. Recommence depuis la conversation.") }

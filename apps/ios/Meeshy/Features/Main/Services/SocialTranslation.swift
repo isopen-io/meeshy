@@ -270,6 +270,8 @@ nonisolated enum SocialTranslationReread {
             await text(in: versions(of: content.target, postId: storyId, commentId: commentId), language: language)
         case .story(let storyId, nil):
             await text(in: versions(ofStory: storyId), language: language)
+        case .mood(let statusId):
+            await text(in: versions(of: content.target, postId: statusId, commentId: nil), language: language)
         case .message:
             nil
         }

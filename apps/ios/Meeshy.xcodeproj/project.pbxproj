@@ -4724,6 +4724,7 @@
 		CB5B461C9FA0DA9D383D2715 /* PostDetailHeaderIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52D554B260588ED52D5B4FF0 /* PostDetailHeaderIdentity.swift */; };
 		CB69DEB192A278078C4E983D /* ProfileSectionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2AAB3F225BDB623FB93C5B9 /* ProfileSectionsTests.swift */; };
 		CB6FE9A9E9C940AF24F7C942 /* KeypadViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A16767B9BEE9022C5FA208D /* KeypadViewModel.swift */; };
+		CB804ED3E2AA35C228A327B7 /* KernelLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552FDF0A2B25FB98290E78F2 /* KernelLookup.swift */; };
 		CB8A23A6332C56ED769E7628 /* iPadRootView+Overlays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0657278C679C2B31B12E21BD /* iPadRootView+Overlays.swift */; };
 		CB8F42BF285D0AF7FD5FAB02 /* PostReactionPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA9E8CAFE3A887D2A25A0DC /* PostReactionPalette.swift */; };
 		CB9FDFFC6C277B23F4093615 /* ConversationView+DraftThumbnails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 965810548CB689A8740A9B23 /* ConversationView+DraftThumbnails.swift */; };
@@ -8024,6 +8025,7 @@
 		54E7324E9E4316F0824954FC /* MessageListViewController+Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageListViewController+Appearance.swift"; sourceTree = "<group>"; };
 		550FA178EBFE73DB529DB73E /* VoIPPushManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoIPPushManager.swift; sourceTree = "<group>"; };
 		552184AAFAE12C987F605427 /* EpureCarteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EpureCarteTests.swift; sourceTree = "<group>"; };
+		552FDF0A2B25FB98290E78F2 /* KernelLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelLookup.swift; sourceTree = "<group>"; };
 		553832C8E1D7EBE42F2D905E /* CallManager+DeclineReply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallManager+DeclineReply.swift"; sourceTree = "<group>"; };
 		5549F225952359978C2E89F3 /* MessageListViewController+ScrollDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MessageListViewController+ScrollDelegate.swift"; sourceTree = "<group>"; };
 		554C0E967FB2C8153FC1564A /* AudioRecorderManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorderManagerTests.swift; sourceTree = "<group>"; };
@@ -15696,6 +15698,7 @@
 				3A06A87CF1215E8E274E9EA4 /* KernelKeptSource.swift */,
 				CB74EBAD6805FDFD383E269A /* KernelKeptVoice.swift */,
 				26EFBDC446DAF91BCE5A4080 /* KernelLiveBookmarks.swift */,
+				552FDF0A2B25FB98290E78F2 /* KernelLookup.swift */,
 				8FF9D17388039BB0FED48833 /* KernelMemoryResourceLoader.swift */,
 				9F2E8EDDA1251DEF0ACE44EF /* KernelOpaqueProvider.swift */,
 				EA4852994F68705D32FDD40A /* KernelPanelLock.swift */,
@@ -21913,6 +21916,7 @@
 				92C02FD200B35EB8B4214CED /* KernelKeptSource.swift in Sources */,
 				E7D29A514C87350CF6FE61B3 /* KernelKeptVoice.swift in Sources */,
 				2ED5B506AE54C7636B335798 /* KernelLiveBookmarks.swift in Sources */,
+				CB804ED3E2AA35C228A327B7 /* KernelLookup.swift in Sources */,
 				6B4BF10824C64ABEFD1E6E42 /* KernelMemoryResourceLoader.swift in Sources */,
 				4C2087A04D88186F52E2C0A3 /* KernelOpaqueProvider.swift in Sources */,
 				B05DB83187F74ED0ABFE9EE1 /* KernelPanelLock.swift in Sources */,
