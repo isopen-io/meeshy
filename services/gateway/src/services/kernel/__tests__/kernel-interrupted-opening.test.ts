@@ -426,6 +426,18 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(await refusalOf(h.begin())).toBeNull();
   });
 
+  it('un code juste que la base n’a pas pu inscrire, trop sollicitée : la place est rendue, et l’essai suivant ouvre', async () => {
+    let crowded = false;
+    const h = await openedVault((server) => ({ ...server, finishLogin: async (...args) => { const proven = await server.finishLogin(...args); crowded = true; return proven; } }));
+    const { $transaction } = h.prisma;
+    h.prisma.$transaction = (run) => (crowded ? Promise.reject(Object.assign(new Error('write conflict'), { code: 'P2034' })) : $transaction(run));
+    expect(await refusalOf(h.attempt(CODE))).toMatchObject({ code: 'P2034' });
+    h.prisma.$transaction = $transaction;
+    expect(h.ledger()).toMatchObject({ pendingLoginId: null });
+    expect(await h.attempt(CODE)).toBe(true);
+    expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+  });
+
   it('une requête que la bibliothèque refuse rend la place aussitôt', async () => {
     let broken = true;
     const h = await openedVault((server) => ({
