@@ -207,10 +207,12 @@ describe('unread counts — parité getUnreadCountsForParticipants / getUnreadCo
       where: { conversationId: CONVERSATION_ID, deletedAt: null, createdAt: { gt: lastReadMessageCreatedAt } },
       select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },
       orderBy: { createdAt: 'asc' },
+      take: 200,
     });
   });
 
-  it('les deux chemins passent par UN SEUL `message.findMany`, jamais par `message.count` (implémentation partagée)', async () => {
+  // Une fenêtre LONGUE se compte dans la base (#26457) : `unread-lone-reader-on-mongod.test.ts`.
+  it('les deux chemins passent par UN SEUL `message.findMany`, jamais par `message.count` sur une fenêtre courte (implémentation partagée)', async () => {
     mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
     mockPrisma.message.findMany.mockResolvedValue([]);
     mockPrisma.participant.findMany.mockResolvedValueOnce([participantRow()]);

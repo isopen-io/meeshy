@@ -5,7 +5,8 @@
  */
 import type { PollPrisma } from '../../../../services/polls/pollService';
 
-type StoredPoll = Record<string, unknown> & { id: string; messageId: string; closedAt: Date | null };
+/** `closedAt` est ABSENT d'un sondage ouvert, comme en base : seule la branche `isSet: false` l'apparie. */
+type StoredPoll = Record<string, unknown> & { id: string; messageId: string; closedAt?: Date | null };
 type StoredVote = { pollId: string; participantId: string; optionIds: string[] };
 
 export function memoryPollPrisma(options: { readonly messageAlive?: boolean; readonly upsertConflictsOnce?: boolean } = {}) {
@@ -15,13 +16,13 @@ export function memoryPollPrisma(options: { readonly messageAlive?: boolean; rea
   const prisma: PollPrisma = {
     poll: {
       create: async ({ data }) => {
-        const row = { id: `507f1f77bcf86cd7994390a${polls.length}`, closedAt: null, ...data } as StoredPoll;
+        const row = { id: `507f1f77bcf86cd7994390a${polls.length}`, ...data } as StoredPoll;
         polls.push(row);
         return row as never;
       },
       findUnique: async ({ where }) => (polls.find((poll) => poll.messageId === where.messageId) ?? null) as never,
       updateMany: async ({ where, data }) => {
-        const matching = polls.filter((poll) => poll.id === where.id && poll.closedAt === null);
+        const matching = polls.filter((poll) => poll.id === where.id && where.OR.some(({ closedAt }) => (closedAt === null ? poll.closedAt === null : !('closedAt' in poll))));
         matching.forEach((poll) => Object.assign(poll, data));
         return { count: matching.length };
       },

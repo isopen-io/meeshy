@@ -246,10 +246,11 @@ describe('StoryTextObjectTranslationService', () => {
 
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('author-1'));
       expect(toArgs).toContain(ROOMS.feed('user-A'));
       expect(toArgs).toContain(ROOMS.feed('user-B'));
+      expect(io.to).toHaveBeenCalledTimes(1); // l'audience se nomme en une émission (#26460)
     });
   });
 
@@ -265,7 +266,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('author-1'));
       expect(toArgs).toContain(ROOMS.feed('friend-A'));
       expect(toArgs).toContain(ROOMS.feed('friend-B'));
@@ -288,7 +289,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toContain(ROOMS.feed('friend-A'));
       expect(toArgs).not.toContain(ROOMS.feed('friend-B'));
     });
@@ -308,7 +309,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       expect(prisma.friendRequest.findMany).not.toHaveBeenCalled();
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toEqual([ROOMS.feed('author-1')]);
       expect(toArgs).not.toContain(ROOMS.feed('friend-A'));
       expect(toArgs).not.toContain(ROOMS.feed('friend-B'));
@@ -324,7 +325,7 @@ describe('StoryTextObjectTranslationService', () => {
 
       await service.handleTranslationCompleted(BASE_PARAMS);
 
-      const toArgs = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const toArgs = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(toArgs).toEqual([ROOMS.feed('author-1')]);
     });
   });
@@ -520,7 +521,7 @@ describe('StoryTextObjectTranslationService', () => {
         translations: { en: 'Hello' },
       });
 
-      const rooms = (io.to as jest.Mock).mock.calls.map(([r]: [string]) => r);
+      const rooms = [...new Set((io.to as jest.Mock).mock.calls.flat(2))];
       expect(rooms).toContain(ROOMS.feed('author-1'));
       expect(rooms).toContain(ROOMS.feed('viewer-9'));
     });

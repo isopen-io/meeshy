@@ -517,6 +517,123 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(targets, ["VAULT"])
     }
 
+    /// #22929 — un changement qui ne dit pas sa forme l'efface : elle part avec le code. Un dossier n'en a pas.
+    func test_changeVaultCode_saysTheKindOfTheCode_aFolderSaysNone() async throws {
+        let (model, service, _) = try await openedModel()
+
+        _ = await model.changeVaultCode(to: "nouveau-code-7", kind: .alphanumeric)
+        _ = await model.setOwnCode("284917", for: .video)
+
+        let kinds = await service.codeKinds
+        XCTAssertEqual(kinds, [.alphanumeric, nil])
+    }
+
+    func test_changeVaultCode_opensOnceBeforePosingTheCode() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertTrue(changed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [KernelCodeProof(trialToken: "trial", finishLoginRequest: "finish")])
+    }
+
+    func test_aNewCodeWhoseKeyArrivesAltered_isNeverPosed() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.alterWrappedKeys()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertFalse(changed)
+        XCTAssertTrue(model.isOpen, "l'ancien code reste, et le Kernel aussi")
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelCodeNotProven()))
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "rien n'est posé")
+    }
+
+    func test_removingAnOwnCodeWhoseKeyArrivesAltered_keepsThatCode() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.alterWrappedKeys()
+
+        let removed = await model.removeOwnCode(for: .image)
+
+        XCTAssertFalse(removed)
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelCodeNotProven()))
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "l'ancienne clé reste en place")
+    }
+
+    func test_removingAnOwnCode_sendsTheProofOfTheKeyReceived() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let removed = await model.removeOwnCode(for: .image)
+
+        XCTAssertTrue(removed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [KernelCodeProof(trialToken: "trial", finishLoginRequest: "")])
+    }
+
+    /// #24521 — la réponse d'une écriture partie avant la sortie ne referme pas le coffre rouvert entre-temps.
+    func test_aSettingAnsweredAfterLeavingAndReopening_touchesNeitherTheKeysNorTheError() async throws {
+        let writes: [(name: String, run: @MainActor (KernelVaultModel) async -> Bool)] = [
+            ("changer le code", { await $0.changeVaultCode(to: "nouveau-code-7") }),
+            ("code d'un dossier", { await $0.setOwnCode("code-du-dossier-1", for: .image) }),
+            ("retirer le code d'un dossier", { await $0.removeOwnCode(for: .image) }),
+        ]
+        for write in writes {
+            let (model, service, _) = try await openedModel()
+            await service.hold(.codeFinish)
+            let writing = Task { await write.run(model) }
+            await service.untilWaiting(at: .codeFinish)
+
+            await model.leave().value
+            let reopened = await model.unlock(code: "code-du-kernel-1")
+            XCTAssertEqual(reopened, .opened, write.name)
+            await service.refuseCodeFinish(with: .sessionRequired)
+            await service.release(.codeFinish)
+            let applied = await writing.value
+
+            XCTAssertFalse(applied, write.name)
+            XCTAssertTrue(model.isOpen, write.name)
+            XCTAssertNotNil(model.masterKeyIfOpen, write.name)
+            XCTAssertNil(model.lastError, write.name)
+        }
+    }
+
+    /// Sans sortie entre-temps, la même réponse ferme le coffre et le dit.
+    func test_aSettingRefusedForItsSession_stillClosesTheKernelItLeftFrom() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.refuseCodeFinish(with: .sessionRequired)
+
+        let applied = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertFalse(applied)
+        XCTAssertNil(model.masterKeyIfOpen)
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelServiceError.sessionRequired))
+    }
+
+    func test_aCreationWithOneAlteredFolderKey_createsNothing() async throws {
+        let (model, service) = try unopenedModel()
+        await service.alterOneFolder()
+
+        let outcome = await model.create(code: "code-du-kernel-1")
+
+        XCTAssertEqual(outcome, .failed)
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "rien n'est créé")
+    }
+
+    func test_aGatewayWithoutTrials_stillChangesTheCode() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.forgetTrials()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertTrue(changed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [nil])
+    }
+
     // MARK: - Éléments
 
     func test_takenNames_listsACategoryNotYetOpened_soANewNameNeverRepeatsIt() async throws {
@@ -543,6 +660,37 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertNil(thumbnails.image(for: "gone"))
     }
 
+    /// Une liste partie avant une suppression rapporte encore l'élément : elle ne le ramène pas (#24586).
+    func test_delete_duringAListingInFlight_neverBringsTheItemBack() async throws {
+        let thumbnails = KernelThumbnailCache()
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(thumbnails: thumbnails, categoryKey: ck)
+        let kept = try Self.sealedRow(id: "kept", categoryKey: ck)
+        await service.serve(rows: [kept, try Self.sealedRow(id: "gone", categoryKey: ck)])
+        await model.loadEntries(.image)
+        let gone = try XCTUnwrap(model.entries[.image]?.first { $0.id == "gone" })
+        await service.hold(.items)
+
+        let listing = Task { await model.loadEntries(.image) }
+        await service.untilWaiting(at: .items)
+        let deleting = Task { await model.delete(gone) }
+        var waiting = 0
+        for _ in 0..<200 where waiting < 2 {
+            waiting = await service.waiting(at: .items)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"], "retiré sans attendre la relecture")
+        await service.releaseOne(.items)
+        await listing.value
+
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
+        XCTAssertNil(thumbnails.image(for: "gone"))
+        await service.serve(rows: [kept])
+        await service.release(.items)
+        await deleting.value
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["kept"])
+    }
+
     /// Une vidéo de réel se scelle PART PAR PART pendant l'envoi : chaque part
     /// part dans l'ordre, et leur suite s'ouvre en l'original.
     func test_add_sealsAndSendsEachPartInTurn_andTheirSequenceOpensToTheOriginal() async throws {
@@ -561,6 +709,27 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(uploaded.map(\.index), [0, 1, 2])
         let dek = try KernelCrypto.unwrapItemKey(created.wrappedDek, categoryKey: ck, clientItemId: created.clientItemId)
         XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
+    }
+
+    /// #24641 — un élément ajouté paraît sans attendre de relecture, et une relecture ne le double pas.
+    func test_add_showsTheItemWithoutWaiting_thenOneRereadingConfirmsIt() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "avant", categoryKey: ck)])
+        await model.loadEntries(.image)
+        let before = await service.itemRequests.count
+
+        let kept = await model.add(KernelIncoming(data: Data(repeating: 3, count: 64), name: "plage.jpg", mimeType: "image/jpeg",
+                                                  category: .image, source: "publication"), relists: false)
+
+        XCTAssertTrue(kept)
+        XCTAssertEqual(model.entries[.image]?.map(\.manifest.name).first, "plage.jpg")
+        XCTAssertEqual(model.entries[.image]?.count, 2)
+        let after = await service.itemRequests.count
+        XCTAssertEqual(after, before, "aucune relecture par élément")
+        let shown = try XCTUnwrap(model.entries[.image]?.first)
+        XCTAssertEqual(try KernelVaultModel.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
+                       "la ligne montrée s'ouvre comme celle que servira la passerelle")
     }
 
     /// La validation passe côté serveur mais sa réponse se perd : le nouvel
@@ -689,6 +858,45 @@ final class KernelVaultModelTests: XCTestCase {
         guard case .pausedUntil = KernelVaultModel.phase(for: status, isOpen: false, now: before) else {
             return XCTFail("pendant la pause, le pavé reste fermé")
         }
+    }
+
+    /// #24575 — hors ligne, la fin de la pause rend le pavé : l'écran ne reste pas figé à zéro.
+    func test_pauseElapsed_offline_givesThePadBack() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.failStatusReads()
+
+        await model.pauseElapsed(now: end.addingTimeInterval(1))
+
+        XCTAssertEqual(model.phase, .locked(model.lockInfo))
+    }
+
+    func test_pauseElapsed_theGatewayExtendedThePause_staysPaused() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.serveStatus(try Self.status(failures: 5, before: 2, lockedUntil: "2099-01-02T00:00:00.000Z"))
+
+        await model.pauseElapsed(now: end.addingTimeInterval(1))
+
+        XCTAssertEqual(model.phase, .pausedUntil(end.addingTimeInterval(24 * 3_600), failures: 5))
+    }
+
+    /// Réveillé trop tôt, l'écran garde sa pause.
+    func test_pauseElapsed_beforeTheEnd_offline_staysPaused() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.failStatusReads()
+
+        await model.pauseElapsed(now: end.addingTimeInterval(-1))
+
+        XCTAssertEqual(model.phase, .pausedUntil(end, failures: 3))
+    }
+
+    private func pausedModel() async throws -> (KernelVaultModel, MockKernelService, Date) {
+        let status = try Self.status(failures: 3, before: 2, lockedUntil: "2099-01-01T00:00:00.000Z")
+        let service = MockKernelService(status: status)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        let end = try XCTUnwrap(status.lockedUntil)
+        XCTAssertEqual(model.phase, .pausedUntil(end, failures: 3))
+        return (model, service, end)
     }
 
     // MARK: - Fabrique
@@ -887,13 +1095,43 @@ actor MockKernelService: KernelServiceProviding {
 
     func failSetupFinish(with error: Error?) { setupFinishError = error }
     func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
+    /// La session dont se servait l'écriture a été révoquée entre-temps.
+    private var codeFinishError: KernelServiceError?
+    func refuseCodeFinish(with error: KernelServiceError?) { codeFinishError = error }
     /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
     func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
 
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
-                     epoch: Int?) async throws -> KernelSessionGrant {
+    /// `true` : la clé arrive altérée à la passerelle ; `knowsTrials` faux : une passerelle d'avant #26067.
+    private var altersWrappedKeys = false
+    private var knowsTrials = true
+    private(set) var proofs: [KernelCodeProof?] = []
+    func alterWrappedKeys() { altersWrappedKeys = true }
+    func forgetTrials() { knowsTrials = false }
+
+    /// `true` : seule une clé de dossier arrive altérée à la création (#26438).
+    private var altersOneFolder = false
+    func alterOneFolder() { altersOneFolder = true }
+
+    private func trial(of wrapped: String, categories: [KernelService.WrappedCategory]? = nil) -> KernelCodeTrial? {
+        guard knowsTrials else { return nil }
+        let received = categories?.map { row in
+            altersOneFolder && row.category == .document ? KernelService.WrappedCategory(category: row.category, wrappedKey: String(row.wrappedKey.reversed())) : row
+        }
+        return KernelCodeTrial(wrappedKey: altersWrappedKeys ? String(wrapped.reversed()) : wrapped, loginResponse: "resp", trialToken: "trial", categories: received)
+    }
+    func setupTrial(_ proposal: KernelSetupProposal, startLoginRequest: String) async throws -> KernelCodeTrial? {
+        trial(of: proposal.wrappedMasterKey, categories: proposal.categories)
+    }
+    func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
+                   startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {
+        trial(of: wrappedKey)
+    }
+
+    func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
         origins.append(origin)
-        finishedEpochs.append(epoch)
+        proofs.append(proof)
+        finishedEpochs.append(proposal.epoch)
+        codeKinds.append(proposal.codeKind)
         await pass(.setupFinish)
         if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }
@@ -918,7 +1156,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock, codeFinish }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -988,8 +1226,15 @@ actor MockKernelService: KernelServiceProviding {
         codeTargets.append(target)
         return "reg-response"
     }
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
+    /// Les formes de code reçues à la création et aux changements, dans l'ordre (#22929).
+    private(set) var codeKinds: [KernelCodeKind?] = []
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                    proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        codeKinds.append(codeKind)
         origins.append(origin)
+        proofs.append(proof)
+        await pass(.codeFinish)
+        if let codeFinishError { throw codeFinishError }
         if failingCodeTargets.contains(target) { throw KernelServiceError.server(status: 500) }
         return currentStatus
     }

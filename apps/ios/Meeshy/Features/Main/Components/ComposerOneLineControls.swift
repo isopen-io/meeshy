@@ -101,7 +101,6 @@ struct ComposerHoldButton<Content: View>: View {
     private func fireHold() {
         guard let onHold else { return }
         hold.fire()
-        HapticFeedback.medium()
         onHold()
     }
 }
@@ -121,7 +120,7 @@ struct ComposerHoldGesture: ViewModifier {
                     LongPressGesture(minimumDuration: ComposerCameraPress.longPressDuration,
                                      maximumDistance: ComposerCameraPress.longPressMaxMovement)
                         .onChanged { _ in onBegan() }
-                        .onEnded { _ in HapticFeedback.medium(); onHold() })
+                        .onEnded { _ in onHold() })
                 .accessibilityAction(named: Text(name), onHold)
         } else {
             content

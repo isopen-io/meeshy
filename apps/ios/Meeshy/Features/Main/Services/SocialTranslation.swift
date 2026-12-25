@@ -26,7 +26,7 @@ final class SocialTranslation: ObservableObject {
     private let reader: @MainActor () -> MeeshyUser?
     private let readInterfaceLanguage: () -> String
     private var interfaceLanguage: String
-    private let reread: @Sendable (TranslatableContent, String) async -> String?
+    private let reread: @Sendable @concurrent (TranslatableContent, String) async -> String?
     private var cancellables: Set<AnyCancellable> = []
 
     init(
@@ -35,7 +35,7 @@ final class SocialTranslation: ObservableObject {
         socket: any SocialSocketProviding = SocialSocketManager.shared,
         reader: @escaping @MainActor () -> MeeshyUser? = { AuthManager.shared.currentUser },
         interfaceLanguage: @escaping () -> String = { AppGroupInterfaceLanguageStore().publishedCode ?? "fr" },
-        reread: @escaping @Sendable (TranslatableContent, String) async -> String? = SocialTranslationReread.version
+        reread: @escaping @Sendable @concurrent (TranslatableContent, String) async -> String? = SocialTranslationReread.version
     ) {
         self.center = center
         self.store = store
@@ -267,7 +267,7 @@ extension SocialTranslation: TranslationContentHost {
 nonisolated enum SocialTranslationReread {
     private static let commentPage = 50
 
-    static let version: @Sendable (TranslatableContent, String) async -> String? = { content, language in
+    static let version: @Sendable @concurrent (TranslatableContent, String) async -> String? = { content, language in
         switch content.place {
         case .post(let postId, let commentId):
             await text(in: versions(of: content.target, postId: postId, commentId: commentId), language: language)
@@ -275,6 +275,8 @@ nonisolated enum SocialTranslationReread {
             await text(in: versions(of: content.target, postId: storyId, commentId: commentId), language: language)
         case .story(let storyId, nil):
             await text(in: versions(ofStory: storyId), language: language)
+        case .mood(let statusId):
+            await text(in: versions(of: content.target, postId: statusId, commentId: nil), language: language)
         case .message:
             nil
         }

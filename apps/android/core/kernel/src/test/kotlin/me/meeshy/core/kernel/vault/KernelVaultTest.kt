@@ -9,14 +9,15 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelServiceError
 import org.junit.Test
 
 class KernelVaultTest {
 
-    private class Clock(var now: Long = 1_800_000_000_000L)
+    private class Clock(var now: Long = 1_800_000_000_000L, var elapsed: Long = 5_000L)
 
     private fun TestScope.vault(gateway: FakeGateway = FakeGateway(), clock: Clock = Clock()) =
-        KernelVault(gateway, FakeOpaque(), scope = this as CoroutineScope, clock = { clock.now },
+        KernelVault(gateway, FakeOpaque(), scope = this as CoroutineScope, clock = { clock.now }, elapsed = { clock.elapsed },
             crypto = UnconfinedTestDispatcher(testScheduler))
 
     private fun incoming(bytes: ByteArray, category: KernelCategory = KernelCategory.IMAGE, name: String = "photo.jpg") =
@@ -108,12 +109,74 @@ class KernelVaultTest {
         val vault = vault(gateway)
         vault.create("1234")
 
-        vault.screenLeft().join()
+        vault.screenLeft(isRecreating = true).join()
 
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
         assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
         assertThat(gateway.revoked).isNotEmpty()
         assertThat(vault.unlock("1234")).isEqualTo(KernelUnlockOutcome.Opened)
+    }
+
+    @Test
+    fun `une session expirée sur l'appareil rend la porte à la lecture d'un élément, et se révoque`() = runTest {
+        val gateway = FakeGateway()
+        val clock = Clock()
+        val vault = vault(gateway, clock)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+
+        clock.now = AFTER_EXPIRY
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+        assertThat(gateway.revoked).isNotEmpty()
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    @Test
+    fun `une session que la passerelle ne connaît plus rend la porte à la lecture d'un élément`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        gateway.onDownloadPart = { throw KernelServiceError.SessionRequired }
+
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+    }
+
+    @Test
+    fun `une session expirée pendant la relecture d'un dossier rend la porte, jamais un chargement sans fin`() = runTest {
+        val clock = Clock()
+        val vault = vault(clock = clock)
+        vault.create("1234")
+
+        clock.now = AFTER_EXPIRY
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+    }
+
+    @Test
+    fun `une panne de lecture se dit et laisse le Kernel ouvert`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        gateway.onDownloadPart = { throw java.io.IOException("coupure") }
+
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
+        assertThat(vault.state.value.lastError).isNotNull()
     }
 
     @Test
@@ -141,14 +204,33 @@ class KernelVaultTest {
         vault.setOwnCode("5678", KernelCategory.VIDEO)
 
         vault.categoryLeft(KernelCategory.VIDEO)
-        clock.now += 59_000
+        clock.elapsed += 59_000
         vault.expireCategoryGrace()
         assertThat(vault.isReadable(KernelCategory.VIDEO)).isTrue()
 
-        clock.now += 1_000
+        clock.elapsed += 1_000
         vault.expireCategoryGrace()
         assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
+    }
+
+    @Test
+    fun `reculer l'heure de l'appareil ne prolonge pas la minute de grâce`() = runTest {
+        val clock = Clock()
+        val vault = vault(clock = clock)
+        vault.create("1234")
+        vault.setOwnCode("5678", KernelCategory.VIDEO)
+        vault.categoryLeft(KernelCategory.VIDEO)
+
+        clock.now -= 600_000
+        clock.elapsed += 30_000
+        assertThat(vault.graceLeftMs()).isEqualTo(30_000)
+        vault.expireCategoryGrace()
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isTrue()
+
+        clock.elapsed += 30_000
+        vault.expireCategoryGrace()
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
     }
 
     @Test
@@ -245,5 +327,40 @@ class KernelVaultTest {
         assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.PASSWORD)
         assertThat(vault.destroy("pw")).isTrue()
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Intro)
+    }
+
+    private companion object {
+        /** 3000-01-01, après l'échéance que [FakeGateway] accorde. */
+        const val AFTER_EXPIRY = 32_503_680_000_000L
+    }
+
+    /** #24641 : un lot ne relit chaque dossier et l'état qu'une fois, à la fin ; un dossier déjà lu voit chaque élément paraître. */
+    @Test
+    fun `un lot montre chaque ajout aussitôt et ne relit qu'à la fin`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        val reads = mutableListOf<KernelCategory?>()
+        gateway.onItems = { reads += it }
+        gateway.onStatus = { reads += null }
+        fun shown(category: KernelCategory) = vault.library.state.value.entries[category]?.map { it.manifest.name }
+
+        assertThat(vault.library.add(incoming(ByteArray(8), name = "a.jpg"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.IMAGE)).containsExactly("a.jpg")
+        assertThat(vault.library.add(incoming(ByteArray(8), name = "b.jpg"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.IMAGE)).containsExactly("b.jpg", "a.jpg").inOrder()
+        assertThat(vault.library.add(incoming(ByteArray(8), KernelCategory.VIDEO, "v.mp4"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.VIDEO)).isNull()
+        assertThat(reads).isEmpty()
+
+        vault.library.relist(setOf(KernelCategory.VIDEO, KernelCategory.IMAGE))
+        assertThat(reads).containsExactly(KernelCategory.IMAGE, KernelCategory.VIDEO, null)
+        assertThat(shown(KernelCategory.VIDEO)).containsExactly("v.mp4")
+
+        reads.clear()
+        vault.leave().join()
+        vault.library.relist(setOf(KernelCategory.IMAGE))
+        assertThat(reads).doesNotContain(KernelCategory.IMAGE)
     }
 }

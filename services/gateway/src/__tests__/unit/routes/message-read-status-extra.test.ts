@@ -152,7 +152,7 @@ function makeSocketMocks() {
   // `except` clot la chaine : la diffusion d'un accuse de LECTURE en retire
   // l'acteur, qui recoit a part une version enrichie de son arriere.
   ioChain.except = jest.fn(() => ioChain);
-  const io = { to: jest.fn(() => ioChain) };
+  const io = { to: (rooms: string | string[]) => ioChain.to(rooms) };
   const socketIOHandler = { getManager: () => ({ getIO: () => io }) };
   return { emitMock, ioChain, io, socketIOHandler };
 }
@@ -921,7 +921,7 @@ describe('POST /conversations/:conversationId/messages/:messageId/delivery-recei
     });
 
     expect(response.statusCode).toBe(200);
-    expect(ioChain.to).toHaveBeenCalledWith(`user:${ANONYMOUS_PARTICIPANT_ID}`);
+    expect(ioChain.to.mock.calls.flat(2)).toContain(`user:${ANONYMOUS_PARTICIPANT_ID}`);
     expect(emitMock).toHaveBeenCalledWith('read-status:updated', expect.any(Object));
   });
 });

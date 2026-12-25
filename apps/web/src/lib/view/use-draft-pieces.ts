@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
-import { addPendingAttachment, fileSignature, type PendingAttachment } from '@/lib/send/attachments';
+import { addPendingAttachment, fileSignature, isMemoryOnly, type PendingAttachment } from '@/lib/send/attachments';
 import { isProtectedComposition, type ComposeProtection } from '@/lib/send/compose-protection';
 import type { DraftPiecesOutcome, DraftPiecesStore } from '@/lib/send/draft-pieces';
 
@@ -41,9 +41,11 @@ function diskAfter(outcome: DraftPiecesOutcome, key: string): string | null {
  *
  * - **Rien ne se range avant que la lecture ait rendu** : la sélection vide du
  *   montage effacerait sinon le brouillon qu'on s'apprête à relire.
- * - **Une liaison qui change** (un autre compte prend l'onglet, #19626) lâche
+ * - **Une liaison qui change, ou qui cesse** (un autre compte prend l'onglet, #19626) lâche
  *   les pièces en mémoire, et leurs vignettes avec : elles ne se montrent ni ne
  *   se rangent sous l'autre. Celles de l'ancien lecteur restent sous SA clé.
+ * - **Une pièce sortie du Kernel ne se range jamais** (`memoryOnly`, #24421) :
+ *   elle vit en mémoire et part avec l'onglet.
  * - **Ce qui ne tient pas est DIT** (`onNotKept`) ; le texte, rangé ailleurs, reste.
  * - **Relire ne réécrit rien** : une sélection identique à ce que le disque
  *   porte ne repart pas — sauf protection armée ou port neuf (régime servi
@@ -61,7 +63,8 @@ export function useDraftPieces(params: {
   readonly protection: ComposeProtection;
   readonly onNotKept: () => void;
 }): void {
-  const { port, pending, setPending, protection } = params;
+  const { port, setPending, protection } = params;
+  const pending = useMemo(() => (params.pending.some(isMemoryOnly) ? params.pending.filter((piece) => !isMemoryOnly(piece)) : params.pending), [params.pending]);
   /* La liaison dont la lecture a rendu — une REF, remise à zéro dans le même tour que le changement de
      liaison : un état n'y serait visible qu'au rendu suivant, et l'effet de rangement de ce tour-ci
      effacerait le brouillon d'un lecteur revenu avant que l'autre ait lu. L'état ne sert qu'à relancer. */
@@ -78,20 +81,23 @@ export function useDraftPieces(params: {
   notKept.current = params.onNotKept;
   const protectionRef = useRef(protection);
   protectionRef.current = protection;
-  const pendingNow = useRef(pending);
-  pendingNow.current = pending;
+  const pendingNow = useRef(params.pending);
+  pendingNow.current = params.pending;
   const binding = port?.binding;
 
+  /* Le composeur part : une pièce du Kernel n'est rangée nulle part, son contenu en clair s'oublie avec lui. */
+  useEffect(() => () => pendingNow.current.filter(isMemoryOnly).forEach((piece) => releasePreviewUrl(piece.localId)), []);
+
   useEffect(() => {
-    if (port === undefined) return undefined;
-    if (boundTo.current !== null && boundTo.current !== port.binding) {
+    if (boundTo.current !== null && boundTo.current !== binding) {
       pendingNow.current.forEach((piece) => releasePreviewUrl(piece.localId));
       setPending(() => NOTHING);
     }
-    boundTo.current = port.binding;
+    boundTo.current = binding ?? null;
     restoredFor.current = null;
     onDisk.current = null;
     latestSave.current += 1;
+    if (port === undefined) return undefined;
     let live = true;
     port
       .load()

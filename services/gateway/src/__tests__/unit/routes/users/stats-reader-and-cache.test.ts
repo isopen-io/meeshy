@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { type FastifyRequest } from 'fastify';
 
@@ -38,7 +39,7 @@ let world: World = {};
 const prisma = () => ({
   userPreferences: { findMany: jest.fn<any>(async () => []) },
   userPreference: { findMany: jest.fn<any>(async () => []) },
-  user: {
+  user: withBlockRawRead({
     findFirst: jest.fn<any>(async ({ where }: any) => {
       if (where?.blockedUserIds) return where.id === TARGET && (world.blockedByTarget ?? []).includes(where.blockedUserIds.has) ? { id: TARGET } : null;
       return { id: TARGET, createdAt: new Date('2024-01-01') };
@@ -46,7 +47,7 @@ const prisma = () => ({
     findUnique: jest.fn<any>(async () => ({ createdAt: new Date('2020-01-01'), isActive: true, deletedAt: null, deactivatedAt: null, ...world.targetState })),
     findMany: jest.fn<any>().mockResolvedValue([]),
     count: jest.fn<any>().mockResolvedValue(0),
-  },
+  }),
   message: { count: jest.fn<any>().mockResolvedValue(0), groupBy: jest.fn<any>().mockResolvedValue([]) },
   participant: { findMany: jest.fn<any>().mockResolvedValue([]), count: jest.fn<any>().mockResolvedValue(0) },
   friendRequest: { count: jest.fn<any>().mockResolvedValue(0) },

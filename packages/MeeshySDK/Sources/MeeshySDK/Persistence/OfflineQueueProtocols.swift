@@ -137,7 +137,9 @@ public protocol OfflineQueueing: Sendable {
         commentsDisabled: Bool?,
         /// La communauté où la publication est posée (#21455). Sans défaut,
         /// même discipline : un site hors communauté écrit `nil`.
-        communityId: String?
+        communityId: String?,
+        /// L'auteur permet de garder le RENDU (#22821). Sans défaut, même discipline ; `nil` vaut refus.
+        allowKeeping: Bool?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 
     /// Draft recovery — returns the most recent unsent `.createPost` row whose

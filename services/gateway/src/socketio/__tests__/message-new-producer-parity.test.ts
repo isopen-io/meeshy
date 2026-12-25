@@ -616,7 +616,7 @@ describe('message:new — les DEUX producteurs disent la même chose du même me
  * > COSMÉTIQUES qui l'entourent — ni de leur succès, ni de leur liste.
  *
  * C'est la règle que le dépôt applique déjà à l'instantané de reconnexion
- * (`_emitPresenceSnapshot` place le drain APRÈS son `try`, « pour qu'un accroc
+ * (`_emitPresenceSnapshot` lance le drain hors de son `try`, « pour qu'un accroc
  * Mongo sur l'instantané (cosmétique) n'échoue jamais le rejeu (destructif) »,
  * cf. `services/gateway/CLAUDE.md`). Les deux producteurs d'envoi la violaient
  * en sens inverse, chacun à sa façon.

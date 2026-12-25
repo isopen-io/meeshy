@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -70,8 +71,8 @@ class KernelKeepListHostTest {
         override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
             this.target.unlockStart(target, startLoginRequest, session).also { started.incrementAndGet() }
 
-        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?) =
-            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session) }.also { settled.incrementAndGet() }
+        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) =
+            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session, position) }.also { settled.incrementAndGet() }
     }
 
     private val inner = KeepGateway()
@@ -101,7 +102,7 @@ class KernelKeepListHostTest {
             setup.leave().join()
         }
         inner.inner.revoked.clear()
-        parts.coordinator.present(KernelKeepBatch(items.toList()))
+        parts.coordinator.present(KernelKeepBatch(items.toList(), owner = "me"))
         val viewModel = parts.viewModel()
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -239,9 +240,9 @@ class KernelKeepListHostTest {
             override val size = 32L
             override fun read(offset: Long, length: Int) = ByteArray(length).also { reads.incrementAndGet() }
         }
-        sheet(KernelIncoming(source, "notes.pdf", "application/pdf", KernelCategory.DOCUMENT))
+        sheet(KernelIncoming(source, "notes.zip", "application/zip", KernelCategory.DOCUMENT))
 
-        row("notes.pdf").performTouchInput { longClick() }
+        row("notes.zip").performTouchInput { longClick() }
 
         settle { shows("Preview unavailable for this file type") }
         assertThat(reads.get()).isEqualTo(0)

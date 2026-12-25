@@ -228,6 +228,7 @@ struct CallHeaderDurationLabel: View {
 private struct CallHeaderPillGlass: ViewModifier {
     func body(content: Content) -> some View {
         content
+            .modifier(DiscGlyphScale())
             .foregroundStyle(MeeshyColors.success)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)

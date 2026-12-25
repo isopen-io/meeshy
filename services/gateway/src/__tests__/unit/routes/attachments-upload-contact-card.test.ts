@@ -71,7 +71,7 @@ describe('POST /attachments/upload — carte de visite (#8101)', () => {
   });
 
   const storedMimeType = async (filename: string, declared: string): Promise<unknown> => {
-    mockUploadMultiple.mockReset().mockResolvedValue([]);
+    mockUploadMultiple.mockReset().mockResolvedValue({ uploaded: [{ id: 'att-0' }], failed: [] });
     mockValidateFile.mockReset().mockReturnValue({ valid: true });
     await app.inject({
       method: 'POST',

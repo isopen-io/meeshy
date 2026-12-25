@@ -8,6 +8,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -47,7 +48,7 @@ function prismaDouble({ niveau, avecValeurs, cityCircle = 'FRIEND' }: Cas) {
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
     profileAddress: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>(async (args?: any) =>
         args?.where?.blockedUserIds || args?.where?.OR
           ? null
@@ -83,7 +84,7 @@ function prismaDouble({ niveau, avecValeurs, cityCircle = 'FRIEND' }: Cas) {
           deactivatedAt: null,
         })),
       ),
-    },
+    }),
     userRelation: { findUnique: jest.fn<any>(async () => row), findMany: jest.fn<any>(async () => [row]) },
     friendRequest: { findFirst: jest.fn<any>(async () => null), findMany: jest.fn<any>(async () => []) },
     communityMember: { findMany: jest.fn<any>(async () => []) },

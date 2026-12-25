@@ -570,23 +570,8 @@ const PENDING_CLIENT_ENTRIES = {
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
   // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
   'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
-  // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
-  'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelCodeFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelCodeStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelDestroy': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItems': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsById': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsByIdCommit': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsByIdPartsByN': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelLock': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelSetupFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelSetupStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockAbort': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.mediaLibrary': { issue: 21489, reason: 'GET /me/media-library — la source « Scènes » de la feuille Sources' },
+  // My Kernel (#21482) : la position d'une alerte se règle sur iOS et Android ; le web ne la propose pas encore (#21489).
+  'me.kernelAlertPosition': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS et Android' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
@@ -698,16 +683,6 @@ const PENDING_CLIENT_ENTRIES = {
   'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, aucun client ne l'appelle encore.
   'me.kernelFolders': { issue: 26055, reason: 'POST /me/kernel/folders — ouvrir le dossier des messages gardés, lot client' },
-  // Ajouter au Kernel sans code (#25158) : iOS et Android appelleront ces routes ; le web n'a pas de client Kernel (#25160).
-  'me.kernelDepositKeys': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositSetting': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDeposits': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsById': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsByIdCommit': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsByIdPartsByN': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsConvert': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsDiscard': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
-  'me.kernelDepositsUnconverted': { issue: 25160, reason: 'route de dépôt du coffre My Kernel, appelée par les natifs seulement' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et

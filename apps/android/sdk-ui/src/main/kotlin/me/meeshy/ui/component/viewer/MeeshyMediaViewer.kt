@@ -36,13 +36,18 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.GalleryPage
 import me.meeshy.sdk.model.GalleryPageKind
 import me.meeshy.sdk.model.SocialMediaGallery
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
+import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
+import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
 import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.kernel.GalleryKernelKeep
+import me.meeshy.ui.component.kernel.rememberGalleryPageKeep
 import me.meeshy.ui.component.video.VideoStageChromeAutoHide
 import me.meeshy.ui.component.video.VideoStageSoundButton
 import me.meeshy.ui.component.video.VideoStageTrack
@@ -64,6 +69,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  *
  * [onCommentMedia] émet la page dont on veut parler à l'hôte (qui en tire la citation `postMediaId`) ; le bouton n'est
  * offert que si [canCommentMedia] l'accepte — un média de commentaire ne se cite pas.
+ *
+ * [kernelKeep] rend ce que la page demande au Kernel (#24654) : « Ajouter au Kernel » suit alors « Enregistrer ».
  */
 @Composable
 public fun MeeshyMediaViewer(
@@ -77,6 +84,7 @@ public fun MeeshyMediaViewer(
     onCommentMedia: ((GalleryPage) -> Unit)? = null,
     scenePage: (@Composable BoxScope.(page: GalleryPage, isActive: Boolean) -> Unit)? = null,
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
+    kernelKeep: GalleryKernelKeep? = null,
 ) {
     if (gallery.isEmpty) return
     ViewerDialog(onDismissRequest = onDismiss, properties = viewerDialogProperties(secure = false)) {
@@ -91,6 +99,7 @@ public fun MeeshyMediaViewer(
             onCommentMedia = onCommentMedia,
             scenePage = scenePage,
             onImageSaved = onImageSaved,
+            kernelKeep = kernelKeep,
         )
     }
 }
@@ -107,6 +116,7 @@ internal fun MediaViewerContent(
     onCommentMedia: ((GalleryPage) -> Unit)? = null,
     scenePage: (@Composable BoxScope.(page: GalleryPage, isActive: Boolean) -> Unit)? = null,
     onImageSaved: ((Result<Unit>) -> Unit)? = null,
+    kernelKeep: GalleryKernelKeep? = null,
 ) {
     val pages = gallery.pages
     val pagerState = rememberPagerState(initialPage = initialIndex.coerceIn(0, pages.lastIndex), pageCount = { pages.size })
@@ -142,6 +152,13 @@ internal fun MediaViewerContent(
         isExportable = page.isExportable,
         canSave = onImageSaved != null && GalleryImageSaver.isSupported,
         canShare = true,
+    )
+    val keepPage = rememberGalleryPageKeep(kernelKeep, page)
+    val menuEntries = MediaGalleryActions.menu(
+        AudioFullscreenOffer.None,
+        canSave = ImageViewerExit.Save in exits,
+        canShare = ImageViewerExit.Share in exits,
+        canKeep = keepPage != null,
     )
     fun runExit(exit: ImageViewerExit) {
         val url = page.url ?: return
@@ -201,7 +218,7 @@ internal fun MediaViewerContent(
         FullscreenChromeVisibility(visible = chromeVisible, onReveal = { chrome = chrome.revealing() }, modifier = Modifier.fillMaxSize()) {
             ImageViewerTopBar(
                 onClose = onDismiss,
-                menu = menu.takeIf { exits.isNotEmpty() },
+                menu = menu.takeIf { menuEntries.isNotEmpty() },
                 isBusy = busy,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
                 trailing = { if (showsVideoControls) VideoStageSoundButton(videoStage) },
@@ -245,8 +262,16 @@ internal fun MediaViewerContent(
         }
         ImageViewerMenuHost(
             menu = menu,
-            entries = exits.map { it.asMenuAction() },
-            onSelect = { action -> action.asExit()?.let(::runExit) },
+            entries = menuEntries,
+            onSelect = { action ->
+                // La feuille du Kernel se présente sous la visionneuse : celle-ci se referme pour la laisser voir.
+                if (action == MediaGalleryAction.KEEP_IN_KERNEL) keepPage?.let { keep ->
+                    keep()
+                    onDismiss()
+                } else {
+                    action.asExit()?.let(::runExit)
+                }
+            },
         )
     }
 }

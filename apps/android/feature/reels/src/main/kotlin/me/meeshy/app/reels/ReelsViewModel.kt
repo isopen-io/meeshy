@@ -86,6 +86,8 @@ class ReelsViewModel @Inject constructor(
     private val commentSettings: PostCommentSettingsRepository? = null,
 ) : ViewModel() {
 
+    internal val shownMedia = ReelShownMedia()
+
     /** Un appel est en cours : aucun réel ne démarre sous la voix, et la lecture reprend à sa fin. */
     val isCallActive: StateFlow<Boolean> = callGate.isActiveFlow
 
@@ -180,7 +182,7 @@ class ReelsViewModel @Inject constructor(
         currentSeed = seed
 
         val cachedFeed = postRepository.feedCacheSnapshot
-            ?.let { ReelBuilder.build(it, config.apiBaseUrl, sessionRepository.currentUser.value) }
+            ?.let { ReelBuilder.build(it, config.apiBaseUrl, sessionRepository.currentUser.value, sessionRepository.currentUserId) }
             .orEmpty()
         val seedInCache = seed != null && cachedFeed.any { it.id == seed }
         val cached = ReelBuilder.withSeedFirst(cachedFeed, seed)
@@ -228,7 +230,7 @@ class ReelsViewModel @Inject constructor(
                 hasLoadedFirstPage = true
                 nextCursor = page.nextCursor
                 hasMoreReels = page.hasMore
-                val fresh = ReelBuilder.build(page.posts, config.apiBaseUrl, sessionRepository.currentUser.value)
+                val fresh = ReelBuilder.build(page.posts, config.apiBaseUrl, sessionRepository.currentUser.value, sessionRepository.currentUserId)
                 _state.update { current ->
                     val seedAlreadyPresent = seed != null && current.reels.any { it.id == seed }
                     // Le reel regarde et ceux qui le precedent ne bougent jamais ; sans reel
@@ -263,7 +265,7 @@ class ReelsViewModel @Inject constructor(
     private suspend fun resolveSeed(seedId: String, held: List<ReelPresentation>) {
         val result = postRepository.getPost(seedId)
         val seedReel = (result as? NetworkResult.Success)
-            ?.let { ReelBuilder.build(listOf(it.data), config.apiBaseUrl, sessionRepository.currentUser.value).firstOrNull() }
+            ?.let { ReelBuilder.build(listOf(it.data), config.apiBaseUrl, sessionRepository.currentUser.value, sessionRepository.currentUserId).firstOrNull() }
         _state.update { current ->
             val released = ReelThreadOrder.appended(current.reels, held) { it.id }
             val reels = seedReel?.let { listOf(it) + released.filterNot { reel -> reel.id == it.id } } ?: released
@@ -290,7 +292,7 @@ class ReelsViewModel @Inject constructor(
                     val page = result.data
                     nextCursor = page.nextCursor
                     hasMoreReels = page.hasMore
-                    val appended = ReelBuilder.build(page.posts, config.apiBaseUrl, sessionRepository.currentUser.value)
+                    val appended = ReelBuilder.build(page.posts, config.apiBaseUrl, sessionRepository.currentUser.value, sessionRepository.currentUserId)
                     _state.update { it.copy(reels = ReelThreadOrder.appended(it.reels, appended) { reel -> reel.id }, isLoadingMore = false) }
                 }
                 is NetworkResult.Failure -> _state.update { it.copy(isLoadingMore = false) }

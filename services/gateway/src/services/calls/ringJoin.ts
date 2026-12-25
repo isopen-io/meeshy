@@ -34,6 +34,12 @@ export const ringJoinStamp = (onRing: boolean | undefined, now: Date = new Date(
 export const isRingJoinOnly = (line: RingJoinLine | null | undefined): boolean =>
   !!line && !!line.ringJoinedAt && !line.answeredAt;
 
+/** Ce siège TIENT-IL l'appel : une ligne vivante qui n'est pas une simple sonnerie. */
+export const hasPickedUp = (
+  lines: readonly (RingJoinLine & { readonly participantId: string; readonly leftAt?: Date | null })[],
+  participantId: string
+): boolean => lines.some((line) => line.participantId === participantId && !line.leftAt && !isRingJoinOnly(line));
+
 /** Une ligne d'appel lue avec son titulaire, telle que `include: { participant }` la rend. */
 export type OwnedRingJoinLine = RingJoinLine & {
   readonly leftAt?: Date | null;

@@ -47,7 +47,7 @@ import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
 import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
-import { admitAttachmentReply } from '../../services/messaging/attachmentReplySnapshot';
+import { admitAttachmentReply } from '../../services/messaging/attachmentReplyAdmission';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
 import { GUEST_ATTACHMENT_REFUSAL_CODES } from '@meeshy/shared/types/guest-attachment-kinds';
 import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../../services/messaging/conversationWriteAdmission';

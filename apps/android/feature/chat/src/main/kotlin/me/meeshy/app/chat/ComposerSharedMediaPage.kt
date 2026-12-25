@@ -89,7 +89,7 @@ private fun NothingServed(state: ComposerFilesState, accent: Color, onBrowse: ()
 }
 
 @Composable
-private fun SharedMediaBlock(
+internal fun SharedMediaBlock(
     kind: MeeshyStateBlockKind,
     title: String,
     accent: Color,

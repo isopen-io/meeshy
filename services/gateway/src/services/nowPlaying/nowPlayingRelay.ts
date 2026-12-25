@@ -52,6 +52,7 @@ import {
   type ShareConsentFeature,
 } from '../relations/relationConsent';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, isUsableTeamAccount } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import {
   clearNowPlaying,
   readNowPlaying,
@@ -393,7 +394,8 @@ export async function refreshNowPlayingBetween(
  * verrou reste pris n'est pas servi : le prochain événement le rattrapera.
  */
 export async function nowPlayingSnapshotFor(deps: NowPlayingRelayDeps, readerId: string): Promise<NowPlayingSnapshot> {
-  const candidates = await candidatesOf(deps.prisma, readerId, 'viewer');
+  const reads = sharedReads(deps.prisma);
+  const candidates = await candidatesOf(reads, readerId, 'viewer');
   const listening = (await Promise.all(candidates.map(async (id) => [id, await readNowPlaying(deps.cache, id, deps.now())] as const)))
     .filter((entry) => entry[1] !== null)
     .map(([id]) => id);

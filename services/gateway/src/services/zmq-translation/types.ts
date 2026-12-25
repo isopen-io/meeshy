@@ -216,11 +216,6 @@ export interface AudioProcessRequest {
     userId: string;
     embedding: string;
     qualityScore: number;
-    fingerprint?: Record<string, any>;
-    voiceCharacteristics?: Record<string, any>;
-    version: number;
-    audioCount: number;
-    totalDurationMs: number;
   };
   useOriginalVoice?: boolean;
   /**

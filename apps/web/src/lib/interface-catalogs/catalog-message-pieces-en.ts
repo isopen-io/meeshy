@@ -60,6 +60,7 @@ const en = {
   'message.report.title': 'Report this message',
   'message.menu.retry': 'Retry',
   'message.menu.discard': 'Discard',
+  'message.menu.keep': 'Add to Kernel',
   'message.send.discarded': 'Message discarded',
   'message.send.discarded.uncertain': 'Discarded on this device — it may already have been delivered',
   'message.menu.e2eeAbsent': 'End-to-end encrypted: no reaction or pin here, no transcription or analysis',

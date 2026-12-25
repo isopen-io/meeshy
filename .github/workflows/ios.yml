@@ -371,6 +371,9 @@ jobs:
       - name: Client OPAQUE local — refusé à toute archive
         run: bash apps/ios/scripts/check_kernel_local_refusal.sh
 
+      - name: Projet en mode Kernel local — refusé avant le commit (#23016)
+        run: bash apps/ios/scripts/check_kernel_local_precommit.sh
+
       # Un `.swift` de test présent sur disque mais absent du `pbxproj` COMMITTÉ
       # n'entre dans aucune compilation : son rouge n'a jamais lieu, et l'issue
       # se ferme sur une absence. Mesuré deux fois le 2026-09-16.

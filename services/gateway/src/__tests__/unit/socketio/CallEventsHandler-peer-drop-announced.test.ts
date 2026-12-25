@@ -101,6 +101,8 @@ import { validateSocketEvent, type SocketValidationResult } from '../../../middl
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { withLocalRooms } from '../../helpers/call-room-io';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -143,10 +145,10 @@ function setup({ status, line = ANSWERED_LINE, accountStillInCallRoom = false }:
     $transaction: jest.fn<any>(),
   } as unknown as PrismaClient;
   const emissions: Array<{ room: string; event: string; payload: any }> = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string) => ({ emit: jest.fn((event: string, payload: unknown) => { emissions.push({ room, event, payload }); }) })),
     in: jest.fn(() => ({ fetchSockets: jest.fn<any>().mockResolvedValue(accountStillInCallRoom ? [{ id: 'socket-autre-appareil' }] : []) })),
-  };
+  });
   const handlers: Record<string, (...args: any[]) => any> = {};
   const socketRoomEmissions: Array<{ room: string; event: string; payload: any }> = [];
   const socket = {
@@ -159,7 +161,7 @@ function setup({ status, line = ANSWERED_LINE, accountStillInCallRoom = false }:
     to: jest.fn((room: string) => ({ emit: jest.fn((event: string, payload: unknown) => { socketRoomEmissions.push({ room, event, payload }); }) })),
     data: {},
   };
-  new CallEventsHandler(prisma).setupCallEvents(socket as any, io as any, () => USER_ID);
+  new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]).setupCallEvents(socket as any, io as any, () => USER_ID);
   const dropped = () => emissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
   const relayedReconnecting = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
   const back = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTED);

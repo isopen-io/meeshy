@@ -10,8 +10,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import me.meeshy.feature.stories.R
 import me.meeshy.feature.feed.R as FeedR
 import me.meeshy.sdk.model.story.StoryOptionsMenuEntry
@@ -55,6 +58,8 @@ internal fun StoryOptionsMenu(
             canCompose = composable,
             canRemove = mayRemove,
             canToggleComments = onToggleComments != null,
+            canKeepInKernel = StoryOptionsMenuEntry.KeepInKernel in actions.entryHandlers,
+            canAllowKeeping = StoryOptionsMenuEntry.AllowKeeping in actions.entryHandlers,
             canTranslate = StoryOptionsMenuEntry.Translate in actions.entryHandlers,
         )
         .onlyWired(wired)
@@ -124,17 +129,21 @@ private fun StoryOptionsMenuItem(
         StoryOptionsMenuEntry.Transcript,
         StoryOptionsMenuEntry.Translate,
         StoryOptionsMenuEntry.Imager,
+        StoryOptionsMenuEntry.KeepInKernel,
+        StoryOptionsMenuEntry.AllowKeeping,
         StoryOptionsMenuEntry.MakePrivate,
-        -> handler?.let { action -> StoryMenuRow(action.labelRes, action.icon) { act(action.onClick) } }
+        -> handler?.let { action -> StoryMenuRow(action.labelRes, action.icon, checked = action.checked) { act(action.onClick) } }
     }
 }
 
 @Composable
-private fun StoryMenuRow(@StringRes labelRes: Int, icon: ImageVector, destructive: Boolean = false, onClick: () -> Unit) {
+private fun StoryMenuRow(@StringRes labelRes: Int, icon: ImageVector, destructive: Boolean = false, checked: Boolean? = null, onClick: () -> Unit) {
     val tint = if (destructive) MeeshyPalette.Error else LocalContentColor.current
     DropdownMenuItem(
         text = { Text(stringResource(labelRes), color = if (destructive) MeeshyPalette.Error else LocalContentColor.current) },
         leadingIcon = { Icon(icon, contentDescription = null, tint = tint) },
+        trailingIcon = if (checked == true) ({ Icon(MeeshyIcons.Check, contentDescription = null) }) else null,
+        modifier = Modifier.semantics { checked?.let { selected = it } },
         onClick = onClick,
     )
 }

@@ -8,8 +8,9 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import { SeasonService } from '../SeasonService';
+import { SeasonSettlement } from '../SeasonSettlement';
 import type { CreditGamePoints } from '../GameCredit';
-import { fakeGameDb, seedUser, USER, type FakeGameDb } from './fakeGameDb';
+import { fakeGameDb, seedUser, OTHER, USER, type FakeGameDb } from './fakeGameDb';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -200,6 +201,61 @@ describe('SeasonService.claim', () => {
     const again = await service.claim({ userId: USER, step: 40, now: IN_SEASON });
     expect(again.gloryGained).toBe(0);
     expect(seasonLines()).toHaveLength(1);
+  });
+
+  it.each([['Gloire', 'gloryLedger'], ['trophée', 'gameTrophy']] as const)(
+    'l’étape 40 dont une écriture (%s) échoue se règle au nouvel essai, une seule fois (#26477)',
+    async (_what, model) => {
+      const { db, service } = setup(160);
+      const create = db[model].create.bind(db[model]);
+      let failed = false;
+      db[model].create = async (args) => {
+        if (failed) return create(args);
+        failed = true;
+        throw new Error('écriture refusée');
+      };
+
+      await expect(service.claim({ userId: USER, step: 40, now: IN_SEASON })).rejects.toThrow('écriture refusée');
+      const again = await service.claim({ userId: USER, step: 40, now: IN_SEASON });
+      const third = await service.claim({ userId: USER, step: 40, now: IN_SEASON });
+
+      expect(again).toMatchObject({ status: 'already-claimed', completed: true });
+      expect(third).toMatchObject({ status: 'already-claimed', completed: false, gloryGained: 0 });
+      expect(db.gloryLedger.rows.filter((r) => r.reason === 'season').map((r) => [r.requestId, r.delta])).toEqual([['season:1', 5000]]);
+      expect(db.gameTrophy.rows.map((t) => t.key)).toEqual(['trophy.season-cup.1']);
+      expect(db.gameSeason.rows[0]!.settledAt).toEqual(IN_SEASON);
+    },
+  );
+
+  it('le nouvel essai annonce la Gloire qu’il vient d’écrire (#26477)', async () => {
+    const { db, service } = setup(160);
+    const create = db.gloryLedger.create.bind(db.gloryLedger);
+    db.gloryLedger.create = async () => {
+      db.gloryLedger.create = create;
+      throw new Error('écriture refusée');
+    };
+
+    await expect(service.claim({ userId: USER, step: 40, now: IN_SEASON })).rejects.toThrow('écriture refusée');
+
+    expect((await service.claim({ userId: USER, step: 40, now: IN_SEASON })).gloryGained).toBe(5000);
+  });
+
+  it('le joueur qui ne réessaie pas : le passage de nuit termine le règlement, sans toucher aux autres saisons (#26477)', async () => {
+    const { db, service } = setup(160);
+    db.gameSeason.rows.push({ id: 'o', userId: OTHER, number: 1, stars: 100, claimedSteps: [1, 2], sealOwnedAt: null });
+    const create = db.gameTrophy.create.bind(db.gameTrophy);
+    db.gameTrophy.create = async () => {
+      db.gameTrophy.create = create;
+      throw new Error('écriture refusée');
+    };
+    await expect(service.claim({ userId: USER, step: 40, now: IN_SEASON })).rejects.toThrow('écriture refusée');
+
+    const afterSeason = new Date('2027-02-17T03:00:00Z');
+    expect(await new SeasonSettlement(db.prisma).settleForgotten(afterSeason)).toBe(1);
+    expect(await new SeasonSettlement(db.prisma).settleForgotten(afterSeason)).toBe(0);
+
+    expect(db.gameTrophy.rows.map((t) => [t.userId, t.key])).toEqual([[USER, 'trophy.season-cup.1']]);
+    expect(db.gloryLedger.rows.filter((r) => r.reason === 'season')).toHaveLength(1);
   });
 
   it('une saison terminée ne se réclame plus : la suivante repart de zéro', async () => {

@@ -49,6 +49,9 @@ const member = (conversationId: string, userId: string, role: string): MongoDocu
   user: { id: userId, username: userId === AUTHOR ? 'awa' : 'mina', displayName: 'x', avatar: null, isActive: true, deactivatedAt: null, deletedAt: null },
 });
 
+const membersPerConversation = (rows: readonly MongoDocument[]) =>
+  [...new Set(rows.map((row) => row.conversationId))].map((conversationId) => ({ conversationId, _count: { _all: rows.filter((row) => row.conversationId === conversationId).length } }));
+
 const conversation = (id: string, h: number, extra: MongoDocument = {}): MongoDocument => ({
   id, identifier: `mee_${id}`, type: 'direct', title: `Salon ${id.slice(-1)}`, description: null, avatar: null, banner: null, communityId: null, community: null,
   isActive: true, closedAt: null, deletedAt: null, memberCount: 2, defaultWriteRole: 'everyone', isAnnouncementChannel: false, slowModeSeconds: 0,
@@ -79,7 +82,7 @@ function store(only: 'spoken' | 'silent') {
       count: async (args: RequeteTriee) => (await read(args)).length,
       update: async (args: never) => touch(args), updateMany: async (args: never) => touch(args),
     },
-    participant: { findMany: async (args: never) => pick(args), findFirst: async (args: never) => pick(args)[0] ?? null, count: async (args: never) => pick(args).length },
+    participant: { findMany: async (args: never) => pick(args), findFirst: async (args: never) => pick(args)[0] ?? null, count: async (args: never) => pick(args).length, groupBy: async (args: never) => membersPerConversation(pick(args)) },
     message: { ...none, create: async ({ data }: { data: MongoDocument }) => { const row = { id: `m-${messages.length}`, createdAt: NOW, ...data }; messages.push(row); return row; }, deleteMany: async () => ({ count: 0 }) },
     ownConversationClock: {
       upsert: async ({ create }: { create: MongoDocument }) => { clocks.push({ lineAt: null, activityAt: null, reactionAt: null, reactionId: null, ...create, updatedAt: NOW }); },
@@ -150,6 +153,8 @@ describe('chez son auteur, la conversation tient son rang', () => {
     expect(ids(await world.get(AUTHOR, `/conversations?limit=2&before=${own}`))).toEqual([OTHERS[2], OTHERS[1]]);
     expect(ids(await delta())).toEqual([own]);
     expect(ids(await search())[0]).toBe(own);
-    expect(ids(await sync())).toEqual([own]);
+    const served = await sync();
+    expect(ids(served)).toEqual([own]);
+    expect((served as { data: { collections: { conversations: { modified: { memberCount: number }[] } } } }).data.collections.conversations.modified[0].memberCount).toBe(2);
   });
 });

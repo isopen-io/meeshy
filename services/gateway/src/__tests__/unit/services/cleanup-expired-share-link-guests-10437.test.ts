@@ -190,3 +190,34 @@ describe('cleanupExpiredData ne révoque pas les invités d’un lien prolongé 
     expect(links.map((link) => link.id)).toEqual([EXPIRED, LIVE]);
   });
 });
+
+/**
+ * #26469 — « ce lien n'expire plus » s'écrit `expiresAt: null` EXPLICITE, que
+ * `lt` apparie sous MongoDB : le lien rendu permanent partait à la nuit suivante.
+ */
+describe('un lien rendu permanent traverse le balayage (#26469)', () => {
+  it('le lien reste et ses invités aussi', async () => {
+    const { prisma, links, participants } = world();
+    Object.assign(byId(links, LIVE)!, { expiresAt: null });
+
+    await cleanupExpiredData(prisma as never);
+
+    expect(links.map((link) => link.id)).toEqual([LIVE]);
+    expect(byId(participants, 'g-live')?.isActive).toBe(true);
+  });
+
+  it('un lien rendu permanent PENDANT le balayage reste aussi', async () => {
+    const { prisma, links, participants } = world();
+    const read = prisma.conversationShareLink.findMany.getMockImplementation()!;
+    prisma.conversationShareLink.findMany.mockImplementation(async (args) => {
+      const rows = await read(args);
+      Object.assign(byId(links, EXPIRED)!, { expiresAt: null });
+      return rows;
+    });
+
+    await cleanupExpiredData(prisma as never);
+
+    expect(links.map((link) => link.id)).toEqual([EXPIRED, LIVE]);
+    expect(byId(participants, 'g-col')?.isActive).toBe(true);
+  });
+});

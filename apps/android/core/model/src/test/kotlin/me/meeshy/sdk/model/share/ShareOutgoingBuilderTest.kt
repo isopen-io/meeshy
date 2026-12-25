@@ -4,6 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import org.junit.Test
 
 class ShareOutgoingBuilderTest {
@@ -27,6 +30,30 @@ class ShareOutgoingBuilderTest {
         assertThat(posts.map { it.forwardedFromId }).containsExactly("a", "b").inOrder()
         assertThat(posts.map { it.forwardedFromConversationId }.distinct()).containsExactly("src")
         assertThat(posts.first().originalLanguage).isEqualTo("fr")
+    }
+
+    private val gif = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!
+
+    /** Sans pièce, un GIF n'a rien à recopier : la passerelle ignore une référence posée sur un transfert (iOS `ForwardCopy`). */
+    @Test
+    fun `a sticker that is only its reference is sent anew, without a forward mark nor its fallback text`() {
+        val post = ready(forward(message("a", "GIF : Chat roux", blurred = true).copy(messageType = "sticker", sticker = MessageSticker.of(gif)))).single()
+        assertThat(post.sticker).isEqualTo(MessageSticker.of(gif))
+        assertThat(post.messageType).isEqualTo("sticker")
+        assertThat(post.content).isEmpty()
+        assertThat(post.forwardedFromId).isNull()
+        assertThat(post.forwardedFromConversationId).isNull()
+        assertThat(post.effectFlags and MessageEffectFlags.BLURRED).isNotEqualTo(0L)
+    }
+
+    @Test
+    fun `a sticker with its picture is still a copy of its source`() {
+        val sticker = MessageSticker(templateId = "mee.mee-coucou", emoji = "👋")
+        val source = message("a", "").copy(sticker = sticker, attachments = listOf(ApiMessageAttachment(id = "p1", mimeType = "image/png")))
+        val post = ready(forward(source)).single()
+        assertThat(post.forwardedFromId).isEqualTo("a")
+        assertThat(post.sticker).isNull()
+        assertThat(post.messageType).isEqualTo("text")
     }
 
     @Test

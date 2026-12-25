@@ -24,6 +24,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
@@ -65,7 +66,7 @@ function makeWorld(blocks: Readonly<Record<string, readonly string[]>> = { [ALIC
         id: `p-${where.userId}`, displayName: where.userId, nickname: null,
       })),
     },
-    user: { findMany, findUnique },
+    user: withBlockRawRead({ findMany, findUnique }),
   };
 
   const connectedUsers = new Map<string, any>();

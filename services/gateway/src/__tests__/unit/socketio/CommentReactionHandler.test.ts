@@ -152,7 +152,7 @@ describe('CommentReactionHandler', () => {
     mockValidate.mockReturnValue({ success: true, data });
     mockReactionService.addReaction.mockResolvedValue(sampleReactionData);
     mockReactionService.createUpdateEvent.mockResolvedValue(sampleUpdateEvent);
-    mockPrisma.user = { findFirst };
+    mockPrisma.user = { ...mockPrisma.user, findFirst };
     mockPrisma.postComment.findFirst.mockResolvedValue({ postId: POST_ID, authorId: ANOTHER_USER_ID, post: { authorId: ANOTHER_USER_ID, visibility: 'PUBLIC', visibilityUserIds: [] } });
     await (handler as any)[methode](createMockSocket(), data, callback);
     const service = methode === 'handleAddReaction' ? mockReactionService.addReaction : mockReactionService.getCommentReactions;

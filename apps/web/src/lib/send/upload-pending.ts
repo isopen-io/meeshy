@@ -1,6 +1,7 @@
 import { uploadAttachments, uploadShortfall, type PendingUpload } from '@/lib/api/attachments';
 import type { ApiFailure } from '@/lib/api/http';
 
+import { isMemoryOnly } from './attachments';
 import type { SendDeps } from './perform-send';
 import { transferFraction } from './send-progress';
 import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch } from './upload-batches';
@@ -51,7 +52,9 @@ export async function uploadPending(params: {
     transfer.resumable ??
     (async (piece) => {
       const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-      return uploadMessageAttachment({ ...transfer.media, ...piece, ...(transfer.checkpoints === undefined ? {} : { checkpoints: transfer.checkpoints }) });
+      /* Une pièce du Kernel ne laisse rien sur l'appareil : son nom et sa taille seraient dans le point de reprise (#24421). */
+      const checkpoints = isMemoryOnly(piece) ? null : transfer.checkpoints;
+      return uploadMessageAttachment({ ...transfer.media, ...piece, ...(checkpoints === undefined ? {} : { checkpoints }) });
     });
 
   const idByIndex: Array<string | undefined> = pending.map((piece) => (piece.localId === undefined ? undefined : transfer.mounted?.recall(piece.localId)));
@@ -116,6 +119,7 @@ async function sendBatch(params: {
       ...(piece.origin === undefined ? {} : { origin: piece.origin }),
       ...(piece.audioKind === undefined ? {} : { audioKind: piece.audioKind }),
       ...(piece.voicemailCallId === undefined ? {} : { voicemailCallId: piece.voicemailCallId }),
+      ...(piece.memoryOnly === undefined ? {} : { memoryOnly: piece.memoryOnly }),
       ...(signal === undefined ? {} : { signal }),
       onProgress: (fraction) => publish(batch.index, fraction * piece.file.size),
     });

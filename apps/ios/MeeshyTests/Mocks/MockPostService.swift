@@ -225,6 +225,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastRemoveBookmarkPostId: String?
 
     var getPostResult: Result<APIPost, Error> = .success(stubPost)
+    /// Le temps que mettent `getPost` et `getComments` : annulés pendant ce temps, ils lèvent comme une vraie requête.
+    var readDelay: Duration?
     var getPostCallCount = 0
     var lastGetPostId: String?
 
@@ -667,6 +669,36 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try setCommentsDisabledResult?.get() ?? disabled
     }
 
+    /// #22821 — la permission de garder le rendu, à l'édition et à la création.
+    var setAllowKeepingCalls: [(postId: String, allowed: Bool)] = []
+    var setAllowKeepingResult: Result<Bool, Error>?
+    /// Ce que la réponse attend avant d'arriver : un témoin y retient la première pour la rendre en dernier.
+    var beforeSetAllowKeepingAnswers: (@Sendable (Bool) async -> Void)?
+    var createCanvasAllowKeeping: [Bool?] = []
+
+    func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool {
+        setAllowKeepingCalls.append((postId, allowed))
+        await beforeSetAllowKeepingAnswers?(allowed)
+        return try setAllowKeepingResult?.get() ?? allowed
+    }
+
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?,
+                          visibility: String, visibilityUserIds: [String]?, originalLanguage: String?,
+                          mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?,
+                          allowSoundExtraction: Bool?, mediaAlt: [String: String]?,
+                          mediaCaption: [String: String]?, alsoAsReel: Bool?,
+                          clientMutationId: String?, originPosition: PostOriginPosition?,
+                          allowKeeping: Bool?) async throws -> APIPost {
+        createCanvasAllowKeeping.append(allowKeeping)
+        return try await createCanvasPost(type: type, content: content, storyEffects: storyEffects,
+                                          visibility: visibility, visibilityUserIds: visibilityUserIds,
+                                          originalLanguage: originalLanguage, mediaIds: mediaIds,
+                                          repostOfId: repostOfId, mentions: mentions,
+                                          allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                          mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                          clientMutationId: clientMutationId, originPosition: originPosition)
+    }
+
     func pinPost(postId: String) async throws {}
 
     func unpinPost(postId: String) async throws {}
@@ -776,6 +808,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     func getPost(postId: String) async throws -> APIPost {
         getPostCallCount += 1
         lastGetPostId = postId
+        if let readDelay { try await Task.sleep(for: readDelay) }
         return try getPostResult.get()
     }
 
@@ -784,6 +817,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = postId
         lastGetCommentsCursor = cursor
         lastGetCommentsLimit = limit
+        if let readDelay { try await Task.sleep(for: readDelay) }
         if !getCommentsResultsQueue.isEmpty {
             return try getCommentsResultsQueue.removeFirst().get()
         }

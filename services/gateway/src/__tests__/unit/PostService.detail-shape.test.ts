@@ -1,3 +1,4 @@
+import { withBlockRawRead } from '../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostService } from '../../services/PostService';
 import { readShapeViolations } from './prisma-read-shape';
@@ -7,10 +8,10 @@ const makePrisma = (firstRead: unknown) => ({
      et « qui j'ai bloqué ». La garde de blocage traverse désormais
      `buildVisibilityFilter`, donc tout double qui compose un `where` de post
      doit les servir — un double muet ferait rougir la garde, pas le code. */
-  user: {
+  user: withBlockRawRead({
     findMany: jest.fn().mockResolvedValue([]),
     findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
-  } as any,
+  }) as any,
   post: {
     findFirst: jest.fn<(...args: unknown[]) => Promise<unknown>>()
       .mockResolvedValueOnce(firstRead)

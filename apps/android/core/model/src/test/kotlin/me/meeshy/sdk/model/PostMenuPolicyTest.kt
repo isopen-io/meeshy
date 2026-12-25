@@ -119,4 +119,22 @@ class PostMenuPolicyTest {
     fun `the detail of a publication still on its way offers cancel sending alone`() {
         assertThat(pending(open = false, retry = true, reopen = true)).containsExactly(PostMenuEntry.CancelSend)
     }
+
+    @Test
+    fun `keeping in the Kernel follows saving the media and exists only when the content may be kept`() {
+        fun menu(keep: Boolean) = PostMenuPolicy.entries(PostMenuContext(isAuthor = false, hasSaveableMedia = true, imageable = true, canKeepInKernel = keep))
+        val kept = menu(keep = true)
+        assertThat(kept.indexOf(PostMenuEntry.KeepInKernel)).isEqualTo(kept.indexOf(PostMenuEntry.SaveMedia) + 1)
+        assertThat(kept.indexOf(PostMenuEntry.Imager)).isEqualTo(kept.indexOf(PostMenuEntry.KeepInKernel) + 1)
+        assertThat(menu(keep = false)).doesNotContain(PostMenuEntry.KeepInKernel)
+    }
+
+    @Test
+    fun `the author alone may let others keep the render, before deleting`() {
+        fun menu(author: Boolean, offered: Boolean) = PostMenuPolicy.entries(PostMenuContext(isAuthor = author, canAllowKeeping = offered))
+        val mine = menu(author = true, offered = true)
+        assertThat(mine.takeLast(2)).containsExactly(PostMenuEntry.AllowKeeping, PostMenuEntry.Delete).inOrder()
+        assertThat(menu(author = true, offered = false)).doesNotContain(PostMenuEntry.AllowKeeping)
+        assertThat(menu(author = false, offered = true)).doesNotContain(PostMenuEntry.AllowKeeping)
+    }
 }

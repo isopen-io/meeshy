@@ -64,6 +64,8 @@ public data class E2eeAttachmentPointer(
     /** 64 octets en base64 : 32 pour AES-256-CBC, 32 pour HMAC-SHA256. */
     val key: String,
     val kind: E2eeAttachmentKind,
+    /** Ce que l'auteur impose à la pièce (#26446) ; `null` : un client antérieur ne l'a pas dit, et la pièce ne sort pas. */
+    val protection: E2eeAttachmentProtection? = null,
     val scheme: String,
     /** La taille EXACTE du clair, en octets ; le serveur n'en voit que l'arrondi. */
     val size: Long,
@@ -118,6 +120,7 @@ public data class E2eeAttachmentPointer(
                 id = fields.string("id"),
                 key = fields.base64("key"),
                 kind = kindOf(fields.string("kind")),
+                protection = E2eeAttachmentProtection.of((value as JsonObject)["protection"]),
                 scheme = fields.string("scheme"),
                 size = fields.safeInteger("size"),
                 thumbHash = fields.optionalString("thumbHash"),

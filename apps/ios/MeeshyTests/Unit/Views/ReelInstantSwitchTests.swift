@@ -176,18 +176,14 @@ final class ReelInstantSwitchTests: XCTestCase {
             XCTAssertTrue(source.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
                           "\(path) doit lire le Prisme strict du lecteur")
         }
-
-        // #26315 — la page d'un réel ne décide plus de sa langue : elle porte la porte des contenus sociaux, qui
-        // descend le même prisme strict derrière les réglages d'affichage.
+        // La page d'un réel passe par la feuille de traduction unique (#26315), qui porte la descente stricte.
         let page = try String(contentsOf: appRoot.appendingPathComponent("Main/Views/ReelPageView.swift"), encoding: .utf8)
-        XCTAssertTrue(page.contains("@StateObject var translation = SocialTranslation()"),
-                      "Main/Views/ReelPageView.swift doit lire sa langue par la porte des contenus sociaux")
+        XCTAssertTrue(page.contains("var translation = SocialTranslation()"), "la page d'un réel élit sa langue par SocialTranslation")
         XCTAssertFalse(page.contains("ReaderPrism."), "la page ne redescend pas le prisme à côté de sa porte")
-        let gate = try String(contentsOf: appRoot.appendingPathComponent("Main/Services/SocialTranslation.swift"), encoding: .utf8)
-        XCTAssertTrue(gate.contains("ReaderPrism.displayed("), "la porte tient l'original devant le prisme")
-        XCTAssertTrue(gate.contains("readerLanguages: ReaderPrism.resolve(for: reader())"),
-                      "Main/Services/SocialTranslation.swift doit lire le Prisme strict du lecteur")
-        XCTAssertFalse(gate.contains("preferredContentLanguages"), "jamais les défauts de composition")
+        let shared = try String(contentsOf: appRoot.appendingPathComponent("Main/Services/SocialTranslation.swift"), encoding: .utf8)
+        XCTAssertTrue(shared.contains("ReaderPrism.displayed("), "SocialTranslation tient l'original devant le Prisme")
+        XCTAssertTrue(shared.contains("ReaderPrism.resolve(for: reader())"), "SocialTranslation descend le Prisme strict du lecteur")
+        XCTAssertFalse(shared.contains("preferredContentLanguages"), "SocialTranslation n'élit rien sur les défauts de composition")
     }
 
     // MARK: - Mesure

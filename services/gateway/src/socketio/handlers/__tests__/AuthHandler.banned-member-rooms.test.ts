@@ -17,6 +17,7 @@ import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helper
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: { auth: {}, headers: {} },
   emit: jest.fn(),
   join: jest.fn(),

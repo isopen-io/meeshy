@@ -10,6 +10,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { UNKNOWN_PACK_AUDIENCE, type PackAudience } from '@meeshy/shared/types/pack-availability';
 import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../../utils/recipient-language';
+import { activeCommunityIdsOf } from '../community-memberships';
 
 type AudiencePrisma = {
   readonly user: Pick<PrismaClient['user'], 'findUnique'>;
@@ -23,16 +24,16 @@ const countryOf = (...candidates: readonly (string | null | undefined)[]): strin
 
 export async function readPackAudience(prisma: AudiencePrisma, userId: string): Promise<PackAudience> {
   try {
-    const [user, memberships] = await Promise.all([
+    const [user, communityIds] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { ...RECIPIENT_LANG_SELECT, deviceCountry: true, registrationCountry: true, phoneCountryCode: true },
       }),
-      prisma.communityMember.findMany({ where: { userId, isActive: true }, select: { communityId: true } }),
+      activeCommunityIdsOf(prisma, userId),
     ]);
     if (user === null) return UNKNOWN_PACK_AUDIENCE;
     return {
-      communityIds: new Set(memberships.map((membership) => membership.communityId)),
+      communityIds: new Set(communityIds),
       country: countryOf(user.deviceCountry, user.registrationCountry, user.phoneCountryCode),
       languages: recipientLanguages(user),
     };

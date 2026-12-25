@@ -109,7 +109,7 @@ export const PAGE_FAQ: ContentPage = {
           items: [
             {
               question: 'Mes conversations sont-elles chiffrées ?',
-              answer: 'Les conversations privées sont chiffrées de bout en bout.',
+              answer: 'Oui, si vous le choisissez. Le chiffrement de bout en bout s’active conversation par conversation et ne se défait pas. Dans une conversation où il est activé, Meeshy ne peut pas lire vos messages : la traduction se fait sur votre appareil, et les fonctions qui demandent à nos serveurs de lire le contenu sont absentes.',
             },
             {
               question: 'Vendez-vous mes données ?',

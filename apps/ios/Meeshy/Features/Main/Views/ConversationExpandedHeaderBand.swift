@@ -285,6 +285,18 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
     /// Le bas qu'atteint, dans la bande, ce qui pend sous elle — la flamme (#25194).
     let onHangingBottomChange: (CGFloat) -> Void
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var band: CGFloat = 0
+    @State private var hanging: CGFloat = 0
+
+    /// Le bas sous lequel la date du fil se pose. Aux tailles d'accessibilité elle prend toute la largeur : elle passe sous
+    /// la flamme au lieu de la croiser (#26174).
+    static func declaredBand(_ band: CGFloat, hanging: CGFloat, isAccessibilitySize: Bool) -> CGFloat {
+        isAccessibilitySize ? max(band, hanging) : band
+    }
+
+    private var declared: CGFloat { Self.declaredBand(band, hanging: hanging, isAccessibilitySize: typeSize.isAccessibilitySize) }
+
     var body: some View {
         VStack {
             if isAnonymous {
@@ -295,11 +307,13 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
                 expandedBand()
                     .coordinateSpace(name: HeaderFlameHanging.space)
                     .onPreferenceChange(HeaderHangingBottomKey.self) { bottom in
-                        if measuresBandHeight { onHangingBottomChange(bottom) }
+                        guard measuresBandHeight else { return }
+                        hanging = bottom
+                        onHangingBottomChange(bottom)
                     }
                     .hiddenTowardsEdge(hidesBandForScroll, .top)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        if measuresBandHeight { onBandHeightChange(height) }
+                        if measuresBandHeight { band = height }
                     }
             }
 
@@ -311,6 +325,7 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
             Spacer()
         }
         .zIndex(100)
+        .adaptiveOnChange(of: declared) { _, height in onBandHeightChange(height) }
         // Le mouvement est PUBLIÉ ici, consommé plus bas par les seuls
         // `.hiddenWhileScrolling()` des grappes de boutons (inchangé).
         .scrollMotionActive(hidesHeaderActions)

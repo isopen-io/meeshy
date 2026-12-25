@@ -25,6 +25,7 @@ const NOT_A_CAPTURE: Readonly<Record<string, string>> = {
   'lib/profile/image-recompress.ts': 'un avatar ou une bannière choisis dans la photothèque',
   'lib/export/message-card-paint.ts': 'la carte d’un message, dessinée',
   'lib/stories/studio-filter-thumbnails.ts': 'la miniature réduite d’un fond déjà posé, pour les effets visuels (#8794)',
+  'lib/kernel/device-file.ts': 'la vignette d’un fichier déjà choisi, scellée avec lui dans My Kernel (#21489) : aucune retouche, sinon elle ne ressemblerait plus à l’original',
   'lib/mee/png.ts': 'l’image fixe d’un sticker de Mee, dessinée (#9034)',
   'lib/export/scene/scene-export-render.ts': 'l’image fixe d’une scène statique exportée (#13873) : la composition repeinte sur un canvas, comme la carte d’un message — un dessin, pas une prise de vue.',
   'lib/game-photo/render.ts': 'le moment photo du jeu (#9382) : la photo déjà capturée (caméra ou galerie) se COMPOSE avec le cadre, le texte et la palette du moment sur un canvas — comme la carte d’un message, c’est un dessin, pas une prise de vue.',

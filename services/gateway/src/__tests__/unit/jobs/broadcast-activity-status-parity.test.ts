@@ -93,17 +93,17 @@ function makePrisma() {
     adminBroadcast: {
       findUnique: jest.fn<any>(),
       update: jest.fn<any>().mockResolvedValue({}),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     },
     user: {
       count: jest.fn<any>(async (args: { where: WhereShape }) => select(args.where).length),
       groupBy: jest.fn<any>().mockResolvedValue([]),
-      findMany: jest.fn<any>(async (args: { where?: WhereShape; distinct?: string[]; skip?: number; take?: number }) => {
-        if (args?.distinct?.includes('systemLanguage')) return [];
+      findMany: jest.fn<any>(async (args: { where?: WhereShape; skip?: number; take?: number }) => {
         const rows = select(args.where ?? {});
         return rows.slice(args.skip ?? 0, (args.skip ?? 0) + (args.take ?? rows.length));
       }),
     },
-    userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+    userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
   };
 }
 

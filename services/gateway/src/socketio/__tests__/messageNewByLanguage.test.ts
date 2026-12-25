@@ -24,8 +24,8 @@ type Served = { rooms: string[]; except: string[]; payload: { translations?: Arr
 function ioWith(localSockets: readonly string[], throwOn: readonly string[] = []) {
   const served: Served[] = [];
   const operator = (rooms: string[], except: string[] = []): ReturnType<MessageNewByLanguageIO['to']> => ({
-    to: (room: string) => operator([...rooms, room], except),
-    except: (r) => operator(rooms, [...except, ...(Array.isArray(r) ? r : [r])]),
+    to: (room: string | string[]) => operator([...rooms, ...[room].flat()], except),
+    except: (r) => operator(rooms, [...except, ...[r].flat()]),
     emit: (_event, payload) => {
       const hit = rooms.find((r) => throwOn.includes(r));
       if (hit) throw new TypeError(`encodeur en défaut sur ${hit}`);
@@ -35,7 +35,7 @@ function ioWith(localSockets: readonly string[], throwOn: readonly string[] = []
   });
   return {
     io: {
-      to: (room: string) => operator([room]),
+      to: (room: string | string[]) => operator([room].flat()),
       sockets: { adapter: { rooms: new Map([[ROOM, new Set(localSockets)]]) } },
     } as unknown as MessageNewByLanguageIO,
     served,

@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -61,10 +62,10 @@ function makePrisma(params: { readonly views?: readonly View[]; readonly visible
     return hit ? { postId: hit.postId } : null;
   });
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(params.visible === false ? null : publication()),
       count: jest.fn<any>().mockResolvedValue(0),

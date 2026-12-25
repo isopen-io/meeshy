@@ -166,7 +166,7 @@ export function sendForbidden(
 export function sendNotFound(
   reply: FastifyReply,
   error: string = 'Resource not found',
-  options?: { message?: string; code?: string }
+  options?: { message?: string; code?: string; details?: Record<string, unknown> }
 ): void {
   sendError(reply, 404, error, options);
 }

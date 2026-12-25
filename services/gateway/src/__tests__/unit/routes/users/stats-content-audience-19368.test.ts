@@ -5,6 +5,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -43,11 +44,11 @@ async function monter(viewerId: string): Promise<FastifyInstance> {
     req.authContext = { isAuthenticated: true, userId: viewerId, registeredUser: { id: viewerId, role: 'USER' } };
   });
   app.decorate('prisma', {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async () => []),
       findFirst: jest.fn<any>(async (args: any) => (args?.where?.blockedUserIds ? null : { id: PROPRIETAIRE, createdAt: new Date('2026-01-01T00:00:00Z') })),
       findUnique: jest.fn<any>(async () => ({ createdAt: new Date('2026-01-01T00:00:00Z') })),
-    },
+    }),
     message: { count: jest.fn<any>(async () => 0), groupBy: jest.fn<any>(async () => []) },
     participant: { findMany: jest.fn<any>(async () => []), count: jest.fn<any>(async () => 0) },
     friendRequest: { count: jest.fn<any>(async () => 0) },

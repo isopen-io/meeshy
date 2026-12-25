@@ -77,6 +77,7 @@ const frThreadStates = {
   'send.failure.offline': 'réseau indisponible',
   'send.failure.timeout': 'la passerelle n’a pas répondu',
   'send.failure.uploadPartial': 'une pièce n’a pas pu être téléversée',
+  'send.failure.pieceMissing': 'la pièce n’est plus sur cet appareil : abandonnez, puis joignez-la de nouveau',
   'send.failure.cancelled': 'envoi annulé',
   'transfer.upload.cancel': 'Annuler l’envoi',
   'transfer.download.label': 'Enregistrement en cours',

@@ -40,6 +40,8 @@ import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, registerMediaToggleListeners } from './call-media-toggle';
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
+import { callSocketIdsOf, clusterRoomSockets, emptyCallRoom, evictAccountFromCallRoom } from './call-room-sockets';
+import { recoverFailedDeparture } from './call-departure-recovery';
 import { createCallDeviceHolders, dismissLosingDevice, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
@@ -82,7 +84,8 @@ import { answeringLines, markCallParticipantsAnswered } from '../services/calls/
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
 import { announceHangUpToRoom } from './call-end-fast-path';
-import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
+import { silenceDecliningAccountDevices } from './call-group-decline';
+import { leaveIsRefusal } from '../services/calls/groupDeclines';
 import { mayEndBeforePickup, sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -104,6 +107,7 @@ import {
 } from '../validation/call-schemas';
 import { getSocketRateLimiter, checkSocketRateLimit, emitSocketRateLimitRefusal, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
 import { spendCallLeaveBudget } from './utils/call-leave-budget';
+import { withRetry } from '../utils/write-conflict-retry';
 import { ZmqTranslationClient } from '../services/zmq-translation';
 import type {
   CallInitiateEvent,
@@ -142,6 +146,8 @@ export type DisconnectParticipation = {
   id: string;
   participantId: string;
   callSessionId: string;
+  /** Posé quand le départ est déjà écrit : la reprise ne fait que l'annoncer. */
+  leftAt?: Date | null;
   callSession: { mode: string; conversationId: string; status: string };
 };
 
@@ -323,7 +329,7 @@ export class CallEventsHandler {
 
   constructor(private prisma: PrismaClient, callService?: CallService) {
     this.callService = callService ?? new CallService(prisma);
-    this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
+    this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService, onArmed: ({ callId, inviteeUserId }) => this.callService.groupDeclines.forget(callId, inviteeUserId) });
     this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
     this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), regime: (callId) => readCallRegime(prisma, callId), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
@@ -453,8 +459,9 @@ export class CallEventsHandler {
     this.callHolders.forgetCall(callId);
     const rooms = await resolveCallEndedRooms(this.prisma, callId, conversationId);
     io.to(rooms).emit(CALL_EVENTS.ENDED, endedEvent);
-    await this.sendCallCancellationPushes(callId, conversationId, endedEvent);
-    await this.callInvitations.callEnded(io, callId);
+    // Un fournisseur de push lent ne retient pas l'accusé du raccroché : sans réponse en 3 s, le client raccroche une seconde fois.
+    void Promise.all([this.sendCallCancellationPushes(callId, conversationId, endedEvent), this.callInvitations.callEnded(io, callId)])
+      .catch((error: unknown) => logger.error('call_cancel fan-out rejected', { callId, error }));
   }
 
   /** Sonnerie fantôme — la doctrine vit avec le fan-out (`call-missed-notifications.ts`) ; ici, la seule déduplication par appel. */
@@ -660,11 +667,7 @@ export class CallEventsHandler {
       const freshStatus = fresh.callSession?.status;
       if (freshStatus && (CALL_TERMINAL_STATUSES as readonly string[]).includes(freshStatus)) return;
 
-      const socketsInRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-      const userBack = socketsInRoom.some(
-        (s: { id: string }) => getUserId(s.id) === userId
-      );
-      if (userBack) {
+      if ((await callSocketIdsOf({ io, callId, userId, getUserId })).length > 0) {
         logger.info('📞 Grace expired but participant reconnected to room — call preserved', {
           callId, userId
         });
@@ -677,8 +680,9 @@ export class CallEventsHandler {
       // P2P media; a re-join cancels the extension via the same grace key.
       const extensions = opts.extensionCount ?? 0;
       if (extensions < MAX_GRACE_EXTENSIONS) {
-        const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-        if (userSockets.length > 0) {
+        // Une grappe muette ne prouve pas une absence : la grâce se prolonge, elle ne coupe pas.
+        const account = await clusterRoomSockets(io, ROOMS.user(userId));
+        if (account.sockets.length > 0 || !account.proven) {
           logger.info('📞 Grace expired but user still has a live socket — extending grace', {
             callId, userId, extension: extensions + 1,
             maxExtensions: MAX_GRACE_EXTENSIONS
@@ -716,7 +720,7 @@ export class CallEventsHandler {
    * is keyed on `participant.userId`, always null for an anonymous guest,
    * see the `CALL-RESILIENCE` note in `AuthHandler.handleDisconnection`) can
    * fan out the exact same PARTICIPANT_LEFT/call:ended/postCallSummary/
-   * evictCallRoomSockets sequence after calling `CallService.leaveCall`
+   * room-eviction sequence after calling `CallService.leaveCall`
    * itself, instead of leaving the other party's UI "in call" until the
    * ~120s `CallCleanupService` GC.
    */
@@ -778,7 +782,7 @@ export class CallEventsHandler {
       // leaveCall(), leaving every other still-joined socket (e.g. a
       // second device/tab) a member of the now-dead room until its own
       // disconnect.
-      await this.evictCallRoomSockets(io, participation.callSessionId);
+      emptyCallRoom(io, participation.callSessionId);
     }
   }
 
@@ -959,7 +963,7 @@ export class CallEventsHandler {
         // groupe continue pour ceux qui restent. Elle passe par la room
         // personnelle — la même clé que `endConversationMembership` — parce
         // que ce verbe n'a pas de socket appelant à interroger.
-        await this.evictDepartedMemberFromCallRoom(io, callId, userId);
+        evictAccountFromCallRoom(io, callId, userId);
 
         logger.info('📞 Membre sorti de l\'appel avec son appartenance', {
           callId,
@@ -974,20 +978,6 @@ export class CallEventsHandler {
         error
       });
     }
-  }
-
-  /**
-   * Sort les seuls appareils du partant de la room d'un appel. Sœur
-   * user-scopée de `evictCallRoomSockets`, qui vide la room entière quand
-   * l'appel LUI-MÊME est terminé.
-   */
-  private async evictDepartedMemberFromCallRoom(
-    io: SocketIOServer,
-    callId: string,
-    userId: string
-  ): Promise<void> {
-    const userSockets = await io.in(ROOMS.user(userId)).fetchSockets();
-    await Promise.all(userSockets.map((s) => s.leave(ROOMS.call(callId))));
   }
 
   /**
@@ -1028,10 +1018,11 @@ export class CallEventsHandler {
 
       // Audit C5 (2026-07-02) — `{leftAt: null}` alone misses Mongo docs
       // whose leftAt field was never written (pre-C5 participants).
-      const remainingParticipants = await this.prisma.$transaction(async (tx) => {
+      // Un battement ou un relevé qui croise cette écriture l'annule sans rien dire de l'appel : elle se rejoue.
+      const remainingParticipants = await withRetry(() => this.prisma.$transaction(async (tx) => {
         await tx.callParticipant.update({
           where: { id: participation.id },
-          data: { leftAt: now }
+          data: { leftAt: participation.leftAt ?? now }
         });
         return tx.callParticipant.count({
           where: {
@@ -1039,7 +1030,7 @@ export class CallEventsHandler {
             OR: [{ leftAt: null }, { leftAt: { isSet: false } }]
           }
         });
-      });
+      }));
 
       // Invariant "every path that writes leftAt evicts the signal cache"
       // (see invalidateSignalSession) — must run AFTER the write commits,
@@ -1108,8 +1099,10 @@ export class CallEventsHandler {
           // Room-membership leak fix — same reasoning as the happy path
           // above: this force-cleanup branch also terminates the call
           // session and must evict every remaining socket from its room.
-          await this.evictCallRoomSockets(io, participation.callSessionId);
+          emptyCallRoom(io, participation.callSessionId);
         }
+      } else {
+        this.callService.loneSurvivorGrace.arm(participation.callSessionId);
       }
 
       logger.info('✅ Socket: Force cleanup successful on disconnect', {
@@ -1244,6 +1237,30 @@ export class CallEventsHandler {
     return entry.signal;
   }
 
+  /** La reprise d'un départ en échec : qui part, et pour qui l'appel s'arrête, `call-departure-recovery.ts` le décide. */
+  private async recoverDeparture(
+    io: SocketIOServer,
+    socket: Socket,
+    departure: { callId?: string; userId?: string; error: unknown; reason?: string; declines?: boolean }
+  ): Promise<void> {
+    const { callId, userId, error, reason, declines } = departure;
+    if (!callId || !userId) return;
+    await recoverFailedDeparture(
+      {
+        callService: this.callService,
+        mayDeclineBeforeJoining: declines ? async () => (await this.resolvePreJoinDeclineParticipantId(userId, callId)) !== null : undefined,
+        endForBoth: () => this.forceEndOrphanedCallAfterOptimisticBroadcast(io, callId, userId, reason),
+        leaveAlone: async (session, line) => {
+          this.clearBufferedOfferFor(callId, userId, line.participantId);
+          const participation = { id: line.id, participantId: line.participantId, leftAt: line.leftAt, callSessionId: callId, callSession: session };
+          await this.forceCleanupParticipationAfterLeaveFailure({ io, participation, userId, leaveError: error });
+          await socket.leave(ROOMS.call(callId));
+        }
+      },
+      { callId, userId }
+    );
+  }
+
   /**
    * call:end's fast-path broadcast tells the ROOM (only) the call ended
    * before the authoritative endCall() write runs (see the comment at that
@@ -1327,22 +1344,10 @@ export class CallEventsHandler {
       // here left every OTHER socket still joined to the room (not just the
       // acting user's) stuck as a member of a now-permanently-dead room
       // until its own unrelated disconnect.
-      await this.evictCallRoomSockets(io, callId);
+      emptyCallRoom(io, callId);
     } catch (err) {
       logger.error('❌ Failed to force-end orphaned call after call:end failure', { callId, error: err });
     }
-  }
-
-  /**
-   * Evict every socket from a call's room. Sibling of the identical inline
-   * `fetchSockets()` + `leave()` pattern already run on call:end/call:leave/
-   * call:force-leave's happy paths — without it, a still-joined socket (e.g.
-   * a second device/tab) keeps a stale Socket.IO room membership for the
-   * rest of its connection lifetime once the call ends via this path.
-   */
-  private async evictCallRoomSockets(io: SocketIOServer, callId: string): Promise<void> {
-    const socketsInCallRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-    await Promise.all(socketsInCallRoom.map((s) => s.leave(ROOMS.call(callId))));
   }
 
   /**
@@ -1364,7 +1369,7 @@ export class CallEventsHandler {
   async absorbAlreadyEndedLeave(io: SocketIOServer, callId: string, error: CallAlreadyEndedError): Promise<void> {
     logger.info('ℹ️ Socket: leave no-op — call already ended', { callId, endReason: error.endReason });
     this.invalidateSignalSession(callId);
-    await this.evictCallRoomSockets(io, callId);
+    emptyCallRoom(io, callId);
   }
 
   // ==============================================
@@ -1426,26 +1431,6 @@ export class CallEventsHandler {
       },
       socket, getUserId, data, mediaType
     );
-  }
-
-  /**
-   * Resolve target userId to their socket IDs within a call room
-   */
-  private async resolveTargetSockets(
-    io: SocketIOServer,
-    callId: string,
-    targetUserId: string,
-    getUserId: (socketId: string) => string | undefined
-  ): Promise<string[]> {
-    const socketsInRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-    const targetSocketIds: string[] = [];
-    for (const s of socketsInRoom) {
-      const socketUserId = getUserId(s.id);
-      if (socketUserId === targetUserId) {
-        targetSocketIds.push(s.id);
-      }
-    }
-    return targetSocketIds;
   }
 
   /**
@@ -2206,7 +2191,7 @@ export class CallEventsHandler {
         // Broadcast to all OTHER call participants with per-user TURN credentials (§3.4)
         // The caller needs iceServers from this event to configure WebRTC before creating SDP offer
         announceParticipantJoined({
-          sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.in(ROOMS.call(data.callId)).fetchSockets()),
+          sockets: idempotentJoin ? [] : (roomAfterEviction ?? await io.local.in(ROOMS.call(data.callId)).fetchSockets()),
           joinerSocketId: socket.id,
           getUserId,
           generateIceServers: (remoteUserId) => this.callService.generateIceServers(remoteUserId),
@@ -2434,17 +2419,12 @@ export class CallEventsHandler {
           mode: callSession.mode
         };
 
-        // Get all sockets in the room for debugging
-        const socketsInRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-
         logger.info('📤 Broadcasting call:participant-left event', {
           callId: data.callId,
           participantId: participant.id,
           userId: participant.participant?.userId || participant.participantId,
           remainingParticipants: callSession.participants.filter(p => !p.leftAt).length,
           roomName: ROOMS.call(data.callId),
-          socketsInRoom: socketsInRoom.length,
-          socketIds: socketsInRoom.map(s => s.id),
           leavingSocketId: socket.id
         });
 
@@ -2501,8 +2481,7 @@ export class CallEventsHandler {
           // who declined/left via this same handler) never left it, so it
           // stayed a member of a now-permanently-dead room until its own
           // disconnect — a per-session Socket.IO room membership leak.
-          const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-          await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(data.callId))));
+          emptyCallRoom(io, data.callId);
 
           logger.info('Call closed - last participant left', {
             callId: data.callId,
@@ -2533,12 +2512,10 @@ export class CallEventsHandler {
         // leaveCall() itself threw, the CallSession may be left stuck
         // non-terminal (ACTIVE), blocking every future call:initiate in this
         // conversation until CallCleanupService's GC tier reaps it (~120s).
-        // Force it to a terminal state and run the same fanout/summary/
-        // missed-call side effects the happy path would have run. `userId`
-        // was declared inside the try block above and is out of scope here —
-        // re-resolve it the same way call:end's catch does.
-        const recoveryUserId = getUserId(socket.id) ?? 'unknown';
-        await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, data.callId, recoveryUserId);
+        // Do what the leave would have done, and only that (#26465): the
+        // other members of a group keep their call. `userId` is out of scope
+        // here — re-resolve it the same way call:end's catch does.
+        await this.recoverDeparture(io, socket, { callId: data?.callId, userId: getUserId(socket.id), error });
 
         const { code: errorCode, message } = parseCallHandlerError(error, 'Failed to leave call');
 
@@ -2747,8 +2724,7 @@ export class CallEventsHandler {
                 // call:leave above: this only evicted the FORCING user's own
                 // socket, leaving every other participant's socket a member
                 // of the now-dead room until its own disconnect.
-                const socketsInCallRoom = await io.in(ROOMS.call(call.id)).fetchSockets();
-                await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(call.id))));
+                emptyCallRoom(io, call.id);
               }
             } catch (leaveError) {
               // Vague 182 — see absorbAlreadyEndedLeave's doc comment: skip
@@ -2768,7 +2744,7 @@ export class CallEventsHandler {
               // call:initiate in this conversation until CallCleanupService's
               // GC tier reaps it (~120s) — defeating the whole point of
               // call:force-leave, whose job is exactly to unstick this.
-              await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, call.id, userId);
+              await this.recoverDeparture(io, socket, { callId: call.id, userId, error: leaveError });
             }
           }
         }
@@ -2967,7 +2943,7 @@ export class CallEventsHandler {
         // TARGETED EMIT: Forward signal ONLY to the target participant's sockets
         // Resolves target userId to their socketIds within the call room
         const targetUserId = targetParticipant.participant?.userId || targetParticipant.participantId;
-        const targetSocketIds = await this.resolveTargetSockets(io, data.callId, targetUserId, getUserId);
+        const targetSocketIds = await callSocketIdsOf({ io, callId: data.callId, userId: targetUserId, getUserId });
         // #18242 — qui cette réponse marque, lu AVANT que le tampon ne change (R1), sur les deux branches (R4).
         const answering = data.signal.type !== 'answer' ? [] : answeringLines({
           answerer: { ids: [userId, senderParticipant.participantId], line: senderParticipant },
@@ -3268,13 +3244,9 @@ export class CallEventsHandler {
         // pure. Le broadcast autoritatif (durée réelle, raison normalisée,
         // audience élargie conversation + user rooms) suit — les clients
         // dédupliquent sur leur état terminal.
-        announceHangUpToRoom({
-          socket,
-          callId: data.callId,
-          userId,
-          leaving: willContinueAsGroupLeave ? endParticipantDetail : null,
-          endReason: () => this.callService.resolveEndReason(data.reason)
-        });
+        const announceToRoom = (leaving: typeof endParticipantDetail) =>
+          announceHangUpToRoom({ socket, callId: data.callId, userId, leaving, endReason: () => this.callService.resolveEndReason(data.reason) });
+        announceToRoom(willContinueAsGroupLeave ? endParticipantDetail : null);
 
         const callSession = await this.callService.endCall(
           data.callId, userId, endParticipantId, isAnonymous, data.reason,
@@ -3300,22 +3272,21 @@ export class CallEventsHandler {
         // Group hang-up (calling-stack audit 2026-08-16) — mirrors the preJoinDecline branch
         // above. `endCall()` delegated to `leaveCall()` (see its doc comment) because other participants
         // were still active when we snapshotted the call; re-check the
-        // AUTHORITATIVE post-transaction status rather than trusting the
-        // pre-call `willContinueAsGroupLeave` flag alone — a race where every
-        // other participant also left between our snapshot and the write
-        // must still fall through to the normal call:ended path below.
+        // AUTHORITATIVE post-transaction status, never the pre-call
+        // `willContinueAsGroupLeave` flag: every other participant may have left
+        // (normal call:ended path below), or one may have JOINED (#26465).
         // Cleanup here mirrors call:leave's own non-terminal branch exactly
         // (this participant's socket only — not the whole room; no
         // call:ended broadcast, no summary, no missed-call notification): the
         // PARTICIPANT_LEFT covers the room; a ring-joined REFUSAL also quiets the leaver's devices (#25563).
-        if (willContinueAsGroupLeave && !(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
+        if (!(CALL_TERMINAL_STATUSES as readonly string[]).includes(callSession.status)) {
           this.invalidateSignalSession(data.callId);
+          if (!willContinueAsGroupLeave && endParticipantDetail) announceToRoom(endParticipantDetail);
           // Group-calls gap analysis S3 regression fix: `ringingTimeouts` is
           // keyed by callId, not by participant (CallService.ts) — it is the
           // ONLY thing standing between "an invitee never answered" and a
           // missed-call notification for them. This branch is reached only
-          // when the call is KNOWN to continue for other participants (see
-          // `willContinueAsGroupLeave` above), so the call-wide timer is NOT
+          // when the call is KNOWN to continue, so the call-wide timer is NOT
           // this hanger-up's to clear — `call:signal`'s answer handler
           // deliberately leaves it armed for exactly this reason. Do NOT
           // call `this.callService.clearRingingTimeout(data.callId)` here.
@@ -3378,8 +3349,7 @@ export class CallEventsHandler {
         );
 
         // Cleanup: remove all sockets from call room
-        const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
-        await Promise.all(socketsInCallRoom.map(s => s.leave(ROOMS.call(data.callId))));
+        emptyCallRoom(io, data.callId);
 
         ack?.({ success: true });
 
@@ -3429,8 +3399,7 @@ export class CallEventsHandler {
         if (errorCode !== CALL_ERROR_CODES.NOT_A_PARTICIPANT && errorCode !== CALL_ERROR_CODES.PERMISSION_DENIED) {
           // `userId` was declared inside the try block above and is out of
           // scope here — re-resolve it the same way the try block did.
-          const endedByUserId = getUserId(socket.id) ?? 'unknown';
-          await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, data.callId, endedByUserId, data.reason);
+          await this.recoverDeparture(io, socket, { callId: data?.callId, userId: getUserId(socket.id), error, reason: data?.reason, declines: true });
         }
         ack?.({ success: false });
         socket.emit(CALL_EVENTS.ERROR, { code: errorCode, message, callId: data?.callId } as CallError);
@@ -3916,9 +3885,7 @@ export class CallEventsHandler {
               continue;
             }
           } else {
-            const socketsInCallRoom = await io.in(ROOMS.call(callId)).fetchSockets();
-            const stillInCallRoom = socketsInCallRoom.some((s: { id: string }) => getUserId(s.id) === userId);
-            if (stillInCallRoom) {
+            if ((await callSocketIdsOf({ io, callId, userId, getUserId })).length > 0) {
               logger.info('📞 Socket disconnect ignored for call — user still has a live socket in the call room', {
                 socketId: socket.id, userId, callId
               });

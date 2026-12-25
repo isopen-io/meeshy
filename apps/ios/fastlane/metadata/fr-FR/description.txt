@@ -29,7 +29,7 @@ ZÉRO FRICTION
 • Widgets, Siri, partage depuis n'importe quelle app
 
 PRIVÉ PAR CONSTRUCTION
-• Messages directs chiffrés de bout en bout
+• Chiffrement de bout en bout, au choix dans chaque conversation
 • La transcription vocale peut se faire directement sur ton appareil
 • Verrouille tes conversations sensibles avec Face ID
 • Tes données t'appartiennent : exporte-les ou supprime-les quand tu veux. Zéro pub.

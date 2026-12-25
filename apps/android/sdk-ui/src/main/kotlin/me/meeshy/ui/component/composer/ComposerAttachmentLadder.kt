@@ -121,7 +121,7 @@ public data class ComposerAttachmentOffer(
     val sticker: Boolean = false,
     /** L'onglet Emoji, retenu hors du panneau sauf demandé (#23181). */
     val emoji: Boolean = false,
-    /** L'onglet My Kernel : servi par le lot `kernel-panneau` (#24444). */
+    /** L'onglet My Kernel (#24444) : un compte à qui le Kernel est servi, dans une conversation qui prend ses fichiers. */
     val kernel: Boolean = false,
 ) {
     public companion object {
@@ -185,6 +185,10 @@ public object ComposerDrawerTabs {
     /** L'onglet montré : celui qu'on a choisi s'il est encore servi, sinon le premier. */
     public fun selected(remembered: ComposerDrawerTab?, tabs: List<ComposerDrawerTab>): ComposerDrawerTab? =
         remembered?.takeIf { it in tabs } ?: tabs.firstOrNull()
+
+    /** L'onglet que rend « Sortir » de [tab] : celui d'où l'on venait s'il est encore servi, sinon le premier autre. */
+    public fun leftFor(tab: ComposerDrawerTab, before: ComposerDrawerTab?, tabs: List<ComposerDrawerTab>): ComposerDrawerTab =
+        before?.takeIf { it in tabs && it != tab } ?: tabs.firstOrNull { it != tab } ?: tab
 
     /** Ce que la page de la Galerie ouvre quand elle ne porte pas la bande : la photothèque, à défaut la caméra (G5). */
     public fun galleryDoor(offer: ComposerAttachmentOffer): AttachmentTileKind? = when {

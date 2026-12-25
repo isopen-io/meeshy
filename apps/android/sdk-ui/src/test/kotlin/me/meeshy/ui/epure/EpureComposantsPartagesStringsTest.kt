@@ -258,7 +258,7 @@ class EpureComposantsPartagesStringsTest {
 
     @Test
     fun `les vides du selecteur de stickers vouvoient en francais`() {
-        assertThat(text("fr", "sticker_sheet_favorites_empty")).isEqualTo("Appuyez longuement sur une décoration pour l'épingler ici.")
-        assertThat(text("fr", "sticker_sheet_recents_empty")).isEqualTo("Ce que vous posez apparaîtra ici.")
+        assertThat(text("fr", "sticker_library_empty")).isEqualTo("Collez une image pour commencer votre bibliothèque")
+        assertThat(text("fr", "sticker_flat_search_empty")).isEqualTo("Aucun sticker ne répond à cette recherche")
     }
 }

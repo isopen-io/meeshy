@@ -8,7 +8,7 @@ import { ConflictError } from '../../../errors/custom-errors';
  * messages. La règle elle-même vit dans `packages/shared/utils/reaction-limit.ts`
  * (Task 1) ; ce fichier prouve que `ReactionService.addReaction` l'applique
  * au bon moment : APRÈS avoir vérifié qu'il s'agit d'une création réelle, pas
- * d'un `upsert` qui ne ferait que confirmer un emoji déjà posé (auquel cas
+ * d'un geste qui ne ferait que confirmer un emoji déjà posé (auquel cas
  * aucune place n'est consommée et la personne doit pouvoir reposer l'emoji
  * même au plafond).
  */
@@ -29,24 +29,19 @@ function makePrisma(existingReactionCount: number) {
     reaction: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       count: jest.fn<any>().mockResolvedValue(existingReactionCount),
-      upsert: jest.fn<any>().mockImplementation(({ create }: any) =>
+      create: jest.fn<any>().mockImplementation(({ data }: any) =>
         Promise.resolve({
           id: 'r-new',
           messageId: MESSAGE_ID,
           participantId: PARTICIPANT_ID,
-          emoji: create.emoji,
+          emoji: data.emoji,
           createdAt: new Date(),
           updatedAt: new Date()
         })
       ),
       groupBy: jest.fn<any>().mockResolvedValue([])
     },
-    $transaction: jest.fn<any>().mockImplementation(async (fn: any) =>
-      fn({
-        message: { findUnique: jest.fn<any>().mockResolvedValue({ id: MESSAGE_ID }), update: jest.fn<any>() },
-        reaction: { groupBy: jest.fn<any>().mockResolvedValue([]) }
-      })
-    )
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 })
   };
 }
 
@@ -62,7 +57,7 @@ describe('ReactionService.addReaction — plafond de 5 réactions par personne e
     });
 
     expect(result?.unchanged).toBe(false);
-    expect(prisma.reaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.reaction.create).toHaveBeenCalledTimes(1);
   });
 
   it(`la ${MAX_REACTIONS_PER_OBJECT + 1}e réaction (nouvel emoji) est refusée — la personne a déjà ${MAX_REACTIONS_PER_OBJECT} emojis distincts sur ce message`, async () => {
@@ -89,10 +84,10 @@ describe('ReactionService.addReaction — plafond de 5 réactions par personne e
       })
     ).rejects.toBeInstanceOf(ConflictError);
 
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
   });
 
-  it('reposer un émoji déjà présent passe MÊME au plafond — un upsert qui ne fait que confirmer ne consomme aucune place', async () => {
+  it('reposer un émoji déjà présent passe MÊME au plafond — un geste qui ne fait que confirmer ne consomme aucune place', async () => {
     const prisma = makePrisma(MAX_REACTIONS_PER_OBJECT);
     prisma.reaction.findFirst.mockResolvedValue({
       id: 'r-existing',
@@ -111,7 +106,7 @@ describe('ReactionService.addReaction — plafond de 5 réactions par personne e
     });
 
     expect(result?.unchanged).toBe(true);
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
     // Le décompte n'a même pas besoin d'être consulté : la décision de
     // plafond ne s'applique qu'à une création réelle.
     expect(prisma.reaction.count).not.toHaveBeenCalled();

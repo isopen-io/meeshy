@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import com.google.common.truth.Truth.assertThat
+import java.lang.ref.WeakReference
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -72,6 +73,44 @@ class KernelIncomingKeyTest {
         assertThat(bench.vault.library.add(bench.item)).isFalse()
 
         assertThat(bench.gateway.items).isEmpty()
+    }
+
+    /** Un lot tient tous ses médias : chacun rend ses octets en clair dès qu'il est rangé, sans attendre les autres (#24643). */
+    @Test
+    fun `chaque media range rend ses octets avant que le suivant parte`() = runTest {
+        val bench = bench()
+        val (first, vanishing) = watchedMedia("a.jpg")
+        val items = listOf(first, watchedMedia("b.jpg").first)
+
+        val kept = KernelKeepRun.resume(items, from = 0) { item ->
+            if (item === items[1]) {
+                assertThat(items[0].source).isNull()
+                assertThat(items[0].thumbnail).isNull()
+                assertThat(vanishing.isCollected()).isTrue()
+                assertThat(items[1].source).isNotNull()
+            }
+            bench.vault.library.add(item)
+        }
+
+        assertThat(kept).isEqualTo(2)
+        assertThat(items.map { it.size }).containsExactly(900L, 900L)
+        assertThat(items.map { it.source }).containsExactly(null, null)
+    }
+
+    /** Un média et la seule référence faible à ses octets : aucune trame du témoin ne les tient. */
+    private fun watchedMedia(name: String): Pair<KernelIncoming, WeakReference<ByteArray>> {
+        val bytes = ByteArray(900) { 5 }
+        val item = KernelIncoming(KernelPlainSource.of(bytes), name, "image/jpeg", KernelCategory.IMAGE, thumbnail = byteArrayOf(1))
+        return item to WeakReference(bytes)
+    }
+
+    private fun WeakReference<ByteArray>.isCollected(): Boolean {
+        repeat(50) {
+            if (get() == null) return true
+            System.gc()
+            Thread.sleep(10)
+        }
+        return get() == null
     }
 
     @Test

@@ -60,7 +60,6 @@ export const MOTIF_INTERDIT = new RegExp(
 export const PORTEURS = [
   'services/messaging/postReplySnapshot.ts',
   'services/messaging/MessageValidator.ts',
-  'services/posts/postReplySnapshot.ts',
   'services/notifications/NotificationService.ts',
 ] as const;
 

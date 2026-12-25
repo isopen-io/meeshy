@@ -1,4 +1,4 @@
-import { matchesMongoWhere, type MongoDocument } from './mongo-where';
+import { findManyIn, matchesMongoWhere, type MongoDocument } from './mongo-where';
 
 /**
  * LES TÊTE-À-TÊTE D'UNE PAIRE, EN MÉMOIRE (#12966) — un double qui ÉVALUE le
@@ -83,3 +83,14 @@ export function findConversationsIn<T extends DirectDoc>(docs: readonly T[]) {
     findMany: async (args: { where?: MongoDocument; orderBy?: OrderBy; take?: number }) => matching(args),
   };
 }
+
+/**
+ * Les participations des MÊMES documents, relues à chaque appel : `directPair.ts`
+ * nomme par elles les tête-à-tête d'une paire, puis lit les conversations.
+ */
+export const participationsOf = (docs: readonly DirectDoc[]) => (args: Parameters<ReturnType<typeof findManyIn>['findMany']>[0]) =>
+  findManyIn(docs.flatMap((doc) => doc.participants.map((held) => ({ ...held, conversationId: doc.id })))).findMany(args);
+
+/** Deux personnes, actives ensemble dans ces seules conversations — pour un double qui ne porte pas de documents. */
+export const sharedParticipations = (...conversationIds: readonly string[]) => async () =>
+  conversationIds.map((conversationId) => ({ conversationId, role: 'member' }));

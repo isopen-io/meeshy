@@ -151,7 +151,7 @@ extension BubbleStandardLayout {
             messageId: message.id,
             messageDeliveryStatus: message.deliveryStatus,
             cellPointWidth: cellPointWidth,
-            revealedAttachmentIds: $revealedAttachmentIds,
+            messageRevealed: blurController.isRevealed, revealedAttachmentIds: $revealedAttachmentIds,
             carouselIndex: $carouselIndex,
             showCarousel: $showCarousel,
             fullscreenAttachment: $fullscreenAttachment,
@@ -266,6 +266,8 @@ fileprivate struct BubbleGridCell: View {
     /// Largeur en points de cette cellule (par branche de `visualMediaGrid`),
     /// threadée jusqu'à `BubbleGridImageView` pour la sélection de variante (5.2).
     let cellPointWidth: CGFloat
+    /// Le voile du MESSAGE est levé : la case floutée l'est avec lui, un seul geste (#8537).
+    let messageRevealed: Bool
 
     @Binding var revealedAttachmentIds: Set<String>
     @Binding var carouselIndex: Int
@@ -324,8 +326,11 @@ fileprivate struct BubbleGridCell: View {
                                                hasHandler: onReactToAttachment != nil)
     }
 
+    /// La MÊME loi que la case du Fil : la révélation du message lève le flou, jamais une vue unique.
     private var isRevealed: Bool {
-        revealedAttachmentIds.contains(attachment.id)
+        FocalMediaProtection.state(for: attachment,
+                                   isRevealed: revealedAttachmentIds.contains(attachment.id),
+                                   messageRevealed: messageRevealed) == .none
     }
 
     /// #4984 — une pièce encore voilée ne joue rien et ne dit pas qu'elle bouge.

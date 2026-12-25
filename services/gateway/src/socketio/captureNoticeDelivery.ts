@@ -27,7 +27,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { CaptureNoticeDeliver } from '../services/messaging/contentCaptureNotices';
 import { MessageReadStatusService } from '../services/MessageReadStatusService';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { participantUserRoomTargets } from './emitToConversationParticipants';
+import { participantUserRooms } from './emitToConversationParticipants';
 import {
   emitUnreadCountsToRecipients,
   type UnreadBridgeBuilder,
@@ -58,9 +58,8 @@ export function captureNoticeDelivery(ctx: CaptureNoticeDeliveryContext): Captur
   return async ({ message, conversationId, recipients, unreadRecipients }) => {
     const notice = message as Message;
     const payload = noticePayload(notice, conversationId);
-    for (const { room } of participantUserRoomTargets(recipients)) {
-      ctx.io.to(room).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
-    }
+    const rooms = participantUserRooms(recipients); // vide, `io.to([])` s'adresserait à TOUT le monde
+    if (rooms.length > 0) ctx.io.to(rooms).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
     if (unreadRecipients.length === 0) return;
     await emitUnreadCountsToRecipients({
       io: ctx.io,

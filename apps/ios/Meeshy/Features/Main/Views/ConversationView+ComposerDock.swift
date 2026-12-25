@@ -55,6 +55,7 @@ struct ConversationComposerDock<Zone: View>: View {
             // suit sur le clavier (#10840) ; sa hauteur brute sert toujours
             // la réserve basse du fil.
             .docksSyncPill(onHeightChange: onHeightChange)
+            .modifier(FeedbackToastBarReport())
             // Un cadre aligné en bas, plutôt qu'un `Spacer` : sous Xcode 26, une pile à hauteur fixe qui ignore la zone
             // sûre restait posée au-dessus d'elle, et la bulle « revenir en bas » chevauchait la barre (#24961).
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

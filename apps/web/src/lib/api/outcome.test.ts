@@ -47,6 +47,11 @@ describe('outcomeOf', () => {
  * alors qu'il avait été extrait précisément pour cette distinction.
  */
 describe('isPermanentFailure', () => {
+  test('une pièce disparue de l’appareil ne se rejoue pas ; un lot incomplet, dont les fichiers sont là, si', () => {
+    expect(isPermanentFailure({ status: 0, code: 'UPLOAD_PARTIAL' })).toBe(true);
+    expect(isPermanentFailure({ status: 200, code: 'UPLOAD_PARTIAL' })).toBe(false);
+  });
+
   for (const status of [400, 401, 403, 404]) {
     test(`status ${status} ⇒ permanent`, () => {
       expect(isPermanentFailure({ status })).toBe(true);

@@ -17,7 +17,6 @@ extension FeedView {
             switch result {
             case .success(let prepared):
                 pendingAttachments.append(prepared.attachment)
-                HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
                 FeedbackToastManager.shared.showError(message)
             }

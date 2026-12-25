@@ -289,6 +289,9 @@ extension AudioFullscreenPage {
 
     // MARK: - L'enregistrement
 
+    /// Composant UNIFIÉ « Enregistrer » : même sheet de destinations que les
+    /// images, vidéos et documents (issue via toast + haptics), que la
+    /// rangée présente — elle peut n'offrir que « Kernel ».
     var downloadButton: some View {
         Button { requestSave() } label: {
             if saveCoordinator.isProcessing {
@@ -303,9 +306,6 @@ extension AudioFullscreenPage {
         .buttonStyle(.plain)
         .disabled(saveCoordinator.isProcessing)
         .accessibilityLabel(String(localized: "media.download", defaultValue: "Télécharger", bundle: .main))
-        // Composant UNIFIÉ « Enregistrer » : même sheet de destinations que
-        // les images, vidéos et documents (issue via toast + haptics).
-        .mediaSaveFlow(saveCoordinator)
     }
 
     private func requestSave() {

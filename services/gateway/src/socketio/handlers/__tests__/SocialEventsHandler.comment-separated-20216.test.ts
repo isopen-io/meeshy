@@ -15,6 +15,7 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SocialEventsHandler } from '../SocialEventsHandler';
 import { resetSeparationCacheForTests } from '../../separatedRooms';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -54,11 +55,11 @@ function monter(blocages: Blocages) {
   const prisma = {
     friendRequest: { findMany: jest.fn(async () => []) },
     userRelation: { findUnique: jest.fn(async () => null), findMany: jest.fn(async () => []) },
-    user: {
+    user: withBlockRawRead({
       findMany: lireBlocages,
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
-    },
+    }),
   } as unknown as PrismaClient;
   const io: any = { to: (r: string | string[]) => operateur([r].flat(), []) };
   return { handler: new SocialEventsHandler({ io, prisma }), emissions, prisma };

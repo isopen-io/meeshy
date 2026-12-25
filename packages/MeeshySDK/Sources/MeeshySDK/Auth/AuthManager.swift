@@ -103,6 +103,8 @@ public final class AuthManager: ObservableObject, AuthManaging {
     /// to `AuthServiceProviding` without subclassing the production
     /// `final` `AuthService`.
     internal var authService: AuthServiceProviding = AuthService.shared
+    /// Les clés tierces servies, oubliées à la sortie du compte (#23139).
+    internal var clientIntegrations: any ClientIntegrationsProviding = ClientIntegrationsService.shared
 
     /// Prevents concurrent refresh loops when APIClient fires multiple 401s.
     var tokenRefreshTask: Task<String, Error>?

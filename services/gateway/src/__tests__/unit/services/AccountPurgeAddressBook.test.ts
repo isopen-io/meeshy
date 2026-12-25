@@ -103,6 +103,7 @@ function base() {
     kernelVault: table([]),
     kernelSession: table([]),
     kernelDestroyToken: table([]),
+    kernelErasureNotice: table([]),
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, table([])])),
     trackingLink: table([]),
     trackingLinkClick: table([]),

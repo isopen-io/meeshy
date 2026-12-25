@@ -55,6 +55,7 @@ function fakePrisma(overrides: Record<string, any> = {}) {
     kernelVault: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     kernelSession: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     kernelDestroyToken: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    kernelErasureNotice: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     // Ce que seul le compte lit (#4225) : préférences, jetons, marques personnelles, paliers.
     ...Object.fromEntries(ACCOUNT_SCOPED_MODELS.map((model) => [model, { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) }])),
     // Les visites de son lien de profil (#19206) : aucune.
