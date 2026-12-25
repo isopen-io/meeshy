@@ -28,8 +28,8 @@ export const PAGE_ABOUT: ContentPage = {
           kind: 'list',
           items: [
             '🌍 Traduction en temps réel dans 76 langues',
-            '🔒 Chiffrement de bout en bout, au choix, conversation par conversation',
-            '🎯 Traduction sur nos serveurs, ou sur votre appareil dans une conversation chiffrée de bout en bout',
+            '🔒 Chiffrement de bout en bout, au choix par conversation',
+            '🎯 Traduction sur nos serveurs, ou sur votre appareil en conversation chiffrée',
             '🗣️ Transcription et traduction audio pour briser les barrières orales',
             '📚 Apprentissage naturel des langues en communiquant avec le monde entier',
             '🌐 Promotion active des langues minoritaires africaines, asiatiques et autochtones',
