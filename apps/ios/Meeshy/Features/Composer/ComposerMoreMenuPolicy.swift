@@ -253,4 +253,7 @@ nonisolated enum ComposerKeepingPermission {
         default: return isServed && offers(format)
         }
     }
+
+    /// Un brouillon d'avant la fermeture du réglage ne donne pas une permission que plus rien n'affiche.
+    static func restored(_ saved: Bool, isServed: Bool = KeepingPermission.isServed) -> Bool { saved && isServed }
 }
