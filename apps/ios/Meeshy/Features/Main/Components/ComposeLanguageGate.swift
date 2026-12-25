@@ -108,8 +108,10 @@ struct ComposeLanguageQuestionSheet: ViewModifier {
 
     func body(content: Content) -> some View {
         content.meeshyAnchoredSheetCover(isPresented: isAsked) { screen, isRaised in
-            screen.meeshyAnchoredSheet(isPresented: isRaised, title: words?.title, closeLabel: words?.close, scrim: true) {
-                if let words { ComposeLanguageChoices(words: words, onAnswer: onAnswer) }
+            if let words {
+                screen.meeshyAnchoredSheet(isPresented: isRaised, title: words.title, closeLabel: words.close, scrim: true) {
+                    ComposeLanguageChoices(words: words, onAnswer: onAnswer)
+                }
             }
         } fallback: {
             if let words {
