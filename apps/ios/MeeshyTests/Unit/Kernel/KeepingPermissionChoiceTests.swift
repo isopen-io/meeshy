@@ -182,6 +182,22 @@ final class KeepingPermissionChoiceTests: XCTestCase {
         XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .story, origin: .feedComposer))
     }
 
+    /// Android copie encore le rendu d'une œuvre qui le permet : l'accord déjà donné doit pouvoir se retirer d'ici.
+    func test_aPermissionAlreadyGiven_staysInTheMenu_soItCanBeWithdrawn() {
+        var mine = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
+        mine.storyEffects = StoryEffects()
+        mine.allowKeeping = true
+
+        XCTAssertTrue(KeepingPermission.isOffered(for: mine, viewerId: "moi"))
+        XCTAssertFalse(KeepingPermission.isOffered(for: mine, viewerId: "autre"))
+    }
+
+    func test_aDraftSavedWithThePermission_noLongerGivesItSilently() {
+        XCTAssertFalse(ComposerKeepingPermission.restored(true))
+        XCTAssertTrue(ComposerKeepingPermission.restored(true, isServed: true))
+        XCTAssertFalse(ComposerKeepingPermission.restored(false, isServed: true))
+    }
+
     func test_theStoryMenu_offersItOnlyWhenAsked() {
         let offered = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
                                                    canCompose: false, canToggleComments: true, setsKeeping: true)
