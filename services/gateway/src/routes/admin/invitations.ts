@@ -293,16 +293,14 @@ export async function invitationRoutes(fastify: FastifyInstance) {
 
       // La condition voyage avec l'écriture : une demande acceptée entre-temps ne se rejette pas.
       const parties = { select: { id: true, username: true, displayName: true } };
-      const invitation = await fastify.prisma.friendRequest
-        .update({
-          where: { id, status: 'pending' },
-          data: { status, respondedAt: new Date() },
-          include: { sender: parties, receiver: parties },
-        })
-        .catch((error: unknown) => {
-          if (isRecordNotFound(error)) return null;
-          throw error;
-        });
+      const invitation = await fastify.prisma.friendRequest.update({
+        where: { id, status: 'pending' },
+        data: { status, respondedAt: new Date() },
+        include: { sender: parties, receiver: parties },
+      }).catch((error: unknown) => {
+        if (isRecordNotFound(error)) return null;
+        throw error;
+      });
       if (!invitation) return sendNotPending(reply);
 
       await withAudit(request, {
