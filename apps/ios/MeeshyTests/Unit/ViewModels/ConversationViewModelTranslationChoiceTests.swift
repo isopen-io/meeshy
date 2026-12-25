@@ -37,6 +37,17 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
                            translatedContent: "Bonjour", translationModel: "nllb", confidenceScore: nil)
     }
 
+    private func translation(_ id: String, from source: String, to target: String) -> MessageTranslation {
+        MessageTranslation(id: "\(id)-\(target)", messageId: id, sourceLanguage: source, targetLanguage: target,
+                           translatedContent: "traduit \(id)", translationModel: "nllb", confidenceScore: nil)
+    }
+
+    /// Une langue que ce lecteur ne lit pas, quelle que soit celle du poste.
+    private func foreignLanguage(for sut: ConversationViewModel) -> String {
+        let read = Set(([sut.translationDesk.interfaceLanguage] + sut.preferredLanguages).map(MeeshyUser.normalizeLanguageForDedup))
+        return ["de", "es", "it", "pt"].first { !read.contains($0) } ?? "de"
+    }
+
     private func asked(_ sut: ConversationViewModel) -> [String] {
         sut.translationRequests.ledger.entries.keys.sorted()
     }
@@ -115,6 +126,72 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
 
         XCTAssertEqual(asked(sut).count, 2)
         XCTAssertNil(sut.bubbleLanguageSelections["m2"])
+    }
+
+    /// #26424 — le même toucher ramène toute la suite à l'original, sans rien redemander.
+    func test_showLanguage_inGroup_sameTouchReturnsTheWholeGroupToTheOriginal() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = foreignLanguage(for: sut)
+        sut.messages = [message("m1", content: "Guten Tag", language: foreign), message("m2", content: "Danke", language: foreign)]
+        sut.messageTranslations = ["m1": [translation("m1", from: foreign, to: language)], "m2": [translation("m2", from: foreign, to: language)]]
+        sut.showLanguage(language, inGroup: ["m2", "m1"])
+        XCTAssertEqual(["m1", "m2"].compactMap { sut.preferredTranslation(for: $0)?.messageId }, ["m1", "m2"])
+
+        sut.showLanguage(nil, inGroup: ["m2", "m1"])
+
+        XCTAssertTrue(["m1", "m2"].allSatisfy { sut.preferredTranslation(for: $0) == nil })
+        XCTAssertEqual(asked(sut), [])
+    }
+
+    /// #26424 — un message voilé ne porte pas la marque et ne suit pas le geste de sa suite.
+    func test_showLanguage_inGroup_aVeiledMemberDoesNotFollow() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = foreignLanguage(for: sut)
+        var veiled = message("m2", content: "Geheim", language: foreign)
+        veiled.isBlurred = true
+        sut.messages = [message("m1", content: "Guten Tag", language: foreign), veiled]
+
+        sut.showLanguage(language, inGroup: ["m2", "m1"])
+
+        XCTAssertEqual(sut.translationAction(for: veiled), TranslationAction.none)
+        XCTAssertNil(sut.bubbleLanguageSelections["m2"])
+        XCTAssertEqual(asked(sut).count, 1, "seul le message lisible en clair demande sa version")
+    }
+
+    /// #26424 — chaque membre prend la version que SA propre action propose : prête, elle se montre ; absente, elle se demande.
+    func test_showLanguage_inGroup_eachMemberTakesItsOwnVersion() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = foreignLanguage(for: sut)
+        sut.messages = [message("m1", content: "Guten Tag", language: foreign), message("m2", content: "Danke", language: foreign)]
+        sut.messageTranslations["m2"] = [translation("m2", from: foreign, to: language)]
+
+        sut.showLanguage(language, inGroup: ["m2", "m1"])
+
+        XCTAssertEqual(sut.preferredTranslation(for: "m2")?.messageId, "m2")
+        XCTAssertNil(sut.preferredTranslation(for: "m1"))
+        XCTAssertEqual(asked(sut).count, 1)
+    }
+
+    /// #26424 — le toucher qui ramène la suite à l'original retire aussi le choix d'un membre qui attendait encore sa
+    /// version : arrivée après, elle ne s'affiche pas seule au milieu d'une suite rendue à l'original.
+    func test_showLanguage_inGroup_returningToTheOriginal_withdrawsTheChoiceOfAMemberStillWaiting() throws {
+        let sut = try makeSUT([])
+        let language = sut.translationDesk.interfaceLanguage
+        let foreign = foreignLanguage(for: sut)
+        sut.messages = [message("m1", content: "Guten Tag", language: foreign), message("m2", content: "Danke", language: foreign)]
+        sut.messageTranslations["m2"] = [translation("m2", from: foreign, to: language)]
+        sut.showLanguage(language, inGroup: ["m2", "m1"])
+        sut.translationsUnderWay["m1"] = [language]
+
+        sut.showLanguage(nil, inGroup: ["m2", "m1"])
+        sut.messageTranslations["m1"] = [translation("m1", from: foreign, to: language)]
+
+        XCTAssertTrue(["m1", "m2"].allSatisfy { sut.preferredTranslation(for: $0) == nil },
+                      "la version arrivée après le retour ne s'affiche pas seule")
+        XCTAssertEqual(asked(sut).count, 1, "rendre l'original ne redemande rien")
     }
 
     func test_display_fromAPill_showsTheLanguageAndClosesTheWait() throws {
