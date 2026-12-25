@@ -120,6 +120,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             thumbnailUrls = gallery.thumbnailUrls,
             altTexts = gallery.altTexts,
             exportable = gallery.exportable,
+            keepable = gallery.keepable,
             secure = gallery.shieldsCapture,
             actions = galleryActions,
             onImageSaved = { result ->
