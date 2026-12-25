@@ -10,6 +10,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -84,10 +85,10 @@ describe('PostFeedService.getBookmarks — audience du lecteur', () => {
 
   it('une publication d\'un auteur séparé par un blocage ne sort plus', async () => {
     const { prisma, bookmarkFindMany } = makePrisma({
-      user: {
+      user: withBlockRawRead({
         findMany: jest.fn(async () => [{ id: BLOCKED_AUTHOR }]),
         findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
-      },
+      }),
     });
 
     await new PostFeedService(prisma).getBookmarks(VIEWER);

@@ -8,6 +8,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../services/CacheStore', () => {
@@ -84,7 +85,7 @@ function fakePrisma(scenario: Scenario) {
         friendIds.map((friendId) => ({ senderId: CURRENT_USER_ID, receiverId: friendId, respondedAt: null, updatedAt: null }))
       ),
     },
-    user: {
+    user: withBlockRawRead({
       // Le double d'annuaire répond déjà aux deux lectures de LOT ; `findFirst`
       // vient du délégué de séparation, que la porte du post interroge au
       // verdict unitaire (#20717).
@@ -97,7 +98,7 @@ function fakePrisma(scenario: Scenario) {
         return (scenario.directory ?? []).filter((u) => !notIn.includes(u.id));
       }),
       findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
-    },
+    }),
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
   };

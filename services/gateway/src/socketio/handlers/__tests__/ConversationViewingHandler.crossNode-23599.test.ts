@@ -10,6 +10,7 @@
  * seule mesure qui distingue un témoin d'une décoration — voir le journal du
  * cycle pour la mutation exacte.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { ConversationViewingHandler } from '../ConversationViewingHandler';
@@ -39,10 +40,10 @@ function makeGrappe(options: { readonly clusterReadFails?: boolean } = {}) {
         nickname: null,
       })),
     },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
   });
 
   const nodeOf = (seed?: { io: any; emissions: readonly Emission[] }): Node => {

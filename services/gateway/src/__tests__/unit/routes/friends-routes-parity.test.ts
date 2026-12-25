@@ -35,6 +35,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import fs from 'fs';
@@ -101,7 +102,7 @@ const DB_CONVERSATION = {
 
 function makePrisma() {
   return {
-    user: { findUnique: jest.fn().mockResolvedValue(DB_USER), findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+    user: withBlockRawRead({ findUnique: jest.fn().mockResolvedValue(DB_USER), findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) }),
     // #19362 — le réglage « accepter les demandes » de la cible, lu à l'envoi.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },

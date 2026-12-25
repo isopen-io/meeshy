@@ -17,6 +17,7 @@ jest.mock('../../../../services/profile-discoverability', () => ({
     rows.filter((row) => !hiddenFromSearch.has(row.id)),
 }));
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { FriendSuggestionService } from '../../../../services/friendSuggestions/FriendSuggestionService';
 import { FriendSuggestionsResponseSchema } from '@meeshy/shared/types/friend-suggestions';
 
@@ -89,7 +90,7 @@ function table(rows: Row[], calls: { count: number }) {
 function world(options: { randomPicks?: number; fillers?: number } = {}) {
   const calls = { count: 0 };
   const db = {
-    user: table([], calls),
+    user: withBlockRawRead(table([], calls)),
     userContact: table([], calls),
     userRelation: table([], calls),
     friendRequest: table([], calls),

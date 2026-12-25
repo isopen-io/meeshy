@@ -4,6 +4,7 @@
  * `relationStore`, avec un `io` qui NOTE ce qui part à qui — c'est l'ÉTAT obtenu
  * et les émissions qui parlent, jamais la clause envoyée.
  */
+import { withBlockRawRead } from './block-raw-read';
 import { jest } from '@jest/globals';
 import { notificationRawStore, type StoredNotification } from './notification-raw-store';
 import Fastify from 'fastify';
@@ -124,14 +125,14 @@ export async function buildRelationApp(
   const notes = notificationRawStore(options.notifications ?? []);
   const prisma = {
     notification: notes.prisma.notification,
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn(async (args: { where: { id: string } }) => users.get(args.where.id) ?? null),
       findMany: jest.fn(findManyIn([...users.values()]).findMany),
       findFirst: jest.fn(async (args: { where: { OR: Array<{ id: string; blockedUserIds: { has: string } }> } }) =>
         args.where.OR.map((branch) => users.get(branch.id)).find((u, i) =>
           u !== undefined && ((u.blockedUserIds as string[]) ?? []).includes(args.where.OR[i].blockedUserIds.has),
         ) ?? null),
-    },
+    }),
     friendRequest: {
       ...store.prisma.friendRequest,
       update: jest.fn(async (args: Parameters<typeof store.prisma.friendRequest.update>[0]) => {

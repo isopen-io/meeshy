@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 import { chargerPostsParHashtag } from '../../../routes/posts/hashtag';
@@ -43,10 +44,10 @@ function prismaServing(posts: unknown[]) {
     communityMember: { findFirst: jest.fn<any>(async () => ({ id: 'm1' })), findMany: jest.fn<any>(async () => []) },
     hashtag: { findUnique: jest.fn<any>(async () => ({ id: 'h1' })) },
     postHashtag: { findMany: jest.fn<any>(async () => [{ postId: 'p1' }]) },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [BLOCKED] })),
       findMany: jest.fn<any>(async () => [{ id: BLOCKER }]),
-    },
+    }),
   };
 }
 
