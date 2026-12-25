@@ -8,7 +8,8 @@ struct KernelLookup {
 
     /// Garde, sauf un lien déjà là. Un brouillon dont la validation a pu partir garde son chemin : il se retrouverait lui-même.
     func keep(_ parcel: KernelKeptParcel) async throws -> KernelKeptOutcome {
-        if parcel.subject == .publication, !parcel.draft.mayBeKept, let held = await publication(parcel.messageId) {
+        if parcel.subject != .message, !parcel.draft.mayBeKept,
+           let held = await link(parcel.messageId, in: parcel.subject.folder) {
             parcel.draft.discard()
             return .alreadyKept(id: held.id)
         }
@@ -16,11 +17,11 @@ struct KernelLookup {
         return try await folder.keep(parcel.draft, recheck: { await recheck() })
     }
 
-    func publication(_ postId: String) async -> KernelKeptEntry? {
+    func link(_ id: String, in shelf: KernelKeptShelf.Folder) async -> KernelKeptEntry? {
         var cursor: String?
         repeat {
             guard let page = try? await folder.page(after: cursor, preferredLanguages: []) else { return nil }
-            if let held = page.entries.first(where: { $0.publicationId == postId }) { return held }
+            if let held = page.entries.first(where: { $0.folder == shelf && $0.linkedId == id }) { return held }
             cursor = page.nextCursor
         } while cursor != nil
         return nil

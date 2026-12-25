@@ -132,7 +132,7 @@ struct KernelKeptRowView: View {
         case .message(let author, _, let messageType, let excerpt, _, _, _):
             let line = excerpt ?? KernelKeptCopy.kind(messageType)
             row(title: author, subtitle: line, symbol: KernelKeptCopy.symbol(messageType), outfit: .normal, onPress: onOpen)
-        // Le lien d'une communauté ne se lit pas encore dans cette version (#26060) ; celui d'une publication a sa puce.
+        // Un lien a sa puce (`KernelBookmarkList`) et ne vient jamais ici.
         case .newer, .link:
             row(title: KernelKeptCopy.newer, subtitle: nil, symbol: "arrow.down.circle", outfit: .muted, onPress: nil)
         case .unreadable:

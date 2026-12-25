@@ -745,7 +745,8 @@ final class KernelKeptVaultTests: XCTestCase {
         let shelf = KernelKeptShelf(entries: [link("1", .post(id: "p", type: "REEL")), link("2", .community(id: "x")),
                                               KernelKeptEntry(id: "3", createdAt: Date(), summary: .newer, clientItemId: "c-3")])
         XCTAssertEqual(shelf.entries(of: .publications)?.map(\.id), ["1"])
-        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["2", "3"])
+        XCTAssertEqual(shelf.entries(of: .communities)?.map(\.id), ["2"])
+        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["3"])
 
         let started = KernelKeptShelf(entries: [link("2", .community(id: "x"))], cursor: "60")
         XCTAssertFalse(started.isKnownEmpty(.publications), "une page suit")
@@ -765,7 +766,7 @@ final class KernelKeptVaultTests: XCTestCase {
 
     func test_homeChips_showMessagesOnlyWhenServed() {
         XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: false).contains(.messages))
-        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .images, .videos, .documents, .music],
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .communities, .images, .videos, .documents, .music],
                        "au bout de la rangée, la puce n'était pas à l'écran à l'ouverture")
         XCTAssertNil(KernelHomeChip.messages.folder)
     }

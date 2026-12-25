@@ -272,6 +272,7 @@ struct KernelHomeChipsBar: View {
         case .recents: return MeeshyChip(id: chip, title: KernelHomeCopy.recents)
         case .messages: return MeeshyChip(id: chip, title: KernelKeptCopy.folder)
         case .publications: return MeeshyChip(id: chip, title: KernelBookmarkCopy.folder)
+        case .communities: return MeeshyChip(id: chip, title: KernelBookmarkCopy.communities)
         case .settings: return MeeshyChip(id: chip, title: KernelHomeCopy.settings, accessibilityIdentifier: settingsIdentifier)
         case .images, .videos, .documents, .music:
             return MeeshyChip(id: chip, title: chip.folder.map(KernelCategoryLabel.title) ?? "")
