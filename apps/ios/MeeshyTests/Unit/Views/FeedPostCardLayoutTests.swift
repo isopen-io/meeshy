@@ -155,7 +155,7 @@ final class PostTextFootTests: XCTestCase {
     // MARK: - Ce qui donne sa marque à un post
 
     private static func makeTranslation() -> SocialTranslation {
-        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr")
+        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         return SocialTranslation(
             center: .isolated(),
             store: TranslationDisplayStore(suiteName: "meeshy.tests.post-text-foot.\(UUID().uuidString)"),

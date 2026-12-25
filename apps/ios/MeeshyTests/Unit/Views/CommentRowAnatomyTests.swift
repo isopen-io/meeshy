@@ -57,7 +57,7 @@ final class CommentRowAnatomyTests: XCTestCase {
     // MARK: - What gives a comment its translation tier (#26425)
 
     private static func makeTranslation() -> SocialTranslation {
-        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr")
+        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         return SocialTranslation(
             center: .isolated(),
             store: TranslationDisplayStore(suiteName: "meeshy.tests.comment-anatomy.\(UUID().uuidString)"),
