@@ -175,8 +175,7 @@ describe('NotificationService — message push title/body', () => {
     service = new NotificationService(prisma as any);
 
     service.setSocketIO(
-      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any,
-      new Map()
+      { to: jest.fn().mockReturnThis(), emit: jest.fn() } as any
     );
 
     sendToUser = jest.fn().mockResolvedValue(undefined);

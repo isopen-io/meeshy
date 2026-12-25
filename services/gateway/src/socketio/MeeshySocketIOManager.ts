@@ -1284,7 +1284,7 @@ export class MeeshySocketIOManager {
       }
 
       // Initialiser le service de notifications avec Socket.IO
-      this.notificationService.setSocketIO(this.io, this.userSockets);
+      this.notificationService.setSocketIO(this.io);
 
       // Wire push notifications
       const pushService = getPushNotificationService(this.prisma);

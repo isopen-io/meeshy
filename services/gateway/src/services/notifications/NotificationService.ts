@@ -3515,7 +3515,7 @@ export class NotificationService {
   /**
    * Configure Socket.IO pour les notifications temps réel
    */
-  setSocketIO(io: ServerEmitIOWithRooms, _userSocketsMap?: Map<string, Set<string>>): void {
+  setSocketIO(io: ServerEmitIOWithRooms): void {
     notificationLogger.info('🔌 [SOCKET.IO] setSocketIO appelé', {
       hasIo: !!io,
       ioType: typeof io,
@@ -3524,9 +3524,6 @@ export class NotificationService {
     notificationLogger.info('✅ [SOCKET.IO] this.io configuré avec succès', {
       hasThisIo: !!this.io,
     });
-    // userSocketsMap non utilisé dans V2 : les émissions user-scoped ciblent la
-    // room `ROOMS.user(userId)` (`user:${id}`) que chaque socket enregistré
-    // rejoint à l'auth — Socket.IO gère le fan-out multi-device.
   }
 
   setPushNotificationService(pushService: PushNotificationService): void {

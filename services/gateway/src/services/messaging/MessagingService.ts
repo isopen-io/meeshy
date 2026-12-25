@@ -761,48 +761,16 @@ export class MessagingService {
     return Object.keys(translations as Record<string, unknown>).length === 0;
   }
 
-  /**
-   * Queue le message pour traduction asynchrone.
-   * Phase 4 — `options.skip` permet aux dedup hits avec traductions déjà
-   * présentes d'éviter le re-push ZMQ (les traductions existantes restent
-   * la source de vérité).
-   */
-  private async queueTranslation(
-    message: Message,
-    originalLanguage: string,
-    options: { skip?: boolean } = {}
-  ): Promise<any> {
-    if (options.skip) {
-      return {
-        status: 'skipped',
-        languagesRequested: [],
-        languagesCompleted: [],
-        languagesFailed: []
-      };
-    }
+  /** Queue le message pour traduction asynchrone. */
+  private async queueTranslation(message: Message, originalLanguage: string): Promise<void> {
     try {
       await queueMessageTranslation({
         translationService: this.translationService,
         message,
         originalLanguage
       });
-
-      return {
-        status: 'pending',
-        languagesRequested: [],
-        languagesCompleted: [],
-        languagesFailed: [],
-        estimatedCompletionTime: 1000
-      };
-
     } catch (error) {
       logger.error('Error queuing translation', error as Error);
-      return {
-        status: 'failed',
-        languagesRequested: [],
-        languagesCompleted: [],
-        languagesFailed: ['unknown']
-      };
     }
   }
 

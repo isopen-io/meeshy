@@ -105,7 +105,7 @@ describe('NotificationService — un acteur sans ligne User', () => {
 
     prisma = new PrismaClient();
     service = new NotificationService(prisma as any);
-    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any, new Map());
+    service.setSocketIO({ to: jest.fn().mockReturnThis(), emit: jest.fn() } as any);
     service.setPushNotificationService({ sendToUser: jest.fn().mockResolvedValue(undefined) } as any);
 
     prisma.userPreferences.findUnique.mockResolvedValue(null);
