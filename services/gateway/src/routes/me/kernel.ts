@@ -18,6 +18,7 @@ import { KernelServiceError, isKernelFolder, isKernelTarget, kernelOrigin } from
 import { kernelAttemptContextFrom, partialIp } from '../../services/kernel/kernel-effects';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import type { KernelOpener } from '../../services/kernel/kernel-session';
+import { readAlertPosition } from '../../services/kernel/kernel-alert-position';
 import { readCodeProof } from '../../services/kernel/kernel-code-trial';
 import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
@@ -97,7 +98,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const context = await kernelAttemptContextFrom(request);
+    const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
     const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body));
     if ('grant' in result) {
       const { target, deposit } = result.grant;
@@ -113,7 +114,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/unlock/abort', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const context = await kernelAttemptContextFrom(request);
+    const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
     const failure = await service.abortUnlock(userId, str(body.loginId), context);
     return sendError(reply, failure.destroyed ? 410 : 400, 'WRONG_CODE', {
       code: failure.destroyed ? 'KERNEL_VAULT_DESTROYED' : 'KERNEL_WRONG_CODE',
@@ -141,6 +142,14 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     await service.finishCodeChange(userId, session, { ...codeInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof) });
+    return sendSuccess(reply, await service.status(userId, deposits));
+  }));
+
+  // La position GPS dans les courriels d'alerte (#22777) : coffre ouvert, jamais activée d'elle-même.
+  fastify.put('/kernel/alert-position', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
+    const { enabled } = (request.body ?? {}) as Record<string, unknown>;
+    if (typeof enabled !== 'boolean') throw new KernelServiceError('INVALID_INPUT', { reason: 'enabled' });
+    await service.allowAlertPosition(userId, session, enabled);
     return sendSuccess(reply, await service.status(userId, deposits));
   }));
 

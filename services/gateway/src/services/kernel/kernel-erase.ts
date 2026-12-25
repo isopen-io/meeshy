@@ -53,7 +53,7 @@ export function kernelPartKeys(item: { storageKey: string; partCount: number }):
 export function closeVault(tx: KernelTx, { vaultId, epoch, erasedAt, reason }: Omit<KernelErasure, 'userId'>): Promise<{ count: number }> {
   return tx.kernelVault.updateMany({
     where: { id: vaultId, epoch, state: { in: ['ACTIVE', 'DESTROYING'] } },
-    data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, codeKind: null, destroyedAt: erasedAt, destroyedReason: reason, ...NO_DEPOSIT_SETTING },
+    data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, codeKind: null, alertPositionSince: null, destroyedAt: erasedAt, destroyedReason: reason, ...NO_DEPOSIT_SETTING },
   });
 }
 

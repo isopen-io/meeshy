@@ -205,6 +205,9 @@ export const healthUnwellSettings = '/api/v1/me/health/unwell/settings';
 /** GET /api/v1/me/kernel */
 export const kernel = '/api/v1/me/kernel';
 
+/** PUT /api/v1/me/kernel/alert-position */
+export const kernelAlertPosition = '/api/v1/me/kernel/alert-position';
+
 /** GET /api/v1/me/kernel/attempts */
 export const kernelAttempts = '/api/v1/me/kernel/attempts';
 

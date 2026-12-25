@@ -76,6 +76,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case healthUnwell
     case healthUnwellSettings
     case kernel
+    case kernelAlertPosition
     case kernelAttempts
     case kernelCodeFinish
     case kernelCodeStart
@@ -207,6 +208,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .healthUnwell: return "/api/v1/me/health/unwell"
         case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
         case .kernel: return "/api/v1/me/kernel"
+        case .kernelAlertPosition: return "/api/v1/me/kernel/alert-position"
         case .kernelAttempts: return "/api/v1/me/kernel/attempts"
         case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
         case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
