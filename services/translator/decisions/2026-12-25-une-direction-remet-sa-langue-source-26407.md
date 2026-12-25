@@ -1,4 +1,4 @@
-# 2026-12-25 — Une direction remet sa langue source à chaque appel (#26407)
+## 2026-12-25 — Une direction remet sa langue source à chaque appel (#26407)
 
 **Contexte** : chaque direction garde son `Seq2SeqTranslator` en mémoire, mais elles partagent toutes le tokenizer du thread, dont `src_lang` est un état. La direction gardée ne la remettait pas : après une traduction en→fr, un texte français partait au modèle étiqueté anglais. Mesuré sur le jeu d'essai des messages (`golden/meeshy-corpus-v1.json`), fr→en : chrF 53,9 au lieu de 69,8, et 12 phrases sur 72 à moitié non traduites. Le banc de nuit ne le voyait pas : il mesure le modèle, pas le service.
 
