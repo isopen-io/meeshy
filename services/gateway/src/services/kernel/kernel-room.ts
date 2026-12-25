@@ -5,10 +5,11 @@
  * que si tout ce qui est écrit tient, elle comprise. La dernière admise a donc vu
  * toutes les autres. Rien n'écrit le coffre : créer ne gêne pas son ouverture.
  *
- * Quand il y en a trop, ce qui est admis garde sa place et l'ordre des
- * identifiants départage le reste, le même pour toutes les requêtes. La dernière
- * en attente tranche aussitôt ; une ligne que l'ordre garde attend que celles qui
- * la suivent se retirent, ou soient admises. Une place libre trouve donc preneur.
+ * Seul ce qui est ADMIS fait refuser. Entre lignes en attente, l'ordre des
+ * identifiants départage, le même pour toutes les requêtes : celle qu'il garde
+ * attend que les suivantes se retirent, ou soient admises ; une ligne devancée se
+ * retire et redemande. Une place libre trouve donc preneur, quelles que soient
+ * les tailles.
  *
  * L'attente se lit sur la ligne : l'empreinte de son jeton est préfixée, et
  * n'ouvre rien tant que la place n'est pas confirmée.
@@ -28,13 +29,13 @@ export type KernelRoom = {
 
 // ── L'attente ────────────────────────────────────────────────────────────────
 
-const AWAITING = 'attente:';
+const WAITING = { depositTokenHash: { startsWith: 'attente:' } };
+const AWAITING = WAITING.depositTokenHash.startsWith;
 
 /** `hash` : l'empreinte du jeton que la ligne portera, ou son identifiant. */
 export const awaitingHash = (hash: string): string => `${AWAITING}${hash}`;
 export const isAwaitingRoom = ({ depositTokenHash }: Pick<KernelItem, 'depositTokenHash'>): boolean => Boolean(depositTokenHash?.startsWith(AWAITING));
 
-const WAITING = { depositTokenHash: { startsWith: AWAITING } };
 const ADMITTED = { OR: [unset('depositTokenHash'), { NOT: WAITING }] };
 
 // ── Le compte ────────────────────────────────────────────────────────────────
@@ -49,17 +50,34 @@ async function usedSpace(prisma: KernelPrisma, ...where: Prisma.KernelItemWhereI
   return buckets.map(({ cipherSize, _count }) => ({ items: _count._all, bytes: cipherSize * _count._all })).reduce(plus, { items: 0, bytes: 0 });
 }
 
-/** Avant d'écrire : ce qui ne tiendrait pas ne s'écrit pas. `replacedId` : la ligne que celle-ci remplace. */
-export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string): Promise<void> {
+/** Trois secondes d'attente au plus : la requête qu'on attend a pu s'arrêter avant de décider. */
+const TURNS = 11;
+/** De plus en plus espacées : des dizaines de demandes qui relisent sans pause ralentiraient celles qui décident. */
+const pause = (turn: number) => new Promise((resolve) => setTimeout(resolve, Math.min(50 * 2 ** (turn - 1), 400)));
+
+/**
+ * Avant d'écrire : ce qui ne tiendrait pas ne s'écrit pas. Quand seules des lignes
+ * en attente prennent la place, on attend qu'elles soient décidées.
+ * `replacedId` : la ligne que celle-ci remplace.
+ */
+export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string, turn = 1): Promise<void> {
   const others = replacedId ? [{ NOT: { id: replacedId } }] : [];
-  const used = await Promise.all(rooms.map(({ where }) => usedSpace(prisma, where, ...others)));
-  const full = rooms.find(({ limit }, n) => !holds(limit, plus(used[n]!, line(bytes))));
+  const tooSmall = async (among: readonly KernelRoom[], ...only: Prisma.KernelItemWhereInput[]) => {
+    const used = await Promise.all(among.map(({ where }) => usedSpace(prisma, where, ...others, ...only)));
+    return among.filter(({ limit }, n) => !holds(limit, plus(used[n]!, line(bytes))));
+  };
+  const taken = await tooSmall(rooms);
+  if (taken.length === 0) return;
+  const [full] = turn >= TURNS ? taken : await tooSmall(taken, ADMITTED);
   if (full) throw await full.full();
+  await pause(turn);
+  return requireRoom(prisma, rooms, bytes, replacedId, turn + 1);
 }
 
 // ── La décision ──────────────────────────────────────────────────────────────
 
-type Verdict = 'admitted' | 'waiting' | 'refused';
+/** `behind` : elle tiendrait avec ce qui est admis, pas derrière celles qui attendent avant elle. */
+type Verdict = 'admitted' | 'waiting' | 'behind' | 'refused';
 
 async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id: string): Promise<Verdict> {
   if (holds(limit, await usedSpace(prisma, where))) return 'admitted';
@@ -69,24 +87,23 @@ async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id:
   const mine = waiting.find((other) => other.id === id);
   // Un autre appel a déjà décidé de cette ligne : l'écriture de l'admission le dira.
   if (!mine) return 'admitted';
+  if (!holds(limit, plus(admitted, line(mine.cipherSize)))) return 'refused';
   const before = waiting.filter((other) => other.id < id).reduce((used, { cipherSize }) => {
     const next = plus(used, line(cipherSize));
     return holds(limit, next) ? next : used;
   }, admitted);
-  return holds(limit, plus(before, line(mine.cipherSize))) ? 'waiting' : 'refused';
+  return holds(limit, plus(before, line(mine.cipherSize))) ? 'waiting' : 'behind';
 }
 
-const TURN_MS = 50;
-/** Trois secondes : la requête qu'on attend a pu s'arrêter avant de décider. */
-const TURNS = 60;
-
-async function untilDecided(prisma: KernelPrisma, id: string, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<void> {
+/** Vrai : elle tient. Faux : devancée, elle se retire et redemande. */
+async function untilDecided(prisma: KernelPrisma, id: string, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<boolean> {
   const asked = await rooms();
   const verdicts = await Promise.all(asked.map((room) => verdictOf(prisma, room, id)));
   const full = asked.find((_, n) => verdicts[n] === 'refused') ?? (turn >= TURNS ? asked.find((_, n) => verdicts[n] === 'waiting') : undefined);
   if (full) throw await full.full();
-  if (!verdicts.includes('waiting')) return;
-  await new Promise((resolve) => setTimeout(resolve, TURN_MS));
+  if (verdicts.includes('behind')) return false;
+  if (!verdicts.includes('waiting')) return true;
+  await pause(turn);
   return untilDecided(prisma, id, rooms, turn + 1);
 }
 
@@ -98,10 +115,17 @@ type Admission = {
   readonly withdraw: () => Promise<unknown>;
 };
 
-/** Admet la ligne en attente que l'appelant vient d'écrire ; sinon la retire et refuse. `null` : un autre appel en a décidé, il faut relire. */
+/**
+ * Admet la ligne en attente que l'appelant vient d'écrire ; sinon la retire et
+ * refuse. `null` : devancée et retirée, ou décidée par un autre appel ; il faut
+ * relire, et redemander.
+ */
 export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenHash, rooms, withdraw }: Admission): Promise<KernelItem | null> {
   try {
-    await untilDecided(prisma, item.id, rooms);
+    if (!(await untilDecided(prisma, item.id, rooms))) {
+      await withdraw();
+      return null;
+    }
     const admitted = await settledWrite(prisma, (tx) => tx.kernelItem.updateMany({
       where: { id: item.id, state: 'PENDING', depositTokenHash: item.depositTokenHash },
       data: { depositTokenHash: tokenHash },

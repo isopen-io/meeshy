@@ -222,12 +222,12 @@ export class KernelDepositService {
   private async renewToken(userId: string, vault: VaultEpoch, item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
     const waiting = isAwaitingRoom(item);
     const live = this.isLive(item);
+    const settled = live && !waiting;
     const rooms = () => (waiting ? this.depositRooms(vault) : this.inboxRooms(vault));
-    if (!live) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
+    if (!settled) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
     await spendToken();
     const token = newKernelToken();
     const tokenHash = hashKernelToken(token);
-    const settled = live && !waiting;
     const renewed = { ...item, depositTokenHash: settled ? tokenHash : awaitingHash(tokenHash), depositExpiresAt: this.leaseEnd(), storageKey: kernelStorageKey(item.vaultId, item.id) };
     if (!(await this.swapLease(item, renewed, { live }))) return null;
     if (settled) return this.started(renewed, token);

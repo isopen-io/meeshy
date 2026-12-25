@@ -16,11 +16,12 @@ function harness(limit: { items: number; bytes?: number }) {
   };
   const admitted = (n: number, cipherSize = 1) => write(n, cipherSize, null);
   const awaiting = (n: number, cipherSize = 1) => ({ ...write(n, cipherSize, awaitingHash(`h${n}`)) });
+  const decide = (row: ReturnType<typeof awaiting>) =>
+    admitItem(prisma as never, row as never, { tokenHash: `h${row.clientItemId}`, rooms: async () => [room], withdraw: () => withdrawItem(prisma as never, row, async (keys) => { removed.push(...keys); }) });
   const admit = (row: ReturnType<typeof awaiting>) =>
-    admitItem(prisma as never, row as never, { tokenHash: `h${row.clientItemId}`, rooms: async () => [room], withdraw: () => withdrawItem(prisma as never, row, async (keys) => { removed.push(...keys); }) })
-      .then((item) => item !== null, (error) => { expect(error).toBe(FULL); return false; });
+    decide(row).then((item) => item !== null, (error) => { expect(error).toBe(FULL); return false; });
   const left = () => prisma.kernelItem.rows.map(({ id }) => Number.parseInt(id, 16)).sort((a, b) => a - b);
-  return { prisma, room, removed, admitted, awaiting, admit, left };
+  return { prisma, room, removed, admitted, awaiting, admit, decide, left };
 }
 
 describe('la place', () => {
@@ -86,8 +87,31 @@ describe('la place', () => {
   it('avant d’écrire : refuse ce qui ne tiendrait pas, sans compter la ligne remplacée', async () => {
     const h = harness({ items: 2 });
     h.admitted(7, 3);
-    h.awaiting(5, 1);
+    h.admitted(5, 1);
     await expect(requireRoom(h.prisma as never, [h.room], 1)).rejects.toBe(FULL);
     await expect(requireRoom(h.prisma as never, [h.room], 1, idOf(5))).resolves.toBeUndefined();
+  });
+
+  it.each([['admise, elle garde la place', true], ['retirée, elle la laisse', false]])('avant d’écrire : une ligne en attente ne fait refuser personne avant d’être décidée ; %s', async (_what, kept) => {
+    const h = harness({ items: 2 });
+    h.admitted(7);
+    const other = h.awaiting(5);
+    let answered = false;
+    const answer = requireRoom(h.prisma as never, [h.room], 1).then(() => 'libre', (error) => { expect(error).toBe(FULL); return 'plein'; }).finally(() => { answered = true; });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(answered).toBe(false);
+    if (kept) h.prisma.kernelItem.rows.find(({ id }: { id: string }) => id === other.id)!.depositTokenHash = 'admise';
+    else await withdrawItem(h.prisma as never, other as never, async () => undefined);
+    expect(await answer).toBe(kept ? 'plein' : 'libre');
+  });
+
+  it('devancée par une ligne encore en attente, elle se retire et redemande ; seul ce qui est admis la refuse', async () => {
+    const h = harness({ items: 1 });
+    const first = h.awaiting(1);
+    expect(await h.decide(h.awaiting(9))).toBeNull();
+    expect(h.left()).toEqual([1]);
+    expect(await h.admit(first)).toBe(true);
+    await expect(h.decide(h.awaiting(9))).rejects.toBe(FULL);
+    expect(h.left()).toEqual([1]);
   });
 });
