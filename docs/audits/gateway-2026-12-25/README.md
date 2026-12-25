@@ -17,9 +17,9 @@ Aucune réécriture n'est nécessaire. Les corrections se font une par une, sans
 | Gravité | Corrigées | En partie | À faire | Total |
 |---|---:|---:|---:|---:|
 | critique | 13 | 0 | 1 | 14 |
-| majeur | 69 | 11 | 16 | 96 |
-| mineur | 12 | 5 | 55 | 72 |
-| **Total** | **94** | **16** | **72** | **182** |
+| majeur | 76 | 10 | 10 | 96 |
+| mineur | 26 | 6 | 40 | 72 |
+| **Total** | **115** | **16** | **51** | **182** |
 
 Les plus visibles pour une personne qui utilise Meeshy :
 
@@ -35,14 +35,13 @@ Mesures avant et après : `mesures.md`.
 
 ## Ce qui reste, dans l'ordre
 
-28 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 60 mineures. Les critiques d'abord :
+21 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 46 mineures. Les critiques d'abord :
 
 - [social-2](fiches/social.md) (#10021) : Une étape de purge d'un compte supprimé qui échoue n'est jamais rejouée
 
 Puis les majeures rapides (effort S), le meilleur rapport gain/temps :
 
 - [temps-reel-6](fiches/temps-reel.md) (#26458) : L'agent ne reçoit jamais les nouveaux messages : son client est donné au gestionnaire après la construction de MessageHandler, qui garde `null`
-- [lecture-5](fiches/lecture.md) (#26457) : Chaque page de messages charge les accusés de tous les membres pour les 50 messages, alors que les clients ne les affichent que sur leurs propres messages
 - [social-9](fiches/social.md) (#26460) : L'export RGPD des messages est coupé à 10 000 sans le dire, et aucun paramètre ne permet d'obtenir le reste.
 - [traduction-media-4](fiches/traduction-media.md) (#26467) : Une conversation dont la traduction automatique est coupée voit ses vocaux traduits en anglais et en français, puis ses messages texte aussi pendant une minute
 - [traduction-media-6](fiches/traduction-media.md) (#26467) : La sonde de santé déclare le traducteur en ligne alors qu'il est absent, et le disjoncteur ne peut pas s'ouvrir sur son silence
