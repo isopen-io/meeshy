@@ -3246,13 +3246,6 @@ export class MeeshySocketIOManager {
     };
   }
 
-  /**
-   * Vérifie si un utilisateur est connecté
-   */
-  isUserConnected(userId: string): boolean {
-    return this.connectedUsers.has(userId);
-  }
-
 
 
   /**

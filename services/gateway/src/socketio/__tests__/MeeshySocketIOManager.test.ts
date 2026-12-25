@@ -820,7 +820,7 @@ describe('MeeshySocketIOManager', () => {
       expect(manager.isPresenceOnline('user-A')).toBe(false);
       expect(manager.getPresenceForIds(['user-A', 'user-B'])).toEqual(new Map([['user-A', false], ['user-B', true]]));
       expect(manager.listOnlineAmong(['user-A', 'user-B'])).toEqual(['user-B']);
-      expect((manager as any).isUserConnected('user-A')).toBe(true);
+      expect(manager.getConnectedUsers()).toContain('user-A');
     });
 
     it('getPresenceForIds returns correct map', () => {
@@ -837,14 +837,6 @@ describe('MeeshySocketIOManager', () => {
       const result = manager.listOnlineAmong(['user-A', 'user-Z', 'user-B']);
       expect(result).toEqual(expect.arrayContaining(['user-A', 'user-B']));
       expect(result).not.toContain('user-Z');
-    });
-
-    it('isUserConnected returns true for connected user', () => {
-      expect((manager as any).isUserConnected('user-A')).toBe(true);
-    });
-
-    it('isUserConnected returns false for unknown user', () => {
-      expect((manager as any).isUserConnected('ghost')).toBe(false);
     });
 
     it('getConnectedUsers returns all connected user ids', () => {
