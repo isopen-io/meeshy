@@ -1,6 +1,7 @@
 import type { TranslationFailureCode, TranslationRequest, TranslationStageKind } from '../types/translation-request.js';
 import { isSameLanguage, normalizeLanguageForDedup } from './language-normalize.js';
 import { translationPrivacyNote, type TranslationEngineDecision, type TranslationEngineRefusal, type TranslationPrivacyNote } from './translation-engine.js';
+import { isTranslationFailureFinal } from './translation-request.js';
 
 /**
  * CE QUE MONTRE LA FEUILLE DE TRADUCTION (K58, #26313) — la même pour un message,
@@ -59,9 +60,6 @@ export type TranslationSheet = {
   readonly canReport: boolean;
 };
 
-/** Refaire la même demande ne peut rien changer à ces refus. */
-const FINAL_FAILURES: ReadonlySet<TranslationFailureCode> = new Set(['unsupported-pair', 'not-allowed', 'content-gone']);
-
 const row = (language: string, state: TranslationSheetRowState, extra: Partial<TranslationSheetRow> = {}): TranslationSheetRow => ({
   language,
   state,
@@ -91,7 +89,7 @@ export function resolveTranslationSheet(input: TranslationSheetInput): Translati
   const requestFor = (language: string) => input.requests.find((request) => isSameLanguage(request.targetLanguage, language));
   const failureOf = (request: TranslationSheetInput['requests'][number]) => ({
     failure: request.failure,
-    canRetry: mayRequest && (request.failure === null || !FINAL_FAILURES.has(request.failure)),
+    canRetry: mayRequest && (request.failure === null || !isTranslationFailureFinal(request.failure)),
   });
 
   const available = distinct(input.availableLanguages, originalKeys).map((language) => {
