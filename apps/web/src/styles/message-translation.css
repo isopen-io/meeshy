@@ -22,5 +22,7 @@
     --color-ios-ink-2: currentColor;
     --color-ios-ink-3: currentColor;
     --kit-translation-tint: currentColor;
+    --kit-translation-status-ink: currentColor;
+    --kit-translation-error-ink: currentColor;
   }
 }
