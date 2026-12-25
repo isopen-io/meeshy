@@ -57,7 +57,7 @@ import { POST_MEDIA_FILE_COLUMNS, reclaimMediaRowBytes } from './posts/reclaimPo
 import { collectCaptureTracks } from './posts/collectCaptureTracks';
 import { withCanvasMedia } from './posts/canvasMediaClaims';
 import { videoSoundExtractionAllowed } from './posts/soundEligibility';
-import { keepingWritten } from './posts/keepPermission';
+import { keepingWritten, editMark } from './posts/keepPermission';
 import { orchestrateSoundCapture, type SoundCaptureVerdict } from './posts/soundCaptureVerdict';
 import { normalizeLanguageCode, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, type SharedPlace } from './location/sharedPlace';
@@ -921,7 +921,7 @@ export class PostService {
       // #10522, #10524 — un ancien client renvoie son canvas en cache, puce
       // de crédit comprise : elle ne se réintroduit pas.
       storyEffects: (storyEffectsWithoutCredits(data.storyEffects) as any) ?? undefined,
-      isEdited: true,
+      ...editMark(data),
     };
     if (data.visibilityUserIds !== undefined) {
       updateData.visibilityUserIds = data.visibilityUserIds;
