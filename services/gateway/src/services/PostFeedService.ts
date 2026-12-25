@@ -5,7 +5,7 @@ import { decodeCursor, encodeCursor } from '../routes/posts/types';
 import { postInclude, statusPostSelect, storyPostInclude, trayStorySelect, NOT_DELETED, type PostPayload } from './posts/postIncludes';
 import { withAudienceListFor } from './posts/audienceList';
 import { withMentions, type WireReader } from './posts/postReferences';
-import { EPHEMERAL_AUTHOR_ARCHIVE_MS } from './posts/ephemeralPosts';
+import { storyTrayWindow } from './posts/storyTrayWindow';
 import { likedFromReactions, withViewerPostState } from './posts/viewerPostState';
 import { buildFeedVisibilityFilter, viewerPostAudience } from './posts/feedVisibility';
 import { readerSeparatedFrom } from './posts/separatedReader';
@@ -92,18 +92,6 @@ const INTEREST_BOOKMARK_SAMPLE = 50;  // derniers bookmarks analysés
 const INTEREST_NORMALIZER = Math.log10(1 + 20); // sature l'affinité d'intérêt à ~20 engagements
 
 export class PostFeedService {
-  /// Fenêtre pendant laquelle un auteur continue de recevoir SES stories
-  /// expirées, pour que « Mes stories » puisse les archiver. Sept jours : au
-  /// -delà, une story n'est plus un contenu qu'on republie ou dont on relit
-  /// les vues, et la réponse doit rester bornée.
-  ///
-  /// Réexportée depuis `posts/ephemeralPosts.ts` plutôt que redéclarée : le
-  /// balayage du contenu éphémère attend la fin de cette fenêtre avant de
-  /// soft-supprimer, parce que la requête ci-dessous est gardée par
-  /// `deletedAt: NOT_DELETED`. Deux copies dériveraient — et le jour où
-  /// celle-ci s'allongerait, le balayage la devancerait en silence.
-  static readonly AUTHOR_ARCHIVE_WINDOW_MS = EPHEMERAL_AUTHOR_ARCHIVE_MS;
-
   constructor(
     private readonly prisma: PrismaClient,
     private readonly cache?: CacheStore
@@ -284,11 +272,12 @@ export class PostFeedService {
       }
       return this.fetchAndEnrichStories(archiveWhere, userId, limit, options?.projection === 'tray', () => Promise.resolve([]), now, options?.viewerRole, await readerSeparatedFrom(this.prisma, userId, options?.reader));
     }
-    const [friendIds, dmContactIds, communityCoMemberIds, storyReader] = await Promise.all([
+    const [friendIds, dmContactIds, communityCoMemberIds, storyReader, trayWindow] = await Promise.all([
       this.getFriendIds(userId),
       this.getDirectConversationContactIds(userId),
       getCommunityCoMemberIds(this.prisma, userId, this.cache),
       readerSeparatedFrom(this.prisma, userId, options?.reader),
+      storyTrayWindow({ prisma: this.prisma, cache: this.cache, userId, now }),
     ]);
     const allContactIds = [...new Set([...friendIds, ...dmContactIds])];
     const visibilityFilter = await buildFeedVisibilityFilter(this.prisma, userId, allContactIds, communityCoMemberIds, this.cache, storyReader.separatedUserIds);
@@ -302,23 +291,11 @@ export class PostFeedService {
     // Bornée : sans plancher, la réponse enflerait indéfiniment avec
     // l'ancienneté du compte — l'historique complet vit derrière
     // `GET /posts/stories/mine` (mode `archiveOfAuthor` ci-dessus). Les
-    // stories des AUTRES restent filtrées à leur expiration, comme avant.
-    const authorArchiveFloor = new Date(now.getTime() - PostFeedService.AUTHOR_ARCHIVE_WINDOW_MS);
-
+    // stories des AUTRES restent filtrées à leur expiration (`storyTrayWindow`).
     const where: any = {
       deletedAt: NOT_DELETED,
       type: PostType.STORY,
-      AND: [
-        visibilityFilter,
-        {
-          OR: [
-            { expiresAt: { isSet: false } },
-            { expiresAt: { equals: null } },
-            { expiresAt: { gt: now } },
-            { AND: [{ authorId: userId }, { expiresAt: { gt: authorArchiveFloor } }] },
-          ],
-        },
-      ],
+      AND: [visibilityFilter, trayWindow.served],
     };
 
     // G1 delta-sync : `updatedSince` ne renvoie que les stories créées ou
@@ -386,7 +363,7 @@ export class PostFeedService {
               type: PostType.STORY,
               deletedAt: { not: null },
               updatedAt: { gt: updatedSince },
-              AND: [visibilityFilter],
+              AND: [visibilityFilter, ...trayWindow.heldSince(updatedSince)],
             },
             select: { id: true },
             orderBy: { updatedAt: 'desc' },
