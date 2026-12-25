@@ -280,6 +280,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             previousTab = old ?? seed.openingTab(among: tabs)
             if let asked = ComposerDrawerTabs.asked(new) { askedTab = asked }
         }
+        .background {
+            if tabs.contains(.kernel), wiring.inline?.page(.kernel) != nil {
+                KernelInlineHostProbe { selection = .kernel }
+            }
+        }
     }
 
     /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
