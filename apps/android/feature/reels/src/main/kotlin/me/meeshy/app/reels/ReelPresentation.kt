@@ -12,7 +12,8 @@ import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.model.PublicationKeepingPermission
-import me.meeshy.sdk.model.renderedKeepWork
+import me.meeshy.sdk.model.RenderedKeepWork
+import me.meeshy.sdk.model.renderedKeep
 import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
@@ -85,7 +86,7 @@ data class ReelPresentation(
     val offersKeepingPermission: Boolean = false,
     val allowsKeeping: Boolean = false,
     /** L'auteur laisse garder le RENDU : l'offre quand les fichiers ne se gardent pas. */
-    val keepsRendered: Boolean = false,
+    val renderedKeep: RenderedKeepWork? = null,
     /** De qui vient l'œuvre, et de quand : dit sous le rendu avant de le garder (#24654). */
     val kernelProvenance: KeepProvenance? = null,
     /** Les identifiants des images de [imageUrls], au même rang : la page montrée dit lequel est « ce média ». */
@@ -172,7 +173,7 @@ object ReelBuilder {
                     commentsClosed = post.commentsClosed,
                     offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
                     allowsKeeping = post.allowKeeping,
-                    keepsRendered = post.renderedKeepWork != null,
+                    renderedKeep = post.renderedKeep,
                     kernelProvenance = KeepProvenance.of(post),
                     kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )

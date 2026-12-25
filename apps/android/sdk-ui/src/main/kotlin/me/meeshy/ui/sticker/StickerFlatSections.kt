@@ -1,18 +1,14 @@
 package me.meeshy.ui.sticker
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -20,11 +16,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
-import me.meeshy.sdk.model.sticker.MeeCharacter
 import me.meeshy.sdk.model.sticker.MeeIntent
-import me.meeshy.sdk.model.sticker.MeeStickerCatalog
+import me.meeshy.sdk.model.sticker.MeeSlot
+import me.meeshy.sdk.model.sticker.StickerFlatSection
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.sdk.model.sticker.StickerSheetChoice
+import me.meeshy.sdk.model.sticker.StickerShelfItem
 import me.meeshy.ui.R
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.theme.MeeshySpacing
@@ -33,39 +30,10 @@ import me.meeshy.ui.theme.MeeshyTheme
 internal val StickerArtCellSize = 76.dp
 internal val StickerArtSize = 64.dp
 
-/** Une grille de cases d'art de 76 dp, adaptée à la largeur, sous l'en-tête des pages de la feuille. */
-@Composable
-internal fun StickerArtGrid(modifier: Modifier = Modifier, content: LazyGridScope.() -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(StickerArtCellSize),
-        modifier = modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        content = content,
-    )
-}
-
-/**
- * La page d'un pack INTÉGRÉ — Mee, Meo ou Mee & Meo : ses films rangés par ce qu'ils permettent de DIRE, chacun en
- * image fixe (la feuille ne joue pas cinquante films à la fois). Un tap pose le film choisi.
- */
-@Composable
-public fun MeeStickerPackPage(cast: MeeCharacter, modifier: Modifier = Modifier) {
-    val sections = remember(cast) { MeeStickerCatalog.sections(cast) }
-    StickerArtGrid(modifier) {
-        sections.forEach { section ->
-            meeSectionHeader("mee:${section.intent.raw}", section.intent)
-            items(section.stickers.size, key = { "mee:${section.stickers[it].id}" }, contentType = { "mee" }) { index ->
-                val sticker = section.stickers[index]
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    StickerChoiceCell(StickerSheetChoice.Mee(sticker.id), sticker.title, StickerArtCellSize) {
-                        MeeFigure(filmId = sticker.id, side = StickerArtSize, animates = false)
-                    }
-                }
-            }
-        }
-    }
+/** Les films d'une intention, chacun en image fixe : la feuille ne joue pas cinquante films à la fois. */
+internal fun LazyGridScope.meeSection(section: StickerFlatSection) {
+    meeSectionHeader("mee:${section.intent.raw}", section.intent)
+    items(section.items.size, key = { section.items[it].key }, contentType = { "mee" }) { StickerShelfCell(section.items[it]) }
 }
 
 /** L'en-tête d'une intention : son titre, puis la phrase qui dit quand l'employer (comme iOS). */
@@ -94,7 +62,7 @@ internal fun StickerPageHeader(title: String, modifier: Modifier = Modifier) {
     )
 }
 
-private fun meeIntentTitle(intent: MeeIntent): Int = when (intent) {
+internal fun meeIntentTitle(intent: MeeIntent): Int = when (intent) {
     MeeIntent.BONJOUR -> R.string.sticker_sheet_intent_bonjour_title
     MeeIntent.AMOUR -> R.string.sticker_sheet_intent_amour_title
     MeeIntent.FETE -> R.string.sticker_sheet_intent_fete_title
@@ -119,30 +87,45 @@ private fun meeIntentHint(intent: MeeIntent): Int = when (intent) {
 }
 
 /**
- * La page d'un pack de TIERS installé : son auteur, puis ses stickers posables (un Instant de tiers demande le moteur
- * de zones de texte : il n'est pas offert). [imageModel] résout l'adresse servie en modèle Coil ; l'emoji du sticker
- * tient la place tant que l'image n'est pas là.
+ * Un pack de TIERS installé : son nom, son auteur, puis ses stickers posables (un Instant de tiers demande le moteur de
+ * zones de texte : il n'est pas offert). [imageModel] résout l'adresse servie en modèle Coil ; l'emoji du sticker la
+ * remplace si elle ne vient pas.
  */
-@Composable
-public fun StickerPackItemsPage(pack: StickerPackSummary, imageModel: (String) -> Any?, modifier: Modifier = Modifier) {
-    val items = remember(pack) { pack.sendableItems }
-    val byline = pack.author?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.sticker_pack_by, it) }
-    StickerArtGrid(modifier) {
-        if (byline != null) {
-            item(key = "pack:by", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { StickerPageHeader(byline) }
-        }
-        items(items.size, key = { "pack:${items[it].key}" }, contentType = { "pack" }) { index ->
-            val item = items[index]
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                StickerChoiceCell(StickerSheetChoice.PackItem(pack.slug, item.key), item.title.ifBlank { item.emoji }, StickerArtCellSize) {
-                    StickerRemoteArt(imageModel(item.fileUrl), item.emoji)
-                }
+internal fun LazyGridScope.packSection(pack: StickerPackSummary, items: List<StickerShelfItem.Pack>, imageModel: (String) -> Any?) {
+    item(key = "header:pack:${pack.slug}", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+        Column(Modifier.fillMaxWidth()) {
+            StickerPageHeader(pack.title)
+            pack.author?.takeIf { it.isNotBlank() }?.let {
+                Text(stringResource(R.string.sticker_pack_by, it), color = MeeshyTheme.tokens.textMuted, fontSize = 12.sp)
             }
+        }
+    }
+    items(items.size, key = { items[it].key }, contentType = { "pack" }) { StickerShelfCell(items[it], imageModel) }
+}
+
+/** La case d'un sticker de la vue à plat ; un Instant montre ce qui partira, les mots [typed] posés dessus. */
+@Composable
+internal fun StickerShelfCell(
+    item: StickerShelfItem,
+    imageModel: (String) -> Any? = { null },
+    typed: Map<MeeSlot, String> = emptyMap(),
+) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        when (item) {
+            is StickerShelfItem.Mee -> StickerChoiceCell(StickerSheetChoice.Mee(item.sticker.id), item.sticker.title, StickerArtCellSize) {
+                MeeFigure(filmId = item.sticker.id, side = StickerArtSize, animates = false)
+            }
+            is StickerShelfItem.Instant -> StickerChoiceCell(
+                StickerSheetChoice.Instant(item.instant.id, item.instant.wireSlots(typed)), item.instant.title, StickerArtCellSize,
+            ) { MeeInstantArtwork(item.instant, typed, side = StickerArtSize, animates = false) }
+            is StickerShelfItem.Pack -> StickerChoiceCell(
+                StickerSheetChoice.PackItem(item.pack.slug, item.item.key), item.item.title.ifBlank { item.item.emoji }, StickerArtCellSize,
+            ) { StickerRemoteArt(imageModel(item.item.fileUrl), item.item.emoji) }
         }
     }
 }
 
-/** Une image servie, l'emoji en attendant (ou à la place, si elle ne vient pas). */
+/** Une image servie ; l'emoji ne paraît que si elle ne vient pas, jamais en l'attendant (#23119). */
 @Composable
 internal fun StickerRemoteArt(model: Any?, emoji: String, modifier: Modifier = Modifier) {
     val placeholder: @Composable () -> Unit = { Text(emoji, fontSize = 34.sp) }
@@ -155,7 +138,7 @@ internal fun StickerRemoteArt(model: Any?, emoji: String, modifier: Modifier = M
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.padding(4.dp),
-                loading = { placeholder() },
+                loading = {},
                 error = { placeholder() },
             )
         }

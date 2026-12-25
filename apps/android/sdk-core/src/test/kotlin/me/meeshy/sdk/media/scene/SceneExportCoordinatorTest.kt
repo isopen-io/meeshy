@@ -60,11 +60,12 @@ class SceneExportCoordinatorTest {
         gallery: CaptureGallery = FakeGallery(),
         report: (Throwable) -> Unit = {},
         proof: SceneExportProof = SceneExportProof.NONE,
+        directory: File = folder.newFolder(),
     ) =
         SceneExportCoordinator(
             runner = runner,
             gallery = gallery,
-            tempDirectory = folder.newFolder(),
+            tempDirectory = directory,
             scope = this,
             dispatcher = StandardTestDispatcher(testScheduler),
             nowMillis = { 1_700_000_000_000L },
@@ -254,17 +255,51 @@ class SceneExportCoordinatorTest {
     }
 
     @Test
-    fun `remis a une autre appli, le fichier reste et le prochain export balaie le dossier`() = runTest {
-        val c = coordinator(FakeRunner())
+    fun `remis a une autre appli, le fichier survit au prochain export, de cet ecran ou d un autre`() = runTest {
+        val directory = folder.newFolder()
+        val c = coordinator(FakeRunner(), directory = directory)
         c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
         advanceUntilIdle()
         val shared = File((c.state.value as SceneExportState.Ready).path)
         c.handedOver()
         assertThat(c.state.value).isEqualTo(SceneExportState.Idle)
-        assertThat(shared.exists()).isTrue()
+
+        val other = coordinator(FakeRunner(), directory = directory)
+        listOf(c, other).forEach { it.export(SceneExportDestination.SHARE) { out, _ -> job(out) } }
+        advanceUntilIdle()
+
+        assertThat(shared.readText()).isEqualTo("complet")
+        val paths = listOf(c, other).map { (it.state.value as SceneExportState.Ready).path } + shared.path
+        assertThat(paths.toSet()).hasSize(3)
+    }
+
+    @Test
+    fun `une course finie ne laisse aucun dossier derriere elle`() = runTest {
+        val directory = folder.newFolder()
+        val c = coordinator(FakeRunner(), directory = directory)
         c.export(SceneExportDestination.GALLERY) { out, _ -> job(out) }
         advanceUntilIdle()
-        assertThat(shared.exists()).isFalse()
+        assertThat(directory.listFiles()).isEmpty()
+
+        c.acknowledge()
+        c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
+        advanceUntilIdle()
+        c.finishSharing()
+        assertThat(directory.listFiles()).isEmpty()
+    }
+
+    @Test
+    fun `au lancement partent les courses d avant ce processus, au changement de compte toutes`() {
+        val cache = folder.newFolder()
+        val runs = listOf("vieille" to 1_000L, "vivante" to 9_000L).map { (name, at) ->
+            File(SceneExportFiles.directory(cache), name).apply { mkdirs(); File(this, "scene.mp4").writeText("x"); setLastModified(at) }
+        }
+
+        SceneExportFiles.sweepOrphans(cache, processStartedAt = 5_000L)
+        assertThat(runs.map { it.exists() }).containsExactly(false, true).inOrder()
+
+        SceneExportFiles.sweep(cache)
+        assertThat(runs.last().exists()).isFalse()
     }
 
     @Test

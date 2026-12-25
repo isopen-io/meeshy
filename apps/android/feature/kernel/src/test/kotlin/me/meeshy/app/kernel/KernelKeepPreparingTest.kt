@@ -2,7 +2,11 @@ package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -289,6 +293,37 @@ class KernelKeepPreparingTest {
         assertThat(released).isEqualTo(1)
     }
 
+    /** Un appui sur « Réessayer » pendant qu'une autre garde lit ses médias : la reprise attend, elle ne se perd pas. */
+    @Test
+    fun `a new try asked while another keep prepares starts once that one ends`() = runBlocking {
+        var released = 0
+        val gate = CompletableDeferred<Unit>()
+        val urls = CopyOnWriteArrayList<String>()
+        val fetcher = object : KernelKeepFetching {
+            override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
+                urls += request.url
+                if (request.url.startsWith("https")) gate.await()
+                return if (urls.size == 1) KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE) else KernelKeepFetch.Read(bytes(8))
+            }
+        }
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.keep(listOf(lent { released++ }))
+        withTimeout(2_000) { while (parts.announcer.retries.isEmpty()) delay(5) }
+        preparingEnds(parts)
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        withTimeout(2_000) { while (urls.size < 2) delay(5) }
+        parts.announcer.retries.single().invoke()
+        assertThat(released).isEqualTo(0)
+
+        gate.complete(Unit)
+        withTimeout(2_000) { while (released == 0) delay(5) }
+        assertThat(urls).hasSize(3)
+        assertThat(parts.coordinator.take()?.items).hasSize(2)
+        assertThat(released).isEqualTo(1)
+    }
+
     @Test
     fun `a new try nobody asks for, or an account that leaves, gives the lent file back`() = runBlocking {
         for (leaves in listOf(false, true)) {
@@ -340,5 +375,47 @@ class KernelKeepPreparingTest {
             preparingEnds(parts)
             assertThat(released).isEqualTo(1)
         }
+    }
+
+    private fun rendered(permission: suspend () -> Boolean, onRelease: () -> Unit) = KernelKeepRequest(
+        url = "content://me.meeshy.app.fileprovider/scene_exports/a.mp4", source = KernelKeepSource.PUBLICATION,
+        release = onRelease, isStillPermitted = permission,
+    ).from(null)
+
+    /** #22821 : l'auteur a retiré sa permission pendant le rendu, ou elle ne se relit pas : rien ne se garde, le fichier s'efface. */
+    @Test
+    fun `a rendering whose permission is withdrawn or unreadable is never kept`() = runBlocking {
+        val answers = listOf<suspend () -> Boolean>({ false }, { throw IOException("illisible") })
+        for (answer in answers) {
+            var released = 0
+            val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8)))))
+            assertThat(available(parts)).isTrue()
+
+            parts.coordinator.keep(listOf(rendered(answer) { released++ }))
+            preparingEnds(parts)
+            withTimeout(2_000) { while (released == 0) delay(5) }
+
+            assertThat(parts.navigator.navigation.value).isNull()
+            assertThat(parts.coordinator.take()).isNull()
+            assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+            assertThat(released).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a permission is read after the rendering, right before keeping it`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
+        val asked = AtomicInteger(0)
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(rendered({ asked.incrementAndGet() == 1 }) {}))
+        withTimeout(2_000) { while (fetcher.reads.get() == 0) delay(5) }
+        assertThat(asked.get()).isEqualTo(0)
+
+        fetcher.gate.complete(Unit)
+        preparingEnds(parts)
+        assertThat(asked.get()).isEqualTo(1)
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
     }
 }

@@ -44,7 +44,7 @@ class PublicationKeepingLocalsProvider @Inject constructor(
         val scope = rememberCoroutineScope()
         val host = remember(scope) { Host(scope) }
         val sceneKernelKeep = rememberSceneKernelKeep(KERNEL_RENDER_KEY)
-        val sceneKeeper: SceneKernelKeeper = remember(sceneKernelKeep) { { scenes -> sceneKernelKeep(scenes.items, scenes.accentHex, scenes.provenance) } }
+        val sceneKeeper: SceneKernelKeeper = remember(sceneKernelKeep) { { work, scenes -> sceneKernelKeep(work, scenes.items, scenes.accentHex, scenes.provenance) } }
         CompositionLocalProvider(LocalKeepingPermission provides host, LocalSceneKernelKeeper provides sceneKeeper, content = content)
     }
 

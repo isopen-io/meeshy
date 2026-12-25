@@ -105,7 +105,16 @@ class PublicationKernelKeepTest {
     @Test
     fun `a plain repost of a plain publication stays keepable`() {
         assertThat(PublicationKernelKeep.of(post(emptyList(), by = viewer, repostOf = source(effects = null)), viewer)!!.whole).hasSize(2)
-        assertThat(PublicationKernelKeep.of(post(copies = true), viewer)).isNotNull()
+    }
+
+    /** Une copie d'une source éphémère n'est jamais prouvée simple : ce qu'elle recopie, seule sa source le disait. */
+    @Test
+    fun `a copy of an ephemeral source keeps nothing raw, even without a scene`() {
+        for (reader in listOf(viewer, author)) {
+            assertThat(PublicationKernelKeep.of(post(copies = true), reader)).isNull()
+            assertThat(PublicationKernelKeep.of(post(emptyList(), by = viewer, repostOf = source(effects = null, copies = true)), reader)).isNull()
+            assertThat(PublicationKernelKeep.of(source(effects = null, copies = true), reader)).isNull()
+        }
     }
 
     @Test

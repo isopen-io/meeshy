@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
@@ -96,15 +97,29 @@ object KernelKeepPreparation {
             }
             when (val fetched = read) {
                 is KernelKeepFetch.Read -> items += try {
+                    if (!isPermitted(request)) throw IOException("permission")
                     build(fetched.source, request, items.map { it.name }.toSet())
                 } catch (_: IOException) {
                     (fetched.source as? AutoCloseable)?.close()
                     return refused(items, KernelKeepRefusal.UNREADABLE, request)
+                } catch (cancelled: CancellationException) {
+                    (fetched.source as? AutoCloseable)?.close()
+                    KernelKeepRun.discard(items)
+                    throw cancelled
                 }
                 is KernelKeepFetch.Refused -> return refused(items, fetched.reason, request)
             }
         }
         return Outcome.Ready(items.toList())
+    }
+
+    /** La permission relue une fois le média tenu (#22821) ; une lecture qui échoue est un refus. */
+    private suspend fun isPermitted(request: KernelKeepRequest): Boolean = try {
+        request.isStillPermitted?.invoke() ?: true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
 
     private fun refused(read: List<KernelIncoming>, reason: KernelKeepRefusal, request: KernelKeepRequest): Outcome {
@@ -250,9 +265,18 @@ class KernelKeepCoordinator @Inject constructor(
         val lot = RefusedLot(requests)
         synchronized(lock) { refusedLots += lot }
         announcer.refused(refused.reason, refused.name, forget = { if (settle(lot)) release(requests) }) {
-            if (settle(lot) && !(account.current() == owner && prepare(requests, fetch))) release(requests)
+            if (settle(lot)) appScope.launch(start = CoroutineStart.UNDISPATCHED) { resume(requests, owner, fetch) }
         }
         if (account.current() != owner && settle(lot)) release(requests)
+    }
+
+    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti, il s'oublie. */
+    private suspend fun resume(requests: List<KernelKeepRequest>, owner: String?, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch) {
+        while (account.current() == owner && isAvailable.value) {
+            if (prepare(requests, fetch)) return
+            preparing.first { !it }
+        }
+        release(requests)
     }
 
     private fun settle(lot: RefusedLot): Boolean = synchronized(lock) { refusedLots.remove(lot) }

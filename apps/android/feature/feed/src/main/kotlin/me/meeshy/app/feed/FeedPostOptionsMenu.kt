@@ -71,7 +71,8 @@ internal fun PostOptionsButton(
     val keeper = rememberPublicationKernelKeeper()
     val keepsFiles = keeper.offers(kernelKeep)
     val sceneKeeper = LocalSceneKernelKeeper.current
-    val rendered = keeping?.rendered.takeIf { !keepsFiles && sceneKeeper != null && keeper.offersRendered }
+    val renderedWork = keeping?.renderedWork
+    val rendered = keeping?.rendered.takeIf { renderedWork != null && !keepsFiles && sceneKeeper != null && keeper.offersRendered }
     val permission = rememberKeepingPermission(keeping?.postId.orEmpty(), keeping?.allowed == true, offered = keeping?.offersPermission == true)
     val shownMedia = LocalPostShownMedia.current
     val context = PostActionContext(
@@ -127,7 +128,7 @@ internal fun PostOptionsButton(
                     PostAction.Unbookmark -> stringResource(R.string.feed_action_unbookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
                     PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to {
                         haptics.light()
-                        if (rendered != null) sceneKeeper?.invoke(rendered) else kernelKeep?.let { keeper.tap(it.showing(shownMedia?.mediaId)) }
+                        if (rendered != null && renderedWork != null) sceneKeeper?.invoke(renderedWork, rendered) else kernelKeep?.let { keeper.tap(it.showing(shownMedia?.mediaId)) }
                         Unit
                     }
                     PostAction.Imager -> stringResource(R.string.feed_comment_imagine) to (onImager ?: {})

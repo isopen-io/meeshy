@@ -249,12 +249,20 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
     }
 
-    /// Une copie SANS scène (une photo republiée telle quelle) reste prouvée
-    /// simple : son fichier est ce qu'elle montre.
-    func test_resolve_plainDetachedCopy_staysKeepable() {
+    /// Une copie d'une source éphémère n'est jamais prouvée simple, même SANS scène : ce qu'elle recopie, seule sa source
+    /// le disait. Ni le copieur ni un autre ne garde ses fichiers bruts, pas plus que par un repartage de la copie.
+    func test_resolve_plainDetachedCopy_offersNothing() {
         let copy = post(media: [("copie-plage.jpg", "image/jpeg")], authorId: viewerId, username: "republieur",
                         extraJSON: #","copiesEphemeralSource":true"#)
-        XCTAssertNotNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: authorId))
+        let outer = post(media: [], authorId: "68f33afa8ae497b2054c84f1", username: "tiers", extraJSON: """
+        ,"repostOfId":"6aa868a7d5f0ce06898b8350","repostOf":{"id":"6aa868a7d5f0ce06898b8350","type":"POST","createdAt":"2026-12-08T09:00:00.000Z","author":{"id":"\(viewerId)","username":"republieur"},"copiesEphemeralSource":true,"media":[{"id":"6aa868a7d5f0ce06898b8360","fileName":"copie-plage.jpg","mimeType":"image/jpeg","fileUrl":"https://cdn.meeshy.test/copie-plage.jpg","order":0}]}
+        """)
+        XCTAssertNil(copy.storyEffects)
+        XCTAssertEqual(outer.repost?.copiesEphemeralSource, true)
+        for reader in [viewerId, authorId] {
+            XCTAssertNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: reader))
+            XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: reader))
+        }
     }
 
     /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est

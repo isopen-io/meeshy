@@ -44,7 +44,7 @@ class KernelSetupAssistantTest {
         vault.refresh()
         vault.setup.update(::toConfirm)
 
-        vault.screenLeft()
+        vault.screenLeft(isRecreating = true)
         advanceUntilIdle()
 
         assertThat(vault.step).isEqualTo(KernelSetupStep.ConfirmCode)
@@ -226,6 +226,27 @@ class KernelSetupAssistantTest {
 
             assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
         }
+    }
+
+    @Test
+    fun `changer d'onglet oublie le code choisi, seule une recreation de l'ecran le garde`() = runTest {
+        val vault = vault(FakeGateway())
+        vault.setup.update(::toConfirm)
+
+        vault.screenLeft(isRecreating = false).join()
+
+        assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
+    }
+
+    /** Aucune clé ni aucun travail en vol : l'arrière-plan n'avait rien à verrouiller, et gardait le code tapé. */
+    @Test
+    fun `l'arriere-plan oublie le code choisi, meme sans rien a verrouiller`() = runTest {
+        val vault = vault(FakeGateway())
+        vault.setup.update(::toCategories)
+
+        assertThat(vault.wentToBackground()).isNull()
+
+        assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
     }
 
     @Test

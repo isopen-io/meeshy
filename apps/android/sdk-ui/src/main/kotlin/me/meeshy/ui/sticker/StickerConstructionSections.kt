@@ -3,10 +3,12 @@ package me.meeshy.ui.sticker
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,13 +36,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import java.time.Instant
-import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
+import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.sdk.model.sticker.StickerSheetChoice
 import me.meeshy.sdk.model.sticker.StickerSlotFiller
 import me.meeshy.sdk.model.sticker.StickerTemplate
@@ -68,44 +72,84 @@ public class StickerLibraryShelf(
 )
 
 /**
- * L'onglet Personnalisés : « Mes stickers » (si l'hôte sert une bibliothèque), puis les cadres à MOTS — un champ, dix
- * cadres qui montrent les mots tapés et ne se posent qu'avec eux —, puis les décorations d'HEURE, figées à
- * [openedAt] : ce qu'on voit est ce qui se pose. [instants] : les Instants de Mee et Meo (#14345), seulement chez un hôte
- * qui sait les envoyer ou les poser (iOS `meeInstantsProvided` : la conversation et la scène, #22970) — ils écrivent les
- * mots tapés et l'heure de l'ouverture.
+ * Ce qu'on écrit sous la puce Instant (#23116, `StickerInstantFieldsBand` d'iOS) : le message, l'heure préremplie à
+ * l'ouverture, le lieu et la météo. Seules ces quatre données s'écrivent dans un dessin d'Android ; un champ de plus ne
+ * changerait aucun sticker. Un champ effacé montre son vide et rend à l'envoi ce que l'appareil sait.
  */
-@Composable
-public fun StickerCustomPage(
-    library: StickerLibraryShelf?,
-    openedAt: Instant,
-    modifier: Modifier = Modifier,
-    zone: ZoneId = ZoneId.systemDefault(),
-    instants: Boolean = false,
+@Stable
+internal class StickerInstantInput(
+    message: MutableState<String>,
+    time: MutableState<String?>,
+    place: MutableState<String>,
+    weather: MutableState<String>,
+    private val deviceTime: String?,
 ) {
+    var message by message
+    private var typedTime by time
+    var place by place
+    var weather by weather
+
+    var time: String
+        get() = typedTime ?: deviceTime.orEmpty()
+        set(value) { typedTime = value }
+
+    val slots: Map<MeeSlot, String>
+        get() = MeeInstantCatalog.typedSlots(message, time.ifBlank { deviceTime.orEmpty() }, place, weather)
+}
+
+@Composable
+internal fun rememberStickerInstantInput(construction: StickerConstruction?): StickerInstantInput {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    var typed by rememberSaveable { mutableStateOf("") }
-    val textTemplates = remember { StickerTemplateCatalog.templates(StickerTemplateFamily.TEXT).filter { StickerTemplateArtwork.knows(it.id) } }
-    val timeTemplates = remember { StickerTemplateCatalog.templates(StickerTemplateFamily.TIME).filter { StickerTemplateArtwork.knows(it.id) } }
-    val textTitle = stringResource(R.string.sticker_custom_text)
-    val timeTitle = stringResource(R.string.sticker_custom_time)
-    StickerArtGrid(modifier) {
-        if (library != null) libraryShelf(library)
-        header("custom:text", textTitle)
-        item(key = "custom:field", span = { GridItemSpan(maxLineSpan) }, contentType = "field") {
-            StickerWordsField(typed) { typed = it }
-        }
-        templateCells(textTemplates) { StickerSlotFiller.slotsFor(it, openedAt, zone, locale, typed) }
-        header("custom:time", timeTitle)
-        templateCells(timeTemplates) { StickerSlotFiller.slotsFor(it, openedAt, zone, locale, "") }
-        if (instants) {
-            val time = StickerSlotFiller.timeSlots(openedAt, zone, locale)[StickerSlotFiller.TIME]
-            meeInstantSections(MeeInstantCatalog.typedSlots(typed, time))
+    val message = rememberSaveable { mutableStateOf("") }
+    val time = rememberSaveable { mutableStateOf<String?>(null) }
+    val place = rememberSaveable { mutableStateOf("") }
+    val weather = rememberSaveable { mutableStateOf("") }
+    return remember(construction?.openedAt, locale) {
+        val device = construction?.let { StickerSlotFiller.timeSlots(it.openedAt, it.zone, locale)[StickerSlotFiller.TIME] }
+        StickerInstantInput(message, time, place, weather, device)
+    }
+}
+
+/**
+ * La puce Instant : les données d'abord, les Instants de Mee et Meo, puis les cadres à MOTS — ils montrent les mots tapés et
+ * ne se posent qu'avec eux — et les décorations d'HEURE, figées à l'ouverture : ce qu'on voit est ce qui se pose.
+ */
+internal fun LazyGridScope.instantContent(construction: StickerConstruction, input: StickerInstantInput, locale: Locale) {
+    item(key = "instant:fields", span = { GridItemSpan(maxLineSpan) }, contentType = "field") {
+        StickerInstantFields(input, withMoment = construction.instants)
+    }
+    if (construction.instants) meeInstantSections(input.slots)
+    header("custom:text", R.string.sticker_custom_text)
+    templateCells(TEXT_TEMPLATES) { StickerSlotFiller.slotsFor(it, construction.openedAt, construction.zone, locale, input.message) }
+    header("custom:time", R.string.sticker_custom_time)
+    templateCells(TIME_TEMPLATES) { StickerSlotFiller.slotsFor(it, construction.openedAt, construction.zone, locale, "") }
+}
+
+private val TEXT_TEMPLATES by lazy { drawn(StickerTemplateFamily.TEXT) }
+private val TIME_TEMPLATES by lazy { drawn(StickerTemplateFamily.TIME) }
+
+private fun drawn(family: StickerTemplateFamily) = StickerTemplateCatalog.templates(family).filter { StickerTemplateArtwork.knows(it.id) }
+
+@Composable
+private fun StickerInstantFields(input: StickerInstantInput, withMoment: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+        StickerDatumField(
+            input.message, { input.message = it }, stringResource(R.string.sticker_text_placeholder),
+            stringResource(R.string.sticker_text_field_a11y), Modifier.fillMaxWidth(),
+        )
+        if (withMoment) Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
+            val time = stringResource(R.string.sticker_instant_field_heure)
+            val place = stringResource(R.string.sticker_instant_field_lieu)
+            val weather = stringResource(R.string.sticker_instant_field_meteo)
+            StickerDatumField(input.time, { input.time = it }, time, time, Modifier.weight(1f))
+            StickerDatumField(input.place, { input.place = it }, place, place, Modifier.weight(1f))
+            StickerDatumField(input.weather, { input.weather = it }, weather, weather, Modifier.weight(1f))
         }
     }
 }
 
-private fun LazyGridScope.header(key: String, title: String) {
-    item(key = "header:$key", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { StickerPageHeader(title) }
+private fun LazyGridScope.header(key: String, title: Int) {
+    item(key = "header:$key", span = { GridItemSpan(maxLineSpan) }, contentType = "header") { StickerPageHeader(stringResource(title)) }
 }
 
 private fun LazyGridScope.templateCells(templates: List<StickerTemplate>, slotsOf: (StickerTemplate) -> Map<String, String>?) {
@@ -128,7 +172,7 @@ private fun LazyGridScope.templateCells(templates: List<StickerTemplate>, slotsO
     }
 }
 
-private fun LazyGridScope.libraryShelf(library: StickerLibraryShelf) {
+internal fun LazyGridScope.libraryShelf(library: StickerLibraryShelf) {
     item(key = "library:header", span = { GridItemSpan(maxLineSpan) }, contentType = "libraryHeader") {
         LibraryHeader(library)
     }
@@ -184,12 +228,9 @@ private fun LibraryHeader(library: StickerLibraryShelf) {
 }
 
 @Composable
-private fun StickerWordsField(typed: String, onChange: (String) -> Unit) {
-    val prompt = stringResource(R.string.sticker_text_placeholder)
-    val label = stringResource(R.string.sticker_text_field_a11y)
+private fun StickerDatumField(typed: String, onChange: (String) -> Unit, prompt: String, label: String, modifier: Modifier) {
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .clip(RoundedCornerShape(MeeshyRadius.pill))
             .background(MeeshyTheme.tokens.inputBackground)
             .heightIn(min = 48.dp)
@@ -204,7 +245,7 @@ private fun StickerWordsField(typed: String, onChange: (String) -> Unit) {
             cursorBrush = SolidColor(MeeshyPalette.Indigo500),
             modifier = Modifier.fillMaxWidth().semantics { contentDescription = label },
             decorationBox = { inner ->
-                if (typed.isEmpty()) Text(prompt, color = MeeshyTheme.tokens.textMuted, fontSize = 15.sp)
+                if (typed.isEmpty()) Text(prompt, color = MeeshyTheme.tokens.textMuted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 inner()
             },
         )

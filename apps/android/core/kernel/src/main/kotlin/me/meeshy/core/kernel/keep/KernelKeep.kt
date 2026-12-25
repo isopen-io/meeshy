@@ -41,10 +41,15 @@ public class KernelKeepRequest(
     public val release: () -> Unit = {},
     /** De qui vient le média, et de quand (#24654) : dit sous son nom avant de garder, jamais scellé avec lui. */
     public val provenance: KeepProvenance? = null,
+    /**
+     * Demandé une fois le média lu, juste avant de garder (#22821) : la permission montrée au geste peut venir d'un cache.
+     * Une permission retirée ou illisible ferme, rien n'est gardé. `null` : ce média n'en dépend pas.
+     */
+    public val isStillPermitted: (suspend () -> Boolean)? = null,
 ) {
     /** Le même média, dont l'hôte dit la provenance. */
     public fun from(provenance: KeepProvenance?): KernelKeepRequest =
-        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance)
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance, isStillPermitted)
 
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"

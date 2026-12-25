@@ -18,6 +18,7 @@ import {
   sealManifest,
   sealPart,
   SEGMENT_SIZE,
+  SEGMENTS_PER_PART,
   unwrapCategoryKey,
   unwrapItemKey,
   unwrapMasterKey,
@@ -75,6 +76,51 @@ describe('KernelCrypto — vecteurs croisés', () => {
     const { sealed, dekHex, plainHex } = vectors.singleSegmentPart;
     const plain = await openPart(decodeBase64Url(sealed) ?? new Uint8Array(), 0, plainHex.length / 2, fromHex(dekHex));
     expect(toHex(plain)).toBe(plainHex);
+  });
+
+  const { dekHex, plainPeriod, contents } = vectors.multiSegmentParts;
+  const sha256 = async (bytes: Bytes): Promise<string> => toHex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+
+  const joined = (chunks: readonly Bytes[]): Bytes => new Uint8Array(Buffer.concat(chunks));
+
+  /** Les segments que le fichier décrit, recomposés avec ses nonces : jamais par `sealPart`, qui tire les siens. */
+  const sealedSegments = async ({ plainSize, nonceHex }: (typeof contents)[number]): Promise<readonly Bytes[]> => {
+    const plain = new Uint8Array(plainSize).map((_, at) => at % plainPeriod);
+    const key = await crypto.subtle.importKey('raw', fromHex(dekHex), 'AES-GCM', false, ['encrypt']);
+    return Promise.all(
+      nonceHex.map(async (hex, index) => {
+        const iv = fromHex(hex);
+        const additionalData = new TextEncoder().encode(`seg:${index}:${index === nonceHex.length - 1 ? 1 : 0}:v1`);
+        const segment = plain.subarray(index * SEGMENT_SIZE, (index + 1) * SEGMENT_SIZE);
+        return joined([iv, new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData }, key, segment))]);
+      }),
+    );
+  };
+  const partsOf = (segments: readonly Bytes[]): readonly Bytes[] =>
+    Array.from({ length: Math.ceil(segments.length / SEGMENTS_PER_PART) }, (_, part) => joined(segments.slice(part * SEGMENTS_PER_PART, (part + 1) * SEGMENTS_PER_PART)));
+  const opened = (parts: readonly Bytes[], plainSize: number): Promise<Bytes> =>
+    Promise.all(Array.from({ length: partCount(plainSize) }, (_, part) => openPart(parts[part] ?? new Uint8Array(), part, plainSize, fromHex(dekHex)))).then(joined);
+
+  test("un contenu de plusieurs segments scellé ailleurs s'ouvre ici, à l'octet près", async () => {
+    for (const content of contents) {
+      const parts = partsOf(await sealedSegments(content));
+      expect(await Promise.all(parts.map(async (part) => ({ sealedSize: part.length, sealedSha256Hex: await sha256(part) })))).toEqual(content.parts);
+      expect(partCount(content.plainSize)).toBe(content.parts.length);
+      expect(await sha256(await opened(parts, content.plainSize))).toBe(content.plainSha256Hex);
+    }
+  });
+
+  test("un segment tronqué, retiré ou permuté n'ouvre rien", async () => {
+    for (const content of contents) {
+      const segments = await sealedSegments(content);
+      const [first, second, ...rest] = segments;
+      const last = segments.at(-1);
+      if (!first || !second || !last) throw new Error('au moins deux segments');
+      const altered = [[...segments.slice(0, -1), last.subarray(0, -1)], segments.slice(0, -1), [second, first, ...rest]];
+      for (const chunks of altered) {
+        expect(await failureOf(opened(partsOf(chunks), content.plainSize))).toBeInstanceOf(KernelCryptoError);
+      }
+    }
   });
 });
 

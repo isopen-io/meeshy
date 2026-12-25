@@ -117,11 +117,15 @@ val ApiPost.isRepostSourceUnavailable: Boolean get() = repostOf == null && !repo
 /** Les fichiers montrés sont ceux de la source : l'enveloppe n'en porte aucun à elle. */
 internal val ApiPost.showsTheRepostFiles: Boolean get() = media.isNullOrEmpty() && repostOf != null
 
-/** La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni dans sa source. */
+/**
+ * La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni dans sa source. Une copie d'une source éphémère n'en
+ * donne aucune : ce qu'elle recopie, seule sa source le disait.
+ */
 private val ApiPost.isProvablyPlain: Boolean
-    get() = !isRepostSourceUnavailable && storyEffects == null && !isSceneType(type) && repostOf?.isProvablyPlain != false
+    get() = !isRepostSourceUnavailable && !copiesEphemeralSource && storyEffects == null && !isSceneType(type) &&
+        repostOf?.isProvablyPlain != false
 
-private val ApiRepostOf.isProvablyPlain: Boolean get() = storyEffects == null && !isSceneType(type)
+private val ApiRepostOf.isProvablyPlain: Boolean get() = !copiesEphemeralSource && storyEffects == null && !isSceneType(type)
 
 /**
  * L'auteur des FICHIERS que la publication montre, `null` quand on ne peut pas le dire. Un repartage qui porte des médias à

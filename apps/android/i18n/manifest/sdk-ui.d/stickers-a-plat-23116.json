@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.chip.normal",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.chip.instant",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.chip.duo",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.chips.label",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.filter.all",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.filter.label",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.search.empty",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.search.prompt",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.flat.shop.more",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.instant.field.heure",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.instant.field.lieu",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "sticker.instant.field.meteo",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

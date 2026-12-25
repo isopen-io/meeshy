@@ -19,11 +19,13 @@ import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.RenderedKeepWork
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.card.PostCardImaging
 import me.meeshy.sdk.model.card.PostCommentCardPost
 import me.meeshy.sdk.model.card.PostCommentCardSubject
 import me.meeshy.sdk.model.composesScene
+import me.meeshy.sdk.model.renderedKeep
 import me.meeshy.sdk.model.renderedKeepWork
 import me.meeshy.sdk.story.sceneItems
 import me.meeshy.sdk.story.toStoryItem
@@ -35,7 +37,7 @@ import me.meeshy.ui.theme.MeeshyTheme
 data class PostImagerScenes(val items: List<StoryItem>, val accentHex: String?, val provenance: KeepProvenance? = null)
 
 /** Garde dans le Kernel le RENDU des scènes d'une œuvre dont l'auteur le permet (#22821) ; `null` hors de l'application. */
-typealias SceneKernelKeeper = (scenes: PostImagerScenes) -> Unit
+typealias SceneKernelKeeper = (work: RenderedKeepWork, scenes: PostImagerScenes) -> Unit
 
 val LocalSceneKernelKeeper = staticCompositionLocalOf<SceneKernelKeeper?> { null }
 
@@ -46,12 +48,15 @@ data class FeedPostKeeping(
     val offersPermission: Boolean = false,
     val allowed: Boolean = false,
     val rendered: PostImagerScenes? = null,
+    /** L'œuvre de [rendered], que la garde relit au serveur avant de garder. */
+    val renderedWork: RenderedKeepWork? = null,
 ) {
     companion object {
         fun of(post: ApiPost, viewerId: String?): FeedPostKeeping = FeedPostKeeping(
             postId = post.id,
             offersPermission = PublicationKeepingPermission.isOffered(post, viewerId),
             allowed = post.allowKeeping,
+            renderedWork = post.renderedKeep,
             rendered = post.renderedKeepWork?.let { work ->
                 val scenes = work.sceneItems()?.items ?: listOf(work.toStoryItem()).filter { it.storyEffects.composesScene() }
                 scenes.takeIf { it.isNotEmpty() }?.let { PostImagerScenes(it, work.authorAccentHex(), KeepProvenance.of(work)) }
