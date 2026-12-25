@@ -391,7 +391,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     }
   };
 
-  const asksCodeOnAdd = (): boolean => deposits?.store.getState().requiresCode === true || store.getState().status?.deposit?.requiresCode === true;
+  const asksCodeOnAdd = (): boolean => deposits?.asksCode() === true || store.getState().status?.deposit?.requiresCode === true;
 
   /** Une passe par ouverture. Le code exigé à chaque ajout, une garde n'envoie rien de plus : la passe attend un écran. */
   const convertDeposits = (): void => {

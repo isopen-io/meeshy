@@ -39,6 +39,8 @@ export type KernelDepositRingState = {
 
 export type KernelDepositRing = {
   readonly store: StoreApi<KernelDepositRingState>;
+  /** Relu dans la mémoire du navigateur : l'ajout sans code et les autres onglets l'écrivent aussi. */
+  asksCode(): boolean;
   /** Une ouverture : le coffre, ou un dossier à code propre par-dessus. Ses clés sont déjà tenues ; rien ne l'attend. */
   opened(grant: KernelGrant, opens: 'vault' | 'folder'): void;
   /** Un état relu, coffre ouvert ou non : il efface et durcit, il ne relâche jamais. */
@@ -219,6 +221,7 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
 
   return {
     store,
+    asksCode: () => store.getState().requiresCode || pins.pin(account)?.setting?.requiresCode === true,
     canJudge: (folder) => keys.has(folder) || refused.has(folder),
     lacksKey: (folder) => pins.pin(account)?.keys[folder] === undefined,
     opened(grant, opens) {

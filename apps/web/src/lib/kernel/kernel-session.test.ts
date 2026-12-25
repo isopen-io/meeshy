@@ -118,6 +118,22 @@ describe('« Demander le code à chaque ajout » (#25160)', () => {
     await until('la session révoquée', () => bench.gateway.sessions.size === 0);
   });
 
+  test('le réglage appris par l’ajout sans code, l’événement manqué : la garde suivante a son propre code', async () => {
+    const { gateway, browser, now, advance } = await kernelDepositBench();
+    const page = browser();
+    const bench = await session({ gateway, now, advance, vault: page.open(), another: page.open });
+    const first = bench.kernel.keep();
+    await first.vault.create(CODE, 'alphanumeric');
+    await settled(first.vault);
+    const elsewhere = browser().open();
+    await elsewhere.unlock(CODE);
+    await settled(elsewhere);
+    expect(await elsewhere.setCodeOnAdd(true)).toBeNull();
+    expect(await page.depositor.decide(['DOCUMENT'])).toEqual({ kind: 'code', reason: 'code-required' });
+    const second = bench.kernel.keep();
+    expect([isOpen(first.vault), isOpen(second.vault)]).toEqual([true, false]);
+  });
+
   test('une garde pendant une autre demande son propre code, sans arrêter la première', async () => {
     const bench = await asking();
     const first = bench.kernel.keep();
