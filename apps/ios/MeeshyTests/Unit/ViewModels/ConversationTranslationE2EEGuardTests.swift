@@ -112,8 +112,8 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
         enabledAt: Date? = Date(timeIntervalSince1970: 1_000),
         regimeMemory: any EndToEndRegimeMemoryProviding = EndToEndRegimeMemory(defaults: nil)
     ) -> ConversationViewModel {
-        translateAutomatically()
         let sut = makeSUT(regimeMemory: regimeMemory)
+        translateAutomatically(in: sut, interface: "fr")
         sut.currentConversation = conversation(mode: mode, enabledAt: enabledAt)
         sut.messages = [message]
         sut.messageTranslations[messageId] = [clearTranslation()]

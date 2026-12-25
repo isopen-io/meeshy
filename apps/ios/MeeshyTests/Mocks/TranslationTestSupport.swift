@@ -10,6 +10,26 @@ extension XCTestCase {
         TranslationDisplayStore.shared.adoptAccount("translated")
         addTeardownBlock { TranslationDisplayStore.shared.reset() }
     }
+
+    /// Le même choix pour un fil, dont l'interface parle `interface` et jamais la langue du poste (#26454).
+    /// `nil` : l'app n'a rien publié, la chaîne automatique est le prisme du lecteur seul.
+    @MainActor
+    func translateAutomatically(in thread: ConversationViewModel, interface: String? = nil) {
+        translateAutomatically()
+        thread.interfaceLanguages = PinnedInterfaceLanguage(interface)
+    }
+}
+
+/// L'interface d'un témoin parle la langue qu'il dit, jamais celle du poste (#26454). `nil` : l'app n'a rien publié,
+/// et la chaîne du mode automatique est alors le prisme du lecteur seul.
+struct PinnedInterfaceLanguage: InterfaceLanguageProviding {
+    let publishedCode: String?
+
+    init(_ publishedCode: String?) {
+        self.publishedCode = publishedCode
+    }
+
+    func publish(_ code: String?) {}
 }
 
 final class MockTranslationRequestsService: TranslationRequestsProviding, @unchecked Sendable {

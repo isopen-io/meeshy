@@ -11,7 +11,7 @@ struct MessageTranslationDesk {
     var transcriptions: AttachmentService = .shared
 
     var interfaceLanguage: String {
-        AppGroupInterfaceLanguageStore().publishedCode ?? "fr"
+        thread.interfaceLanguages.publishedCode ?? "fr"
     }
 
     /// Un moteur a le droit de traduire ce message, et sait le faire.
