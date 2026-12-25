@@ -249,6 +249,7 @@ describe('CallEventsHandler — call:end, refus de groupe (#25563)', () => {
     handler.setupCallEvents(socket as any, io, () => CALLER_ID);
     const ack = jest.fn<any>();
     await handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason }, ack);
+    await new Promise(setImmediate); // la push part à côté de l'accusé
     return { io, roomEmit, pushService, ack };
   };
 

@@ -71,10 +71,13 @@ const makeHandler = (answeredAt: Date | null) => {
   return { handler, io, sendToUser };
 };
 
-const end = (h: ReturnType<typeof makeHandler>, reason: string) =>
-  h.handler.broadcastCallEndedForTerminatedCall(h.io, CALL_ID, CONV_ID, {
+/** La push part à côté de l'annonce : on lui laisse le temps de partir avant de dire qu'elle n'est pas partie. */
+const end = async (h: ReturnType<typeof makeHandler>, reason: string) => {
+  await h.handler.broadcastCallEndedForTerminatedCall(h.io, CALL_ID, CONV_ID, {
     callId: CALL_ID, duration: 0, endedBy: 'callee', reason,
   } as any);
+  await new Promise(setImmediate);
+};
 
 describe('call_cancel après un décroché en échec (#25890)', () => {
   it('failed avant réponse : la push part une fois, même si la fin est rejouée', async () => {

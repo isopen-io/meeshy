@@ -1859,13 +1859,15 @@ describe('CallEventsHandler', () => {
         ctx.io.in.mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) });
         const pushService = { sendToUser: jest.fn<any>().mockResolvedValue([]) };
         ctx.handler.setPushNotificationService(pushService as any);
-        return { ...ctx, pushService };
+        // La push part à côté de l'accusé : `end` lui laisse le temps de partir.
+        const end = async () => { await ctx.socket._trigger('call:end', validData, jest.fn()); await new Promise(setImmediate); };
+        return { ...ctx, pushService, end };
       };
 
       it('sends a silent call_cancel push to never-joined members only (not endedBy, not joined)', async () => {
-        const { socket, pushService } = cancelSetup('missed');
+        const { end, pushService } = cancelSetup('missed');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).toHaveBeenCalledTimes(1);
         expect(pushService.sendToUser).toHaveBeenCalledWith(
@@ -1882,9 +1884,9 @@ describe('CallEventsHandler', () => {
       });
 
       it('sends the cancel push on rejected (other multi-device sockets may still ring)', async () => {
-        const { socket, pushService } = cancelSetup('rejected');
+        const { end, pushService } = cancelSetup('rejected');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).toHaveBeenCalledWith(
           expect.objectContaining({ userId: 'ringing-callee-id' })
@@ -1892,9 +1894,9 @@ describe('CallEventsHandler', () => {
       });
 
       it('does NOT send any cancel push when the call was answered (completed)', async () => {
-        const { socket, pushService } = cancelSetup('completed');
+        const { end, pushService } = cancelSetup('completed');
 
-        await socket._trigger('call:end', validData, jest.fn());
+        await end();
 
         expect(pushService.sendToUser).not.toHaveBeenCalled();
       });
