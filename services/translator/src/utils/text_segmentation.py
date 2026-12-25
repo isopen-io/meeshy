@@ -112,7 +112,7 @@ PROTECTED_ENTITY_PATTERN = re.compile(
     r"|(?P<url>(?:https?://|(?<![\w/.@])www\.)[^\s<>]*[^\s<>.,;:!?'\"»)\]])"
     r"|(?P<short_link>(?<![\w+])m\+[A-Za-z0-9_-]{2,50})"
     r"|(?P<email>(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+)"
-    r"|(?P<mention>(?<![\w@])@[\w-]{1,30})"
+    r"|(?P<mention>(?<![\w@])@[\w-]{1,30}(?:\.[a-z0-9_-]+)*)"
     r"|(?P<hashtag>(?<![\w#&])#\w+)"
     r"|(?P<handle>(?<![\w@#&])(?=\w*[^\W\d_])(?:\w*_\w*|[^\W\d_]+\d\w*)(?!\w))"
     rf"|(?P<emoji>{_EMOJI_RUN_OUTSIDE_PLACEHOLDERS})",
