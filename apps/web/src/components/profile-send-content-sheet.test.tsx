@@ -126,7 +126,9 @@ describe('« Lui envoyer un contenu » : la feuille', () => {
     const { host } = await render(fakeQueue({ state: 'sent' }).queue);
     expect(host.querySelector('[data-send-content-loading]')).toBeNull();
     expect(cards(host)).toEqual(['p1', 'p2']);
-    expect((host.querySelector('[data-send-content-grid]') as HTMLElement | null)?.style.gridTemplateColumns).toContain('repeat(3');
+    /* La grille est virtualisée par rangées : le gabarit de trois colonnes vit sur
+       chaque rangée (`[data-send-content-row]`), le conteneur ne porte que la cale. */
+    expect((host.querySelector('[data-send-content-row]') as HTMLElement | null)?.style.gridTemplateColumns).toContain('repeat(3');
   });
 
   test('Réels et Stories changent la grille', async () => {
