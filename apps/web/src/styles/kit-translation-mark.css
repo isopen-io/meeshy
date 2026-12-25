@@ -7,10 +7,15 @@
    par un demi-effacement : l'encre entière pendant qu'elle court, qu'elle attend le réseau
    ou qu'elle manque, l'encre d'erreur quand elle se retente. Un hôte posé sur une couleur
    (bulle à soi, média) remet son encre par `--kit-translation-status-ink` et
-   `--kit-translation-error-ink`. */
+   `--kit-translation-error-ink`.
+
+   LA MARQUE EST LE BLOC CONTENEUR DE CE QU'ELLE DIT : sa région d'annonce est hors flux
+   (`sr-only`). Sans ancêtre positionné dans le défileur de son hôte, elle s'ancrait au cadre
+   de l'écran, qui gagnait autant de défilement caché que le fil est long. */
 @layer components {
   .kit-translation {
     --kit-translation-ink: var(--kit-translation-tint, var(--accent, var(--color-ios-brand)));
+    position: relative;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: baseline;
