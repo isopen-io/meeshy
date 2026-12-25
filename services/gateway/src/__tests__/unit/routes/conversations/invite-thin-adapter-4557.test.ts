@@ -102,10 +102,9 @@ function buildWorld(situation: Situation) {
 
   const prisma = {
     conversation: {
-      findUnique: jest.fn<any>(async (args: any) => ({
+      findUnique: jest.fn<any>(async () => ({
         id: CONV_ID, type: 'group', title: 'Groupe', isActive: true, closedAt: null, communityId: null,
         encryptionMode: null, createdAt: new Date('2025-01-01'),
-        participants: rows.filter((row) => matches(row, args?.include?.participants?.where)),
       })),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
     },

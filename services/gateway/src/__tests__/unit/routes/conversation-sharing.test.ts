@@ -170,17 +170,21 @@ function createMockFastify() {
   };
   const userFindUnique = jest.fn<any>();
   const participantCreate = jest.fn<any>();
+  const conversationFindUnique = jest.fn<any>();
   const prismaOnFastify = {
-    conversation: { findUnique: jest.fn<any>() },
+    conversation: { findUnique: conversationFindUnique },
     user: { findUnique: userFindUnique, findFirst: jest.fn<any>((args: any) => userFindUnique(args)) },
     // `findMany` sert la décision d'entrée (`resolveConversationEntry`) : elle
     // lit TOUTES les lignes de la paire (conversation, utilisateur), y compris
-    // celles qu'un départ ou un bannissement a laissées inactives — que
-    // `conversation.participants`, chargé avec `isActive: true`, ne peut pas
-    // voir. Vide par défaut = primo-arrivant.
+    // celles qu'un départ ou un bannissement a laissées inactives. Vide par défaut = primo-arrivant.
     participant: {
       create: participantCreate,
       update: jest.fn<any>(),
+      // Les membres que le témoin donne à la conversation SONT ses lignes : la porte de l'inviteur n'en lit qu'une (#26473).
+      findFirst: jest.fn<any>(async ({ where }: any) => {
+        const seated = await conversationFindUnique.getMockImplementation()?.();
+        return seated?.participants?.find((row: any) => row.userId === where.userId) ?? null;
+      }),
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>(async () => participantCreate.mock.results.at(-1)?.value ?? null),
     },

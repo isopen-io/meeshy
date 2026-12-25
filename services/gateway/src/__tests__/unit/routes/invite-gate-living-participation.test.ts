@@ -5,10 +5,8 @@
  * ─── Le défaut ───────────────────────────────────────────────────────────────
  *
  * La route chargeait ses membres sous `{ isActive: true, type: 'user' }` — la
- * clause NUE — puis résolvait l'inviteur dedans :
- *
- *     const inviterMember = conversation.participants.find(m => m.userId === inviterId);
- *     if (!inviterMember) return sendForbidden(reply, '…');
+ * clause NUE — puis résolvait l'inviteur dedans. Depuis #26473 elle ne lit que
+ * la ligne de l'inviteur, sous la même loi.
  *
  * Une ligne `isActive: true, bannedAt ≠ null` EXISTE en base (son producteur est
  * fermé depuis #19688 / #10436, mais aucune migration n'a reprise les lignes
@@ -55,7 +53,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
-import { matchesMongoWhere } from '../../helpers/mongo-where';
+import { findFirstIn } from '../../helpers/mongo-where';
 
 const CONVERSATION_ID = '507f1f77bcf86cd799439301';
 const INVITER_USER = 'usr-inviter';
@@ -90,7 +88,7 @@ import { registerInviteRoute } from '../../../routes/conversations/sharing-invit
  * `bannedAt` sur la première : c'est l'état d'un participant jamais banni, et le
  * piège que `unsetOrNull` existe pour éviter.
  */
-const jamaisBanni = () => ({ id: 'part-inviter', userId: INVITER_USER, type: 'user', isActive: true, role: 'admin', displayName: 'Alice' });
+const jamaisBanni = () => ({ id: 'part-inviter', conversationId: CONVERSATION_ID, userId: INVITER_USER, type: 'user', isActive: true, role: 'admin', displayName: 'Alice' });
 const banniMaisActif = () => ({ ...jamaisBanni(), bannedAt: new Date('2026-11-01T00:00:00Z') });
 const banLeve = () => ({ ...jamaisBanni(), bannedAt: null });
 
@@ -121,20 +119,14 @@ const invitePortailFranchi = (): boolean =>
 function makePrisma() {
   return {
     conversation: {
-      findUnique: jest.fn(async (args: any) => {
-        // La route charge ses membres par une relation imbriquée : le double
-        // ÉVALUE ce `where`-là, il ne le relit pas.
-        const relationWhere = args?.include?.participants?.where;
-        return {
-          id: CONVERSATION_ID,
-          type: 'group',
-          encryptionMode: null,
-          isActive: true,
-          closedAt: null,
-          communityId: null,
-          participants: participantRows.filter((row) => matchesMongoWhere(row, relationWhere)),
-        };
-      }),
+      findUnique: jest.fn(async (_args: any) => ({
+        id: CONVERSATION_ID,
+        type: 'group',
+        encryptionMode: null,
+        isActive: true,
+        closedAt: null,
+        communityId: null,
+      })),
     },
     user: {
       findUnique: jest.fn(async () => ({ id: INVITEE_USER, username: 'bob', displayName: 'Bob' })),
@@ -147,7 +139,7 @@ function makePrisma() {
     userBlock: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) },
     participant: {
       findMany: jest.fn(async () => []),
-      findFirst: jest.fn(async () => null),
+      findFirst: jest.fn((args: any) => findFirstIn(participantRows)(args)),
       create: jest.fn(async (args: any) => {
         created.push(args?.data ?? {});
         return { id: 'part-new', ...(args?.data ?? {}) };
@@ -243,5 +235,17 @@ describe("la porte d'invitation lit la participation VIVANTE (#20104)", () => {
 
     expect(invitePortailFranchi()).toBe(true);
     expect(res.statusCode).not.toBe(403);
+  });
+
+  // #26473 — la liste entière, compte compris, ne servait qu'à retrouver l'inviteur : 1,1 s dans un groupe de 5 000 membres.
+  it("retrouve l'inviteur parmi d'autres sans charger la liste des membres", async () => {
+    participantRows = [{ ...jamaisBanni(), id: 'part-autre', userId: 'usr-autre', role: 'member' }, jamaisBanni()];
+    prisma = makePrisma();
+    const app = await buildApp(prisma);
+    await invite(app);
+    await app.close();
+
+    expect(invitePortailFranchi()).toBe(true);
+    expect(JSON.stringify(prisma.conversation.findUnique.mock.calls)).not.toContain('participants');
   });
 });
