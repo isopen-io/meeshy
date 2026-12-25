@@ -562,7 +562,7 @@ extension FeedPostCard: Equatable {
             && Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
-            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
+            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping && lhs.post.repost?.allowKeeping == rhs.post.repost?.allowKeeping && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
     }
 }
 

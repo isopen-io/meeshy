@@ -23,7 +23,7 @@ nonisolated enum ComposerLabeledRailLayout {
         let plus: [ComposerMoreMenuEntry]
     }
 
-    private static let keptBehindPlus: Set<ComposerMoreMenuEntry> = [.animation, .soundReuse, .commentsOff, .clearAll]
+    private static let keptBehindPlus: Set<ComposerMoreMenuEntry> = [.animation, .soundReuse, .commentsOff, .allowKeeping, .clearAll]
 
     static func resolve(tools: [ComposerRestTool], moreEntries: [ComposerMoreMenuEntry],
                         availableHeight: CGFloat, rowHeight: CGFloat, spacing: CGFloat) -> Layout {
@@ -166,6 +166,7 @@ struct ComposerRailPlusActions {
     let onTimeline: () -> Void
     var soundReuseAllowed = true
     var commentsDisabled = false
+    var keepingAllowed = false
 }
 
 /// **La rangée libellée** : glyphe et mot, 44 pt au moins, surlignée quand son outil est ouvert.
@@ -270,7 +271,8 @@ struct ComposerLabeledRail: View {
                               onClearAll: actions.onClearAll, railLabel: ComposerLabeledRailCopy.plus) {
             ComposerSceneMoreMenuItems(entries: entries, isAnimated: actions.isAnimated, onEntry: onMore,
                                        onAnimation: actions.onAnimation, onTimeline: actions.onTimeline,
-                                       soundReuseAllowed: actions.soundReuseAllowed, commentsDisabled: actions.commentsDisabled)
+                                       soundReuseAllowed: actions.soundReuseAllowed, commentsDisabled: actions.commentsDisabled,
+                                       keepingAllowed: actions.keepingAllowed)
         }
     }
 

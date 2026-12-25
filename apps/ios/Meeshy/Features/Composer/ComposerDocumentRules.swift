@@ -595,6 +595,17 @@ nonisolated struct ComposerDocumentDraft: Equatable {
         return closed
     }
 
+    /// L'auteur permet aux autres de garder le RENDU dans leur Kernel (#22821) — éteint par défaut.
+    var allowKeeping = false
+
+    /// Le brouillon, permission donnée si l'auteur l'a choisie et si le format porte une scène.
+    func allowingKeeping(_ chosen: Bool) -> ComposerDocumentDraft {
+        guard chosen, ComposerKeepingPermission.offers(format) else { return self }
+        var open = self
+        open.allowKeeping = true
+        return open
+    }
+
     /// Le brouillon d'un MOOD.
     ///
     /// `repostOfId` et `audioUrl` sont les deux graines d'une republication (lot

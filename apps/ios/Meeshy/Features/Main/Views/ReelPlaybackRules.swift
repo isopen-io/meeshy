@@ -264,8 +264,9 @@ enum PostSaveAction {
     /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
     /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
     /// demande d'abord « toute la publication ou ce média » quand l'hôte dit
-    /// lequel il montre. La scène d'un autre ne s'y garde pas (ses fichiers
-    /// bruts ignorent recadrage et coupe) ; sans compte ni Kernel disponible,
+    /// lequel il montre. La scène d'un autre ne s'y garde que RENDUE, et si son
+    /// auteur le permet (#22821) : ses fichiers bruts ignorent recadrage et
+    /// coupe ; sans compte ni Kernel disponible,
     /// l'entrée n'existe pas. `shownMediaId` est le média de départ : la page
     /// d'un carrousel, notée par le coordinateur, se lit AU TOUCHER (#22801).
     static func keepInKernelAction(for post: FeedPost,
@@ -273,9 +274,13 @@ enum PostSaveAction {
                                    shownMediaId: String? = nil,
                                    viewerId: String? = AuthManager.shared.currentUser?.id,
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
-                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
-        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId) != nil else { return nil }
+                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+                                   service: StoryPhotoSaveService = .shared) -> (() -> Void)? {
+        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered) else { return nil }
+        guard PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId) != nil else {
+            guard KernelRenderedKeep.offers(post, mayLeave: coordinator.mayLeave(nil)) else { return nil }
+            return { Task { await KernelRenderedKeep.keep(post, coordinator: coordinator, service: service) } }
+        }
         return {
             guard let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
                                                            shownMediaId: coordinator.shownMediaByPost[post.id] ?? shownMediaId) else { return }

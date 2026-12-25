@@ -144,7 +144,7 @@ nonisolated extension FeedPost {
 /// garde, lue sur le groupe qui la porte ; une story repartagée se range dans
 /// le groupe de celui qui repartage mais montre les médias de la SOURCE, elle
 /// ne se garde donc jamais — pas plus que la copie d'une story d'un autre,
-/// même détachée de sa source. Aucune permission de sortie de l'auteur n'est servie.
+/// même détachée de sa source. Celle d'un autre se garde RENDUE, si son auteur le permet (`offer`, #22821).
 enum StoryKernelKeep {
     static func requests(for story: StoryItem, in group: StoryGroup?, viewerId: String?) -> [MediaSaveRequest] {
         guard let group, let viewerId, !viewerId.isEmpty, group.id == viewerId,

@@ -242,6 +242,7 @@ struct ReelMoreOptionsMenu: View {
                 Task { await viewModel.toggleComments(reel.id) }
             }
         }
+        KeepingPermissionMenuItem.offered(for: reel)
         if isOwnReel {
             Button {
                 Task { await viewModel.pinPost(reel.id) }

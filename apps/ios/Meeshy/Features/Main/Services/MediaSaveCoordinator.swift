@@ -2,6 +2,7 @@ import Foundation
 import MeeshySDK
 import MeeshyUI
 import os
+import UniformTypeIdentifiers
 
 private let mediaSaveLog = MeeshyLog.logger(.mediaSave)
 
@@ -370,6 +371,29 @@ final class MediaSaveCoordinator: ObservableObject {
         }
         defer { discard(file.url) }
         await prepareLocal([file])
+    }
+
+    /// **#22821 : le RENDU d'une œuvre composée**, jamais ses fichiers. `render` en fait un fichier temporaire
+    /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue.
+    func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?, discard: (URL) -> Void) async {
+        guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        guard let file = await render() else {
+            lastOutcome = .failed(Self.message(for: .unavailable))
+            return
+        }
+        defer { discard(file) }
+        let isImage = UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
+        let prepared = await Self.conversationIncoming(file, kind: isImage ? .image : .video, declaredMimeType: nil,
+                                                       suggestedName: nil, source: .publication, at: Date())
+        guard case .success(var incoming) = prepared else {
+            lastOutcome = .failed(Self.message(for: prepared))
+            return
+        }
+        incoming.provenance = provenance
+        await routeKernelBatch(KernelKeepBatch(items: [incoming]))
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.

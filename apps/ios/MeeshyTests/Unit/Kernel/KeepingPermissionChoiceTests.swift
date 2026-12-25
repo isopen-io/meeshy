@@ -1,0 +1,111 @@
+import XCTest
+import MeeshySDK
+@testable import Meeshy
+
+/// #22821 — l'auteur permet de garder le rendu : dans ⋯ du composer, éteinte par défaut, et à l'édition.
+@MainActor
+final class KeepingPermissionChoiceTests: XCTestCase {
+
+    private func draft(_ format: ComposerFormat) -> ComposerDocumentDraft {
+        ComposerDocumentDraft.document(
+            format: format, forcePlainPost: false, text: "bonjour", visibility: .public, visibilityUserIds: [],
+            repostOfId: nil, localMedia: [], location: nil, discoverabilityPrecision: nil, originalLanguage: nil,
+            mobileTranscription: nil, references: [], storyEffects: nil, mediaCaptions: [:], mediaAlts: [:],
+            mediaObjectIds: [:], allowSoundExtraction: nil
+        )
+    }
+
+    // MARK: - Composer
+
+    func test_theChoice_isOfferedOnlyWhenCreatingAWorkWithAScene() {
+        for format in [ComposerFormat.post, .reel, .story] {
+            XCTAssertTrue(ComposerKeepingPermission.isOffered(format: format, origin: .feedComposer))
+        }
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .status, origin: .feedComposer))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .edit(postId: "p", documentFormat: .post)))
+        XCTAssertFalse(ComposerKeepingPermission.isOffered(format: .post, origin: .repost(ofPostId: "p", sourceFormat: .post)))
+    }
+
+    func test_theMenu_servesItAfterTheComments_andOnlyWhenOffered() {
+        var context = ComposerMoreMenuPolicy.Context(addsSlides: false, backgroundMedia: nil, offeredDoors: [.hashtag],
+                                                     overflow: [], offersSoundReuse: true, offersCommentSettings: true)
+        XCTAssertFalse(ComposerMoreMenuPolicy.entries(context).contains(.allowKeeping))
+
+        context.offersKeepingPermission = true
+
+        XCTAssertEqual(Array(ComposerMoreMenuPolicy.entries(context).suffix(2)), [.commentsOff, .allowKeeping])
+    }
+
+    func test_theDraft_isRefusedByDefault_andFollowsTheChoice() {
+        XCTAssertFalse(draft(.post).allowKeeping)
+        XCTAssertFalse(draft(.post).allowingKeeping(false).allowKeeping)
+        XCTAssertTrue(draft(.reel).allowingKeeping(true).allowKeeping)
+        XCTAssertFalse(draft(.status).allowingKeeping(true).allowKeeping)
+    }
+
+    func test_theQueuedRow_carriesThePermission_andNothingWhenRefused() async {
+        let queue = MockOfflineQueue()
+
+        _ = await ComposerDocumentDurablePublisher.publish(draft(.post).allowingKeeping(true), queue: queue, isOffline: false)
+        _ = await ComposerDocumentDurablePublisher.publish(draft(.post), queue: queue, isOffline: false)
+
+        XCTAssertEqual(queue.enqueuePostMediaCalls.map(\.allowKeeping), [true, nil])
+    }
+
+    func test_theStoryLoad_keepsThePermissionWhenItAlsoLeavesAsAReel() {
+        XCTAssertNil(ComposerMediaAccessibility.empty.allowKeeping)
+        XCTAssertNil(ComposerMediaAccessibility.empty.allowingKeeping(false).allowKeeping)
+
+        let load = ComposerMediaAccessibility.empty.allowingKeeping(true).carryingAlsoAsReel(true)
+
+        XCTAssertEqual(load.allowKeeping, true)
+        XCTAssertTrue(load.alsoAsReel)
+    }
+
+    // MARK: - Édition
+
+    func test_set_isOptimistic_andKeepsTheWrittenState() async {
+        let service = MockPostService()
+        service.setAllowKeepingResult = .success(false)
+        let permission = KeepingPermission(service: service, refused: { XCTFail("aucun refus") })
+        XCTAssertTrue(permission.isAllowed("p1", served: true))
+
+        await permission.set(true, on: "p1")
+
+        XCTAssertEqual(service.setAllowKeepingCalls.map(\.allowed), [true])
+        XCTAssertFalse(permission.isAllowed("p1", served: true), "l'état écrit fait foi")
+    }
+
+    func test_set_whenRefused_putsTheServedStateBack_andSaysIt() async {
+        let service = MockPostService()
+        service.setAllowKeepingResult = .failure(MeeshyError.forbidden(reason: nil, body: nil))
+        var refusals = 0
+        let permission = KeepingPermission(service: service, refused: { refusals += 1 })
+
+        await permission.set(true, on: "p1")
+
+        XCTAssertFalse(permission.isAllowed("p1", served: false))
+        XCTAssertEqual(refusals, 1)
+    }
+
+    func test_theMenuEntry_isOfferedToTheAuthorOfAComposedWorkOnly() {
+        var scened = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi"), "un média sans scène se garde déjà tel quel")
+        scened.storyEffects = StoryEffects()
+
+        XCTAssertTrue(KeepingPermission.isOffered(for: scened, viewerId: "moi"))
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "autre"))
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: nil))
+        scened.copiesEphemeralSource = true
+        XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi"))
+    }
+
+    func test_theStoryMenu_offersItOnlyWhenAsked() {
+        let offered = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
+                                                   canCompose: false, canToggleComments: true, setsKeeping: true)
+        let silent = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false, canCompose: false)
+
+        XCTAssertTrue(offered.sections.contains([.commentSettings, .keepingPermission, .delete]))
+        XCTAssertFalse(silent.entries.contains(.keepingPermission))
+    }
+}

@@ -66,7 +66,8 @@ final class ComposerClearAllInventoryTests: XCTestCase {
         // Les deux choix de ⋯ (#16594) : ils partent avec la publication sans
         // se voir sur la scène, donc rien ne rappelle à l'auteur qu'ils restent.
         "soundExtractionChoice",
-        "commentsDisabledChoice"
+        "commentsDisabledChoice",
+        "allowKeepingChoice"
     ]
 
     private func clearAllBody() throws -> String {

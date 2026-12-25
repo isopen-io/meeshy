@@ -155,7 +155,7 @@ struct DocumentComposerDoor: View {
                     composerMediaTexts: ComposerMediaTexts(alt: accessibility.mediaAlt ?? [:],
                                                            caption: accessibility.mediaCaption ?? [:]),
                     allowSoundExtraction: accessibility.allowSoundExtraction,
-                    alsoAsReel: accessibility.alsoAsReel
+                    alsoAsReel: accessibility.alsoAsReel, allowKeeping: accessibility.allowKeeping
                 )
                 // La publication accepte TOUJOURS : hors-ligne, elle part en
                 // file d'attente plutôt que de rester dans le composer.
@@ -347,7 +347,7 @@ struct DocumentComposerDoor: View {
             // **La communauté de la PORTE** (#21455) : ouverte depuis l'onglet
             // Publications, la publication y est posée.
             communityId: intent.communityId
-        )
+        ).allowingKeeping(draft.allowKeeping)
         await viewModel.publish(intent)
 
         let issue = ComposerDocumentSendOutcome.reported(
