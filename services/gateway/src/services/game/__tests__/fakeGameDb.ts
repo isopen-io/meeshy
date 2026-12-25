@@ -116,6 +116,8 @@ type ModelOptions = {
   readonly defaults?: () => Record<string, unknown>;
   /** Les champs optionnels du schéma : ABSENTS en base, relus `null` par Prisma. */
   readonly optional?: readonly string[];
+  /** Les champs REQUIS à `@default` : absents d'un document ancien, relus à ce défaut, jamais appariés à lui par un filtre. */
+  readonly required?: Readonly<Record<string, unknown>>;
 };
 
 class Model {
@@ -136,9 +138,11 @@ class Model {
   }
 
   private read(row: Row | undefined, select?: Record<string, boolean>): Row | null {
-    if (!row || select) return project(row, select);
+    if (!row) return null;
+    const served = { ...this.options.required, ...row };
+    if (select) return project(served, select);
     const absent = (this.options.optional ?? []).filter((key) => row[key] === undefined);
-    return { ...Object.fromEntries(absent.map((key) => [key, null])), ...project(row) } as Row;
+    return { ...Object.fromEntries(absent.map((key) => [key, null])), ...project(served) } as Row;
   }
 
   async create(args: { data: Record<string, unknown>; select?: Record<string, boolean> }) {
@@ -322,7 +326,7 @@ export type FakeGameDb = {
 };
 
 export function fakeGameDb(): FakeGameDb {
-  const user = flattenCompound(new Model());
+  const user = flattenCompound(new Model({ required: { currentStreakDays: 0, longestStreakDays: 0 } }));
   const gloryLedger = flattenCompound(new Model({ uniques: [['userId', 'requestId']] }));
   const meeshLedger = flattenCompound(new Model({ uniques: [['userId', 'requestId']] }));
   const dailyMission = flattenCompound(new Model({ uniques: [['userId', 'dayKey', 'slot']], defaults: () => ({ progress: 0, seen: [], prism: false, glory: 0 }), optional: ['completedAt', 'paidPoints', 'rerolledAt', 'startsAt', 'endsAt', 'notifiedAt'] }));

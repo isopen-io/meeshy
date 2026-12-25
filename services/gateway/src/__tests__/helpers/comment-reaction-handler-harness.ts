@@ -60,7 +60,6 @@ export function createMockCommentReactionService(): jest.Mocked<CommentReactionS
     getEmojiAggregation: jest.fn(),
     getUserReactions: jest.fn(),
     hasUserReacted: jest.fn(),
-    deleteCommentReactions: jest.fn(),
     createUpdateEvent: jest.fn(),
     validateAddReactionOptions: jest.fn(),
     validateRemoveReactionOptions: jest.fn(),

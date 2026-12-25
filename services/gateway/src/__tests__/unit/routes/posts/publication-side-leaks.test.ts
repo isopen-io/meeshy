@@ -45,6 +45,7 @@ jest.mock('../../../../services/PresenceVisibilityService', () => ({
 import { registerFeedRoutes } from '../../../../routes/posts/feed';
 import { registerHashtagRoutes } from '../../../../routes/posts/hashtag';
 import { registerCoreRoutes } from '../../../../routes/posts/core';
+import { topCommentsDouble } from '../../../helpers/top-comments-double';
 
 const AUTEUR = '507f1f77bcf86cd799439001';
 const AMI = '507f1f77bcf86cd799439002';
@@ -186,6 +187,7 @@ function doublePrisma(posts: readonly Ligne[]) {
     { senderId: AUTEUR, receiverId: AMI, status: 'accepted' },
     { senderId: EXCLU, receiverId: AUTEUR, status: 'accepted' },
   ];
+  const { aggregateRaw, postComment } = topCommentsDouble(() => posts);
   const lire = (args: any) => posts.filter((p) => correspond(p, args.where)).map((p) => projeter(p, args));
   return {
     friendRequest: {
@@ -204,7 +206,9 @@ function doublePrisma(posts: readonly Ligne[]) {
       findMany: jest.fn(async (args: any) => lire(args)),
       findFirst: jest.fn(async (args: any) => lire(args)[0] ?? null),
       count: jest.fn(async () => 0),
+      aggregateRaw,
     },
+    postComment,
     postReaction: { findMany: jest.fn(async () => []) },
     postBookmark: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) },
     postImpression: { groupBy: jest.fn(async () => []) },

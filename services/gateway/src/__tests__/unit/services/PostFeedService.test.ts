@@ -9,6 +9,7 @@
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
+import { EPHEMERAL_AUTHOR_ARCHIVE_MS } from '../../../services/posts/ephemeralPosts';
 import { decodeCursor, encodeCursor } from '../../../routes/posts/types';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
@@ -91,6 +92,7 @@ beforeEach(() => {
       delete: jest.fn(),
       upsert: jest.fn(),
       aggregate: jest.fn(),
+      aggregateRaw: jest.fn().mockResolvedValue([]),
       groupBy: jest.fn(),
       createMany: jest.fn(),
       updateMany: jest.fn(),
@@ -512,8 +514,8 @@ describe('PostFeedService.getStories', () => {
     // test tombait à `WINDOW - 1` (observé en CI, 604799999 contre 604800000).
     // L'invariant réel est un encadrement : le plancher tombe dans la fenêtre
     // ouverte par les deux lectures qui bornent l'appel.
-    expect(floor.getTime()).toBeGreaterThanOrEqual(before - PostFeedService.AUTHOR_ARCHIVE_WINDOW_MS);
-    expect(floor.getTime()).toBeLessThanOrEqual(after - PostFeedService.AUTHOR_ARCHIVE_WINDOW_MS);
+    expect(floor.getTime()).toBeGreaterThanOrEqual(before - EPHEMERAL_AUTHOR_ARCHIVE_MS);
+    expect(floor.getTime()).toBeLessThanOrEqual(after - EPHEMERAL_AUTHOR_ARCHIVE_MS);
   });
 
   it('still hides OTHER authors expired stories', async () => {
