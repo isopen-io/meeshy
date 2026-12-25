@@ -93,7 +93,7 @@ class KernelKeepPreparingTest {
         val items = checkNotNull(parts.coordinator.take()).items
         assertThat(items.map { it.name }).containsExactly("plage.jpg", "meeshy.me blog.txt").inOrder()
         assertThat(items.map { it.category }).containsExactly(KernelCategory.IMAGE, KernelCategory.DOCUMENT).inOrder()
-        assertThat(items.last().source.read(0, items.last().source.size.toInt()).decodeToString()).isEqualTo("https://www.meeshy.me/blog\nà lire")
+        assertThat(checkNotNull(items.last().source).read(0, items.last().size.toInt()).decodeToString()).isEqualTo("https://www.meeshy.me/blog\nà lire")
         assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
     }
 

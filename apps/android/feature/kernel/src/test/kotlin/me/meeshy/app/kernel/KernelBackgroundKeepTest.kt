@@ -115,6 +115,7 @@ class KernelBackgroundKeepTest {
         stop.retry()
         assertThat(retried.single()).containsExactly(items[1], items[2]).inOrder()
         assertThat(retried.single()[0]).isSameInstanceAs(items[1])
+        assertThat(items.map { it.source == null }).containsExactly(true, false, false).inOrder()
         until { gateway.inner.revoked.isNotEmpty() }
     }
 

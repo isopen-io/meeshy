@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.KernelCrypto
+import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelItemRow
@@ -124,20 +125,21 @@ public class KernelLibrary internal constructor(
 
     /**
      * Chiffre sur l'appareil, envoie les parts, valide. La passerelle ne reçoit que des octets scellés. La garde tient SA
-     * copie de la clé, du manifeste à la dernière part ; un média relâché ne se range plus.
+     * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus.
      */
     public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
+        val plain = incoming.plain ?: return@working false
         val itemKey = incoming.itemKey.copy() ?: return@working false
-        itemKey.use { add(incoming, it) }
+        itemKey.use { add(incoming, plain, it) }
     }
 
-    private suspend fun add(incoming: KernelIncoming, dek: ByteArray): Boolean {
+    private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray): Boolean {
         val startedAt = vault.epoch
         return try {
-            if (incoming.source.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
+            if (incoming.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
             val token = vault.session()
-            val manifest = incoming.manifest(vault.now())
-            val partCount = KernelCrypto.partCount(incoming.source.size)
+            val manifest = incoming.manifest(plain, vault.now())
+            val partCount = KernelCrypto.partCount(incoming.size)
             val (sealedManifest, wrappedDek) = withContext(crypto) {
                 vault.categoryKey(incoming.category).use { ck ->
                     KernelCrypto.sealManifest(manifest, dek) to KernelCrypto.wrapItemKey(dek, ck, incoming.clientItemId)
@@ -146,9 +148,9 @@ public class KernelLibrary internal constructor(
             incoming.provenance = KernelProvenance.Session
             val created = service.createItem(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
-                KernelCrypto.cipherSize(incoming.source.size), partCount, token,
+                KernelCrypto.cipherSize(incoming.size), partCount, token,
             )
-            if (!created.isCommitted) sendParts(incoming, dek, created.id, partCount, token, startedAt)
+            if (!created.isCommitted) sendParts(plain.source, dek, created.id, partCount, token, startedAt)
             if (vault.epoch != startedAt) return true
             loadEntries(incoming.category)
             vault.refresh()
@@ -162,10 +164,10 @@ public class KernelLibrary internal constructor(
     }
 
     /** Une part scellée à la fois, puis la validation : la mémoire reste bornée à une part, quelle que soit la source. */
-    private suspend fun sendParts(incoming: KernelIncoming, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
+    private suspend fun sendParts(source: KernelPlainSource, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
         for (index in 0 until partCount) {
             stillInside(startedAt)
-            val part = withContext(crypto) { KernelCrypto.sealPart(incoming.source, index, dek) }
+            val part = withContext(crypto) { KernelCrypto.sealPart(source, index, dek) }
             stillInside(startedAt)
             service.uploadPart(itemId, index, part, token)
         }

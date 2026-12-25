@@ -245,6 +245,22 @@ class KernelDepositFlowTest {
         assertThat(parts.navigator.navigation.value).isNull()
     }
 
+    /** Un lot de vidéos ne tient en clair que ce qui lui reste à garder (#24643). */
+    @Test
+    fun `chaque element garde rend ses octets avant la fin du lot, le toast ne tient que le reste`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 3 to IOException("coupure") }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val items = listOf(keptMedia("1.jpg"), keptMedia("2.jpg"), keptMedia("3.jpg"))
+
+        parts.coordinator.resumer(items)
+
+        until { parts.announcer.stops.isNotEmpty() }
+        assertThat(items.map { it.source == null }).containsExactly(true, true, false).inOrder()
+        parts.announcer.stops.single().retry()
+        until { parts.announcer.kept.isNotEmpty() }
+        assertThat(items.all { it.source == null }).isTrue()
+    }
+
     @Test
     fun `ce que le code a commence se reprend par le code, meme avec une cle prouvee`() = runBlocking<Unit> {
         val gateway = Gateway(KeepGateway(failFrom = 1))
