@@ -14,6 +14,7 @@ import type { ParticipantRow, ShareLinkWithConversation } from './link-admission
 import { PARTICIPATION_VIVANTE } from './utils/access-control';
 import { identifyTarget } from './utils/target-participant';
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount';
+import { withPlatformTitles } from '../../socketio/withPlatformTitles';
 import {
   endConversationMembership,
   type ConversationMembershipEnd,
@@ -160,16 +161,15 @@ async function announceGuestDeparture(
     // nombre, l'effectif servi. Le sortant est déjà inactif en base (l'écriture
     // au-dessus a réussi), donc `PARTICIPATION_VIVANTE` l'exclut de lui-même —
     // pas de soustraction à faire, pas de fenêtre où il se compterait encore.
-    const remaining = await prisma.participant.findMany({
+    const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
       where: { conversationId: participant.conversationId, ...PARTICIPATION_VIVANTE },
-      // `role` et `user.role` en plus : ce sont les deux titres qui ouvrent
+      // `role`, puis le rôle de plateforme : ce sont les deux titres qui ouvrent
       // l'effectif ENTIER (`canViewExactMemberCount`), et le fanout doit les
-      // connaître PAR DESTINATAIRE — un `select` qui les oublie fait retomber
-      // TOUTE l'audience du côté plafonné, y compris l'admin d'un groupe à qui
-      // les quatre lectures REST servent l'effectif exact (#23832). Deux
-      // colonnes de la ligne déjà lue : aucune requête de plus.
-      select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-    });
+      // connaître PAR DESTINATAIRE — les oublier fait retomber TOUTE l'audience
+      // du côté plafonné, y compris l'admin d'un groupe à qui les quatre
+      // lectures REST servent l'effectif exact (#23832).
+      select: { id: true, userId: true, role: true },
+    }));
 
     emitConversationMemberCountEvent({
       io,
