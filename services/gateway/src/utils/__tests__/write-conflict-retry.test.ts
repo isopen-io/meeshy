@@ -10,6 +10,13 @@ describe('withRetry', () => {
     expect(operation).toHaveBeenCalledTimes(2);
   });
 
+  it('tient quatre conflits de suite : ce que vit une publication que beaucoup regardent en même temps', async () => {
+    const operation = jest.fn<() => Promise<string>>();
+    Array.from({ length: 4 }).forEach(() => operation.mockRejectedValueOnce(failure('P2034')));
+    operation.mockResolvedValueOnce('écrit');
+    await expect(withRetry(operation, undefined, 1)).resolves.toBe('écrit');
+  });
+
   it('rend le conflit quand les essais sont épuisés', async () => {
     const conflict = failure('P2034');
     const operation = jest.fn<() => Promise<string>>().mockRejectedValue(conflict);
