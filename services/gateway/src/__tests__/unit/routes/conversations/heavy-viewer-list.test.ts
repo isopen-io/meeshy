@@ -15,8 +15,10 @@
  */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
+import { moteurDeRang } from '../../../helpers/list-rank-engine';
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
 import { registerSearchRoutes } from '../../../../routes/conversations/search';
+import { loadRankedConversationPageAcross } from '../../../../routes/conversations/utils/list-rank';
 
 jest.setTimeout(180_000);
 
@@ -156,5 +158,25 @@ describeWithMongod('la liste d’un lecteur de deux cent cinquante conversations
   it('aucune de ces lectures n’a posé une liste de plus de cent identifiants', () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter(({ longest }) => longest > LONGEST_LIST)).toEqual([]);
+  });
+});
+
+/**
+ * Le client reprend son prochain delta à la plus tardive des dates REÇUES. Une
+ * ligne qui change pendant qu'on lit la page part donc avec la date à laquelle
+ * elle a été choisie : servie avec la nouvelle, elle ferait sauter au client un
+ * fil d'une autre part, changé entre-temps et absent de cette page.
+ */
+describe('une ligne qui change entre le choix de la page et sa lecture', () => {
+  it('garde la date de son choix, et rend son contenu neuf', async () => {
+    const rows = [1, 2].map((n) => ({ id: id(2, n), isActive: true, title: 'ancien', lastMessageAt: at(n), lastActivityAt: null, updatedAt: at(n) }));
+    const engine = moteurDeRang(rows);
+    const served = await loadRankedConversationPageAcross({
+      prisma: engine.prisma as never,
+      readRows: async (query) => engine.lire(query).map((row) => ({ ...row, title: 'neuf', updatedAt: at(50) })),
+      parts: rows.map((row) => ({ id: { in: [row.id] } })),
+      curseur: { genre: 'absent' }, deltaOrder: true, limit: 10, offset: 0,
+    });
+    expect(served.map(({ title, updatedAt }) => ({ title, updatedAt }))).toEqual([{ title: 'neuf', updatedAt: at(1) }, { title: 'neuf', updatedAt: at(2) }]);
   });
 });

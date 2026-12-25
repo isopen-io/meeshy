@@ -365,13 +365,14 @@ export async function loadRankedConversationPageAcross<Row extends ListRankRow>(
   const readKeys = ({ take, ...query }: RowsQuery): Promise<PageKey[]> => prisma.conversation.findMany({ ...query, take, select: PAGE_KEY_SELECT });
   const keys = await Promise.all(parts.map((where) => loadRankedConversationPage({ ...request, readRows: readKeys, where, offset: 0, limit: offset + limit })));
   const compare = deltaOrder && curseur.genre === 'absent' ? byUpdate : (a: PageKey, b: PageKey) => (outranks(classable(a), classable(b)) ? -1 : 1);
-  const pageIds = keys.flat().sort(compare).slice(offset, offset + limit).map((key) => key.id);
-  if (pageIds.length === 0) return [];
+  const pageKeys = keys.flat().sort(compare).slice(offset, offset + limit);
+  if (pageKeys.length === 0) return [];
 
-  const rows = await readRows({ where: { isActive: true, id: { in: pageIds } }, orderBy: { id: 'asc' }, skip: 0, take: pageIds.length });
+  const rows = await readRows({ where: { isActive: true, id: { in: pageKeys.map(({ id }) => id) } }, orderBy: { id: 'asc' }, skip: 0, take: pageKeys.length });
   const byRowId = new Map(rows.map((row) => [row.id, row]));
-  return pageIds.flatMap((id) => {
+  return pageKeys.flatMap(({ id, updatedAt }) => {
     const row = byRowId.get(id);
-    return row ? [withOwnClock(row, ownClocks.get(id))] : [];
+    // La date du CHOIX : le prochain delta part de la plus tardive reçue, et sauterait un fil changé entre-temps.
+    return row ? [withOwnClock({ ...row, updatedAt }, ownClocks.get(id))] : [];
   });
 }
