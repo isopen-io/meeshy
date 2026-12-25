@@ -8,6 +8,7 @@ import { loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelSession } from '@/lib/kernel/kernel';
 import { createKernelSession, type KernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingAttachment } from '@/lib/send/attachments';
+import { modalLayersOpen } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -102,4 +103,7 @@ test('« Réessayer » rouvre la feuille sur ce qui manquait, et le range (#2442
   await typeCode();
   await until('le média gardé', () => (document.body.textContent ?? '').includes('Gardé dans Vidéos'));
   expect([gateway.items.size, session.leftover.store.getState()]).toEqual([2, []]);
+  // La feuille se monte dans sa propre racine : aucun hôte ne la démonte, la fermer est à la charge du témoin.
+  await press('[data-kernel-action="keep-close"]');
+  await until('la feuille fermée', () => !modalLayersOpen());
 });
