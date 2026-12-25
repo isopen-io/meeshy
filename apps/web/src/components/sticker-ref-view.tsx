@@ -1,17 +1,16 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
+import type { StickerPackRevision } from '@meeshy/shared/types/sticker-pack-revision';
 import type { PackStickerRef, ProviderMediaRef, StickerRef, UserStickerRef } from '@meeshy/shared/types/sticker-ref';
 
-import { apiConfig } from '@/lib/api/config';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { sharedLottieBytes } from '@/lib/lottie/bytes-cache';
-import { lottieBytesLoader } from '@/lib/lottie/sources';
-import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
 import { packAssetUrl } from '@/lib/packs/pack-asset-url';
 import { sharedStickerRevisions, type StickerRevisionStore } from '@/lib/sticker-store/revisions';
-import { sharedUserStickerGrants, type UserStickerGrants } from '@/lib/sticker-store/user-stickers';
+import { sharedUserStickerGrants, type UserStickerGrant, type UserStickerGrants } from '@/lib/sticker-store/user-stickers';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
 import { packStickerArtOf, type PackStickerArt } from '@/lib/stickers/sticker-ref-art';
+import { stickerAssetOrigin, stickerFilmOf } from '@/lib/stickers/sticker-ref-film';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 
 import { LottieLayer } from './lottie-layer';
@@ -28,36 +27,44 @@ import { LottieLayer } from './lottie-layer';
  * - `user` : l'adresse SIGNÉE que la passerelle remet au lecteur autorisé ;
  * - `provider` : une carte titrée à la taille du média.
  *
- * Tant que le dessin n'est pas prêt, et s'il ne peut pas l'être, l'hôte sert
- * son REPLI (`fallback` : l'emoji projeté, l'`alt`) — jamais un indicateur
- * d'attente. Le dessin est COUPÉ à son cadre : un film qui déborde de sa toile
- * ne sort pas de la bulle (#24022).
+ * L'ATTENTE N'EST PAS L'ÉCHEC (#26350). Tant que le dessin se lit, la place
+ * est TENUE à sa taille (`pending` ; par défaut un cadre vide) : ni emoji, ni
+ * `alt`, ni indicateur d'attente, et rien ne saute quand le dessin paraît. Le
+ * REPLI (`fallback` : l'emoji projeté, l'`alt`) ne sert qu'une fois l'échec
+ * établi. Ce qui est déjà en mémoire — manifeste, octets du film, adresse
+ * signée — se peint au premier rendu, à chaque montage.
+ *
+ * Le dessin est COUPÉ à son cadre : un film qui déborde de sa toile ne sort
+ * pas de la bulle (#24022).
  */
 export type StickerRefViewProps = {
   readonly reference: Exclude<StickerRef, { readonly kind: 'emoji' }>;
   /** En pixels dans une bulle, en CSS sur une scène (`max(8px, 12cqw)`). */
   readonly side: number | string;
   readonly alt: string;
+  /** Ce qui reste quand le dessin ne peut pas se faire. */
   readonly fallback: ReactNode;
+  /** Ce qui tient la place pendant la lecture ; par défaut un cadre vide à la taille du sticker. */
+  readonly pending?: ReactNode;
   readonly revisions?: StickerRevisionStore;
   readonly userGrants?: UserStickerGrants;
   /** Le prisme du lecteur ; par défaut celui de la session (`useReaderLanguages`). */
   readonly prism?: readonly string[];
 };
 
-export function StickerRefView({ reference, side, alt, fallback, revisions = sharedStickerRevisions, userGrants = sharedUserStickerGrants, prism }: StickerRefViewProps) {
-  if (reference.kind === 'pack') return <PackStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} revisions={revisions} prism={prism} />;
-  if (reference.kind === 'user') return <UserStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} grants={userGrants} />;
+export function StickerRefView({ reference, side, alt, fallback, pending, revisions = sharedStickerRevisions, userGrants = sharedUserStickerGrants, prism }: StickerRefViewProps) {
+  const held = pending ?? <span data-sticker-ref-pending role="img" aria-label={alt} style={frameStyle(side)} />;
+  if (reference.kind === 'pack') return <PackStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} pending={held} revisions={revisions} prism={prism} />;
+  if (reference.kind === 'user') return <UserStickerRefView reference={reference} side={side} alt={alt} fallback={fallback} pending={held} grants={userGrants} />;
   return <ProviderStickerRefView reference={reference} side={side} />;
 }
 
-const apiOrigin = (): string => {
-  try {
-    return new URL(apiConfig.base === '' ? location.href : apiConfig.base, location.href).origin;
-  } catch {
-    return '';
-  }
-};
+/**
+ * UNE LECTURE ET CE QU'ELLE CONCERNE — l'état d'une vue survit au changement
+ * de sa référence : sans la clé, une vue réutilisée prendrait la lecture de la
+ * précédente pour la sienne, et son échec pour le sien.
+ */
+type Read<T> = { readonly key: string; readonly value: T | null };
 
 /** Le cadre du sticker : carré, à la taille de la bulle, et coupant ce qui en déborde. */
 const frameStyle = (side: number | string): CSSProperties => ({
@@ -78,6 +85,7 @@ function PackStickerRefView({
   side,
   alt,
   fallback,
+  pending,
   revisions,
   prism,
 }: {
@@ -85,34 +93,34 @@ function PackStickerRefView({
   readonly side: number | string;
   readonly alt: string;
   readonly fallback: ReactNode;
+  readonly pending: ReactNode;
   readonly revisions: StickerRevisionStore;
   readonly prism: readonly string[] | undefined;
 }) {
   const { pack, rev } = reference;
+  const key = `${pack}@${rev}`;
   const { languages: readerLanguages } = useReaderLanguages();
   const languages = prism ?? readerLanguages;
-  const [revision, setRevision] = useState(() => revisions.peek(pack, rev) ?? null);
+  const [read, setRead] = useState<Read<StickerPackRevision> | null>(null);
   useEffect(() => {
-    const known = revisions.peek(pack, rev);
-    if (known !== undefined) {
-      setRevision(known);
-      return undefined;
-    }
+    if (revisions.peek(pack, rev) !== undefined) return undefined;
     let live = true;
     void revisions.load(pack, rev).then((loaded) => {
-      if (live) setRevision(loaded);
+      if (live) setRead({ key, value: loaded });
     });
     return () => {
       live = false;
     };
-  }, [pack, rev, revisions]);
+  }, [key, pack, rev, revisions]);
 
+  const revision = revisions.peek(pack, rev) ?? (read?.key === key ? read.value : undefined);
+  if (revision === undefined) return <>{pending}</>;
   const art = revision === null ? null : packStickerArtOf({ revision, ref: reference, prism: languages });
   if (art === null) return <>{fallback}</>;
-  return <PackArtView art={art} side={side} alt={alt} fallback={fallback} />;
+  return <PackArtView art={art} side={side} alt={alt} fallback={fallback} pending={pending} />;
 }
 
-function PackArtView({ art, side, alt, fallback }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode }) {
+function PackArtView({ art, side, alt, fallback, pending }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly pending: ReactNode }) {
   const uid = useId();
   const zones =
     art.zones.length === 0 ? null : (
@@ -126,7 +134,7 @@ function PackArtView({ art, side, alt, fallback }: { readonly art: PackStickerAr
   return art.format === 'webp' ? (
     <WebpArt art={art} side={side} alt={alt} fallback={fallback} zones={zones} />
   ) : (
-    <FilmArt art={art} side={side} alt={alt} fallback={fallback} zones={zones} />
+    <FilmArt art={art} side={side} alt={alt} fallback={fallback} pending={pending} zones={zones} />
   );
 }
 
@@ -135,35 +143,39 @@ function WebpArt({ art, side, alt, fallback, zones }: { readonly art: PackSticke
   if (broken) return <>{fallback}</>;
   return (
     <span data-sticker-ref="pack" data-sticker-format="webp" role="img" aria-label={alt} style={frameStyle(side)}>
-      <img alt="" decoding="async" style={{ ...FILL, objectFit: 'contain' }} src={packAssetUrl(art.asset.src, apiOrigin())} onError={() => setBroken(true)} />
+      <img alt="" decoding="async" style={{ ...FILL, objectFit: 'contain' }} src={packAssetUrl(art.asset.src, stickerAssetOrigin())} onError={() => setBroken(true)} />
       {zones}
     </span>
   );
 }
 
-function FilmArt({ art, side, alt, fallback, zones }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly zones: ReactNode }) {
-  const reduced = usePrefersReducedMotion();
+/**
+ * LE FILM — ses octets déjà chargés (`sharedLottieBytes.peek`) le montent au
+ * premier rendu ; sinon la place est tenue le temps de les lire. Sous
+ * « Réduire les animations », la couche se monte arrêtée sur sa première image.
+ */
+function FilmArt({ art, side, alt, fallback, pending, zones }: { readonly art: PackStickerArt; readonly side: number | string; readonly alt: string; readonly fallback: ReactNode; readonly pending: ReactNode; readonly zones: ReactNode }) {
   const { src, sha256, bytes } = art.asset;
-  const load = useMemo(() => {
-    const origin = apiOrigin();
-    return sharedLottieBytes(`${origin}|${src}|${sha256}`, lottieBytesLoader({ src, sha256, bytes }, { origin }));
-  }, [src, sha256, bytes]);
-  const [ready, setReady] = useState(false);
+  const film = useMemo(() => stickerFilmOf({ src, sha256, bytes }), [src, sha256, bytes]);
+  const [read, setRead] = useState<Read<true> | null>(null);
   useEffect(() => {
-    if (reduced) return undefined;
+    if (sharedLottieBytes.peek(film.key) !== undefined) return undefined;
     let live = true;
-    void load().then((loaded) => {
-      if (live) setReady(loaded !== null);
-    });
+    void film.load().then(
+      (loaded) => live && setRead({ key: film.key, value: loaded === null ? null : true }),
+      () => live && setRead({ key: film.key, value: null }),
+    );
     return () => {
       live = false;
     };
-  }, [load, reduced]);
-  if (reduced || !ready) return <>{fallback}</>;
+  }, [film]);
+  const loaded = sharedLottieBytes.peek(film.key) !== undefined ? true : read?.key === film.key ? read.value : undefined;
+  if (loaded === undefined) return <>{pending}</>;
+  if (loaded === null) return <>{fallback}</>;
   return (
     <span data-sticker-ref="pack" data-sticker-format="lottie" role="img" aria-label={alt} style={frameStyle(side)}>
       <span style={FILL}>
-        <LottieLayer sourceKey={src} load={load} className="block h-full w-full" />
+        <LottieLayer sourceKey={src} load={film.load} still className="block h-full w-full" />
       </span>
       {zones}
     </span>
@@ -175,35 +187,35 @@ function UserStickerRefView({
   side,
   alt,
   fallback,
+  pending,
   grants,
 }: {
   readonly reference: UserStickerRef;
   readonly side: number | string;
   readonly alt: string;
   readonly fallback: ReactNode;
+  readonly pending: ReactNode;
   readonly grants: UserStickerGrants;
 }) {
   const { id } = reference;
-  const [grant, setGrant] = useState(() => grants.peek(id) ?? null);
-  const [broken, setBroken] = useState(false);
+  const [read, setRead] = useState<Read<UserStickerGrant> | null>(null);
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
   useEffect(() => {
-    const known = grants.peek(id);
-    if (known !== undefined) {
-      setGrant(known);
-      return undefined;
-    }
+    if (grants.peek(id) !== undefined) return undefined;
     let live = true;
     void grants.load(id).then((loaded) => {
-      if (live) setGrant(loaded);
+      if (live) setRead({ key: id, value: loaded });
     });
     return () => {
       live = false;
     };
   }, [id, grants]);
-  if (grant === null || broken) return <>{fallback}</>;
+  const grant = grants.peek(id) ?? (read?.key === id ? read.value : undefined);
+  if (grant === undefined) return <>{pending}</>;
+  if (grant === null || brokenUrl === grant.url) return <>{fallback}</>;
   return (
     <span data-sticker-ref="user" role="img" aria-label={reference.alt === '' ? alt : reference.alt} style={frameStyle(side)}>
-      <img alt="" decoding="async" style={{ ...FILL, objectFit: 'contain' }} src={attachmentSrc(grant.url)} onError={() => setBroken(true)} />
+      <img alt="" decoding="async" style={{ ...FILL, objectFit: 'contain' }} src={attachmentSrc(grant.url)} onError={() => setBrokenUrl(grant.url)} />
     </span>
   );
 }

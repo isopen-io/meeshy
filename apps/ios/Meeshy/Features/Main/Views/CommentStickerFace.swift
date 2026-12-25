@@ -49,6 +49,7 @@ struct CommentStickerArtwork: View, Equatable {
 
     var body: some View {
         MessageStickerArtwork(sticker: face.sticker, side: side)
+            .modifier(StickerCutout())
             .stickerSheetOnTap(sticker: face.sticker, isMine: isMine, senderName: authorName)
             .accessibilityLabel(BubbleSticker.accessibilityLabel(for: face.sticker))
             .frame(maxWidth: .infinity, alignment: .leading)
