@@ -23,8 +23,8 @@ enum IncomingBatchReconciler {
                 ?? MessageRecord.fetchOne(db, key: msg.id) {
                 let newState = max(existing.state, msg.computedState)
                 // Le littéral servi d'un message chiffré ne remplace jamais le
-                // texte de la ligne : le clair de l'expéditeur, ou le littéral (#12916).
-                let rewritesContent = !msg.isEncrypted && existing.content != msg.content
+                // texte de la ligne : le clair de l'expéditeur, ou le littéral (#12916). Une ligne supprimée ne reprend jamais son texte (#26403).
+                let rewritesContent = existing.deletedAt == nil && !msg.isEncrypted && existing.content != msg.content
                 guard newState != existing.state || rewritesContent else {
                     continue
                 }

@@ -294,7 +294,7 @@ extension MessagePersistenceActor {
         // file:// URL we just replaced. A pre-write read is safe: adoption
         // is idempotent and the worst race (row gone) yields a no-op.
         let existing = try await dbWriter.read { db in
-            try MessageRecord.filter(Column("localId") == localId).fetchOne(db)
+            try MessageRecord.filter(Column("localId") == localId && Column("deletedAt") == nil).fetchOne(db)
         }
         let affectedConversationId = existing?.conversationId
         // Une ligne chiffrée de bout en bout ne s'écrit qu'opaque, et sa pièce
@@ -322,7 +322,7 @@ extension MessagePersistenceActor {
                     deliveredCount = ?, readCount = ?,
                     deliveredToAllAt = ?, readByAllAt = ?,
                     updatedAt = ?, changeVersion = changeVersion + 1
-                    WHERE localId = ?
+                    WHERE localId = ? AND deletedAt IS NULL
                     """,
                 arguments: [
                     content, written, reactionsJson,

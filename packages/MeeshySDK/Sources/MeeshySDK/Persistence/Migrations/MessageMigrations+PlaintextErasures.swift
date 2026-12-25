@@ -206,8 +206,10 @@ enum MessagePlaintextErasures {
         try awaitingConfirmation ? awaitConfirmation(of: messageKey, in: db) : confirmDeletion(of: messageKey, in: db)
     }
 
-    /// Une suppression lancée ici attend sa confirmation.
+    /// Une suppression lancée ici attend sa confirmation. Elle s'inscrit même pour un message en clair : c'est ce qui
+    /// distingue une demande jamais acceptée d'une suppression acquise (`MessageBurial`, #26403).
     static func awaitConfirmation(of messageKey: String, in db: Database) throws {
+        try record(messageKey, cause: .deleted, in: db)
         try db.execute(
             sql: """
                 UPDATE \(table) SET confirmed = 0 WHERE cause = '\(Cause.deleted.rawValue)' AND messageKey IN (

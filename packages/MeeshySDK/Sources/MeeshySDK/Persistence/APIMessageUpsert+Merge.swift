@@ -53,8 +53,16 @@ extension APIMessageUpsert {
         columns: IncomingColumns,
         reply: MessagePersistenceActor.IngestedReply,
         pending: PendingMutations,
-        conversationSealed: Bool = false
+        conversationSealed: Bool = false,
+        buried: Bool = false
     ) -> MessageRecord {
+        // #26403 — la charge ignore la suppression : rien d'elle ne remplit la pierre tombale.
+        guard !buried else {
+            var tombstone = existing
+            tombstone.serverId = api.id
+            tombstone.servedClientMessageId = api.clientMessageId ?? existing.servedClientMessageId
+            return tombstone
+        }
         let guards = mergeGuards(
             existing: existing, api: api, columns: columns, pending: pending, conversationSealed: conversationSealed
         )
@@ -189,6 +197,9 @@ extension APIMessageUpsert {
     ) throws -> Bool {
         if api.deletedAt != nil {
             try MessagePlaintextErasures.confirmDeletion(of: before.localId, in: db)
+        } else if before.deletedAt != nil, updated.deletedAt == nil {
+            // Jamais acceptée, rattrapée par le serveur : la demande n'existe plus.
+            try MessagePlaintextErasures.cancelDeletion(of: before.localId, now: Date(), in: db)
         }
         let rowChanged = !upsertMutatedFieldsEqual(updated, before)
             || (api.updatedAt != nil && api.updatedAt != before.updatedAt)

@@ -93,7 +93,7 @@ extension MessagePersistenceActor {
             guard let existing = try MessageRecord
                 .filter(Column("localId") == localId || Column("serverId") == localId)
                 .fetchOne(db),
-                  let editedAt = stamp(existing.editedAt)
+                  existing.deletedAt == nil, let editedAt = stamp(existing.editedAt) // supprimé : son texte ne revient pas (#26403)
             else { return nil }
             try db.execute(
                 sql: """

@@ -57,19 +57,12 @@ final class NSEPendingMessageConsumer {
         // lecture GRDB de l'ouverture : après une rafale de notifications,
         // l'ouverture bloquait le rendu pendant tout le drain. Seul un
         // `Task.detached` quitte réellement l'acteur.
-        let (decoded, corrupt) = await Self.readAndDecodePending()
-        guard !decoded.isEmpty || !corrupt.isEmpty else { return }
+        let (deposited, corrupt) = await Self.readAndDecodePending()
+        guard !deposited.isEmpty || !corrupt.isEmpty else { return }
 
-        // Charges illisibles : on les retire pour ne pas les relire à chaque
-        // lancement. Le retrait reste ici — il journalise, et le journal porte
-        // l'identité de l'instance.
+        discard(corrupt)
         let fm = FileManager.default
-        for url in corrupt {
-            logger.error("NSE prefetch decode failed — dropping \(url.lastPathComponent, privacy: .public)")
-            do { try fm.removeItem(at: url) } catch {
-                logger.error("NSE prefetch file removal failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        let decoded = await withoutDeleted(deposited)
         guard !decoded.isEmpty else { return }
 
         logger.info("Consuming \(decoded.count) NSE-prefetched messages")
@@ -136,6 +129,30 @@ final class NSEPendingMessageConsumer {
         } catch {
             logger.error("NSE message persist failed, keeping \(consumedFiles.count) file(s) for retry: \(error.localizedDescription)")
         }
+    }
+
+    private func discard(_ corrupt: [URL]) {
+        // Charges illisibles : on les retire pour ne pas les relire à chaque
+        // lancement. Le retrait reste ici — il journalise, et le journal porte
+        // l'identité de l'instance.
+        let fm = FileManager.default
+        for url in corrupt {
+            logger.error("NSE prefetch decode failed — dropping \(url.lastPathComponent, privacy: .public)")
+            do { try fm.removeItem(at: url) } catch {
+                logger.error("NSE prefetch file removal failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// Supprimé pour tous depuis son push, un message ne revient ni dans le cache ni sur la ligne de liste (#26403) : son
+    /// dépôt s'efface. Une lecture en échec laisse passer : la base garde sa propre règle.
+    private func withoutDeleted(_ deposited: [DecodedPending]) async -> [DecodedPending] {
+        let buried = (try? await DependencyContainer.shared.messagePersistence
+            .plaintextErasures.buried(among: deposited.map(\.message.id))) ?? []
+        for item in deposited where buried.contains(item.message.id) {
+            FileManager.default.removeItemLogging(at: item.url, context: "deleted NSE prefetch file", logger: logger)
+        }
+        return deposited.filter { !buried.contains($0.message.id) }
     }
 
     /// La lecture disque ET le décodage, dans une tâche DÉTACHÉE.
