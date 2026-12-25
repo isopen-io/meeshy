@@ -240,7 +240,7 @@ function makeCallSession(overrides: Record<string, any> = {}) {
     duration: 120,
     endReason: 'completed',
     metadata: { type: 'video' },
-    participants: [],
+    participants: [], conversation: { type: 'direct' },
     initiator: {
       id: USER_ID,
       username: 'testuser',

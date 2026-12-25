@@ -41,6 +41,7 @@ import { handleMediaToggle as handleMediaToggleBody, mapMediaToggleError, regist
 import { announceRecordingArrival, registerCallRecordingEvents } from './call-recording-events';
 import { evictStaleSameUserSockets } from './call-room-eviction';
 import { callSocketIdsOf, clusterRoomSockets, emptyCallRoom, evictAccountFromCallRoom } from './call-room-sockets';
+import { recoverFailedDeparture } from './call-departure-recovery';
 import { createCallDeviceHolders, dismissLosingDevice, mirrorAnsweredElsewhere, participantUserIds } from './call-device-holders';
 import { CallSignalReplay } from './call-signal-replay';
 import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyActiveCallDetails, isCallRevenant } from './call-rejoin';
@@ -105,6 +106,7 @@ import {
 } from '../validation/call-schemas';
 import { getSocketRateLimiter, checkSocketRateLimit, emitSocketRateLimitRefusal, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
 import { spendCallLeaveBudget } from './utils/call-leave-budget';
+import { withRetry } from '../utils/write-conflict-retry';
 import { ZmqTranslationClient } from '../services/zmq-translation';
 import type {
   CallInitiateEvent,
@@ -1012,7 +1014,8 @@ export class CallEventsHandler {
 
       // Audit C5 (2026-07-02) — `{leftAt: null}` alone misses Mongo docs
       // whose leftAt field was never written (pre-C5 participants).
-      const remainingParticipants = await this.prisma.$transaction(async (tx) => {
+      // Un battement ou un relevé qui croise cette écriture l'annule sans rien dire de l'appel : elle se rejoue.
+      const remainingParticipants = await withRetry(() => this.prisma.$transaction(async (tx) => {
         await tx.callParticipant.update({
           where: { id: participation.id },
           data: { leftAt: now }
@@ -1023,7 +1026,7 @@ export class CallEventsHandler {
             OR: [{ leftAt: null }, { leftAt: { isSet: false } }]
           }
         });
-      });
+      }));
 
       // Invariant "every path that writes leftAt evicts the signal cache"
       // (see invalidateSignalSession) — must run AFTER the write commits,
@@ -1226,6 +1229,30 @@ export class CallEventsHandler {
       return null;
     }
     return entry.signal;
+  }
+
+  /** La reprise d'un départ en échec : qui part, et pour qui l'appel s'arrête, `call-departure-recovery.ts` le décide. */
+  private async recoverDeparture(
+    io: SocketIOServer,
+    socket: Socket,
+    departure: { callId?: string; userId?: string; error: unknown; reason?: string; declines?: boolean }
+  ): Promise<void> {
+    const { callId, userId, error, reason, declines } = departure;
+    if (!callId || !userId) return;
+    await recoverFailedDeparture(
+      {
+        callService: this.callService,
+        mayDeclineBeforeJoining: declines ? async () => (await this.resolvePreJoinDeclineParticipantId(userId, callId)) !== null : undefined,
+        endForBoth: () => this.forceEndOrphanedCallAfterOptimisticBroadcast(io, callId, userId, reason),
+        leaveAlone: async (session, line) => {
+          this.clearBufferedOfferFor(callId, userId, line.participantId);
+          const participation = { id: line.id, participantId: line.participantId, callSessionId: callId, callSession: session };
+          await this.forceCleanupParticipationAfterLeaveFailure({ io, participation, userId, leaveError: error });
+          await socket.leave(ROOMS.call(callId));
+        }
+      },
+      { callId, userId }
+    );
   }
 
   /**
@@ -2479,12 +2506,10 @@ export class CallEventsHandler {
         // leaveCall() itself threw, the CallSession may be left stuck
         // non-terminal (ACTIVE), blocking every future call:initiate in this
         // conversation until CallCleanupService's GC tier reaps it (~120s).
-        // Force it to a terminal state and run the same fanout/summary/
-        // missed-call side effects the happy path would have run. `userId`
-        // was declared inside the try block above and is out of scope here —
-        // re-resolve it the same way call:end's catch does.
-        const recoveryUserId = getUserId(socket.id) ?? 'unknown';
-        await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, data.callId, recoveryUserId);
+        // Do what the leave would have done, and only that (#26465): the
+        // other members of a group keep their call. `userId` is out of scope
+        // here — re-resolve it the same way call:end's catch does.
+        await this.recoverDeparture(io, socket, { callId: data?.callId, userId: getUserId(socket.id), error });
 
         const { code: errorCode, message } = parseCallHandlerError(error, 'Failed to leave call');
 
@@ -2713,7 +2738,7 @@ export class CallEventsHandler {
               // call:initiate in this conversation until CallCleanupService's
               // GC tier reaps it (~120s) — defeating the whole point of
               // call:force-leave, whose job is exactly to unstick this.
-              await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, call.id, userId);
+              await this.recoverDeparture(io, socket, { callId: call.id, userId, error: leaveError });
             }
           }
         }
@@ -3373,8 +3398,7 @@ export class CallEventsHandler {
         if (errorCode !== CALL_ERROR_CODES.NOT_A_PARTICIPANT && errorCode !== CALL_ERROR_CODES.PERMISSION_DENIED) {
           // `userId` was declared inside the try block above and is out of
           // scope here — re-resolve it the same way the try block did.
-          const endedByUserId = getUserId(socket.id) ?? 'unknown';
-          await this.forceEndOrphanedCallAfterOptimisticBroadcast(io, data.callId, endedByUserId, data.reason);
+          await this.recoverDeparture(io, socket, { callId: data?.callId, userId: getUserId(socket.id), error, reason: data?.reason, declines: true });
         }
         ack?.({ success: false });
         socket.emit(CALL_EVENTS.ERROR, { code: errorCode, message, callId: data?.callId } as CallError);

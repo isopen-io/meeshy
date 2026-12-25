@@ -114,6 +114,7 @@ function makeActiveSession() {
     initiatorId: USER_A,
     answeredAt: new Date(),
     status: 'active',
+    conversation: { type: 'direct' },
     participants: [
       { id: 'cp-a', participantId: 'pa', leftAt: null, participant: { userId: USER_A } },
       { id: 'cp-b', participantId: 'pb', leftAt: null, participant: { userId: USER_B } },

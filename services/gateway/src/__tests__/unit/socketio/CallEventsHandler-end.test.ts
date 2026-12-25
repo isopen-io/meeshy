@@ -195,6 +195,7 @@ describe('CallEventsHandler — call:end handler', () => {
     mockCreateCallSummaryMessage.mockResolvedValue(null);
     mockClearRingingTimeout.mockReturnValue(undefined);
     mockGetCallSession.mockResolvedValue({
+      conversation: { type: 'direct' },
       participants: [{ participantId: PARTICIPANT_ID, leftAt: null, participant: { userId: CALLER_ID } }],
     });
   });
