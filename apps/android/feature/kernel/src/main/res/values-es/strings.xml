@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kernel_attempt_succeeded">Correcta</string>
-    <string name="kernel_attempt_failed">Fallida</string>
-    <string name="kernel_journal_loading">Cargando el registro de intentos</string>
     <string name="kernel_keep_device_memory">Este teléfono no tiene memoria libre suficiente para este archivo ahora.</string>
     <string name="kernel_error_password_not_set">Tu cuenta aún no tiene contraseña. Crea una para borrar tu Kernel.</string>
     <string name="kernel_error_too_many_attempts">Demasiados intentos. Vuelve a intentarlo dentro de una hora.</string>
@@ -10,7 +7,6 @@
     <string name="kernel_keep_line_preview">Vista previa</string>
     <string name="kernel_keep_line_remove">Quitar</string>
     <string name="kernel_keep_line_removeNamed">Quitar %1$s</string>
-    <string name="kernel_attempt_interrupted">Apertura interrumpida</string>
     <string name="kernel_pause_interrupted">Se interrumpieron varias aperturas. Tus intentos restantes no cambian.</string>
     <string name="kernel_error_interrupted">Se interrumpió una apertura. Vuelve a intentarlo un poco más tarde.</string>
     <string name="kernel_error_in_progress">Ya hay otra apertura en curso. Vuelve a intentarlo un poco más tarde.</string>

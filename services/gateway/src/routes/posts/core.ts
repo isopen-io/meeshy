@@ -599,9 +599,14 @@ export function registerCoreRoutes(
       // #9149 — un visiteur SANS COMPTE (aucune session, ou l'invité d'un lien
       // de conversation) ne lit que ce que `anonymousPostGate` autorise :
       // public, vivant, d'un auteur actif, original compris. Refusé, il reçoit
-      // le même 404 qu'une publication inexistante.
+      // le même 404 qu'une publication inexistante. Si son jeton de compte vient
+      // d'être refusé, `reason` le dit (#26161) : cela parle du jeton, qu'il
+      // connaît, jamais de la publication ; `code` ne change pas.
       if (viewerUserId === undefined && !(await mayServePostToAnonymous(prisma, postId))) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
+        return sendNotFound(reply, 'Post not found', {
+          code: 'POST_NOT_FOUND',
+          ...(authContext?.credentialRefused ? { details: { reason: 'SESSION_NOT_RECOGNIZED' } } : {}),
+        });
       }
 
       const post = await postService.getPostById(postId, viewerUserId);

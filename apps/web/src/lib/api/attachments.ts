@@ -44,6 +44,8 @@ export type PendingUpload = {
   readonly origin?: DeclarableOrigin;
   readonly audioKind?: AudioKind;
   readonly voicemailCallId?: string;
+  /** Rien de cette pièce ne s'écrit sur l'appareil, pas même un point de reprise (#24421). */
+  readonly memoryOnly?: true;
 };
 
 function declaredMetadataOf(p: PendingUpload): Record<string, unknown> {

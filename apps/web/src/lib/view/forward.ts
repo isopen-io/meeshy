@@ -74,15 +74,15 @@ const kindOfMime = (mime: string): 'image' | 'video' | 'audio' | 'file' => {
 /**
  * CE QUE LA LOI LIT D'UNE PIÈCE — ses colonnes ET son bitfield d'effets, que la
  * passerelle sert sur la pièce sans que le type ne le déclare : lu
- * tolérant, un bit absent ne déclare rien.
+ * tolérant, un bit absent ne déclare rien. Le transfert se range sur l'appareil :
+ * le poids et la durée d'une pièce du Kernel n'y entrent pas (#24421).
  */
 export const sharePieceOf = (piece: Attachment): ShareMessagePiece => {
-  const bits: unknown = (piece as { readonly effectFlags?: unknown }).effectFlags;
+  const { effectFlags: bits, memoryOnly } = piece as { readonly effectFlags?: unknown; readonly memoryOnly?: unknown };
   return {
     id: piece.id,
     mimeType: piece.mimeType,
-    bytes: piece.fileSize,
-    durationMs: piece.duration ?? null,
+    ...(memoryOnly === true ? {} : { bytes: piece.fileSize, durationMs: piece.duration ?? null }),
     isViewOnce: piece.isViewOnce,
     isBlurred: piece.isBlurred,
     ...(typeof bits === 'number' ? { effectFlags: bits } : {}),

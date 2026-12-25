@@ -25,7 +25,7 @@ enum MessageExitTransport {
     /// si l'image n'est pas lisible.
     @discardableResult
     static func copySticker(_ message: Message, to pasteboard: UIPasteboard = .general) async -> Bool {
-        guard message.exitOffer.offers(.copy), let source = StickerClipboard.source(of: message) else { return false }
+        guard message.exitOffer.offers(.copy), !message.exitOffer.holdsUnknownProtection, let source = StickerClipboard.source(of: message) else { return false }
         let image: UIImage?
         switch source {
         case .emoji(let glyph):
@@ -79,7 +79,7 @@ enum MessageExitTransport {
                   guard let attachmentId else { return true }
                   return candidate.id == attachmentId && !MessagePieceTarget.isProtected(candidate, in: message)
               }) else { return nil }
-        return pieceRequest(for: attachment)
+        return pieceRequest(for: attachment).from(message.senderName, at: message.createdAt)
     }
 
     /// Enregistre la pièce que le menu désigne par le coordinateur de l'hôte,

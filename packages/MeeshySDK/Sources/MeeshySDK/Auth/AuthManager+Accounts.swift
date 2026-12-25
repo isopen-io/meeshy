@@ -236,6 +236,7 @@ extension AuthManager {
         // #10710 — l'instantané de la vitrine porte le solde et les achats du
         // compte sortant, sans scoping userId : le suivant ne l'hérite pas.
         PackShopSnapshotStore.shared.clearAll()
+        await clientIntegrations.forget()
         guard let userId = activeUserId else {
             // sync-04 — les watermarks de delta-sync sont per-user en
             // UserDefaults globaux : sans reset, le compte suivant hérite du
@@ -251,16 +252,7 @@ extension AuthManager {
         SessionSnapshotStore.wipe()
 
         // D5.hygiene — token captured BEFORE any wipe; #18942 — closure recorded and lease taken BEFORE the hooks.
-        let outgoingToken = APIClient.shared.authToken
-        if endingIt {
-            let sessionEnd = outgoingToken.map { SessionEnd(of: self, leavingUserId: userId, token: $0) }
-            await SessionEndingHooks.shared.runAll()
-            if let sessionEnd {
-                Task { await sessionEnd.run() }
-            } else {
-                Logger.auth.warning("logout(): no authToken snapshot available — skipping server-side logout call")
-            }
-        }
+        await SessionEnd.runHooks(endingIt: endingIt, of: self, leavingUserId: userId, token: APIClient.shared.authToken)
 
         // P1 quiesce — stop accepting new mutations BEFORE purging stores.
         MessageSocketManager.shared.disconnect()

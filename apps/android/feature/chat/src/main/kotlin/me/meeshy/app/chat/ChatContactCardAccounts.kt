@@ -27,16 +27,19 @@ internal class ChatContactCardsViewModel @Inject constructor(
      * registre du compte, puis le mode servi, puis la confirmation qu'un mode nul a bien été SERVI nul.
      */
     fun clearance(conversationId: String, encryptionMode: String?): ConversationClearance =
-        if (conversationId.isBlank()) {
-            ConversationClearance.UNKNOWN
-        } else {
-            ConversationClearance.of(
-                sealedInLedger = ledger.isSealed(conversationId),
-                cachedMode = encryptionMode,
-                servedClearConfirmed = ledger.isClearConfirmed(conversationId),
-            )
-        }
+        ledger.clearance(conversationId, encryptionMode)
 }
+
+internal fun EndToEndRegimeLedger.clearance(conversationId: String, encryptionMode: String?): ConversationClearance =
+    if (conversationId.isBlank()) {
+        ConversationClearance.UNKNOWN
+    } else {
+        ConversationClearance.of(
+            sealedInLedger = isSealed(conversationId),
+            cachedMode = encryptionMode,
+            servedClearConfirmed = isClearConfirmed(conversationId),
+        )
+    }
 
 /**
  * La rangée « Sur Meeshy » des cartes de visite du fil (#13495). Trois portes, toutes FERMÉES par défaut : la carte

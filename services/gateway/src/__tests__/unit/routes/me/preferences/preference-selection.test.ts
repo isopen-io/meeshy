@@ -69,6 +69,26 @@ describe('parseSelection — ce que l\'appelant demande', () => {
   });
 });
 
+describe('un réglage connu mais SANS défaut (#26312)', () => {
+  const fields = 'application.translationDisplay,application.translationLanguage,application.theme';
+
+  it('se demande sans faire échouer les autres réglages de la requête', () => {
+    expect([...(selectionOf({ fields }).fields.get('application') ?? [])]).toEqual([
+      'translationDisplay',
+      'translationLanguage',
+      'theme',
+    ]);
+  });
+
+  it('reste absent de la réponse tant que la personne n\'a rien choisi, et se sert dès qu\'elle a choisi', () => {
+    const selection = selectionOf({ fields });
+    expect(projectSelection({ application: { theme: 'dark' } }, selection)).toEqual({ application: { theme: 'dark' } });
+    expect(projectSelection({ application: { theme: 'dark', translationDisplay: 'original' } }, selection)).toEqual({
+      application: { theme: 'dark', translationDisplay: 'original' },
+    });
+  });
+});
+
 describe('projectSelection — ce qui sort', () => {
   it('ne garde que les catégories et les clés retenues', () => {
     const complete = {

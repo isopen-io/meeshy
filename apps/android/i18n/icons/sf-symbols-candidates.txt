@@ -295,6 +295,7 @@ star.slash
 star.slash.fill
 stop.circle.fill
 stop.fill
+storefront
 sun.max
 sun.max.fill
 sun.min

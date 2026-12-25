@@ -188,8 +188,8 @@ struct KernelKeepSheet: View {
     @State private var isAskedOnce = false
     private let accounts: AnyPublisher<String?, Never>
     private let keeper: KernelBackgroundKeep
-    /// Le compte pour qui la feuille s'est ouverte.
-    @State private var owner: String?
+    /// Le compte du geste. Un autre ne voit ni ne garde ce lot : la feuille se ferme au premier compte annoncé.
+    private let owner: String?
     @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
     @State private var handedOff = false
@@ -212,12 +212,11 @@ struct KernelKeepSheet: View {
     private let isStillAsked: @MainActor () -> Bool
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
-         owner: String? = AuthManager.shared.activeAccountId,
          accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
          keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil,
          isStillAsked: @escaping @MainActor () -> Bool = { false }) {
         self.keeper = keeper
-        _owner = State(initialValue: owner)
+        owner = batch.owner
         isRetry = batch.isRetry
         folders = batch.folders
         self.accounts = accounts
@@ -315,11 +314,13 @@ struct KernelKeepSheet: View {
         isSettled = true
         guard let message else {
             model.leave()
-            return keeper.giveBack(items)
+            // Présentée par la garde elle-même : la fermer renonce à ce partage. Sinon, c'est l'hôte qui le solde.
+            if onClose != nil, items.first?.mayBeKept != true, keeper.owner() == owner { items.forEach(keeper.released) }
+            return keeper.giveBack(items, to: owner)
         }
         guard message.draft.mayBeKept else { return _ = model.leave(abandoning: message) }
         model.leave()
-        keeper.giveBack(message)
+        keeper.giveBack(message, to: owner)
     }
 
     /// L'app est quittée, ou le compte change : le brouillon s'oublie. Un doute se dit, jamais à un autre compte.
@@ -357,7 +358,9 @@ struct KernelKeepSheet: View {
         }
         guard let place = items.firstIndex(where: { $0.id.uuidString == line.id }) else { return }
         // Peut-être déjà gardé par un essai coupé : le retirer ne tait pas ce doute.
-        keeper.gaveUp([items.remove(at: place)])
+        let removed = items.remove(at: place)
+        keeper.released(removed)
+        keeper.gaveUp([removed])
         UIAccessibility.post(notification: .announcement, argument: KernelKeepCopy.mediaCount(items.count))
     }
 
@@ -378,7 +381,7 @@ struct KernelKeepSheet: View {
 
     /// Le Kernel ouvert et tout lisible : la garde part en arrière-plan avec le modèle, une fois, et la feuille se ferme.
     private func handOffWhenOpen() {
-        guard !isSettled, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
+        guard !isSettled, keeper.owner() == owner, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
         if let message {
             keeper.keep(message, with: model)
@@ -545,11 +548,11 @@ enum KernelKeepCopy {
     }
 
     static func keptToast(in category: KernelCategory) -> FeedbackToast {
-        FeedbackToast(message: kept(in: category), type: .success, actionLabel: open)
+        FeedbackToast(message: kept(in: category), type: .success, actionLabel: open, placement: .aboveBar)
     }
 
     static func keptToast(count: Int) -> FeedbackToast {
-        FeedbackToast(message: kept(count: count), type: .success, actionLabel: open)
+        FeedbackToast(message: kept(count: count), type: .success, actionLabel: open, placement: .aboveBar)
     }
 
     static func filedIn(_ category: KernelCategory) -> String {

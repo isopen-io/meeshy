@@ -60,6 +60,7 @@ const ar = {
   'message.report.title': 'الإبلاغ عن هذه الرسالة',
   'message.menu.retry': 'إعادة المحاولة',
   'message.menu.discard': 'تجاهل',
+  'message.menu.keep': 'إضافة إلى Kernel',
   'message.send.discarded': 'تم تجاهل الرسالة',
   'message.send.discarded.uncertain': 'تم التجاهل على هذا الجهاز — ربما وصلت الرسالة بالفعل',
   'message.menu.e2eeAbsent': 'مشفّرة من طرف إلى طرف: لا تفاعل ولا تثبيت هنا، ولا نسخ صوتي ولا تحليل',

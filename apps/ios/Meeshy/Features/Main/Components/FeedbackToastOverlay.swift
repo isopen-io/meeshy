@@ -96,6 +96,7 @@ final class FeedbackToastWindowPresenter {
         let app = DeviceLayout.measurementWindow
         let root = FeedbackToastWindowRoot(
             manager: manager,
+            bars: .shared,
             pull: FeedbackToastReveal.pull(safeAreaTop: app?.safeAreaInsets.top ?? 0),
             forcesReduceMotion: MeeshyAccessibilityPreferences.shared.reduceMotion,
             onFrame: { [weak self] in self?.pillFrame = $0 }
@@ -148,6 +149,7 @@ final class FeedbackToastWindowController: UIHostingController<FeedbackToastWind
 /// avec le toast, et sans ce pas la pilule paraîtrait posée, sans mouvement.
 struct FeedbackToastWindowRoot: View {
     @ObservedObject var manager: FeedbackToastManager
+    @ObservedObject var bars: FeedbackToastBars
     let pull: CGFloat
     let forcesReduceMotion: Bool
     let onFrame: (CGRect) -> Void
@@ -157,15 +159,17 @@ struct FeedbackToastWindowRoot: View {
         ZStack(alignment: .top) {
             Color.clear
             if let toast = shown {
-                FeedbackToastView(toast: toast)
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onFrame($0) }
-                    .transition(.feedbackToastReveal(pull: pull))
-                    .padding(.top, MeeshySpacing.xxl)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .onTapGesture(perform: activate)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { activate() }
-                    .accessibilityIdentifier(MeeshyA11yID.toastContainer)
+                switch toast.placement {
+                case .top:
+                    pill(toast)
+                        .transition(.feedbackToastReveal(pull: pull))
+                        .padding(.top, MeeshySpacing.xxl)
+                case .aboveBar:
+                    pill(toast)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .padding(.bottom, bars.inset)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
             }
         }
         .meeshyAnimation(MeeshyAnimation.springBouncy, value: shown)
@@ -173,9 +177,62 @@ struct FeedbackToastWindowRoot: View {
         .task(id: manager.currentToast?.id) { shown = manager.currentToast }
     }
 
+    private func pill(_ toast: FeedbackToast) -> some View {
+        FeedbackToastView(toast: toast)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onFrame($0) }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .onTapGesture(perform: activate)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { activate() }
+            .accessibilityIdentifier(MeeshyA11yID.toastContainer)
+    }
+
     private func activate() {
         let action = manager.onTapAction
         action?()
         manager.dismiss()
+    }
+}
+
+/// **Les barres du bas à l'écran** (#22979) : la pilule posée en bas vit dans sa propre fenêtre, elle ne voit pas la
+/// barre de saisie. Chaque barre dit donc sa hauteur tant qu'elle est montée, hors zone sûre.
+@MainActor
+final class FeedbackToastBars: ObservableObject {
+    nonisolated deinit {}
+    static let shared = FeedbackToastBars()
+
+    /// Sans barre annoncée : la place d'une barre du bas, comme la planche G7 (110 pt du bord, zone sûre comprise).
+    static let restingInset: CGFloat = 76
+
+    @Published private var heights: [UUID: CGFloat] = [:]
+
+    var inset: CGFloat {
+        max(Self.restingInset, (heights.values.max() ?? 0) + MeeshySpacing.md)
+    }
+
+    func report(_ bar: UUID, height: CGFloat) {
+        guard heights[bar] != height else { return }
+        heights[bar] = height
+    }
+
+    func withdraw(_ bar: UUID) {
+        guard heights[bar] != nil else { return }
+        heights[bar] = nil
+    }
+}
+
+/// Posé sur la barre du bas d'un écran : un toast du bas passe au-dessus d'elle.
+struct FeedbackToastBarReport: ViewModifier {
+    @State private var bar = UUID()
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured in
+                height = measured
+                FeedbackToastBars.shared.report(bar, height: measured)
+            }
+            .onAppear { if height > 0 { FeedbackToastBars.shared.report(bar, height: height) } }
+            .onDisappear { FeedbackToastBars.shared.withdraw(bar) }
     }
 }

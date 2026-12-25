@@ -158,6 +158,29 @@ describe('un client livré voit le même coffre qu’avant', () => {
     expect(Object.keys(page.data[0]).sort()).toEqual(['category', 'cipherSize', 'clientItemId', 'createdAt', 'encryptedManifest', 'id', 'partCount', 'wrappedDek']);
     expect(page.pagination).toEqual({ limit: 2, hasMore: true, nextCursor: page.data[1].id });
   });
+
+  it('la page de `/kernel/items` tient ses bornes : 50 par défaut, 1 pour zéro, 100 au plus, et `hasMore` à la frontière (#21607)', async () => {
+    const h = await harness();
+    const session = await h.opened();
+    await h.keep(session, 'img-0', { category: 'IMAGE' });
+    const [model] = h.prisma.kernelItem.rows;
+    const fill = (count: number) => {
+      h.prisma.kernelItem.rows.splice(0, h.prisma.kernelItem.rows.length, ...Array.from({ length: count }, (_, n) => ({ ...model, id: (n + 1).toString(16).padStart(24, '0'), clientItemId: `img-${n + 1}` })));
+    };
+    const page = async (query = '') => {
+      const { data, pagination } = (await h.call('GET', `/kernel/items?category=IMAGE${query}`, { session })).body;
+      return { served: data.length, last: data[data.length - 1]?.id, ...pagination };
+    };
+
+    fill(101);
+    expect(await page()).toMatchObject({ served: 50, limit: 50, hasMore: true });
+    expect(await page('&limit=0')).toMatchObject({ served: 1, limit: 1, hasMore: true });
+    const full = await page('&limit=999999');
+    expect(full).toMatchObject({ served: 100, limit: 100, hasMore: true, nextCursor: full.last });
+
+    fill(50);
+    expect(await page()).toMatchObject({ served: 50, hasMore: false, nextCursor: null });
+  });
 });
 
 describe('la clé du dossier KEPT', () => {

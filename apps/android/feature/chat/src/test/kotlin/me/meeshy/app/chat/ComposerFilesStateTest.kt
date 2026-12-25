@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import me.meeshy.core.kernel.scenes.SceneMediaCache
+import me.meeshy.core.kernel.scenes.ScenePage
+import me.meeshy.core.kernel.scenes.SceneSource
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
 import me.meeshy.sdk.composer.KeptSharedMedia
@@ -21,10 +24,15 @@ import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
 import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.sdk.model.mediahub.ConversationMediaKind
+import me.meeshy.sdk.model.composer.HeldContent
+import me.meeshy.sdk.model.composer.PendingAttachment
+import me.meeshy.sdk.model.composer.PendingAttachmentType
 import me.meeshy.ui.component.composer.ComposerDrawerTab
+import me.meeshy.ui.component.kernel.KernelWorkFile
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Les puces de fichier de l'onglet Meeshy, leur recherche et leur lecture (#23090), miroir de `ComposerFilesShelfTests`. */
@@ -57,7 +65,8 @@ class ComposerFilesStateTest {
     private val searches = ComposerPanelSearches()
     private var clock = 1_000_000L
 
-    private fun state() = ComposerFilesState(searches, source) { clock }.also { runBlocking { it.follow { it.refresh() } } }
+    private fun scenes() = SceneSource({ _, _, _ -> ScenePage(emptyList(), null) }, SceneMediaCache(), owner = { "moi" })
+    private fun state(scenes: SceneSource? = null) = ComposerFilesState(searches, source, scenes) { clock }.also { runBlocking { it.follow { it.refresh() } } }
     /** L'hôte suit les verrous tant que la barre vit ; [block] tourne pendant ce temps. */
     private suspend fun ComposerFilesState.follow(block: suspend () -> Unit) = coroutineScope {
         val following = launch(start = CoroutineStart.UNDISPATCHED) { followLocks() }
@@ -224,7 +233,10 @@ class ComposerFilesStateTest {
         source.registered = false
         assertThat(state().filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
         source.registered = true
-        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
+        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries.filter { it.scenes.isEmpty() }).inOrder()
+        assertThat(state(scenes()).filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
+        source.registered = false
+        assertThat(state(scenes()).filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
     }
 
     @Test
@@ -288,6 +300,49 @@ class ComposerFilesStateTest {
         val joined = ComposerJoinedPieces(listOf(null, "attachment:note"), { _, _, _, _ -> }, {})
         assertThat(joined.rank("attachment:note")).isEqualTo(2)
         assertThat(joined.rank("attachment:contrat")).isNull()
+    }
+
+    @Test
+    fun `un fichier se garde dans le Kernel depuis la copie que « joindre » poserait, effacée une fois lue`() = runBlocking<Unit> {
+        val folder = File.createTempFile("copies", null).apply { delete(); mkdirs() }
+        val copy = File(folder, "Contrat.pdf").apply { writeText("x") }
+        source.answer = { ComposerFileCopy.Ready(copy) }
+        val kept = mutableListOf<KernelWorkFile>()
+
+        state().keepInKernel(ALL.first(), RuntimeEnvironment.getApplication(), address = { "content://meeshy/${it.name}" }) { kept += it }
+
+        assertThat(kept.map { listOf(it.address, it.name, it.mimeType) }).containsExactly(listOf("content://meeshy/Contrat.pdf", "Contrat.pdf", "application/pdf"))
+        assertThat(copy.exists()).isTrue()
+        kept.single().release()
+        assertThat(folder.exists()).isFalse()
+    }
+
+    @Test
+    fun `une copie sans adresse, ou que le serveur ne sert plus, ne se garde pas`() = runBlocking<Unit> {
+        val copy = File.createTempFile("copie", null)
+        source.answer = { ComposerFileCopy.Ready(copy) }
+        val kept = mutableListOf<KernelWorkFile>()
+        val files = state()
+
+        files.keepInKernel(ALL.first(), RuntimeEnvironment.getApplication(), address = { null }) { kept += it }
+        assertThat(copy.exists()).isFalse()
+        source.answer = { ComposerFileCopy.Gone }
+        files.keepInKernel(ALL.first(), RuntimeEnvironment.getApplication(), address = { "content://meeshy/x" }) { kept += it }
+
+        assertThat(kept).isEmpty()
+        assertThat(files.ids()).containsExactly("note", "photos")
+    }
+
+    @Test
+    fun `une pièce du plateau se garde depuis son fichier, une pièce du Kernel ou en préparation jamais`() {
+        val ready = PendingAttachment("a1", PendingAttachmentType.VIDEO, "plage.mp4", localPath = "/w/plage.mp4", mimeType = "video/mp4", durationMs = 4_000)
+
+        val file = ready.kernelWorkFile { "content://meeshy/${it.name}" }
+        assertThat(listOf(file?.address, file?.name, file?.mimeType, file?.durationMs))
+            .containsExactly("content://meeshy/plage.mp4", "plage.mp4", "video/mp4", 4_000L).inOrder()
+        assertThat(ready.copy(localPath = null).kernelWorkFile { "content://meeshy/x" }).isNull()
+        assertThat(ready.copy(held = HeldContent()).kernelWorkFile { "content://meeshy/x" }).isNull()
+        assertThat(ready.kernelWorkFile { null }).isNull()
     }
 
     private companion object {

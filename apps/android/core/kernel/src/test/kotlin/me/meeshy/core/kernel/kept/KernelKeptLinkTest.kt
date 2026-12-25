@@ -33,7 +33,7 @@ class KernelKeptLinkTest {
         data class Served(val label: String, val expiresAt: String?, val isMine: Boolean, val referenceAccess: String?, val expected: String)
 
         @Serializable
-        data class Refused(val label: String, val status: Int?, val code: String?, val expected: String)
+        data class Refused(val label: String, val status: Int?, val code: String?, val reason: String? = null, val expected: String)
     }
 
     /** Ce qu'un client a scellé : `packages/shared/fixtures/kernel-kept-sealed/<client>-links.json`. */
@@ -99,12 +99,12 @@ class KernelKeptLinkTest {
         val cards = json.decodeFromString(Cards.serializer(), sharedFixture("kernel-kept-cards.vectors.json"))
         val now = Instant.parse(cards.now).toEpochMilli()
         assertThat(cards.served.size).isAtLeast(9)
-        assertThat(cards.refused.size).isAtLeast(12)
+        assertThat(cards.refused.size).isAtLeast(15)
         cards.served.forEach {
             val card = KernelKeptCard.served(it.expiresAt, it.isMine, it.referenceAccess?.let(ReferenceAccess::fromWire), now)
             assertWithMessage(it.label).that(card.shared()).isEqualTo(it.expected)
         }
-        cards.refused.forEach { assertWithMessage(it.label).that(KernelKeptCard.refused(it.status, it.code).shared()).isEqualTo(it.expected) }
+        cards.refused.forEach { assertWithMessage(it.label).that(KernelKeptCard.refused(it.status, it.code, it.reason).shared()).isEqualTo(it.expected) }
         assertThat(KernelKeptCard.served("demain", isMine = false, referenceAccess = null, nowEpochMs = now)).isEqualTo(KernelKeptCard.UNREACHABLE)
         assertThat(KernelKeptCard.entries.filter { it.offersRetry }).containsExactly(KernelKeptCard.UNAVAILABLE, KernelKeptCard.UNREACHABLE)
     }

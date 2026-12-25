@@ -1,5 +1,9 @@
 package me.meeshy.app.stories
 
+import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.sdk.game.GameMomentPresence
+import me.meeshy.sdk.util.resolveMediaUrl
+import me.meeshy.sdk.util.resolveServedImageUrl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,13 +22,14 @@ import me.meeshy.app.feed.SocialTranslations
 import me.meeshy.feature.feed.R as FeedR
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.cache.CacheClock
-import me.meeshy.sdk.game.GameMomentPresence
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ContentRemovalPolicy
 import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.EngagementSurface
+import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.model.StoryGroup
@@ -60,7 +65,6 @@ import me.meeshy.sdk.story.isExpired
 import me.meeshy.sdk.story.purgingDeadStories
 import me.meeshy.sdk.story.toStoryGroups
 import me.meeshy.sdk.story.toStoryItem
-import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastRequest
 
@@ -690,6 +694,8 @@ class StoryViewerViewModel @Inject constructor(
             )
         }
         _prefetch.value = StoryPrefetchPlanner.planWindow(playback, prefetchDirection.observe(playback))
+        val isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId
+        val storyAuthor = playback.authorName
         _state.value = StoryViewerUiState(
             authorName = playback.authorName,
             slides = slides,
@@ -701,7 +707,7 @@ class StoryViewerViewModel @Inject constructor(
             myReactions = reaction.mine,
             repostCount = reposts.count(currentId, currentItem?.repostCount ?: 0),
             hasReposted = reposts.has(currentId),
-            isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId,
+            isOwnStory = isOwnStory,
             currentStoryId = currentId,
             canCompose = rawItems[currentId]?.let { StoryRecomposition.offered(it.storyEffects, it.content, it.media.size) } == true,
             prefetchUrls = StoryPrefetchPlanner.plan(playback),
@@ -714,6 +720,11 @@ class StoryViewerViewModel @Inject constructor(
             authorPresence = playback.currentGroup?.authorPresence?.takeUnless { playback.currentGroup?.userId == sessionRepository.currentUserId },
             commentsDisabled = currentItem?.commentsDisabled == true,
             commentsClosed = currentItem?.commentsClosed == true,
+            keepsRendered = currentItem?.let(PublicationKeepingPermission::allowsRendered) == true,
+            offersKeepingPermission = currentItem?.let { PublicationKeepingPermission.isOffered(it, isOwnStory) } == true,
+            allowsKeeping = currentItem?.allowKeeping == true,
+            kernelKeep = currentItem?.let { item -> PublicationKernelKeep.of(item, isOwnStory, storyAuthor) { resolveMediaUrl(it, config.apiBaseUrl) } },
+            kernelProvenance = currentItem?.let { KeepProvenance.of(it, storyAuthor) },
         )
     }
 

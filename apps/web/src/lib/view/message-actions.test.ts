@@ -399,6 +399,13 @@ describe('« Enregistrer » — un message à exactement une pièce enregistrabl
   const photo = (overrides: Partial<MessageMenuContext> = {}) =>
     ctx({ hasText: false, hasImageableMedia: true, ...(THEIR_PHOTO === undefined ? {} : { actions: THEIR_PHOTO }), ...overrides });
 
+  test('« Ajouter au Kernel » (#22603) : juste après « Enregistrer », et seulement avec lui', () => {
+    const keeping = (over: Partial<MessageMenuContext> = {}) => messageMenuItems(photo({ canSave: true, canKeep: true, piecesLabels: true, ...over })).map((i) => i.id);
+    expect(keeping()).toEqual(['reply', 'select', 'export', 'forward', 'save', 'keep', 'delete', 'more']);
+    const refused: readonly Partial<MessageMenuContext>[] = [{ canKeep: false }, { canSave: false }, { isProtected: true }, { leaves: false }, { isViewOnce: true }, { gone: true }, { sticker: { inLibrary: true, hasPicture: true } }];
+    for (const over of refused) expect(keeping(over)).not.toContain('keep');
+  });
+
   test('dans le groupe principal, après « Transférer », comme la loi partagée le range (#11210)', () => {
     expect(messageMenuItems(photo({ canSave: true })).map((i) => i.id)).toEqual(['reply', 'select', 'export', 'forward', 'save', 'more']);
   });

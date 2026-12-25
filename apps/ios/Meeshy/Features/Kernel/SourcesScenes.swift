@@ -224,10 +224,14 @@ struct SceneSourceView: View {
     @ViewBuilder private func kernelMenu(for media: KernelService.SceneMedia) -> some View {
         if offersKeep, KernelKeptAvailability.shared.verdict() == .served {
             KernelKeepMenuButton {
-                let mark = KernelPublicationMark(media, author: AuthManager.shared.currentUser?.username ?? "")
+                let mark = publicationMark(of: media)
                 Task { await kernelKeep.keepInKernel(mark) }
             }
         }
+    }
+
+    private func publicationMark(of media: KernelService.SceneMedia) -> KernelPublicationMark {
+        KernelPublicationMark(media, author: AuthManager.shared.currentUser?.username ?? "")
     }
 
     /// Un média joint se retire au second toucher ; un média libre se télécharge et rejoint la zone, la page reste.
@@ -238,6 +242,7 @@ struct SceneSourceView: View {
         case .busy:
             return
         case .join:
+            pieces?.onTake?(key, publicationMark(of: media))
             let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
             let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
             await SourcesJoining.join(media.id, address: media.fileUrl, name: name, mimeType: media.mimeType,

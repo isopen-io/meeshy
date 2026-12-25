@@ -67,6 +67,8 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     case remove
     /// #16541 — l'auteur ou la modération ferme / rouvre les commentaires.
     case commentSettings
+    /// #22821 — l'auteur permet, ou non, de garder le rendu de sa story.
+    case keepingPermission
     case delete
     /// #15198 — « Supprimer » une story en attente : annuler son envoi par la file.
     case cancelSend
@@ -89,6 +91,7 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         canRemove: Bool = false,
         isPending: Bool = false,
         canToggleComments: Bool = false,
+        setsKeeping: Bool = false,
         offersKernel: Bool = false,
         railOffersSend: Bool = false,
         canTranslate: Bool = false
@@ -105,7 +108,7 @@ nonisolated struct StoryOptionsMenuPlan: Equatable {
         let sending: [StoryOptionsMenuEntry] = railOffersSend ? [] : [.share]
         let making: [StoryOptionsMenuEntry] = sending + (canCompose ? [.compose] : []) + saving
         let moderation: [StoryOptionsMenuEntry] = isOwnStory ? [.delete] : (canRemove ? [.report, .makePrivate, .remove] : [.report])
-        let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + moderation
+        let acting = (canToggleComments ? [StoryOptionsMenuEntry.commentSettings] : []) + (setsKeeping ? [.keepingPermission] : []) + moderation
         return StoryOptionsMenuPlan(sections: [reading, making, acting, [.close]])
     }
 }
@@ -467,6 +470,7 @@ struct StoryHeaderView: View {
             canRemove: ContentRemovalPolicy.mayRemovePublication(authoredByViewer: isOwnStory, platformRole: AuthManager.shared.currentUser?.role),
             isPending: StoryHeaderTime.showsPendingClock(for: currentStory),
             canToggleComments: toggleComments != nil,
+            setsKeeping: KeepingPermission.isOffered(for: currentStory, isOwnStory: isOwnStory),
             offersKernel: storyKernelKeep != nil && storyKernelMark != nil
                 && KernelKeptAvailability.shared.verdict() == .served
                 && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
@@ -547,7 +551,7 @@ struct StoryHeaderView: View {
             }
         case .save, .keepInKernel, .imager:
             savingMenuItem(entry)
-        case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings:
+        case .report, .makePrivate, .remove, .delete, .cancelSend, .commentSettings, .keepingPermission:
             actingMenuItem(entry)
         case .close:
             Button {
@@ -592,7 +596,7 @@ struct StoryHeaderView: View {
                 }
             }
         case .fullscreen, .transcript, .translate, .share, .compose, .report, .makePrivate, .remove,
-             .commentSettings, .delete, .cancelSend, .close:
+             .commentSettings, .keepingPermission, .delete, .cancelSend, .close:
             EmptyView()
         }
     }
@@ -605,6 +609,11 @@ struct StoryHeaderView: View {
         case .commentSettings:
             if let toggleComments {
                 CommentSettingsMenuItem(commentsDisabled: currentStory?.commentsDisabled ?? false, onToggle: toggleComments)
+            }
+        case .keepingPermission:
+            if let currentStory {
+                KeepingPermissionMenuItem(postId: currentStory.id, served: currentStory.allowKeeping ?? false,
+                                          permission: .shared)
             }
         case .makePrivate:
             Button {

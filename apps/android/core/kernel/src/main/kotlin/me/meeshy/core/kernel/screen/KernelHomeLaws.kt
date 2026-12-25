@@ -59,3 +59,26 @@ public object KernelRootLaw {
     /** L'assistant N0 → N2d : un Kernel à créer, ou une création en cours. */
     public fun showsSetup(phase: KernelPhase, settingUp: Boolean): Boolean = settingUp || phase == KernelPhase.Intro
 }
+
+/**
+ * Le retour système dans My Kernel (#23917) : il défait d'abord ce qui est posé par-dessus le coffre, un niveau à la
+ * fois, dans cet ordre. [CLOSE] seul referme le Kernel : l'écran n'intercepte alors rien.
+ */
+public enum class KernelBack {
+    CANCEL_DESTROY, END_SELECTION, LEAVE_FOLDER, LEAVE_ASSISTANT, CLOSE;
+
+    public companion object {
+        public fun resolve(
+            confirmingDestroy: Boolean = false,
+            selecting: Boolean = false,
+            shown: KernelHomeChip = KernelHomeChip.HOME,
+            recreating: Boolean = false,
+        ): KernelBack = when {
+            confirmingDestroy -> CANCEL_DESTROY
+            selecting -> END_SELECTION
+            shown.folder != null -> LEAVE_FOLDER
+            recreating -> LEAVE_ASSISTANT
+            else -> CLOSE
+        }
+    }
+}

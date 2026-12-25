@@ -19,6 +19,8 @@ import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
 import me.meeshy.sdk.model.composer.PendingAttachmentType
+import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,6 +39,7 @@ class ComposerTrayControllerTest {
         val deleted = mutableListOf<String>()
         val ingested = mutableListOf<String>()
         val copiedSizes = mutableMapOf<String, Long>()
+        val progress = mutableMapOf<String, Float>()
 
         override suspend fun describe(uri: Uri): AttachmentSourceInfo =
             infos[uri.toString()] ?: AttachmentSourceInfo(null, "application/octet-stream", 0L)
@@ -46,6 +49,11 @@ class ComposerTrayControllerTest {
             if (uri.toString() in failing) return null
             ingested += uri.toString()
             return IngestedFile("/work/${id}_${info.fileName}", copiedSizes[uri.toString()] ?: info.sizeBytes)
+        }
+
+        override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo, onProgress: (Float) -> Unit): IngestedFile? {
+            progress[uri.toString()]?.let(onProgress)
+            return ingest(uri, id, info)
         }
 
         override suspend fun ingestBytes(bytes: ByteArray, id: String, fileName: String?, mimeType: String) =
@@ -74,9 +82,9 @@ class ComposerTrayControllerTest {
 
     private class Rig(val tray: ComposerTrayController, val ingestor: FakeIngestor, val host: Host)
 
-    private fun TestScope.rig(): Rig {
+    private fun TestScope.rig(online: Boolean = true): Rig {
         val ingestor = FakeIngestor()
-        val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor)
+        val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor, InMemoryNetworkMonitor(online))
         var next = 0
         tray.idFactory = { "id${next++}" }
         val host = Host(this)
@@ -364,5 +372,129 @@ class ComposerTrayControllerTest {
         advanceUntilIdle()
 
         assertThat(r.tray.state.value.items.map { it.sourceKey }).containsExactly("attachment:contrat")
+    }
+
+    private fun Rig.startKernelPiece(id: String = "k1") = tray.receive(KernelPickEvent.Started(id, "photo.jpg", "image/jpeg", byteArrayOf(9)))
+
+    private fun Rig.deliverKernelPiece(bytes: ByteArray, id: String = "k1") =
+        tray.receive(KernelPickEvent.Delivered(id, bytes, "photo.jpg", "image/jpeg", byteArrayOf(9)))
+
+    @Test
+    fun `a Kernel piece holds its place at once, then its content stays in memory and never in a working file`() = runTest {
+        val r = rig()
+
+        r.startKernelPiece()
+        assertThat(r.tray.state.value.hasPreparing).isTrue()
+        assertThat(r.tray.takeForSend()).isNull()
+
+        r.deliverKernelPiece(byteArrayOf(1, 2, 3))
+        advanceUntilIdle()
+
+        val item = r.tray.state.value.items.single()
+        assertThat(item.phase).isEqualTo(PendingAttachmentPhase.Ready)
+        assertThat(item.sizeBytes).isEqualTo(3L)
+        assertThat(item.localPath).isNull()
+        assertThat(item.thumbnailPath).isNull()
+        assertThat(r.ingestor.ingested).isEmpty()
+        assertThat(item.toString()).doesNotContain("[1, 2, 3]")
+    }
+
+    @Test
+    fun `a Kernel piece sent leaves from memory, and its bytes are wiped once sealed`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.startKernelPiece()
+        r.deliverKernelPiece(plain)
+
+        val batch = requireNotNull(r.tray.takeForSend())
+        val upload = requireNotNull(r.tray.uploadItem(batch.items.single(), "photo.jpg", "image/jpeg"))
+        assertThat(upload.sizeBytes).isEqualTo(3L)
+        assertThat(plain).isEqualTo(byteArrayOf(1, 2, 3))
+
+        r.tray.release(batch)
+        assertThat(plain).isEqualTo(ByteArray(3))
+    }
+
+    @Test
+    fun `a Kernel piece removed while it arrives never comes back, and what arrives is wiped`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.startKernelPiece()
+
+        r.tray.remove("k1")
+        r.deliverKernelPiece(plain)
+
+        assertThat(r.tray.state.value.items).isEmpty()
+        assertThat(plain).isEqualTo(ByteArray(3))
+    }
+
+    @Test
+    fun `a Kernel reading that stops removes its tile`() = runTest {
+        val r = rig()
+        r.startKernelPiece()
+
+        r.tray.receive(KernelPickEvent.Failed("k1"))
+
+        assertThat(r.tray.state.value.items).isEmpty()
+    }
+
+    @Test
+    fun `leaving the conversation wipes the Kernel pieces and keeps the others`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.tray.stageBytes(byteArrayOf(4), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+        r.startKernelPiece()
+        r.deliverKernelPiece(plain)
+
+        r.tray.detach()
+
+        assertThat(plain).isEqualTo(ByteArray(3))
+        assertThat(r.tray.state.value.items.map { it.fileName }).containsExactly("a.jpg")
+    }
+
+    @Test
+    fun `offline, a Kernel piece refuses to leave, says so and stays in the tray`() = runTest {
+        val r = rig(online = false)
+        r.tray.stageBytes(byteArrayOf(4), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+        assertThat(r.tray.heldMayLeave()).isTrue()
+
+        r.startKernelPiece()
+        r.deliverKernelPiece(byteArrayOf(1))
+
+        assertThat(r.tray.heldMayLeave()).isFalse()
+        assertThat(r.host.errors.single()).contains("Kernel")
+        assertThat(r.tray.state.value.items).hasSize(2)
+    }
+
+    @Test
+    fun `a Kernel piece shows its picture and its share at once, and its share never goes back`() = runTest {
+        val r = rig()
+
+        r.startKernelPiece()
+        assertThat(r.tray.state.value.items.single().held?.thumbnail).isEqualTo(byteArrayOf(9))
+        assertThat(r.tray.state.value.items.single().progress).isEqualTo(0f)
+
+        r.tray.receive(KernelPickEvent.Progressed("k1", 0.45))
+        r.tray.receive(KernelPickEvent.Progressed("k1", 0.30))
+        assertThat(r.tray.state.value.items.single().progress).isWithin(0.001f).of(0.45f)
+    }
+
+    @Test
+    fun `a photo of the library shows itself and its share while it is copied`() = runTest {
+        val r = rig()
+        val uri = r.source("content://a", "a.jpg", "image/jpeg")
+        r.ingestor.progress["content://a"] = 0.6f
+        r.ingestor.gates["content://a"] = CompletableDeferred()
+
+        r.tray.stageUris(listOf(uri))
+        advanceUntilIdle()
+
+        val item = r.tray.state.value.items.single()
+        assertThat(item.phase).isEqualTo(PendingAttachmentPhase.Preparing)
+        assertThat(item.sourceUri).isEqualTo("content://a")
+        assertThat(item.progress).isWithin(0.001f).of(0.6f)
+        r.ingestor.gates.getValue("content://a").complete(Unit)
     }
 }

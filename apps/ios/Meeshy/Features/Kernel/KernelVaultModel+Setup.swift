@@ -43,7 +43,7 @@ extension KernelVaultModel {
     private func runSetupCreation() async {
         guard let code = setupFlow.code else { return }
         let chosen = setupFlow.categoryCodes
-        switch await create(code: code) {
+        switch await create(code: code, kind: setupFlow.kind) {
         case .created:
             let remaining = await applyOwnCodes(chosen)
             setupFlow.created(remaining: remaining, applied: chosen.count - remaining.count)

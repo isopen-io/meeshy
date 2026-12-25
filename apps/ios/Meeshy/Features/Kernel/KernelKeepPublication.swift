@@ -17,6 +17,10 @@ enum KernelKeepRun {
     }
 }
 
+nonisolated extension [KernelIncoming] {
+    var shares: Set<String> { Set(compactMap(\.sharedPiece?.shareId)) }
+}
+
 /// Ce que la feuille G6 reçoit : un ou plusieurs médias, en mémoire, ou un message entier (#26055).
 struct KernelKeepBatch: Identifiable {
     let id = UUID()
@@ -24,14 +28,20 @@ struct KernelKeepBatch: Identifiable {
     var message: KernelKeptParcel?
     /// Un second essai : ce lot a déjà été coupé une fois.
     var isRetry = false
+    /// Le compte du GESTE : aucun autre ne reçoit ce lot, même après un téléchargement ou un changement de compte (#22821).
+    let owner: String?
 
     /// Les dossiers que ce lot remplit ; un message entier va au sien.
     var folders: Set<String> { message == nil ? Set(items.map(\.category.rawValue)) : [KernelKept.folder] }
 
-    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+    /// Les partages d'une autre app dont ce lot tient des pièces.
+    var shares: Set<String> { items.shares }
+
+    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false, owner: String?) {
         self.items = KernelIncomingName.distinct(items)
         self.message = message
         self.isRetry = isRetry
+        self.owner = owner
     }
 }
 

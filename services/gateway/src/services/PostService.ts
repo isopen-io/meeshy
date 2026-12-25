@@ -59,6 +59,7 @@ import { POST_MEDIA_FILE_COLUMNS, reclaimMediaRowBytes } from './posts/reclaimPo
 import { collectCaptureTracks } from './posts/collectCaptureTracks';
 import { withCanvasMedia } from './posts/canvasMediaClaims';
 import { videoSoundExtractionAllowed } from './posts/soundEligibility';
+import { keepingWritten, editMark } from './posts/keepPermission';
 import { orchestrateSoundCapture, type SoundCaptureVerdict } from './posts/soundCaptureVerdict';
 import { normalizeLanguageCode, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, type SharedPlace } from './location/sharedPlace';
@@ -165,6 +166,7 @@ export class PostService {
     repostOfId?: string;
     /** Opt-in auteur : extraction de la bande-son des VIDÉOS vers la bibliothèque de sons. */
     allowSoundExtraction?: boolean;
+    allowKeeping?: boolean;
     /**
      * Réglage AUTEUR posé à la publication (#3959) — désactive TOUT
      * commentaire sur ce post (`POST /posts/:postId/comments`, création et
@@ -333,6 +335,7 @@ export class PostService {
         storyEffects: (storyEffects as any) ?? undefined,
         allowSoundExtraction: videoSoundExtractionAllowed(data.allowSoundExtraction),
         commentsDisabled: data.commentsDisabled ?? false,
+        ...keepingWritten(data.allowKeeping, repostOfId),
         moodEmoji: data.moodEmoji,
         audioUrl: voice?.audioUrl,
         audioDuration: voice ? voice.audioDuration : data.audioDuration,
@@ -876,6 +879,7 @@ export class PostService {
     mediaCaption?: Record<string, string>;
     /** Opt-in extraction bande-son vidéo — `undefined` = inchangé. */
     allowSoundExtraction?: boolean;
+    allowKeeping?: boolean;
     /** #16541 — fermeture des commentaires par l'auteur — `undefined` = inchangé. */
     commentsDisabled?: boolean;
     /// Tri-état : `undefined` = inchangé, `null` = retirer, objet = remplacer.
@@ -915,11 +919,12 @@ export class PostService {
 
     const updateData: any = {
       ...rest,
+      ...keepingWritten(data.allowKeeping, post.repostOfId ?? post.originalRepostOfId ?? post.snapshotAuthorId),
       visibility: data.visibility,
       // #10522, #10524 — un ancien client renvoie son canvas en cache, puce
       // de crédit comprise : elle ne se réintroduit pas.
       storyEffects: (storyEffectsWithoutCredits(data.storyEffects) as any) ?? undefined,
-      isEdited: true,
+      ...editMark(data),
     };
     if (data.visibilityUserIds !== undefined) {
       updateData.visibilityUserIds = data.visibilityUserIds;

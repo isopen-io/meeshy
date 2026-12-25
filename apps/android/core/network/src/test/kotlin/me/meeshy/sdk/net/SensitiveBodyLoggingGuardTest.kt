@@ -303,7 +303,11 @@ class SensitiveBodyLoggingGuardTest {
             "/me/kernel",
             "/me/kernel/unlock/start",
             "/me/kernel/unlock/finish",
+            "/me/kernel/unlock/abort",
+            "/me/kernel/alert-position",
             "/me/kernel/setup/finish",
+            "/me/kernel/setup/trial",
+            "/me/kernel/code/trial",
             "/me/kernel/code/finish",
             "/me/kernel/items",
             "/me/kernel/items/68b0000000000000000000cc/commit",
@@ -317,6 +321,16 @@ class SensitiveBodyLoggingGuardTest {
                 lignes.none { it.contains(motDePasse) || it.contains(jetonDuCoffre) },
             )
         }
+    }
+
+    /** La reponse porte les cles des services tiers (#22989) : elle ne s'ecrit pas dans logcat. */
+    @Test
+    fun `aucune cle de service tiers n'atteint le journal, meme en logging BODY`() {
+        val lignes = mutableListOf<String>()
+        gardeQuiEcritDans(lignes).intercept(chain("/integrations"))
+
+        assertTrue(lignes.isNotEmpty())
+        assertTrue(lignes.none { motDePasse in it })
     }
 
     /**

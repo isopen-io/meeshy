@@ -46,6 +46,8 @@ export function sendFailureReason(
   if (failure.code === E2EE_PLAINTEXT_WITHHELD) return endToEnd();
   /* #25141 — l'envoi a été annulé par l'utilisateur : une cause LOCALE, pas une coupure. */
   if (failure.code === SEND_CANCELLED) return translate(language, 'send.failure.cancelled');
+  /* Refus LOCAL, statut 0 (`uploadPhase`) : la pièce n'est plus là, le réseau n'y est pour rien (#24421). */
+  if (failure.code === 'UPLOAD_PARTIAL' && failure.status === 0) return translate(language, 'send.failure.pieceMissing');
   if (failure.status === 0)
     return translate(language, failure.code === 'TIMEOUT' ? 'send.failure.timeout' : 'send.failure.offline');
   /**

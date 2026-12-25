@@ -77,7 +77,22 @@ final class ComposerAddPanelVerbLawTests: XCTestCase {
         XCTAssertNil(ComposerAddPanelVerbLaw.sheet(destination: .scene, picked: 0))
     }
 
+    /// G5 (#22960) — « Kernel » à côté du verbe, sur des médias choisis seulement.
+    func test_sheetCompanion_keepsTheSelectionInKernel_onlyWithMediaAndAKernel() {
+        XCTAssertEqual(ComposerAddPanelVerbLaw.sheetCompanion(picked: 3, offersKernel: true), .kernel)
+        XCTAssertNil(ComposerAddPanelVerbLaw.sheetCompanion(picked: 0, offersKernel: true))
+        XCTAssertNil(ComposerAddPanelVerbLaw.sheetCompanion(picked: 3, offersKernel: false), "sans Kernel, l'action est absente")
+    }
+
     // MARK: - Câblage
+
+    /// La feuille remet « Kernel » à la grille qu'elle montre, et le panneau le rend à côté du verbe.
+    func test_sheet_handsKernelToItsOwnGrid() throws {
+        let sheet = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerAddPanelView.swift"))
+        XCTAssertTrue(sheet.contains("companion: verbCompanion)"))
+        XCTAssertTrue(sheet.contains("recentMedia.grid.ask(option)"))
+        XCTAssertTrue(sheet.contains("session: recentMedia.grid,"), "la grille montrée écoute la même session")
+    }
 
     /// Le panneau de la barre reçoit le verbe d'envoi, et l'envoi le referme.
     func test_bar_passesTheSendVerbToItsPanel() throws {

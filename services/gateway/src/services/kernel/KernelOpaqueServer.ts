@@ -18,6 +18,7 @@
  * inouvrables ; le divulguer AVEC la base permet de tenter les codes hors ligne
  * (conception § 5.4). Sans lui, les routes Kernel répondent 503 (fail-closed).
  */
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 import * as opaque from '@serenity-kit/opaque';
 
 /** L'identité serveur liée à chaque échange : un échange d'un autre service ne se rejoue pas ici. */
@@ -46,9 +47,18 @@ export interface KernelOpaqueServer {
   ): Promise<{ loginResponse: string; serverLoginState: string }>;
   /** `true` si le client a prouvé le bon code, `false` sinon (jamais d'exception pour un mauvais code). */
   finishLogin(serverLoginState: string, finishLoginRequest: string): Promise<boolean>;
+  /** Chiffre l'état d'une ouverture d'essai (#26067) : le client le garde sans pouvoir le lire ni l'écrire. */
+  sealTrial(content: string): string;
+  /** `null` : ce jeton ne vient pas d'ici, ou a été altéré. */
+  openTrial(token: string): string | null;
 }
 
+const TRIAL_IV_BYTES = 12;
+const TRIAL_TAG_BYTES = 16;
+
 export function serenityKernelOpaqueServer(serverSetup: string): KernelOpaqueServer {
+  // Même secret, donc même clé sur chaque nœud ; dérivée à part, elle ne sert qu'à ces jetons.
+  const trialKey = Buffer.from(hkdfSync('sha256', serverSetup, '', 'meeshy-kernel code-trial v1', 32));
   const identifiers = { server: KERNEL_OPAQUE_SERVER_IDENTIFIER };
   return {
     async createRegistrationResponse(credentialId, registrationRequest) {
@@ -86,6 +96,24 @@ export function serenityKernelOpaqueServer(serverSetup: string): KernelOpaqueSer
         return true;
       } catch {
         return false;
+      }
+    },
+    sealTrial(content) {
+      const iv = randomBytes(TRIAL_IV_BYTES);
+      const cipher = createCipheriv('aes-256-gcm', trialKey, iv);
+      const sealed = Buffer.concat([cipher.update(content, 'utf8'), cipher.final()]);
+      return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString('base64url');
+    },
+    openTrial(token) {
+      const bytes = Buffer.from(token, 'base64url');
+      if (bytes.length <= TRIAL_IV_BYTES + TRIAL_TAG_BYTES) return null;
+      const body = TRIAL_IV_BYTES + TRIAL_TAG_BYTES;
+      const decipher = createDecipheriv('aes-256-gcm', trialKey, bytes.subarray(0, TRIAL_IV_BYTES), { authTagLength: TRIAL_TAG_BYTES });
+      decipher.setAuthTag(bytes.subarray(TRIAL_IV_BYTES, body));
+      try {
+        return Buffer.concat([decipher.update(bytes.subarray(body)), decipher.final()]).toString('utf8');
+      } catch {
+        return null;
       }
     },
   };
