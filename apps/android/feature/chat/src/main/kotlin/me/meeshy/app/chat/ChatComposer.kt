@@ -637,6 +637,7 @@ internal fun ChatComposer(
                         onPickFile = onPickFile,
                         onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
                         onOpenLibrary = openPhotos,
+                        onEnterSelection = { ioScope.launch { panelSize.growToLarge(panelSpring) } },
                         onEdit = { picked ->
                             dock.closePanels()
                             ioScope.launch {

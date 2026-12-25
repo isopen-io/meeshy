@@ -226,6 +226,11 @@
     <string name="composer_files_search">Rechercher un fichier</string>
     <string name="composer_files_sent">Envoyé</string>
     <string name="composer_files_yesterday">hier</string>
+    <string name="composer_gallery_density_standard">Taille d\'origine</string>
+    <string name="composer_gallery_density_value">%1$d par rangée</string>
+    <string name="composer_gallery_deselect">Désélectionner</string>
+    <string name="composer_gallery_fewerImages">Moins d\'images</string>
+    <string name="composer_gallery_moreImages">Plus d\'images</string>
     <string name="composer_mention_door">Mentionner</string>
     <string name="composer_panel_attach_a11y_hint">Le joint au message</string>
     <string name="composer_panel_joined_rank">Joint, numéro %1$d</string>

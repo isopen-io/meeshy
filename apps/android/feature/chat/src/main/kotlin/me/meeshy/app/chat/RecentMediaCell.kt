@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.ui.theme.MeeshyRadius
@@ -50,12 +52,13 @@ import me.meeshy.ui.theme.MeeshyTheme
 private val SELECTION_BADGE_SIZE = 22.dp
 private const val ATTACHED_ALPHA = 0.45f
 private const val RESOLVING_SCRIM = 0.35f
+private const val IDLE_CIRCLE_ALPHA = 0.8f
 
 /**
  * One cell of the recent-media grid — port of iOS `RecentMediaCell`: square thumbnail
  * (placeholder until it resolves), video duration over a bottom gradient, then ONE of
- * the attached badge (veiled tile + check) or the selection badge (hollow circle, or
- * accent disc carrying the 1-based pick order) while selecting, and a scrim + spinner
+ * the attached badge (veiled tile + check) or the selection circle (hollow, or an accent
+ * disc carrying the 1-based pick order), which selects without adding, and a scrim + spinner
  * while the asset resolves. [accentColor] is the conversation accent, passed in.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -71,6 +74,8 @@ internal fun RecentMediaCell(
     selectionPosition: Int?,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    circleTarget: Dp,
+    onCircle: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val thumbnail by produceState<Bitmap?>(thumbnails.peek(item, pixelSide), item.id, pixelSide) {
@@ -111,7 +116,7 @@ internal fun RecentMediaCell(
         if (item.isVideo) DurationOverlay(item.durationMs, Modifier.align(Alignment.BottomStart))
         when {
             isAttached -> AttachedBadge(accentColor, Modifier.align(Alignment.TopEnd))
-            isSelecting -> SelectionBadge(selectionPosition, accentColor, Modifier.align(Alignment.TopEnd))
+            else -> SelectionCircle(selectionPosition, isSelecting, accentColor, circleTarget, onCircle, Modifier.align(Alignment.TopEnd))
         }
         if (isResolving) {
             Box(
@@ -156,6 +161,23 @@ private fun AttachedBadge(accentColor: Color, modifier: Modifier) {
             modifier = Modifier.size(SELECTION_BADGE_SIZE),
         )
     }
+}
+
+/**
+ * Le cercle choisit sans joindre (#25161, iOS) : toujours là, plus discret hors sélection, dans une cible qui laisse le corps
+ * de la tuile à toucher.
+ */
+@Composable
+private fun SelectionCircle(position: Int?, isSelecting: Boolean, accentColor: Color, target: Dp, onClick: () -> Unit, modifier: Modifier) {
+    val label = stringResource(if (position != null) R.string.composer_gallery_deselect else R.string.composer_recent_select)
+    Box(
+        modifier = modifier
+            .size(target)
+            .alpha(if (isSelecting) 1f else IDLE_CIRCLE_ALPHA)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.TopEnd,
+    ) { SelectionBadge(position, accentColor, Modifier) }
 }
 
 @Composable

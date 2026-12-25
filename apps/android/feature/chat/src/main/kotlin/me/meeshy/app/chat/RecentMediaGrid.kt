@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -57,6 +58,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.sdk.model.composer.RecentMediaAttachmentLink
+import me.meeshy.sdk.model.composer.RecentMediaDensity
 import me.meeshy.sdk.model.composer.RecentMediaSelection
 import me.meeshy.sdk.model.media.MediaPermissionState
 import me.meeshy.ui.component.FeedbackKind
@@ -87,6 +89,7 @@ internal fun ComposerRecentMedia(
     onEdit: ((PickedAttachment) -> Unit)? = null,
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
+    onEnterSelection: () -> Unit = {},
 ) {
     if (!canCapture) return
     RecentMediaGrid(
@@ -97,11 +100,13 @@ internal fun ComposerRecentMedia(
         selectDoor = selectDoor,
         onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem, uri: Uri -> stage(uri) } },
         onOpenLibrary = onOpenLibrary,
+        onEnterSelection = onEnterSelection,
     )
 }
 
 /**
- * Four-column grid of the 40 most recent photos/videos — port of iOS `RecentMediaStrip`.
+ * Grid of the 40 most recent photos/videos, one to eight per row ([RecentMediaDensityState], button or pinch) — port of
+ * iOS `RecentMediaStrip`. A tile's circle selects without adding (#25161); entering selection tells [onEnterSelection].
  * Tap adds; long press opens the quick look with Ajouter / Sélectionner / Éditer; the
  * multi-selection numbers picks in tap order and confirms with « Ajouter (n) »; the last
  * cell opens the full library, the host's own ([onOpenLibrary], #23118): without it the cell is absent. Without access the grid is replaced by an invitation tile
@@ -122,6 +127,7 @@ internal fun RecentMediaGrid(
     onPickUri: ((item: RecentMediaItem, uri: Uri) -> Unit)? = null,
     selectDoor: RecentMediaSelectDoor? = null,
     onOpenLibrary: (() -> Unit)? = null,
+    onEnterSelection: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -149,6 +155,8 @@ internal fun RecentMediaGrid(
 
     val keepInKernel = rememberRecentMediaKernelKeep()
 
+    val mediaDensity = rememberRecentMediaDensity()
+    LaunchedEffect(selection.isActive) { if (selection.isActive) onEnterSelection() }
     LaunchedEffect(selection.ids) { onSelectionChanged?.invoke(selection.ids) }
     LaunchedEffect(attachedAssetIds) { selection = selection.discard(attachedAssetIds) }
     LaunchedEffect(failures) {
@@ -268,6 +276,7 @@ internal fun RecentMediaGrid(
                 },
             )
         }
+        if (canRead && items.isNotEmpty()) RecentMediaDensityBar(mediaDensity)
         if (offersSelection && selectDoor == null) SelectButtonRow(accentColor, ::beginSelection)
         if (access == MediaPermissionState.LIMITED) LimitedAccessRow(accentColor) { context.openAppSettings() }
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -289,6 +298,7 @@ internal fun RecentMediaGrid(
             } else if (canRead) {
                 MediaGrid(
                     items = items,
+                    mediaDensity = mediaDensity,
                     thumbnails = thumbnails,
                     accentColor = accentColor,
                     attachedAssetIds = attachedAssetIds,
@@ -296,6 +306,7 @@ internal fun RecentMediaGrid(
                     resolvingId = resolvingId,
                     onClick = ::onCellClick,
                     onLongClick = { previewItem = it },
+                    onCircle = ::toggleSelection,
                     onOpenLibrary = openLibrary,
                 )
             }
@@ -345,6 +356,7 @@ private const val PREVIEW_POSTER_PX = 256
 @Composable
 private fun MediaGrid(
     items: List<RecentMediaItem>,
+    mediaDensity: RecentMediaDensityState,
     thumbnails: RecentMediaThumbnails,
     accentColor: Color,
     attachedAssetIds: Set<String>,
@@ -352,21 +364,25 @@ private fun MediaGrid(
     resolvingId: String?,
     onClick: (RecentMediaItem) -> Unit,
     onLongClick: (RecentMediaItem) -> Unit,
+    onCircle: (RecentMediaItem) -> Unit,
     onOpenLibrary: (() -> Unit)?,
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = RecentMediaSource.COLUMN_COUNT
+        val columns = mediaDensity.columns
+        val grid = rememberLazyGridState()
+        KeepPinchAnchorEffect(mediaDensity, grid)
         val cell = (maxWidth - GRID_HORIZONTAL_PADDING * 2 - GRID_SPACING * (columns - 1)) / columns
         val pixelSide = with(density) { cell.toPx() }.toInt().coerceAtLeast(1)
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
             contentPadding = PaddingValues(
                 start = GRID_HORIZONTAL_PADDING, end = GRID_HORIZONTAL_PADDING, top = MeeshySpacing.sm, bottom = MeeshySpacing.smPlus,
             ),
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().pinchesDensity(mediaDensity, grid),
         ) {
             if (onOpenLibrary != null) {
                 item(key = "open-library", contentType = "open-library") {
@@ -374,7 +390,7 @@ private fun MediaGrid(
                 }
             }
             items(items, key = { it.id }, contentType = { "media" }) { item ->
-                LaunchedEffect(item.id, pixelSide) { thumbnails.cacheAround(item.id, items, pixelSide) }
+                LaunchedEffect(item.id, pixelSide) { thumbnails.cacheAround(item.id, items, pixelSide, columns) }
                 RecentMediaCell(
                     item = item,
                     thumbnails = thumbnails,
@@ -386,6 +402,8 @@ private fun MediaGrid(
                     selectionPosition = selection.position(item.id),
                     onClick = { onClick(item) },
                     onLongClick = { onLongClick(item) },
+                    circleTarget = RecentMediaDensity.circleTarget(cell.value).dp,
+                    onCircle = { onCircle(item) },
                     modifier = Modifier.size(cell),
                 )
             }

@@ -45,7 +45,6 @@ internal data class RecentMediaItem(
  */
 internal object RecentMediaSource {
     const val HEAD_SAMPLE_COUNT = 40
-    const val COLUMN_COUNT = 4
     private const val CHANGE_DEBOUNCE_MS = 300L
 
     private val IMAGES: Uri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI

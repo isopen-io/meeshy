@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.deselect",
+          "androidName": "composer_gallery_deselect",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.moreImages",
+          "androidName": "composer_gallery_moreImages",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.fewerImages",
+          "androidName": "composer_gallery_fewerImages",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.density.standard",
+          "androidName": "composer_gallery_density_standard",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "composer.gallery.density.value",
+          "androidName": "composer_gallery_density_value",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

@@ -220,6 +220,11 @@
     <string name="composer_files_search">Datei suchen</string>
     <string name="composer_files_sent">Gesendet</string>
     <string name="composer_files_yesterday">gestern</string>
+    <string name="composer_gallery_density_standard">Originalgröße</string>
+    <string name="composer_gallery_density_value">%1$d pro Reihe</string>
+    <string name="composer_gallery_deselect">Abwählen</string>
+    <string name="composer_gallery_fewerImages">Weniger Bilder</string>
+    <string name="composer_gallery_moreImages">Mehr Bilder</string>
     <string name="composer_mention_door">Erwähnen</string>
     <string name="composer_panel_attach_a11y_hint">Hängt es an die Nachricht an</string>
     <string name="composer_panel_joined_rank">Angehängt, Nummer %1$d</string>

@@ -244,6 +244,11 @@
     <string name="composer_files_search">البحث عن ملف</string>
     <string name="composer_files_sent">مُرسَل</string>
     <string name="composer_files_yesterday">أمس</string>
+    <string name="composer_gallery_density_standard">الحجم الأصلي</string>
+    <string name="composer_gallery_density_value">%1$d في كل صف</string>
+    <string name="composer_gallery_deselect">إلغاء التحديد</string>
+    <string name="composer_gallery_fewerImages">صور أقل</string>
+    <string name="composer_gallery_moreImages">صور أكثر</string>
     <string name="composer_mention_door">إشارة</string>
     <string name="composer_panel_attach_a11y_hint">يرفقه بالرسالة</string>
     <string name="composer_panel_joined_rank">مرفق، رقم %1$d</string>
