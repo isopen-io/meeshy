@@ -179,6 +179,8 @@ return removed
 // le DERNIER `LPUSH` a rendue : aucune commande de plus, sur un chemin qui en
 // fait déjà une par entrée remise. `len` reste 0 quand rien n'a été remis,
 // c'est-à-dire quand aucun `LTRIM` n'a tourné.
+// `'\\n'` : un seul antislash couperait la chaîne Lua en deux dans ce gabarit,
+// et Redis refuserait le script ENTIER (la remise partait alors en mémoire).
 // KEYS[1] = queue key, ARGV[1] = TTL, ARGV[2] = max entries per user,
 // ARGV[3..] = serialized entries, oldest first
 const RESTORE_LUA = `
@@ -187,14 +189,14 @@ local present = {}
 for i, entry in ipairs(entries) do
   local ok, decoded = pcall(cjson.decode, entry)
   if ok and decoded then
-    present[(decoded.dedupKey or decoded.messageId) .. '\n' .. (decoded.eventType or 'new')] = true
+    present[(decoded.dedupKey or decoded.messageId) .. '\\n' .. (decoded.eventType or 'new')] = true
   end
 end
 local restored = 0
 local len = 0
 for i = #ARGV, 3, -1 do
   local ok, decoded = pcall(cjson.decode, ARGV[i])
-  if ok and decoded and not present[(decoded.dedupKey or decoded.messageId) .. '\n' .. (decoded.eventType or 'new')] then
+  if ok and decoded and not present[(decoded.dedupKey or decoded.messageId) .. '\\n' .. (decoded.eventType or 'new')] then
     len = redis.call('LPUSH', KEYS[1], ARGV[i])
     restored = restored + 1
   end
