@@ -258,7 +258,7 @@ struct KernelKeepSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: tallestStage)
                 // VoiceOver dit ce qui s'ajoute avant de demander le code.
                 KernelKeepList(lines: KernelKeepLine.lines(items: items, message: message),
-                               opensWithKernelCode: message?.categories.contains { model.mode(of: $0) == .ownCode } ?? false,
+                               note: note,
                                available: available, chrome: padChrome, isAccessibilitySize: typeSize.isAccessibilitySize,
                                canRemove: canRemove, onPreview: preview, onRemove: remove)
                     .dynamicTypeSize(...Self.besideTheKeypad)
@@ -329,7 +329,7 @@ struct KernelKeepSheet: View {
         if handedOff || isSettled { return _ = model.leave() }
         isSettled = true
         if let message {
-            model.leave(abandoning: message) { [keeper] outcome in if saysDoubt { keeper.gaveUp(outcome) } }
+            model.leave(abandoning: message) { [keeper] outcome in if saysDoubt { keeper.gaveUp(outcome, on: message) } }
         } else {
             model.leave()
             if saysDoubt { keeper.gaveUp(items) }
@@ -362,6 +362,13 @@ struct KernelKeepSheet: View {
         keeper.released(removed)
         keeper.gaveUp([removed])
         UIAccessibility.post(notification: .announcement, argument: KernelKeepCopy.mediaCount(items.count))
+    }
+
+    private var note: String? {
+        guard let message else { return nil }
+        guard message.subject == .message else { return KernelBookmarkCopy.linkOnly }
+        // Le dossier d'un fichier du message a son propre code : gardé dans un message, c'est celui du Kernel qui l'ouvre.
+        return message.categories.contains { model.mode(of: $0) == .ownCode } ? KernelKeptCopy.opensWithKernelCode : nil
     }
 
     private var tallestStage: CGFloat {
@@ -436,12 +443,10 @@ struct KernelKeepMenuEntry: View {
     }
 
     var body: some View {
-        if let request,
-           Self.offers(request: request, attachment: attachment, withheld: keep.withheld, isRegistered: keep.isRegistered,
-                       kernelAvailable: KernelEntryAvailability.isAvailable()),
-           coordinator.mayLeave(request.attachmentId) {
+        if keep.offers(request, attachment, kernelAvailable: KernelEntryAvailability.isAvailable()),
+           coordinator.mayLeave(request?.attachmentId ?? attachment?.id) {
             Button {
-                Task { await coordinator.keepInKernel(request, source: keep.source) }
+                Task { await keep.keep(request, through: coordinator) }
             } label: {
                 Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
             }
@@ -457,13 +462,37 @@ struct KernelKeepMenuEntry: View {
 struct KernelKeepContext: Equatable {
     var isRegistered = false
     var source: KernelKeepSource = .conversation
-    /// Les pages dont l'hôte sait que les fichiers bruts ne vont pas au Kernel
-    /// de ce spectateur : les médias de la scène d'un autre (`PostGalleryLot.kernelWithheld`).
+    /// La publication montrée : elle se garde par son lien (#26059), jamais par les fichiers de ses pages. `nil` : la page
+    /// n'appartient à aucune publication qui se garde, un média de commentaire par exemple.
+    var mark: KernelPublicationMark?
+    /// Les pages qui n'offrent rien au Kernel : les médias joints aux commentaires (`PostGalleryLot.commentPieces`).
     var withheld: Set<String> = []
 
     @MainActor
     static func publication(isRegistered: Bool = KernelEntryAvailability.accountIsRegistered) -> KernelKeepContext {
         KernelKeepContext(isRegistered: isRegistered, source: .publication)
+    }
+
+    /// **« Ajouter au Kernel » pour la pièce montrée** : une pièce de conversation se copie, une publication ne laisse que
+    /// son lien, et seulement à un serveur qui sait le garder.
+    func offers(_ request: MediaSaveRequest?, _ attachment: MessageAttachment?, kernelAvailable: Bool,
+                keepsLinks: Bool = KernelKeptAvailability.shared.verdict() == .served) -> Bool {
+        guard source == .publication else {
+            return KernelKeepMenuEntry.offers(request: request, attachment: attachment, withheld: withheld,
+                                              isRegistered: isRegistered, kernelAvailable: kernelAvailable)
+        }
+        guard let attachment, !withheld.contains(attachment.id), mark != nil, keepsLinks else { return false }
+        return KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered)
+    }
+
+    @MainActor
+    func keep(_ request: MediaSaveRequest?, through coordinator: MediaSaveCoordinator) async {
+        if source == .publication {
+            guard let mark else { return }
+            await coordinator.keepInKernel(mark)
+        } else if let request {
+            await coordinator.keepInKernel(request, source: source)
+        }
     }
 }
 

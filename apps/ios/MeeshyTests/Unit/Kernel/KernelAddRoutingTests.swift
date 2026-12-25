@@ -47,9 +47,11 @@ final class KernelAddRoutingTests: XCTestCase {
         let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg", mimeType: "image/jpeg")
         let shared = ShareIncoming(media: [], text: "une note")
         let parcel = try KernelKeptVaultTests.parcel()
+        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "POST", author: "awa", excerpt: nil)
         let ways: [(String, @MainActor (MediaSaveCoordinator) async -> Void)] = [
             ("conversation", { await $0.keepInKernel(request, source: .conversation) }),
-            ("publication", { await $0.keepInKernel([request], source: .publication) }),
+            ("médias d'une publication", { await $0.keepInKernel([request], source: .publication) }),
+            ("lien d'une publication", { await $0.keepInKernel(mark, keeper: KernelPhone(KernelGatewayDouble()).keeper) }),
             ("fichiers", { await $0.keepInKernel(localFiles: [local]) }),
             ("fichier rapatrié", { await $0.keepInKernel(fetching: { local }, discard: { _ in }) }),
             ("partage", { await $0.keepInKernel(shared: shared) }),
@@ -72,15 +74,12 @@ final class KernelAddRoutingTests: XCTestCase {
 
     // MARK: - Le compte du geste
 
-    /// Le compte change pendant que le contenu se rend, se télécharge ou se lit : ni dépôt, ni feuille chez le suivant.
+    /// Le compte change pendant que le contenu se télécharge ou se lit : ni dépôt, ni feuille chez le suivant.
     func test_theAccountChangesWhileTheContentArrives_nothingReachesTheNextOne() async throws {
         let picture = try file("plage.jpg", in: try directory())
         let parcel = try KernelKeptVaultTests.parcel()
         let local = KernelLocalFile(url: picture, name: "plage.jpg", mimeType: "image/jpeg")
         let ways: [(String, @MainActor (MediaSaveCoordinator, KernelPhone) async -> Void)] = [
-            ("rendu", { coordinator, phone in
-                await coordinator.keepInKernel(rendering: { phone.around.account = "compte-b"; return picture }, provenance: nil, discard: { _ in })
-            }),
             ("fichier rapatrié", { coordinator, phone in
                 await coordinator.keepInKernel(fetching: { phone.around.account = "compte-b"; return local }, discard: { _ in })
             }),
@@ -107,12 +106,14 @@ final class KernelAddRoutingTests: XCTestCase {
         }
     }
 
-    /// Une publication, la Galerie et un partage entrant : le compte lu au geste n'est plus celui de l'arrivée.
+    /// Une publication, son lien, la Galerie et un partage entrant : le compte lu au geste n'est plus celui de l'arrivée.
     func test_theAccountOfTheGesture_isTheOnlyOneServed_andAnUnknownOneGetsNothing() async throws {
         let picture = try file("plage.jpg", in: try directory())
         let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg", mimeType: "image/jpeg")
+        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "POST", author: "awa", excerpt: nil)
         let ways: [(String, @MainActor (MediaSaveCoordinator) async -> Void)] = [
-            ("publication", { await $0.keepInKernel([request], source: .publication) }),
+            ("médias d'une publication", { await $0.keepInKernel([request], source: .publication) }),
+            ("lien d'une publication", { await $0.keepInKernel(mark, keeper: KernelPhone(KernelGatewayDouble()).keeper) }),
             ("galerie", { await $0.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))]) }),
             ("partage", { await $0.keepInKernel(shared: ShareIncoming(media: [], text: "une note")) }),
         ]

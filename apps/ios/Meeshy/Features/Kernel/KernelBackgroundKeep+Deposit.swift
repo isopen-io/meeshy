@@ -39,16 +39,15 @@ extension KernelBackgroundKeep {
                     let outcome = try await depositor.deposit(parcel, under: pin, for: account)
                     ending = { $0.announce(parcel, outcome: outcome, reason: "") }
                 } catch {
-                    ending = { $0.stopped(batch, refused: [], rest: [], by: error) }
+                    ending = { $0.stopped(batch, rest: [], by: error) }
                 }
             } else {
                 let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
-                var rest = Array(batch.items.dropFirst(end.kept + end.refused.count))
+                var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
-                let left = rest, refused = await depositor.withdraw(end.refused, for: account)
                 ending = { keeper in
-                    guard let error = end.error else { return keeper.announce(batch.items, refused: refused, rest: [], reason: "") }
-                    keeper.stopped(batch, refused: refused, rest: left, by: error)
+                    guard let error = end.error else { return keeper.announce(batch.items, rest: [], reason: "") }
+                    keeper.stopped(batch, rest: rest, by: error)
                 }
             }
             lease.end()
@@ -61,10 +60,10 @@ extension KernelBackgroundKeep {
     }
 
     /// Un refus mène au pavé, avec ce qui n'est pas gardé, sans message d'erreur. Le reste se dit, et se réessaie.
-    private func stopped(_ batch: KernelKeepBatch, refused: [KernelIncoming], rest: [KernelIncoming], by error: any Error) {
+    private func stopped(_ batch: KernelKeepBatch, rest: [KernelIncoming], by error: any Error) {
         switch KernelDepositObstacle(error) {
         case .needsCode, .codeRequired:
-            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry, owner: batch.owner)) { return say(refused: refused) }
+            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry, owner: batch.owner)) { return }
         case .vaultFull, .accountSessionExpired, .unanswered:
             break
         }
@@ -72,7 +71,7 @@ extension KernelBackgroundKeep {
         if let parcel = batch.message {
             announce(parcel, outcome: nil, reason: reason)
         } else {
-            announce(batch.items, refused: refused, rest: rest, reason: reason)
+            announce(batch.items, rest: rest, reason: reason)
         }
     }
 

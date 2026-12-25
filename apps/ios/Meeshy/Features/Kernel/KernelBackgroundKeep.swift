@@ -152,40 +152,22 @@ final class KernelBackgroundKeep {
         model.lastError = nil
         runs[key] = Run(model: model, owner: owner(), shares: items.shares)
         let task = Task { [weak self] in
-            var refused: [KernelIncoming] = []
-            var isUnread = false
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
-                let permit = await item.permit()
-                guard !Task.isCancelled else { return false }
-                switch permit {
-                case .granted: break
-                case .unread:
-                    isUnread = true
-                    return false
-                case .withdrawn:
-                    refused.append(item)
-                    return true
-                }
                 guard await model.add(item, relists: false) else { return false }
                 self?.released(item)
                 return true
             }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
-            let reason = isUnread ? KernelVaultModel.message(for: URLError(.networkConnectionLost)) : KernelKeepCopy.reason(lastError: model.lastError)
+            let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.relist(Set(items[kept..<done].map(\.category)))
             await model.deposits.settle()
             model.leave(.keepOver)
-            if !refused.isEmpty { refused = await self?.withdraw(refused, of: key) ?? refused }
-            self?.finish(key) { $0.announce(items, refused: refused, rest: rest, reason: reason) }
+            self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
         }
         runs[key]?.task = task
         return task
-    }
-
-    private func withdraw(_ refused: [KernelIncoming], of key: ObjectIdentifier) async -> [KernelIncoming] {
-        await depositor.withdraw(refused, for: runs[key]?.owner)
     }
 
     /// Garde un MESSAGE (#26055). Le modèle pose la clé du dossier s'il n'en a pas, puis ne tient plus qu'elle.
@@ -254,7 +236,7 @@ final class KernelBackgroundKeep {
     /// `saysDoubts` : ce qui était peut-être gardé se dit avant de s'oublier, sauf à un autre compte.
     private func forgetWaiting(saysDoubts: Bool) {
         let doubted = Array(doubts.values)
-        let lost = Set(doubted.map { $0.parcel == nil ? KernelKeepCopy.unconfirmed : KernelKeptCopy.unconfirmed })
+        let lost = Set(doubted.map { $0.parcel.map { KernelKeptCopy.unconfirmed($0.subject) } ?? KernelKeepCopy.unconfirmed })
         doubts = [:]
         doubted.forEach { $0.forget() }
         if let held = waiting {
@@ -287,7 +269,7 @@ final class KernelBackgroundKeep {
             parcel.draft.discard()
             return
         }
-        offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
+        offerAgain(parcel, saying: KernelKeptCopy.maybeKept(parcel.subject))
     }
 
     func giveBack(_ items: [KernelIncoming], to account: String?) {
@@ -314,8 +296,8 @@ final class KernelBackgroundKeep {
     }
 
     /// L'issue d'un brouillon jeté : seul le doute se dit.
-    func gaveUp(_ outcome: KernelKeptOutcome) {
-        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed) }
+    func gaveUp(_ outcome: KernelKeptOutcome, on parcel: KernelKeptParcel) {
+        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject)) }
     }
 
     private func offerAgain(_ parcel: KernelKeptParcel, saying message: String) {
@@ -347,46 +329,27 @@ final class KernelBackgroundKeep {
 
     func announce(_ parcel: KernelKeptParcel, outcome: KernelKeptOutcome?, reason: String) {
         switch outcome {
-        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept, type: .success, actionLabel: KernelKeepCopy.open,
+        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept(parcel.subject), type: .success, actionLabel: KernelKeepCopy.open,
                                                     placement: .aboveBar))
+        case .alreadyKept: announcer.kept(FeedbackToast(message: KernelKeptCopy.alreadyKept, type: .success, actionLabel: KernelKeepCopy.open,
+                                                        placement: .aboveBar))
         case .refused(let refusal): announcer.refused(KernelKeptCopy.refusal(refusal))
-        case .abandoned: announcer.refused(KernelKeptCopy.notKept)
-        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed)
-        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept : reason)
+        case .abandoned: announcer.refused(KernelKeptCopy.notKept(parcel.subject))
+        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject))
+        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept(parcel.subject) : reason)
         }
     }
 
-    /// L'auteur a retiré sa permission au moment de garder : ces rendus ne sont pas gardés. `nil` : aucun.
-    private func refusal(of refused: [KernelIncoming]) -> String? {
-        guard !refused.isEmpty else { return nil }
-        return refused.contains(where: \.mayBeKept) ? KernelKeepCopy.unconfirmed : MediaSaveError.sourceUnavailable.errorDescription ?? ""
-    }
-
-    /// Un refus seul, quand le reste du lot n'a rien à dire.
-    func say(refused: [KernelIncoming]) {
-        refused.forEach(released)
-        if let refusal = refusal(of: refused) { announcer.refused(refusal) }
-    }
-
-    /// `all` : le lot entier, dont `refused` et `rest`. Un seul message pour les trois : le second effacerait le premier.
-    func announce(_ all: [KernelIncoming], refused: [KernelIncoming] = [], rest: [KernelIncoming], reason: String) {
-        let gone = Set(refused.map(\.id)), items = all.filter { !gone.contains($0.id) }
-        guard !items.isEmpty else { return say(refused: refused) }
-        refused.forEach(released)
-        let refusal = refusal(of: refused)
+    func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String) {
         guard let cut = rest.first else {
-            var toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
-            if let refusal {
-                toast = FeedbackToast(message: KernelKeepCopy.saying(refusal, before: toast.message), type: toast.type,
-                                      actionLabel: toast.actionLabel, placement: toast.placement)
-            }
+            let toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
             let originals = items.compactMap(\.photoAssetId)
             guard !originals.isEmpty, originals.count == items.count else { return announcer.kept(toast) }
             announcer.kept(KernelKeepCopy.offeringToDelete(originals.count, after: toast), originals: originals)
             return
         }
-        let failure = KernelKeepCopy.failure(cut.mayBeKept ? KernelKeepCopy.maybeKept : reason, kept: items.count - rest.count, of: items.count)
-        offerAgain(rest, saying: KernelKeepCopy.saying(refusal, before: failure))
+        offerAgain(rest, saying: KernelKeepCopy.failure(cut.mayBeKept ? KernelKeepCopy.maybeKept : reason,
+                                                        kept: items.count - rest.count, of: items.count))
     }
 
     private func offerAgain(_ rest: [KernelIncoming], saying message: String) {

@@ -2,7 +2,6 @@ import Foundation
 import MeeshySDK
 import MeeshyUI
 import os
-import UniformTypeIdentifiers
 
 private let mediaSaveLog = MeeshyLog.logger(.mediaSave)
 
@@ -174,14 +173,7 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
     /// les médias, résolus par le MÊME résolveur qu'« Enregistrer », en mémoire.
     @Published var kernelBatch: KernelKeepBatch?
-    /// Non-nil quand une publication à plusieurs médias demande « toute la
-    /// publication ou ce média » (G4, #22451).
-    @Published var pendingKernelChoice: PublicationKernelKeep?
     @Published var alreadyInPhone: AlreadyInPhoneNotice?
-    /// Le média qu'un carrousel montre, par publication (#22801). Jamais publié :
-    /// un glissement ne redessine pas l'hôte, le menu le lit au toucher.
-    private(set) var shownMediaByPost: [String: String] = [:]
-    func noteShownMedia(_ mediaId: String, in postId: String) { shownMediaByPost[postId] = mediaId }
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
@@ -324,13 +316,18 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Le même message, dont la garde précédente n'a pas eu de réponse, repart avec SON brouillon : il ne se garde pas deux fois.
     func keepInKernel(messageId: String, keeper: KernelBackgroundKeep = .shared,
                       preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
+        await keepWhole(messageId, subject: .message, owner: account(), keeper: keeper, preparing: prepare)
+    }
+
+    /// Un message, ou le lien d'une publication, pour `owner`, le compte du geste.
+    private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep,
+                           preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         guard !isProcessing, kernelBatch == nil else { return }
-        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         switch keeper.pending(messageId: messageId) {
-        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress)
+        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress(subject))
         case .doubtful(let parcel): return await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, isRetry: true, owner: owner))
         case .none: break
         }
@@ -390,33 +387,6 @@ final class MediaSaveCoordinator: ObservableObject {
         }
         defer { discard(file.url) }
         await prepareLocal([file], for: owner)
-    }
-
-    /// **#22821 : le RENDU d'une œuvre composée**, jamais ses fichiers. `render` en fait un fichier temporaire
-    /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue. `permits` se relit
-    /// au moment de sceller.
-    func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?,
-                      permits: (@MainActor @Sendable () async -> KernelKeepPermit)? = nil, discard: (URL) -> Void) async {
-        guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
-        let owner = account()
-        lastOutcome = nil
-        isProcessing = true
-        defer { isProcessing = false }
-        guard let file = await render() else {
-            lastOutcome = .failed(Self.message(for: .unavailable))
-            return
-        }
-        defer { discard(file) }
-        let isImage = UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
-        let prepared = await Self.conversationIncoming(file, kind: isImage ? .image : .video, declaredMimeType: nil,
-                                                       suggestedName: nil, source: .publication, at: Date())
-        guard case .success(var incoming) = prepared else {
-            lastOutcome = .failed(Self.message(for: prepared))
-            return
-        }
-        incoming.provenance = provenance
-        incoming.permits = permits
-        await routeKernelBatch(KernelKeepBatch(items: [incoming], owner: owner))
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
@@ -507,24 +477,23 @@ final class MediaSaveCoordinator: ObservableObject {
         }
     }
 
-    /// G4 : la publication entière ou le média affiché.
-    func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
-        pendingKernelChoice = nil
-        await keepInKernel(keep.requests(for: choice), source: .publication)
-    }
-
-    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
-    /// lequel est montré demande « toute la publication ou ce média » ; sinon
-    /// elle se garde entière, sans question.
-    func keepOrAsk(_ keep: PublicationKernelKeep) {
-        guard !keep.asksFirst else { return askWhatToKeep(keep) }
-        Task { await keepInKernel(choice: .whole, of: keep) }
-    }
-
-    func askWhatToKeep(_ keep: PublicationKernelKeep) {
+    /// **Une PUBLICATION** (#26059) : son lien, jamais une copie. Rien ne se lit ni ne se télécharge ; un doute sur la garde
+    /// précédente se reprend comme pour un message. Le lien se scelle pour le compte du GESTE, et pour lui seul.
+    func keepInKernel(_ mark: KernelPublicationMark, keeper: KernelBackgroundKeep = .shared) async {
         guard mayLeave(nil) else { return }
-        lastOutcome = nil
-        pendingKernelChoice = keep
+        let owner = account()
+        await keepWhole(mark.postId, subject: .publication, owner: owner, keeper: keeper) { _ in
+            KernelKeptPreparer.prepare(mark, account: owner)
+        }
+    }
+
+    /// **Une COMMUNAUTÉ** (#26059) : son lien, comme une publication.
+    func keepInKernel(_ mark: KernelCommunityMark, keeper: KernelBackgroundKeep = .shared,
+                      account: @MainActor () -> String? = { AuthManager.shared.activeAccountId }) async {
+        let owner = account()
+        await keepWhole(mark.communityId, subject: .community, owner: owner, keeper: keeper) { _ in
+            KernelKeptPreparer.prepare(mark, account: owner)
+        }
     }
 
     /// Ce que la préparation d'un ajout rend, hors du fil principal ; le message se compose au retour.

@@ -11,14 +11,6 @@ final class KernelAddWithoutCodeTests: XCTestCase {
     private static let part = "PUT /me/kernel/deposits/:id/parts/:n"
     private static let commit = "POST /me/kernel/deposits/:id/commit"
 
-    /// L'auteur d'un rendu, qui change d'avis pendant le témoin.
-    @MainActor
-    private final class Author {
-        nonisolated deinit {}
-        var answer: KernelKeepPermit
-        init(_ answer: KernelKeepPermit) { self.answer = answer }
-    }
-
     private func readyPhone(_ gateway: KernelGatewayDouble = KernelGatewayDouble()) async throws -> KernelPhone {
         let phone = KernelPhone(gateway)
         try await phone.openOnce()
@@ -217,73 +209,6 @@ final class KernelAddWithoutCodeTests: XCTestCase {
                 try await assertTheCodeKeeps([refused], on: phone, what)
             }
         }
-    }
-
-    /// #22821 — sans code comme avec lui, la permission d'un rendu se relit quand l'ajout part.
-    func test_aPermissionWithdrawnWhenTheAddLeaves_sendsNothing_andSaysSo() async throws {
-        let phone = try await readyPhone()
-        var rendered = KernelIncoming.photo("oeuvre.jpg")
-        rendered.permits = { .withdrawn }
-
-        await phone.add([rendered, .photo("plage.jpg")])
-
-        XCTAssertEqual(phone.gateway.depositCalls.filter { $0 == Self.start }.count, 1)
-        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])
-        let refusal = MediaSaveError.sourceUnavailable.errorDescription ?? ""
-        XCTAssertEqual(phone.said.kept.map(\.message), [refusal + "\n" + KernelKeepCopy.kept(in: .image)], "un seul message pour le lot")
-        XCTAssertEqual(phone.said.refusals, [])
-        XCTAssertTrue(phone.asked.isEmpty)
-    }
-
-    func test_aPermissionTheNetworkHides_sendsNothing_andTheRetryKeepsTheRendering() async throws {
-        let phone = try await readyPhone()
-        let author = Author(.unread)
-        var rendered = KernelIncoming.photo("oeuvre.jpg")
-        rendered.permits = { author.answer }
-
-        await phone.add([rendered])
-        XCTAssertEqual(phone.gateway.depositCalls, [])
-        XCTAssertEqual(phone.said.refusals, [])
-        XCTAssertEqual(phone.said.stops.count, 1)
-        XCTAssertTrue(phone.asked.isEmpty, "une panne de réseau ne mène pas au code")
-
-        author.answer = .granted
-        try await phone.retry()
-
-        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])
-    }
-
-    /// La validation a pu partir, puis l'auteur a retiré sa permission : ce qui est resté en plan sur la passerelle se retire.
-    func test_aRenderingMaybeKept_thenRefused_isWithdrawn() async throws {
-        let phone = try await readyPhone()
-        let author = Author(.granted)
-        var rendered = KernelIncoming.photo("oeuvre.jpg")
-        rendered.permits = { author.answer }
-        phone.gateway.cut(Self.commit)
-        await phone.add([rendered])
-        XCTAssertEqual(phone.said.stops, [KernelKeepCopy.maybeKept])
-
-        author.answer = .withdrawn
-        try await phone.retry()
-
-        XCTAssertEqual(phone.gateway.items.count, 0)
-        XCTAssertEqual(phone.said.refusals, [MediaSaveError.sourceUnavailable.errorDescription ?? ""], "retiré, il n'est plus en doute")
-    }
-
-    /// Le retrait lui-même se perd : le doute reste, et se dit.
-    func test_aRenderingMaybeKept_whoseWithdrawalIsLost_staysInDoubt() async throws {
-        let phone = try await readyPhone()
-        let author = Author(.granted)
-        var rendered = KernelIncoming.photo("oeuvre.jpg")
-        rendered.permits = { author.answer }
-        phone.gateway.cut(Self.commit)
-        await phone.add([rendered])
-        phone.gateway.cut("DELETE /me/kernel/deposits/:id")
-
-        author.answer = .withdrawn
-        try await phone.retry()
-
-        XCTAssertEqual(phone.said.refusals, [KernelKeepCopy.unconfirmed])
     }
 
     func test_aSpentBudget_atTheThirdOfFive_sendsTheLastThreeThroughTheCode() async throws {
