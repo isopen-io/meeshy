@@ -1,19 +1,21 @@
 /**
  * La place d'un coffre, exacte sous des créations simultanées (#25158).
  *
- * On compte, on écrit sa ligne, puis on RECOMPTE : une ligne ne reste que si
- * tout ce qui est écrit tient, elle comprise. La dernière admise a donc vu
+ * On compte, on écrit sa ligne EN ATTENTE, puis on RECOMPTE : elle n'est admise
+ * que si tout ce qui est écrit tient, elle comprise. La dernière admise a donc vu
  * toutes les autres. Rien n'écrit le coffre : créer ne gêne pas son ouverture.
  *
- * Quand il y en a trop, l'ordre des identifiants départage, le même pour toutes
- * les requêtes : celles qu'il ne garde pas se retirent, les autres les
- * attendent. Une ligne neuve prend un identifiant plus grand que tous ceux déjà
- * en place, même tirés par une horloge en avance : ce qui est admis passe devant.
+ * Quand il y en a trop, ce qui est admis garde sa place et l'ordre des
+ * identifiants départage le reste, le même pour toutes les requêtes. La dernière
+ * en attente tranche aussitôt ; une ligne que l'ordre garde attend que celles qui
+ * la suivent se retirent, ou soient admises. Une place libre trouve donc preneur.
+ *
+ * L'attente se lit sur la ligne : l'empreinte de son jeton est préfixée, et
+ * n'ouvre rien tant que la place n'est pas confirmée.
  */
-import { ObjectId } from 'mongodb';
 import type { KernelItem, Prisma } from '@meeshy/shared/prisma/client';
 import { kernelPartKeys } from './kernel-erase';
-import { settledWrite, type KernelPrisma } from './kernel-writes';
+import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 type Space = { readonly items: number; readonly bytes: number };
 
@@ -24,93 +26,95 @@ export type KernelRoom = {
   readonly full: () => Promise<Error>;
 };
 
-type Occupied = Space & { readonly lastId: string | null };
+// ── L'attente ────────────────────────────────────────────────────────────────
 
-const EMPTY: Occupied = { items: 0, bytes: 0, lastId: null };
-const TURN_MS = 50;
-/** Les tours laissés aux autres pour se retirer. */
-const PATIENCE = 10;
-const MAX_TURNS = 30;
+const AWAITING = 'attente:';
 
-const plus = (used: Space, bytes: number): Space => ({ items: used.items + 1, bytes: used.bytes + bytes });
+/** `hash` : l'empreinte du jeton que la ligne portera, ou son identifiant. */
+export const awaitingHash = (hash: string): string => `${AWAITING}${hash}`;
+export const isAwaitingRoom = ({ depositTokenHash }: Pick<KernelItem, 'depositTokenHash'>): boolean => Boolean(depositTokenHash?.startsWith(AWAITING));
+
+const WAITING = { depositTokenHash: { startsWith: AWAITING } };
+const ADMITTED = { OR: [unset('depositTokenHash'), { NOT: WAITING }] };
+
+// ── Le compte ────────────────────────────────────────────────────────────────
+
+const plus = (a: Space, b: Space): Space => ({ items: a.items + b.items, bytes: a.bytes + b.bytes });
+const line = (bytes: number): Space => ({ items: 1, bytes });
 const holds = (limit: Space, used: Space): boolean => used.items <= limit.items && used.bytes <= limit.bytes;
-const later = (a: string | null, b: string | null): string | null => ((a ?? '') > (b ?? '') ? a : b);
 
 /** Un compte de lignes par palier, plutôt qu'une somme : elle dépasserait un entier de 32 bits. */
-async function occupied(prisma: KernelPrisma, where: Prisma.KernelItemWhereInput): Promise<Occupied> {
-  const buckets = await prisma.kernelItem.groupBy({ by: ['cipherSize'], where, _count: { _all: true }, _max: { id: true } });
-  return buckets.reduce<Occupied>((used, { cipherSize, _count, _max }) => ({
-    items: used.items + _count._all, bytes: used.bytes + cipherSize * _count._all, lastId: later(used.lastId, _max.id),
-  }), EMPTY);
+async function usedSpace(prisma: KernelPrisma, ...where: Prisma.KernelItemWhereInput[]): Promise<Space> {
+  const buckets = await prisma.kernelItem.groupBy({ by: ['cipherSize'], where: { AND: where }, _count: { _all: true } });
+  return buckets.map(({ cipherSize, _count }) => ({ items: _count._all, bytes: cipherSize * _count._all })).reduce(plus, { items: 0, bytes: 0 });
 }
 
-/**
- * Avant d'écrire : ce qui ne tiendrait pas ne s'écrit pas. `replacedId` : la ligne
- * que celle-ci remplace. Rend le plus grand identifiant déjà en place.
- */
-export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string): Promise<string | null> {
-  const used = await Promise.all(rooms.map(({ where }) => occupied(prisma, replacedId ? { AND: [where, { NOT: { id: replacedId } }] } : where)));
-  const full = rooms.find(({ limit }, n) => !holds(limit, plus(used[n]!, bytes)));
+/** Avant d'écrire : ce qui ne tiendrait pas ne s'écrit pas. `replacedId` : la ligne que celle-ci remplace. */
+export async function requireRoom(prisma: KernelPrisma, rooms: readonly KernelRoom[], bytes: number, replacedId?: string): Promise<void> {
+  const others = replacedId ? [{ NOT: { id: replacedId } }] : [];
+  const used = await Promise.all(rooms.map(({ where }) => usedSpace(prisma, where, ...others)));
+  const full = rooms.find(({ limit }, n) => !holds(limit, plus(used[n]!, line(bytes))));
   if (full) throw await full.full();
-  return used.reduce<string | null>((last, { lastId }) => later(last, lastId), null);
 }
 
-/** Un identifiant neuf qui passe après `lastId`. */
-export function idAfter(lastId: string | null): string {
-  const id = new ObjectId().toHexString();
-  if (!lastId || id > lastId) return id;
-  return new ObjectId(ObjectId.generate(Number.parseInt(lastId.slice(0, 8), 16) + 1)).toHexString();
-}
+// ── La décision ──────────────────────────────────────────────────────────────
 
-type Placed = Pick<KernelItem, 'id' | 'cipherSize' | 'storageKey' | 'partCount'>;
+type Verdict = 'admitted' | 'waiting' | 'refused';
 
-/** Combien de lignes suivent la mienne ; `null` : l'ordre des identifiants a rempli la place sans elle. */
-async function linesAfter(prisma: KernelPrisma, { where, limit }: KernelRoom, item: Placed): Promise<number | null> {
-  const rows = await prisma.kernelItem.findMany({ where, orderBy: { id: 'asc' }, select: { id: true, cipherSize: true } });
-  const before = rows.filter(({ id }) => id < item.id).reduce<Space>((used, { cipherSize }) => {
-    const next = plus(used, cipherSize);
+async function verdictOf(prisma: KernelPrisma, { where, limit }: KernelRoom, id: string): Promise<Verdict> {
+  if (holds(limit, await usedSpace(prisma, where))) return 'admitted';
+  // Dans cet ordre : une ligne admise entre les deux lectures manque au compte, et fait attendre un tour au lieu de refuser.
+  const admitted = await usedSpace(prisma, where, ADMITTED);
+  const waiting = await prisma.kernelItem.findMany({ where: { AND: [where, WAITING] }, orderBy: { id: 'asc' }, select: { id: true, cipherSize: true } });
+  const mine = waiting.find((other) => other.id === id);
+  // Un autre appel a déjà décidé de cette ligne : l'écriture de l'admission le dira.
+  if (!mine) return 'admitted';
+  const before = waiting.filter((other) => other.id < id).reduce((used, { cipherSize }) => {
+    const next = plus(used, line(cipherSize));
     return holds(limit, next) ? next : used;
-  }, EMPTY);
-  return holds(limit, plus(before, item.cipherSize)) ? rows.filter(({ id }) => id > item.id).length : null;
+  }, admitted);
+  return holds(limit, plus(before, line(mine.cipherSize))) ? 'waiting' : 'refused';
 }
 
-/**
- * Rend la main quand tout tient, ligne de l'appelant comprise ; lève sinon.
- * `rooms` se relit à chaque tour, APRÈS l'écriture : c'est là que l'appelant
- * relit aussi si le coffre accepte encore cette ligne.
- *
- * Une ligne admise pendant que celle-ci s'écrivait peut passer après elle, et ne
- * se retirera pas. Qui attend renonce donc à son tour, la dernière d'abord : celle
- * d'avant trouve alors la place rendue.
- */
-export async function settleRoom(prisma: KernelPrisma, item: Placed, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<void> {
+const TURN_MS = 50;
+/** Trois secondes : la requête qu'on attend a pu s'arrêter avant de décider. */
+const TURNS = 60;
+
+async function untilDecided(prisma: KernelPrisma, id: string, rooms: () => Promise<readonly KernelRoom[]>, turn = 1): Promise<void> {
   const asked = await rooms();
-  const used = await Promise.all(asked.map(({ where }) => occupied(prisma, where)));
-  const full = asked.filter(({ limit }, n) => !holds(limit, used[n]!));
-  if (full.length === 0) return;
-  const after = await Promise.all(full.map((room) => linesAfter(prisma, room, item)));
-  const lost = full.find((_, n) => after[n] === null || turn >= Math.min(PATIENCE + 2 * after[n]!, MAX_TURNS));
-  if (lost) throw await lost.full();
+  const verdicts = await Promise.all(asked.map((room) => verdictOf(prisma, room, id)));
+  const full = asked.find((_, n) => verdicts[n] === 'refused') ?? (turn >= TURNS ? asked.find((_, n) => verdicts[n] === 'waiting') : undefined);
+  if (full) throw await full.full();
+  if (!verdicts.includes('waiting')) return;
   await new Promise((resolve) => setTimeout(resolve, TURN_MS));
-  return settleRoom(prisma, item, rooms, turn + 1);
+  return untilDecided(prisma, id, rooms, turn + 1);
 }
 
-/**
- * Garde la ligne que l'appelant vient d'ÉCRIRE, ou la retire avec ses parts et
- * refuse. Son `_id` est neuf : le jeton ne se compare pas, un autre appel au même
- * sceau a pu le renouveler. Validée entre-temps, elle reste.
- */
-export async function keepIfRoom<T extends Placed>(
-  prisma: KernelPrisma,
-  item: T,
-  { rooms, removeFiles }: { readonly rooms: () => Promise<readonly KernelRoom[]>; readonly removeFiles: (keys: readonly string[]) => Promise<void> },
-): Promise<T> {
+type Admission = {
+  /** L'empreinte que porte la ligne admise ; nulle pour un ajout avec code. */
+  readonly tokenHash: string | null;
+  /** Relu à chaque tour, APRÈS l'écriture : l'appelant y relit aussi si le coffre accepte encore cette ligne. */
+  readonly rooms: () => Promise<readonly KernelRoom[]>;
+  readonly withdraw: () => Promise<unknown>;
+};
+
+/** Admet la ligne en attente que l'appelant vient d'écrire ; sinon la retire et refuse. `null` : un autre appel en a décidé, il faut relire. */
+export async function admitItem(prisma: KernelPrisma, item: KernelItem, { tokenHash, rooms, withdraw }: Admission): Promise<KernelItem | null> {
   try {
-    await settleRoom(prisma, item, rooms);
-    return item;
+    await untilDecided(prisma, item.id, rooms);
+    const admitted = await settledWrite(prisma, (tx) => tx.kernelItem.updateMany({
+      where: { id: item.id, state: 'PENDING', depositTokenHash: item.depositTokenHash },
+      data: { depositTokenHash: tokenHash },
+    }));
+    return admitted === 1 ? { ...item, depositTokenHash: tokenHash } : null;
   } catch (refusal) {
-    const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, state: 'PENDING' } }));
-    if (withdrawn === 1) await removeFiles(kernelPartKeys(item));
+    await withdraw();
     throw refusal;
   }
+}
+
+/** Efface une ligne que l'appelant a ÉCRITE. Son jeton ne se compare pas : un autre appel au même sceau a pu le renouveler. */
+export async function withdrawItem(prisma: KernelPrisma, item: Pick<KernelItem, 'id' | 'storageKey' | 'partCount'>, removeFiles: (keys: readonly string[]) => Promise<void>): Promise<void> {
+  const withdrawn = await settledWrite(prisma, (tx) => tx.kernelItem.deleteMany({ where: { id: item.id, state: 'PENDING' } }));
+  if (withdrawn === 1) await removeFiles(kernelPartKeys(item));
 }

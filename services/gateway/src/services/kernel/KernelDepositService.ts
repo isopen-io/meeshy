@@ -44,7 +44,7 @@ import { KernelServiceError, kernelRetryLater } from './kernel-errors';
 import { kernelPartKeys } from './kernel-erase';
 import { partsMatchCipherSize } from './kernel-kept-store';
 import { depositQuota, kernelSizeBucket } from './kernel-quota';
-import { keepIfRoom, requireRoom, type KernelRoom } from './kernel-room';
+import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from './kernel-room';
 import { erasePendingItem } from './kernel-sweep';
 import { hashKernelToken, isKernelToken, newKernelToken } from './kernel-tokens';
 import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
@@ -161,11 +161,11 @@ export class KernelDepositService {
     if (existing && existing.state !== 'PENDING') return { id: existing.id, state: existing.state as KernelItemState, partCount: existing.partCount };
     if (existing && !isPendingDeposit(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
     const ours = existing?.epoch === vault.epoch;
-    if (ours && existing.depositSeal === body.depositSeal) return this.renewToken(existing, spendToken);
+    if (ours && existing.depositSeal === body.depositSeal) return this.renewToken(userId, vault, existing, spendToken);
     if (ours && this.isLive(existing)) throw new KernelServiceError('DEPOSIT_IN_PROGRESS');
 
     const cipherSize = kernelSizeBucket(body.cipherSize);
-    const lastId = await requireRoom(this.prisma, this.depositRooms(vault), cipherSize, existing?.id);
+    await requireRoom(this.prisma, this.depositRooms(vault), cipherSize, existing?.id);
     await spendToken();
     const token = newKernelToken();
     const item = await placeItem(this.prisma, {
@@ -180,35 +180,47 @@ export class KernelDepositService {
       depositSeal: body.depositSeal,
       depositKeyId: body.keyId,
       depositPartSizes: Array.from({ length: body.partCount }, () => 0),
-      ...this.lease(token),
+      depositTokenHash: hashKernelToken(token),
+      depositExpiresAt: this.leaseEnd(),
     }, {
-      lastId,
       // Repris entre la lecture et l'effacement, il a de nouveau un écrivain vivant.
       replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
     });
-    if (!item) return null;
+    return item && this.admit(userId, vault, { item, token, withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
+  }
+
+  /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu : encore ouvert à un ajout sans code, à cette époque. */
+  private async admit(userId: string, vault: VaultEpoch, { item, token, withdraw }: { readonly item: KernelItem; readonly token: string; readonly withdraw: () => Promise<unknown> }): Promise<KernelDepositCreateReply | null> {
     const rooms = async () => {
-      await this.requireStillOpen(userId, vault);
+      const current = await this.options.vaults.activeVault(userId);
+      requireNoCode(current);
+      if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
       return this.depositRooms(vault);
     };
-    return this.started(await keepIfRoom(this.prisma, item, { rooms, removeFiles: this.removeFiles }), token);
+    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms, withdraw });
+    return admitted && this.started(admitted, token);
   }
 
   /** Même sceau, donc même clé d'élément : les parts déjà reçues restent, l'ancien jeton meurt. */
-  private async renewToken(item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+  private async renewToken(userId: string, vault: VaultEpoch, item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
     await spendToken();
     const token = newKernelToken();
-    await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
-      where: { id: item.id, vaultId: item.vaultId, state: 'PENDING', depositTokenHash: item.depositTokenHash },
-      data: { ...this.lease(token), storageKey: kernelStorageKey(item.vaultId, item.id) },
-    }));
-    const kept = await this.prisma.kernelItem.findFirst({ where: { id: item.id, vaultId: item.vaultId } });
-    return kept && isKernelToken(token, kept.depositTokenHash) ? this.started(kept, token) : null;
+    const waiting = isAwaitingRoom(item);
+    const tokenHash = hashKernelToken(token);
+    const lease = { depositTokenHash: waiting ? awaitingHash(tokenHash) : tokenHash, depositExpiresAt: this.leaseEnd() };
+    const renewed = { ...item, ...lease, storageKey: kernelStorageKey(item.vaultId, item.id) };
+    if (!(await this.swapLease(item, renewed))) return null;
+    if (!waiting) return this.started(renewed, token);
+    return this.admit(userId, vault, { item: renewed, token, withdraw: () => this.swapLease(renewed, item) });
   }
 
-  private lease(token: string) {
-    return { depositTokenHash: hashKernelToken(token), depositExpiresAt: this.leaseEnd() };
+  /** Change le jeton d'un dépôt en cours tel qu'il a été LU. Faux : un autre appel est passé avant. */
+  private async swapLease(read: KernelItem, { depositTokenHash, depositExpiresAt, storageKey }: KernelItem): Promise<boolean> {
+    return await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
+      where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash },
+      data: { depositTokenHash, depositExpiresAt, storageKey },
+    })) === 1;
   }
 
   private leaseEnd(): Date {
@@ -232,14 +244,6 @@ export class KernelDepositService {
     const ledger = await this.prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
     const lockedUntil = ledger?.lockedUntil;
     if (lockedUntil && lockedUntil > this.now()) throw new KernelServiceError('LOCKED', { lockedUntil: lockedUntil.toISOString() });
-  }
-
-  /** Le coffre accepte encore un ajout sans code, à cette époque. */
-  private async requireStillOpen(userId: string, { epoch }: Pick<VaultEpoch, 'epoch'>): Promise<KernelVault> {
-    const vault = await this.options.vaults.activeVault(userId);
-    requireNoCode(vault);
-    if (vault.epoch !== epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
-    return vault;
   }
 
   /**

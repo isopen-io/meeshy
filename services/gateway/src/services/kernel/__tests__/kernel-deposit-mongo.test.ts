@@ -179,10 +179,13 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   it('une rafale de créations n’empêche jamais le propriétaire d’ouvrir', async () => {
     const w = await world({ opaque: RIGHT_CODE });
     let bursting = true;
+    let created = 0;
     const burst = Array.from({ length: TOGETHER }, async (_, lane) => {
       for (let n = 0; bursting; n += 1) {
         const { status, data } = await (lane % 2 ? w.start(`d${lane}-${n}`) : w.withCode('POST', '/kernel/items', itemBody(`c${lane}-${n}`)));
-        if (status === 200 && data.depositToken) await w.abandon(data.id, data.depositToken);
+        if (status !== 200) continue;
+        created += 1;
+        if (data.depositToken) await w.abandon(data.id, data.depositToken);
       }
     });
     const openings: Array<{ start: number; finish: number }> = [];
@@ -197,6 +200,7 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
       await Promise.all(burst);
     }
     expect(openings).toEqual(Array(15).fill({ start: 200, finish: 200 }));
+    expect(created).toBeGreaterThan(openings.length);
   });
 
   it('« code à chaque ajout » activé pendant une validation : le dépôt n’est pas gardé', async () => {

@@ -2,7 +2,8 @@
 import { KERNEL_DEPOSIT_LIMITS } from '@meeshy/shared/types/kernel-deposit';
 import { kernelDepositBudget } from '../../../utils/kernel-deposit-budget';
 import { KERNEL_VAULT_QUOTA } from '../KernelVaultService';
-import { EPOCH, kernelWorld, sealOf } from './kernel-deposit-world';
+import { awaitingHash, isAwaitingRoom } from '../kernel-room';
+import { EPOCH, itemBody, kernelWorld, sealOf } from './kernel-deposit-world';
 
 const GIB = 1024 ** 3;
 type World = Awaited<ReturnType<typeof kernelWorld>>;
@@ -115,6 +116,40 @@ describe('la place', () => {
     rows(heavy, 1, { cipherSize: GIB - 65_536, state: 'COMMITTED', depositKeyId: undefined, id: 'e'.repeat(24), clientItemId: 'y' });
     expect(await heavy.addWithCode('un', undefined, { cipherSize: 200_000 })).toMatchObject({ code: 'KERNEL_QUOTA_EXCEEDED' });
     expect((await heavy.addWithCode('un')).data.state).toBe('COMMITTED');
+  });
+
+  describe('une ligne qui attend encore sa place, quand le même élément est redemandé', () => {
+    const waiting = async (w: World, clientItemId: string) => {
+      const row = w.prisma.kernelItem.rows.find((candidate) => candidate.clientItemId === clientItemId)!;
+      row.depositTokenHash = awaitingHash(row.depositTokenHash ?? row.id);
+      return row;
+    };
+
+    it('place prise : ni le dépôt ni l’ajout avec code ne passe', async () => {
+      const w = await kernelWorld();
+      await w.start('sans-code');
+      await w.withCode('POST', '/kernel/items', itemBody('avec-code'));
+      const rowsWaiting = [await waiting(w, 'sans-code'), await waiting(w, 'avec-code')];
+      rows(w, KERNEL_VAULT_QUOTA.items, { state: 'COMMITTED', depositKeyId: undefined });
+      const full = { status: 409, code: 'KERNEL_QUOTA_EXCEEDED' };
+      expect(await w.start('sans-code')).toMatchObject(full);
+      expect(rowsWaiting.map((row) => isAwaitingRoom(row as never))).toEqual([true, true]);
+      expect(await w.withCode('POST', '/kernel/items', itemBody('avec-code'))).toMatchObject(full);
+    });
+
+    it('place libre : elle est admise, et l’élément va à son terme', async () => {
+      const w = await kernelWorld();
+      await w.start('un');
+      const row = await waiting(w, 'un');
+      const { status, data } = await w.start('un');
+      expect({ status, id: data.id }).toEqual({ status: 200, id: row.id });
+      await w.part(data.id, data.depositToken);
+      expect((await w.commit(data.id, data.depositToken)).data.state).toBe('DEPOSITED');
+      await w.withCode('POST', '/kernel/items', itemBody('deux'));
+      await waiting(w, 'deux');
+      expect((await w.addWithCode('deux')).data.state).toBe('COMMITTED');
+      expect(w.prisma.kernelItem.rows.some((one) => isAwaitingRoom(one as never))).toBe(false);
+    });
   });
 
   it('remplacer un dépôt expiré ne compte pas deux fois', async () => {

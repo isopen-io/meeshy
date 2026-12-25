@@ -1,5 +1,5 @@
 /** La place d'un coffre quand plusieurs lignes la demandent ensemble (#25158) : jamais plus que le plafond, et jamais personne quand il reste de la place. */
-import { idAfter, keepIfRoom, requireRoom, type KernelRoom } from '../kernel-room';
+import { admitItem, awaitingHash, isAwaitingRoom, requireRoom, withdrawItem, type KernelRoom } from '../kernel-room';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
 
 const FULL = new Error('plein');
@@ -9,67 +9,85 @@ function harness(limit: { items: number; bytes?: number }) {
   const prisma = fakeKernelPrisma();
   const removed: string[] = [];
   const room: KernelRoom = { where: { vaultId: 'v' }, limit: { bytes: Infinity, ...limit }, full: async () => FULL };
-  const write = (n: number, cipherSize = 1) => {
-    const row = { id: idOf(n), vaultId: 'v', clientItemId: `x${n}`, cipherSize, storageKey: `k${n}`, partCount: 1, state: 'PENDING' };
+  const write = (n: number, cipherSize: number, depositTokenHash: string | null) => {
+    const row = { id: idOf(n), vaultId: 'v', clientItemId: `x${n}`, cipherSize, storageKey: `k${n}`, partCount: 1, state: 'PENDING', depositTokenHash };
     prisma.kernelItem.rows.push(row);
     return row;
   };
-  const keep = (row: ReturnType<typeof write>) =>
-    keepIfRoom(prisma as never, row, { rooms: async () => [room], removeFiles: async (keys) => { removed.push(...keys); } }).then(() => true, (error) => { expect(error).toBe(FULL); return false; });
+  const admitted = (n: number, cipherSize = 1) => write(n, cipherSize, null);
+  const awaiting = (n: number, cipherSize = 1) => ({ ...write(n, cipherSize, awaitingHash(`h${n}`)) });
+  const admit = (row: ReturnType<typeof awaiting>) =>
+    admitItem(prisma as never, row as never, { tokenHash: `h${row.clientItemId}`, rooms: async () => [room], withdraw: () => withdrawItem(prisma as never, row, async (keys) => { removed.push(...keys); }) })
+      .then((item) => item !== null, (error) => { expect(error).toBe(FULL); return false; });
   const left = () => prisma.kernelItem.rows.map(({ id }) => Number.parseInt(id, 16)).sort((a, b) => a - b);
-  return { prisma, room, removed, write, keep, left };
+  return { prisma, room, removed, admitted, awaiting, admit, left };
 }
 
 describe('la place', () => {
-  it('les premières dans l’ordre des identifiants restent, les autres se retirent avec leurs parts', async () => {
+  it('les premières dans l’ordre des identifiants sont admises, les autres se retirent avec leurs parts', async () => {
     const h = harness({ items: 5 });
-    [1, 2, 3].forEach((n) => h.write(n));
-    const asked = [14, 11, 13, 12].map((n) => h.write(n));
-    expect(await Promise.all(asked.map(h.keep))).toEqual([false, true, false, true]);
+    [1, 2, 3].forEach((n) => h.admitted(n));
+    const asked = [14, 11, 13, 12].map((n) => h.awaiting(n));
+    expect(await Promise.all(asked.map(h.admit))).toEqual([false, true, false, true]);
     expect(h.left()).toEqual([1, 2, 3, 11, 12]);
+    expect(h.prisma.kernelItem.rows.some((row: { depositTokenHash: string | null }) => isAwaitingRoom(row))).toBe(false);
     expect(h.removed.sort()).toEqual(['k13/0', 'k14/0']);
+  });
+
+  it('ce qui est admis garde sa place, quel que soit son identifiant', async () => {
+    const h = harness({ items: 5 });
+    [91, 92, 93, 94].forEach((n) => h.admitted(n));
+    const asked = [1, 2, 3].map((n) => h.awaiting(n));
+    expect(await Promise.all(asked.map(h.admit))).toEqual([true, false, false]);
+    expect(h.left()).toEqual([1, 91, 92, 93, 94]);
   });
 
   it('une ligne trop grosse ne ferme pas la place à celle qui la suit', async () => {
     const h = harness({ items: 10, bytes: 4 });
-    const asked = [h.write(1, 2), h.write(2, 4), h.write(3, 2)];
-    expect(await Promise.all(asked.map(h.keep))).toEqual([true, false, true]);
+    const asked = [h.awaiting(1, 2), h.awaiting(2, 4), h.awaiting(3, 2)];
+    expect(await Promise.all(asked.map(h.admit))).toEqual([true, false, true]);
     expect(h.left()).toEqual([1, 3]);
   });
 
-  it('deux qui attendent derrière une ligne admise plus loin : la dernière renonce, l’autre prend la place', async () => {
-    const h = harness({ items: 5 });
-    [1, 2, 3, 99].forEach((n) => h.write(n));
-    const asked = [h.write(11), h.write(12)];
-    expect(await Promise.all(asked.map(h.keep))).toEqual([true, false]);
-    expect(h.left()).toEqual([1, 2, 3, 11, 99]);
-  });
-
-  it('une ligne validée pendant l’attente reste', async () => {
+  it('une ligne attend la décision de celle qui la suit, et refuse si celle-ci a été admise', async () => {
     const h = harness({ items: 1 });
-    h.write(1);
-    const row = h.write(2);
-    row.state = 'COMMITTED';
-    expect(await h.keep(row)).toBe(false);
-    expect(h.left()).toEqual([1, 2]);
-    expect(h.removed).toEqual([]);
+    const later = h.awaiting(9);
+    const answer = h.admit(h.awaiting(1));
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    expect(h.left()).toEqual([1, 9]);
+    h.prisma.kernelItem.rows.find(({ id }: { id: string }) => id === later.id)!.depositTokenHash = 'admise';
+    expect(await answer).toBe(false);
+    expect(h.left()).toEqual([9]);
   });
 
-  it('avant d’écrire : refuse ce qui ne tiendrait pas, sans compter la ligne remplacée, et dit le dernier identifiant', async () => {
+  it('une ligne que personne ne décide ne fait pas attendre sans fin', async () => {
+    jest.useFakeTimers();
+    try {
+      const h = harness({ items: 1 });
+      h.awaiting(9);
+      const answer = h.admit(h.awaiting(1));
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(await answer).toBe(false);
+      expect(h.left()).toEqual([9]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('une ligne décidée par un autre appel ne se décide pas deux fois', async () => {
+    const h = harness({ items: 1 });
+    h.admitted(5);
+    const row = h.awaiting(1);
+    h.prisma.kernelItem.rows.find(({ id }: { id: string }) => id === row.id)!.depositTokenHash = 'par-un-autre-appel';
+    expect(await h.admit(row)).toBe(false);
+    expect(h.left()).toEqual([1, 5]);
+  });
+
+  it('avant d’écrire : refuse ce qui ne tiendrait pas, sans compter la ligne remplacée', async () => {
     const h = harness({ items: 2 });
-    h.write(7, 3);
-    h.write(5, 1);
+    h.admitted(7, 3);
+    h.awaiting(5, 1);
     await expect(requireRoom(h.prisma as never, [h.room], 1)).rejects.toBe(FULL);
-    await expect(requireRoom(h.prisma as never, [h.room], 1, idOf(5))).resolves.toBe(idOf(7));
-    await expect(requireRoom(fakeKernelPrisma() as never, [h.room], 1)).resolves.toBeNull();
-  });
-
-  it('un identifiant neuf passe après ceux en place, même tirés par une horloge en avance', () => {
-    const ahead = `e${'0'.repeat(23)}`;
-    const ids = [null, idOf(1), ahead].map(idAfter);
-    ids.forEach((id) => expect(id).toMatch(/^[a-f0-9]{24}$/));
-    expect(ids[1]! > idOf(1)).toBe(true);
-    expect(ids[2]! > ahead).toBe(true);
-    expect(idAfter(ids[2]!) > ids[2]!).toBe(true);
+    await expect(requireRoom(h.prisma as never, [h.room], 1, idOf(5))).resolves.toBeUndefined();
   });
 });
