@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -24,6 +25,8 @@ export type KernelPageProps = {
   readonly attached: readonly string[];
   readonly onJoin: (files: readonly File[], markOf: (file: File) => PendingMark) => void;
   readonly onLeave: (sourceKey: string) => void;
+  /** Au-dessus de la ligne de saisie : les pièces choisies et leur pourcentage y paraissent ; sinon, sur place. */
+  readonly zone?: HTMLElement | null;
   /** Quitter My Kernel : l'autre onglet. */
   readonly onExit: () => void;
 };
@@ -101,7 +104,7 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attached' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
@@ -125,6 +128,8 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
   const send = async (): Promise<void> => {
     if (await join(chosen)) setChosen([]);
   };
+  /** Le rang dans l'envoi : les pièces déjà jointes, puis celles qu'on choisit. */
+  const rankOf = (entry: KernelEntry): number => [...attached, ...chosen.map(keyOf)].indexOf(keyOf(entry)) + 1;
   const { shown: windowed, more } = useKernelWindow(entries, tab);
   const Cell = isGrid(tab) ? GridCell : RowCell;
   return (
@@ -145,13 +150,13 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
         <>
           <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
           {windowed.map((entry) => (
-            <Cell key={entry.id} entry={entry} selected={attached.includes(keyOf(entry)) || chosen.some(({ id }) => id === entry.id)} onPress={() => press(entry)} />
+            <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
           ))}
         </div>
         {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
         </>
       )}
-      {chosen.length === 0 ? null : <ExportBar chosen={chosen} preparing={preparing} onSend={() => void send()} />}
+      {chosen.length === 0 ? null : <ExportBar zone={zone} chosen={chosen} preparing={preparing} onSend={() => void send()} />}
     </div>
   );
 }
@@ -174,17 +179,20 @@ function Staged({ entry, fraction }: { readonly entry: KernelEntry; readonly fra
 }
 
 /** S7, une fois par lot : la copie sort du Kernel, et on sait qui pourra la lire avant de toucher « Joindre ». */
-function ExportBar({ chosen, preparing, onSend }: { readonly chosen: readonly KernelEntry[]; readonly preparing: Preparing | null; readonly onSend: () => void }) {
+function ExportBar({ zone, chosen, preparing, onSend }: { readonly zone: HTMLElement | null; readonly chosen: readonly KernelEntry[]; readonly preparing: Preparing | null; readonly onSend: () => void }) {
   const text = useKernelText();
   const reading = chosen.findIndex(({ id }) => id === preparing?.id);
   const fractionOf = (index: number): number | null => (preparing === null ? null : index < reading ? 1 : index === reading ? preparing.fraction : 0);
+  const staged = (
+    <ul className="flex max-w-full gap-2 overflow-x-auto">
+      {chosen.map((entry, index) => (
+        <Staged key={entry.id} entry={entry} fraction={fractionOf(index)} />
+      ))}
+    </ul>
+  );
   return (
     <div data-kernel-export className="sticky bottom-0 grid justify-items-center gap-2 rounded-card p-3 text-center" style={{ backgroundColor: 'var(--color-ios-surface)' }}>
-      <ul className="flex max-w-full gap-2 overflow-x-auto">
-        {chosen.map((entry, index) => (
-          <Staged key={entry.id} entry={entry} fraction={fractionOf(index)} />
-        ))}
-      </ul>
+      {zone === null ? staged : createPortal(<div className="px-3 py-2">{staged}</div>, zone)}
       <p className="text-caption" style={INK_2}>
         {`${text.say('kernel.export.warning')} ${text.say('kernel.web.exportReadable')}`}
       </p>

@@ -23,7 +23,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-async function page(attached: readonly string[] = [], folderCode?: string) {
+async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null) {
   const bench = await kernelBench();
   const maker = bench.another();
   await maker.create(CODE, 'alphanumeric');
@@ -44,6 +44,7 @@ async function page(attached: readonly string[] = [], folderCode?: string) {
         names={['lea']}
         sendPasswordLink={async () => true}
         attached={attached}
+        zone={zone}
         onJoin={(files, markOf) => void Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, text: await file.text(), mark: markOf(file) }))).then((list) => joined.push(...list))}
         onLeave={(key) => void seen.left.push(key)}
         onExit={() => void (seen.exits += 1)}
@@ -183,6 +184,32 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(s.joined.map(({ name }) => name)).toEqual(['mer.jpg']);
   });
 
+  test('chaque pièce retenue porte son rang d’envoi, après celles déjà jointes (#24423)', async () => {
+    const s = await page(['scene:s1']);
+    await s.open();
+    const ranks = () => ['plage.jpg', 'mer.jpg'].map((name) => s.host.querySelector(`${tile(name)} [data-kernel-rank]`)?.textContent ?? null);
+    await s.press(tile('mer.jpg'));
+    await s.press(tile('plage.jpg'));
+    expect(ranks()).toEqual(['3', '2']);
+    await s.press(tile('mer.jpg'));
+    expect(ranks()).toEqual(['2', null]);
+  });
+
+  test('dans le composeur, les pièces et leur pourcentage paraissent dans la zone d’envoi, et la quittent au verrouillage', async () => {
+    const zone = document.body.appendChild(document.createElement('div'));
+    const s = await page([], undefined, zone);
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    const [beach] = [...s.bench.gateway.items.values()];
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${beach?.id}/parts/0`, () => new Promise(() => undefined));
+    await s.press('[data-kernel-action="export"]');
+    await s.until('le pourcentage', () => zone.textContent?.replace(/\s/g, '') === 'plage.jpg0%');
+    expect(s.host.querySelector('[data-kernel-staged]')).toBeNull();
+    await act(async () => s.bench.vault.lock());
+    expect(zone.innerHTML).toBe('');
+    zone.remove();
+  });
+
   test('un document actif part comme un fichier quelconque', async () => {
     const s = await page();
     await s.open();
@@ -225,6 +252,7 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
   test('un autre compte sort de l’onglet', async () => {
     const s = await page();
     await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
     await s.become('u:tom');
     expect(s.seen.exits).toBe(1);
   });

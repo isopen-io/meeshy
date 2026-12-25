@@ -97,3 +97,13 @@ export function useBlobUrl(source: Blob | null): string | null {
   }, [source]);
   return url;
 }
+
+/** La pastille numérotée d'un élément retenu : la même sur mes Scènes et dans My Kernel. */
+export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: number; readonly tint?: string }) {
+  const { language } = useKernelText();
+  return (
+    <span aria-hidden="true" data-kernel-rank={rank} className="grid size-6 shrink-0 place-items-center rounded-full text-chip font-bold tabular-nums text-ios-on-brand" style={{ backgroundColor: tint }}>
+      {rank.toLocaleString(language)}
+    </span>
+  );
+}

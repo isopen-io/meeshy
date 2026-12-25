@@ -15,7 +15,7 @@ import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, INK, INK_2, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
@@ -28,7 +28,7 @@ export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
   return url === null ? <GlyphSvg glyph={GLYPH_OF[entry.category]} size={26} /> : <img src={url} alt="" draggable={false} />;
 }
 
-type CellProps = { readonly entry: KernelEntry; readonly selected: boolean | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
+type CellProps = { readonly entry: KernelEntry; /** Hors sélection : `null` ; non coché : 0 ; sinon son rang, qui est celui de l'envoi. */ readonly rank: number | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
 
 const usePress = ({ onPress, onHold }: CellProps) => useHoldOrTap<HTMLButtonElement>({ onTap: onPress, onHold: onHold ?? null });
 
@@ -40,27 +40,30 @@ const facts = (entry: KernelEntry, language: string): string => {
   return [durationMs === undefined ? null : clockOf(durationMs), size, day].filter((part) => part !== null).join(' · ');
 };
 
-const SelectionMark = ({ selected }: { readonly selected: boolean }) => (
-  <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-    <GlyphSvg glyph={selected ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={22} />
-  </span>
-);
+const SelectionMark = ({ rank }: { readonly rank: number }) =>
+  rank > 0 ? (
+    <RankBadge rank={rank} tint="var(--color-ios-brand)" />
+  ) : (
+    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center" style={{ color: 'var(--color-ios-brand)' }}>
+      <GlyphSvg glyph={KERNEL_GLYPHS.circle} size={22} />
+    </span>
+  );
 
 export function GridCell(cell: CellProps) {
-  const { entry, selected } = cell;
+  const { entry, rank } = cell;
   const press = usePress(cell);
   const { name, durationMs } = entry.manifest;
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
       {durationMs === undefined ? null : (
         <span className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
           {clockOf(durationMs)}
         </span>
       )}
-      {selected === null ? null : (
+      {rank === null ? null : (
         <span className="absolute start-1 top-1 rounded-full" style={CARD}>
-          <SelectionMark selected={selected} />
+          <SelectionMark rank={rank} />
         </span>
       )}
     </button>
@@ -68,17 +71,17 @@ export function GridCell(cell: CellProps) {
 }
 
 export function RowCell(cell: CellProps) {
-  const { entry, selected } = cell;
+  const { entry, rank } = cell;
   const press = usePress(cell);
   const text = useKernelText();
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-pressed={selected ?? undefined} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
-      {selected === null ? (
+    <button type="button" data-kernel-entry={entry.id} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
+      {rank === null ? (
         <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
           <GlyphSvg glyph={GLYPH_OF[entry.category]} size={22} />
         </span>
       ) : (
-        <SelectionMark selected={selected} />
+        <SelectionMark rank={rank} />
       )}
       <span className="grid min-w-0 flex-1">
         <span dir="auto" className="truncate text-body font-medium" style={INK}>
@@ -189,7 +192,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   const hold = (entry: KernelEntry): void => setSelection(new Set([...(selection ?? []), entry.id]));
   const { shown: windowed, more } = useKernelWindow(entries, tab);
   const cells = windowed.map((entry) => {
-    const cell = { entry, selected: selection === null ? null : selection.has(entry.id), onPress: () => press(entry), onHold: () => hold(entry) };
+    const cell = { entry, rank: selection === null ? null : [...selection].indexOf(entry.id) + 1, onPress: () => press(entry), onHold: () => hold(entry) };
     return isGrid(tab) ? <GridCell key={entry.id} {...cell} /> : <RowCell key={entry.id} {...cell} />;
   });
 

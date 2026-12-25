@@ -772,6 +772,7 @@ export const Composer = memo(function Composer({
           </Suspense>
         ) : null}
       </ComposerBand>
+      {ownMedia.zone}
 
       {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
           d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}

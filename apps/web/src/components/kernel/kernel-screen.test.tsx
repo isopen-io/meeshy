@@ -217,6 +217,9 @@ describe('dedans', () => {
     expect(s.host.querySelector('[data-kernel-viewer]')).toBeNull();
     await mounter.click(second as HTMLElement);
     expect(s.host.querySelectorAll('[aria-pressed="true"]').length).toBe(2);
+    expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual(['1', '2']);
+    await mounter.click(first as HTMLElement);
+    expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual([undefined, '1']);
   });
 
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {

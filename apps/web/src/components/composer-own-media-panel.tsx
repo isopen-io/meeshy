@@ -17,7 +17,7 @@ import type { fetchPiece } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, RankBadge, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
 
 export type OwnMediaDeps = {
@@ -43,6 +43,8 @@ export type OwnMediaPanelProps = {
   readonly attached: readonly string[];
   readonly onJoin: (files: readonly File[], markOf: (file: File) => PendingMark) => void;
   readonly onLeave: (sourceKey: string) => void;
+  /** Au-dessus de la ligne de saisie : ce qui se prépare y paraît. */
+  readonly zone?: HTMLElement | null;
   /** Rend les portes du panneau d'ajout. */
   readonly onBack: () => void;
 };
@@ -74,8 +76,8 @@ function SceneTile({ media, rank, isComing, onPress, onKeep }: { readonly media:
         </span>
       )}
       {isAttached ? (
-        <span aria-hidden="true" className="absolute start-1 top-1 grid size-6 place-items-center rounded-full text-chip font-bold tabular-nums text-ios-on-brand" style={{ backgroundColor: 'var(--accent)' }}>
-          {rank.toLocaleString(text.language)}
+        <span className="absolute start-1 top-1">
+          <RankBadge rank={rank} />
         </span>
       ) : null}
       {isComing ? (

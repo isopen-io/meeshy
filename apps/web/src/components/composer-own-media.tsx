@@ -39,20 +39,22 @@ export type OwnMediaParams = {
 };
 
 /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) : une tuile du panneau d'ajout, et ce qu'elle ouvre à sa place. Un compte seulement. */
-export function useOwnMedia({ isOpen, pending, onJoin, onLeave }: OwnMediaParams): { readonly tile: ComposerAttachmentPanelProps['ownMedia']; readonly panel: ReactNode } {
+export function useOwnMedia({ isOpen, pending, onJoin, onLeave }: OwnMediaParams): { readonly tile: ComposerAttachmentPanelProps['ownMedia']; readonly panel: ReactNode; readonly zone: ReactNode } {
   const isRegistered = useStore(sessionStore, ({ session }) => session.status === 'authenticated');
   const [isShown, setIsShown] = useState(false);
+  const [zone, setZone] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!isOpen || !isRegistered) setIsShown(false);
   }, [isOpen, isRegistered]);
-  if (!isRegistered) return { tile: undefined, panel: null };
+  if (!isRegistered) return { tile: undefined, panel: null, zone: null };
   const hasSources = !mediaLibraryAvailability.isAbsent();
   const leave = (sourceKey: string): void => pending.filter((piece) => piece.sourceKey === sourceKey).forEach(({ localId }) => onLeave(localId));
   return {
     tile: hasSources ? { onRequest: () => setIsShown(true) } : undefined,
+    zone: isShown && isOpen ? <div ref={setZone} data-composer-staging /> : null,
     panel: isShown ? (
       <Suspense fallback={null}>
-        <LazyOwnMedia attached={pending.map(({ sourceKey, localId }) => sourceKey ?? localId)} onJoin={onJoin} onLeave={leave} onBack={() => setIsShown(false)} />
+        <LazyOwnMedia attached={pending.map(({ sourceKey, localId }) => sourceKey ?? localId)} onJoin={onJoin} onLeave={leave} zone={zone} onBack={() => setIsShown(false)} />
       </Suspense>
     ) : null,
   };
