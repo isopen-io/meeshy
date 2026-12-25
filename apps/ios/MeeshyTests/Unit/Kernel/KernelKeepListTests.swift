@@ -329,21 +329,24 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
-    /// #23088 — le code se remplit à la couleur de l'écran qui ouvre la feuille : l'accent de la conversation.
+    /// #23088 — le code se remplit à la couleur de l'écran qui ouvre la feuille : l'accent de la conversation, ou celui de
+    /// la publication.
     func test_sheet_fillsItsCodeWithTheColourOfItsHost() async throws {
-        let model = try await closed()
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
-        coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
-        let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
-            .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }))
-            .environment(\.composerPanelTint, Color(hex: "E11D48"))
-            .environment(\.scenePhase, .active))
-        try await settle()
-        let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
-        XCTAssertTrue(screen.activate(labeled: "1"))
-        try await settle()
-        XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque")
-        screen.dismount()
+        for isPublication in [false, true] {
+            let model = try await closed()
+            let coordinator = MediaSaveCoordinator(exitGate: .open)
+            coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
+            let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
+                .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }, accentColor: isPublication ? "E11D48" : nil))
+                .environment(\.composerPanelTint, isPublication ? nil : Color(hex: "E11D48"))
+                .environment(\.scenePhase, .active))
+            defer { screen.dismount() }
+            try await settle()
+            let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
+            XCTAssertTrue(screen.activate(labeled: "1"))
+            try await settle()
+            XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque (\(isPublication))")
+        }
     }
 
     // MARK: - Fabriques
