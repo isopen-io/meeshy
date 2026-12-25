@@ -797,6 +797,45 @@ final class KernelVaultModelTests: XCTestCase {
         }
     }
 
+    /// #24575 — hors ligne, la fin de la pause rend le pavé : l'écran ne reste pas figé à zéro.
+    func test_pauseElapsed_offline_givesThePadBack() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.failStatusReads()
+
+        await model.pauseElapsed(now: end.addingTimeInterval(1))
+
+        XCTAssertEqual(model.phase, .locked(model.lockInfo))
+    }
+
+    func test_pauseElapsed_theGatewayExtendedThePause_staysPaused() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.serveStatus(try Self.status(failures: 5, before: 2, lockedUntil: "2099-01-02T00:00:00.000Z"))
+
+        await model.pauseElapsed(now: end.addingTimeInterval(1))
+
+        XCTAssertEqual(model.phase, .pausedUntil(end.addingTimeInterval(24 * 3_600), failures: 5))
+    }
+
+    /// Réveillé trop tôt, l'écran garde sa pause.
+    func test_pauseElapsed_beforeTheEnd_offline_staysPaused() async throws {
+        let (model, service, end) = try await pausedModel()
+        await service.failStatusReads()
+
+        await model.pauseElapsed(now: end.addingTimeInterval(-1))
+
+        XCTAssertEqual(model.phase, .pausedUntil(end, failures: 3))
+    }
+
+    private func pausedModel() async throws -> (KernelVaultModel, MockKernelService, Date) {
+        let status = try Self.status(failures: 3, before: 2, lockedUntil: "2099-01-01T00:00:00.000Z")
+        let service = MockKernelService(status: status)
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(), backgroundTasks: RecordingBackgroundTasks())
+        await model.refresh()
+        let end = try XCTUnwrap(status.lockedUntil)
+        XCTAssertEqual(model.phase, .pausedUntil(end, failures: 3))
+        return (model, service, end)
+    }
+
     // MARK: - Fabrique
 
     private func unopenedModel() throws -> (KernelVaultModel, MockKernelService) {

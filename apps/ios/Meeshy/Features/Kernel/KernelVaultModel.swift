@@ -204,6 +204,15 @@ final class KernelVaultModel: ObservableObject {
         }
     }
 
+    /// N4 — la pause est finie : l'horloge de l'appareil rend le pavé d'abord, hors ligne compris (#24575). La relecture qui
+    /// suit garde le dernier mot : une pause prolongée ailleurs reste une pause.
+    func pauseElapsed(now: Date = Date()) async {
+        if case .pausedUntil = phase, let status {
+            phase = Self.phase(for: status, isOpen: masterKey != nil && sessionToken != nil, now: now)
+        }
+        await refresh()
+    }
+
     static func phase(for status: KernelStatus, isOpen: Bool, now: Date = Date()) -> KernelPhase {
         switch status.state {
         case .noVault:
