@@ -64,6 +64,7 @@ struct FeedPostTextFold: View {
                 .foregroundColor(color)
                 .onTapGesture { onToggle() }
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onToggle() }
                 .accessibilityHint(String(localized: "a11y.feed.post.see_less.hint", defaultValue: "Réduit le texte", bundle: .main))
         } else {
             Text(String(localized: "feed.post.see_more", defaultValue: "voir plus", bundle: .main))
@@ -75,6 +76,7 @@ struct FeedPostTextFold: View {
                 .highPriorityGesture(TapGesture().onEnded { onToggle() })
                 .accessibilityIdentifier("feed.post.see_more")
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onToggle() }
                 .accessibilityHint(String(localized: "a11y.feed.post.see_more.hint", defaultValue: "Affiche le texte complet", bundle: .main))
         }
     }
