@@ -31,7 +31,9 @@ const buildPrismaForDelete = (
   // Ce qu'un AUTRE geste a retiré entre la lecture du fil et l'écriture.
   removedMeanwhile: readonly string[] = [],
 ) => {
-  const findFirst = jest.fn().mockResolvedValue(target);
+  // Relue à la date de CE geste, une ligne qu'un autre a retirée n'y est pas.
+  const findFirst = jest.fn(async ({ where }: { where: { id: string; deletedAt?: unknown } }) =>
+    where.deletedAt instanceof Date && removedMeanwhile.includes(where.id) ? null : target);
   const findMany = jest.fn().mockImplementation(async (args: any) => {
     const parents: string[] = args.where.parentId.in;
     return parents.flatMap((p) => subtree[p] ?? []);
@@ -176,6 +178,21 @@ describe('PostCommentService.deleteComment', () => {
 
     expect(result).toEqual({ success: true, postId: 'p1', deletedCommentIds: ['r1'] });
     [update, postUpdate, runCommandRaw, engagement.reclaimSource].forEach((effect) => expect(effect).not.toHaveBeenCalled());
+  });
+
+  it('le retrait devancé qui emporte une réponse arrivée entre-temps ne décompte qu’elle, jamais la cible', async () => {
+    const { prisma, update, postUpdate } = buildPrismaForDelete(
+      { id: 'r1', authorId: 'u1', postId: 'p1', parentId: 'c1' },
+      { r1: [{ id: 'r1a' }] },
+      ['r1'],
+    );
+    const engagement = { recordActivity: jest.fn(), reclaimSource: jest.fn() };
+
+    const result = await new PostCommentService(prisma, undefined, engagement as never).deleteComment('r1', 'u1');
+
+    expect(result).toEqual({ success: true, postId: 'p1', deletedCommentIds: ['r1', 'r1a'] });
+    expect(postUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: { commentCount: { decrement: 1 } } }));
+    [update, engagement.reclaimSource].forEach((effect) => expect(effect).not.toHaveBeenCalled());
   });
 
   it('le modérateur devancé apprend que le commentaire n’est plus là : son geste ne se consigne pas', async () => {

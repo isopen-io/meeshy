@@ -98,4 +98,20 @@ describeWithMongod('le nombre de commentaires sous des retraits simultanés, sur
       expect(answers.slice(1).filter((answer) => answer !== null && answer.parentId === undefined)).toEqual([]);
     }
   });
+
+  it('une coupure au milieu du retrait ne laisse aucune réponse vivante sous un commentaire retiré, et le nouvel essai aboutit', async () => {
+    const { postId, parent } = await newThread();
+    const outage = { writes: 0 };
+    const cutAtSecondWrite = prisma.$extends({ query: { postComment: { updateMany: ({ args, query }) => {
+      outage.writes += 1;
+      if (outage.writes === 2) throw new Error('coupure');
+      return query(args);
+    } } } }) as unknown as PrismaClient;
+
+    const first = await new PostCommentService(cutAtSecondWrite, undefined, engagement).deleteComment(parent, AUTHOR).catch(() => null);
+    const answer = first ?? (await service().deleteComment(parent, AUTHOR));
+
+    expect(answer).toMatchObject({ success: true, parentId: null });
+    await expect(countOf(postId)).resolves.toEqual({ commentCount: 1, visible: 1 });
+  });
 });

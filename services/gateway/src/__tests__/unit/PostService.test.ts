@@ -2322,7 +2322,7 @@ describe('PostCommentService', () => {
 
       expect(prisma.postComment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'comment-1', deletedAt: { isSet: false } },
+          where: { id: { in: ['comment-1'] }, deletedAt: { isSet: false } },
           data: { deletedAt: expect.any(Date) },
         }),
       );
@@ -2343,13 +2343,13 @@ describe('PostCommentService', () => {
       prisma.postComment.findMany
         .mockResolvedValueOnce([{ id: 'reply-1' }, { id: 'reply-2' }])
         .mockResolvedValueOnce([]);
-      prisma.postComment.updateMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 2 });
+      prisma.postComment.updateMany.mockResolvedValue({ count: 3 });
       prisma.post.update.mockResolvedValue({});
 
       await service.deleteComment('comment-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
-      const [target, replies] = prisma.postComment.updateMany.mock.calls.map(([{ where }]) => where.id);
-      expect([target, ...replies.in].sort()).toEqual(['comment-1', 'reply-1', 'reply-2']);
+      const softDeleted = prisma.postComment.updateMany.mock.calls[0][0].where.id.in;
+      expect([...softDeleted].sort()).toEqual(['comment-1', 'reply-1', 'reply-2']);
       expect(prisma.post.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: { commentCount: { decrement: 3 } } }),
       );
@@ -2369,7 +2369,7 @@ describe('PostCommentService', () => {
       // The subtree soft-delete goes through updateMany …
       expect(prisma.postComment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'comment-1', deletedAt: { isSet: false } },
+          where: { id: { in: ['comment-1'] }, deletedAt: { isSet: false } },
           data: { deletedAt: expect.any(Date) },
         }),
       );
