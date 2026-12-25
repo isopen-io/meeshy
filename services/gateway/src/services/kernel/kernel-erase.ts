@@ -11,8 +11,9 @@
  * suivant n'existe. Un lien de courriel porte la sienne DANS le jeton.
  */
 import { randomBytes } from 'node:crypto';
-import type { KernelAttemptContext, KernelNotices } from './KernelVaultService';
-import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
+import { ObjectId } from 'mongodb';
+import { KERNEL_NOTICE_LEASE_MS, type KernelErasureNotice } from './kernel-erasure-notice';
+import { settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 
 export type KernelErasure = { readonly vaultId: string; readonly userId: string; readonly epoch: number; readonly erasedAt: Date; readonly reason: string };
 
@@ -86,31 +87,42 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
 }
 
 /**
- * Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement
- * interrompu. Rend vrai à celui qui l'a CLOS, et à lui seul : c'est lui qui prévient le propriétaire.
+ * Un code vient de changer : l'essai en place sur CETTE porte prouverait l'ancien (#26097), il est retiré sans
+ * compter. Un essai sur une autre porte reste, et se comptera : sinon changer un code rendrait des essais à qui
+ * devine celui d'un dossier. La ligne s'écrit TOUJOURS d'une valeur neuve : un essai réservé au même instant entre
+ * alors en conflit, et l'un des deux se rejoue.
  */
-export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles): Promise<boolean> {
+export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: string): Promise<void> {
+  const ledger = await tx.kernelAttemptLedger.findUnique({ where: { vaultId } });
+  if (!ledger) return;
+  await tx.kernelAttemptLedger.updateMany({
+    where: { vaultId },
+    data: {
+      ...((ledger.pendingTarget ?? 'VAULT') === door ? NO_PENDING_ATTEMPT : {}),
+      updatedAt: new Date(Math.max(Date.now(), ledger.updatedAt.getTime() + 1)),
+    },
+  });
+}
+
+/**
+ * Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement
+ * interrompu. Rend l'annonce due à celui qui l'a CLOS, et à lui seul : elle naît dans la même transaction, donc
+ * aucun arrêt ne la perd (#26096).
+ */
+export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles, now: Date): Promise<KernelErasureNotice | null> {
   await eraseKernelAccess(prisma, erasure);
   await resetKernelLedger(prisma, erasure.vaultId, erasure.erasedAt);
   await eraseKernelItems(prisma, erasure, removeFiles);
-  const closed = await settledWrite(prisma, (tx) => tx.kernelVault.updateMany({
-    where: { id: erasure.vaultId, epoch: erasure.epoch, state: 'DESTROYING' },
-    data: { state: 'DESTROYED' },
-  }));
-  return closed === 1;
-}
-
-/** Le journal de sécurité et le courriel « ton Kernel est effacé ». */
-export async function announceErased(
-  notices: KernelNotices,
-  { userId, vaultId, reason, erasedAt }: KernelErasure,
-  { context, consecutiveFailures, destroyAt }: { readonly context: KernelAttemptContext | null; readonly consecutiveFailures: number; readonly destroyAt: number }
-): Promise<void> {
-  await notices.recordSecurityEvent({
-    userId, eventType: 'KERNEL_DESTROYED', severity: 'CRITICAL', status: 'SUCCESS',
-    description: `My Kernel destroyed (${reason})`, metadata: { reason, consecutiveFailures }, context,
+  const notice: KernelErasureNotice = { ...erasure, id: new ObjectId().toHexString() };
+  const closed = await settledWrite(prisma, async (tx) => {
+    const vault = await tx.kernelVault.updateMany({
+      where: { id: erasure.vaultId, epoch: erasure.epoch, state: 'DESTROYING' },
+      data: { state: 'DESTROYED' },
+    });
+    if (vault.count === 1) await tx.kernelErasureNotice.create({ data: { ...notice, dueAt: new Date(now.getTime() + KERNEL_NOTICE_LEASE_MS) } });
+    return vault;
   });
-  await notices.sendAlert({ userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, destroyToken: null, at: erasedAt });
+  return closed === 1 ? notice : null;
 }
 
 /** Les effacements commencés avant `before` et jamais finis, les plus anciens d'abord. */

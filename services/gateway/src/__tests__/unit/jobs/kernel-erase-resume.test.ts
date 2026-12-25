@@ -103,6 +103,59 @@ describe('la reprise d’un effacement interrompu', () => {
     expect(h.stateOf(first)).toBe('DESTROYED');
   });
 
+  describe('l’annonce d’un effacement clos que personne n’a dite (#26096)', () => {
+    const HOUR = 3600_000;
+    const at = (ms: number) => new Date(NOW.getTime() + ms);
+    async function due(answers: { mail?: Array<boolean | void>; journal?: Array<boolean | void> } = {}, erasedAt = at(-HOUR)) {
+      const h = await harness();
+      const told: string[] = [];
+      const say = (what: string, queue: Array<boolean | void> = []) => async () => { told.push(what); return queue.length ? queue.shift() : true; };
+      const recordSecurityEvent = say('journal', answers.journal);
+      const sendAlert = say('courriel', answers.mail);
+      await h.prisma.kernelErasureNotice.create({ data: { vaultId: 'v', userId: 'a', epoch: 1, reason: 'FAILURES', erasedAt, dueAt: at(-1) } });
+      const pass = (now = NOW) => new KernelEraseResumeJob(h.prisma as never, { now: () => now, claims: { async setnx() { return true; }, async del() {} } as never, notices: { recordSecurityEvent, sendAlert } }).runNow();
+      return { pass, told, rows: h.prisma.kernelErasureNotice.rows };
+    }
+
+    it('part une fois, puis plus rien n’est dû', async () => {
+      const h = await due();
+      await h.pass();
+      await h.pass(at(2 * HOUR));
+      expect(h.told).toEqual(['journal', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un courriel manqué repart seul, sans second journal', async () => {
+      const h = await due({ mail: [false] });
+      await h.pass();
+      await h.pass(at(HOUR / 2));
+      expect(h.told).toEqual(['journal', 'courriel']);
+      await h.pass(at(HOUR + 1));
+      expect(h.told).toEqual(['journal', 'courriel', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un journal manqué repart seul, sans second courriel', async () => {
+      const h = await due({ journal: [false] });
+      await h.pass();
+      await h.pass(at(HOUR + 1));
+      expect(h.told).toEqual(['journal', 'courriel', 'journal']);
+    });
+
+    it('deux nœuds ensemble ne la disent qu’une fois', async () => {
+      const h = await due();
+      await Promise.all([h.pass(), h.pass()]);
+      expect(h.told).toEqual(['journal', 'courriel']);
+    });
+
+    it('au bout de sept jours, elle s’arrête', async () => {
+      const h = await due({}, at(-8 * 24 * HOUR));
+      await h.pass();
+      expect(h.told).toEqual([]);
+      expect(h.rows).toEqual([]);
+    });
+  });
+
   it('part au démarrage et s’arrête avec la passerelle', async () => {
     jest.useFakeTimers();
     try {

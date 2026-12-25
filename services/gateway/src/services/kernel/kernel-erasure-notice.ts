@@ -1,0 +1,78 @@
+/**
+ * « Ton Kernel est effacé », dit une fois et toujours (#26096).
+ *
+ * L'annonce naît dans la transaction qui clôt l'effacement : une passerelle qui
+ * s'arrête juste après laisse une annonce due, que la reprise envoie. Celui qui
+ * la mène la réserve (`dueAt` repoussé) : deux nœuds n'écrivent pas deux fois.
+ * Reste l'arrêt entre le départ du courriel et sa marque, qu'aucune base ne
+ * ferme : on préfère alors un second courriel à un silence.
+ */
+import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import type { KernelAttemptContext, KernelNotices } from './KernelVaultService';
+import { settledWrite, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'KernelErasureNotice' });
+
+const MINUTE_MS = 60 * 1000;
+/** Le temps laissé à la requête qui a clos l'effacement pour prévenir elle-même. */
+export const KERNEL_NOTICE_LEASE_MS = 10 * MINUTE_MS;
+/** L'attente après un envoi repris et manqué. */
+export const KERNEL_NOTICE_RETRY_MS = 60 * MINUTE_MS;
+/** Au-delà, l'adresse ne répondra plus : l'annonce s'arrête, le journal de sécurité garde l'effacement. */
+export const KERNEL_NOTICE_GIVE_UP_MS = 7 * 24 * 60 * MINUTE_MS;
+
+export type KernelErasureNotice = {
+  readonly id: string;
+  readonly vaultId: string;
+  readonly userId: string;
+  readonly epoch: number;
+  readonly reason: string;
+  readonly erasedAt: Date;
+  readonly journaledAt?: Date | null;
+  readonly mailedAt?: Date | null;
+};
+
+type Announcement = { readonly context: KernelAttemptContext | null; readonly destroyAt: number; readonly now: Date };
+
+/** Le journal de sécurité puis le courriel, chacun une fois ; l'annonce ne part qu'avec les deux. */
+export async function announceErased(
+  prisma: KernelPrisma,
+  notices: KernelNotices,
+  { id, userId, vaultId, reason, erasedAt, journaledAt, mailedAt }: KernelErasureNotice,
+  { context, destroyAt, now }: Announcement
+): Promise<void> {
+  // « 0 échec » fait écrire « à ta demande » au courriel.
+  const consecutiveFailures = reason === 'FAILURES' ? destroyAt : 0;
+  const mark = (done: { journaledAt: Date } | { mailedAt: Date }) => prisma.kernelErasureNotice.updateMany({ where: { id }, data: done });
+  const journaled = Boolean(journaledAt) || (await notices.recordSecurityEvent({
+    userId, eventType: 'KERNEL_DESTROYED', severity: 'CRITICAL', status: 'SUCCESS',
+    description: `My Kernel destroyed (${reason})`, metadata: { reason, consecutiveFailures }, context,
+  })) !== false;
+  if (journaled && !journaledAt) await mark({ journaledAt: now });
+  const mailed = Boolean(mailedAt) || (await notices.sendAlert({
+    userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, destroyToken: null, at: erasedAt,
+  })) !== false;
+  if (mailed && !mailedAt) await mark({ mailedAt: now });
+  if (journaled && mailed) await prisma.kernelErasureNotice.deleteMany({ where: { id } });
+}
+
+/** Reprend les annonces restées dues, une par une : celle qui échoue ne retient pas les autres. */
+export async function resumeErasureNotices(prisma: KernelPrisma, notices: KernelNotices, now: Date): Promise<void> {
+  const due = await prisma.kernelErasureNotice.findMany({ where: { dueAt: { lte: now } }, orderBy: { dueAt: 'asc' }, take: 50 });
+  for (const notice of due) {
+    try {
+      if (now.getTime() - notice.erasedAt.getTime() > KERNEL_NOTICE_GIVE_UP_MS) {
+        logger.error('Kernel erasure notice given up', undefined, { vaultId: notice.vaultId, epoch: notice.epoch });
+        await prisma.kernelErasureNotice.deleteMany({ where: { id: notice.id } });
+        continue;
+      }
+      const mine = await settledWrite(prisma, (tx) => tx.kernelErasureNotice.updateMany({
+        where: { id: notice.id, dueAt: notice.dueAt }, data: { dueAt: new Date(now.getTime() + KERNEL_NOTICE_RETRY_MS) },
+      }));
+      if (mine === 1) await announceErased(prisma, notices, notice, { context: null, destroyAt: KERNEL_DESTROY_AT, now });
+    } catch (error) {
+      logger.error('Kernel erasure notice still due', error, { vaultId: notice.vaultId, epoch: notice.epoch });
+    }
+  }
+}

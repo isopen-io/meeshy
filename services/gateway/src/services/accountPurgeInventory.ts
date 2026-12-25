@@ -61,6 +61,7 @@ export const ACCOUNT_PURGE_INVENTORY: Readonly<Record<string, AccountPurgeVerdic
   kernelVault: erasedBy('eraseKernelOf'),
   kernelSession: erasedBy('eraseKernelOf'),
   kernelDestroyToken: erasedBy('eraseKernelOf'),
+  kernelErasureNotice: erasedBy('eraseKernelOf'),
   e2EEDevice: erasedBy('eraseE2EEDataOfUser'),
   e2EEOneTimePreKey: erasedBy('eraseE2EEDataOfUser'),
   e2EERevokedIdentity: erasedBy('eraseE2EEDataOfUser'),

@@ -1,8 +1,8 @@
 /** Les écritures conditionnelles de My Kernel sur MongoDB (#22267, #22272, #26093). */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
-type KernelModels = 'kernelVault' | 'kernelCategoryKey' | 'kernelItem' | 'kernelAttemptLedger' | 'kernelDestroyToken' | 'kernelSession';
-type KernelTx = Pick<PrismaClient, KernelModels>;
+type KernelModels = 'kernelVault' | 'kernelCategoryKey' | 'kernelItem' | 'kernelAttemptLedger' | 'kernelDestroyToken' | 'kernelSession' | 'kernelErasureNotice' | 'kernelRefusedFile';
+export type KernelTx = Pick<PrismaClient, KernelModels>;
 export type KernelPrisma = Pick<PrismaClient, KernelModels | '$transaction'>;
 type Write = (tx: KernelTx) => Promise<{ count: number }>;
 

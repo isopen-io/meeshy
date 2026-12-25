@@ -92,6 +92,10 @@ function table(defaults: Row = {}, unique: string[][] = []) {
       rows.push(row);
       return { ...row };
     },
+    async createMany({ data }: any) {
+      for (const one of data) await api.create({ data: one });
+      return { count: data.length };
+    },
     async update({ where, data }: any) {
       const r = rows.find((x) => matches(x, where));
       if (!r) throw new Error('Record not found');
@@ -131,6 +135,8 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
     kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
     kernelDestroyToken: table({}),
     kernelSession: table({ openedCategories: [] }),
+    kernelErasureNotice: table({}),
+    kernelRefusedFile: table({ tries: 1 }),
   };
   let queue: Promise<unknown> = Promise.resolve();
   const client = {

@@ -6,7 +6,8 @@
  * chiffrés restent stockés. Au démarrage puis toutes les cinq minutes, ce job
  * finit l'effacement demandé, borné à son époque. Il n'efface rien que son
  * propriétaire, ou l'échelle d'échecs, n'ait déjà décidé d'effacer, et prévient
- * le propriétaire comme l'aurait fait la requête interrompue.
+ * le propriétaire comme l'aurait fait la requête interrompue. Il envoie aussi
+ * l'annonce d'un effacement clos que personne n'a eu le temps de dire (#26096).
  *
  * Un nœud à la fois par coffre (`SET NX`) ; sans magasin de verrous, il passe
  * quand même : l'effacement se rejoue sans dommage. Les deux premières minutes
@@ -15,8 +16,9 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { getCacheStore, type CacheStore } from '../services/CacheStore.js';
-import { announceErased, eraseKernelEpoch, interruptedErasures, type KernelErasure } from '../services/kernel/kernel-erase';
-import { removeKernelFiles } from '../services/kernel/kernel-effects';
+import { announceErased, resumeErasureNotices } from '../services/kernel/kernel-erasure-notice';
+import { eraseKernelEpoch, interruptedErasures, type KernelErasure } from '../services/kernel/kernel-erase';
+import { removeKernelFiles } from '../services/kernel/kernel-refused-files';
 import type { KernelNotices } from '../services/kernel/KernelVaultService';
 import { processMediaObjectStores } from '../services/storage/objects/mediaObjectStoreFactory';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -58,20 +60,20 @@ export class KernelEraseResumeJob {
   async runNow(): Promise<void> {
     const now = this.options.now?.() ?? new Date();
     const erasures = await interruptedErasures(this.prisma, new Date(now.getTime() - KERNEL_ERASE_GRACE_MS));
-    for (const erasure of erasures) await this.resume(erasure);
+    for (const erasure of erasures) await this.resume(erasure, now);
+    await resumeErasureNotices(this.prisma, this.options.notices, now);
   }
 
-  private async resume(erasure: KernelErasure): Promise<void> {
+  private async resume(erasure: KernelErasure, now: Date): Promise<void> {
     const claims = this.options.claims ?? getCacheStore();
     const key = `kernel:erase-resume:${erasure.vaultId}:${erasure.epoch}`;
     const mine = await claims.setnx(key, '1', CLAIM_TTL_SECONDS).catch(() => true);
     if (!mine) return;
     try {
-      const removeFiles = this.options.removeFiles ?? ((keys: readonly string[]) => removeKernelFiles(processMediaObjectStores().store, keys));
-      if (!(await eraseKernelEpoch(this.prisma, erasure, removeFiles))) return;
-      // Le compteur est déjà remis à zéro ; « 0 échec » ferait écrire « à ta demande » au courriel.
-      const consecutiveFailures = erasure.reason === 'FAILURES' ? KERNEL_DESTROY_AT : 0;
-      await announceErased(this.options.notices, erasure, { context: null, consecutiveFailures, destroyAt: KERNEL_DESTROY_AT });
+      const removeFiles = this.options.removeFiles ?? ((keys: readonly string[]) => removeKernelFiles(processMediaObjectStores().store, keys, this.prisma, now));
+      const notice = await eraseKernelEpoch(this.prisma, erasure, removeFiles, now);
+      if (!notice) return;
+      await announceErased(this.prisma, this.options.notices, notice, { context: null, destroyAt: KERNEL_DESTROY_AT, now });
       logger.info('Interrupted Kernel erasure finished', { vaultId: erasure.vaultId, epoch: erasure.epoch });
     } catch (error) {
       logger.error('Interrupted Kernel erasure still unfinished', error, { vaultId: erasure.vaultId, epoch: erasure.epoch });

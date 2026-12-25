@@ -23,6 +23,8 @@ import type { NamedMigration } from './types';
  *
  * `KernelItem [vaultId, depositKeyId]` (#25158, dépôts sans code) y est entré après
  * coup : une base déjà migrée la REJOUE avant d'ouvrir `KERNEL_DEPOSIT_ENABLED`.
+ * `KernelErasureNotice` et `KernelRefusedFile` (#26095, #26096) aussi ; sans leurs index,
+ * leurs reprises marchent, sur des collections presque toujours vides.
  */
 
 type Key = Readonly<Record<string, 1>>;
@@ -46,6 +48,9 @@ export const KERNEL_CONTACT_SUGGESTION_INDEXES: readonly Spec[] = [
   unique('KernelSession', 'tokenHash'),
   plain('KernelSession', 'vaultId'),
   plain('KernelSession', 'expiresAt'),
+  plain('KernelErasureNotice', 'dueAt'),
+  plain('KernelErasureNotice', 'userId'),
+  plain('KernelRefusedFile', 'retryAt'),
   unique('ContactAlias', 'ownerId', 'targetUserId'),
   plain('ContactAlias', 'targetUserId'),
   unique('FriendSuggestion', 'userId', 'suggestedUserId', 'day'),

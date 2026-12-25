@@ -7919,6 +7919,36 @@ model KernelDestroyToken {
   @@index([vaultId])
 }
 
+/// « Ton Kernel est effacé » : ce qu'il reste à dire d'un effacement CLOS (#26096). Naît dans la transaction qui
+/// clôt l'effacement et part une fois le journal et le courriel faits : un arrêt entre les deux ne tait plus rien.
+model KernelErasureNotice {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  vaultId     String    @db.ObjectId
+  userId      String    @db.ObjectId
+  epoch       Int
+  /// La raison de l'effacement, comme `KernelVault.destroyedReason`.
+  reason      String
+  erasedAt    DateTime
+  /// Avant cet instant, l'annonce appartient à celui qui la mène ; après, la reprise la prend.
+  dueAt       DateTime
+  journaledAt DateTime?
+  mailedAt    DateTime?
+
+  @@index([dueAt])
+  @@index([userId])
+}
+
+/// Un fichier chiffré que le stockage a refusé d'effacer (#26095) : il se retente jusqu'à disparaître.
+model KernelRefusedFile {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  key       String
+  tries     Int      @default(1)
+  retryAt   DateTime
+  createdAt DateTime @default(now())
+
+  @@index([retryAt])
+}
+
 /// Session d'ouverture du Kernel : 15 min glissantes, liée à l'appareil qui a ouvert.
 model KernelSession {
   id         String   @id @default(auto()) @map("_id") @db.ObjectId

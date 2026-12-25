@@ -14,6 +14,7 @@ import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
+import { removeKernelFiles } from './kernel-refused-files';
 import type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './KernelVaultService';
 
 const INTERRUPTED_NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
@@ -59,17 +60,6 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
   }
 }
 
-/** Efface les parts d'un fichier du Kernel ; un fichier déjà absent ou refusé ne retient pas les autres. */
-export async function removeKernelFiles(store: MediaObjectStore, keys: readonly string[]): Promise<void> {
-  for (const key of keys) {
-    try {
-      await store.remove(key);
-    } catch (error) {
-      logger.warn('kernel blob not removed', { key, error: error instanceof Error ? error.message : String(error) });
-    }
-  }
-}
-
 /** Le journal de sécurité et les courriels, sans rien de la requête ni du socket. */
 export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user'>, emailService: Pick<EmailService, 'sendKernelAlertEmail' | 'sendKernelInterruptedEmail'> | undefined): KernelNotices {
   const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
@@ -91,24 +81,26 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
             geoLocation: event.context?.location ?? null,
           },
         });
+        return true;
       } catch (error) {
         logger.error('kernel security event not recorded', error);
+        return false;
       }
     },
 
     async sendAlert(request: KernelAlertRequest) {
-      if (!emailService) return;
+      if (!emailService) return true;
       try {
         const user = await prisma.user.findUnique({
           where: { id: request.userId },
           select: { email: true, firstName: true, displayName: true, systemLanguage: true, timezone: true },
         });
-        if (!user?.email) return;
+        if (!user?.email) return true;
         const language = user.systemLanguage === 'fr' ? 'fr' : 'en';
         const locale = language === 'fr' ? 'fr-FR' : 'en-US';
         const tz = safeTimeZone(user.timezone ?? request.context?.timezone ?? null);
         const fmt = (d: Date) => `${formatInTimeZone(d, locale, tz, { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${tz})`;
-        await emailService.sendKernelAlertEmail({
+        const { success, error } = await emailService.sendKernelAlertEmail({
           to: user.email,
           name: user.displayName || user.firstName,
           language,
@@ -123,8 +115,11 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
           destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
         });
+        if (!success) throw new Error(error ?? 'email not sent');
+        return true;
       } catch (error) {
         logger.error('kernel alert email failed', error);
+        return false;
       }
     },
 
@@ -175,6 +170,6 @@ export function processKernelEffects(fastify: FastifyInstance, store: MediaObjec
       broadcastToUser(fastify, userId, SERVER_EVENTS.KERNEL_STATE, { reason, epoch, at: new Date().toISOString(), ...(origin ? { origin } : {}) });
     },
 
-    removeBlobs: (keys) => removeKernelFiles(store, keys),
+    removeBlobs: (keys) => removeKernelFiles(store, keys, fastify.prisma),
   };
 }

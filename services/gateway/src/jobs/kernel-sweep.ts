@@ -1,11 +1,13 @@
 /**
  * Le balayage du Kernel, planifié (#21490) : au démarrage puis toutes les
  * heures. Plusieurs nœuds peuvent passer ensemble : chaque effacement est
- * conditionnel, un seul l'emporte.
+ * conditionnel, un seul l'emporte. Il retente aussi les fichiers que le stockage
+ * a refusé d'effacer (#26095).
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { removeKernelFiles } from '../services/kernel/kernel-effects';
+import { removeKernelFiles, retryRefusedFiles } from '../services/kernel/kernel-refused-files';
 import { sweepKernel, type RemoveKernelFiles } from '../services/kernel/kernel-sweep';
+import type { MediaObjectStore } from '../services/storage/objects/MediaObjectStore';
 import { processMediaObjectStores } from '../services/storage/objects/mediaObjectStoreFactory';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { guardedInterval } from '../utils/guarded-timer.js';
@@ -14,7 +16,7 @@ const logger = enhancedLogger.child({ module: 'KernelSweepJob' });
 
 export const KERNEL_SWEEP_EVERY_MS = 60 * 60 * 1000;
 
-type Options = { readonly now?: () => Date; readonly removeFiles?: RemoveKernelFiles };
+type Options = { readonly now?: () => Date; readonly removeFiles?: RemoveKernelFiles; readonly store?: Pick<MediaObjectStore, 'remove'> };
 
 export class KernelSweepJob {
   private interval: NodeJS.Timeout | null = null;
@@ -36,9 +38,16 @@ export class KernelSweepJob {
   }
 
   async runNow(): Promise<void> {
+    const now = this.options.now?.() ?? new Date();
+    const store = { remove: (key: string) => (this.options.store ?? processMediaObjectStores().store).remove(key) };
+    const refused = await retryRefusedFiles(store, this.prisma, now).catch((error: unknown) => {
+      logger.error('Kernel refused files not retried', error);
+      return null;
+    });
+    if (refused && refused.removed + refused.refused > 0) logger.info('Kernel refused files retried', refused);
     const swept = await sweepKernel(this.prisma, {
-      now: this.options.now?.() ?? new Date(),
-      removeFiles: this.options.removeFiles ?? ((keys) => removeKernelFiles(processMediaObjectStores().store, keys)),
+      now,
+      removeFiles: this.options.removeFiles ?? ((keys) => removeKernelFiles(store, keys, this.prisma, now)),
     });
     if (swept.pendingItems > 0 || swept.sessions > 0) logger.info('Kernel swept', swept);
   }
