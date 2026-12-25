@@ -113,8 +113,9 @@ describe('ce qu’un fil a le droit de demander (#26314)', () => {
   });
 
   test('un invité garde l’action sur ce qui est déjà traduit', async () => {
+    /* En espagnol : la langue du navigateur des témoins (`en-US`) compte parmi celles que cette personne sait lire. */
     const { offers } = (await mount({ hasAccount: false }))();
-    expect([offers(row('m-1')), offers(untranslated)]).toEqual([true, false]);
+    expect([offers(row('m-1', { originalLanguage: 'es' })), offers(row('m-1', { originalLanguage: 'es', translations: [] }))]).toEqual([true, false]);
   });
 });
 
