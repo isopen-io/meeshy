@@ -31,7 +31,6 @@ import { MessageMediaConsumptionService, type MediaConsumptionServed } from './M
 // plus, jamais dupliqué.
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { unsetOrNull } from '../utils/prisma-unset';
 import { computeContiguousPrefix, resolveCursorDeliveredAt, resolveReadAt, resolveReceivedAt } from '../utils/read-exactness';
 import { getExactReadTrackingCutover } from '../config/read-exactness-config';
 import {
@@ -58,6 +57,8 @@ import {
 } from './messaging/freezeMessageStatus';
 import { cascadeReadToDelivered } from './messaging/readDeliveryCascade';
 import { arrivalFloorOf } from './messaging/arrivalFloor';
+import { buildCursorFreshnessGuard, CREATED_AT_FIELD_FOR, OBJECT_ID_RE } from './messaging/cursorFreshness';
+import { markDeliveredTogether } from './messaging/markDeliveredTogether';
 import {
   DELIVERY_FLOOR_SELECT,
   deliveryFloorOf,
@@ -83,81 +84,6 @@ const logger = enhancedLogger.child({ module: 'MessageReadStatusService' });
  * en retard : le curseur rattrapera au passage suivant.
  */
 const EXACT_CURSOR_SCAN_LIMIT = 500;
-
-
-
-// A MongoDB ObjectId hex string is chronologically sortable only to the SECOND
-// (leading 4 bytes = creation timestamp); its next 5 bytes are per-process
-// random. Two messages created in the same second on DIFFERENT gateway
-// processes therefore sort by string in an order unrelated to real recency, so
-// the cursor-advance freshness guard orders by the message's `createdAt`
-// (millisecond precision) instead — see `buildCursorFreshnessGuard`. Only
-// applied when the candidate id looks like a real ObjectId — non-conforming ids
-// (tests, legacy data) skip the guard so behavior is unchanged for callers that
-// don't use ObjectIds (matches the field's pre-atomic-guard behavior).
-const OBJECT_ID_RE = /^[0-9a-f]{24}$/i;
-
-type CursorIdField = "lastDeliveredMessageId" | "lastReadMessageId";
-type CursorCreatedAtField =
-  | "lastDeliveredMessageCreatedAt"
-  | "lastReadMessageCreatedAt";
-
-const CREATED_AT_FIELD_FOR: Record<CursorIdField, CursorCreatedAtField> = {
-  lastDeliveredMessageId: "lastDeliveredMessageCreatedAt",
-  lastReadMessageId: "lastReadMessageCreatedAt",
-};
-
-/**
- * Builds the `OR` half of the cursor-advance `updateMany` WHERE — the atomic
- * freshness guard that decides whether an incoming receipt is newer than what
- * the cursor already records. Ordering is by the message's `createdAt`, NOT its
- * ObjectId hex order (which is only second-accurate and diverges across gateway
- * processes; see `OBJECT_ID_RE`).
- *
- * « Rien d'enregistré » s'écrit `unsetOrNull`, jamais `{ champ: null }`.
- * `_advanceCursor` CRÉE la ligne de curseur avec les seules colonnes de la
- * moitié qu'il avance : un curseur né d'un accusé de REMISE n'a aucune clé
- * `lastReadMessageId` ni `lastReadMessageCreatedAt`, et sur MongoDB une égalité
- * à `null` n'apparie pas une colonne ABSENTE (`utils/prisma-unset.ts`). Les
- * trois branches manquaient alors toutes les trois — la troisième aussi, un
- * `lt` n'appariant jamais une absence — et l'avance de lecture était rejetée
- * comme PÉRIMÉE sur un curseur qui n'avait jamais rien lu : `lastReadMessageId`
- * restait vide et le badge ne retombait pas (#7345, mesuré sur staging).
- *
- * Returns `null` when no guard applies (the caller then matches on
- * participant+conversation alone):
- *   - non-ObjectId ids (tests / legacy data), preserving the historical
- *     pre-guard behavior;
- *   - an ObjectId whose message could not be resolved to a `createdAt`, which
- *     falls back to the historical ObjectId-order guard rather than dropping it.
- */
-export function buildCursorFreshnessGuard(params: {
-  idField: CursorIdField;
-  createdAtField: CursorCreatedAtField;
-  messageId: string;
-  messageCreatedAt: Date | null;
-}): { OR: Array<Record<string, unknown>> } | null {
-  const { idField, createdAtField, messageId, messageCreatedAt } = params;
-  if (!OBJECT_ID_RE.test(messageId)) return null;
-
-  if (!messageCreatedAt) {
-    return { OR: [unsetOrNull(idField), { [idField]: { lt: messageId } }] };
-  }
-
-  return {
-    OR: [
-      // Brand-new cursor: nothing recorded yet.
-      { AND: [unsetOrNull(createdAtField), unsetOrNull(idField)] },
-      // Legacy cursor written before createdAt was tracked: fall back to the
-      // ObjectId order it was recorded under, until this advance upgrades it.
-      { AND: [unsetOrNull(createdAtField), { [idField]: { lt: messageId } }] },
-      // The recorded message is strictly older (correct to the millisecond). A
-      // same-instant sibling from another process is left for the next later
-      // receipt to carry — a transient stall, never a rollback.
-      { [createdAtField]: { lt: messageCreatedAt } },
-    ],
-  };
-}
 
 /**
  * Ce qu'un appelant de `markMessagesAsReceived` peut SAVOIR en plus du curseur
@@ -920,6 +846,22 @@ export class MessageReadStatusService {
       );
       throw error;
     }
+  }
+
+  /**
+   * La remise d'UN message à plusieurs lecteurs connectés, gravée ensemble (#26466). Rend ceux qui sont gravés ; les
+   * autres restent à `markMessagesAsReceived`, dont l'anti-répétition reconnaît ceux d'ici.
+   */
+  async markReceivedTogether(
+    delivery: { readonly conversationId: string; readonly messageId: string; readonly participantIds: readonly string[] }
+  ): Promise<ReadonlySet<string>> {
+    const { conversationId, messageId: latestMessageId } = delivery;
+    const delivered = await markDeliveredTogether(this.prisma, delivery);
+    const now = Date.now();
+    delivered.forEach((participantId) =>
+      MessageReadStatusService.recentActionCache.set(receivedDedupKey({ participantId, conversationId, latestMessageId }), now));
+    if (MessageReadStatusService.recentActionCache.size > 100) MessageReadStatusService.cleanupDedupCache();
+    return delivered;
   }
 
   /**

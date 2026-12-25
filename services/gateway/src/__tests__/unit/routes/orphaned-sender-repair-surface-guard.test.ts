@@ -361,6 +361,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7451 — la fenêtre du gel : `select: { id: true }`, rien d'autre.
   'messaging/freezeMessageStatus.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26466 — la remise groupée : la date du message et celle du précédent, `senderId` en colonne, jamais la relation.
+  'messaging/markDeliveredTogether.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #7740 — anti-répétition de Global : `select: { content: true }`, aucun expéditeur.
   'messaging/messagePostSaveEffects.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7740 — la ligne d'arrivées de Global relit ses messages système (`id`,

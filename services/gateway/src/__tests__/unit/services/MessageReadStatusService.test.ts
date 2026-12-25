@@ -12,7 +12,8 @@
  * @jest-environment node
  */
 
-import { MessageReadStatusService, buildCursorFreshnessGuard } from '../../../services/MessageReadStatusService';
+import { MessageReadStatusService } from '../../../services/MessageReadStatusService';
+import { buildCursorFreshnessGuard } from '../../../services/messaging/cursorFreshness';
 import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
