@@ -37,3 +37,8 @@ object RecentMediaDensity {
     /** La cible du cercle : 44 dès que la tuile le permet, jamais plus de 55 % de son côté — le corps reste à toucher. */
     fun circleTarget(cell: Float): Float = minOf(CIRCLE_MAX, cell.coerceAtLeast(0f) * CIRCLE_SHARE)
 }
+
+/** Quand la bande de la Galerie paraît (#25161, iOS `RecentMediaBandLaw`) : en sélection, ou le panneau agrandi. */
+object RecentMediaBandLaw {
+    fun shows(selectionActive: Boolean, expanded: Boolean): Boolean = selectionActive || expanded
+}
