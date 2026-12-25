@@ -3,6 +3,7 @@ Request Handler - HTTP request validation and payload processing
 Handles request parsing, validation, and audio data conversion.
 """
 
+import asyncio
 import base64
 import logging
 import os
@@ -12,6 +13,7 @@ from contextlib import asynccontextmanager
 import uuid
 
 from utils.audio_path_guard import guard_optional_audio_path
+from utils.media_input import write_recording
 
 logger = logging.getLogger(__name__)
 
@@ -175,8 +177,8 @@ class RequestHandler:
             else:
                 fd, path = tempfile.mkstemp(suffix=suffix)
 
-            with os.fdopen(fd, 'wb') as f:
-                f.write(audio_data)
+            os.close(fd)
+            await asyncio.to_thread(write_recording, path, audio_data)
 
             logger.debug(f"Saved audio to {path} ({len(audio_data)} bytes)")
             return path
@@ -211,7 +213,6 @@ class RequestHandler:
 
         if audio_base64 and not audio_path:
             # Convert base64 to file synchronously
-            import asyncio
             loop = asyncio.get_event_loop()
             temp_path = loop.run_until_complete(self.save_audio_base64(audio_base64, persist))
             return temp_path, temp_path

@@ -22,6 +22,7 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { runFfmpeg } from './ffmpeg-run';
+import { mediaInput } from './media-input';
 
 type RemuxTarget = { readonly format: string; readonly faststart: boolean };
 type FfmpegRunner = (args: string[]) => Promise<void>;
@@ -50,7 +51,7 @@ export function videoRemuxArgs(params: { input: string; output: string; mimeType
   if (!target) throw new Error(`video metadata strip: unsupported ${params.mimeType}`);
   return [
     '-v', 'error',
-    '-i', params.input,
+    ...mediaInput(params.input),
     '-map', '0:v?',
     ...(params.silent ? ['-an'] : ['-map', '0:a?']),
     '-map_metadata', '-1',
