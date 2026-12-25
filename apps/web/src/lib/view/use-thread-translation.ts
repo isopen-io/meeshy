@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
@@ -17,6 +17,7 @@ import { noteReading } from '@/lib/translation/quality';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
+import { browserIdle } from './screen-preload';
 import { deviceTranslationWanted } from './device-translation-request';
 import { messageCarriesVoice, offersMessageTranslation, translatedKindOf, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
@@ -24,9 +25,8 @@ import { useConversationTranslationOffer } from './use-conversation-translation-
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
 import { useTranslationSettings } from './use-display-languages';
 
-/** Demander une traduction ne sert qu'au geste : chargé avec lui, comme le registre qu'il ouvre (`translation/live`). */
-const requestTranslation = async (input: Parameters<(typeof import('./message-translation-request'))['requestMessageTranslation']>[0]): Promise<void> =>
-  (await import('./message-translation-request')).requestMessageTranslation(input);
+/** Demander une traduction ne sert qu'au geste : chargé hors du fil, au repos, pour que le premier geste réponde aussitôt. */
+const loadRequest = () => import('./message-translation-request');
 
 /**
  * LA TRADUCTION, POUR TOUT UN FIL (#26314) — ce que chaque rangée peut offrir,
@@ -80,6 +80,7 @@ export function useThreadTranslation(params: {
     deviceTranslates: capability === 'available',
     isOnline,
   });
+  useEffect(() => browserIdle(() => void loadRequest()), []);
   const show = useCallback(
     (message: Message, language: string, members?: readonly string[]): void => {
       const run = members === undefined ? [message] : messages.filter((candidate) => candidate.id === message.id || members.includes(candidate.id));
@@ -93,15 +94,17 @@ export function useThreadTranslation(params: {
         }
         chooseContentLanguage(member.id, language);
         if (isThere || !canRequest(member)) return;
-        void requestTranslation({
-          message: member,
-          language,
-          conversationId,
-          viewerId,
-          encryptionMode,
-          mayLeaveDevice: serverReads(member),
-          hasDevice: capability === 'available',
-        });
+        void loadRequest().then(({ requestMessageTranslation }) =>
+          requestMessageTranslation({
+            message: member,
+            language,
+            conversationId,
+            viewerId,
+            encryptionMode,
+            mayLeaveDevice: serverReads(member),
+            hasDevice: capability === 'available',
+          }),
+        );
       });
     },
     [messages, settings, canRequest, conversationId, viewerId, encryptionMode, serverReads, capability, noteTranslated],
