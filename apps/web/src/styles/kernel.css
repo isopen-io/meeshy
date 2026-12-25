@@ -1,13 +1,53 @@
+/* Le pavé vivant (#23089), miroir de `KernelPinPadLook.swift`. La teinte est celle de l'hôte (`--kernel-tint`), la marque à
+   défaut ; la touche prend la place que sa surface lui donne (`--kernel-room`), entre 44 et 88 px. */
+.kernel-pad {
+  --tint: var(--kernel-tint, var(--color-ios-brand));
+  container-type: inline-size;
+  width: 100%;
+}
+
+.kernel-keys {
+  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - 236px) / 4.6), 88px);
+  display: grid;
+  grid-template-columns: repeat(3, var(--key));
+  gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3);
+}
+
+.kernel-key {
+  position: relative;
+  width: var(--key);
+  height: var(--key);
+  font-size: max(22px, calc(var(--key) * 0.4));
+  --press-scale: 0.86;
+  --press-return-ms: 420ms;
+  --press-curve: linear(0, 0.45 14%, 0.94 28%, 1.12 40%, 1.06 54%, 0.98 70%, 1);
+  outline-color: var(--tint);
+}
+
+.kernel-key:active:not([aria-disabled='true']) {
+  background-image: linear-gradient(color-mix(in srgb, var(--tint) 38%, transparent) 0 100%);
+}
+
+.kernel-key::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--tint);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .kernel-dot {
   width: 14px;
   height: 14px;
   border-radius: 9999px;
-  border: 2px solid var(--color-ios-brand);
+  border: 2px solid var(--tint);
   transition: background-color 120ms ease-out;
 }
 
 .kernel-dot[data-filled] {
-  background-color: var(--color-ios-brand);
+  background-color: var(--tint);
 }
 
 .kernel-thumb img {
@@ -17,8 +57,28 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .kernel-dot {
+    transition:
+      background-color 120ms ease-out,
+      scale 320ms linear(0, 0.5 16%, 1.08 42%, 0.99 68%, 1);
+  }
+
   .kernel-dot[data-filled] {
-    animation: kernel-dot-in 180ms ease-out;
+    scale: 1.35;
+  }
+
+  /* L'anneau s'échappe au relâché : il est posé sous le doigt, puis s'efface en grandissant. */
+  .kernel-key::after {
+    scale: 1.42;
+    transition:
+      opacity 500ms ease-out,
+      scale 500ms ease-out;
+  }
+
+  .kernel-key:active:not([aria-disabled='true'])::after {
+    opacity: 0.75;
+    scale: 1;
+    transition: none;
   }
 
   .kernel-refused {
@@ -35,12 +95,6 @@
 
   .kernel-wave .kernel-dot:nth-child(3n) {
     animation-delay: 300ms;
-  }
-}
-
-@keyframes kernel-dot-in {
-  50% {
-    transform: scale(1.3);
   }
 }
 

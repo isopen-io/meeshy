@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -27,6 +27,9 @@ export type KernelPageProps = {
   readonly onExit: () => void;
 };
 
+/** La teinte de la conversation et la hauteur que le panneau laisse : le pavé s'y accorde. */
+const HOST = { '--kernel-tint': 'var(--accent)', '--kernel-room': 'calc(min(56dvh, 520px) - 64px)' } as CSSProperties;
+
 const keyOf = ({ id }: KernelEntry): string => `kernel:${id}`;
 
 /**
@@ -50,7 +53,7 @@ export default function KernelPage(props: KernelPageProps) {
 function Entered({ vault, names, sendPasswordLink, onExit, ...pick }: KernelPageProps & { readonly vault: KernelVault }) {
   const threshold = useKernelThreshold(vault);
   return (
-    <div data-kernel-page>
+    <div data-kernel-page style={HOST}>
       <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onExit}>
         {() => <Pick vault={vault} {...pick} />}
       </KernelThreshold>
