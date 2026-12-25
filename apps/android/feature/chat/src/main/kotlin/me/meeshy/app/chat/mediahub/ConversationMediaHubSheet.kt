@@ -174,7 +174,7 @@ internal fun ConversationMediaHubContent(
             is MediaHubLaunch.ChatLink -> openChatLink(context, launch.url, accentColor.toArgb())
             is MediaHubLaunch.GatewayFile ->
                 viewModel.carrier(item.messageId)?.let { carrier ->
-                    carrier.attachments.firstOrNull { it.id == item.attachment?.id }?.let { onOpenFile(carrier, it) }
+                    carrier.attachments.firstOrNull { it.id == item.attachment?.id }?.let { onOpenFile(carrier, it.copy(fileUrl = launch.url)) }
                 }
             is MediaHubLaunch.Video -> video = OpenedVideo(item, launch)
             MediaHubLaunch.Refused -> Toast.makeText(context, R.string.chat_exit_blocked_title, Toast.LENGTH_SHORT).show()

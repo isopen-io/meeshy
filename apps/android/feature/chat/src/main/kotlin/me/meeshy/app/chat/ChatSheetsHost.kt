@@ -239,8 +239,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     var fileViewer by remember { mutableStateOf<FileViewerRequest?>(null) }
     var hubContactSeeds by remember { mutableStateOf(emptyMap<String, ContactCardResolutionScope>()) }
+    var hubDocuments by remember { mutableStateOf(emptyMap<String, HubDocument>()) }
     val openHubFile: (ApiMessage, ApiMessageAttachment) -> Unit = { carrier, attachment ->
         hubContactSeeds = hubContactSeeds + (attachment.id to hubContactSeed(carrier, attachment))
+        hubDocuments = hubDocuments + (attachment.id to HubDocument(carrier, attachment.fileUrl))
         actions.onHubFileOpen(carrier.id, attachment)
     }
     val contactGate = LocalChatContactCardScope.current
@@ -248,7 +250,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         request = fileViewer,
         accent = accentColor,
         onOpenConversation = host.navigation.onOpenConversation,
-        onKeepInKernel = rememberDocumentKernelKeep(fileViewer, state) { fileViewer = null },
+        onKeepInKernel = rememberDocumentKernelKeep(fileViewer, state, hubDocuments[fileViewer?.attachmentId]) { fileViewer = null },
     ) { fileViewer = null }
     FileAttachmentDownloadOverlay(
         download = state.fileDownload,

@@ -58,6 +58,23 @@ internal fun List<BubbleContent>.documentKernelKeepRequest(
     ?.onlyPiece(attachmentId)
     ?.menuKernelKeepRequest(conversationIsEndToEnd, nowMillis)
 
+/** Un document ouvert depuis le hub « Médias, liens et documents » : son porteur, et l'adresse que le hub en a résolue. */
+internal class HubDocument(val carrier: ApiMessage, val url: String?)
+
+/**
+ * [documentKernelKeepRequest], hub compris (#24616) : un porteur que le fil n'a pas chargé se juge sur lui-même, par la loi
+ * des pleins écrans ([fullscreenKernelKeepRequest]) ; dès que le fil le tient, c'est le fil qui répond, même pour refuser.
+ */
+internal fun List<BubbleContent>.openedDocumentKernelKeepRequest(
+    attachmentId: String,
+    hub: HubDocument?,
+    conversationIsEndToEnd: Boolean,
+    nowMillis: Long,
+): KernelKeepRequest? {
+    if (hub == null || any { it.messageId == hub.carrier.id }) return documentKernelKeepRequest(attachmentId, conversationIsEndToEnd, nowMillis)
+    return hub.carrier.fullscreenKernelKeepRequest(attachmentId, hub.url, conversationIsEndToEnd)
+}
+
 private fun BubbleContent.menuKernelKeepRequest(conversationIsEndToEnd: Boolean, nowMillis: Long): KernelKeepRequest? {
     val facts = menuEntryFacts(hasThread = false, conversationIsEndToEnd, nowMillis, offersKernel = true)
     if (MessageMenuEntries.Entry.KEEP_IN_KERNEL !in MessageMenuEntries.offers(facts)) return null
