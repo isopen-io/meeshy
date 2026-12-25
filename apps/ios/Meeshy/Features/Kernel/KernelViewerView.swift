@@ -69,7 +69,9 @@ struct KernelViewerView: View {
         failed = false
         progress = nil
         do {
-            data = try await model.content(of: entry) { progress = $0 }
+            let content = try await model.content(of: entry) { progress = $0 }
+            data = content
+            await model.drawMissingPoster(of: entry, from: content)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true

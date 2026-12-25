@@ -1,5 +1,7 @@
 import AVFoundation
 import Foundation
+import MeeshySDK
+import UIKit
 
 /// **L'affiche d'une vidéo du Kernel** (#23119) : la première image lisible, en JPEG ≤ 256 px, comme la vignette
 /// d'une image — scellée ensuite dans le manifeste avec elle. Le clair ne quitte JAMAIS la mémoire : AVFoundation
@@ -72,6 +74,28 @@ nonisolated enum KernelVideoPoster {
         let seconds = duration.seconds
         guard seconds.isFinite, seconds > 0 else { return nil }
         return Int((seconds * 1000).rounded())
+    }
+}
+
+extension KernelVaultModel {
+    /// L'affiche d'une vidéo gardée avant qu'on sache la tirer (#23136) : prise du contenu qu'on vient d'ouvrir, avec la durée
+    /// qui lui manque. En mémoire seulement : ni la passerelle ni le disque ne la reçoivent, elle s'efface avec les clés.
+    func drawMissingPoster(of entry: KernelEntry, from data: Data) async {
+        guard entry.manifest.thumbnail == nil else { return }
+        let startedAt = epoch
+        guard let reading = await KernelVideoPoster.read(from: data, mimeType: entry.manifest.mimeType),
+              let poster = reading.poster, let image = UIImage(data: poster),
+              epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
+        thumbnails.store(image, for: entry.id)
+        let drawn = KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.drawn(with: reading, poster: poster))
+        setEntries(listed.map { $0.id == entry.id ? drawn : $0 }, for: entry.row.category)
+    }
+}
+
+private extension KernelManifest {
+    func drawn(with reading: KernelVideoPoster.Reading, poster: Data) -> KernelManifest {
+        KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width ?? reading.width, height: height ?? reading.height,
+                       durationMs: durationMs ?? reading.durationMs, thumbnail: poster, addedAt: addedAt, source: source)
     }
 }
 
