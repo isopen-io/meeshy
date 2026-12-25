@@ -161,11 +161,17 @@ final class StoryCommentsKitGuardTests: XCTestCase {
         XCTAssertTrue(overlay.contains("leading: .systemImage(\"clock.badge.xmark\"), kind: .err"))
     }
 
+    /// #26315 — la version se choisit par la marque de traduction commune. Les deux moitiés restent gardées : le texte
+    /// de la rangée bascule par K26 sur la version choisie, et le geste est animé par la marque, jamais par une courbe
+    /// écrite ici.
     func test_theRow_flipsByK26() throws {
         let row = try source("StoryCommentRowView.swift")
         XCTAssertFalse(row.contains(".easeInOut("))
-        XCTAssertTrue(row.contains(".meeshyMotion(.flip, value: showOriginal)"))
-        XCTAssertTrue(row.contains("meeshyWithMotion(.flip, reduceMotion: reduceMotion)"))
+        XCTAssertTrue(row.contains(".meeshyMotion(.flip, value: translation.chosen)"))
+        XCTAssertTrue(row.contains("CommentMetaLine("), "la rangée monte la ligne méta commune, qui porte la marque")
+        let mark = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/SocialTranslationView.swift")
+        XCTAssertFalse(mark.contains(".easeInOut("))
+        XCTAssertTrue(mark.contains("meeshyWithMotion(.morph, reduceMotion: reduceMotion) { translation.show(language, of: content) }"))
     }
 
     /// Une seule bannière de citation, son ✕ au verre du kit.

@@ -32,6 +32,7 @@ final class FeedPostCardValueSizeGuardTests: XCTestCase {
         ("ComposerSeedTarget", MemoryLayout<ComposerSeedTarget>.size, 128),
         ("AudioFullscreenSource", MemoryLayout<AudioFullscreenSource>.size, 256),
         ("CommentImagerButton", MemoryLayout<CommentImagerButton>.size, 64),
+        ("SocialVoiceTranslated", MemoryLayout<SocialVoiceTranslated>.size, 96),
         ("FeedPostRow", MemoryLayout<FeedPostRow>.size, 1_536),
         ("FeedView", MemoryLayout<FeedView>.size, 3_072),
     ]

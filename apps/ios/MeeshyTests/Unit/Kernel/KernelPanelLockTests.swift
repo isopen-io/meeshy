@@ -162,7 +162,7 @@ final class KernelPanelLockTests: XCTestCase {
         let sheet = try String(contentsOf: kernel.appendingPathComponent("Features/Kernel/SourcesSheet.swift"), encoding: .utf8)
         let panel = try String(contentsOf: kernel.appendingPathComponent("Features/Main/Components/ComposerAddPanelView.swift"),
                                encoding: .utf8)
-        XCTAssertTrue(sheet.contains("kernel.leave()\n        panelReturn?()"), "Sortir verrouille, puis rend l'onglet")
+        XCTAssertTrue(sheet.contains("KernelLingering.shared.hostClosed(kernel)\n        panelReturn?()"), "Sortir verrouille, puis rend l'onglet")
         XCTAssertTrue(panel.contains(".environment(\\.composerPanelReturn"), "le panneau sait où revenir")
     }
 

@@ -319,7 +319,7 @@ final class MediaSaveCoordinator: ObservableObject {
         await keepWhole(messageId, subject: .message, owner: account(), keeper: keeper, preparing: prepare)
     }
 
-    /// Un message, ou le lien d'une publication, pour `owner`, le compte du geste.
+    /// Un message, ou le lien d'une publication ou d'une communauté, pour `owner`, le compte du geste.
     private func keepWhole(_ messageId: String, subject: KernelKeptParcel.Subject, owner: String?, keeper: KernelBackgroundKeep,
                            preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         guard !isProcessing, kernelBatch == nil else { return }
@@ -488,8 +488,8 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// **Une COMMUNAUTÉ** (#26059) : son lien, comme une publication.
-    func keepInKernel(_ mark: KernelCommunityMark, keeper: KernelBackgroundKeep = .shared,
-                      account: @MainActor () -> String? = { AuthManager.shared.activeAccountId }) async {
+    func keepInKernel(_ mark: KernelCommunityMark, keeper: KernelBackgroundKeep = .shared) async {
+        guard mayLeave(nil) else { return }
         let owner = account()
         await keepWhole(mark.communityId, subject: .community, owner: owner, keeper: keeper) { _ in
             KernelKeptPreparer.prepare(mark, account: owner)

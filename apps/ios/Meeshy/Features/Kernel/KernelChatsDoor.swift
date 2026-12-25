@@ -4,18 +4,21 @@ import MeeshyUI
 import SwiftUI
 import UIKit
 
-/// Combien de temps le Kernel reste ouvert quand on en sort vers les Chats (#26056). Par défaut : pas du tout. Jamais
-/// plus que la session du serveur, qui s'éteint seule au bout d'un quart d'heure sans usage.
+/// Combien de temps le Kernel reste ouvert quand on en sort vers les Chats (#26056). Par défaut : pas du tout, et
+/// 5 minutes au plus (D7) ; toute valeur inconnue vaut « immédiatement ».
 nonisolated enum KernelStay: Int, CaseIterable, Identifiable, Sendable {
     case none = 0
     case oneMinute = 60
     case fiveMinutes = 300
-    case fifteenMinutes = 900
 
     var id: Int { rawValue }
 
-    static func stored(for account: String?, in defaults: UserDefaults = .standard) -> KernelStay {
-        account.map { defaults.integer(forKey: key($0)) }.flatMap(KernelStay.init) ?? .none
+    /// Ce que l'app sert. D7 veut, pendant le délai, un Kernel SANS clé maîtresse, une capsule « Kernel encore ouvert », un
+    /// réglage au trousseau et une horloge monotone : tant que cet état n'existe pas, sortir referme aussitôt.
+    static let served: [KernelStay] = [.none]
+
+    static func stored(for account: String?, in defaults: UserDefaults = .standard, served: [KernelStay] = served) -> KernelStay {
+        account.map { defaults.integer(forKey: key($0)) }.flatMap(KernelStay.init).flatMap { served.contains($0) ? $0 : nil } ?? .none
     }
 
     func store(for account: String?, in defaults: UserDefaults = .standard) {
@@ -141,14 +144,14 @@ struct KernelChatsDoor {
     var known: @MainActor (String) async -> Bool = { id in
         await CacheCoordinator.shared.conversations.load(for: "list").snapshot()?.contains { $0.id == id } ?? false
     }
-    var ask: @MainActor (String) async throws -> Void = { _ = try await ConversationService.shared.getByIdTypedRefusals($0) }
+    /// Supprimée pour tous, une conversation est encore servie, `isActive` à faux.
+    var ask: @MainActor (String) async throws -> Bool? = { try await ConversationService.shared.getByIdTypedRefusals($0).isActive }
 
     @MainActor
     func answer(for conversationId: String) async -> Answer {
         if await known(conversationId) { return .reachable }
         do {
-            try await ask(conversationId)
-            return .reachable
+            return try await ask(conversationId) == false ? .gone : .reachable
         } catch {
             return Self.isGone(error) ? .gone : .unreachable
         }
@@ -250,7 +253,7 @@ struct KernelStaySection: View {
     var body: some View {
         Section {
             Picker(KernelChatsCopy.stay, selection: $stay) {
-                ForEach(KernelStay.allCases) { Text($0.title).tag($0) }
+                ForEach(KernelStay.served) { Text($0.title).tag($0) }
             }
             .accessibilityIdentifier("kernel.settings.stay")
         } footer: {

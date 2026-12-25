@@ -315,8 +315,9 @@ final class KernelKeepRemovalTests: XCTestCase {
     /// jetait le message, et le bon code ne gardait rien.
     func test_presentedByItsHost_whileAnotherSheetCloses_keepsEverythingOnceOpened() async throws {
         for delay in [0, 100, 300] {
-            // L'hôte ne nomme aucun compte : la feuille et la garde suivent celui de la session.
-            let bench = try await bench(owner: AuthManager.shared.activeAccountId)
+            // L'hôte ne nomme aucun compte : la feuille suit celui de `KernelBackgroundKeep.activeAccounts()`, lu ici à la même source.
+            let owner = AuthManager.shared.currentUser?.id
+            let bench = try await bench(owner: owner)
             let host = Hosted()
             let coordinator = MediaSaveCoordinator()
             let screen = RenderedScreen(HostScreen(host: host, coordinator: coordinator, model: bench.model, keeper: bench.keeper)
@@ -326,7 +327,7 @@ final class KernelKeepRemovalTests: XCTestCase {
 
             host.showsOther = false
             try await Task.sleep(for: .milliseconds(delay))
-            coordinator.kernelBatch = KernelKeepBatch(items: photos(2), owner: AuthManager.shared.activeAccountId)
+            coordinator.kernelBatch = KernelKeepBatch(items: photos(2), owner: owner)
             try await settle()
             try await settle()
             XCTAssertTrue(screen.says(KernelKeepCopy.mediaCount(2)), "la feuille est revenue, \(delay) ms")
