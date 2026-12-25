@@ -66,6 +66,7 @@ internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onCl
             subtitle = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_hint else R.string.kernel_setup_code_digitsHint),
             warning = entry.rejection?.let { rejectionLine(it) },
             rejection = entry.rejections,
+            allowsAlphanumeric = false,
             modifier = Modifier.fillMaxSize(),
             onSubmit = { code ->
                 val next = entry.receive(code)
