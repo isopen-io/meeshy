@@ -26,7 +26,7 @@ struct KernelKeepLine: Identifiable {
         hasPreview = true
     }
 
-    /// Un message se garde entier : une seule ligne, quel que soit le nombre de ses fichiers. D'une publication, le lien.
+    /// Un message se garde entier : une seule ligne, quel que soit le nombre de ses fichiers. D'une publication ou d'une communauté, le lien.
     init(_ parcel: KernelKeptParcel) {
         guard parcel.subject == .message else {
             let kind = KernelBookmarkCopy.kind(parcel.messageType)
@@ -35,7 +35,7 @@ struct KernelKeepLine: Identifiable {
             symbol = KernelBookmarkCopy.symbol(parcel.messageType)
             title = parcel.author.isEmpty ? kind : parcel.author
             subtitle = parcel.excerpt ?? (parcel.author.isEmpty ? nil : kind)
-            folder = KernelBookmarkCopy.folder
+            folder = KernelBookmarkCopy.folder(parcel.subject)
             folderSymbol = "link"
             spoken = [title, kind, parcel.excerpt].compactMap { $0 }.joined(separator: ", ") + ". " + KernelBookmarkCopy.linkOnly
             hasPreview = false

@@ -43,6 +43,38 @@ struct KernelLivePostReaderTests {
         #expect(cache.cachedResponse(for: request) == nil)
     }
 
+    private static func communityAddress(_ id: String) -> String {
+        CommunitiesEndpoint.byId(id: id).absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL)
+    }
+
+    @Test("une communauté gardée se lit de même : sa réponse ordinaire, sans en-tête du Kernel ni trace")
+    func servedCommunity() async throws {
+        let id = UUID().uuidString, (api, cache) = Self.client()
+        let body = Data("""
+        {"success":true,"data":{"id":"\(id)","identifier":"mshy_cuisine","name":"Cuisine","isPrivate":false,"createdBy":"awa",
+         "createdAt":"2026-12-23T10:00:00.000Z"}}
+        """.utf8)
+        StickerStoreStubProtocol.enqueue([.ok(body, headers: ["Cache-Control": "max-age=3600"])], for: Self.communityAddress(id))
+
+        guard case .served(let community) = await KernelLivePostReader(api: api).read(communityId: id) else { Issue.record("refusée"); return }
+
+        #expect(community.name == "Cuisine")
+        let request = try #require(StickerStoreStubProtocol.requests(to: Self.communityAddress(id)).first)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer jeton")
+        #expect(request.allHTTPHeaderFields?.keys.contains { $0.lowercased().contains("kernel") } == false)
+        #expect(cache.cachedResponse(for: request) == nil)
+    }
+
+    @Test("une communauté fermée ou perdue est indisponible, une panne se retente", arguments: [
+        (404, KernelKeptCard.unavailable), (403, .unavailable), (401, .signedOut), (503, .unreachable),
+    ])
+    func refusedCommunity(status: Int, expected: KernelKeptCard) async {
+        let id = UUID().uuidString, (api, _) = Self.client()
+        StickerStoreStubProtocol.enqueue([.init(status: status, body: Data(#"{"success":false}"#.utf8))], for: Self.communityAddress(id))
+        guard case .refused(let card) = await KernelLivePostReader(api: api).read(communityId: id) else { Issue.record("servie"); return }
+        #expect(card == expected)
+    }
+
     @Test("chaque refus dit sa raison, et une panne n'est jamais une suppression", arguments: [
         (404, #"{"success":false,"code":"POST_DELETED"}"#, KernelKeptCard.deleted),
         (404, #"{"success":false,"code":"POST_NOT_FOUND"}"#, .unavailable),

@@ -456,6 +456,15 @@ final class MediaSaveCoordinator: ObservableObject {
         }
     }
 
+    /// **Une COMMUNAUTÉ** (#26059) : son lien, comme une publication.
+    func keepInKernel(_ mark: KernelCommunityMark, keeper: KernelBackgroundKeep = .shared,
+                      account: @MainActor () -> String? = { AuthManager.shared.activeAccountId }) async {
+        let owner = account()
+        await keepInKernel(messageId: mark.communityId, subject: .community, keeper: keeper) { _ in
+            KernelKeptPreparer.prepare(mark, account: owner)
+        }
+    }
+
     /// Ce que la préparation d'un ajout rend, hors du fil principal ; le message se compose au retour.
     private nonisolated enum KernelPreparation: Sendable {
         case success(KernelIncoming)

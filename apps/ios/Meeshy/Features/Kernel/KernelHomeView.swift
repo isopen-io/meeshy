@@ -17,7 +17,7 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
-    /// Les publications relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
+    /// Les publications et les communautés relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
     @StateObject private var bookmarks = KernelLiveBookmarks()
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
@@ -79,8 +79,10 @@ struct KernelHomeView: View {
     @ViewBuilder private var content: some View {
         if current == .messages {
             KernelKeptList(model: model, deletes: deliver == nil)
-        } else if current == .publications {
-            KernelBookmarkList(model: model, bookmarks: bookmarks, isBrowsing: deliver == nil)
+        } else if current == .publications || current == .communities {
+            KernelBookmarkList(model: model, bookmarks: bookmarks, folder: current == .communities ? .communities : .publications,
+                               isBrowsing: deliver == nil)
+                .id(current)
         } else if searchesEverywhere, let search {
             let found = KernelSearch.found(listed, words: search.words)
             if found.isEmpty {
