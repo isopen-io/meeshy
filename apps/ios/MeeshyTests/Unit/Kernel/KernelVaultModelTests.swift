@@ -711,6 +711,27 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(try KernelCrypto.openParts(uploaded.map(\.bytes), dek: dek), plain)
     }
 
+    /// #24641 — un élément ajouté paraît sans attendre de relecture, et une relecture ne le double pas.
+    func test_add_showsTheItemWithoutWaiting_thenOneRereadingConfirmsIt() async throws {
+        let ck = KernelCrypto.randomKey()
+        let (model, service, _) = try await openedModel(categoryKey: ck)
+        await service.serve(rows: [try Self.sealedRow(id: "avant", categoryKey: ck)])
+        await model.loadEntries(.image)
+        let before = await service.itemRequests.count
+
+        let kept = await model.add(KernelIncoming(data: Data(repeating: 3, count: 64), name: "plage.jpg", mimeType: "image/jpeg",
+                                                  category: .image, source: "publication"), relists: false)
+
+        XCTAssertTrue(kept)
+        XCTAssertEqual(model.entries[.image]?.map(\.manifest.name).first, "plage.jpg")
+        XCTAssertEqual(model.entries[.image]?.count, 2)
+        let after = await service.itemRequests.count
+        XCTAssertEqual(after, before, "aucune relecture par élément")
+        let shown = try XCTUnwrap(model.entries[.image]?.first)
+        XCTAssertEqual(try KernelVaultModel.manifest(of: shown.row, categoryKey: ck, depositKey: nil).name, "plage.jpg",
+                       "la ligne montrée s'ouvre comme celle que servira la passerelle")
+    }
+
     /// La validation passe côté serveur mais sa réponse se perd : le nouvel
     /// essai retrouve l'élément déjà validé, n'envoie plus rien et n'en crée
     /// pas un second.

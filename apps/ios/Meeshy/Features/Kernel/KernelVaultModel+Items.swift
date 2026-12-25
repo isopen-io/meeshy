@@ -200,8 +200,9 @@ extension KernelVaultModel {
     // MARK: - Ranger (N11)
 
     /// Chiffre sur l'appareil, envoie les parts, valide. Le serveur ne reçoit
-    /// que des octets scellés et une taille arrondie.
-    func add(_ incoming: KernelIncoming) async -> Bool {
+    /// que des octets scellés et une taille arrondie. L'élément paraît aussitôt ; `relists: false` laisse à l'appelant
+    /// d'un lot UNE relecture à la fin (`relist`), au lieu d'une par élément (#24641).
+    func add(_ incoming: KernelIncoming, relists: Bool = true) async -> Bool {
         isWorking = true
         let interval = KernelSignpost.begin(.add)
         defer {
@@ -220,10 +221,11 @@ extension KernelVaultModel {
             let clientItemId = incoming.clientItemId
             let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: ck, clientItemId: clientItemId)
             incoming.origin.startsWithCode()
+            let sealedManifest = try KernelCrypto.sealManifest(manifest, dek: dek)
+            let cipherSize = KernelCrypto.cipherSize(plainSize: incoming.data.count)
             let created = try await service.createItem(
                 clientItemId: clientItemId, category: incoming.category,
-                encryptedManifest: try KernelCrypto.sealManifest(manifest, dek: dek),
-                wrappedDek: wrappedDek, cipherSize: KernelCrypto.cipherSize(plainSize: incoming.data.count),
+                encryptedManifest: sealedManifest, wrappedDek: wrappedDek, cipherSize: cipherSize,
                 partCount: partCount, session: token)
             // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
             uncertain.remove(incoming.id)
@@ -231,13 +233,29 @@ extension KernelVaultModel {
                 try await sendParts(of: incoming, to: created.id, partCount: partCount, dek: dek, token: token, since: startedAt)
             }
             guard epoch == startedAt else { return true }
-            await loadEntries(incoming.category)
-            await refresh()
+            show(KernelEntry(id: created.id, row: KernelItemRow(
+                id: created.id, clientItemId: clientItemId, category: incoming.category, cipherSize: cipherSize,
+                partCount: partCount, encryptedManifest: sealedManifest, wrappedDek: wrappedDek, createdAt: Date()), manifest: manifest))
+            if relists { await relist([incoming.category]) }
             return true
         } catch {
             if epoch == startedAt { handle(error) }
             return false
         }
+    }
+
+    /// En tête de son dossier s'il est déjà lu ; un dossier jamais lu reste à lire, sans se faire passer pour complet.
+    private func show(_ entry: KernelEntry) {
+        guard let listed = entries[entry.row.category] else { return }
+        setEntries([entry] + listed.filter { $0.id != entry.id }, for: entry.row.category)
+    }
+
+    /// Après un ajout ou un lot (#24641) : chaque dossier touché relu UNE fois, puis l'état du coffre. Rien si l'on est sorti.
+    func relist(_ categories: Set<KernelCategory>) async {
+        let open = KernelCategory.allCases.filter { categories.contains($0) && isReadable($0) }
+        guard !open.isEmpty else { return }
+        for category in open { await loadEntries(category) }
+        await refresh()
     }
 
     /// Chaque part, scellée puis envoyée à son tour, puis la validation. Un
