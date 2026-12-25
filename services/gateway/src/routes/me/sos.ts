@@ -49,7 +49,7 @@ export default async function sosMeRoutes(fastify: FastifyInstance): Promise<voi
     onRequest: [fastify.authenticate],
     preHandler: [triggers.middleware()],
     schema: {
-      description: 'Trigger an SOS: my Blood links are alerted at once with the position and battery I send. A second press while it runs re-alerts nobody.',
+      description: 'Trigger an SOS: my Blood links are alerted at once with the position and battery I send. A second press while it runs re-alerts only the ones no device of theirs has received yet.',
       tags: ['me'],
       summary: 'Trigger an SOS',
       response: { 200: envelope({ type: 'object', properties: { state: ownStateSchema, reached: { type: 'number' } } }), ...sosErrors },

@@ -150,6 +150,10 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
         reprendre();
       };
     },
+    /** Les pushs suspendus ne répondront jamais (la passerelle s'est arrêtée) ; les suivants repartent normalement. */
+    oublierLesSuspens: () => {
+      enSuspens.clear();
+    },
     bloquer: (blockerId: string) => {
       ligne(blockerId).blockedUserIds = [PERSONNE];
     },
