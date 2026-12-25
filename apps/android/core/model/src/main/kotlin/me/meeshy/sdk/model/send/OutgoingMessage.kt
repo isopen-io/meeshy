@@ -40,9 +40,9 @@ data class OutgoingMessage(
 ) {
     val text: String get() = content.trim()
 
-    /** Un lieu seul est un contenu envoyable ; texte vide + aucune pièce + aucun lieu ne l'est pas. */
+    /** Un lieu seul, ou un sticker par sa référence, est un contenu envoyable ; un message vide ne l'est pas. */
     val isSendable: Boolean
-        get() = SendEligibility.canSend(content, attachments.ids.orEmpty(), location)
+        get() = SendEligibility.canSend(content, attachments.ids.orEmpty(), location) || sticker?.byReference != null
 
     /**
      * Le corps REST. La requête n'envoie que la durée éphémère et le bit d'effet, JAMAIS une échéance locale (#7451).

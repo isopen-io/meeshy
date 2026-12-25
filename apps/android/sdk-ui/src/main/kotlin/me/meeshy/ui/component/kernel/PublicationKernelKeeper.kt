@@ -65,7 +65,7 @@ public class PublicationKernelKeeper internal constructor(private val keeping: K
     /**
      * Le geste qui LANCE un rendu : ce qu'il rend prend le fichier une fois écrit, à une adresse `content:` de Meeshy, et le
      * garde chez le compte du geste. Le fichier est lu, puis `release` l'efface ; une adresse illisible l'efface aussitôt.
-     * [isStillPermitted] relit la permission au serveur juste avant de garder : refusée ou illisible, rien n'est gardé.
+     * [isStillPermitted] relit la permission au serveur juste avant de garder : `false`, rien n'est gardé ; elle lève quand elle ne se lit pas.
      */
     public fun rendering(
         provenance: KeepProvenance? = null,

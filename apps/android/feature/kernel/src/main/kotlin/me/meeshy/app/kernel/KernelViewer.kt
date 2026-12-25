@@ -190,7 +190,10 @@ private fun ViewerFailure(modifier: Modifier, onRetry: () -> Unit) {
     }
 }
 
-/** Avant toute lecture, et dès que l'écran s'arrête : aucun contenu, pas même un texte ou une image déjà montrés. */
+/**
+ * Avant toute lecture, et dès que l'écran s'arrête : l'état ne tient plus aucun contenu. Compose ne recompose pas une fenêtre
+ * arrêtée : un texte déjà posé reste donc dans son nœud jusqu'au retour, où il part avant d'être redessiné.
+ */
 private fun unread(mimeType: String): Viewing =
     if (KernelViewerKind.of(mimeType) == KernelViewerKind.NONE) Viewing.NoPreview else Viewing.Reading(0.0)
 

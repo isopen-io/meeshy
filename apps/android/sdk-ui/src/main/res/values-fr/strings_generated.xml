@@ -558,6 +558,7 @@
     <string name="slide_rail_delete_confirm_action">Supprimer</string>
     <string name="slide_rail_delete_confirm_title">Supprimer cette scène ?</string>
     <string name="sticker_flat_chip_duo">Duo</string>
+    <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instant</string>
     <string name="sticker_flat_chip_normal">Normal</string>
     <string name="sticker_flat_chips_label">Types de stickers</string>
@@ -566,9 +567,17 @@
     <string name="sticker_flat_search_empty">Aucun sticker ne répond à cette recherche</string>
     <string name="sticker_flat_search_prompt">Chercher : un mot, une humeur</string>
     <string name="sticker_flat_shop_more">Plus de stickers</string>
+    <string name="sticker_gif_empty">KLIPY n\'a rien trouvé</string>
+    <string name="sticker_gif_failed">KLIPY ne répond pas pour l\'instant</string>
+    <string name="sticker_gif_item">GIF</string>
+    <string name="sticker_gif_kind_gifs">GIF</string>
+    <string name="sticker_gif_kind_label">Ce que KLIPY montre</string>
+    <string name="sticker_gif_kind_stickers">Stickers</string>
+    <string name="sticker_gif_powered_by">Powered by KLIPY</string>
     <string name="sticker_instant_field_heure">Heure</string>
     <string name="sticker_instant_field_lieu">Lieu</string>
     <string name="sticker_instant_field_meteo">Météo</string>
+    <string name="sticker_ref_media_unavailable">GIF indisponible</string>
     <string name="sticker_sheet_close">Fermer</string>
     <string name="sticker_sheet_instants_hint">Ce que vous écrivez s’affiche sur le sticker</string>
     <string name="sticker_sheet_instants_lieu">Lieux</string>

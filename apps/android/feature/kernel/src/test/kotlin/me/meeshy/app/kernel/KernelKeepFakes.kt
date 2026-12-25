@@ -184,8 +184,11 @@ internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int 
         ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission), "stamp", { "Photo" },
     )
 
-/** Ce que rend une permission relue trop tard : retirée, ou illisible. */
-internal val WITHDRAWN_PERMISSIONS = listOf<suspend () -> Boolean>({ false }, { throw IOException("illisible") })
+/** Une permission qui ne se relit pas la première fois, faute de réseau, puis qui est toujours là. */
+internal fun permissionReadLater(): suspend () -> Boolean {
+    val asked = AtomicInteger(0)
+    return { if (asked.getAndIncrement() == 0) throw IOException("illisible") else true }
+}
 
 /** Les épingles de l'appareil, en mémoire. */
 internal fun memoryPins() = KernelDepositPins(InMemorySecureStore())

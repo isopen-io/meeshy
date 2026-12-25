@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -133,6 +134,7 @@ internal class StickerFlatView(
             (if (capabilities.construction != null) setOf(StickerKind.INSTANT) else emptySet()) +
             (if (capabilities.construction?.library != null) setOf(StickerKind.NORMAL) else emptySet()),
         smileys = smileys,
+        gif = capabilities.gif != null,
     )
 }
 
@@ -157,7 +159,13 @@ private fun StickerFlatHost(view: StickerFlatView, search: ComposerPanelPageSear
     val current = StickerFlatChip.resolved(chosen, view.offered)
     val shop = view.capabilities.shop.takeIf { shopOpen }
     val openShop: (() -> Unit)? = view.capabilities.shop?.let { { shopOpen = true } }
+    val onGif = current == StickerFlatChip.GIF && shop == null && search?.isEverywhere() != true
+    val prompt = if (onGif) StickerGifShelf.SEARCH_PROMPT else stringResource(R.string.sticker_flat_search_prompt)
     BackHandler(enabled = shop != null) { shopOpen = false }
+    DisposableEffect(search, onGif) {
+        search?.onPrompt?.invoke(StickerGifShelf.SEARCH_PROMPT.takeIf { onGif })
+        onDispose { search?.onPrompt?.invoke(null) }
+    }
 
     Column(Modifier.fillMaxSize()) {
         if (view.offered.size > 1) {
@@ -169,10 +177,11 @@ private fun StickerFlatHost(view: StickerFlatView, search: ComposerPanelPageSear
         }
         if (shop != null) StickerShopHeader { shopOpen = false }
         if (search == null && shop == null) {
-            StickerSearchField(query, { query = it }, Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs))
+            StickerSearchField(query, { query = it }, Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs), prompt)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                onGif && current != null -> StickerFlatPage(view, current, openShop, search?.text?.invoke() ?: query)
                 search != null && search.text().isNotBlank() -> StickerPanelSearchPage(view, current, shop, search, openShop)
                 shop != null -> shop()
                 query.isNotBlank() -> StickerFlatSearchPage(view, query, openShop)

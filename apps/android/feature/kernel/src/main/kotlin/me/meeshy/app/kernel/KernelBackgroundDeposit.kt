@@ -18,6 +18,8 @@ import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.vault.KernelDepositOutcome
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelKeepPermit
+import me.meeshy.core.kernel.vault.KernelProblem
 
 /**
  * La garde SANS code (#25158) : aucune feuille, aucun coffre, aucune clé du Kernel — l'arrière-plan ne la coupe donc pas,
@@ -70,12 +72,17 @@ class KernelBackgroundDeposit @Inject constructor(
             try {
                 KernelKeepRun.resume(run.items, from = 0) { item ->
                     if (!isActive || !stays(run)) return@resume false
-                    if (!item.isStillPermitted()) {
-                        refused += item
-                        done++
-                        return@resume true
-                    }
+                    val permit = item.permit()
                     if (!isActive || !stays(run)) return@resume false
+                    when (permit) {
+                        KernelKeepPermit.GRANTED -> Unit
+                        KernelKeepPermit.UNREADABLE -> return@resume false.also { failure = KernelDepositOutcome.Stopped(KernelProblem.GENERIC) }
+                        KernelKeepPermit.WITHDRAWN -> {
+                            refused += item
+                            done++
+                            return@resume true
+                        }
+                    }
                     when (val outcome = depositor.deposit(item, pin)) {
                         KernelDepositOutcome.Kept -> true.also { done++ }
                         is KernelDepositOutcome.Failure -> false.also { failure = outcome }

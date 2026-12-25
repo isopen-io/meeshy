@@ -1,10 +1,12 @@
 package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -14,6 +16,7 @@ import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelKeepPermit
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
 import org.junit.After
@@ -79,23 +82,58 @@ class KernelBackgroundKeepTest {
 
     /** #22821 : la feuille du code a pu rester ouverte longtemps ; l'auteur qui retire sa permission entre-temps est obéi. */
     @Test
-    fun `a permission withdrawn or unreadable when the code is given seals nothing and says so`() = runBlocking {
-        for (permission in WITHDRAWN_PERMISSIONS) {
-            val gateway = KeepGateway()
-            val parts = KeepParts(gateway, appScope)
-            val vault = openVault(gateway)
-            val rendered = keptMedia("oeuvre.mp4", mimeType = "video/mp4", permission = permission)
-            val mine = keptMedia("a.jpg")
+    fun `a permission withdrawn when the code is given seals nothing and says so`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val rendered = keptMedia("oeuvre.mp4", mimeType = "video/mp4", permission = { false })
+        val mine = keptMedia("a.jpg")
 
-            parts.background.keep(listOf(rendered, mine), from = 0, vault = vault, owner = "me") {}.join()
+        parts.background.keep(listOf(rendered, mine), from = 0, vault = vault, owner = "me") {}.join()
 
-            assertThat(gateway.created).containsExactly(mine.clientItemId)
-            assertThat(rendered.isReleased).isTrue()
-            assertThat(parts.announcer.kept.single()).containsExactly(mine)
-            assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
-            assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.mp4")
-            assertThat(parts.announcer.stops).isEmpty()
-        }
+        assertThat(gateway.created).containsExactly(mine.clientItemId)
+        assertThat(rendered.isReleased).isTrue()
+        assertThat(parts.announcer.kept.single()).containsExactly(mine)
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+        assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.mp4")
+        assertThat(parts.announcer.stops).isEmpty()
+    }
+
+    /** Une coupure réseau ne dit rien de l'auteur : rien ne part, et « Réessayer » tient encore le rendu. */
+    @Test
+    fun `a permission the network hides seals nothing, and the retry still holds the rendering`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val rendered = keptMedia("oeuvre.jpg", permission = permissionReadLater())
+        val again = CopyOnWriteArrayList<KernelIncoming>()
+
+        parts.background.keep(listOf(rendered), from = 0, vault = openVault(gateway), owner = "me") { again += it }.join()
+
+        assertThat(gateway.created).isEmpty()
+        assertThat(rendered.isReleased).isFalse()
+        assertThat(parts.announcer.refusals).isEmpty()
+        assertThat(parts.announcer.stops.single().problem).isEqualTo(KernelProblem.GENERIC)
+        parts.announcer.stops.single().retry()
+        assertThat(again).containsExactly(rendered)
+        assertThat(rendered.permit()).isEqualTo(KernelKeepPermit.GRANTED)
+    }
+
+    /** L'app quittée pendant la relecture n'a rien appris de l'auteur : ni refus, ni échec du réseau. */
+    @Test
+    fun `leaving the app while the permission is read again is an interruption, not a refusal`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val asked = CompletableDeferred<Unit>()
+        val rendered = keptMedia("oeuvre.jpg", permission = { asked.complete(Unit); awaitCancellation() })
+        val job = parts.background.keep(listOf(rendered), from = 0, vault = openVault(gateway), owner = "me") {}
+        withTimeout(2_000) { asked.await() }
+
+        parts.background.leaveAll()
+        job.join()
+
+        assertThat(parts.announcer.refusals).isEmpty()
+        assertThat(rendered.isReleased).isFalse()
+        assertThat(parts.announcer.stops.single().problem).isNull()
     }
 
     @Test

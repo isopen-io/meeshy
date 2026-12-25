@@ -326,6 +326,21 @@ class SceneExportCoordinatorTest {
         assertThat((runs + growing).map { it.exists() }).containsExactly(false, true, true).inOrder()
     }
 
+    /** « Réessayer » reste offert tant que le toast n'est pas fermé, l'appli eût-elle dormi des heures. */
+    @Test
+    fun `un rendu prete au Kernel echappe a l age jusqu a ce qu on le rende`() {
+        val directory = folder.newFolder()
+        val rendered = File(File(directory, "pret").apply { mkdirs() }, "scene.mp4").apply { writeText("x") }
+        val later = System.currentTimeMillis() + 10 * SceneExportFiles.MAX_AGE_MILLIS
+        SceneExportFiles.lend(rendered)
+
+        SceneExportFiles.sweepExpired(directory, later)
+        assertThat(rendered.exists()).isTrue()
+
+        SceneExportFiles.discard(rendered)
+        assertThat(directory.listFiles()).isEmpty()
+    }
+
     @Test
     fun `le calque peint est libere quand le bake s arrete, quelle qu en soit la raison`() = runTest {
         var released = 0

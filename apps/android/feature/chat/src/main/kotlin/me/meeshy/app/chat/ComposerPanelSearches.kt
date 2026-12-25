@@ -41,6 +41,7 @@ internal class ComposerPanelSearches {
     private val texts = mutableStateMapOf<ComposerDrawerTab, String>()
     private val everywhere = mutableStateMapOf<ComposerDrawerTab, Unit>()
     private val searchable = mutableStateMapOf<ComposerDrawerTab, Unit>()
+    private val prompts = mutableStateMapOf<ComposerDrawerTab, String>()
 
     fun text(tab: ComposerDrawerTab): String = texts[tab].orEmpty()
 
@@ -78,6 +79,7 @@ internal class ComposerPanelSearches {
         onWrite = { write(tab, it) },
         onEverywhere = { if (it) searchEverywhere(tab) else leaveEverywhere(tab) },
         onSearchable = { if (it) searchable[tab] = Unit else searchable.remove(tab) },
+        onPrompt = { if (it == null) prompts.remove(tab) else prompts[tab] = it },
         nothing = { outcome, filterName ->
             when (outcome) {
                 ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(filterName, tint) { searchEverywhere(tab) }
@@ -88,7 +90,7 @@ internal class ComposerPanelSearches {
     )
 
     fun field(tab: ComposerDrawerTab, label: String): MeeshyAddPanelSearch =
-        MeeshyAddPanelSearch(label = label, text = { text(tab) }, onChange = { write(tab, it) })
+        MeeshyAddPanelSearch(label = prompts[tab] ?: label, text = { text(tab) }, onChange = { write(tab, it) })
 }
 
 @Composable

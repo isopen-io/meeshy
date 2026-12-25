@@ -40,6 +40,7 @@ public class StickerConstruction(
  *   liste.
  * - [entryContent] : le dessin d'une entrée non-emoji des Favoris/Récents ; sans lui, ces entrées sont des
  *   orphelines (ignorées à l'affichage, jamais purgées).
+ * - [gif] : la puce GIF de KLIPY (#22993).
  */
 @Immutable
 public class StickerCapabilities(
@@ -53,6 +54,7 @@ public class StickerCapabilities(
     public val construction: StickerConstruction? = null,
     public val shop: (@Composable () -> Unit)? = null,
     public val entryContent: (@Composable (entry: StickerUsageEntry, modifier: Modifier) -> Unit)? = null,
+    public val gif: StickerGifShelf? = null,
 ) {
     public fun knows(entry: StickerUsageEntry): Boolean =
         entry.kind == StickerUsageEntry.Kind.EMOJI || entryContent != null

@@ -43,7 +43,7 @@ public class KernelKeepRequest(
     public val provenance: KeepProvenance? = null,
     /**
      * Demandé une fois le média lu, juste avant de garder (#22821) : la permission montrée au geste peut venir d'un cache.
-     * Une permission retirée ou illisible ferme, rien n'est gardé. `null` : ce média n'en dépend pas.
+     * `false` : retirée, rien n'est gardé. Une lecture qui échoue LÈVE : rien ne part, et la garde se réessaie. `null` : ce média n'en dépend pas.
      */
     public val isStillPermitted: (suspend () -> Boolean)? = null,
 ) {
