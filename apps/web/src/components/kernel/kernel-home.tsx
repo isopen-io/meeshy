@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -19,7 +19,7 @@ import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
-import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useFocusWhenLost, useKernelText } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
@@ -175,6 +175,7 @@ export type KernelLanding = { readonly tab: KernelTab };
 
 export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly session: KernelSession; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
   const text = useKernelText();
+  const root = useRef<HTMLDivElement>(null);
   const [tab, setTab] = useState<KernelTab>(landing?.tab ?? 'RECENTS');
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
   const [shownId, setShownId] = useState<string | null>(null);
@@ -196,6 +197,7 @@ export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewin
     if (landing !== null) change(landing.tab);
   }, [landing]);
   const isViewing = shown !== undefined;
+  useFocusWhenLost(root, `${isClosed}:${isViewing}`);
   useEffect(() => {
     onViewing(isViewing);
     return () => onViewing(false);
@@ -239,7 +241,7 @@ export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewin
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-5xl gap-4 py-2" data-kernel-home={tab}>
+    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} className={`mx-auto grid w-full max-w-5xl gap-4 py-2 ${QUIET_FOCUS}`} data-kernel-home={tab}>
       <KernelTabs tab={tab} onTab={change} />
       <KernelLeftoverNotice session={session} />
       <AddingList adding={session.adding} />

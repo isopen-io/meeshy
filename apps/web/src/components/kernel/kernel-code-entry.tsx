@@ -99,7 +99,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   }, []);
 
   return (
-    <div ref={pad} tabIndex={-1} role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad outline-none grid justify-items-center gap-6">
+    <div ref={pad} tabIndex={-1} role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad outline-none focus-visible:shadow-none grid justify-items-center gap-6">
       <div key={refusals} className={`flex h-6 items-center gap-4 ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, index) => (
           <span key={index} className="kernel-dot" style={{ '--dot': index } as CSSProperties} data-filled={index < filled ? '' : undefined} />

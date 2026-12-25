@@ -18,7 +18,7 @@ import type { fetchPiece } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, LoadProblem, RankBadge, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, LoadProblem, QUIET_FOCUS, RankBadge, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
 
 export type OwnMediaDeps = {
@@ -145,7 +145,7 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean; readonly onA
   }, [scenes.data, onAbsent]);
   const { coming, hasFailed, join } = useJoining(props);
   const items = scenes.data?.pages.flatMap((page) => page.items) ?? [];
-  const nextProblem = isCut(scenes) && scenes.isFetchingNextPage ? 'kernel.web.offline' : scenes.isFetchNextPageError ? 'kernel.web.space.error' : null;
+  const nextProblem = isCut(scenes) ? 'kernel.web.offline' : scenes.isFetchNextPageError ? 'kernel.web.space.error' : null;
   const keepOf = (media: SceneMedia): (() => void) | null => {
     const lot = canKeep ? keepableOf(media, items) : null;
     return lot === null ? null : () => void deps.kernel.keep(lot);
@@ -168,7 +168,7 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean; readonly onA
       ) : (
         <NoScene scenes={scenes} />
       )}
-      {scenes.hasNextPage ? <NextPage isLoading={scenes.isFetchingNextPage} problem={nextProblem === null ? null : text.say(nextProblem)} onReach={() => void scenes.fetchNextPage()} /> : null}
+      {scenes.hasNextPage ? <NextPage isLoading={scenes.isFetchingNextPage || isCut(scenes)} problem={nextProblem === null ? null : text.say(nextProblem)} onReach={() => void scenes.fetchNextPage()} /> : null}
     </div>
   );
 }
@@ -221,7 +221,7 @@ export default function OwnMediaPanel({ text, onBack, ...page }: OwnMediaPanelPr
   return (
     <KernelTextProvider value={text}>
       <section data-own-media className="flex flex-col" style={{ maxHeight: 'min(56dvh, 520px)' }}>
-        <div ref={body} tabIndex={-1} {...named} aria-label={title} data-own-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 outline-none">
+        <div ref={body} tabIndex={-1} {...named} aria-label={title} data-own-body className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 ${QUIET_FOCUS}`}>
           {shown === 'kernel' ? (
             <Suspense fallback={null}>
               <Page {...page} onExit={leaveKernel} />

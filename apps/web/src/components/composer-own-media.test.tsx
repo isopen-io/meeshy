@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import { sessionStore } from '@/lib/api/session';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -40,6 +41,17 @@ describe('la tuile « Meeshy » du panneau d’ajout (#21489)', () => {
     expect([await shown('authenticated'), await shown('anonymous')]).toEqual(['offerte', 'absente']);
     mediaLibraryAvailability.learnAbsent();
     expect(await shown('authenticated')).toBe('absente');
+  });
+
+  test('sans Scènes mais avec un Kernel servi, elle se montre dès que la passerelle l’a dit', async () => {
+    const asked: string[] = [];
+    let isServed = false;
+    const undo = [stubGlobal(kernelOffer, 'isOffered', () => isServed), stubGlobal(kernelOffer, 'prepare', async () => { asked.push('kernel'); isServed = true; })];
+    mediaLibraryAvailability.learnAbsent();
+    const host = await mounter.mount(<Probe />);
+    await act(async () => sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u1' } } as never }));
+    expect([host.textContent, asked]).toEqual(['offerte', ['kernel']]);
+    undo.forEach((restore) => restore());
   });
 
   test('revenir du panneau rend le focus à sa tuile', async () => {
