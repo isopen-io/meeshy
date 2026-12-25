@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,9 +114,12 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
 /** Sous l'aperçu, la feuille reste composée — le code tapé y attend — mais un lecteur d'écran ne la parcourt plus. */
 internal fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) clearAndSetSemantics {} else this
 
-/** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
+/**
+ * Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor].
+ * Un lien ou un message dit où il va : il se lit en entier, sans prendre plus de la moitié de la feuille.
+ */
 @Composable
-private fun KernelKeepLayout(
+internal fun KernelKeepLayout(
     items: List<KernelIncoming>,
     subject: KernelKeptSubject?,
     vault: KernelVault?,
@@ -124,12 +129,14 @@ private fun KernelKeepLayout(
 ) {
     val floor = keepListFloor(items.size)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
+        val half = maxHeight / 2
+        val codeHeight = maxOf(maxHeight - floor, half)
         Column {
-            Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
+            Box(modifier = if (subject == null) Modifier.heightIn(max = codeHeight) else Modifier.weight(1f, fill = false)) { code() }
+            val whole = Modifier.heightIn(max = half).verticalScroll(rememberScrollState())
             when (subject) {
-                is KernelKeptSubject.Link -> KernelKeepLink(subject.mark)
-                is KernelKeptSubject.Message -> KeepMessage(subject, vault)
+                is KernelKeptSubject.Link -> Box(modifier = whole) { KernelKeepLink(subject.mark) }
+                is KernelKeptSubject.Message -> Box(modifier = whole) { KeepMessage(subject, vault) }
                 null -> KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
             }
         }
