@@ -14,18 +14,23 @@
  *    l'accord ou de l'accès efface (`withdrawn`), et la bannière déjà livrée est REMPLACÉE par une
  *    levée neutre (`lifted`, même fil). Un épisode clos laisse une pierre tombale : le même rapport,
  *    rejoué, ne le rouvre pas.
+ * 4. `sweepOwedFalls` (le balayage) : l'alerte qu'aucun appareil d'un Sang prévenu à l'ouverture n'a reçue
+ *    repart, par push seul et de plus en plus espacée (`relations/alertResend.ts`), tant que la chute est
+ *    assez récente pour être rapportée.
  *
  * Les envois partent HORS verrou, un lecteur après l'autre : chacun relit l'épisode, ses lecteurs ET
  * la loi juste avant de partir, et le dernier mot est corrigé après coup chez qui a été atteint
  * pendant qu'il se périmait (leçons des audits de #18738 et #18753). Rien ne part vers un lecteur que
  * la loi refuse. Aucun journal ne porte l'instant d'une chute. JAMAIS un message de conversation.
  */
-import type { FallAnnouncement, FallClearedReason, FallSnapshot, FallState } from '@meeshy/shared/types/fall-detection';
+import { FALL_DETECTION_CONFIG, type FallAnnouncement, type FallClearedReason, type FallSnapshot, type FallState } from '@meeshy/shared/types/fall-detection';
 import type { InactivityLastBattery, InactivityLastPosition } from '@meeshy/shared/types/inactivity-check';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { fallAnnouncementOf, fallReportVerdict, fallStep, fallTombstoneCovers, fallUrgencyStep, isFallLive, servedFall } from '@meeshy/shared/utils/fall-detection';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
+import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed } from '../relations/alertResend';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -33,6 +38,7 @@ import {
   hasFallBanner,
   isFallLockBusy,
   markFallBanner,
+  owedFalls,
   readFall,
   readFallOpenings,
   readFallTombstone,
@@ -74,6 +80,7 @@ export type FallReportOutcome = { readonly kind: 'too-old' | 'in-future' | 'cons
 type Departure = { readonly readerId: string; readonly delivered: boolean };
 
 const MINUTE_MS = 60_000;
+const SWEEPS_IN_FLIGHT = 20;
 
 const safely = (send: () => void): void => {
   try {
@@ -96,6 +103,14 @@ const emitCleared = (deps: FallRelayDeps, readerId: string, emitterId: string, r
 const liveOrNull = (deps: FallRelayDeps, stored: StoredFall | null): StoredFall | null => (stored && isFallLive(stored, iso(deps)) ? stored : null);
 
 const sameEpisode = (a: StoredFall | null, b: StoredFall): boolean => a !== null && a.detectedAt === b.detectedAt && a.openedAt === b.openedAt;
+
+/** Qui sort de l'épisode en sort entièrement : ni sa livraison, ni une alerte encore due ne lui survivent. */
+const withoutReaders = (stored: StoredFall, leaving: (readerId: string) => boolean): StoredFall => ({
+  ...stored,
+  servedTo: stored.servedTo.filter((id) => !leaving(id)),
+  deliveredTo: stored.deliveredTo.filter((id) => !leaving(id)),
+  owed: stored.owed.filter((entry) => !leaving(entry.userId)),
+});
 
 /** L'alerte de cet épisode a-t-elle été livrée à ce Sang ? Le registre, ou la marque posée sans verrou juste après le push. */
 async function bannerDelivered(deps: FallRelayDeps, emitterId: string, stored: StoredFall, readerId: string): Promise<boolean> {
@@ -120,12 +135,15 @@ async function sees(deps: FallRelayDeps, emitterId: string, readerId: string): P
   return (await fallAllowedAmong(deps.prisma, { subjectId: emitterId, otherIds: [readerId], subjectIs: 'target', now: nowDate(deps) })).has(readerId);
 }
 
-/** L'épisode est-il ENCORE le même, ce lecteur encore servi, et la loi le laisse-t-elle encore voir ? */
-async function stillServed(deps: FallRelayDeps, emitterId: string, readerId: string, stored: StoredFall): Promise<boolean> {
+/** L'épisode relu, s'il est ENCORE le même, que ce lecteur y est encore servi et que la loi le laisse encore voir. */
+async function episodeStillServedTo(deps: FallRelayDeps, emitterId: string, readerId: string, stored: StoredFall): Promise<StoredFall | null> {
   const current = liveOrNull(deps, await readFall(deps.cache, emitterId));
-  if (!sameEpisode(current, stored) || !current?.servedTo.includes(readerId)) return false;
-  return sees(deps, emitterId, readerId);
+  if (!sameEpisode(current, stored) || !current?.servedTo.includes(readerId)) return null;
+  return (await sees(deps, emitterId, readerId)) ? current : null;
 }
+
+const stillServed = async (deps: FallRelayDeps, emitterId: string, readerId: string, stored: StoredFall): Promise<boolean> =>
+  (await episodeStillServedTo(deps, emitterId, readerId, stored)) !== null;
 
 /** L'état servi à UN lecteur : ce que sa loi de position et sa loi de batterie lui ouvrent déjà. */
 async function servedStateFor(deps: FallRelayDeps, emitterId: string, readerId: string, stored: StoredFall): Promise<FallState> {
@@ -159,7 +177,7 @@ async function closeEpisodeLocked(deps: FallRelayDeps, userId: string): Promise<
 type ReportStep =
   | { readonly kind: 'consent-required'; readonly departed: readonly Departure[] }
   | { readonly kind: 'deduplicated' }
-  | { readonly kind: 'recorded'; readonly stored: StoredFall; readonly urgent: boolean; readonly departed: readonly Departure[] };
+  | { readonly kind: 'recorded'; readonly stored: StoredFall; readonly departed: readonly Departure[] };
 
 /**
  * Une chute rapportée. Refusée trop vieille ou dans le futur avant toute lecture ; refusée sans
@@ -180,17 +198,29 @@ export async function reportFall(deps: FallRelayDeps, params: { readonly userId:
     const step = fallStep(previous, { detectedAt: params.detectedAt, at });
     if (!step.opened) return { kind: 'deduplicated' };
     const audience = await audienceOf(deps, params.userId);
-    const stored: StoredFall = { ...step.state, servedTo: [...audience], deliveredTo: [] };
-    await storeFall(deps.cache, params.userId, stored, deps.now());
     const urgency = fallUrgencyStep(await readFallOpenings(deps.cache, params.userId), at);
+    const stored: StoredFall = { ...step.state, servedTo: [...audience], deliveredTo: [], urgent: urgency.urgent, owed: owedTo([...audience], at) };
+    if (stored.owed.length > 0) await watchOwed(deps, params.userId);
+    await storeFall(deps.cache, params.userId, stored, deps.now());
     await storeFallOpenings(deps.cache, params.userId, urgency.openings);
-    return { kind: 'recorded', stored, urgent: urgency.urgent, departed: await departuresOf(deps, params.userId, previous, (id) => !audience.has(id)) };
+    return { kind: 'recorded', stored, departed: await departuresOf(deps, params.userId, previous, (id) => !audience.has(id)) };
   });
   if (outcome.kind === 'deduplicated') return { kind: 'deduplicated' };
   await sendDepartures(deps, params.userId, outcome.departed);
   if (outcome.kind === 'consent-required') return { kind: 'consent-required' };
-  if (outcome.stored.servedTo.length > 0) await fanOutDetected(deps, params.userId, outcome.stored, outcome.urgent);
+  if (outcome.stored.servedTo.length > 0) await fanOutDetected(deps, params.userId, outcome.stored);
   return { kind: 'recorded' };
+}
+
+/** L'alerte est suivie jusqu'à sa livraison. Le suivi indisponible ne fait JAMAIS échouer un rapport, et se tait : ce module ne tient aucun journal. */
+const watchOwed = (deps: FallRelayDeps, userId: string): Promise<void> =>
+  owedFalls.add(deps.cache, userId, FALL_DETECTION_CONFIG.maxReportAgeMinutes * 60).catch(() => undefined);
+
+/** Le push d'alerte vers UN Sang ; livré, sa bannière est marquée aussitôt, sans verrou. */
+async function pushDetected(deps: FallRelayDeps, emitterId: string, stored: StoredFall, readerId: string): Promise<boolean> {
+  if (!(await pushSafely(deps, { readerId, emitterId, kind: 'detected', at: fallAnnouncementOf(stored).at, urgent: stored.urgent }))) return false;
+  await markFallBanner(deps.cache, { emitterId, readerId, record: stored, now: deps.now() }).catch(() => undefined);
+  return true;
 }
 
 /**
@@ -203,25 +233,29 @@ export async function reportFall(deps: FallRelayDeps, params: { readonly userId:
  * aussitôt, sans verrou (`markFallBanner`) ; un verrou resté pris à l'inscription ne fait donc jamais
  * échouer un rapport rangé et poussé, et la réponse comme la levée retrouvent la bannière.
  */
-async function fanOutDetected(deps: FallRelayDeps, userId: string, stored: StoredFall, urgent: boolean): Promise<void> {
-  const announcement = fallAnnouncementOf(stored);
+async function fanOutDetected(deps: FallRelayDeps, userId: string, stored: StoredFall): Promise<void> {
   const reached: string[] = [];
-  const delivered = new Set<string>();
+  const pushed = new Map<string, boolean>();
   for (const readerId of stored.servedTo) {
     const state = await servedStateFor(deps, userId, readerId, stored);
-    if (!(await stillServed(deps, userId, readerId, stored))) continue;
-    emitDetected(deps, readerId, state, announcement);
+    const current = await episodeStillServedTo(deps, userId, readerId, stored);
+    if (current === null) continue;
+    emitDetected(deps, readerId, state, fallAnnouncementOf(stored));
     reached.push(readerId);
-    if (!(await pushSafely(deps, { readerId, emitterId: userId, kind: 'detected', at: announcement.at, urgent }))) continue;
-    delivered.add(readerId);
-    await markFallBanner(deps.cache, { emitterId: userId, readerId, record: stored, now: deps.now() }).catch(() => undefined);
+    if (stillClaimed(current.owed, stored.owed, readerId)) pushed.set(readerId, await pushDetected(deps, userId, stored, readerId));
   }
-  if (reached.length === 0) return;
+  if (reached.length > 0) await settleDetected(deps, userId, stored, reached, pushed);
+}
+
+/** Après l'envoi : les livraisons et les échecs se rangent sous le verrou, et le dernier mot est corrigé chez qui en est sorti PENDANT. */
+async function settleDetected(deps: FallRelayDeps, userId: string, stored: StoredFall, reached: readonly string[], pushed: ReadonlyMap<string, boolean>): Promise<void> {
+  const delivered = new Set([...pushed].filter(([, received]) => received).map(([readerId]) => readerId));
   const after = await withFallLock(deps.cache, userId, async () => {
     const current = await readFall(deps.cache, userId);
     if (!current || !sameEpisode(current, stored)) return { current, departed: [] as readonly string[] };
     const kept = [...delivered].filter((id) => current.servedTo.includes(id));
-    if (kept.length > 0) await storeFall(deps.cache, userId, { ...current, deliveredTo: [...new Set([...current.deliveredTo, ...kept])] }, deps.now());
+    const owed = [...pushed].reduce((due, [readerId, received]) => answeredBy(due, readerId, received), current.owed);
+    if (pushed.size > 0) await storeFall(deps.cache, userId, { ...current, deliveredTo: [...new Set([...current.deliveredTo, ...kept])], owed }, deps.now());
     return { current, departed: reached.filter((id) => !current.servedTo.includes(id)) };
   }).catch(async (error: unknown) => {
     if (!isFallLockBusy(error)) throw error;
@@ -266,6 +300,62 @@ async function correctAfterDetected(deps: FallRelayDeps, userId: string, stored:
     if (await stillMarked(readerId)) await pushSafely(deps, { readerId, emitterId: userId, kind: 'responded', at: minuteOf(deps) });
     await forgetBanner(deps, userId, readerId);
   }
+}
+
+type ResendStep = { readonly stored: StoredFall; readonly due: readonly string[]; readonly departed: readonly Departure[] };
+
+/**
+ * Sous le verrou : les alertes à relancer maintenant, réservées. L'audience est rejugée — qui l'a perdue sort de
+ * l'épisode —, et une bannière déjà marquée vaut livraison. `null` : rien à envoyer ; épisode clos, livré à tous ou
+ * trop ancien, il n'est plus suivi.
+ */
+async function claimFallResend(deps: FallRelayDeps, emitterId: string): Promise<ResendStep | null> {
+  return withFallLock(deps.cache, emitterId, async () => {
+    const stored = liveOrNull(deps, await readFall(deps.cache, emitterId));
+    if (!stored || stored.owed.length === 0 || fallReportVerdict(stored.detectedAt, iso(deps)) === 'too-old') {
+      await owedFalls.remove(deps.cache, emitterId);
+      return null;
+    }
+    const due = dueOnSweep(stored.owed, deps.now());
+    if (due.length === 0) return null;
+    const audience = await audienceOf(deps, emitterId);
+    const outside = (readerId: string): boolean => !audience.has(readerId);
+    const departed = await departuresOf(deps, emitterId, stored, outside);
+    const kept = withoutReaders(stored, outside);
+    const marks = await Promise.all(due.map(async ({ userId }) => ((await bannerDelivered(deps, emitterId, stored, userId)) ? [userId] : [])));
+    const arrived = marks.flat();
+    const owed = withoutOwed(kept.owed, arrived);
+    const next: StoredFall = { ...kept, deliveredTo: [...new Set([...kept.deliveredTo, ...arrived.filter((id) => audience.has(id))])], owed: claimed(owed, due, iso(deps)) };
+    await storeFall(deps.cache, emitterId, next, deps.now());
+    return { stored: next, due: due.map((entry) => entry.userId).filter((id) => next.owed.some((entry) => entry.userId === id)), departed };
+  });
+}
+
+/** Une passe sur UNE chute : le renvoi, par push seul, l'épisode et la loi relus juste avant chacun. Rend `false` quand rien n'est parti. */
+async function resendFall(deps: FallRelayDeps, emitterId: string): Promise<boolean> {
+  const step = await claimFallResend(deps, emitterId);
+  if (step === null) return false;
+  await sendDepartures(deps, emitterId, step.departed);
+  const attempts = await Promise.all(step.due.map(async (readerId) => {
+    const current = await episodeStillServedTo(deps, emitterId, readerId, step.stored);
+    if (current === null || !stillClaimed(current.owed, step.stored.owed, readerId)) return [];
+    return [[readerId, await pushDetected(deps, emitterId, step.stored, readerId)] as const];
+  }));
+  const pushed = new Map(attempts.flat());
+  if (pushed.size === 0) return false;
+  await settleDetected(deps, emitterId, step.stored, [...pushed.keys()], pushed);
+  return true;
+}
+
+/**
+ * Le balayage des alertes dues : rend le nombre de chutes relancées. Une chute en erreur ne retient pas les autres et
+ * sera reprise à la passe suivante ; l'échec se dit à la fin, par un nombre seul — jamais par ce que la lecture portait.
+ */
+export async function sweepOwedFalls(deps: FallRelayDeps): Promise<number> {
+  const outcomes = await settleWithConcurrency(await owedFalls.users(deps.cache), SWEEPS_IN_FLIGHT, (emitterId) => resendFall(deps, emitterId));
+  const failures = outcomes.filter((outcome) => outcome.status === 'rejected').length;
+  if (failures > 0) throw new Error(`${failures} alerte(s) de chute non relancée(s), reprises à la passe suivante`);
+  return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length;
 }
 
 /**
@@ -326,8 +416,7 @@ async function dropOutsideAudience(deps: FallRelayDeps, emitterId: string): Prom
     const audience = await audienceOf(deps, emitterId);
     const outside = (id: string): boolean => !audience.has(id);
     const departed = await departuresOf(deps, emitterId, stored, outside);
-    const kept = (id: string): boolean => audience.has(id);
-    if (departed.length > 0) await storeFall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter(kept), deliveredTo: stored.deliveredTo.filter(kept) }, deps.now());
+    if (departed.length > 0) await storeFall(deps.cache, emitterId, withoutReaders(stored, outside), deps.now());
     return departed;
   });
 }
@@ -336,9 +425,9 @@ async function dropReaders(deps: FallRelayDeps, emitterId: string, readerIds: re
   return withFallLock(deps.cache, emitterId, async () => {
     const stored = liveOrNull(deps, await readFall(deps.cache, emitterId));
     if (!stored) return [];
-    const departed = await departuresOf(deps, emitterId, stored, (id) => readerIds.includes(id));
-    const kept = (id: string): boolean => !readerIds.includes(id);
-    if (departed.length > 0) await storeFall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter(kept), deliveredTo: stored.deliveredTo.filter(kept) }, deps.now());
+    const leaving = (id: string): boolean => readerIds.includes(id);
+    const departed = await departuresOf(deps, emitterId, stored, leaving);
+    if (departed.length > 0) await storeFall(deps.cache, emitterId, withoutReaders(stored, leaving), deps.now());
     return departed;
   });
 }
@@ -377,7 +466,7 @@ export async function refreshFallBetween(deps: FallRelayDeps, params: { readonly
         return { kind: 'gained', stored: next };
       }
       if (!after && before) {
-        await storeFall(deps.cache, emitterId, { ...stored, servedTo: stored.servedTo.filter((id) => id !== readerId), deliveredTo: stored.deliveredTo.filter((id) => id !== readerId) }, deps.now());
+        await storeFall(deps.cache, emitterId, withoutReaders(stored, (id) => id === readerId), deps.now());
         return { kind: 'lost', departure: { readerId, delivered: await bannerDelivered(deps, emitterId, stored, readerId) } };
       }
       return null;
