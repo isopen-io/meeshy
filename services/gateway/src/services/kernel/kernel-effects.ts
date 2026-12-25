@@ -16,6 +16,7 @@ import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
 import { alertPositionText } from './kernel-alert-position';
+import { withDeviceLabel } from './kernel-journal';
 import { removeKernelFiles } from './kernel-refused-files';
 import type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './KernelVaultService';
 
@@ -43,7 +44,7 @@ export async function kernelAttemptContextFrom(request: FastifyRequest): Promise
     const ctx = await getRequestContext(request, { geoTimeoutMs: 800 });
     const d = ctx.deviceInfo;
     const deviceLabel = [
-      ctx.client?.deviceModel || [d?.vendor, d?.model].filter(Boolean).join(' ') || null,
+      ctx.client?.deviceName || ctx.client?.deviceModel || [d?.vendor, d?.model].filter(Boolean).join(' ') || null,
       [d?.os, ctx.client?.osVersion ?? d?.osVersion].filter(Boolean).join(' ') || null,
       ctx.client?.appVersion ? `Meeshy ${ctx.client.appVersion}` : d?.browser ? [d.browser, d.browserVersion].filter(Boolean).join(' ') : null,
     ].filter(Boolean).join(' · ') || null;
@@ -76,7 +77,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
             severity: event.severity,
             status: event.status,
             description: event.description,
-            metadata: (event.metadata ?? undefined) as never,
+            metadata: withDeviceLabel(event.metadata, event.context) as never,
             ipAddress: event.context?.ip ?? null,
             userAgent: event.context?.userAgent ?? null,
             deviceFingerprint: event.context?.deviceFingerprint ?? null,
