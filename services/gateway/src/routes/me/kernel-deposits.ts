@@ -19,6 +19,7 @@ import {
 } from '@meeshy/shared/types/kernel-deposit';
 import { KernelDepositService } from '../../services/kernel/KernelDepositService';
 import { kernelDepositsEnabled } from '../../services/kernel/kernel-deposit-store';
+import { kernelAttemptContextFrom } from '../../services/kernel/kernel-effects';
 import { KernelServiceError } from '../../services/kernel/kernel-errors';
 import { kernelDepositBudget } from '../../utils/kernel-deposit-budget';
 import { validatePagination } from '../../utils/pagination';
@@ -88,7 +89,7 @@ export default async function kernelDepositMeRoutes(fastify: FastifyInstance, op
     sendSuccess(reply, await service.provisionKey(userId, session, read(kernelDepositKeyBody, request.body)))));
 
   fastify.put('/kernel/deposit-setting', { onRequest, schema: schemas.setting }, handle(async ({ userId, session, service, request, reply }) =>
-    sendSuccess(reply, await service.changeSetting(userId, session, read(kernelDepositSettingBody, request.body)))));
+    sendSuccess(reply, await service.changeSetting(userId, session, read(kernelDepositSettingBody, request.body), await kernelAttemptContextFrom(request)))));
 
   fastify.post('/kernel/deposits', { onRequest, schema: schemas.create }, adding(async ({ userId, service, request, reply }) =>
     sendSuccess(reply, await service.create(userId, read(kernelDepositCreateBody, request.body)))));

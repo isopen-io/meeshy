@@ -27,7 +27,7 @@ import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-k
 import type { KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import type { KernelDepositBudget } from '../../utils/kernel-deposit-budget';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
-import { kernelOrigin, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
+import { kernelOrigin, type KernelAttemptContext, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
 import {
   UNCONVERTED,
   UNSEEN,
@@ -55,7 +55,7 @@ const X25519 = 0x05;
 type Options = {
   readonly prisma: KernelPrisma;
   readonly vaults: KernelVaultService;
-  readonly effects: Pick<KernelSideEffects, 'emitState' | 'removeBlobs'>;
+  readonly effects: Pick<KernelSideEffects, 'emitState' | 'recordSecurityEvent' | 'removeBlobs'>;
   readonly store: MediaObjectStore;
   readonly budget: KernelDepositBudget;
   readonly enabled: () => boolean;
@@ -120,7 +120,7 @@ export class KernelDepositService {
 
   // ── B. « Demander le code à chaque ajout » ─────────────────────────────────
 
-  async changeSetting(userId: string, sessionToken: string | null, body: KernelDepositSettingBody): Promise<KernelDepositSettingReply> {
+  async changeSetting(userId: string, sessionToken: string | null, body: KernelDepositSettingBody, context: KernelAttemptContext | null): Promise<KernelDepositSettingReply> {
     const session = await this.options.vaults.requireSession(userId, sessionToken);
     const vault = await this.options.vaults.activeVault(userId);
     const version = vault.depositSettingVersion ?? null;
@@ -136,6 +136,10 @@ export class KernelDepositService {
     if (!written) throw new KernelServiceError('DEPOSIT_SETTING_CONFLICT', depositSetting(current));
     if (Boolean(vault.depositRequiresCodeAt) !== body.requiresCode) {
       this.options.effects.emitState(userId, 'deposit-setting-changed', session.epoch, kernelOrigin(body.origin));
+      await this.options.effects.recordSecurityEvent({
+        userId, eventType: 'KERNEL_DEPOSIT_SETTING_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
+        description: `My Kernel: code ${body.requiresCode ? '' : 'not '}required for every addition`, metadata: { requiresCode: body.requiresCode }, context,
+      });
     }
     return depositSetting(current);
   }

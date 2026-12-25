@@ -386,8 +386,9 @@ describe('le propriétaire le sait', () => {
   it('le journal sert tout type KERNEL_UNLOCK*, l’interruption seulement à qui sait la montrer', () => {
     expect(kernelJournalTypes({ everything: false, interrupted: true })).toEqual(expect.arrayContaining(KERNEL_EVENT_TYPES.filter((type) => type.startsWith('KERNEL_UNLOCK'))));
     const before = kernelJournalTypes({ everything: false, interrupted: false });
-    for (const type of ['KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_DESTROYED', 'KERNEL_CATEGORY_CODE_CHANGED'] as const) expect(before).not.toContain(type);
+    for (const type of ['KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_DESTROYED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DEPOSIT_SETTING_CHANGED'] as const) expect(before).not.toContain(type);
     expect(kernelJournalTypes({ everything: true, interrupted: false })).toEqual(KERNEL_EVENT_TYPES);
+    expect(KERNEL_EVENT_TYPES).toContain('KERNEL_DEPOSIT_SETTING_CHANGED');
   });
 });
 

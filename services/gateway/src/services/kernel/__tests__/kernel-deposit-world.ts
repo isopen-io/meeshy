@@ -73,9 +73,10 @@ type WorldOptions = Partial<KernelRoutesOptions> & { readonly prisma?: any; read
 /** Les deux jeux de routes, montés comme en production ; `x-user` nomme le compte. */
 export async function kernelApp({ prisma, redis = null, notificationService, ...options }: WorldOptions & { readonly store: MediaObjectStore }) {
   const states: Array<{ userId: string; reason: string; epoch: number; origin?: string }> = [];
+  const events: Array<Parameters<KernelSideEffects['recordSecurityEvent']>[0]> = [];
   const effects: KernelSideEffects = {
     async sendAlert() {},
-    async recordSecurityEvent() {},
+    async recordSecurityEvent(event) { events.push(event); },
     emitState(userId, reason, epoch, origin) { states.push({ userId, reason, epoch, ...(origin ? { origin } : {}) }); },
     async removeBlobs(keys) { for (const key of keys) await options.store.remove(key); },
   };
@@ -91,7 +92,7 @@ export async function kernelApp({ prisma, redis = null, notificationService, ...
   const routes = { opaque: {} as KernelOpaqueServer, effects, depositsEnabled: () => true, ...options };
   await app.register(kernelMeRoutes, routes);
   await app.register(kernelDepositMeRoutes, routes);
-  return { app, states };
+  return { app, states, events };
 }
 
 type CallOptions = { readonly user?: string; readonly session?: string | null; readonly token?: string; readonly deposits?: boolean; readonly body?: unknown };
@@ -131,7 +132,7 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
   const prisma: KernelTestPrisma = options.prisma ?? fakeKernelPrisma();
   const store = options.store ?? memoryStore();
   let clock = new Date('2026-12-24T12:00:00Z');
-  const { app, states } = await kernelApp({ now: () => clock, ...options, prisma, store });
+  const { app, states, events } = await kernelApp({ now: () => clock, ...options, prisma, store });
   const vault = await prisma.kernelVault.create({ data: { userId: ME, state: 'ACTIVE', epoch: EPOCH, opaqueRecord: 'r', wrappedMasterKey: sealedKey('mk') } });
   const provisioned = options.provisioned ?? KERNEL_FOLDERS;
   for (const folder of KERNEL_FOLDERS) {
@@ -176,7 +177,7 @@ export async function kernelWorld(options: Omit<WorldOptions, 'store'> & { reado
   const reread = async (id: string, n = 0) => (await withCode('GET', `/kernel/items/${id}/parts/${n}`)).raw.toString();
 
   return {
-    app, prisma, store, states, vaultId: vault.id as string, call, row, vaultRow, setVault, setKey,
+    app, prisma, store, states, events, vaultId: vault.id as string, call, row, vaultRow, setVault, setKey,
     start, part, commit, abandon, deposit, withCode, addWithCode, reread,
     advance: (ms: number) => { clock = new Date(clock.getTime() + ms); },
     now: () => clock,
