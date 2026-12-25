@@ -454,6 +454,7 @@ internal class ChatComposerController(
         if (!gate.allowed) return
         if (place != null && !ComposerSendGate.evaluate(ComposerSendKind.LOCATION, state.value.composerAffordances, state.value.slowModeState(sentAtMillis)).allowed) return
         if (!stagedKindsAllowed(tray, sentAtMillis)) return
+        if (tray?.heldMayLeave() == false) return
         val user = sessionRepository.currentUser.value ?: return
         if (languageHold.holds(text, state.value.composerLanguage, ::send)) return
         val replyToId = state.value.replyingToMessageId
@@ -482,7 +483,7 @@ internal class ChatComposerController(
         // #13558 : l'envoi appartient au compte du GESTE — la lecture des fichiers de travail et leur mise en file qui
         // finissent après un changement de compte ne partent jamais sous le suivant.
         val gesture = mediaUploadQueue.ticket()
-        scope.launch(gesture.asCoroutineContext()) {
+        val sending = scope.launch(gesture.asCoroutineContext()) {
             try {
                 // Un lieu qui voyage avec des pièces ou un collage part en message à lui, d'abord :
                 // le texte et les pièces gardent leur envoi, le lieu n'est jamais perdu.
@@ -526,6 +527,9 @@ internal class ChatComposerController(
                 SendPlaceTileLaw.restoration(place, sent = false, current = _pendingPlace.value)?.let { _pendingPlace.value = it }
             }
         }
+        // Scellé, échoué ou annulé — même avant d'avoir commencé — l'envoi ne laisse en mémoire aucun octet d'une pièce du
+        // Kernel. La fin du travail attend l'écriture en vol : la file ne lit plus rien quand ils s'effacent.
+        sending.invokeOnCompletion { batch?.let { tray?.wipeHeld(it) } }
     }
 
     /** La réponse à la question, et l'envoi suit : la langue vaut pour ce brouillon. */
@@ -710,15 +714,17 @@ internal class ChatComposerController(
         }
         val attachments = pieces.map { piece ->
             val name = piece.upload.fileName
-            pendingPreviews.keepSharp(piece.cmid, piece.upload, effects)
+            // Une pièce du Kernel n'écrit aucun aperçu en clair : sa bulle montre la version servie à l'accusé (#24444).
+            val previews = pendingPreviews.takeIf { piece.item.held == null }
+            previews?.keepSharp(piece.cmid, piece.upload, effects)
             ApiMessageAttachment(
                 id = piece.cmid,
                 fileName = name,
                 originalName = name,
                 mimeType = piece.upload.mimeType,
                 fileSize = piece.upload.sizeBytes.toInt(),
-                fileUrl = pendingPreviews.keepPlayable(piece.cmid, piece.upload, effects),
-                thumbnailUrl = pendingPreviews.keep(piece.cmid, piece.item.thumbnailPath, effects),
+                fileUrl = previews?.keepPlayable(piece.cmid, piece.upload, effects),
+                thumbnailUrl = previews?.keep(piece.cmid, piece.item.thumbnailPath, effects),
                 width = piece.item.width,
                 height = piece.item.height,
                 duration = piece.item.durationMs?.toInt(),

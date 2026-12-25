@@ -318,6 +318,9 @@
     <string name="identity_role_admin">Admin</string>
     <string name="identity_role_creator">Creador</string>
     <string name="identity_role_moderator">Moderador</string>
+    <string name="kernel_keep_choice_shown">Este medio · %1$d de %2$d</string>
+    <string name="kernel_keep_choice_title">¿Qué añadir al Kernel?</string>
+    <string name="kernel_keep_choice_whole">La publicación · sus %1$d medios</string>
     <string name="kit_anchored_sheet_close">Cerrar</string>
     <string name="kit_anchored_sheet_height">Altura de la hoja</string>
     <string name="kit_anchored_sheet_height_expanded">ampliada</string>
@@ -463,6 +466,8 @@
     </plurals>
     <string name="presence_offline">Desconectado</string>
     <string name="presence_online">En línea</string>
+    <string name="publication_keeping_allow">Permitir guardar en el Kernel</string>
+    <string name="publication_keeping_error">No se ha podido cambiar este permiso</string>
     <string name="pull_refresh_armed">Suelta para actualizar</string>
     <string name="pull_refresh_done">Actualizado</string>
     <string name="pull_refresh_refreshing">Actualizando</string>
@@ -552,8 +557,19 @@
     <string name="slide_rail_delete_cancel">Cancelar</string>
     <string name="slide_rail_delete_confirm_action">Eliminar</string>
     <string name="slide_rail_delete_confirm_title">¿Eliminar esta escena?</string>
+    <string name="sticker_flat_chip_duo">Dúo</string>
+    <string name="sticker_flat_chip_instant">Instante</string>
+    <string name="sticker_flat_chip_normal">Normales</string>
+    <string name="sticker_flat_chips_label">Tipos de stickers</string>
+    <string name="sticker_flat_filter_all">Todas las categorías</string>
+    <string name="sticker_flat_filter_label">Categoría</string>
+    <string name="sticker_flat_search_empty">Ningún sticker coincide con esta búsqueda</string>
+    <string name="sticker_flat_search_prompt">Buscar: una palabra, un estado de ánimo</string>
+    <string name="sticker_flat_shop_more">Más stickers</string>
+    <string name="sticker_instant_field_heure">Hora</string>
+    <string name="sticker_instant_field_lieu">Lugar</string>
+    <string name="sticker_instant_field_meteo">Tiempo</string>
     <string name="sticker_sheet_close">Cerrar</string>
-    <string name="sticker_sheet_favorites_empty">Mantén pulsada una decoración para fijarla aquí.</string>
     <string name="sticker_sheet_instants_hint">Lo que escribes aparece en el sticker</string>
     <string name="sticker_sheet_instants_lieu">Lugares</string>
     <string name="sticker_sheet_instants_message">Mensajes</string>
@@ -576,15 +592,10 @@
     <string name="sticker_sheet_intent_surprise_hint">Para el asombro, el miedo, la vergüenza o un «ups»</string>
     <string name="sticker_sheet_intent_surprise_title">Sorpresa y escalofríos</string>
     <string name="sticker_sheet_pin">Fijar en favoritos</string>
-    <string name="sticker_sheet_recents_empty">Lo que coloques aparecerá aquí.</string>
     <string name="sticker_sheet_search_clear">Borrar búsqueda</string>
-    <string name="sticker_sheet_search_empty">Ninguna familia coincide.</string>
     <string name="sticker_sheet_search_prompt">Buscar stickers…</string>
-    <string name="sticker_sheet_shopMore">Más en la tienda</string>
-    <string name="sticker_sheet_tab_custom">Personalizados</string>
     <string name="sticker_sheet_tab_favorites">Favoritos</string>
     <string name="sticker_sheet_tab_recents">Recientes</string>
-    <string name="sticker_sheet_tab_search">Buscar</string>
     <string name="sticker_sheet_tab_shop">Tienda</string>
     <string name="sticker_sheet_tab_smileys">Emojis</string>
     <string name="sticker_sheet_unpin">Quitar de favoritos</string>

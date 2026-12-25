@@ -571,21 +571,7 @@ const PENDING_CLIENT_ENTRIES = {
   // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
   'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
-  'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelCodeFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelCodeStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelDestroy': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItems': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsById': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsByIdCommit': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelItemsByIdPartsByN': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelLock': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelSetupFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelSetupStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockAbort': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
-  'me.kernelUnlockStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelAlertPosition': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
   'me.mediaLibrary': { issue: 21489, reason: 'GET /me/media-library — la source « Scènes » de la feuille Sources' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.

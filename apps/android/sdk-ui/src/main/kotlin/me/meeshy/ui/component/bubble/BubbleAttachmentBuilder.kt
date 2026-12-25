@@ -10,6 +10,8 @@ import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.declaresBlur
+import me.meeshy.sdk.model.declaresViewOnce
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.piece.PieceSealing
 import me.meeshy.sdk.model.isProtected
@@ -171,13 +173,6 @@ internal object BubbleAttachmentBuilder {
                 )
             }
     }
-
-    /** Le flou déclaré par la pièce : son drapeau booléen OU le bit du bitfield (les canaux sont un OU). */
-    private val ApiMessageAttachment.declaresBlur: Boolean
-        get() = isBlurred == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.BLURRED)
-
-    private val ApiMessageAttachment.declaresViewOnce: Boolean
-        get() = isViewOnce == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.VIEW_ONCE)
 
     /** Une pièce à vue unique, floutée ou à effets ne montre rien d'elle, réactions comprises. */
     private fun ApiMessageAttachment.showsItsContent(): Boolean =

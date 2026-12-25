@@ -4,6 +4,9 @@ package me.meeshy.sdk.model.composer
 sealed interface TileFace {
     data class Thumbnail(val path: String) : TileFace
     data object Waveform : TileFace
+
+    /** Une vignette tenue en mémoire (#23875) : elle n'a pas de chemin. */
+    data object Held : TileFace
     data class TypeGlyph(val type: PendingAttachmentType) : TileFace
 }
 
@@ -32,6 +35,7 @@ data class AttachmentTilePresentation(
 
         private fun faceOf(item: PendingAttachment): TileFace {
             if (item.type == PendingAttachmentType.AUDIO) return TileFace.Waveform
+            if (item.held?.thumbnail != null) return TileFace.Held
             val thumb = item.thumbnailPath ?: item.localPath.takeIf { item.type == PendingAttachmentType.IMAGE }
             return thumb?.let(TileFace::Thumbnail) ?: TileFace.TypeGlyph(item.type)
         }

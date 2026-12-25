@@ -131,6 +131,25 @@ class KernelDepositFlowTest {
         assertThat(gateway.inner.created).isEmpty()
     }
 
+    /** #22821 : la permission se relit quand l'ajout part, sans code comme avec lui. */
+    @Test
+    fun `une permission retiree ou illisible au moment d'ajouter n'envoie rien, et le dit`() = runBlocking<Unit> {
+        for (permission in WITHDRAWN_PERMISSIONS) {
+            val gateway = Gateway()
+            val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+            val rendered = keptMedia("oeuvre.jpg", permission = permission)
+            val mine = keptMedia("a.jpg")
+
+            parts.coordinator.resumer(listOf(rendered, mine))
+
+            until { parts.announcer.kept.isNotEmpty() }
+            assertThat(parts.announcer.kept.single()).containsExactly(mine)
+            assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.jpg")
+            assertThat(rendered.isReleased).isTrue()
+            assertThat(gateway.calls).containsExactly("C", "D", "E").inOrder()
+        }
+    }
+
     @Test
     fun `un partage se garde sans feuille, ses copies se liberent sans attendre la fin de l'envoi`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }
@@ -174,7 +193,7 @@ class KernelDepositFlowTest {
         parts.announcer.stops.single().retry()
 
         assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
-        parts.deposits.discard(listOf(item))
+        parts.retries.discard(listOf(item), "me")
         delay(50)
         assertThat(gateway.calls).isEmpty()
         assertThat(gateway.statuses.get()).isEqualTo(read)
@@ -195,7 +214,7 @@ class KernelDepositFlowTest {
 
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
-        parts.background.keep(rest, from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(rest, from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer).join()
         assertThat(gateway.inner.created).hasSize(3)
         assertThat(gateway.calls.count { it == "C" }).isEqualTo(3)
     }
@@ -235,6 +254,7 @@ class KernelDepositFlowTest {
         until { parts.announcer.stops.isNotEmpty() }
         val stop = parts.announcer.stops.single()
         assertThat(listOf(stop.problem, stop.kept, stop.total)).containsExactly(KernelProblem.GENERIC, 1, 3).inOrder()
+        assertThat(stop.failed).containsExactly("2.jpg", "3.jpg").inOrder()
 
         stop.retry()
         stop.retry()
@@ -245,6 +265,22 @@ class KernelDepositFlowTest {
         assertThat(parts.navigator.navigation.value).isNull()
     }
 
+    /** Un lot de vidéos ne tient en clair que ce qui lui reste à garder (#24643). */
+    @Test
+    fun `chaque element garde rend ses octets avant la fin du lot, le toast ne tient que le reste`() = runBlocking<Unit> {
+        val gateway = Gateway().apply { refusal = 3 to IOException("coupure") }
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val items = listOf(keptMedia("1.jpg"), keptMedia("2.jpg"), keptMedia("3.jpg"))
+
+        parts.coordinator.resumer(items)
+
+        until { parts.announcer.stops.isNotEmpty() }
+        assertThat(items.map { it.source == null }).containsExactly(true, true, false).inOrder()
+        parts.announcer.stops.single().retry()
+        until { parts.announcer.kept.isNotEmpty() }
+        assertThat(items.all { it.source == null }).isTrue()
+    }
+
     @Test
     fun `ce que le code a commence se reprend par le code, meme avec une cle prouvee`() = runBlocking<Unit> {
         val gateway = Gateway(KeepGateway(failFrom = 1))
@@ -252,7 +288,7 @@ class KernelDepositFlowTest {
         val item = keptMedia("a.jpg")
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         vault.create(KEEP_CODE)
-        parts.background.keep(listOf(item), from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(listOf(item), from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer).join()
 
         parts.announcer.stops.single().retry()
 
@@ -286,7 +322,7 @@ class KernelDepositFlowTest {
         KernelDepositor(refusing).deposit(items.single(), parts.pins.of("me").read())
         gateway.calls.clear()
 
-        parts.deposits.discard(items)
+        parts.retries.discard(items, "me")
 
         until { gateway.calls.isNotEmpty() }
         assertThat(gateway.calls).containsExactly("F")

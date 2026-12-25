@@ -89,7 +89,7 @@ struct KernelKeptLinkTests {
     func cards() throws {
         let cards = try JSONDecoder().decode(Cards.self, from: Self.fixture("kernel-kept-cards.vectors"))
         let now = try Self.instant(cards.now)
-        #expect(cards.served.count >= 9 && cards.refused.count >= 12)
+        #expect(cards.served.count >= 9 && cards.refused.count >= 15)
         for row in cards.served {
             let card = KernelKeptCard.served(expiresAt: row.expiresAt, isMine: row.isMine, referenceAccess: row.referenceAccess, now: now)
             #expect(card.rawValue == row.expected, "\(row.label)")

@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -344,6 +345,8 @@ internal class ChatHostActions(
     val consumeAfterReadOnExit: () -> Unit = {},
     /** #13995 — la vue unique lue et refermée consomme son compteur serveur. */
     val consumeViewOnce: (String) -> Unit = {},
+    val noteViewOnceRevealed: (String) -> Unit = {},
+    val leaveViewOnce: (String) -> Boolean = { true },
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
     val closeReplyThread: () -> Unit,
@@ -358,6 +361,8 @@ internal class ChatHostActions(
     val stageFile: (File, String?) -> Unit = { _, _ -> },
     /** Un élément du panneau d'ajout rejoint la zone sous sa clé d'origine (#23090) : fichier, nom, type, clé. */
     val joinFile: (File, String, String?, String) -> Unit = { file, _, _, _ -> file.delete() },
+    /** #24444 — une pièce choisie dans le Kernel s'annonce, puis arrive en mémoire. */
+    val receiveKernelPiece: me.meeshy.ui.component.composer.ComposerKernelDelivery = {},
     /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
     val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
     /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
@@ -459,6 +464,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
     },
     joinFile = { file, name, mime, key -> controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, sourceKey = key) ?: file.delete() },
+    receiveKernelPiece = { event -> controllers.find<ComposerTrayController>()?.receive(event) },
     pickPastedFile = { file, name, mime ->
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
     },
@@ -472,7 +478,11 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     trayNotices = controllers.find<ComposerTrayController>()?.notices ?: emptyFlow(),
     composerMinimized = controllers.find<ComposerFoldController>()?.minimized,
     setComposerMinimized = { minimized -> controllers.find<ComposerFoldController>()?.setMinimized(minimized) },
-    dismissImageViewer = this::dismissImageViewer,
+    dismissImageViewer = {
+        val shown = state.value.imageViewer?.viewOnceMessageIds.orEmpty()
+        dismissImageViewer()
+        controllers.find<AfterReadController>()?.let { reader -> shown.forEach(reader::consumeViewOnce) }
+    },
     openEmojiPicker = this::openEmojiPicker,
     startEdit = this::startEdit,
     deleteForEveryone = this::deleteForEveryone,
@@ -507,8 +517,10 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         translation.noteShown(ids)
         controllers.find<AfterReadController>()?.noteDisplayed(ids)
     },
-    consumeAfterReadOnExit = { controllers.find<AfterReadController>()?.consumeOnExit() },
+    consumeAfterReadOnExit = { if (controllers.find<AfterReadController>()?.consumeOnExit() == true) dismissImageViewer() },
     consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
+    noteViewOnceRevealed = { id -> controllers.find<AfterReadController>()?.noteViewOnceRevealed(id) },
+    leaveViewOnce = { id -> controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true },
     clearEffects = this::clearEffects,
     clearPanelEffects = this::clearPanelEffects,
     closeReplyThread = this::closeReplyThread,
@@ -531,6 +543,13 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
     takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
+
+/** Les trois portes d'une vue unique lue dans sa bulle : révélée, refermée, quittée (#26446). */
+internal fun ChatHostActions.viewOnceConsumer(): ViewOnceConsumer = object : ViewOnceConsumer {
+    override fun consume(messageId: String) = consumeViewOnce(messageId)
+    override fun revealed(messageId: String) = noteViewOnceRevealed(messageId)
+    override fun leave(messageId: String): Boolean = leaveViewOnce(messageId)
+}
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */
 private const val EDITED_AUDIO_MIME = "audio/mp4"

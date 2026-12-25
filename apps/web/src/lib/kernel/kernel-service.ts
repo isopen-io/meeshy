@@ -1,0 +1,191 @@
+import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+
+import type { Bytes } from './bytes';
+import { createKernelAvailability, type KernelAvailability } from './kernel-availability';
+import { createKernelOpenings, type KernelOpenings } from './kernel-openings';
+import { isRouteAbsent, KernelRefused, refusalOf, type KernelRefusal } from './kernel-refusal';
+import type { KernelRequest, KernelResponse, KernelTransport } from './kernel-transport';
+import {
+  decodeAttempts,
+  decodeGrant,
+  decodeItems,
+  decodeStatus,
+  decodeTrial,
+  fieldsOf,
+  textOf,
+  type KernelAttemptRow,
+  type KernelCategory,
+  type KernelCategoryMode,
+  type KernelCodeKind,
+  type KernelCodeProof,
+  type KernelCodeTrial,
+  type KernelGrant,
+  type KernelItemRow,
+  type KernelSetupProposal,
+  type KernelStatus,
+  type KernelTarget,
+} from './kernel-wire';
+
+export type KernelCodeChange = { readonly target: KernelTarget; readonly mode: KernelCategoryMode; readonly registrationRecord: string | null; readonly wrappedKey: string };
+
+/** Les appels de `/me/kernel`, sans décision d'écran. Tout refus lève `KernelRefused`. */
+export type KernelService = {
+  status(): Promise<KernelStatus>;
+  setupStart(registrationRequest: string): Promise<{ readonly registrationResponse: string; readonly epoch: number | null }>;
+  /** L'ouverture d'essai (#26067) : rien n'est posé ni compté. `null` : cette passerelle ne sait pas encore essayer. */
+  setupTrial(proposal: KernelSetupProposal, startLoginRequest: string): Promise<KernelCodeTrial | null>;
+  setupFinish(proposal: KernelSetupProposal, origin: string, proof: KernelCodeProof | null): Promise<KernelGrant>;
+  unlockStart(target: KernelTarget, startLoginRequest: string, session: string | null): Promise<{ readonly loginId: string; readonly loginResponse: string }>;
+  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null): Promise<KernelGrant>;
+  /** Le code est faux, vu ici : l'échec est compté tout de suite. Rend toujours un refus. */
+  unlockAbort(loginId: string): Promise<KernelRefusal>;
+  lock(session: string): Promise<void>;
+  codeStart(target: KernelTarget, registrationRequest: string, session: string): Promise<string>;
+  codeTrial(change: KernelCodeChange, startLoginRequest: string, session: string): Promise<KernelCodeTrial | null>;
+  codeFinish(change: KernelCodeChange, options: { readonly session: string; readonly origin: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }): Promise<void>;
+  createItem(
+    item: { readonly clientItemId: string; readonly category: KernelCategory; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
+    session: string,
+  ): Promise<{ readonly id: string; readonly kept: boolean }>;
+  uploadPart(itemId: string, index: number, bytes: Bytes, session: string, signal?: AbortSignal): Promise<void>;
+  commitItem(itemId: string, session: string): Promise<void>;
+  items(category: KernelCategory, cursor: string | null, session: string): Promise<{ readonly rows: readonly KernelItemRow[]; readonly nextCursor: string | null }>;
+  downloadPart(itemId: string, index: number, session: string, signal?: AbortSignal): Promise<Uint8Array>;
+  deleteItem(itemId: string, session: string): Promise<void>;
+  attempts(session: string): Promise<readonly KernelAttemptRow[]>;
+  destroy(accountPassword: string): Promise<void>;
+};
+
+const PAGE_SIZE = 60;
+const KEPT_STATES: ReadonlySet<unknown> = new Set(['COMMITTED', 'DEPOSITED']);
+
+const jsonOf = (body: Uint8Array): unknown => {
+  try {
+    return JSON.parse(new TextDecoder().decode(body)) as unknown;
+  } catch {
+    return null;
+  }
+};
+
+const dataOf = (response: KernelResponse): unknown => fieldsOf(jsonOf(response.body)).data;
+const isOk = ({ status }: KernelResponse): boolean => status >= 200 && status < 300;
+
+/** Finir ou déclarer faux un essai, révoquer, finir une création : cela part même la page fermée, même le compte changé. */
+const CONCLUDES = { keepalive: true, concludes: true } as const;
+
+export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null }): KernelService {
+  const { transport } = params;
+  const availability = params.availability ?? createKernelAvailability();
+  const openings = params.openings ?? createKernelOpenings();
+  const account = params.account ?? null;
+
+  const refuse = (response: KernelResponse, request: KernelRequest): never => {
+    throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy }));
+  };
+
+  const send = async (request: KernelRequest): Promise<KernelResponse> => {
+    const response = await transport(request);
+    if (isRouteAbsent(response.status, response.status === 404 ? jsonOf(response.body) : null)) throw new KernelRefused({ kind: 'unavailable' });
+    return isOk(response) ? response : refuse(response, request);
+  };
+
+  const post = async (path: string, json: Readonly<Record<string, unknown>>, session?: string | null, survives: Pick<KernelRequest, 'keepalive' | 'concludes' | 'answersLate'> = {}): Promise<unknown> =>
+    dataOf(await send({ method: 'POST', path, json, ...(session === undefined ? {} : { session }), ...survives }));
+
+  /**
+   * Seule une route ABSENTE dispense de l'essai : une panne passagère, elle, arrête tout. Et une passerelle qui a déjà
+   * répondu à un essai ne peut plus prétendre l'ignorer : ce serait faire poser un code que rien n'a essayé.
+   */
+  const trial = async (path: string, json: Readonly<Record<string, unknown>>, session?: string): Promise<KernelCodeTrial | null> => {
+    const request: KernelRequest = { method: 'POST', path, json, ...(session === undefined ? {} : { session }) };
+    const response = await transport(request);
+    if (isRouteAbsent(response.status, response.status === 404 ? jsonOf(response.body) : null)) {
+      if (availability.knowsTrial()) throw new KernelRefused({ kind: 'server', status: 404 });
+      return null;
+    }
+    availability.learnTrial();
+    return isOk(response) ? decodeTrial(dataOf(response)) : refuse(response, request);
+  };
+
+  const withFirst = (first: boolean) => (first ? { firstSinceLaunch: true } : {});
+  const wireProposal = ({ epoch, ...proposal }: KernelSetupProposal) => ({ ...proposal, ...(epoch === null ? {} : { epoch }) });
+
+  return {
+    async status() {
+      if (availability.isAbsent()) throw new KernelRefused({ kind: 'unavailable' });
+      const response = await transport({ method: 'GET', path: meEndpoints.kernel });
+      if (isRouteAbsent(response.status, response.status === 404 ? jsonOf(response.body) : null)) {
+        availability.learnAbsent();
+        throw new KernelRefused({ kind: 'unavailable' });
+      }
+      if (!isOk(response)) return refuse(response, { method: 'GET', path: meEndpoints.kernel });
+      availability.learnServed();
+      return decodeStatus(dataOf(response));
+    },
+    async setupStart(registrationRequest) {
+      const data = fieldsOf(await post(meEndpoints.kernelSetupStart, { registrationRequest }));
+      return { registrationResponse: textOf(data.registrationResponse), epoch: typeof data.epoch === 'number' ? data.epoch : null };
+    },
+    setupTrial: (proposal, startLoginRequest) => trial(meEndpoints.kernelSetupTrial, { ...wireProposal(proposal), startLoginRequest }),
+    setupFinish: (proposal, origin, proof) =>
+      openings.opening(account, async (first) => decodeGrant(await post(meEndpoints.kernelSetupFinish, { ...wireProposal(proposal), origin, ...(proof === null ? {} : { proof }), ...withFirst(first) }, undefined, CONCLUDES))),
+    async unlockStart(target, startLoginRequest, session) {
+      const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { answersLate: true }));
+      return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
+    },
+    unlockFinish: (loginId, finishLoginRequest, session) => {
+      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first) }, session, CONCLUDES));
+      // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+      return session === null ? openings.opening(account, finish) : finish(false);
+    },
+    async unlockAbort(loginId) {
+      try {
+        await post(meEndpoints.kernelUnlockAbort, { loginId }, undefined, CONCLUDES);
+        return { kind: 'server', status: 200 };
+      } catch (error) {
+        return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };
+      }
+    },
+    async lock(session) {
+      await transport({ method: 'POST', path: meEndpoints.kernelLock, json: {}, session, ...CONCLUDES });
+    },
+    codeStart: async (target, registrationRequest, session) =>
+      textOf(fieldsOf(await post(meEndpoints.kernelCodeStart, { target, registrationRequest }, session)).registrationResponse),
+    codeTrial: (change, startLoginRequest, session) =>
+      trial(meEndpoints.kernelCodeTrial, { ...change, registrationRecord: change.registrationRecord ?? '', startLoginRequest }, session),
+    async codeFinish(change, { session, origin, proof, codeKind }) {
+      await post(meEndpoints.kernelCodeFinish, { ...change, origin, ...(proof === null ? {} : { proof }), ...(codeKind === null ? {} : { codeKind }) }, session);
+    },
+    async createItem(item, session) {
+      const data = fieldsOf(await post(meEndpoints.kernelItems, item, session));
+      return { id: textOf(data.id), kept: KEPT_STATES.has(data.state) };
+    },
+    async uploadPart(itemId, index, bytes, session, signal) {
+      await send({ method: 'PUT', path: meEndpoints.kernelItemsByIdPartsByN(itemId, String(index)), bytes, session, ...(signal === undefined ? {} : { signal }) });
+    },
+    async commitItem(itemId, session) {
+      await post(meEndpoints.kernelItemsByIdCommit(itemId), {}, session);
+    },
+    async items(category, cursor, session) {
+      const query = new URLSearchParams({ category, limit: String(PAGE_SIZE), ...(cursor === null ? {} : { cursor }) });
+      const response = await send({ method: 'GET', path: `${meEndpoints.kernelItems}?${query}`, session });
+      const page = fieldsOf(jsonOf(response.body));
+      const pagination = typeof page.pagination === 'object' && page.pagination !== null ? fieldsOf(page.pagination) : {};
+      return { rows: decodeItems(page.data), nextCursor: typeof pagination.nextCursor === 'string' ? pagination.nextCursor : null };
+    },
+    async downloadPart(itemId, index, session, signal) {
+      const path = meEndpoints.kernelItemsByIdPartsByN(itemId, String(index));
+      return (await send({ method: 'GET', path, session, ...(signal === undefined ? {} : { signal }) })).body;
+    },
+    async deleteItem(itemId, session) {
+      await send({ method: 'DELETE', path: meEndpoints.kernelItemsById(itemId), session });
+    },
+    async attempts(session) {
+      return decodeAttempts(dataOf(await send({ method: 'GET', path: `${meEndpoints.kernelAttempts}?interrupted=1`, session })));
+    },
+    async destroy(accountPassword) {
+      await post(meEndpoints.kernelDestroy, { password: accountPassword });
+    },
+  };
+}
+

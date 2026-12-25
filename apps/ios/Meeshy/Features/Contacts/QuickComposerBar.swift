@@ -46,6 +46,7 @@ struct QuickComposerBar: View {
                 Task { await importPhotos(items) }
             }
             .adaptiveOnChange(of: isFocused || showsPanel) { _, writing in onWriting(writing) }
+            .modifier(KernelPendingPiecesHost())
     }
 
     /// Un sticker ne part qu'en clair : une conversation chiffrée n'en propose pas ici.

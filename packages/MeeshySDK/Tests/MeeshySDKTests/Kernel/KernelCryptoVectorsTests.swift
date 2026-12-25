@@ -18,6 +18,9 @@ struct KernelCryptoVectorsTests {
     }
     private struct Manifest: Decodable { let dekHex: String; let sealed: String; let expected: Expected }
     private struct Segment: Decodable { let dekHex: String; let plainHex: String; let sealed: String }
+    private struct Part: Decodable, Equatable { let sealedSize: Int; let sealedSha256Hex: String }
+    private struct Content: Decodable { let plainSize: Int; let plainSha256Hex: String; let nonceHex: [String]; let parts: [Part] }
+    private struct MultiSegment: Decodable { let dekHex: String; let plainPeriod: Int; let contents: [Content] }
     private struct Vectors: Decodable {
         let exportKeyHex: String
         let kek: [Kek]
@@ -27,6 +30,7 @@ struct KernelCryptoVectorsTests {
         let wrappedItemKey: WrappedItem
         let manifest: Manifest
         let singleSegmentPart: Segment
+        let multiSegmentParts: MultiSegment
     }
 
     /// `packages/MeeshySDK/Tests/MeeshySDKTests/Kernel/…` : **5** composants à retirer pour atteindre `packages/`.
@@ -94,5 +98,59 @@ struct KernelCryptoVectorsTests {
         let v = try Self.load().singleSegmentPart
         let sealed = try #require(Data(base64URLKernel: v.sealed))
         #expect(try KernelCrypto.openParts([sealed], dek: Self.key(v.dekHex)) == Self.bytes(v.plainHex))
+    }
+
+    // MARK: - Un contenu de plusieurs segments (#23871)
+
+    private static func sha256(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// Les segments que le fichier décrit, recomposés avec SES nonces : `sealPart` tire les siens.
+    private static func segments(of content: Content, in vectors: MultiSegment) throws -> [Data] {
+        let plain = Data((0..<content.plainSize).map { UInt8($0 % vectors.plainPeriod) })
+        let last = content.nonceHex.count - 1
+        return try content.nonceHex.enumerated().map { index, nonceHex in
+            let start = index * KernelCrypto.segmentSize
+            let segment = plain[start..<min(start + KernelCrypto.segmentSize, plain.count)]
+            let aad = Data("seg:\(index):\(index == last ? 1 : 0):v1".utf8)
+            let box = try AES.GCM.seal(segment, using: key(vectors.dekHex), nonce: AES.GCM.Nonce(data: bytes(nonceHex)), authenticating: aad)
+            return try #require(box.combined)
+        }
+    }
+
+    private static func parts(_ segments: [Data]) -> [Data] {
+        stride(from: 0, to: segments.count, by: KernelCrypto.segmentsPerPart).map { first in
+            segments[first..<min(first + KernelCrypto.segmentsPerPart, segments.count)].reduce(into: Data()) { $0.append($1) }
+        }
+    }
+
+    @Test func severalSegmentsSealedElsewhere_openHere_wholeAndPartByPart() throws {
+        let v = try Self.load().multiSegmentParts
+        let dek = Self.key(v.dekHex)
+        for content in v.contents {
+            let parts = Self.parts(try Self.segments(of: content, in: v))
+            #expect(parts.map { Part(sealedSize: $0.count, sealedSha256Hex: Self.sha256($0)) } == content.parts)
+            #expect(KernelCrypto.partCount(plainSize: content.plainSize) == content.parts.count)
+
+            #expect(Self.sha256(try KernelCrypto.openParts(parts, dek: dek)) == content.plainSha256Hex)
+            var opened = Data()
+            for (rank, part) in parts.enumerated() {
+                opened.append(try KernelCrypto.openPart(part, part: rank, partCount: parts.count, dek: dek))
+            }
+            #expect(Self.sha256(opened) == content.plainSha256Hex)
+        }
+    }
+
+    @Test func aSegmentTruncatedRemovedOrSwapped_opensNothing() throws {
+        let v = try Self.load().multiSegmentParts
+        let dek = Self.key(v.dekHex)
+        for content in v.contents {
+            let segments = try Self.segments(of: content, in: v)
+            let last = try #require(segments.last)
+            var swapped = segments
+            swapped.swapAt(0, 1)
+            for altered in [Array(segments.dropLast()) + [Data(last.dropLast())], Array(segments.dropLast()), swapped] {
+                #expect(throws: (any Error).self) { try KernelCrypto.openParts(Self.parts(altered), dek: dek) }
+            }
+        }
     }
 }

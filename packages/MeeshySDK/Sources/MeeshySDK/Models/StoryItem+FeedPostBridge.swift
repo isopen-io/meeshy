@@ -48,6 +48,8 @@ public extension StoryItem {
         )
         commentsDisabled = feedPost.commentsDisabled
         sourceCommentsDisabled = feedPost.repost?.commentsDisabled
+        allowKeeping = feedPost.allowKeeping
+        sourceAllowKeeping = feedPost.repost?.allowKeeping
         copiesEphemeralSource = feedPost.copiesEphemeralSource || feedPost.repost?.copiesEphemeralSource == true ? true : nil
         isBookmarkedByMe = feedPost.isBookmarkedByMe
         bookmarkCount = feedPost.bookmarkCount

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.intro.replay",
+          "androidName": "kernel_intro_replay",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.intro.done",
+          "androidName": "kernel_intro_done",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.pin.useAlphanumeric.recommended",
+          "androidName": "kernel_pin_useAlphanumeric_recommended",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

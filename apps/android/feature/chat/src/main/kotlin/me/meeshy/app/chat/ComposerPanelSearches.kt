@@ -40,6 +40,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal class ComposerPanelSearches {
     private val texts = mutableStateMapOf<ComposerDrawerTab, String>()
     private val everywhere = mutableStateMapOf<ComposerDrawerTab, Unit>()
+    private val searchable = mutableStateMapOf<ComposerDrawerTab, Unit>()
 
     fun text(tab: ComposerDrawerTab): String = texts[tab].orEmpty()
 
@@ -62,6 +63,9 @@ internal class ComposerPanelSearches {
 
     fun isEverywhere(tab: ComposerDrawerTab): Boolean = tab in everywhere && !ComposerPanelQuery(text(tab)).isEmpty
 
+    /** L'onglet dont la page a de quoi chercher : un Kernel fermé ou vide n'a pas de champ (#24444). */
+    fun isSearchable(tab: ComposerDrawerTab): Boolean = tab in searchable
+
     fun reset() {
         texts.clear()
         everywhere.clear()
@@ -73,6 +77,7 @@ internal class ComposerPanelSearches {
         isEverywhere = { isEverywhere(tab) },
         onWrite = { write(tab, it) },
         onEverywhere = { if (it) searchEverywhere(tab) else leaveEverywhere(tab) },
+        onSearchable = { if (it) searchable[tab] = Unit else searchable.remove(tab) },
         nothing = { outcome, filterName ->
             when (outcome) {
                 ComposerPanelSearchOutcome.ELSEWHERE -> ComposerPanelFoundElsewhere(filterName, tint) { searchEverywhere(tab) }
@@ -101,6 +106,8 @@ internal fun ComposerPanelSearches.fields(
         ComposerDrawerTab.Stickers to stringResource(UiR.string.sticker_sheet_search_prompt),
         ComposerDrawerTab.Emoji to stringResource(UiR.string.emoji_search),
         ComposerDrawerTab.Location to stringResource(R.string.location_search_placeholder),
+        ComposerDrawerTab.Kernel to stringResource(R.string.kernel_search),
+        ComposerDrawerTab.Gallery to stringResource(R.string.composer_gallery_search_placeholder),
     )
     return prompts.filterKeys { it in pages }.mapValues { (tab, prompt) -> field(tab, prompt) } +
         listOfNotNull(contact?.let { ComposerDrawerTab.Contact to it }, files?.let { ComposerDrawerTab.Meeshy to it })

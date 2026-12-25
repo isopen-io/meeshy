@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import Meeshy
 import MeeshySDK
 
@@ -67,7 +68,7 @@ final class SourcesKernelTabAvailabilityTests: XCTestCase {
 
     func test_theSpaceSheet_holdsOnlyTheVaultOfTheMyKernelPage() throws {
         let sheet = try Self.kernelSource("SourcesSheet.swift")
-        XCTAssertEqual(sheet.components(separatedBy: "KernelVaultModel()").count - 1, 1,
+        XCTAssertEqual(sheet.components(separatedBy: "KernelVaultModel.forNewScreen()").count - 1, 1,
                        "seul MyKernelPage tient un coffre : la source .kernel de l'espace est morte")
     }
 
@@ -121,5 +122,74 @@ final class SourcesKernelTabAvailabilityTests: XCTestCase {
             hasClient: false, memory: GatewayCapabilityMemory(defaults: defaults), origin: "https://gate.meeshy.me") { reads += 1 }
         XCTAssertEqual(reads, 0)
         XCTAssertFalse(KernelEntryAvailability.isShown(verdict, hasClient: false))
+    }
+}
+
+/// #22948 — « Ouvrir » du toast « Gardé dans … » : l'onglet « My Kernel » du
+/// panneau encore à l'écran, la feuille du Kernel sinon ; jamais un geste sans effet.
+@MainActor
+final class KernelOpenFromToastTests: XCTestCase {
+    @MainActor private final class InlineHost: KernelInlineHost {
+        nonisolated deinit {}
+        var isOnScreen = true
+        private(set) var opened = 0
+        func openKernel() { opened += 1 }
+    }
+
+    @MainActor private final class SheetCount {
+        nonisolated deinit {}
+        var value = 0
+    }
+
+    private func presenter() -> (KernelOpenPresenter, SheetCount) {
+        let sheets = SheetCount()
+        return (KernelOpenPresenter(presentsSheet: { sheets.value += 1 }), sheets)
+    }
+
+    func test_open_withThePanelOnScreen_switchesItsTab_withoutASheet() {
+        let (presenter, sheets) = presenter()
+        let panel = InlineHost()
+        presenter.register(panel)
+        presenter.open()
+        XCTAssertEqual(panel.opened, 1)
+        XCTAssertEqual(sheets.value, 0)
+    }
+
+    func test_open_withThePanelCoveredOrFolded_presentsTheSheet() {
+        let (presenter, sheets) = presenter()
+        let panel = InlineHost()
+        panel.isOnScreen = false
+        presenter.register(panel)
+        presenter.open()
+        XCTAssertEqual(panel.opened, 0)
+        XCTAssertEqual(sheets.value, 1)
+    }
+
+    func test_open_afterThePanelIsGone_presentsTheSheet() {
+        let (presenter, sheets) = presenter()
+        autoreleasepool { presenter.register(InlineHost()) }
+        presenter.open()
+        XCTAssertEqual(sheets.value, 1)
+    }
+
+    func test_open_aHiddenPanelBesideAShownOne_goesToTheShownOne() {
+        let (presenter, sheets) = presenter()
+        let (hidden, shown) = (InlineHost(), InlineHost())
+        hidden.isOnScreen = false
+        presenter.register(hidden)
+        presenter.register(shown)
+        presenter.open()
+        XCTAssertEqual([hidden.opened, shown.opened, sheets.value], [0, 1, 0])
+    }
+
+    /// La sonde du panneau : hors d'une fenêtre, elle ne se dit jamais à l'écran.
+    func test_theProbe_outsideAWindow_isNotOnScreen() {
+        let probe = KernelInlineHostProbe.ProbeView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        XCTAssertFalse(probe.isOnScreen)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 640))
+        window.addSubview(probe)
+        XCTAssertTrue(probe.isOnScreen)
+        probe.frame.origin.y = 640
+        XCTAssertFalse(probe.isOnScreen, "un panneau replié sous le bord de l'écran")
     }
 }

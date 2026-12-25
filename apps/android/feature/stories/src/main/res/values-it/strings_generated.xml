@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Da File</string>
     <string name="composer_media_from_library">Libreria foto</string>
     <string name="composer_more_addSlide">Aggiungi una slide</string>
+    <string name="composer_more_allowKeeping">Consenti di conservare nel Kernel</string>
     <string name="composer_more_background">Sfondo</string>
     <string name="composer_more_clear_all">Cancella tutto</string>
     <string name="composer_more_legend">Didascalia</string>

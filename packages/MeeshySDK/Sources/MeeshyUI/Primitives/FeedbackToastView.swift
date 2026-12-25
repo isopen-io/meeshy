@@ -31,6 +31,9 @@ public enum FeedbackToastType {
 // MARK: - FeedbackToast Data
 
 public struct FeedbackToast: Equatable {
+    /// Où la pilule se pose : sortie du haut de l'écran, ou au-dessus de la barre du bas (#22979).
+    public enum Placement: Equatable, Sendable { case top, aboveBar }
+
     public let id: UUID
     public let message: String
     public let type: FeedbackToastType
@@ -39,15 +42,17 @@ public struct FeedbackToast: Equatable {
     /// Le verbe que le toucher accomplit, écrit dans le toast (« Ouvrir ») ;
     /// `nil`, un chevron suffit.
     public let actionLabel: String?
+    public let placement: Placement
 
     public init(message: String, type: FeedbackToastType, icon: String? = nil, isTappable: Bool = false,
-                actionLabel: String? = nil) {
+                actionLabel: String? = nil, placement: Placement = .top) {
         self.id = UUID()
         self.message = message
         self.type = type
         self.icon = icon ?? type.defaultIcon
         self.isTappable = isTappable || actionLabel != nil
         self.actionLabel = actionLabel
+        self.placement = placement
     }
 
     /// Ce que VoiceOver lit : le message, puis le verbe du toucher s'il en a un.

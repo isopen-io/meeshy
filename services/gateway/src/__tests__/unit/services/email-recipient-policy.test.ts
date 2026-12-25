@@ -25,8 +25,10 @@ jest.mock('../../../services/email/providers', () => ({
 import { EmailService } from '../../../services/EmailService';
 import {
   ADDRESS_PROVING_EMAIL_KINDS,
-  emailMayLeave,
+  emailHold,
   prismaRecipientAddressLookup,
+  RECIPIENT_ADDRESS_UNVERIFIED,
+  RECIPIENT_STATE_UNKNOWN,
   registerEmailRecipientLookup,
   type RecipientAddressState,
 } from '../../../services/email/recipient-policy';
@@ -111,15 +113,16 @@ describe('la garde est fail-closed', () => {
     expect(parti(VERIFIEE)).toBe(true);
   });
 
-  it('une lecture qui lève coupe l’envoi', async () => {
+  it('une lecture qui lève coupe l’envoi, sans le dire définitif', async () => {
     const enPanne = async (): Promise<RecipientAddressState> => {
       throw new Error('mongo');
     };
-    await expect(emailMayLeave({ to: VERIFIEE, kind: 'broadcast', lookup: enPanne })).resolves.toBe(false);
+    await expect(emailHold({ to: VERIFIEE, kind: 'broadcast', lookup: enPanne })).resolves.toBe(RECIPIENT_STATE_UNKNOWN);
+    await expect(emailHold({ to: VERIFIEE, kind: 'broadcast', lookup: null })).resolves.toBe(RECIPIENT_STATE_UNKNOWN);
   });
 
   it('un envoi sans famille déclarée est traité comme non probant', async () => {
-    await expect(emailMayLeave({ to: NON_VERIFIEE, kind: undefined, lookup })).resolves.toBe(false);
+    await expect(emailHold({ to: NON_VERIFIEE, kind: undefined, lookup })).resolves.toBe(RECIPIENT_ADDRESS_UNVERIFIED);
   });
 
   it('les familles probantes sont nommées, et elles seules', () => {

@@ -138,4 +138,25 @@ class MeeshyMediaCacheAdoptionTest {
         assertThat(again).isTrue()
         assertThat(readOffline(MediaCacheCategory.AUDIO, sound)).isEqualTo(content)
     }
+
+    @Test
+    fun `une ressource entiere s ouvre du disque seul avec sa taille, et rend son bail`() {
+        val sound = url("m4a")
+        val content = bytes(6_000)
+        cache.adopt(MediaCacheCategory.AUDIO, sound, content.size.toLong()) { ByteArrayInputStream(content) }
+
+        val read = cache.openCached(MediaCacheCategory.AUDIO, sound)!!.use { it.length to it.stream.readBytes() }
+
+        assertThat(read.first).isEqualTo(content.size.toLong())
+        assertThat(read.second).isEqualTo(content)
+    }
+
+    @Test
+    fun `une ressource absente ou gardee dans l autre cache ne s ouvre pas`() {
+        val sound = url("m4a")
+        cache.adopt(MediaCacheCategory.AUDIO, sound, 1_000L) { ByteArrayInputStream(bytes(1_000)) }
+
+        assertThat(cache.openCached(MediaCacheCategory.VIDEO, sound)).isNull()
+        assertThat(cache.openCached(MediaCacheCategory.AUDIO, url("m4a"))).isNull()
+    }
 }

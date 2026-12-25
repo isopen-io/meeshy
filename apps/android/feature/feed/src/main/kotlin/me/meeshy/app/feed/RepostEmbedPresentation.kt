@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.FeedReelKind
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
@@ -83,6 +84,8 @@ data class RepostEmbedPresentation(
     val expiresAtIso: String? = null,
     /** L'original du post cité quand lui-même est une republication (iOS `originalRepostOfId`). */
     val originalRepostOfId: String? = null,
+    /** Ce que la publication citée laisse entrer dans le Kernel du lecteur (#24654). */
+    val kernelKeep: PublicationKernelKeep? = null,
 )
 
 /** Ce que la bande d'un réel republié montre et jouera (iOS `ReelRepostEmbedCell.reelKind`) : la vidéo, sinon l'audio, sinon l'image. */
@@ -115,8 +118,9 @@ object RepostEmbedBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
         nowEpochMillis: Long = System.currentTimeMillis(),
+        viewerId: String? = null,
     ): RepostEmbedPresentation? {
-        val quoted = build(post.repostOf, preferences, mediaBaseUrl, nowEpochMillis) ?: return unavailable(post)
+        val quoted = build(post.repostOf, preferences, mediaBaseUrl, nowEpochMillis, viewerId) ?: return unavailable(post)
         return if (quoted.isStory) quoted.copy(storyItem = post.toStoryItem()) else quoted
     }
 
@@ -153,6 +157,7 @@ object RepostEmbedBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
         nowEpochMillis: Long = System.currentTimeMillis(),
+        viewerId: String? = null,
     ): RepostEmbedPresentation? {
         repost ?: return null
         val expired = !repost.type.equals("story", ignoreCase = true) &&
@@ -161,6 +166,7 @@ object RepostEmbedBuilder {
         return RepostEmbedPresentation(
             id = repost.id,
             isUnavailable = expired,
+            kernelKeep = if (expired) null else PublicationKernelKeep.of(repost, viewerId) { resolveFeedMediaUrl(it, mediaBaseUrl) },
             authorId = repost.author?.id?.takeIf { it.isNotBlank() },
             authorUsername = repost.author?.username?.takeIf { it.isNotBlank() },
             authorName = authorLabel(repost),

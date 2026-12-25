@@ -65,13 +65,13 @@ extension MeeshyComposerHost {
         let son = soundExtractionChoice ?? base.allowSoundExtraction
         guard !duComposer.isEmpty || !altsDuComposer.isEmpty else {
             return ComposerMediaAccessibility(mediaAlt: base.mediaAlt, mediaCaption: base.mediaCaption,
-                                              allowSoundExtraction: son, alsoAsReel: base.alsoAsReel)
+                                              allowSoundExtraction: son, alsoAsReel: base.alsoAsReel, allowKeeping: base.allowKeeping)
         }
         return ComposerMediaAccessibility(
             mediaAlt: (base.mediaAlt ?? [:]).merging(altsDuComposer) { _, composer in composer },
             mediaCaption: (base.mediaCaption ?? [:]).merging(duComposer) { _, composer in composer },
             allowSoundExtraction: son,
-            alsoAsReel: base.alsoAsReel
+            alsoAsReel: base.alsoAsReel, allowKeeping: base.allowKeeping
         )
     }
 

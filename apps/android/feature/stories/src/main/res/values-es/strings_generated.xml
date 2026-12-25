@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Desde Archivos</string>
     <string name="composer_media_from_library">Fototeca</string>
     <string name="composer_more_addSlide">Añadir una diapositiva</string>
+    <string name="composer_more_allowKeeping">Permitir guardar en el Kernel</string>
     <string name="composer_more_background">Fondo</string>
     <string name="composer_more_clear_all">Borrar todo</string>
     <string name="composer_more_legend">Leyenda</string>

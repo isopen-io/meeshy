@@ -286,6 +286,8 @@ export type RouteKey =
   | 'revokeSessions'
   | 'verifyEmailChange'
   | 'kernelDestroy'
+  /* MY KERNEL (#21489) — le coffre d'un compte : sans session, on se connecte d'abord. */
+  | 'kernel'
   | 'settingsNotifications';
 
 export type RouteAccessDecision = 'allow' | 'redirect-login' | 'redirect-home' | 'redirect-welcome';
@@ -336,6 +338,7 @@ export type RouteAccessDecision = 'allow' | 'redirect-login' | 'redirect-home' |
  */
 const PRIVATE_ROUTES: ReadonlySet<string> = new Set<RouteKey>([
   'list',
+  'kernel',
   'thread',
   'conversationsNew',
   'progression',
