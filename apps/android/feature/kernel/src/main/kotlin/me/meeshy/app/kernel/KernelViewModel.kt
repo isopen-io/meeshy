@@ -18,6 +18,7 @@ import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -46,6 +47,7 @@ class KernelViewModel @Inject constructor(
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -59,7 +61,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()))
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }

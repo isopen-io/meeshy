@@ -67,6 +67,7 @@ public class KernelVault(
     depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -88,6 +89,10 @@ public class KernelVault(
     /** L'ajout sans code (#25158). */
     public val deposits: KernelDeposits = KernelDeposits(this, depositService, depositPins, crypto)
     internal val owed = KernelOwedWithdrawals(this, service, depositPins)
+
+    init {
+        openVaults.add(this)
+    }
 
     public val isAvailable: Boolean get() = opaque != null
     public val isOpen: Boolean get() = state.value.phase == KernelPhase.Open
@@ -408,7 +413,8 @@ public class KernelVault(
         return token?.let(::revoke) ?: Job().apply { complete() }
     }
 
-    private fun revoke(token: String): Job = scope.launch(NonCancellable) { runCatching { service.lock(token) } }
+    private fun revoke(token: String): Job =
+        scope.launch(NonCancellable) { runCatching { service.lock(token) } }.also(openVaults::revoking)
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
