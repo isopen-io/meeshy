@@ -1,0 +1,94 @@
+import { anySignal, timeoutSignal } from '../api/abort';
+import { credentialHeaders, type Credential, type HttpRenewal } from '../api/http';
+
+import type { Bytes } from './bytes';
+import { KernelRefused } from './kernel-refusal';
+
+export type KernelRequest = {
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  readonly path: string;
+  readonly json?: Readonly<Record<string, unknown>>;
+  readonly bytes?: Bytes;
+  /** Le jeton d'ouverture du coffre : il ne remplace jamais la session du compte. */
+  readonly session?: string | null;
+  readonly signal?: AbortSignal;
+  /** Part même si l'onglet se ferme : la révocation. */
+  readonly keepalive?: boolean;
+};
+
+export type KernelResponse = { readonly status: number; readonly body: Uint8Array };
+export type KernelTransport = (request: KernelRequest) => Promise<KernelResponse>;
+
+export type KernelTransportOptions = {
+  readonly base: string;
+  readonly credential: () => Credential | null;
+  /** Le compte qui parle : une réponse arrivée sous un autre compte ne se rend jamais. */
+  readonly identity: () => string | null;
+  readonly renewal?: HttpRenewal;
+  readonly fetchImpl?: typeof fetch;
+  readonly timeoutMs?: number;
+};
+
+const JSON_TIMEOUT_MS = 20_000;
+
+/**
+ * Le transport du Kernel. Il n'emprunte pas `httpTransport` : une part est faite d'octets, et les refus portent des
+ * compteurs que l'enveloppe commune ne relaie pas. Même crédential, même renouvellement. Rien n'est mis en cache
+ * (`cache: 'no-store'`), et le service worker exclut ces routes (`API_RESPONSE_CACHE_PATTERN`).
+ */
+export function createKernelTransport(options: KernelTransportOptions): KernelTransport {
+  const fetchImpl = options.fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const timeoutMs = options.timeoutMs ?? JSON_TIMEOUT_MS;
+
+  const signalOf = ({ method, bytes, signal, path }: KernelRequest): AbortSignal | undefined => {
+    const carriesPart = bytes !== undefined || (method === 'GET' && path.includes('/parts/'));
+    if (carriesPart) return signal;
+    const deadline = timeoutSignal(timeoutMs);
+    return signal === undefined ? deadline : anySignal([signal, deadline]);
+  };
+
+  const attempt = async (request: KernelRequest, credential: Credential | null): Promise<KernelResponse> => {
+    const { method, path, json, bytes, session, keepalive } = request;
+    const signal = signalOf(request);
+    const body = json === undefined ? bytes : JSON.stringify(json);
+    try {
+      const response = await fetchImpl(`${options.base}${path}`, {
+        method,
+        cache: 'no-store',
+        headers: {
+          ...credentialHeaders(credential),
+          ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(bytes === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
+          ...(session === undefined || session === null ? {} : { 'X-Kernel-Session': session }),
+        },
+        ...(body === undefined ? {} : { body }),
+        ...(signal === undefined ? {} : { signal }),
+        ...(keepalive === true ? { keepalive: true } : {}),
+      });
+      return { status: response.status, body: new Uint8Array(await response.arrayBuffer()) };
+    } catch {
+      throw new KernelRefused({ kind: 'unreachable' });
+    }
+  };
+
+  return async (request) => {
+    const asked = options.identity();
+    const sameAccount = (): void => {
+      if (options.identity() !== asked) throw new KernelRefused({ kind: 'account-expired' });
+    };
+    if (request.keepalive !== true && options.renewal?.isDue() === true) {
+      await options.renewal.ensureFresh();
+      sameAccount();
+    }
+    const credential = options.credential();
+    const response = await attempt(request, credential);
+    if (request.keepalive === true) return response;
+    sameAccount();
+    if (response.status !== 401 || credential?.kind !== 'registered' || options.renewal === undefined) return response;
+    if ((await options.renewal.renewAfterRefusal(credential.token)) !== 'renewed') return response;
+    sameAccount();
+    const replayed = await attempt(request, options.credential());
+    sameAccount();
+    return replayed;
+  };
+}
