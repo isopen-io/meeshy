@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! L'HPKE de libsignal pour My Kernel sur le web (#25160).
 //!
 //! Aucune primitive ici : chaque opération appelle `libsignal-core` et
