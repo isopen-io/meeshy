@@ -83,7 +83,7 @@ export class MessageTranslationService extends EventEmitter {
   // Déduplication — Map<key, timestampMs> avec TTL 1h pour éviter la fuite mémoire
   private readonly processedTasks = new Map<string, number>();
   private readonly PROCESSED_TASK_TTL_MS = 3_600_000; // 1 heure
-  private readonly processedTasksCleanupInterval: ReturnType<typeof setInterval>;
+  private readonly retranslationTasksCleanupInterval: ReturnType<typeof setInterval>;
 
   // Ordering guard : dernier taskId de RETRADUCTION dispatché, par message ET
   // PAR LANGUE (clé `${messageId}::${langue canonique}`).
@@ -129,21 +129,13 @@ export class MessageTranslationService extends EventEmitter {
     // Utiliser le cache partagé si fourni, sinon en créer un (rétro-compatibilité)
     this.jobMappingService = jobMappingCache || new MultiLevelJobMappingCache();
 
-    // Periodic cleanup of processedTasks dedup cache (every 30 min).
-    // Le même timer balaie aussi les entrées de retranslationTask expirées
-    // (pas de nouveau timer — cf. idiome des caches bornés du gateway).
-    this.processedTasksCleanupInterval = guardedInterval({ name: 'processed-tasks-cleanup', everyMs: 30 * 60 * 1000, logger, run: () => {
-      const now = Date.now();
-      const expiry = now - this.PROCESSED_TASK_TTL_MS;
-      for (const [key, ts] of this.processedTasks) {
-        if (ts < expiry) this.processedTasks.delete(key);
-      }
-      const retransExpiry = now - this.RETRANSLATION_TASK_TTL_MS;
+    this.retranslationTasksCleanupInterval = guardedInterval({ name: 'retranslation-tasks-cleanup', everyMs: 30 * 60 * 1000, logger, run: () => {
+      const retransExpiry = Date.now() - this.RETRANSLATION_TASK_TTL_MS;
       for (const [id, entry] of this.latestRetranslationTask) {
         if (entry.ts < retransExpiry) this.latestRetranslationTask.delete(id);
       }
     } });
-    this.processedTasksCleanupInterval.unref?.();
+    this.retranslationTasksCleanupInterval.unref?.();
   }
 
   getZmqClient(): ZmqTranslationClient | null {
@@ -806,16 +798,13 @@ export class MessageTranslationService extends EventEmitter {
         return;
       }
 
-      // Marquer ce task comme traité avec timestamp
-      this.processedTasks.set(taskKey, now);
-
-      // Nettoyage périodique des entrées expirées (évite la fuite mémoire)
-      if (this.processedTasks.size > 500) {
-        const expiry = now - this.PROCESSED_TASK_TTL_MS;
-        for (const [key, ts] of this.processedTasks) {
-          if (ts < expiry) this.processedTasks.delete(key);
-        }
+      // La table reste rangée du plus ancien au plus récent : la purge s'arrête à la première entrée encore utile.
+      this.processedTasks.delete(taskKey);
+      for (const [key, ts] of this.processedTasks) {
+        if (now - ts < this.PROCESSED_TASK_TTL_MS) break;
+        this.processedTasks.delete(key);
       }
+      this.processedTasks.set(taskKey, now);
 
       // Ordering guard : dropper une traduction dont le contenu source a été
       // supplanté par une édition plus récente (réponses ZMQ dans le désordre).

@@ -663,18 +663,15 @@ describe('MessageTranslationService — branch supplement', () => {
   });
 
   // =========================================================================
-  // 10. _handleTranslationCompleted — processedTasks cleanup (size > 500)
+  // 10. _handleTranslationCompleted — processedTasks cleanup
   // =========================================================================
-  describe('_handleTranslationCompleted — processedTasks size > 500 cleanup', () => {
-    it('runs cleanup when processedTasks size exceeds 500 (covers lines 760 + 763 both branches)', async () => {
-      // Covers: line 760 branch#58 alt#0 (size > 500 → TRUE)
-      //         line 763 branch#59 alt#0 (ts < expiry → delete, TRUE)
-      //         line 763 branch#59 alt#1 (ts >= expiry → keep, FALSE)
+  describe('_handleTranslationCompleted — processedTasks cleanup', () => {
+    it('forgets every expired entry and keeps the recent one', async () => {
       const processedTasks = (svc as any)['processedTasks'] as Map<string, number>;
       const ttlMs = (svc as any)['PROCESSED_TASK_TTL_MS'] as number;
       const now = Date.now();
-      const oldTs = now - ttlMs - 5000;  // Expired → will be deleted (branch 763 alt#0)
-      const recentTs = now - 60_000;     // Recent → NOT deleted (branch 763 alt#1)
+      const oldTs = now - ttlMs - 5000;  // Expired → will be deleted
+      const recentTs = now - 60_000;     // Recent → NOT deleted
 
       // Pre-seed 499 expired entries + 1 recent = 500
       for (let i = 0; i < 499; i++) {
@@ -686,7 +683,6 @@ describe('MessageTranslationService — branch supplement', () => {
       // Set up mocks for the translation store (called inside handler)
       prisma.message.findUnique.mockResolvedValue({ translations: {} });
 
-      // Emit translationCompleted → adds 1 more entry → size=501 → cleanup
       mockZmqClient.emit('translationCompleted', {
         taskId: 'task-cleanup-unique',
         targetLanguage: 'fr',
@@ -702,8 +698,7 @@ describe('MessageTranslationService — branch supplement', () => {
       });
       await flushAsync(8);
 
-      // After cleanup, old entries are deleted; map should be smaller
-      expect(processedTasks.size).toBeLessThan(501);
+      expect([...processedTasks.keys()]).toEqual(['seed-recent-1_fr', 'task-cleanup-unique_fr']);
     });
   });
 
