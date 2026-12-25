@@ -51,6 +51,8 @@ type Dependencies = {
   readonly launch: LaunchTranslation;
   readonly notify: (requesterId: string, request: TranslationRequest) => void;
   readonly onError: (error: unknown) => void;
+  /** Ce qu'une demande a donné, une fois : sans contenu ni personne (#26319). */
+  readonly onSettled?: (request: TranslationRequest) => void;
   readonly now?: () => Date;
   readonly wait?: (ms: number) => Promise<void>;
 };
@@ -141,7 +143,9 @@ export class TranslationRequestService {
     if (opened.isNew && !isTranslationRequestSettled(opened.row.state as TranslationRequestState)) {
       return this.accepted(await this.start(opened.row, content), true);
     }
-    return this.accepted(opened.row, opened.isNew);
+    const outcome = this.accepted(opened.row, opened.isNew);
+    if (opened.isNew && outcome.accepted) this.deps.onSettled?.(outcome.request);
+    return outcome;
   }
 
   /** Au retour de la personne : ce qui a abouti ou échoué sans elle est déjà conclu dans la réponse. */
@@ -382,6 +386,7 @@ export class TranslationRequestService {
     if (!current) return row;
     const served = servedTranslationRequest(current);
     if (count === 1 && served) this.deps.notify(row.requesterId, served);
+    if (count === 1 && served && isSettled && !(before && isTranslationRequestSettled(before.state))) this.deps.onSettled?.(served);
     return current;
   }
 

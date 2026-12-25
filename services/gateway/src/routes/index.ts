@@ -112,6 +112,7 @@ import * as AdminInvitations from './admin/invitations';
 import { analyticsRoutes } from './admin/analytics';
 import { languagesRoutes } from './admin/languages';
 import { translationDisplayAdminRoutes, translationDisplayRoutes } from './translation-display';
+import { translationQualityAdminRoutes, translationQualityRoutes } from './translation-quality';
 import { translationRequestRoutes } from './translation-requests';
 import { engagementScaleAdminRoutes } from './admin/engagement-scale';
 import * as AdminMessages from './admin/messages';
@@ -334,6 +335,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   { name: 'admin-oversight', prefix: `${API_PREFIX}/admin`, module: adminOversightRoutes },
   // Le barème d'engagement (#8906) — ADMIN/BIGBOSS, lecture et réglage.
   { name: 'admin-translation-display', prefix: `${API_PREFIX}/admin`, module: translationDisplayAdminRoutes },
+  { name: 'admin-translation-quality', prefix: `${API_PREFIX}/admin`, module: translationQualityAdminRoutes },
   { name: 'admin-engagement-scale', prefix: `${API_PREFIX}/admin`, module: engagementScaleAdminRoutes },
 
   // ── Utilisateur, annuaire ────────────────────────────────────────────
@@ -393,6 +395,7 @@ export const ROUTE_TABLE_BEFORE_ATTACHMENTS: readonly RouteRegistrationEntry[] =
   // Original ou traduction : les paires traduites par défaut, et les demandes qui durent (#26312).
   { name: 'translation-display', prefix: API_PREFIX, module: translationDisplayRoutes },
   { name: 'translation-requests', prefix: API_PREFIX, module: translationRequestRoutes },
+  { name: 'translation-quality', prefix: API_PREFIX, module: translationQualityRoutes },
   // La configuration des services tiers que le CLIENT emploie lui-même (#22989) :
   // la passerelle DISTRIBUE une clé par plateforme, elle ne relaie rien.
   { name: 'client-integrations', prefix: API_PREFIX, module: clientIntegrationRoutes },

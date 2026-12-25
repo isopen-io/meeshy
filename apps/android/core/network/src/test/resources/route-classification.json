@@ -241,7 +241,8 @@
     "PUT /api/v1/admin/packs/registry/:domain/:slug",
     "PUT /api/v1/admin/users/:userId/profile-images/:kind",
     "GET /api/v1/admin/translation-display",
-    "PUT /api/v1/admin/translation-display"
+    "PUT /api/v1/admin/translation-display",
+    "GET /api/v1/admin/translation-quality"
    ]
   },
   {
