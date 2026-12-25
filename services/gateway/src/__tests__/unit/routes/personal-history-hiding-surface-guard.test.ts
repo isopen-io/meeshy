@@ -221,7 +221,7 @@ const SURFACES: Record<string, Classification> = {
   // quatre lectures sont des `aggregateRaw` (paires de traduction, utilisateurs
   // distincts par langue, volumes quotidiens), invisibles jusque-là.
   'admin/languages.ts': { kind: 'exempt', reads: 4, why: 'Surface admin/modération.' },
-  'admin/system-rankings.ts': { kind: 'exempt', reads: 3, why: 'Surface admin/modération.' },
+  'admin/system-rankings.ts': { kind: 'exempt', reads: 1, why: 'Surface admin/modération.' },
   // `admin/users.ts` a tenu 4 lectures, puis 2, puis AUCUNE — et il sort donc
   // de ce registre. Le trajet, dans l'ordre :
   //   4 → 2 (#4333 c.3) : `GET /admin/conversations/:id/messages` (2 des 4

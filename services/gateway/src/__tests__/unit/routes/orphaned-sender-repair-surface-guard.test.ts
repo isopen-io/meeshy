@@ -80,7 +80,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'admin/reports-enrichment.ts': { kind: 'applies', reads: 1, applications: 1 },
   // `rankMessages` (la seule des trois à charger `sender`) est enveloppée ;
   // les deux lectures de `rankConversations` ne chargent qu'identifiant/titre.
-  'admin/system-rankings.ts': { kind: 'applies', reads: 3, applications: 1 },
+  'admin/system-rankings.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-delete.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversations/messages-advanced-edit.ts': { kind: 'applies', reads: 2, applications: 2 },
   // Seule lecture du fichier : les messages SOURCE d'un transfert, dont les
