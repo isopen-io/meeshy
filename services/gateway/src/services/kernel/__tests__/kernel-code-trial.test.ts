@@ -291,7 +291,7 @@ describe('la forme du code ouvre le bon pavé (#22929)', () => {
   it('elle part avec le coffre : le suivant ne l’hérite pas', async () => {
     const h = await world();
     await h.service.finishSetup(USER, { ...(await h.newVault(OLD)), codeKind: 'alphanumeric' });
-    await h.service.destroy(USER, 'USER_REQUEST');
+    await h.service.destroy(USER, 'USER_REQUEST', null);
     expect(h.prisma.kernelVault.rows[0]).toMatchObject({ codeKind: null });
     await h.service.finishSetup(USER, await h.newVault(NEW));
     expect(await kindOf(h)).not.toHaveProperty('codeKind');
