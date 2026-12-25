@@ -122591,6 +122591,12 @@
             "state": "translated",
             "value": "Esta mensagem parece estar em %@."
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta mensagem parece estar em %@."
+          }
         }
       }
     },
@@ -122631,6 +122637,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Questo testo sembra essere in %@."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este texto parece estar em %@."
           }
         },
         "pt-BR": {
@@ -122685,6 +122697,12 @@
             "state": "translated",
             "value": "Fechar sem enviar"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fechar sem enviar"
+          }
         }
       }
     },
@@ -122725,6 +122743,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mantieni in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter em %@"
           }
         },
         "pt-BR": {
@@ -122779,6 +122803,12 @@
             "state": "translated",
             "value": "Manter em %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter em %@"
+          }
         }
       }
     },
@@ -122826,6 +122856,12 @@
             "state": "translated",
             "value": "Publicar em %@"
           }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Publicar em %@"
+          }
         }
       }
     },
@@ -122866,6 +122902,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Invia in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar em %@"
           }
         },
         "pt-BR": {

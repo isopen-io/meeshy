@@ -31,7 +31,8 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
             reportService: MockReportService(),
             messageSocket: MockMessageSocket(),
             dependencies: ConversationDependencies(
-                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: regimeMemory)
+                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: regimeMemory),
+                interfaceLanguages: PinnedInterfaceLanguage("fr")
             )
         )
         sut.translationRequests = .isolated()

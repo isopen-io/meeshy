@@ -98,10 +98,10 @@ final class ConversationViewModelTests: XCTestCase {
         return sut
     }
 
-    private func makeTestDependencies() -> ConversationDependencies {
+    private func makeTestDependencies(interface: any InterfaceLanguageProviding & Sendable = AppGroupInterfaceLanguageStore()) -> ConversationDependencies {
         let pool = try! makeInMemoryPool()
         return ConversationDependencies(
-            persistence: MessagePersistenceActor(dbWriter: pool)
+            persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: interface
         )
     }
 
@@ -1693,7 +1693,7 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
         sut.messageTranslations["msg-t"] = [
@@ -1734,7 +1734,7 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
         sut.messageTranslations["msg-t"] = [
@@ -1779,7 +1779,7 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
 
@@ -2551,7 +2551,7 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
         sut.messages = [makeMessage(id: "msg-r", content: "Bonjour")]
         // No English translation available, but German (regional) is available
@@ -2584,7 +2584,7 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
         sut.messages = [makeMessage(id: "msg-n", content: "Bonjour")]
         // Only Japanese translation available, but user prefers English
