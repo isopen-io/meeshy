@@ -13,6 +13,7 @@ import { translationHostOf, WithTranslation, type TranslationGesture } from '@/t
 
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
+import { useMessageTranslation, type MessageTranslation } from './message-translation-mark';
 
 const AT = new Date('2026-12-24T09:00:00.000Z');
 const translationInto = (targetLanguage: string, translatedContent: string) => ({ id: `t-${targetLanguage}`, messageId: 'm-1', targetLanguage, translatedContent, translationModel: 'medium', createdAt: AT });
@@ -63,6 +64,30 @@ afterEach(async () => {
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
+});
+
+describe('une rangée ne se rend à nouveau que pour ses propres demandes (#26426)', () => {
+  test('la demande d’un autre message ne la redessine pas, la sienne si', async () => {
+    const message = messageOf({ translations: [] });
+    const host = translationHostOf();
+    const seen: (MessageTranslation | null)[] = [];
+    function Probe() {
+      seen.push(useMessageTranslation({ message, chosen: 'fr', languages: NOTHING_SERVED, isProtected: false }));
+      return null;
+    }
+    await mounter.mount(
+      <WithTranslation host={host}>
+        <Probe />
+      </WithTranslation>,
+    );
+    const rendered = seen.length;
+    const ask = (id: string) => act(() => translationRequestStore.begin({ target: { kind: 'message', id }, language: 'fr', place: null, engine: 'meeshy', mayReachServer: true, now: AT.getTime() }));
+    ask('m-autre');
+    expect(seen.length).toBe(rendered);
+    ask('m-1');
+    expect(seen.length).toBe(rendered + 1);
+    expect(seen.at(-1)?.action).toEqual({ action: 'translate', language: 'fr', state: 'pending' });
+  });
 });
 
 for (const [skin, row] of Object.entries(SKINS))

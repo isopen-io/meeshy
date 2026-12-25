@@ -1,14 +1,13 @@
 import '@/styles/message-translation.css';
 
-import { useContext, useMemo } from 'react';
+import { useContext, useMemo, useRef } from 'react';
 import { useStore } from 'zustand/react';
-import { useShallow } from 'zustand/react/shallow';
 
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import type { Message } from '@/lib/api/types';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { translationRequestStore } from '@/lib/translation/request-store';
+import { translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, requestsForMessage, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { translationMarkOf, translationMarkTap, type ShownTranslationAction } from '@/lib/view/translation-mark-words';
@@ -21,12 +20,27 @@ export type MessageTranslation = {
   readonly action: ShownTranslationAction;
 };
 
+const sameEntries = (kept: readonly TranslationEntry[], next: readonly TranslationEntry[]): boolean =>
+  kept.length === next.length && kept.every((entry, index) => entry === next[index]);
+
+/**
+ * Les demandes de CETTE rangée, à l'identique tant qu'aucune ne change : le registre en garde deux cents,
+ * et une rangée ne se rend à nouveau que pour les siennes.
+ */
+function useMessageRequests(message: Message): readonly TranslationEntry[] {
+  const kept = useRef<readonly TranslationEntry[]>([]);
+  return useStore(translationRequestStore.store, (state) => {
+    const next = requestsForMessage(state.entries, message);
+    if (!sameEntries(kept.current, next)) kept.current = next;
+    return kept.current;
+  });
+}
+
 /** L'action de traduction d'une rangée, ou `null` : rien à offrir, ou contenu protégé. */
 export function useMessageTranslation(params: { readonly message: Message; readonly chosen: string | undefined; readonly languages: readonly string[]; readonly isProtected: boolean }): MessageTranslation | null {
   const { message, chosen, languages, isProtected } = params;
   const host = useContext(MessageTranslationContext);
-  /* Une rangée ne se rend à nouveau que si SES demandes changent : le registre en garde deux cents. */
-  const requests = useStore(translationRequestStore.store, useShallow((state) => requestsForMessage(state.entries, message)));
+  const requests = useMessageRequests(message);
   return useMemo(() => {
     if (isProtected) return null;
     if (host === null) {
