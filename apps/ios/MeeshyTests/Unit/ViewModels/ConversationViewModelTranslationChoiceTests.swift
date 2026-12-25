@@ -19,11 +19,11 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
             conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
             messageSocket: MockMessageSocket(),
             dependencies: ConversationDependencies(
-                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: EndToEndRegimeMemory(defaults: nil))
+                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: EndToEndRegimeMemory(defaults: nil)),
+                interfaceLanguages: PinnedInterfaceLanguage("fr")
             )
         )
         sut.translationRequests = .isolated()
-        sut.interfaceLanguages = PinnedInterfaceLanguage("fr")
         sut.messages = messages
         return sut
     }

@@ -251,7 +251,7 @@ extension ConversationViewModel {
     }
 
     private func composedLanguage(of outgoing: OutgoingMessage) -> String {
-        outgoing.originalLanguage ?? DefaultComposerLanguage.resolve(published: interfaceLanguages.publishedCode)
+        outgoing.originalLanguage ?? DefaultComposerLanguage.resolve(published: startupDependencies.interfaceLanguages.publishedCode)
     }
 
     private func makeSendContext(_ outgoing: OutgoingMessage, intent: MessageProtectionIntent) -> SendAttemptContext {
@@ -514,7 +514,7 @@ extension ConversationViewModel {
             // `replyToId` depuis `self.messages`. Garantit que `replyToJson` est
             // non-nil des que `replyToId` ou `replyReference` n'est pas nil.
             replyReference: makeReplyReference(storyReplyReference: replyReference, replyToId: replyToId),
-            originalLanguage: originalLanguage ?? DefaultComposerLanguage.resolve(published: interfaceLanguages.publishedCode),
+            originalLanguage: originalLanguage ?? DefaultComposerLanguage.resolve(published: startupDependencies.interfaceLanguages.publishedCode),
             sticker: sticker,
             protection: protection, location: location
         ), in: self)

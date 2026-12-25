@@ -51,10 +51,9 @@ final class ConversationViewModelDeviceTranslationTests: XCTestCase {
             reportService: MockReportService(),
             messageSocket: socket,
             dependencies: ConversationDependencies(
-                persistence: MessagePersistenceActor(dbWriter: pool)
+                persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: PinnedInterfaceLanguage(interfaceLanguage)
             )
         )
-        sut.interfaceLanguages = PinnedInterfaceLanguage(interfaceLanguage)
         return ConversationRig(sut: sut, socket: socket, auth: auth)
     }
 

@@ -784,8 +784,6 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
 
     /// Ce que la personne et le serveur ont décidé de montrer traduit (#26314).
     var translationDisplays: TranslationDisplayStore = .shared
-    /// La langue de l'interface, telle que l'app la publie : ce fil la lit ici, jamais sur le poste (#26454).
-    var interfaceLanguages: any InterfaceLanguageProviding = AppGroupInterfaceLanguageStore()
     var _cachedDisplayedLanguages: [String]?
 
     /// Les langues que ce fil AFFICHE, joue et grave sans geste : aucune par défaut, l'original se montre.
@@ -794,7 +792,7 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         let languages = ReaderPrism.displayed(
             readerLanguages: preferredLanguages, kind: .message,
             settings: translationDisplays.settings(for: conversationId),
-            interfaceLanguage: interfaceLanguages.publishedCode)
+            interfaceLanguage: startupDependencies.interfaceLanguages.publishedCode)
         if _cachedDisplayedLanguages != languages {
             _cachedDisplayedLanguages = languages
             translationResolutionCache.removeAll()

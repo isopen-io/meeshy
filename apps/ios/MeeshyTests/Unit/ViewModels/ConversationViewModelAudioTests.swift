@@ -41,6 +41,7 @@ final class ConversationViewModelAudioTests: XCTestCase {
         userSystemLanguage: String? = nil,
         userRegionalLanguage: String? = nil
     ) -> (ConversationViewModel, MockAudioPlaybackEngine, ConversationAudioCoordinator) {
+        translateAutomatically()
         let mockAuthManager = MockAuthManager()
         let mockMessageService = MockMessageService()
         let mockConversationService = MockConversationService()
@@ -57,7 +58,7 @@ final class ConversationViewModelAudioTests: XCTestCase {
 
         let pool = try! Self.makeInMemoryPool()
         let deps = ConversationDependencies(
-            persistence: MessagePersistenceActor(dbWriter: pool)
+            persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: PinnedInterfaceLanguage(userSystemLanguage)
         )
         let vm = ConversationViewModel(
             conversationId: conversationId ?? testConversationId,
@@ -73,7 +74,6 @@ final class ConversationViewModelAudioTests: XCTestCase {
             messageSocket: mockMessageSocket,
             dependencies: deps
         )
-        translateAutomatically(in: vm, interface: userSystemLanguage)
         // Audio-queue subscriptions are wired in `start()` now (deferred out of
         // `init`); `_testSetAudioCoordinator` re-subscribes finished-events to
         // the injected coordinator, mirroring the previous init ordering.

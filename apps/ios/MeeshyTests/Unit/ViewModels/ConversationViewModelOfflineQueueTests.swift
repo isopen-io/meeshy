@@ -91,7 +91,8 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             systemLanguage: userSystemLanguage
         )
         auth.simulateLoggedIn(user: user)
-        let deps = ConversationDependencies(persistence: persistence)
+        var deps = ConversationDependencies(persistence: persistence)
+        if let interfaceLanguage { deps.interfaceLanguages = PinnedInterfaceLanguage(interfaceLanguage) }
         let sut = ConversationViewModel(
             conversationId: conversationId,
             authManager: auth,
@@ -104,7 +105,6 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             networkMonitor: networkMonitor,
             offlineQueue: offlineQueue
         )
-        if let interfaceLanguage { sut.interfaceLanguages = PinnedInterfaceLanguage(interfaceLanguage) }
         sut.start()
         return Fixture(
             sut: sut,

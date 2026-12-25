@@ -98,10 +98,10 @@ final class ConversationViewModelTests: XCTestCase {
         return sut
     }
 
-    private func makeTestDependencies() -> ConversationDependencies {
+    private func makeTestDependencies(interface: any InterfaceLanguageProviding & Sendable = AppGroupInterfaceLanguageStore()) -> ConversationDependencies {
         let pool = try! makeInMemoryPool()
         return ConversationDependencies(
-            persistence: MessagePersistenceActor(dbWriter: pool)
+            persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: interface
         )
     }
 
@@ -1680,6 +1680,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_respectsSystemLanguagePreference() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "es"
@@ -1692,9 +1693,8 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
-        translateAutomatically(in: sut)
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
         sut.messageTranslations["msg-t"] = [
             MessageTranslation(
@@ -1718,6 +1718,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_respectsCustomDestinationLanguage() {
+        translateAutomatically()
         // When systemLanguage has no translation available but customDestinationLanguage does,
         // resolution falls through to customDestinationLanguage
         let currentUser = MeeshyUser(
@@ -1733,9 +1734,8 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
-        translateAutomatically(in: sut)
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
         sut.messageTranslations["msg-t"] = [
             MessageTranslation(
@@ -1766,6 +1766,7 @@ final class ConversationViewModelTests: XCTestCase {
     /// `nil` pour toujours et la bulle ne basculait jamais — l'invalidation est
     /// désormais une propriété du CHAMP, qu'aucun écrivain ne peut oublier.
     func test_preferredTranslation_lateArrival_afterResolvedAsOriginal_returnsTranslation() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "es"
@@ -1778,9 +1779,8 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
-        translateAutomatically(in: sut)
         sut.messages = [makeMessage(id: "msg-t", content: "Bonjour")]
 
         XCTAssertNil(sut.preferredTranslation(for: "msg-t"),
@@ -2538,6 +2538,7 @@ final class ConversationViewModelTests: XCTestCase {
     // MARK: - Translation Tests (Point 75)
 
     func test_preferredTranslation_fallsToRegionalLanguage() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "en", regionalLanguage: "de"
@@ -2550,9 +2551,8 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
-        translateAutomatically(in: sut)
         sut.messages = [makeMessage(id: "msg-r", content: "Bonjour")]
         // No English translation available, but German (regional) is available
         sut.messageTranslations["msg-r"] = [
@@ -2571,6 +2571,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     func test_preferredTranslation_returnsNilWhenNoMatch() {
+        translateAutomatically()
         let currentUser = MeeshyUser(
             id: testUserId, username: "testuser",
             systemLanguage: "en"
@@ -2583,9 +2584,8 @@ final class ConversationViewModelTests: XCTestCase {
             conversationService: mockConversationService,
             reactionService: mockReactionService,
             reportService: mockReportService,
-            dependencies: makeTestDependencies()
+            dependencies: makeTestDependencies(interface: PinnedInterfaceLanguage(nil))
         )
-        translateAutomatically(in: sut)
         sut.messages = [makeMessage(id: "msg-n", content: "Bonjour")]
         // Only Japanese translation available, but user prefers English
         sut.messageTranslations["msg-n"] = [
