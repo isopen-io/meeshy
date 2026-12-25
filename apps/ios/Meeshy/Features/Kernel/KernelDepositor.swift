@@ -41,7 +41,7 @@ final class KernelDepositor {
     /// Où s'est arrêté un lot. `error` absent : tout est gardé.
     struct Ending {
         var kept = 0
-        /// Ceux dont l'auteur ne permet plus la garde, ou dont la permission ne se relit pas : rien n'en est parti.
+        /// Ceux dont l'auteur ne permet plus la garde : rien n'en est parti cette fois.
         var refused: [KernelIncoming] = []
         var error: (any Error)?
         /// L'élément coupé est peut-être déjà gardé : sa validation est partie, la réponse s'est perdue.
@@ -50,6 +50,7 @@ final class KernelDepositor {
 
     private let status: @Sendable @concurrent () async throws -> KernelStatus
     private let sender: KernelDepositSender
+    private let service: any KernelDepositSending
     private let box: any KernelDepositSealing
     private let pins: any KernelDepositPinStoring
     private let account: @MainActor () -> String?
@@ -57,6 +58,8 @@ final class KernelDepositor {
     private let patience: Duration
     private let now: @MainActor () -> Date
     private var reading: Reading?
+    /// Par compte, ce que des essais coupés ont commencé : de quoi le retirer.
+    private var unfinished: [String: [UUID: KernelDepositTicket]] = [:]
     private var watch: (any NSObjectProtocol)?
 
     init(status: @escaping @Sendable @concurrent () async throws -> KernelStatus = { try await KernelService.shared.status() },
@@ -67,6 +70,7 @@ final class KernelDepositor {
          center: NotificationCenter = .default, patience: Duration = .seconds(3), now: @escaping @MainActor () -> Date = { Date() }) {
         self.status = status
         sender = KernelDepositSender(service: service)
+        self.service = service
         self.box = box
         self.pins = pins
         self.account = account
@@ -121,27 +125,56 @@ final class KernelDepositor {
         var ending = Ending()
         for item in items {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
+            let ticket = OSAllocatedUnfairLock<KernelDepositTicket?>(initialState: nil)
             do {
                 try await stays(account)()
-                guard await item.isStillPermitted() else {
+                let permit = await item.permit()
+                try Task.checkCancellation()
+                switch permit {
+                case .granted: break
+                case .unread: throw URLError(.networkConnectionLost)
+                case .withdrawn:
                     ending.refused.append(item)
                     continue
                 }
                 let job = try await Self.job(item, under: pin, box: box)
                 _ = try await sender.send(job, KernelDepositSender.Steps(
                     goOn: stays(account),
-                    started: { _ in isCommitSent.withLock { $0 = false } },
+                    started: { started in
+                        isCommitSent.withLock { $0 = false }
+                        ticket.withLock { $0 = started }
+                    },
                     mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
+                unfinished[account]?[item.id] = nil
                 ending.kept += 1
                 kept(item)
             } catch {
                 ending.error = error
+                if let ticket = ticket.withLock({ $0 }) { remember(ticket, of: item.id, for: account) }
                 ending.isUnsure = isCommitSent.withLock { $0 } && (item.mayBeKept || KernelDepositObstacle.leavesADoubt(error))
                 learn(error, for: account)
                 break
             }
         }
         return ending
+    }
+
+    private func remember(_ ticket: KernelDepositTicket, of item: UUID, for account: String) {
+        unfinished = unfinished.filter { $0.key == account }
+        unfinished[account, default: [:]][item] = ticket
+    }
+
+    /// On ne gardera pas `items` : ce qui était parti sans code se retire, et n'est alors plus en doute. Le code exigé, ou un
+    /// autre compte : rien ne part. L'app quittée entre-temps n'arrête pas un retrait commencé.
+    func withdraw(_ items: [KernelIncoming], for account: String?) async -> [KernelIncoming] {
+        guard let account, pins.pin(for: account)?.setting?.requiresCode != true else { return items }
+        var left = items
+        for index in left.indices where self.account() == account {
+            guard let ticket = unfinished[account]?.removeValue(forKey: left[index].id), let token = ticket.depositToken else { continue }
+            let withdrawal = Task { [service] in try await service.abandonDeposit(id: ticket.id, token: token) }
+            if (try? await withdrawal.value) != nil { left[index].mayBeKept = false }
+        }
+        return left
     }
 
     /// Un message entier. Lève quand il reste à garder, avec le même brouillon.

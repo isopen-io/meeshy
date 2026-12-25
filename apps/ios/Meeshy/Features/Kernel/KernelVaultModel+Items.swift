@@ -27,6 +27,9 @@ final class KernelThumbnailCache {
     func removeAll() { cache.removeAllObjects() }
 }
 
+/// Ce que dit la relecture d'une permission : seul `withdrawn` est définitif, `unread` se redemande.
+nonisolated enum KernelKeepPermit: Equatable, Sendable { case granted, withdrawn, unread }
+
 /// Ce qu'on range dans le Kernel (N11, N15, N16). Son identifiant CLIENT et
 /// sa DEK naissent avec lui, une fois : un nouvel essai retrouve l'élément du
 /// premier sur la passerelle (dépôt idempotent) au lieu d'en créer un second.
@@ -56,11 +59,11 @@ nonisolated struct KernelIncoming: Identifiable {
     /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
     var provenance: KernelProvenance?
     /// Le rendu d'une œuvre d'un autre : son auteur le permet-il encore ? `nil` : rien à relire (#22821).
-    var permits: (@MainActor @Sendable () async -> Bool)?
+    var permits: (@MainActor @Sendable () async -> KernelKeepPermit)?
 
     /// Relu juste avant de sceller : l'attente du code a pu être longue.
     @MainActor
-    func isStillPermitted() async -> Bool { await permits?() ?? true }
+    func permit() async -> KernelKeepPermit { await permits?() ?? .granted }
 
     /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
     /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.

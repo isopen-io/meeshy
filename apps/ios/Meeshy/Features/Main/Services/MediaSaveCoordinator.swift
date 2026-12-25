@@ -396,7 +396,7 @@ final class MediaSaveCoordinator: ObservableObject {
     /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue. `permits` se relit
     /// au moment de sceller.
     func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?,
-                      permits: (@MainActor @Sendable () async -> Bool)? = nil, discard: (URL) -> Void) async {
+                      permits: (@MainActor @Sendable () async -> KernelKeepPermit)? = nil, discard: (URL) -> Void) async {
         guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
         let owner = account()
         lastOutcome = nil

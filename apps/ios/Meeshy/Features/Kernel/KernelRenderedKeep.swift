@@ -51,12 +51,12 @@ extension StoryKernelKeep {
 
 /// **Garder le rendu** : le chemin de « Enregistrer », jusqu'au fichier temporaire que Meeshy possède ; il est
 /// lu en mémoire puis effacé. La permission affichée peut venir d'un cache : la publication se relit une fois rendue, puis
-/// juste avant de sceller, et une permission retirée ou illisible ferme (#22821).
+/// juste avant de sceller : retirée, rien n'est gardé ; illisible, le rendu attend un nouvel essai (#22821).
 @MainActor
 enum KernelRenderedKeep {
     typealias Reread = @MainActor @Sendable (String) async throws -> APIPost
 
-    typealias Permission = @MainActor @Sendable () async -> Bool
+    typealias Permission = @MainActor @Sendable () async -> KernelKeepPermit
 
     static let served: Reread = { try await PostService.shared.getPost(postId: $0) }
 
@@ -70,8 +70,7 @@ enum KernelRenderedKeep {
         guard offers(post, mayLeave: coordinator.mayLeave(nil)), let work = post.renderedKeepWork else { return }
         let postId = post.id, workId = work.id
         let permits: Permission = {
-            guard let served = try? await reread(postId) else { return false }
-            return served.toFeedPost(preferredLanguages: []).renderedKeepWork?.id == workId
+            await permit(of: postId, by: reread) { $0.toFeedPost(preferredLanguages: []).renderedKeepWork?.id == workId }
         }
         await coordinator.keepInKernel(rendering: {
             await permitted(await service.renderSceneFile(of: work), service: service, permits: permits)
@@ -86,12 +85,13 @@ enum KernelRenderedKeep {
             await coordinator.keepInKernel(requests, source: .publication)
         case .rendered(let story, let author, let provenance):
             let permits: Permission = {
-                guard let post = try? await reread(story.id) else { return false }
-                var current = story
-                current.allowKeeping = post.allowKeeping
-                current.sourceAllowKeeping = post.repostOf?.allowKeeping
-                current.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true
-                return StoryKernelKeep.allowsRendered(current)
+                await permit(of: story.id, by: reread) { post in
+                    var current = story
+                    current.allowKeeping = post.allowKeeping
+                    current.sourceAllowKeeping = post.repostOf?.allowKeeping
+                    current.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true
+                    return StoryKernelKeep.allowsRendered(current)
+                }
             }
             await coordinator.keepInKernel(rendering: {
                 await permitted(await service.renderStoryFile(of: story, author: author), service: service, permits: permits)
@@ -100,10 +100,24 @@ enum KernelRenderedKeep {
         }
     }
 
-    /// Le rendu, si la publication relue le permet encore ; sinon il s'efface et rien n'est gardé.
+    /// Un refus que la passerelle a répondu ne changera pas ; tout autre échec ne dit rien de l'auteur.
+    private static func permit(of postId: String, by reread: Reread, allows: (APIPost) -> Bool) async -> KernelKeepPermit {
+        do {
+            return allows(try await reread(postId)) ? .granted : .withdrawn
+        } catch MeeshyError.forbidden {
+            return .withdrawn
+        } catch MeeshyError.server(let status, _) where [403, 404, 410].contains(status) {
+            return .withdrawn
+        } catch {
+            return .unread
+        }
+    }
+
+    /// Le rendu, sauf si la publication relue ne le permet plus : il s'efface alors et rien n'est gardé. Illisible, elle se
+    /// relira avant de sceller.
     private static func permitted(_ file: URL?, service: StoryPhotoSaveService, permits: Permission) async -> URL? {
         guard let file else { return nil }
-        guard await permits() else {
+        guard await permits() != .withdrawn else {
             service.discardRendered(file)
             return nil
         }

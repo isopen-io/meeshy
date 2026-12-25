@@ -231,6 +231,11 @@ extension KernelKeepCopy {
         return message + "\n" + String(localized: "kernel.keep.partial", defaultValue: "\(kept) sur \(total) déjà gardés")
     }
 
+    /// Un seul message pour un lot mêlé : ce qui est refusé d'abord, que la seconde ligne ne le coupe jamais.
+    static func saying(_ refusal: String?, before message: String) -> String {
+        refusal.map { $0 + "\n" + message } ?? message
+    }
+
     /// Ce qui arrête une garde sans erreur du coffre : on est SORTI du Kernel
     /// (arrière-plan, verrouillage). Tout autre refus pose `lastError` ; son
     /// absence ne dit donc jamais « indisponible ».

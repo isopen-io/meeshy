@@ -189,8 +189,9 @@ final class KernelRenderedKeepTests: XCTestCase {
         permitted.allowKeeping = true
         let cachedStory = story(allowKeeping: true)
         let offer = try XCTUnwrap(StoryKernelKeep.offer(for: cachedStory, in: group(cachedStory), viewerId: viewerId))
-        let unreadable: KernelRenderedKeep.Reread = { _ in throw MediaSaveError.sourceUnavailable }
-        for reread in [rereads(allowKeeping: false), unreadable] {
+        let gone: KernelRenderedKeep.Reread = { _ in throw MeeshyError.server(statusCode: 404, message: "") }
+        let forbidden: KernelRenderedKeep.Reread = { _ in throw MeeshyError.forbidden(reason: nil, body: nil) }
+        for reread in [rereads(allowKeeping: false), gone, forbidden] {
             let exporter = BytesExporter()
             let coordinator = coordinator(RefusingResolver())
             await KernelRenderedKeep.keep(permitted, coordinator: coordinator, service: service(exporter), reread: reread)
@@ -200,6 +201,21 @@ final class KernelRenderedKeepTests: XCTestCase {
             XCTAssertNil(coordinator.kernelBatch)
             XCTAssertEqual(exporter.rendered.count, 2)
             XCTAssertFalse(exporter.rendered.contains { FileManager.default.fileExists(atPath: $0.path) })
+        }
+    }
+
+    /// Une coupure ne vaut pas un refus : le rendu attend, et la permission se redemande avant de sceller.
+    func test_aPermissionTheNetworkHides_holdsTheRendering_untilItIsReadAgain() async throws {
+        var permitted = post()
+        permitted.allowKeeping = true
+        for failure in [URLError(.notConnectedToInternet), MeeshyError.server(statusCode: 503, message: "")] as [any Error] {
+            let coordinator = coordinator(RefusingResolver())
+
+            await KernelRenderedKeep.keep(permitted, coordinator: coordinator, service: service(BytesExporter()), reread: { _ in throw failure })
+
+            let item = try XCTUnwrap(coordinator.kernelBatch?.items.first)
+            let permit = await item.permit()
+            XCTAssertEqual(permit, .unread)
         }
     }
 
@@ -220,13 +236,13 @@ final class KernelRenderedKeepTests: XCTestCase {
             let coordinator = coordinator(RefusingResolver())
             await goIn(coordinator)
             let item = try XCTUnwrap(coordinator.kernelBatch?.items.first)
-            let before = await item.isStillPermitted()
-            XCTAssertTrue(before)
+            let before = await item.permit()
+            XCTAssertEqual(before, .granted)
 
             answers.isWithdrawn = true
 
-            let after = await item.isStillPermitted()
-            XCTAssertFalse(after)
+            let after = await item.permit()
+            XCTAssertEqual(after, .withdrawn)
         }
     }
 

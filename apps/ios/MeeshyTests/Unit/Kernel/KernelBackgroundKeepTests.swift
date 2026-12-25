@@ -114,22 +114,75 @@ final class KernelBackgroundKeepTests: XCTestCase {
         let (model, service) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
         var rendered = photo("oeuvre.jpg")
-        rendered.permits = { false }
+        rendered.permits = { .withdrawn }
 
         await keeper.keep([rendered, photo("plage.jpg")], from: 0, with: model).value
 
         let created = await service.created
         XCTAssertEqual(created.count, 1, "seul le média sans permission à tenir part")
-        XCTAssertEqual(announcer.keptToasts.map(\.message), [KernelKeepCopy.kept(in: .image)])
-        XCTAssertEqual(announcer.refusals, [MediaSaveError.sourceUnavailable.errorDescription ?? ""])
+        let refusal = MediaSaveError.sourceUnavailable.errorDescription ?? ""
+        XCTAssertEqual(announcer.keptToasts.map(\.message), [refusal + "\n" + KernelKeepCopy.kept(in: .image)],
+                       "un seul message pour le lot : le second effacerait le premier")
+        XCTAssertEqual(announcer.keptToasts.first?.actionLabel, KernelKeepCopy.open)
+        XCTAssertEqual(announcer.refusals, [])
         XCTAssertTrue(announcer.stops.isEmpty)
+    }
+
+    func test_keep_onlyAWithdrawnRendering_isRefusedAlone() async throws {
+        let (model, _) = try await openedModel()
+        let (keeper, announcer, _) = makeKeeper()
+        var rendered = photo("oeuvre.jpg")
+        rendered.permits = { .withdrawn }
+
+        await keeper.keep([rendered], from: 0, with: model).value
+
+        XCTAssertEqual(announcer.refusals, [MediaSaveError.sourceUnavailable.errorDescription ?? ""])
+        XCTAssertTrue(announcer.keptToasts.isEmpty)
+        XCTAssertTrue(announcer.stops.isEmpty)
+    }
+
+    /// Une coupure réseau ne dit rien de l'auteur : rien ne part, et « Réessayer » tient encore le rendu.
+    func test_keep_aPermissionTheNetworkHides_sealsNothing_andTheRetryStillHoldsTheRendering() async throws {
+        let (model, service) = try await openedModel()
+        let (keeper, announcer, retried) = makeKeeper()
+        var rendered = photo("oeuvre.jpg")
+        rendered.permits = { .unread }
+
+        await keeper.keep([rendered], from: 0, with: model).value
+
+        let created = await service.created
+        XCTAssertEqual(created.count, 0)
+        XCTAssertEqual(announcer.refusals, [])
+        XCTAssertEqual(announcer.stops.map(\.message), [KernelVaultModel.message(for: URLError(.networkConnectionLost))])
+        announcer.stops.first?.retry()
+        XCTAssertEqual(retried.batches.first?.map(\.clientItemId), [rendered.clientItemId])
+    }
+
+    /// L'app quittée pendant la relecture n'a rien appris de l'auteur, quoi que rende l'appel annulé.
+    func test_keep_leavingTheAppWhileThePermissionIsRead_isAnInterruption_notARefusal() async throws {
+        for answer in [KernelKeepPermit.withdrawn, .unread] {
+            let (model, _) = try await openedModel()
+            let (keeper, announcer, retried) = makeKeeper()
+            var rendered = photo("oeuvre.jpg")
+            rendered.permits = {
+                keeper.leaveAll()
+                return answer
+            }
+
+            await keeper.keep([rendered], from: 0, with: model).value
+
+            XCTAssertEqual(announcer.refusals, [])
+            XCTAssertEqual(announcer.stops.map(\.message), [KernelKeepCopy.interrupted])
+            announcer.stops.first?.retry()
+            XCTAssertEqual(retried.batches.first?.map(\.clientItemId), [rendered.clientItemId])
+        }
     }
 
     func test_keep_aPermissionStillThere_keepsTheRendering() async throws {
         let (model, service) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()
         var rendered = photo("oeuvre.jpg")
-        rendered.permits = { true }
+        rendered.permits = { .granted }
 
         await keeper.keep([rendered], from: 0, with: model).value
 
