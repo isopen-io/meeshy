@@ -14,6 +14,7 @@ struct MeeshySpaceScreen: View {
     @State private var sent: SentPieces?
     @State private var composed: ShareComposeHandoffConsumer.PendingCompose?
     @State private var isPreparing = false
+    @State private var mediaLibrary = GatewayCapabilityMemory.shared.verdict(.mediaLibrary)
 
     private struct SentPieces: Identifiable {
         let id = UUID()
@@ -25,7 +26,7 @@ struct MeeshySpaceScreen: View {
         MeeshySpaceFilter.available(mediaLibrary: mediaLibrary).filter { [.scenes, .stories, .posts, .media, .audios].contains($0) }
     }
 
-    private var filters: [MeeshySpaceFilter] { Self.filters(mediaLibrary: GatewayCapabilityMemory.shared.verdict(.mediaLibrary)) }
+    private var filters: [MeeshySpaceFilter] { Self.filters(mediaLibrary: mediaLibrary) }
 
     var body: some View {
         let shown = MeeshySpaceFilter.shown(chosen: filter, among: filters)
@@ -48,6 +49,7 @@ struct MeeshySpaceScreen: View {
             ShareComposeDoor(pending: pending, storyViewModel: storyViewModel, onFinish: { composed = nil; close() })
         }
         .onDisappear { taking.cancel() }
+        .modifier(MediaLibraryVerdictWatch(verdict: $mediaLibrary, reads: true))
     }
 
     // MARK: - L'en-tête : Fermer · Mon espace Meeshy · Choisir

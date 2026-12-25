@@ -223,13 +223,12 @@ struct ComposerMeeshyWiring {
     /// **Ce que la barre sert** : la puce tenue par le panneau, dès que l'onglet Meeshy est offert ; les puces de
     /// l'espace lues de ce que la passerelle sert, seulement quand l'espace est offert.
     @MainActor
-    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>,
-                    memory: GatewayCapabilityMemory = .shared) -> ComposerMeeshyWiring? {
+    static func bar(offer: ComposerAttachmentOffer, selection: Binding<ComposerDrawerSelection>) -> ComposerMeeshyWiring? {
         guard offer.file || offer.sources else { return nil }
         return ComposerMeeshyWiring(
             chosen: selection.wrappedValue.meeshyChip,
             onChip: { selection.wrappedValue.meeshyChip = $0 },
-            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: memory.verdict(.mediaLibrary)) : [])
+            space: offer.sources ? MeeshySpaceFilter.available(mediaLibrary: selection.wrappedValue.mediaLibraryVerdict) : [])
     }
 }
 

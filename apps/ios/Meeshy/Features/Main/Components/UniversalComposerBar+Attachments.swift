@@ -46,7 +46,7 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
-        .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
+        .modifier(ComposerCapabilityWatch(drawer: $drawerSelection, shown: drawerSelection.tab, offer: addPanelSeed.offer, serves: { drawerPages?.serves($0) == true }))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .modifier(ComposerLibraryMorphStage(stage: panelStage, onClose: { closeAttachMenu() }))

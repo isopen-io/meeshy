@@ -112,14 +112,15 @@ struct SourcesDelivery {
 
 // MARK: - Ce que la feuille montre, selon ce qu'elle sait (#22098)
 //
-// Une seule loi décide : le squelette pendant le chargement, l'erreur toujours avec « Réessayer », le vide toujours
-// avec une sortie vers les Fichiers. Un bloc sans sortie ne se dessine pas, et en DEBUG il faisait tomber l'app.
+// Une seule loi décide : le squelette pendant le chargement, l'erreur toujours avec « Réessayer » sauf si ce serveur
+// n'a pas la route (#22601), le vide toujours avec une sortie vers les Fichiers. Un bloc sans sortie ne se dessine pas, et en DEBUG il faisait tomber l'app.
 
-/// Où en est une origine : en chargement, servie, ou en échec (réseau absent ou panne en face).
+/// Où en est une origine : en chargement, servie, en échec (réseau absent ou panne en face), ou absente de ce serveur.
 nonisolated enum SourcesPhase<Item> {
     case loading
     case loaded([Item])
     case failed(isOffline: Bool)
+    case absent
 
     /// Une origine s'ouvre en chargement, jamais vide : le vide se constate, il ne se présume pas.
     static var initial: SourcesPhase { .loading }
@@ -189,6 +190,8 @@ nonisolated enum SourcesBlockPlan: Equatable, Sendable {
             return .skeleton
         case .failed(let isOffline):
             return .block(SourcesBlock(kind: isOffline ? .offline : .error, size: .regular, primary: .retry, secondary: nil))
+        case .absent:
+            return .block(SourcesBlock(kind: .error, size: .regular, primary: .browseFiles, secondary: nil))
         case .loaded(let items) where items.isEmpty:
             return .block(SourcesBlock(kind: .empty, size: .regular, primary: .browseFiles, secondary: nil))
         case .loaded:

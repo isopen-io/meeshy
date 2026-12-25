@@ -9,7 +9,6 @@ extension ComposerAddPanelWiring {
     @MainActor
     func servingSceneSources(files: ComposerRecentFilesModel, selection: Binding<ComposerDrawerSelection>,
                              hasKernelClient: Bool = KernelOpaqueProvider.isEmbedded,
-                             memory: GatewayCapabilityMemory = .shared,
                              isPreparing: Bool = false,
                              onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> ComposerAddPanelWiring {
         guard let onAdd else { return self }
@@ -20,7 +19,7 @@ extension ComposerAddPanelWiring {
         served.wired.kernel = ComposerKernelTab.isServed(servedInline: pages.serves(.kernel), hasClient: hasKernelClient,
                                                          verdict: selection.wrappedValue.kernelVerdict)
         served.files = .bar(offer: served.wired, model: files, onIngest: { onAdd($0.compactMap(\.fileURL)) }, onInteraction: nil)
-        var meeshy = ComposerMeeshyWiring.bar(offer: served.wired, selection: selection, memory: memory)
+        var meeshy = ComposerMeeshyWiring.bar(offer: served.wired, selection: selection)
         // Les liens sont ceux d'une conversation : une scène n'en tient aucune (loi 3).
         meeshy?.space.removeAll { $0 == .links }
         served.meeshy = meeshy
