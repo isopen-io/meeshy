@@ -13,10 +13,9 @@ import { jest } from '@jest/globals';
  */
 type Listed = { readonly leave?: (room: string) => unknown };
 type RoomHandle = { fetchSockets?: () => Promise<readonly Listed[]>; socketsLeave?: (room: string) => unknown };
-type RoomDouble = { in: (room: string) => unknown };
 
-export function withLocalRooms<T extends RoomDouble>(io: T): T & { local: { in: (room: string) => RoomHandle } } {
-  const cluster = new Proxy(io.in as (room: string) => RoomHandle, {
+export function withLocalRooms<T extends object>(io: T): T & { local: { in: (room: string) => RoomHandle } } {
+  const cluster = new Proxy((io as { in: (room: string) => RoomHandle }).in, {
     apply: (target, self, args: [string]) => {
       const handle = Reflect.apply(target, self, args) as RoomHandle;
       return handle.socketsLeave ? handle : Object.assign(handle, { socketsLeave: jest.fn() });
