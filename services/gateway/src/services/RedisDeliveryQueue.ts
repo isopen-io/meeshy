@@ -10,6 +10,7 @@ import {
 import { carriesMessageText } from '../socketio/queuedEventContract';
 import { destroyedAtBound, readBoundedPushReply } from './deliveryQueueBound';
 import { byEnqueuedAt, dedupIdentity, normalizedEventType } from './deliveryQueueOrdering';
+import type { ReplayHold } from './deliveryQueueHold';
 import {
   countInHeap, heapSlice, putInHeap, restoreInHeap, sweepHeap, takeFromHeap,
   type BoundEviction, type HeapSlice,
@@ -244,11 +245,14 @@ function messageIndexKey(messageId: string): string {
  */
 function isTextBearingCopyOf(raw: string, messageId: string): boolean {
   try {
-    const entry = JSON.parse(raw) as QueuedMessagePayload;
-    return entry.messageId === messageId && carriesMessageText(entry.eventType);
+    return isTextOf(JSON.parse(raw) as QueuedMessagePayload, messageId);
   } catch {
     return false;
   }
+}
+
+function isTextOf(entry: QueuedMessagePayload, messageId: string): boolean {
+  return entry.messageId === messageId && carriesMessageText(entry.eventType);
 }
 
 // Parse a Redis LRANGE result into typed entries, dropping (not throwing on)
@@ -388,6 +392,12 @@ function isPastRetention(entry: QueuedMessagePayload, cutoff: number): boolean {
   return !Number.isFinite(millis) || millis <= cutoff;
 }
 
+/** Ce qu'un drain a retiré, et le tas d'où vient chaque entrée que Redis ne portait pas. */
+type TakenEntries = {
+  readonly entries: QueuedMessagePayload[];
+  readonly heapOf: ReadonlyMap<QueuedMessagePayload, HeapSlice>;
+};
+
 type ReplayPlan = { readonly replay: QueuedMessagePayload[]; readonly retry: QueuedMessagePayload[] };
 
 /** #12822 — `sealAtRest` : la charge appartient à une conversation chiffrée au repos. */
@@ -407,6 +417,8 @@ export class RedisDeliveryQueue {
   private readonly outageHeap: HeapSlice = heapSlice('outage', this.memoryQueue);
   private readonly unsealedHeap: HeapSlice = heapSlice('unsealed', this.unsealedQueue);
   private readonly heaps: readonly HeapSlice[] = [this.outageHeap, this.unsealedHeap];
+  /** Les prises dont le rejeu n'a pas encore de sort connu (#26458). */
+  private readonly holds = new Set<ReplayHold>();
   private readonly note = (eviction: BoundEviction): void => this.noteBoundEviction(eviction);
   private readonly metrics: Pick<DeliveryQueueSealMetrics, 'unsealed'>;
   private readonly heapAdmission: HeapAdmission;
@@ -542,12 +554,26 @@ export class RedisDeliveryQueue {
         });
         return;
       } catch (error) {
-        logger.warn('Redis restore failed, keeping the sealed entries in memory', { userId, error });
+        logger.warn('Redis restore failed, keeping the entries in memory', { userId, error });
       }
     }
-    // Une remise ne porte que des entrées SCELLÉES (`openedForReplay` exige
-    // un `sealedPayload` pour classer `retry`) : elle revient au repli de panne.
+    // Une remise ne porte que des entrées que Redis tenait déjà telles quelles
+    // (scellées si elles l'étaient) : elle revient au repli de panne.
     restoreInHeap(this.outageHeap, userId, live, this.note);
+  }
+
+  /**
+   * #26458 — rend une prise que son appareil n'a pas reçue. Chaque entrée
+   * retourne D'OÙ ELLE VIENT : le clair gardé faute de sceau (`unsealed`) reste
+   * dans le tas et n'atteint pas Redis.
+   */
+  private async putBack(userId: string, taken: TakenEntries, entries: readonly QueuedMessagePayload[]): Promise<void> {
+    const now = Date.now();
+    for (const heap of this.heaps) {
+      const fromHeap = entries.filter((entry) => taken.heapOf.get(entry) === heap && isStillLive(entry, now));
+      if (fromHeap.length > 0) restoreInHeap(heap, userId, fromHeap, this.note);
+    }
+    await this.restoreForRetry(userId, entries.filter((entry) => !taken.heapOf.has(entry)));
   }
 
   /**
@@ -580,9 +606,9 @@ export class RedisDeliveryQueue {
     // la tranche mémoire, qui n'est jamais écrite sur disque et dont le drain,
     // la purge par message et le plafond s'occupent déjà.
     //
-    // Elle n'en ressort pas non plus par la remise : `restoreForRetry` ne reçoit
-    // que ce que `openedForReplay` a classé `retry`, qui exige un
-    // `sealedPayload` — une entrée non scellée n'y entre pas.
+    // Elle n'en ressort pas non plus par la remise : `openedForReplay` ne classe
+    // `retry` que des entrées scellées, et `putBack` rend chaque entrée au tas
+    // d'où elle vient.
     const heapOnly = verdict.outcome === 'keep';
     const redis = heapOnly ? null : this.getRedis();
     const serialized = JSON.stringify(entry);
@@ -678,7 +704,7 @@ export class RedisDeliveryQueue {
     let removed = this.purgeMemorySlice(messageId);
 
     const redis = this.getRedis();
-    if (!redis) return removed;
+    if (!redis) return removed + this.purgeHolds(messageId);
 
     const indexKey = messageIndexKey(messageId);
     try {
@@ -720,7 +746,16 @@ export class RedisDeliveryQueue {
       logger.warn('Delivery queue purge failed for a destroyed message', { messageId, error });
     }
 
-    return removed;
+    return removed + this.purgeHolds(messageId);
+  }
+
+  /**
+   * #26458 — les entrées en cours de rejeu ne sont plus ni dans Redis, ni dans
+   * le tas : sans ce balayage, une prise rendue ramènerait le texte détruit.
+   * En DERNIER : la réponse d'un drain parti avant nos lectures est alors arrivée.
+   */
+  private purgeHolds(messageId: string): number {
+    return [...this.holds].reduce((removed, hold) => removed + hold.forget((entry) => isTextOf(entry, messageId)), 0);
   }
 
   /**
@@ -732,16 +767,29 @@ export class RedisDeliveryQueue {
    * clair d'un message détruit, puisque l'index inverse ne désigne pas le tas.
    */
   private purgeMemorySlice(messageId: string): number {
-    return sweepHeap(this.heaps, (entry) => entry.messageId === messageId && carriesMessageText(entry.eventType));
+    return sweepHeap(this.heaps, (entry) => isTextOf(entry, messageId));
   }
 
-  async drain(userId: string): Promise<QueuedMessagePayload[]> {
-    const { replay, retry } = await this.openedForReplay(userId, await this.drainStored(userId));
-    if (retry.length > 0) await this.restoreForRetry(userId, retry);
+  /**
+   * Retire et rend la file d'un compte. Avec `hold`, les entrées retirées y
+   * restent jusqu'à ce que l'appelant sache si l'appareil les a reçues ; sans
+   * lui, le retrait est définitif.
+   */
+  async drain(userId: string, hold?: ReplayHold): Promise<QueuedMessagePayload[]> {
+    const taken = await this.drainStored(userId);
+    if (hold && taken.entries.length > 0) {
+      hold.keep(taken.entries, (entries) => this.putBack(userId, taken, entries), () => this.holds.delete(hold));
+      this.holds.add(hold);
+    }
+    const { replay, retry } = await this.openedForReplay(userId, taken.entries);
+    if (retry.length > 0) {
+      hold?.forget((entry) => retry.includes(entry));
+      await this.restoreForRetry(userId, retry);
+    }
     return replay;
   }
 
-  private async drainStored(userId: string): Promise<QueuedMessagePayload[]> {
+  private async drainStored(userId: string): Promise<TakenEntries> {
     const redis = this.getRedis();
 
     // Entries stashed here were queued during a transient Redis outage before
@@ -753,7 +801,9 @@ export class RedisDeliveryQueue {
     // `byEnqueuedAt` below, not by concatenation order — a mid-sequence blip can
     // leave a memory entry NEWER than a Redis one (e.g. an edit that fell back
     // to memory after its `new` reached Redis).
-    const memoryEntries = takeFromHeap(this.heaps, userId);
+    const heapOf = new Map(this.heaps.flatMap((heap) =>
+      takeFromHeap([heap], userId).map((entry): [QueuedMessagePayload, HeapSlice] => [entry, heap])));
+    const memoryEntries = [...heapOf.keys()];
 
     if (redis) {
       try {
@@ -761,7 +811,7 @@ export class RedisDeliveryQueue {
         const rawEntries = await redis.eval(DRAIN_LUA, 1, key);
 
         const redisEntries = !Array.isArray(rawEntries) ? [] : parseRawEntries(rawEntries as string[], userId, 'drain');
-        return collapseCrossSliceDuplicates([...memoryEntries, ...redisEntries].sort(byEnqueuedAt));
+        return { entries: collapseCrossSliceDuplicates([...memoryEntries, ...redisEntries].sort(byEnqueuedAt)), heapOf };
       } catch (error) {
         logger.warn('Redis drain failed, falling back to memory', { userId, error });
       }
@@ -775,7 +825,7 @@ export class RedisDeliveryQueue {
     // converging the reconnecting offline user to a state the sender never had.
     // Le tas a DEUX cartes depuis #19946 : une même identité peut vivre dans
     // chacune (scellée au repli, puis gardée en clair), d'où le même repli.
-    return collapseCrossSliceDuplicates([...memoryEntries].sort(byEnqueuedAt));
+    return { entries: collapseCrossSliceDuplicates([...memoryEntries].sort(byEnqueuedAt)), heapOf };
   }
 
   async size(userId: string): Promise<number> {

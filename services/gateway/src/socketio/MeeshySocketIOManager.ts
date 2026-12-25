@@ -117,17 +117,15 @@ import { MentionService, resolveUsernamesToIds } from '../services/MentionServic
 import { emitMentionCreated } from './emitMentionCreated';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { emitConversationPreviewUpdate } from './emitConversationPreviewUpdate';
-import { linkMessageEmissions, type SocketEmission } from './linkMessageEmissions';
 import { emitServerEvent, safeBroadcast } from './serverEmit';
 import { broadcastReactionMutation } from './broadcastReactionMutation';
 import { reactionUpdateEventBestEffort } from './reactionUpdateEventBestEffort.js';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import type { MessageMutationQueueParams } from './broadcastMessageMutation';
 import type { LinkMessageQueueParams } from './broadcastLinkMessage';
-import { drainedEventName, isAddressableConversationId, isDeliverableQueuedPayload } from './queuedEventContract';
-import { dropQueuedEntriesWhoseMessageDied } from './queuedMessageLiveness';
-import { authorizeDrainedEntries } from './drainAuthorization';
-import { floorRefusalIsProven } from './drainHistoryFloor';
+import { replayOfflineQueue, type ReplayConnection } from './offlineReplay';
+import { ReplayTurns } from './replayTurns';
+import { socketStillAlive } from './utils/socketStillAlive';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import { syncConversationListOnNewMessage } from './postMessageSyncFanOut';
 import { wireCallMessageBroadcasters } from './callMessageBroadcasters';
@@ -166,43 +164,6 @@ const BRIDGE_SNAPSHOT_LIMIT = 30;
  */
 const PRESENCE_PRIVILEGED_ROLES = Object.values(UserRole).filter(isGlobalAdmin);
 
-
-// What one queued entry actually puts on the wire. Every eventType replays as a
-// single event EXCEPT 'link-message', which owes the same two events the live
-// room emit owes — see `linkMessageEmissions`. A recipient who was offline when
-// a share-link guest wrote is precisely the one this had to reach: the live
-// emit had already gone out without them.
-//
-// La charge sort de Redis en `Record<string, unknown>` : c'est une frontière de
-// DÉSÉRIALISATION, et le rattachement au contrat s'y affirme, comme dans
-// `linkMessageEmissions`.
-//
-// Ce que le cycle 106 a changé, c'est l'autre bout. L'ENFILAGE est désormais
-// vérifié : `queuedEventContract.ts` dérive de `DRAINED_EVENT` la charge que
-// chaque `eventType` doit porter, et les huit écrivains y sont tenus. Un
-// transport ne peut donc plus diffuser une forme et en enfiler une autre — la
-// divergence n'aurait eu pour témoin qu'un destinataire hors ligne au mauvais
-// moment, c'est-à-dire personne.
-//
-// Ce qui restait une AFFIRMATION sans validation à l'exécution — que l'octet
-// relu de Redis soit bien ce qu'on y a écrit — est désormais VÉRIFIÉ pour la
-// seule chose dont dépend l'adressage : le NOM de l'événement. Le typage borne
-// toujours ce qu'on ÉCRIT et non ce qu'on RELIT ; la différence est qu'une
-// entrée qu'on ne sait pas nommer se déclare maintenant indélivrable au lieu de
-// partir sous un nom absent.
-//
-// Une liste VIDE dit « je ne sais pas diffuser ceci ». C'est la seule réponse
-// honnête : `emit(undefined, payload)` ne lève pas (mesuré, socket.io 4.8), il
-// diffuse un événement anonyme que nul n'écoute — et le drain étant DESTRUCTIF,
-// le message est alors perdu sans recours et sans trace. L'appelant décide de
-// la suite (journal, exclusion des accusés) ; ce n'est pas à la frontière de
-// désérialisation de le faire.
-function _drainedEmissions(entry: QueuedMessagePayload): SocketEmission[] {
-  if (entry.eventType === 'link-message') return linkMessageEmissions(entry.payload);
-  const event = drainedEventName(entry.eventType);
-  if (event === undefined) return [];
-  return [{ event, payload: entry.payload } as SocketEmission];
-}
 
 /**
  * #16687 — JUMELLE SUPPRIMÉE. Ce fichier DÉCLARAIT son propre `SocketUser`,
@@ -310,6 +271,7 @@ export class MeeshySocketIOManager {
   // Cache immutable identifier → ObjectId (populated on first lookup, bounded to 2000 entries FIFO)
 
   // Cache presence snapshot par userId — évite 2 queries Prisma par reconnexion (TTL 60s)
+  private readonly replayTurns = new ReplayTurns();
   private presenceSnapshotCache = new Map<string, { users: Array<{ userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }>; cachedAt: number }>();
   private readonly PRESENCE_SNAPSHOT_CACHE_TTL_MS = 60_000;
 
@@ -680,336 +642,19 @@ export class MeeshySocketIOManager {
   }
 
 
-  private async _drainPendingMessages(userId: string, isAnonymous: boolean): Promise<void> {
+  /** Couture vers `replayOfflineQueue` (`offlineReplay.ts`) : le rejeu, ses refus et la preuve de réception. */
+  private async _drainPendingMessages(userId: string, isAnonymous: boolean, connection?: ReplayConnection): Promise<void> {
     if (!this.deliveryQueue) return;
-    try {
-      const drained = await this.deliveryQueue.drain(userId);
-      if (drained.length === 0) return;
-
-      // Le journal par entrée est monté AVANT le gate d'appartenance, parce que
-      // la première chose à refuser se refuse avant lui — voir le tri
-      // d'adressabilité juste en dessous.
-      //
-      // `delivered` ne retient que ce qui est RÉELLEMENT parti. Les trois
-      // signaux qui suivent en descendent, parce qu'ils AFFIRMENT tous les trois
-      // la même chose : que le message est arrivé. La règle est celle que la
-      // garde d'appartenance énonce plus bas — « l'affirmer d'un message qu'on
-      // vient de refuser de livrer mentirait à son auteur ». Elle ne couvrait
-      // que le refus ; elle couvre maintenant l'échec.
-      //
-      // Le journal est PAR ENTRÉE, et il NOMME son message. C'est la seule
-      // trace qu'une perte de rejeu laissera jamais : ni exception qui remonte,
-      // ni événement côté client, ni compteur qui bouge — le destinataire n'a
-      // simplement pas reçu son message. Un résumé chiffré ne suffirait pas,
-      // parce que ce qu'il faut pour rattraper la perte est l'IDENTITÉ de ce
-      // qui est tombé, pas son nombre.
-      const delivered: QueuedMessagePayload[] = [];
-      const undelivered: QueuedMessagePayload[] = [];
-      const dropEntry = (entry: QueuedMessagePayload, reason: string, error?: unknown): void => {
-        undelivered.push(entry);
-        logger.error('Queued entry dropped without delivery — it is already out of the queue', {
-          userId,
-          reason,
-          conversationId: entry.conversationId,
-          messageId: entry.messageId,
-          eventType: entry.eventType ?? 'new',
-          error,
-        });
-      };
-
-      // PREMIER refus, et il est en amont du gate d'autorisation par nécessité,
-      // pas par goût de l'ordre : `authorizeDrainedEntries` AGRÈGE les
-      // `conversationId` du lot en un seul `conversationId: { in: [...] }`. Une
-      // entrée dont l'id n'est pas interrogeable ne se contente donc pas de se
-      // perdre elle-même — elle fait lever la requête pour TOUT le lot, et
-      // l'échec tombe dans un `catch` qui rejoue l'arriéré SANS FILTRE.
-      // C'est-à-dire : une seule entrée illisible désactive le gate
-      // d'autorisation du rejeu, et l'arriéré d'une conversation quittée — ou
-      // dont le lecteur a été banni — repart en entier.
-      //
-      // C'est l'isolation que la couche du dessous PROMET (« so one corrupt
-      // entry can never poison a whole drain/peek », `parseRawEntries`) et que
-      // le cycle 111 a déjà dû rétablir une fois, sur le comparateur de tri.
-      // Même famille, une couche plus haut, et cette fois sur l'AUTORISATION :
-      // l'entrée corrompue n'y désordonne pas les entrées saines, elle les
-      // déshabille de leur gate.
-      const addressable = drained.filter(entry => {
-        if (isAddressableConversationId(entry.conversationId)) return true;
-        dropEntry(entry, 'conversation-id-not-addressable');
-        return false;
-      });
-      // Rien d'adressable : il n'y a aucune conversation à NOMMER, donc rien à
-      // faire chercher au client. Le journal ci-dessus est la seule trace
-      // possible, et c'est déjà la règle que ce chemin applique — on ne
-      // fabrique pas un signal de récupération qui ne désigne rien.
-      if (addressable.length === 0) return;
-
-      // Gate d'autorisation, avant toute émission : une entrée dont
-      // l'appartenance a pris fin — ou dont le message est passé sous le
-      // PLANCHER D'HISTOIRE du lecteur — n'est pas rejouée, et ne compte donc
-      // pas dans l'ÉMISSION ni dans l'accusé de réception. Un accusé affirme
-      // « ce message est arrivé chez son destinataire » — l'affirmer d'un
-      // message qu'on vient de refuser de livrer mentirait à son auteur.
-      //
-      // La chaîne est COMPLÈTE depuis #18731, et il faut dire comment, parce
-      // qu'elle a tenu trois lots — ce paragraphe a nommé deux fois une moitié
-      // ouverte, et un commentaire d'incomplétude ne rougit jamais :
-      //
-      //  - #18614 — ce que l'accusé ÉCRIT : le gel par message est borné aux
-      //    ids RÉELLEMENT livrés, donc un message refusé ici n'est plus gravé ;
-      //  - #18701 — ce qu'un lecteur en VOIT : le statut SERVI ne retombe plus
-      //    sur `ConversationReadCursor.lastDeliveredAt` — l'horloge MURALE —
-      //    passé `EXACT_READ_TRACKING_SINCE` ;
-      //  - #18731 — ce que le CURSEUR écrit, la moitié que les deux premiers
-      //    laissaient ouverte : il n'avance plus que jusqu'au préfixe CONTIGU
-      //    des entrées figées, si bien qu'un trou ANTÉRIEUR au dernier message
-      //    livré — celui que le plafond de la file produit sans aucune panne —
-      //    cesse d'être couvert, **y compris bascule non armée**.
-      //
-      // Un message refusé ici n'est donc plus rendu « remis » à son auteur, ni
-      // par le gel, ni par le repli, ni par un curseur qui aurait sauté dessus.
-      //
-      // Les DEUX questions se lisent sur la même ligne `Participant`, et
-      // `authorizeDrainedEntries` existe pour qu'elle ne soit lue qu'une fois.
-      // Il rend aussi les faits de message, que la garde de vivacité consomme
-      // plus bas sans relire la ligne.
-      const authorization = await authorizeDrainedEntries({
+    await replayOfflineQueue(
+      {
+        io: this.io,
         prisma: this.prisma,
-        reader: { key: userId, isAnonymous },
-        entries: addressable,
-        onParticipationReadFailure: (error) =>
-          logger.warn('Membership re-read failed on drain — replaying the backlog unfiltered', {
-            userId,
-            error,
-          }),
-      });
-      const facts = authorization.facts;
-      if (authorization.endedConversationIds.length > 0) {
-        logger.info('Dropped queued events for conversations the reader has left', {
-          userId,
-          dropped: authorization.endedEntryCount,
-          conversationIds: authorization.endedConversationIds,
-        });
-      }
-      // Les trois raisons ne sont PAS de même nature, et les confondre coûtait
-      // l'arriéré d'un lecteur borné sur une panne transitoire (#18615, audit
-      // adversarial) :
-      //
-      //  - un refus PROUVÉ (`below-history-floor`) ne nomme rien : aucune porte
-      //    REST ne sert ce message à ce lecteur, et un signal de récupération
-      //    qui ne désigne rien vaut moins que le silence ;
-      //  - une IGNORANCE (`floor-unreadable`, `message-date-unreadable`) est une
-      //    PERTE — le drain est destructif, l'entrée a déjà quitté Redis — et sa
-      //    conversation rejoint `undelivered`, donc `conversationIds`, pour que
-      //    le client la relise. La relecture passe par `historyFloorClause` :
-      //    elle ne peut pas servir ce que la garde vient de refuser.
-      for (const { entry, reason } of authorization.flooredRefusals) {
-        if (floorRefusalIsProven(reason)) {
-          logger.info('Dropped a queued entry the reader may no longer read', {
-            userId,
-            reason,
-            conversationId: entry.conversationId,
-            messageId: entry.messageId,
-            eventType: entry.eventType ?? 'new',
-          });
-          continue;
-        }
-        undelivered.push(entry);
-        logger.warn('Queued entry dropped without delivery — the reader floor could not be resolved', {
-          userId,
-          reason,
-          conversationId: entry.conversationId,
-          messageId: entry.messageId,
-          eventType: entry.eventType ?? 'new',
-        });
-      }
-      const authorized = authorization.kept;
-      if (authorized.length === 0 && undelivered.length === 0) return;
-
-      // QUATRIÈME refus, et il vient APRÈS l'autorisation pour deux raisons qui
-      // vont dans le même sens : l'autorisation précède le contenu, et le gate
-      // d'appartenance a déjà retiré des entrées — celles-ci ne coûtent donc
-      // aucun id dans la question de celui-ci.
-      //
-      // Les trois refus au-dessus interrogent ce que l'ENTRÉE dit. Celui-ci
-      // interroge le MONDE : une charge bien formée, nommée, adressable et
-      // autorisée peut porter le texte d'un message que le serveur a DÉTRUIT
-      // entre l'enfilage et le drain — jusqu'à 48 h plus tard
-      // (`DELIVERY_QUEUE_TTL_SECONDS`). `_burn` revendique l'invariant « le
-      // contenu est détruit » ; il ne tenait pas sur ce chemin, qui remet le
-      // message ENTIER là où `NotificationService` ne remettait qu'une
-      // bannière — et qui portait pourtant, lui, la garde depuis le cycle 127.
-      //
-      // Le refus est DÉLIBÉRÉ, pas un accident : il ne passe donc pas par
-      // `dropEntry`, qui journalise en ERROR une perte à rattraper et nomme sa
-      // conversation dans `pending-messages:delivered` pour y envoyer le client
-      // relire. Ici il n'y a RIEN à relire — le serveur a détruit le contenu, et
-      // le client n'en a jamais rien reçu : la convergence est déjà atteinte.
-      // C'est la forme du gate d'appartenance, pas celle d'un échec d'émission.
-      const { kept: pending, refused } = dropQueuedEntriesWhoseMessageDied({
-        entries: authorized,
-        facts,
-        onReadFailure: (error) =>
-          logger.warn('Message liveness re-read failed on drain — replaying the backlog unfiltered', {
-            userId,
-            error,
-          }),
-      });
-      for (const { entry, cause } of refused) {
-        logger.info('Dropped a queued entry whose message no longer exists', {
-          userId,
-          cause,
-          conversationId: entry.conversationId,
-          messageId: entry.messageId,
-          eventType: entry.eventType ?? 'new',
-        });
-      }
-      if (pending.length === 0 && undelivered.length === 0) return;
-
-      logger.info(`Delivering ${pending.length} queued messages to ${userId}`);
-      // Emit to the user room so EVERY currently-connected device of this user
-      // receives the replay (the drain is destructive — a single-socket emit
-      // would lose the messages for the user's other devices). Safe because
-      // AuthHandler joins ROOMS.user(...) BEFORE registering the socket and
-      // before the presence-snapshot/drain call, for both JWT and anonymous
-      // paths (anonymous personal rooms use the participant id).
-      // Ce site portait un cast — `as unknown as { emit(event: string, payload:
-      // unknown): void }` — sous ce commentaire : « les charges rejouées sont du
-      // JSON opaque, mises en forme à l'enfilage, donc les revérifier contre
-      // `ServerToClientEvents` ici est IMPOSSIBLE ».
-      //
-      // C'était vrai, et ça ne l'est plus depuis le cycle 104 : `_drainedEmissions`
-      // rend des `SocketEmission`, c'est-à-dire des `ServerEmission` — un couple
-      // `(événement, charge)` CORRÉLÉ — et l'affirmation de ce couple est posée
-      // là où la forme est réellement connue, à la frontière de désérialisation.
-      // Le rejeu n'a donc plus besoin d'une porte à lui : il passe par la même
-      // que la diffusion directe.
-      //
-      // Le cast était une PORTE, pas une commodité, et c'est ce qui l'a rendu
-      // invisible : le balayage du cycle 104 cherche des DÉCLARATIONS
-      // (`emit(event: string, …)`), et une porte peut aussi s'ouvrir par
-      // assertion de type.
-      const userRoom = this.io.to(ROOMS.user(userId));
-
-      // Le rejeu est isolé PAR ENTRÉE, et ce n'est pas une précaution de style :
-      // `drain()` a DÉJÀ retiré ces entrées de Redis et de la file mémoire. Tout
-      // ce qui n'est pas émis dans cette boucle est perdu sans recours — il n'y
-      // a pas de seconde lecture.
-      //
-      // La couche du dessous porte déjà cette garantie et l'écrit :
-      // `parseRawEntries` laisse tomber une entrée illisible « so one corrupt
-      // entry can never poison a whole drain/peek ». Nue, cette boucle-ci la
-      // reprenait d'une main et la rendait de l'autre — un seul `emit` qui lève
-      // (adaptateur en défaut, encodeur sur une charge non sérialisable de la
-      // tranche MÉMOIRE, qui n'a jamais traversé JSON) emportait toutes les
-      // entrées SUIVANTES, plus `pending-messages:delivered`, plus TOUS les
-      // accusés de réception. C'est la leçon du cycle 98 — « un correctif prouvé
-      // à une couche peut être défait par la couche qui le consomme » — en
-      // amont, et sur le chemin le plus destructif du système.
-      //
-      // Le journal par entrée (`dropEntry`, monté avant le gate d'appartenance)
-      // porte les QUATRE refus de ce chemin — l'id de conversation illisible, la
-      // charge informe, le nom d'événement non résolu, l'enveloppe de lien
-      // privée de son message — chacun sous sa propre `reason`, parce qu'aucun
-      // des quatre n'envoie chercher au même endroit.
-      for (const entry of pending) {
-        // Les deux moitiés du couple, refusées séparément parce que le journal
-        // doit NOMMER laquelle a manqué : c'est la seule trace qu'une perte de
-        // rejeu laissera jamais, et « le nom » et « la charge » n'envoient pas
-        // chercher au même endroit.
-        if (!isDeliverableQueuedPayload(entry.payload)) {
-          dropEntry(entry, 'payload-not-an-object');
-          continue;
-        }
-        const emissions = _drainedEmissions(entry);
-        if (emissions.length === 0) {
-          // Deux façons de ne rien savoir diffuser, et le journal doit les
-          // SÉPARER : elles n'envoient pas chercher au même endroit. Un nom
-          // d'événement non résolu accuse la file (un `eventType` d'une version
-          // plus récente de la passerelle) ; une enveloppe de lien sans message
-          // accuse son producteur. `'link-message'` est le seul `eventType` dont
-          // la charge se DÉPLIE, donc le seul qui puisse échouer par autre chose
-          // que son nom.
-          dropEntry(
-            entry,
-            entry.eventType === 'link-message'
-              ? 'link-envelope-without-message'
-              : 'unresolvable-event-type'
-          );
-          continue;
-        }
-        try {
-          for (const emission of emissions) {
-            emitServerEvent(userRoom, emission);
-          }
-          delivered.push(entry);
-        } catch (error) {
-          dropEntry(entry, 'emit-failed', error);
-        }
-      }
-
-      // `count` ne compte QUE ce qui est parti — c'est une affirmation de
-      // livraison, elle doit rester vraie. `conversationIds`, lui, porte les
-      // conversations TOUCHÉES par le drain, rejeu réussi ou entrée perdue.
-      //
-      // La distinction est ce qui rend une perte RÉCUPÉRABLE au lieu de
-      // définitive : l'unique consommateur de cet événement s'en sert pour
-      // invalider les messages des conversations nommées
-      // (`use-socket-cache-sync`, `handlePendingMessagesDelivered`), et les
-      // messages qu'une entrée indélivrable transportait sont, eux, toujours en
-      // base — seul leur rejeu temps réel a échoué. Nommer la conversation
-      // envoie donc le client les rechercher. L'omettre transformerait un
-      // incident de transport en trou permanent dans le fil.
-      //
-      // Ces deux champs ne disent pas la même chose et c'est délibéré : un
-      // `count: 0` accompagné d'une conversation nommée se lit exactement comme
-      // ce qui s'est passé — « rien n'a pu être rejoué, va relire celle-ci ».
-      //
-      // Isolé, pour la même raison que la boucle au-dessus et que les canaux de
-      // `NotificationService.emitBestEffort` : ce signal DÉCLENCHE une relecture
-      // là où les accusés qui suivent font avancer la coche de l'expéditeur.
-      // Nu, il faisait porter aux seconds le sort du premier — et la panne qui
-      // fait lever un `emit` les fait lever tous les deux.
-      try {
-        // Filtré par la MÊME garde que le tri d'adressabilité : une entrée
-        // refusée pour son id de conversation n'a rien à nommer ici. Publier son
-        // id enverrait le client invalider une conversation qui n'existe pas —
-        // un signal de récupération qui ne désigne rien vaut moins que le
-        // silence, et le journal par entrée reste, lui, la trace de la perte.
-        const affectedConversationIds = [
-          ...new Set(
-            [...delivered, ...undelivered]
-              .map(e => e.conversationId)
-              .filter(isAddressableConversationId)
-          ),
-        ];
-        userRoom.emit(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, { count: delivered.length, conversationIds: affectedConversationIds });
-      } catch (error) {
-        logger.error('Failed to announce the end of the offline replay', { userId, error });
-      }
-
-      // Emit delivery receipts to senders so their checkmarks advance from
-      // "sent" (single tick) to "delivered" (double tick) as soon as the
-      // messages land on the recipient's device — matching WhatsApp / iMessage
-      // behaviour instead of waiting for the user to open the conversation.
-      //
-      // `isAnonymous` voyage AVEC la clé, il n'est pas redécouvert en aval :
-      // c'est lui qui dit sous quelle colonne retrouver le lecteur (`userId`
-      // pour un inscrit, `Participant.id` pour un invité de lien). Un `return`
-      // se tenait ici pour les lecteurs sans compte, sur la justification
-      // « participant lookup is keyed on Participant.userId, null for
-      // anonymous » — vraie de la REQUÊTE d'alors, jamais du droit de l'auteur
-      // à voir sa coche avancer. Le lecteur sans compte est la population
-      // DOMINANTE d'une conversation ouverte par lien de partage : l'auteur y
-      // restait sur un tic unique jusqu'à ce que quelqu'un OUVRE la
-      // conversation, c'est-à-dire exactement l'attente que cette unité existe
-      // pour supprimer.
-      this._emitDeliveryForDrainedMessages(userId, delivered, isAnonymous).catch(err => {
-        logger.warn('Failed to emit delivery receipts for drained messages', { userId, error: err });
-      });
-    } catch (error) {
-      logger.warn('Failed to drain pending messages', { userId, error });
-    }
+        queue: this.deliveryQueue,
+        announceArrivals: (delivered) => this._emitDeliveryForDrainedMessages(userId, delivered, isAnonymous),
+      },
+      { userId, isAnonymous },
+      connection,
+    );
   }
 
   /**
@@ -1393,6 +1038,15 @@ export class MeeshySocketIOManager {
    * ne fait que fournir des candidats.
    */
   private async _emitPresenceSnapshot(socket: Socket, userId: string, isAnonymous: boolean): Promise<void> {
+    // Vider la file pour une socket fermée la viderait sans lecteur (#26458) : elle attend la suivante.
+    if (!socketStillAlive(socket)) return;
+    // La file et les compteurs D'ABORD, détachés : l'instantané est cosmétique et peut durer des
+    // secondes sur un gros carnet. Les deux identités (inscrit, invité de lien) y ont droit.
+    this.replayTurns
+      .take(userId, (giveUp) => this._drainPendingMessages(userId, isAnonymous, { socket, giveUp }))
+      .catch(err => logger.warn('Failed to drain pending messages on connect', { userId, error: err }));
+    this._emitUnreadCountsSnapshot(socket, userId, isAnonymous)
+      .catch(err => logger.warn('Failed to emit unread counts snapshot on reconnect', { userId, isAnonymous, error: err }));
     try {
       const viewer = await this._presenceViewer(userId, isAnonymous);
       const cached = this.presenceSnapshotCache.get(userId);
@@ -1457,29 +1111,6 @@ export class MeeshySocketIOManager {
     } catch (error) {
       logger.error('❌ [PRESENCE_SNAPSHOT] Failed to build snapshot', error);
     }
-
-    // Drain offline delivery queue regardless of snapshot cache hit/miss AND of
-    // whether the snapshot build above threw. `_drainPendingMessages` is the sole
-    // reconnect trigger that replays queued offline messages + their delivered
-    // receipts; the presence snapshot ("who's online") is cosmetic and must never
-    // gate it. Previously both lived in one try/catch, so a transient DB error in
-    // the snapshot build stranded queued messages until the next clean reconnect
-    // (or the queue TTL). Both calls carry their own `.catch` — they are
-    // independent of the snapshot outcome.
-    // Anonymous users drain too: their queue is keyed by participant id
-    // (same key as connectedUsers / ROOMS.user for anonymous identities).
-    this._drainPendingMessages(userId, isAnonymous).catch(err => {
-      logger.warn('Failed to drain pending messages on connect', { userId, error: err });
-    });
-    // Les DEUX identités, comme l'instantané de présence vingt lignes plus haut.
-    // Le `if (!isAnonymous)` qui se tenait ici n'exprimait aucune règle produit :
-    // il masquait une résolution de participant qui ne lisait que la colonne
-    // `userId`, donc rendait zéro ligne pour un invité de lien partagé. Le
-    // brancher sans corriger la lecture aurait été un no-op silencieux — la
-    // raison pour laquelle le trou a survécu à ses propres témoins.
-    this._emitUnreadCountsSnapshot(socket, userId, isAnonymous).catch(err => {
-      logger.warn('Failed to emit unread counts snapshot on reconnect', { userId, isAnonymous, error: err });
-    });
   }
 
   /**

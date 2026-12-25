@@ -516,6 +516,7 @@ function makeSocket(id = 'socket-1', rooms = new Set<string>()) {
   const connHandlers: Record<string, any> = {};
   const socket = {
     id,
+    connected: true,
     rooms,
     on: jest.fn((event: string, handler: any) => {
       handlers[event] = handler;
@@ -3216,7 +3217,7 @@ describe('MeeshySocketIOManager', () => {
         .spyOn(manager as any, '_emitDeliveryForDrainedMessages')
         .mockResolvedValue(undefined);
       await (manager as any)._drainPendingMessages('anon-part-1', true);
-      expect(fakeQueue.drain).toHaveBeenCalledWith('anon-part-1');
+      expect(fakeQueue.drain).toHaveBeenCalledWith('anon-part-1', expect.anything());
       expect(ioState.to).toHaveBeenCalledWith(ROOMS.user('anon-part-1'));
       expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, { id: 'msg-anon' });
       // La nature du lecteur voyage AVEC la clé : c'est elle qui dit sous quelle
@@ -4611,6 +4612,7 @@ describe('MeeshySocketIOManager', () => {
 
     it('fetches fresh data when cache is stale', async () => {
       const socket = makeSocket('sock-ps2');
+      jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
       // Stale cache entry (2 minutes ago)
       (manager as any).presenceSnapshotCache.set('user-ps2', {
         users: [{ userId: 'stale', username: 's', isOnline: false, lastActiveAt: null }],
@@ -4661,7 +4663,7 @@ describe('MeeshySocketIOManager', () => {
 
       await (manager as any)._emitPresenceSnapshot(socket, 'anon-drain-id', true);
 
-      expect(drainSpy).toHaveBeenCalledWith('anon-drain-id', true);
+      expect(drainSpy).toHaveBeenCalledWith('anon-drain-id', true, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'anon-drain-id', true);
     });
 
@@ -4769,7 +4771,7 @@ describe('MeeshySocketIOManager', () => {
 
       await (manager as any)._emitPresenceSnapshot(socket, 'user-drain-onerror', false);
 
-      expect(drainSpy).toHaveBeenCalledWith('user-drain-onerror', false);
+      expect(drainSpy).toHaveBeenCalledWith('user-drain-onerror', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-drain-onerror', false);
     });
 
@@ -4808,7 +4810,7 @@ describe('MeeshySocketIOManager', () => {
         SERVER_EVENTS.PRESENCE_SNAPSHOT,
         expect.objectContaining({ users: expect.any(Array) })
       );
-      expect(drainSpy).toHaveBeenCalledWith('user-warm', false);
+      expect(drainSpy).toHaveBeenCalledWith('user-warm', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-warm', false);
     });
 
@@ -4824,7 +4826,7 @@ describe('MeeshySocketIOManager', () => {
 
       await (manager as any)._emitPresenceSnapshot(socket, 'anon-part-warm', true);
 
-      expect(drainSpy).toHaveBeenCalledWith('anon-part-warm', true);
+      expect(drainSpy).toHaveBeenCalledWith('anon-part-warm', true, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'anon-part-warm', true);
     });
 
@@ -4843,7 +4845,7 @@ describe('MeeshySocketIOManager', () => {
       await (manager as any)._emitPresenceSnapshot(socket, 'user-noconv', false);
 
       expect(socket.emit).not.toHaveBeenCalledWith(SERVER_EVENTS.PRESENCE_SNAPSHOT, expect.anything());
-      expect(drainSpy).toHaveBeenCalledWith('user-noconv', false);
+      expect(drainSpy).toHaveBeenCalledWith('user-noconv', false, expect.objectContaining({ socket }));
       expect(unreadSpy).toHaveBeenCalledWith(socket, 'user-noconv', false);
     });
 
@@ -5433,6 +5435,7 @@ describe('MeeshySocketIOManager', () => {
   describe('_emitPresenceSnapshot - anonymous contacts', () => {
     it('uses participant.id as presenceKey when userId is null', async () => {
       const socket = makeSocket('sock-anon-contact');
+      jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
       prisma.participant.findMany
         .mockResolvedValueOnce([{ conversationId: 'conv-x' }])
         .mockResolvedValueOnce([
@@ -5453,6 +5456,7 @@ describe('MeeshySocketIOManager', () => {
 
     it('deduplicates contacts across conversations', async () => {
       const socket = makeSocket('sock-dedup');
+      jest.spyOn(manager as any, '_emitUnreadCountsSnapshot').mockResolvedValue(undefined);
       const contact = {
         id: 'part-dup',
         userId: 'user-dup',
