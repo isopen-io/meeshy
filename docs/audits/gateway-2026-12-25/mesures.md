@@ -109,6 +109,19 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Compter un échange, à chaque message (5 000 membres) | documents lus | 4 980 | 1 | #26473 |
 | « N en ligne » d'une communauté de 5 000 membres | durée | 792 ms | 136 ms | #26473 |
 | Médias « En commun » (30 000 messages) | durée | 2 207 ms | 624 ms | #26473 |
+| Galerie d'une conversation (27 565 pièces) | durée | 1 534 à 1 743 ms | 16 à 245 ms | #26474 |
+| Recherche de pièces jointes | durée | 1 564 à 1 879 ms | 153 à 221 ms | #26474 |
+| Réactions d'une conversation (19 762 réactions) | durée | 1 666 à 1 925 ms | 13 à 208 ms | #26474 |
+| 130 mentions dans une page (10 000 comptes) | durée | 2 019 à 2 056 ms | 3 à 4 ms | #26474 |
+| Page de 50 messages, salon de 4 000 membres | durée | 1 336 ms | 463 ms | #26475 |
+| Dix vues de publications | commandes MongoDB | 443 | 135 | #26476 |
+| Remise d'un message à 300 lecteurs connectés | commandes MongoDB | 1 787 à 1 813 | 16 | #26466 |
+| | durée | 2 222 à 2 658 ms | 87 à 144 ms | |
+| Pastilles de 300 destinataires (120 conversations chacun) | commandes MongoDB | 41 986 | 5 686 | #26453 |
+| | durée | 33,7 s | 7,9 à 8,4 s | |
+| Contrôle de blocage (5 000 membres) | durée | 49,2 ms | 2,2 ms | #26466 |
+| Savoir à qui l'on a déjà écrit en tête-à-tête | durée | 1 440,9 ms | 16,4 ms | #26473 |
+| Premières lectures simultanées du code de parrainage (30 paires) | paires de codes différents | 30 | 0 | #26473 |
 
 
 **Le seul recul** : un retrait de commentaire isolé coûte 3 ms de plus, le prix de l'exactitude (il ne peut plus être décompté deux fois).
@@ -151,10 +164,11 @@ Au démarrage, la mémoire ne change presque pas (542 Mo contre 511 Mo) : le gai
 | Mesure | `dev` | Branche |
 |---|---|---|
 | Fichiers pris dans une boucle d'imports | 41 | 9 |
-| Emplois de `any` | 581 | 563 |
+| Emplois de `any` | 581 | 442 |
 | Fonctions de 80 lignes et plus | 739 | 733 |
 | Fonctions de 400 lignes et plus | 73 | 72 |
-| `MeeshySocketIOManager.ts` | 3 515 lignes | 3 083 lignes |
+| `MeeshySocketIOManager.ts` | 3 515 lignes | 3 009 lignes |
+| `MessageReadStatusService.ts` | 3 194 lignes | 2 163 lignes |
 | `RedisDeliveryQueue.ts` | 900 lignes | 686 lignes |
 | Scripts et documents périmés à la racine | 30 | 0 |
 

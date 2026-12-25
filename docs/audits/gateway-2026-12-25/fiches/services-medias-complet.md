@@ -191,11 +191,11 @@ Très faible. Les suites d'invitation existantes restent vertes contre le code c
 
 ## services-medias-complet-7 · Deux premières lectures simultanées du code de parrainage rendent deux codes différents, dont un ne mène à personne
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (07419722acc) · **Issue** : #26473
 
 **Où** : `src/services/ReferralCodeService.ts:41`, `src/services/ReferralCodeService.ts:52`, `src/routes/users/referral-code.ts:48`
 
-**Vérifié dans le code** : services/gateway/src/services/ReferralCodeService.ts:52-56 : le code est toujours écrit par un `user.update` sans condition, donc le second écrivain écrase le premier.
+**Vérifié dans le code** : L'écriture ne passe que si aucun code n'existe, puis le code retenu est relu. 30 comptes neufs, deux lectures simultanées chacun : 30 paires de codes différents avant, 0 après.
 
 ### Preuve
 
@@ -242,11 +242,11 @@ Faible. Cinq tests existants comptent les appels à `user.update` (trois dans Re
 
 ## services-medias-complet-9 · Un lien d'invitation que son auteur prolonge pendant le ménage des liens expirés est quand même fermé, et ses invités sont expulsés
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (08338f9baf6) · **Issue** : #26473
 
 **Où** : `src/services/ExpiredShareLinksCleanupService.ts:380`, `src/services/ExpiredShareLinksCleanupService.ts:401`, `src/services/ExpiredShareLinksCleanupService.ts:414`, `src/routes/links/management.ts:332`
 
-**Vérifié dans le code** : services/gateway/src/services/ExpiredShareLinksCleanupService.ts:414-417 : le lien est fermé par son seul identifiant, sans revérifier sa date, après la révocation de ses invités.
+**Vérifié dans le code** : La condition d'expiration est relue au moment de l'écriture : un lien prolongé pendant le ménage reste ouvert.
 
 ### Preuve
 
@@ -291,11 +291,11 @@ Faible. Cinq tests de cette suite utilisent un double de `update` sans `count` n
 
 ## services-medias-complet-10 · L'enregistrement d'un profil vocal par fichier est documenté mais toujours refusé, et le consentement vocal ne rend jamais les dates annoncées
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (f56b9f0d039) · **Issue** : #26467
 
 **Où** : `src/routes/voice-profile.ts:226`, `src/routes/voice-profile.ts:227`, `src/routes/voice-profile.ts:425`, `src/services/VoiceProfileService.ts:225`, `src/services/VoiceProfileService.ts:390`
 
-**Vérifié dans le code** : services/gateway/src/routes/voice-profile.ts:226-233 : l'envoi par fichier est toujours annoncé avec un corps exigé de type objet ; VoiceProfileService.ts:225 garde la branche par pièce jointe et l.392 ne rend toujours que `consentUpdated`.
+**Vérifié dans le code** : La route du profil vocal n'annonce que ce qu'elle accepte et rend ses trois dates d'accord, nulles si absentes. Le chemin sans appelant est retiré.
 
 ### Preuve
 

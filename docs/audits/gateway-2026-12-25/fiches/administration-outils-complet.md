@@ -76,11 +76,11 @@ Si un envoi partiel réussit (un administrateur sur deux), l'incident reste rés
 
 ## administration-outils-complet-7 · Le rejet d'une demande de contact par l'administration peut effacer une amitié acceptée au même instant
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (9ddb89e2e42) · **Issue** : #26481
 
 **Où** : `src/routes/admin/invitations.ts:281`, `src/routes/admin/invitations.ts:294`
 
-**Vérifié dans le code** : services/gateway/src/routes/admin/invitations.ts:294-296 : le rejet écrit toujours sur le seul identifiant, sans reposer la condition « en attente » ni dater la réponse.
+**Vérifié dans le code** : L'écriture exige l'état « en attente » : rejeter une invitation déjà acceptée rend 409, et la date de réponse est gravée.
 
 ### Preuve
 
@@ -169,11 +169,11 @@ Précisions pour livrer sans rouge. (1) apps/web/src/lib/admin/audit-list.test.t
 
 ## administration-outils-complet-9 · Des réglages par défaut, des nettoyeurs et des aides de message n'ont plus aucun appelant, seulement leurs tests
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26462
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (67b326f3252) · **Issue** : #26462
 
 **Où** : `src/config/user-preferences-defaults.ts:11`, `src/config/user-preferences-defaults.ts:128`, `src/config/user-preferences-defaults.ts:321`, `src/utils/sanitize.ts:99`, `src/utils/sanitize.ts:259`, `src/utils/sanitize.ts:300`, `src/utils/sanitize.ts:316`, `src/utils/sanitize.ts:367`, `src/config/message-limits.ts:46`, `src/services/admin/user-audit.service.ts:59`, `src/services/admin/user-audit.service.ts:68`, `src/services/admin/user-audit.service.ts:96`, `src/services/location/messageLiveLocation.ts`
 
-**Vérifié dans le code** : services/gateway/src/config/user-preferences-defaults.ts (404 lignes), utils/sanitize.ts:99-374, config/message-limits.ts:50 et 57, services/admin/user-audit.service.ts:68 et 96 : les noms listés sont tous encore là, sans appelant hors tests.
+**Vérifié dans le code** : Les réglages par défaut et les nettoyeurs que seuls des tests appelaient sont retirés.
 
 ### Preuve
 
