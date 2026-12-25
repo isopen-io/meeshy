@@ -91,7 +91,7 @@ extension EnvironmentValues {
         set { self[ComposerPanelSelectionCapKey.self] = newValue }
     }
 
-    /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
+    /// La couleur de l'hôte (la conversation, la publication qui se compose) pour ce qu'une page dessine elle-même.
     var composerPanelTint: Color? {
         get { self[ComposerPanelTintKey.self] }
         set { self[ComposerPanelTintKey.self] = newValue }

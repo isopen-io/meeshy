@@ -855,6 +855,21 @@ final class KernelKeepEverywhereTests: XCTestCase {
         }
     }
 
+    /// #23088 — chaque écran d'une conversation, et le compositeur, donnent leur couleur à la feuille du code.
+    func test_hostSurfaces_giveTheirColourToTheCode() throws {
+        let surfaces = [
+            ("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift", ".environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/ConversationMediaGalleryView+Menu.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, Color(hex: accentColor))"),
+            ("Features/Main/Views/AudioFullscreenPage.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
+            ("Features/Kernel/KernelKeepSheet.swift", ".mediaSaveFlow(coordinator).environment(\\.composerPanelTint, Color(hex: sheet.accentColor))"),
+            ("Features/Composer/MeeshyComposerHost+Pickers.swift", "accentColor: ComposerAddPanelSeed.accentColor(of: selectedFormat"),
+        ]
+        for (path, marker) in surfaces {
+            let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
+            XCTAssertTrue(source.contains(marker), "\(path) laisse la marque au code")
+        }
+    }
+
     /// #22602 — la fiche plein écran d'un document offre « Ajouter au Kernel », sous le verdict du « ⋯ ».
     func test_documentFullSheet_keepsWhatTheMenuKeeps_withItsAuthorAndDate() {
         let sentAt = Date(timeIntervalSince1970: 1_796_000_000)

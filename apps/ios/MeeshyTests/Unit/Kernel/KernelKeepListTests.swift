@@ -326,7 +326,41 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// #23088 — le code se remplit à la couleur de l'écran qui ouvre la feuille : l'accent de la conversation.
+    func test_sheet_fillsItsCodeWithTheColourOfItsHost() async throws {
+        let model = try await closed()
+        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        coordinator.kernelBatch = KernelKeepBatch(items: try Self.items(3), owner: nil)
+        let screen = RenderedScreen(MeeshyColors.backgroundPrimary(isDark: false).ignoresSafeArea()
+            .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }))
+            .environment(\.composerPanelTint, Color(hex: "E11D48"))
+            .environment(\.scenePhase, .active))
+        try await settle()
+        let empty = try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen)
+        XCTAssertTrue(screen.activate(labeled: "1"))
+        try await settle()
+        XCTAssertGreaterThan(try Self.pixels(red: 0xE1, green: 0x1D, blue: 0x48, in: screen), empty + 40, "le point saisi garde la marque")
+        screen.dismount()
+    }
+
     // MARK: - Fabriques
+
+    private static func pixels(red: Int, green: Int, blue: Int, in screen: RenderedScreen) throws -> Int {
+        let image = try XCTUnwrap(screen.snapshotPNG().flatMap(UIImage.init(data:))?.cgImage)
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let (width, height) = (image.width, image.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = bytes.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(drawn)
+        return stride(from: 0, to: bytes.count, by: 4).filter { at in
+            abs(Int(bytes[at]) - red) < 10 && abs(Int(bytes[at + 1]) - green) < 10 && abs(Int(bytes[at + 2]) - blue) < 10
+        }.count
+    }
 
     /// Les touches entières au-dessus de la liste, le coffre au texte normal, et la liste lue avant le code.
     private func check(_ screen: RenderedScreen, _ name: String, look: Look) throws {

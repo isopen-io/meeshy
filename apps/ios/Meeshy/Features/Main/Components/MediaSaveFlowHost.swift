@@ -113,6 +113,8 @@ private struct KernelKeepFlowModifier: ViewModifier {
     let model: @MainActor () -> KernelVaultModel
     let keeper: KernelBackgroundKeep
     @Environment(\.colorScheme) private var colorScheme
+    /// La couleur de l'écran qui l'ouvre : le pavé du code la prend (#23088).
+    @Environment(\.composerPanelTint) private var tint
 
     func body(content: Content) -> some View {
         content
@@ -120,6 +122,7 @@ private struct KernelKeepFlowModifier: ViewModifier {
                 KernelKeepSheet(batch: batch, model: model(), keeper: keeper,
                                 isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
                     .preferredColorScheme(colorScheme)
+                    .environment(\.composerPanelTint, tint)
             }
     }
 }

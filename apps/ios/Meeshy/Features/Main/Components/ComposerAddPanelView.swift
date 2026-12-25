@@ -291,6 +291,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 KernelInlineHostProbe { selection = .kernel }
             }
         }
+        .environment(\.composerPanelTint, tint)
     }
 
     /// En plein écran, la même croix sur chaque onglet : au bout des filtres, ou du titre quand il n'y en a pas.
@@ -470,8 +471,7 @@ struct ComposerAddPanelSheet: View {
     let seed: ComposerAddPanelSeed
     let title: String?
     let wiring: ComposerAddPanelWiring
-    var tint: Color = MeeshyColors.brandPrimary
-    var accentHex: String = MeeshyColors.brandPrimaryHex
+    let accentColor: String
     let onClose: () -> Void
 
     @State private var selection: ComposerDrawerTab?
@@ -490,10 +490,12 @@ struct ComposerAddPanelSheet: View {
     @StateObject private var recentMedia = RecentMediaStripModelHolder()
     @Environment(\.colorScheme) private var colorScheme
 
+    private var tint: Color { Color(hex: accentColor) }
+
     var body: some View {
         ComposerGalleryObserving(index: recentMedia.gallery) { gallery in
             ComposerAddPanelView(seed: seed, wiring: servedWiring(gallery: gallery), presentation: .sheet, title: title,
-                                 verb: verb, selection: $selection, tint: tint, accentHex: accentHex,
+                                 verb: verb, selection: $selection, tint: tint, accentHex: accentColor,
                                  isDark: colorScheme == .dark, onClosePanel: onClose,
                                  header: { EmptyView() }, recents: { recentsPage })
         }
@@ -559,7 +561,7 @@ struct ComposerAddPanelSheet: View {
         if let recentPick = wiring.recentPick {
             RecentMediaStrip(
                 model: recentMedia.model,
-                accentColor: accentHex,
+                accentColor: accentColor,
                 onOpenLibrary: { _ in wiring.door(.gallery) },
                 onSelect: recentPick,
                 onSelectionChanged: { picked = $0 },

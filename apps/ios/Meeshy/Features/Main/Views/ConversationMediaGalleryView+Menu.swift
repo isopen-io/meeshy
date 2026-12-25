@@ -234,7 +234,7 @@ extension ConversationMediaGalleryView {
                 .disabled(saveCoordinator.isProcessing)
                 .accessibilityValue(saveStateAccessibilityValue)
                 // Le flux vit DANS le plein écran : une sheet sous un `fullScreenCover` ne se présente pas (iOS 16).
-                .mediaSaveFlow(saveCoordinator)
+                .mediaSaveFlow(saveCoordinator).environment(\.composerPanelTint, Color(hex: accentColor))
             } fallback: { GalleryPlaybackOnlyMenu(isActiveTrack: currentAttachmentIsActiveTrack, manager: videoManager) }
         } else if currentAttachmentIsActiveTrack {
             GalleryPlaybackOnlyMenu(isActiveTrack: true, manager: videoManager)

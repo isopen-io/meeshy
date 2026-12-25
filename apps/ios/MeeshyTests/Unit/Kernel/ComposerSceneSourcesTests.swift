@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// **La feuille d'une scène sert Meeshy et le Kernel** (#23019, écran C2).
@@ -128,6 +129,28 @@ final class ComposerSceneSourcesTests: XCTestCase {
                                      onClosePanel: {}, header: { EmptyView() }, recents: { EmptyView() }),
                 size: CGSize(width: 402, height: 700))
             XCTAssertTrue(screen.says(left), left)
+            screen.dismount()
+        }
+    }
+
+    private struct TintProbe: View {
+        @Environment(\.composerPanelTint) private var tint
+        var body: some View { Text(verbatim: tint == Color(hex: "E11D48") ? "couleur de l'hôte" : "autre couleur") }
+    }
+
+    /// #23088 — le pavé de My Kernel et celui qu'ouvre la grille des médias prennent la couleur que l'hôte donne au panneau.
+    func test_thePanel_givesTheColourOfItsHost_toItsPagesAndItsGrid() {
+        let offer = ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: true, file: true, sources: true,
+                                            contact: false, poll: false, location: false, emoji: false, sticker: false)
+        var wiring = ComposerAddPanelWiring(wired: offer)
+        wiring.inline = ComposerDrawerInlinePages { $0 == .meeshy ? AnyView(TintProbe()) : nil }
+        for tab in [ComposerDrawerTab.meeshy, .gallery] {
+            let screen = RenderedScreen(
+                ComposerAddPanelView(seed: .scene(), wiring: wiring, selection: .constant(tab), tint: Color(hex: "E11D48"),
+                                     onClosePanel: {}, header: { EmptyView() }, recents: { TintProbe() }),
+                size: CGSize(width: 402, height: 700))
+            XCTAssertTrue(screen.says("couleur de l'hôte"), "\(tab)")
+            XCTAssertFalse(screen.says("autre couleur"), "\(tab)")
             screen.dismount()
         }
     }
