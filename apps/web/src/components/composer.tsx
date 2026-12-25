@@ -8,9 +8,10 @@ import { ComposeLanguageSheet } from './compose-language-control';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { ComposerLine, type ComposerLineRight } from './composer-line';
 import { ComposerWandButton } from './composer-wand-button';
-import { useComposerFold, useReportComposerPending } from './thread-composer-fold';
+import { useComposerFold, useComposerIsFolded, useReportComposerPending } from './thread-composer-fold';
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerBand } from './composer-band';
+import { ComposerToolBand } from './composer-tool-band';
 import { ComposerReplyBand } from './composer-reply-band';
 import { confirmSendGesture } from './composer-send-rebound';
 import { MentionFieldPanel } from './mention-suggestions';
@@ -62,10 +63,11 @@ import { useComposerProtection } from '@/lib/view/use-composer-protection';
 import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useComposerBand } from '@/lib/view/use-composer-band';
+import { useComposerTranslationOffer } from '@/lib/view/use-composer-translation-offer';
+import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-visit';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
 import { primaryPointerIsCoarse, useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
 import { useComposerVoice } from '@/lib/view/use-composer-voice';
-import { browserIdle } from '@/lib/view/screen-preload';
 import type { SharedPlace } from '@/lib/send/shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { locationSupported, useLocationRequest } from '@/lib/view/use-location-request';
@@ -112,12 +114,6 @@ import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request
  */
 
 const ComposerTray = lazy(() => import('./composer-tray'));
-/** Le menu de la baguette (#24424, § E) et les icônes de ses effets : chargé à la demande, préchargé au repos. */
-const loadWandMenu = () => import('./composer-wand-menu');
-const ComposerWandMenu = lazy(() => loadWandMenu().then((m) => ({ default: m.ComposerWandMenu })));
-/** La rangée d'emojis ne paraît qu'à la demande (sticker de droite) : chargée à la demande, préchargée au repos. */
-const loadEmojiRail = () => import('./composer-emoji-rail');
-const ComposerEmojiRail = lazy(() => loadEmojiRail().then((m) => ({ default: m.ComposerEmojiRail })));
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
@@ -140,7 +136,7 @@ const EMPTY_DRAFT: DraftNow = { text: '', pending: [], place: null };
  * motif que les 40+ écrans à venir copieront, il doit être juste ICI.
  */
 export const Composer = memo(function Composer({
-  onSend,
+  onSend: sendToThread,
   onTextChange,
   replyTo,
   onCancelReply,
@@ -155,6 +151,7 @@ export const Composer = memo(function Composer({
   refill,
   voicemail,
   draftPieces,
+  translationOffer,
 }: {
   onSend: (payload: {
     text: string;
@@ -212,6 +209,8 @@ export const Composer = memo(function Composer({
   voicemail?: ComposerVoicemail;
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
+  /** « Toujours traduire cette conversation » (#26427), tenue par le fil ; écrire ou envoyer la retire. */
+  translationOffer?: ConversationOfferPort | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -240,6 +239,10 @@ export const Composer = memo(function Composer({
   /** Le lecteur et la conversation (`wandRecentsScopeOf`) : les dernières combinaisons de la baguette y sont gardées (#24424, § E4). */
   scope?: string;
 }) {
+  const onSend: typeof sendToThread = (payload) => {
+    translationOffer?.sent();
+    sendToThread(payload);
+  };
   const [text, setText] = useState(() => draft?.text ?? '');
   const [focused, setFocused] = useState(false);
   /** Les portes que la hauteur du champ laisse tenir au-dessus de (+), au focus (`lineAboveAddRoom`). */
@@ -314,16 +317,9 @@ export const Composer = memo(function Composer({
   useDraftPieces({ port: draftPieces, pending, setPending, protection: effective, onNotKept: () => setFileRefusal(translate(uiLanguage, 'composer.draftPieces.notKept')) });
   const wand = useComposerWand({ protection: shield, scope });
   /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
-  const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, field, root: rootRef });
+  const offer = useComposerTranslationOffer({ port: translationOffer, text, isFolded: useComposerIsFolded(), language: uiLanguage });
+  const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, offer, mentionsOpen: mention.suggestions.open, languageAsked: gate.question !== null, field, root: rootRef });
   const wandMenuId = useId();
-  useEffect(
-    () =>
-      browserIdle(() => {
-        void loadWandMenu();
-        void loadEmojiRail();
-      }),
-    [],
-  );
 
   /**
    * LE RAPPORT DE BROUILLON (#6175) — à CHAQUE changement de texte, de
@@ -698,8 +694,9 @@ export const Composer = memo(function Composer({
   /* La caméra (photo du champ, appui long du (+)) n'existe que si une image peut partir (loi 4). */
   const canPhoto = mayAttachHere('image/*');
   const lineFocused = focused || band.lineHeld || languageSheetOpen;
-  /* AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau ni bande, le sticker paraît à droite. */
-  const atRest = composerAtRest({ engaged: lineFocused, hasContent: sendTarget, recording: isRecording, panelOpen, accompanied: hasReply, bandOpen: band.occupant !== 'empty' });
+  /* AU REPOS (#25394, iOS #25386) : sans focus, contenu, prise, panneau ni outil ouvert, le sticker paraît à droite.
+     L'offre de tout traduire (#26427) vient d'elle-même : elle ne déplace aucune porte. */
+  const atRest = composerAtRest({ engaged: lineFocused, hasContent: sendTarget, recording: isRecording, panelOpen, accompanied: hasReply, bandOpen: band.occupant === 'wand' || band.occupant === 'emojiRail' });
   const placement = linePlacement({
     stage,
     fieldFocused: lineFocused,
@@ -760,29 +757,7 @@ export const Composer = memo(function Composer({
       </ComposerBand>
       {ownMedia.zone}
 
-      {/* AU-DESSUS DE LA LIGNE (#24424) — le menu de la baguette et la barre d'options de l'éphémère (§ E), le rail
-          d'emojis (§ F1), la bande du vocal (§ I) : jamais une rangée d'outils permanente. */}
-      <ComposerBand>
-        {band.occupant === 'wand' ? (
-          <Suspense fallback={null}>
-            <ComposerWandMenu
-              id={wandMenuId}
-              page={wand.page}
-              rows={wand.rows}
-              language={uiLanguage}
-              onRow={wand.onRow}
-              onClose={wand.close}
-              trigger={band.wandDoor}
-              returnFocusTo={band.returnFocusTo}
-              ephemeral={wand.optionsBar ? { seconds: shield.shown.ephemeralSeconds, onSelect: wand.setEphemeralSeconds } : null}
-            />
-          </Suspense>
-        ) : band.occupant === 'emojiRail' ? (
-          <Suspense fallback={null}>
-            <ComposerEmojiRail language={uiLanguage} onPick={insertEmoji} onMore={() => setEmojiSheetOpen(true)} />
-          </Suspense>
-        ) : null}
-      </ComposerBand>
+      <ComposerToolBand band={band} wand={wand} wandMenuId={wandMenuId} shield={shield} offer={offer} language={uiLanguage} onEmoji={insertEmoji} onMoreEmojis={() => setEmojiSheetOpen(true)} field={() => field.current} />
 
       {gate.question}
       {languageSheetOpen ? (

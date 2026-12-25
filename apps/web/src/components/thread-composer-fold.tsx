@@ -17,10 +17,14 @@ type ComposerFoldOffer = {
 };
 
 const ComposerFoldContext = createContext<ComposerFoldOffer | null>(null);
+const ComposerFoldedContext = createContext(false);
 const ComposerPendingContext = createContext<((pending: boolean) => void) | null>(null);
 
 /** Le geste « glisser vers le bas » de la ligne (#24424, § D) lit ici s'il peut réduire la barre. */
 export const useComposerFold = (): (() => void) | null => useContext(ComposerFoldContext)?.onFold ?? null;
+
+/** La barre est-elle réduite à sa bulle ? Rien de ce qu'elle porte n'est alors à l'écran. */
+export const useComposerIsFolded = (): boolean => useContext(ComposerFoldedContext);
 
 /** Ce qui attend dans la barre réduite (texte, vocal, citation) : le point violet de la bulle le dit (§ D3). */
 export function useReportComposerPending(pending: boolean): void {
@@ -141,7 +145,9 @@ export function ThreadComposerFold({ spec, children }: { readonly spec: Composer
         style={folded ? { height: 0, overflow: 'hidden', opacity: 0, flex: '0 0 0px' } : undefined}
       >
         <ComposerPendingContext.Provider value={setWaiting}>
-          <ComposerFoldContext.Provider value={offer}>{children}</ComposerFoldContext.Provider>
+          <ComposerFoldContext.Provider value={offer}>
+            <ComposerFoldedContext.Provider value={folded}>{children}</ComposerFoldedContext.Provider>
+          </ComposerFoldContext.Provider>
         </ComposerPendingContext.Provider>
       </div>
     </div>

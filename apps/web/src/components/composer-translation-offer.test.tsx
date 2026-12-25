@@ -131,8 +131,10 @@ describe('quand l’offre paraît', () => {
 
   test('ni sans compte, ni sous un compte qui traduit déjà, ni sur une conversation déjà réglée', async () => {
     expect((await afterTwoSuites({ hasAccount: false })).band()).toBeNull();
+    await mounter.unmountAll();
     appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, { translationDisplay: 'translated' });
     expect((await afterTwoSuites()).band()).toBeNull();
+    await mounter.unmountAll();
     appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, {});
     appQueryClient.setQueryData(conversationQueryKey('c-o'), conversation({ userPreferences: [{ translationDisplay: 'original' }] }));
     expect((await afterTwoSuites()).band()).toBeNull();
@@ -188,7 +190,7 @@ describe('une fois, sans insister', () => {
     await thread.translate('a-1');
     await thread.translate('b-1');
     expect(thread.band()).not.toBeNull();
-    await act(async () => void thread.field().dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    await act(async () => thread.host.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')?.click());
     expect(thread.sent).toEqual(['Salut']);
     expect(thread.band()).toBeNull();
   });
@@ -206,15 +208,15 @@ describe('une fois, sans insister', () => {
 describe('sa place, et sa voix', () => {
   test('le rail d’emojis lui cède la place ; le demander la referme et le montre', async () => {
     const thread = await openThread();
-    const rail = () => thread.host.querySelector('[data-composer-band] [data-composer-emoji-rail]');
+    const shown = () => ({ rail: thread.host.querySelector('[data-composer-band] [data-composer-emoji-rail]') !== null, offer: thread.band() !== null });
     const sticker = () => act(async () => thread.host.querySelector<HTMLButtonElement>('[data-composer-sticker]')?.click());
     await sticker();
-    expect(rail()).not.toBeNull();
+    expect(shown()).toEqual({ rail: true, offer: false });
     await thread.translate('a-1');
     await thread.translate('b-1');
-    expect([rail(), thread.band() === null]).toEqual([null, false]);
+    expect(shown()).toEqual({ rail: false, offer: true });
     await sticker();
-    expect([rail() === null, thread.band()]).toEqual([false, null]);
+    expect(shown()).toEqual({ rail: true, offer: false });
   });
 
   test('elle s’annonce poliment dans une région née avant elle, et ne prend pas le focus', async () => {

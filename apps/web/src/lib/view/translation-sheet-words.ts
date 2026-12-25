@@ -54,12 +54,12 @@ export function translationSheetWords(language: InterfaceLanguage): MeeshyTransl
   };
 }
 
-/** `null` tant que le catalogue arrive : l'hôte n'ouvre la feuille qu'avec ses phrases. */
-export function useTranslationSheetWords(language: InterfaceLanguage): MeeshyTranslationSheetWords | null {
+/** Les phrases de la traduction sont-elles là ? Demandées dès que `isNeeded`. */
+export function useTranslationSheetCatalog(language: InterfaceLanguage, isNeeded = true): boolean {
   const [, setLoadedLanguage] = useState<InterfaceLanguage | null>(null);
   const isLoaded = isTranslationSheetCatalogLoaded(language);
   useEffect(() => {
-    if (isLoaded) return undefined;
+    if (isLoaded || !isNeeded) return undefined;
     let isCurrent = true;
     loadTranslationSheetCatalog(language).then(
       () => {
@@ -70,6 +70,12 @@ export function useTranslationSheetWords(language: InterfaceLanguage): MeeshyTra
     return () => {
       isCurrent = false;
     };
-  }, [isLoaded, language]);
+  }, [isLoaded, isNeeded, language]);
+  return isLoaded;
+}
+
+/** `null` tant que le catalogue arrive : l'hôte n'ouvre la feuille qu'avec ses phrases. */
+export function useTranslationSheetWords(language: InterfaceLanguage): MeeshyTranslationSheetWords | null {
+  const isLoaded = useTranslationSheetCatalog(language);
   return useMemo(() => (isLoaded ? translationSheetWords(language) : null), [isLoaded, language]);
 }

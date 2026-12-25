@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { bandOccupant, type BandOccupant } from '@/lib/send/composer-field-band';
 
 import { onComposerPanelCloseRequest } from './composer-panel-close';
+import type { ComposerTranslationOffer } from './use-composer-translation-offer';
 import type { ComposerWand } from './use-composer-wand';
 
 /**
@@ -38,6 +39,9 @@ export function useComposerBand({
   panelOpen,
   setPanelOpen,
   recording,
+  offer,
+  mentionsOpen,
+  languageAsked,
   field,
   root,
 }: {
@@ -45,6 +49,9 @@ export function useComposerBand({
   readonly panelOpen: boolean;
   readonly setPanelOpen: (open: boolean) => void;
   readonly recording: boolean;
+  readonly offer: ComposerTranslationOffer;
+  readonly mentionsOpen: boolean;
+  readonly languageAsked: boolean;
   readonly field: RefObject<HTMLTextAreaElement | null>;
   readonly root: RefObject<HTMLElement | null>;
 }): ComposerBand {
@@ -74,8 +81,9 @@ export function useComposerBand({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la FERMETURE du menu seule rend le focus.
   }, [wand.open]);
 
+  const occupant = bandOccupant({ recording, panelOpen, mentionsOpen, languageAsked, wandOpen: wand.open, translationOffered: offer.kind !== 'none', emojiRailOpen });
   return {
-    occupant: bandOccupant({ recording, panelOpen, wandOpen: wand.open, emojiRailOpen }),
+    occupant,
     emojiRailOpen,
     lineHeld: wand.open && menuHoldsFocus,
     returnFocusTo,
@@ -88,9 +96,11 @@ export function useComposerBand({
       wand.toggle();
     },
     toggleEmojiRail: () => {
-      const opening = !emojiRailOpen;
+      /* Ouvert mais caché par l'offre, le rail se MONTRE : le demander referme l'offre. */
+      const opening = !emojiRailOpen || occupant === 'translationOffer';
       setEmojiRailOpen(opening);
       if (!opening) return;
+      if (occupant === 'translationOffer') offer.port?.close();
       wand.close();
       setPanelOpen(false);
     },
