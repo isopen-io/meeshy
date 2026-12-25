@@ -38,6 +38,8 @@ import {
   type BatteryStepInput,
 } from '@meeshy/shared/utils/battery-episode';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
 import { batteryAccessAmong, batteryCandidatesOf, formerEmittersFor, isServed, sharedFormerEmitters, type BatteryDb, type BatteryReaderAccess, type FormerEmitters } from './batteryAccess';
 import {
@@ -119,6 +121,9 @@ async function accessAmong(deps: BatteryRelayDeps, params: AccessParams): Promis
 }
 
 const configOf = (deps: BatteryRelayDeps): BatteryConfig => deps.config ?? BATTERY_CONFIG;
+
+const logger = enhancedLogger.child({ module: 'batteryRelay' });
+const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
 
 const MINUTE_MS = 60_000;
 
@@ -323,7 +328,7 @@ async function keepServedUnderWatch(deps: BatteryRelayDeps, emitterId: string, s
     const record = await readBatteryRecord(deps.cache, emitterId);
     if (!record) return served;
     if (audience !== null && record.episode.phase === 'normal') return lost;
-    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo.filter((id) => !lost.includes(id)), ...kept])] });
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...new Set([...record.servedTo.filter((id) => !lost.includes(id)), ...kept])] }, deps.now());
     await watchBatteryEmitter(deps.cache, emitterId, true);
     return lost;
   }).catch(async () => {
@@ -388,6 +393,10 @@ async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: B
   const stored = await readBatteryRecord(deps.cache, emitterId);
   const previous = stored?.episode ?? null;
   const { state, announcements } = batteryEpisodeStep(previous, input, config);
+  // Un balayage qui n'annonce rien ne change rien : il ne réécrit pas l'état, et n'en prolonge donc pas la vie.
+  if (input.kind === 'tick' && stored !== null && announcements.length === 0) {
+    return { emitterId, previous, record: stored, announcements, audience: null, departed: [], critical: new Set<string>() };
+  }
   const reading = input.kind === 'reading' && state.lastReading?.measuredAt === input.measuredAt ? state.lastReading : null;
   const wasServed = previous !== null && previous.phase !== 'normal';
   const serves = (reading !== null || announcements.length > 0) && (state.phase !== 'normal' || wasServed);
@@ -403,7 +412,7 @@ async function advanceLocked(deps: BatteryRelayDeps, emitterId: string, input: B
   const at = input.kind === 'tick' ? input.now : input.kind === 'alive' ? input.at : input.measuredAt;
   if (opensFreshEpisode(previous, state, at, config)) await forgetCriticalReaders(deps.cache, emitterId);
   const critical = serves ? await readCriticalReaders(deps.cache, emitterId) : new Set<string>();
-  await storeBatteryRecord(deps.cache, emitterId, record);
+  await storeBatteryRecord(deps.cache, emitterId, record, deps.now());
   await watchBatteryEmitter(deps.cache, emitterId, state.phase !== 'normal');
   if (state.phase === 'normal' && wasServed) await forgetCriticalReaders(deps.cache, emitterId);
   const departed = audience === null ? [] : servedBefore.filter((id) => !audience.has(id));
@@ -462,29 +471,37 @@ export async function markBatteryAlive(deps: BatteryRelayDeps, userId: string): 
   await advance(deps, userId, { kind: 'alive', at: new Date(deps.now()).toISOString() });
 }
 
+/** Combien d'émetteurs un balayage fait avancer à la fois. */
+const SWEEPS_IN_FLIGHT = 20;
+
+/** Un pas du balayage pour UN émetteur ; `true` s'il a annoncé quelque chose. */
+async function tickEmitter(deps: BatteryRelayDeps, emitterId: string, now: string): Promise<boolean> {
+  const record = await readBatteryRecord(deps.cache, emitterId);
+  if (!record) {
+    await watchBatteryEmitter(deps.cache, emitterId, false);
+    return false;
+  }
+  if (record.episode.phase === 'critical' && (await deps.trackedDeviceConnected?.(emitterId))) {
+    await advance(deps, emitterId, { kind: 'alive', at: now });
+    return false;
+  }
+  const step = await advance(deps, emitterId, { kind: 'tick', now });
+  return step !== null && step.announcements.length > 0;
+}
+
 /**
  * Le BALAYAGE d'extinction : chaque épisode en cours reçoit un `tick`. Idempotent — un émetteur
  * déjà présumé éteint ne ré-annonce rien, un émetteur sans épisode cesse d'être surveillé. Un
  * téléphone critique dont la socket est OUVERTE n'est pas éteint : sa connexion est un signe de vie.
+ * L'échec d'un émetteur se dit au journal, et ne retient pas les autres.
  */
 export async function sweepBatteryOff(deps: BatteryRelayDeps): Promise<number> {
-  const emitters = await watchedBatteryEmitters(deps.cache);
   const now = new Date(deps.now()).toISOString();
-  const announced = await Promise.all(
-    emitters.map(async (emitterId) => {
-      const record = await readBatteryRecord(deps.cache, emitterId);
-      if (!record) {
-        await watchBatteryEmitter(deps.cache, emitterId, false);
-        return 0;
-      }
-      if (record.episode.phase === 'critical' && (await deps.trackedDeviceConnected?.(emitterId))) {
-        await advance(deps, emitterId, { kind: 'alive', at: now });
-        return 0;
-      }
-      return (await advance(deps, emitterId, { kind: 'tick', now }))?.announcements.length ?? 0;
-    }),
-  );
-  return announced.filter((count) => count > 0).length;
+  const outcomes = await settleWithConcurrency(await watchedBatteryEmitters(deps.cache), SWEEPS_IN_FLIGHT, (emitterId) => tickEmitter(deps, emitterId, now));
+  outcomes.forEach((outcome) => {
+    if (outcome.status === 'rejected') logger.warn('battery sweep step failed, retried on the next pass', { error: failureMessage(outcome.reason) });
+  });
+  return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length;
 }
 
 /** Ce que `readerId` voit, à la connexion : les épisodes en cours de ceux qui le lui partagent. */
@@ -603,7 +620,7 @@ async function refreshReaders(deps: BatteryRelayDeps, params: { readonly emitter
   const gained = [...after].filter((id) => !record.servedTo.includes(id));
   if (!mode.locked) return { retract: retracted, needsLock: gained.length > 0 || lost.length > 0 };
   gained.forEach((id) => emitChanged(deps, id, state));
-  await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo: [...record.servedTo.filter((id) => !lost.includes(id)), ...gained] });
+  await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo: [...record.servedTo.filter((id) => !lost.includes(id)), ...gained] }, deps.now());
   return { retract: retracted, needsLock: false };
 }
 
@@ -664,11 +681,11 @@ async function refreshDirection(deps: BatteryRelayDeps, { emitterId, readerId, b
   if (after && !before) {
     if (!mode.locked) return { retract: retracted, needsLock: true };
     emitChanged(deps, readerId, state);
-    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...record.servedTo, readerId] });
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: [...record.servedTo, readerId] }, deps.now());
   } else if (!after && before) {
     emitCleared(deps, readerId, emitterId);
     if (!mode.locked) return { retract: retracted, needsLock: record.servedTo.includes(readerId) };
-    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
+    await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) }, deps.now());
   }
   return { retract: retracted, needsLock: false };
 }
@@ -706,7 +723,7 @@ async function refreshAudience(deps: BatteryRelayDeps, params: { readonly emitte
   if (!mode.locked) return { retract: retracted, needsLock: gained.length > 0 || lost.some((id) => record.servedTo.includes(id)) };
   gained.forEach((id) => emitChanged(deps, id, state));
   const servedTo = [...new Set([...record.servedTo, ...after.keys()])].filter((id) => !lost.includes(id));
-  await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo });
+  await storeBatteryRecord(deps.cache, params.emitterId, { ...record, servedTo }, deps.now());
   return { retract: retracted, needsLock: false };
 }
 
@@ -791,7 +808,7 @@ async function settleOwnRegistry(
   const audience = await audienceOf(deps, userId);
   const departed = (own?.servedTo ?? []).filter((id) => !audience.has(id));
   departed.forEach((readerId) => emitCleared(deps, readerId, userId));
-  if (options.rewrite && own && departed.length > 0) await storeBatteryRecord(deps.cache, userId, { ...own, servedTo: own.servedTo.filter((id) => !departed.includes(id)) });
+  if (options.rewrite && own && departed.length > 0) await storeBatteryRecord(deps.cache, userId, { ...own, servedTo: own.servedTo.filter((id) => !departed.includes(id)) }, deps.now());
   return { audience, departed };
 }
 
@@ -840,6 +857,6 @@ async function clearReaderFrom(deps: BatteryRelayDeps, emitterId: string, reader
   if (!record?.servedTo.includes(readerId)) return NOTHING_LEFT;
   emitCleared(deps, readerId, emitterId);
   if (!mode.locked) return { retract: [], needsLock: true };
-  await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) });
+  await storeBatteryRecord(deps.cache, emitterId, { ...record, servedTo: record.servedTo.filter((id) => id !== readerId) }, deps.now());
   return NOTHING_LEFT;
 }
