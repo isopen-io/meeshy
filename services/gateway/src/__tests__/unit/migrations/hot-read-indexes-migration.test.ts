@@ -85,12 +85,13 @@ describe('2026-12-26-hot-read-indexes.mongodb.js', () => {
     for (const key of keys) expect(modelBlock(collection)).toContain(`@@index([${key}]`);
   });
 
-  it('Notification : retrouver ce qui parle d’un commentaire suit un index creux, reconnu au second passage', () => {
+  it('Notification : un message par un index déclaré, un commentaire par un index creux, reconnus au second passage', () => {
     const database = fakeDatabase(EXISTING);
     run(database);
 
-    expect(createdKeys(database, 'Notification')).toEqual(JSON_PATHS);
-    expect((database.indexes.get('Notification') ?? []).every((index) => index.sparse === true)).toBe(true);
+    expect(createdKeys(database, 'Notification')).toEqual(['messageId', ...JSON_PATHS]);
+    expect(modelBlock('Notification')).toContain('@@index([messageId]');
+    expect((database.indexes.get('Notification') ?? []).filter((index) => index.sparse === true).flatMap((index) => Object.keys(index.key))).toEqual(JSON_PATHS);
     expect(run(database)).not.toContain('quit 2');
   });
 
@@ -119,7 +120,7 @@ describe('2026-12-26-hot-read-indexes.mongodb.js', () => {
 
     expect(database.journal).toEqual([]);
     expect(printed[0]).toContain('SIMULATION');
-    expect(printed).toContain('Créés (12) :');
+    expect(printed).toContain('Créés (13) :');
   });
 
   it('un index de même clé mais partiel est signalé (sortie 2), jamais remplacé', () => {

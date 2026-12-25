@@ -2737,6 +2737,8 @@ model Notification {
   @@index([createdAt])
   @@index([type])
   @@index([userId, isRead, createdAt(sort: Desc)]) // Optimisation: pagination non-lus par user
+  /// Retirer ou réécrire les notifications d'un message modifié, supprimé, masqué ou expiré.
+  @@index([messageId], map: "Notification_messageId_idx")
   // Les chemins `context.postId`, `metadata.repostId` et `metadata.originalPostId`
   // (retrait des notifications d'une publication) sont indexés HORS du schéma —
   // Prisma ne sait pas déclarer un index sur un chemin de `Json` : migration

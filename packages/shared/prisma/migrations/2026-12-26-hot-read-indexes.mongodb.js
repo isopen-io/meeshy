@@ -14,6 +14,7 @@
  *   accusés du lecteur dans ce fil (10 000 documents lus contre 5).
  * - PostReaction (postId, createdAt) : les dernières réactions d'un post, à chaque commentaire.
  * - PostMedia (filePath) : retrouver l'auteur d'une voix copiée.
+ * - Notification (messageId) : modifier, supprimer ou masquer un message parcourait toute la collection, deux fois.
  * - Notification (context.commentId) et (metadata.commentId) : supprimer ou modifier un commentaire parcourait
  *   toute la collection. Un chemin de `Json` ne se déclare pas dans Prisma : ces deux-là vivent ICI, et CREUX
  *   (`sparse`), car une notification qui ne parle d'aucun commentaire n'a pas à y entrer.
@@ -61,6 +62,7 @@ const specs = [
   },
   { collection: 'PostReaction', name: 'PostReaction_postId_createdAt_idx', key: { postId: 1, createdAt: 1 }, replaces: { postId: 1 } },
   { collection: 'PostMedia', name: 'PostMedia_filePath_idx', key: { filePath: 1 } },
+  { collection: 'Notification', name: 'Notification_messageId_idx', key: { messageId: 1 } },
   { collection: 'Notification', name: 'Notification_context_commentId_idx', key: { 'context.commentId': 1 }, sparse: true },
   { collection: 'Notification', name: 'Notification_metadata_commentId_idx', key: { 'metadata.commentId': 1 }, sparse: true },
 ];
