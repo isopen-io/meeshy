@@ -48,6 +48,40 @@ final class KernelExportTests: XCTestCase {
         XCTAssertNil(read)
     }
 
+    // MARK: - #22775 — les actions de la visionneuse
+
+    /// Ce que la visionneuse a déjà ouvert part sans être relu.
+    func test_exportFromTheViewer_doesNotReadTheContentAgain() async throws {
+        let plain = Data("déjà lu".utf8)
+        let (phone, model, entry) = try await kept(plain, name: "a.txt", mimeType: "text/plain", category: .document)
+        phone.gateway.forgetTape()
+        let provider = try XCTUnwrap(KernelExport([entry], from: model, data: plain).providers.first)
+        let read = await load(provider, .plainText)
+        XCTAssertEqual(read, plain)
+        XCTAssertEqual(phone.gateway.tape, [])
+    }
+
+    func test_deletingFromTheViewer_saysWhetherTheItemIsGone() async throws {
+        let (_, model, entry) = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+        let gone = await model.deletes(entry)
+        XCTAssertTrue(gone)
+        XCTAssertFalse(model.entries[.document]?.contains { $0.id == entry.id } ?? false)
+        await model.leave().value
+        let refused = await model.deletes(entry)
+        XCTAssertFalse(refused, "Kernel fermé : rien n'est supprimé, et on le sait")
+    }
+
+    func test_viewer_offersItsActions_onlyWhenManaging() async throws {
+        let (_, model, entry) = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+        for sends in [false, true] {
+            let screen = RenderedScreen(KernelViewerView(model: model, entry: entry, onSend: sends ? { _ in } : nil),
+                                        size: CGSize(width: 402, height: 874))
+            XCTAssertEqual(screen.frame(labeled: KernelExportCopy.export) != nil, !sends)
+            XCTAssertEqual(screen.frame(labeled: KernelHomeCopy.delete) != nil, !sends)
+            screen.dismount()
+        }
+    }
+
     func test_aLine_saysTheTypeTheDurationAndTheSize() {
         let pdf = KernelManifest(name: "Contrat.pdf", mimeType: "application/pdf", plainSize: 2_048)
         XCTAssertEqual(KernelEntryDetail.text(pdf), "PDF · \(MediaFormat.bytes(2_048))")

@@ -432,16 +432,21 @@ extension KernelVaultModel {
         return try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
-    func delete(_ entry: KernelEntry) async {
+    func delete(_ entry: KernelEntry) async { _ = await deletes(entry) }
+
+    /// `true` : l'élément n'existe plus. `false` : il reste, `lastError` dit pourquoi.
+    func deletes(_ entry: KernelEntry) async -> Bool {
         do {
             let startedAt = epoch
             try await service.deleteItem(itemId: entry.id, session: try session())
-            guard epoch == startedAt else { return }
+            guard epoch == startedAt else { return true }
             withdraw([entry.id], from: entry.row.category)
             await loadEntries(entry.row.category)
             await refresh()
+            return true
         } catch {
             handle(error)
+            return false
         }
     }
 }
