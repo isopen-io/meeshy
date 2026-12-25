@@ -109,11 +109,23 @@ const MEDIA_MANIFEST_FIELDS = new Set([...SHARED_FIELDS, 'width', 'height', 'dur
 
 const isJsonObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const JSON_TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?|[{}[\]]/g;
+const isText = (value: unknown): value is string => typeof value === 'string';
 
-/** Une clé écrite deux fois dans un même objet, échappements compris. Suppose un JSON bien formé. */
-const repeatsKey = (json: string): boolean => {
+const JSON_TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?|[{}[\]]|-?\d[\d.eE+-]*/g;
+const WRITTEN_NOT_ZERO = /^-?[0.]*[1-9]/;
+const MEDIA_WHOLE_NUMBERS = new Set(['plainSize', 'width', 'height', 'durationMs']);
+
+/** Un nombre trop grand, ou si petit que JavaScript et Kotlin lisent zéro là où Swift le refuse. */
+const overflows = (token: string): boolean => !Number.isFinite(Number(token)) || (Number(token) === 0 && WRITTEN_NOT_ZERO.test(token));
+
+/**
+ * Ce que deux lecteurs JSON ne lisent pas pareil, et que `JSON.parse` ne laisse plus voir : une clé écrite deux fois dans un même objet
+ * (échappements compris), un nombre hors de portée, un entier de média qui ne s'écrit pas en chiffres seuls (Android refuse « 10.0 »).
+ * Suppose un JSON bien formé.
+ */
+const readsDifferently = (json: string, folder: KernelFolder): boolean => {
   const open: Set<string>[] = [];
+  let lastKey = '';
   for (const [token, colon] of json.matchAll(JSON_TOKEN)) {
     if (token === '{' || token === '[') open.push(new Set());
     else if (token === '}' || token === ']') open.pop();
@@ -122,6 +134,10 @@ const repeatsKey = (json: string): boolean => {
       const keys = open.at(-1);
       if (typeof key !== 'string' || keys?.has(key)) return true;
       keys?.add(key);
+      lastKey = key;
+    } else if (!token.startsWith('"')) {
+      if (overflows(token)) return true;
+      if (folder !== KERNEL_KEPT_FOLDER && open.length === 1 && MEDIA_WHOLE_NUMBERS.has(lastKey) && /[.eE]/.test(token)) return true;
     }
   }
   return false;
@@ -137,13 +153,13 @@ const readField = (key: string, field: unknown): unknown => {
 
 /**
  * Le manifeste brut, sans ses nuls : un nul vaut absent, comme dans `readKernelKept`.
- * Une clé répétée ne se juge pas : un lecteur garde la première, un autre la dernière.
+ * Une clé répétée ne se juge pas : un lecteur garde la première, un autre la dernière. Un nombre hors de portée non plus.
  * Une demi-paire non plus : elle n'a pas d'octets UTF-8, et Swift refuse le manifeste qui la porte.
  */
-const parseManifest = (json: string): JsonObject | null => {
+const parseManifest = ({ json, folder }: KernelObjectInput): JsonObject | null => {
   try {
     const value: unknown = JSON.parse(json, readField);
-    return isJsonObject(value) && !repeatsKey(json) ? value : null;
+    return isJsonObject(value) && !readsDifferently(json, folder) ? value : null;
   } catch {
     return null;
   }
@@ -151,11 +167,14 @@ const parseManifest = (json: string): JsonObject | null => {
 
 const knowsAll = (value: unknown, fields: ReadonlySet<string>): boolean => isJsonObject(value) && Object.keys(value).every((key) => fields.has(key));
 
+/** Le champ écrit, jamais celui que JavaScript donne à tout objet (`__proto__`). */
+const ownField = (value: JsonObject, key: string): unknown => (Object.prototype.hasOwnProperty.call(value, key) ? value[key] : undefined);
+
 /** Égalité de valeurs JSON : ni l'ordre des clés ni une clé indéfinie ne comptent. */
 const sameJson = (a: unknown, b: unknown): boolean => {
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((item, index) => sameJson(item, b[index]));
   if (!isJsonObject(a) || !isJsonObject(b)) return a === b;
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => sameJson(a[key], b[key]));
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => sameJson(ownField(a, key), ownField(b, key)));
 };
 
 const markOf = (raw: unknown, object: string): KernelObjectMark => {
@@ -172,6 +191,8 @@ const keptObject = (reading: Extract<KernelKeptReading, { state: 'ok' }>): strin
 };
 
 const readKeptObject = (manifest: JsonObject, { json, partCount }: KernelObjectInput): KernelObjectReading | null => {
+  // Le retrait ne compare pas `pad` : mal typé, il cacherait ce qui rend le manifeste illisible sur un iPhone.
+  if (manifest.pad !== undefined && !isText(manifest.pad)) return null;
   const reading = readKernelKept(json, partCount);
   if (reading.state !== 'ok') return null;
   const object = keptObject(reading);
@@ -190,7 +211,6 @@ const mediaDigest = (mark: unknown, contentDigest: string | undefined): string |
 const LARGEST_MEASURE = 2 ** 31 - 1;
 const BASE64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
 
-const isText = (value: unknown): value is string => typeof value === 'string';
 const isWithin = (value: unknown, largest: number): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= largest;
 const isMeasure = (value: unknown): boolean => value === undefined || isWithin(value, LARGEST_MEASURE);
 
@@ -202,9 +222,9 @@ const isReadableMedia = ({ name, mimeType, plainSize, addedAt, width, height, du
   && (thumbnail === undefined || (isText(thumbnail) && thumbnail.length % 4 === 0 && BASE64_BODY.test(thumbnail)))
   && (source === undefined || isText(source));
 
-/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, clé répétée, demi-paire Unicode, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
+/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, bourrage mal typé, clé répétée, nombre hors de portée, demi-paire Unicode, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
 export function kernelObjectOf(input: KernelObjectInput): KernelObjectReading | null {
-  const manifest = parseManifest(input.json);
+  const manifest = parseManifest(input);
   if (manifest === null) return null;
   if (input.folder === KERNEL_KEPT_FOLDER) return readKeptObject(manifest, input);
   if (!isReadableMedia(manifest, input.partCount)) return null;

@@ -116,6 +116,9 @@ read('la clé `object` répétée', 'KEPT', repeated('{', '{"object":null,'), nu
 read('la clé `object` répétée, écrite avec un échappement', 'KEPT', repeated('{', '{"\\u006fbject":null,'), null);
 read('une clé répétée dans le corps', 'KEPT', repeated('"messageId":', '"messageId":"x","messageId":'), null);
 read('une clé répétée dans un média', 'IMAGE', ascii(marked(media(), `media:${D1}`)).replace('{', '{"object":null,'), null, { contentDigest: D1 });
+read('la clé `object` répétée, une espace avant les deux-points', 'KEPT', repeated('{', '{"object" :null,'), null);
+read('une clé répétée dans le corps, un saut de ligne avant les deux-points', 'KEPT', repeated('"messageId":', '"messageId"\n:"x","messageId":'), null);
+read('des blancs autour des deux-points, sans clé répétée', 'KEPT', repeated('"messageId":', '"messageId" \n:\t'), is(`message:${M1}`, 'held'));
 read('la même clé dans deux objets voisins, et un texte qui imite une clé', 'KEPT',
   marked(kept('message', { ...message, text: { content: '{"a":1,"a":2} \\" "object":', language: 'en', translations: [{ language: 'fr', text: 'a' }, { language: 'es', text: 'a' }] } }), `message:${M1}`), is(`message:${M1}`, 'held'));
 for (const [genre, linkTo] of [['message', (value) => kept('message', { ...message, ref: { ...message.ref, messageId: value } })], ['post', (value) => kept('post', post(value))], ['community', (value) => kept('community', community(value))]]) {
@@ -137,6 +140,11 @@ read('corps illisible', 'KEPT', marked(kept('message', { ...message, sentAt: 'hi
 read('partCount qui contredit plainSize', 'KEPT', marked(kept('message', message), `message:${M1}`), null, { partCount: 2 });
 read('KEPT, pas du JSON', 'KEPT', '{"name":"kept"', null);
 read('un manifeste de média rangé dans KEPT', 'KEPT', marked(media(), `media:${D1}`), null, { contentDigest: D1 });
+// Le retrait ne compare ni `pad` ni `addedAt`. Mal écrits, l'iPhone peut refuser tout le manifeste : aucun objet.
+for (const [name, pad] of [['en listes', [[]]], ['en objet', {}], ['en nombre', 0], ['en booléen', false]]) {
+  read(`bourrage ${name}`, 'KEPT', marked(kept('message', message, { pad }), `message:${M1}`), null);
+}
+read('bourrage nul : absent', 'KEPT', marked(kept('message', message, { pad: null }), `message:${M1}`), is(`message:${M1}`, 'held'));
 read('média, pas du JSON', 'IMAGE', '{"name":', null, { contentDigest: D1 });
 read('média, un tableau', 'IMAGE', '[]', null, { contentDigest: D1 });
 
@@ -158,6 +166,26 @@ unreadableMedia('plainSize au-delà de 512 parts', { plainSize: 512 * PART + 1 }
 unreadableMedia('partCount trop grand', {}, 2);
 unreadableMedia('partCount trop petit', { plainSize: PART + 1 });
 read('média illisible : une date infinie', 'IMAGE', ascii(marked(media(), D1_MARK)).replace('788000000.5', '1e400'), null, { contentDigest: D1 });
+// Un nombre trop petit : JavaScript et Kotlin lisent zéro, Swift le refuse. Aucun objet, où qu'il soit ; de même pour un nombre trop grand.
+const rewritten = (manifest, from, to) => ascii(manifest).replace(from, to);
+const located = kept('message', { ...message, place: { latitude: 0, longitude: 2.5 }, pieces: [{ role: 'original', offset: 0, size: 3, mimeType: 'image/png' }] }, withFiles);
+read('média illisible : une date trop petite pour un nombre', 'IMAGE', rewritten(marked(media(), D1_MARK), '788000000.5', '1e-400'), null, { contentDigest: D1 });
+read('gardé, une date trop petite pour un nombre', 'KEPT', rewritten(marked(kept('message', message), `message:${M1}`), '788000000.5', '1e-400'), null);
+read('gardé, une latitude trop petite pour un nombre', 'KEPT', rewritten(marked(located, `message:${M1}`), '"latitude":0', '"latitude":0.01E-400'), null);
+read('gardé, le rang d’une pièce trop petit pour un nombre', 'KEPT', rewritten(marked(located, `message:${M1}`), '"offset":0', '"offset":1e-400'), null);
+for (const [name, number] of [['trop petit', '-1e-400'], ['trop grand', '-1e400']]) {
+  read(`gardé, un nombre ${name} dans un champ inconnu`, 'KEPT', rewritten(marked(kept('message', message, { mystere: [0] }), `message:${M1}`), '[0]', `[${number}]`), null);
+  read(`média, un nombre ${name} dans un champ inconnu`, 'IMAGE', rewritten(marked(media({ mystere: [0] }), D1_MARK), '[0]', `[${number}]`), null, { contentDigest: D1 });
+}
+read('un zéro, de toutes ses écritures', 'KEPT', rewritten(marked(located, `message:${M1}`), '"latitude":0', '"latitude":0.00e-400').replace('788000000.5', '-0.0'), is(`message:${M1}`, 'held'));
+read('un texte qui écrit un nombre trop petit', 'IMAGE', marked(media({ name: '1e-400' }), D1_MARK), is(D1_MARK, 'held'));
+// Android lit les entiers d'un média chiffre à chiffre et refuse « 10.0 » ; ceux d'un gardé passent par un nombre à virgule.
+for (const [name, from, to] of [
+  ['plainSize écrit 10.0', '"plainSize":10', '"plainSize":10.0'], ['plainSize écrit 1e1', '"plainSize":10', '"plainSize":1E1'], ['une clé échappée, 10.0', '"plainSize":10', '"\\u0070lainSize" : 10.0'],
+  ['width écrit 4032.0', '4032', '4032.0'], ['height écrit 3024.0', '3024', '3024.0'], ['durationMs écrit 0.0', '{', '{"durationMs":0.0,'],
+]) read(`média illisible : ${name}`, 'IMAGE', rewritten(marked(media(), D1_MARK), from, to), null, { contentDigest: D1 });
+read('gardé, plainSize écrit 4096.0', 'KEPT', rewritten(marked(kept('message', message), `message:${M1}`), '4096', '4096.0'), is(`message:${M1}`, 'held'));
+read('un entier à virgule dans un champ inconnu d’un média, et dans son nom', 'IMAGE', marked(media({ name: '"width":1.5', mystere: { width: 1.5 } }), D1_MARK), is(D1_MARK, 'held', false));
 for (const field of ['width', 'height', 'durationMs']) {
   unreadableMedia(`${field} en objet`, { [field]: { secret: 1 } });
   unreadableMedia(`${field} négatif`, { [field]: -1 });
@@ -183,6 +211,9 @@ const unknown = { mystere: { a: 1 } };
 read('champ inconnu au premier niveau', 'KEPT', marked(kept('message', message, unknown), M), is(M, 'held', false));
 read('champ inconnu sous kept', 'KEPT', marked({ ...kept('message', message), kept: { v: 1, kind: 'message', body: message, ...unknown } }, M), is(M, 'held', false));
 read('champ inconnu dans le corps', 'KEPT', marked(kept('message', { ...message, ...unknown }), M), is(M, 'held', false));
+// Un nom que JavaScript donne à tout objet : lu sans précaution, il paraît connu.
+read('champ inconnu nommé `__proto__`, objet vide, dans le corps', 'KEPT', ascii(marked(kept('message', message), M)).replace('"keptAt":', '"__proto__":{},"keptAt":'), is(M, 'held', false));
+read('champ inconnu nommé `__proto__`, objet vide, dans un média', 'IMAGE', ascii(marked(media(), D1_MARK)).replace('{', '{"__proto__":{},'), is(D1_MARK, 'held', false));
 read('champ inconnu dans l’auteur', 'KEPT', marked(kept('message', { ...message, author: { ...message.author, ...unknown } }), M), is(M, 'held', false));
 read('champ inconnu dans une pièce', 'KEPT', marked(kept('message', { ...message, pieces: [{ role: 'original', offset: 0, size: 3, mimeType: 'image/png', ...unknown }] }, withFiles), M), is(M, 'held', false));
 read('champ inconnu dans une citation', 'KEPT', marked(kept('message', { ...message, quote: { kind: 'message', ...unknown } }), M), is(M, 'held', false));
@@ -238,6 +269,8 @@ differs('sentAt différent', { sentAt: '2026-12-20T08:30:00.001Z' });
 differs('messageType différent', { messageType: 'image' });
 differs('conversation différente', { ref: { ...rich.ref, conversationId: C1.replace('c001', 'c002') } });
 differs('texte original différent', { text: { ...rich.text, content: 'Hello.' } });
+differs('texte original, une majuscule en moins', { text: { ...rich.text, content: 'hello' } });
+differs('texte original, une espace de plus au bout', { text: { ...rich.text, content: 'Hello ' } });
 pair('« é » composé contre « é » décomposé', { ...message, text: { ...message.text, content: 'caf\u00e9' } }, { ...message, text: { ...message.text, content: 'cafe\u0301' } }, false);
 const EXACT = {
   'le genre du message': (value) => ({ messageType: value }),
@@ -284,6 +317,7 @@ pair('pièce de rôle inconnu à gauche', { ...rich, pieces: [image, voice, holo
 pair('pièce de rôle inconnu à droite', rich, { ...rich, pieces: [image, voice, hologram] }, false);
 pair('pièce de rôle inconnu des deux côtés', { ...rich, pieces: [image, voice, hologram] }, { ...rich, pieces: [image, voice, hologram] }, false);
 differs('lieu déplacé', { place: { ...rich.place, longitude: 2.2946 } });
+versions.push({ label: 'latitude 0 et -0.0 : le même nombre', a: ascii(located), b: rewritten(located, '"latitude":0', '"latitude":-0.0'), same: true });
 differs('latitude seule', { place: { ...rich.place, latitude: 48.8585 } });
 differs('nom du lieu', { place: { ...rich.place, name: 'Trocadéro' } });
 differs('adresse du lieu', { place: { ...rich.place, address: 'Lyon' } });
@@ -369,12 +403,16 @@ scene('la même ligne servie deux fois', [line(101, mark), line(101, mark)]);
 scene('la même ligne, _id en majuscules', [{ ...line(101, mark), id: id('0af') }, { ...line(102, mark), id: id('0af').toUpperCase() }]);
 scene('un même _id pour deux éléments : le retirer retirerait celui qui reste', [line(101, mark), { ...line(102, plain, CODE), id: id(101) }]);
 scene('un même _id, en majuscules, pour deux éléments', [{ ...line(101, mark), id: id('0af') }, { ...line(102, plain, CODE), id: id('0af').toUpperCase() }]);
+scene('un même _id, en majuscules du côté de la ligne marquée', [{ ...line(101, mark), id: id('0af').toUpperCase() }, { ...line(102, plain, CODE), id: id('0af') }]);
 scene('même clientItemId sous deux _id', [line(101, mark), { ...line(102, mark), clientItemId: 'item-101' }]);
 scene('une ligne illisible et une plus récente dans la liste', [line(100, { ...mark, kept: { ...mark.kept, v: 2 } }), line(101, { name: 'kept' }), line(102, mark), line(103, mark)], { [id(103)]: id(102) });
 scene('deux messages au messageId vide', [101, 102].map((n) => line(n, marked(kept('message', { ...message, ref: { ...message.ref, messageId: '' } }), 'message:'))));
 scene('deux identifiants, « é » composé et « é » décomposé : deux messages', [COMPOSED, DECOMPOSED].map((value, index) => line(101 + index, marked(kept('message', { ...message, ref: { ...message.ref, messageId: value } }), `message:${value}`))));
 scene('deux clientItemId, « é » composé et « é » décomposé : deux lignes', [{ ...line(101, mark), clientItemId: COMPOSED }, { ...line(102, mark), clientItemId: DECOMPOSED }], { [id(102)]: id(101) });
 scene('deux messages différents', [line(101, mark), line(102, marked(kept('message', { ...message, ref: { ...message.ref, messageId: M2 } }), `message:${M2}`))]);
+const deepPad = JSON.parse('['.repeat(600) + ']'.repeat(600));
+scene('la bonne copie ne cède pas à un dépôt au bourrage en 600 listes, que l’iPhone n’ouvre pas', [line(101, kept('message', message, { pad: deepPad })), line(102, mark)]);
+scene('la bonne copie ne cède pas à un dépôt à la date trop petite, que l’iPhone n’ouvre pas', [{ ...line(101, plain), json: rewritten(plain, '788000000.5', '1e-400') }, line(102, mark)]);
 scene('message modifié entre deux gardes : les deux restent', [line(101, mark), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))]);
 scene('modifié, face à un ajout avec code : les deux restent', [line(101, mark, CODE), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))]);
 scene('deux versions, trois lignes : chacune garde la sienne', [line(101, mark), line(102, marked(kept('message', { ...message, editedAt: KEPT_AT }), M)), line(103, marked(kept('message', { ...message, editedAt: KEPT_AT }), M))], { [id(103)]: id(102) });
@@ -404,6 +442,7 @@ for (const [name, manifest] of [['un objet vide', {}], ['sans nom', media({ name
 }
 scene('la bonne photo ne cède pas à un média illisible, tous deux avec code', [photo(101, {}, { ...CODE, contentDigest: D1 }), photo(102, heldPhoto, { ...CODE, contentDigest: D1 })]);
 scene('la bonne photo ne cède pas à une copie au nom coupé en plein emoji, que l’iPhone n’ouvre pas', [photo(101, marked(media({ name: 'plage\ud83d' }), `media:${D1}`), { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
+scene('la bonne photo ne cède pas à une copie de taille écrite 10.0, qu’Android n’ouvre pas', [{ ...photo(101, media()), json: rewritten(media(), '"plainSize":10', '"plainSize":10.0'), contentDigest: D1 }, photo(102, heldPhoto, { contentDigest: D1 })]);
 scene('même média sous un autre nom', [photo(101, heldPhoto), photo(102, marked(media({ name: 'autre.jpg', source: 'files' }), `media:${D1}`))], { [id(102)]: id(101) });
 scene('même média dans deux dossiers', [photo(101, heldPhoto), line(102, heldPhoto, { folder: 'DOCUMENT' })]);
 scene('un octet différent', [photo(101, heldPhoto), photo(102, marked(media(), `media:${D2}`))]);
