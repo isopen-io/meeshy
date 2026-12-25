@@ -176,19 +176,18 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
                       "le même toucher rend l'original à toute la suite")
     }
 
-    /// La bulle du fil reçoit le porteur et le geste de suite, et son pied ne lit l'action que par la règle du porteur :
-    /// une règle testée et jamais montée ne retire aucune marque.
+    /// Une règle testée et jamais montée ne retire aucune marque : le fil remet le porteur et le geste de suite à la
+    /// bulle, la bulle ne lit son offre que par la règle du porteur, et son toucher part d'abord vers la suite.
     func test_bubbleOfTheThread_isWiredToTheCarrierAndTheGroupGesture() throws {
         let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift"))
         XCTAssertTrue(rows.contains("carriesGroupLanguageFlags: inputs.carriesGroupLanguageFlags"), "la bulle sait si elle porte la marque de sa suite")
         XCTAssertTrue(rows.contains("onSetActiveDisplayLanguageForGroup: handlers.setActiveDisplayLanguageForGroup"), "le toucher de la bulle passe par le geste de suite")
         XCTAssertTrue(rows.contains("handlers.setActiveDisplayLanguageForGroup(code)"), "la rangée plate emprunte le même geste de suite")
-        let footer = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Footer.swift"))
-        XCTAssertTrue(footer.contains("Self.footerTranslation(content.translation?.action ?? .none, includesControls: includesTranslationControls, carriesGroupFlags: carriesGroupLanguageFlags)"),
-                      "le pied de la bulle ne montre l'action que sur le porteur")
         let bubble = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ThemedMessageBubble.swift"))
-        XCTAssertTrue(bubble.contains("carriesGroupLanguageFlags: carriesGroupLanguageFlags"), "la bulle remet le porteur à son pied")
-        XCTAssertTrue(bubble.contains("onSetActiveDisplayLanguageForGroup: onSetActiveDisplayLanguageForGroup"), "la bulle remet le geste de suite à son pied")
+        XCTAssertTrue(bubble.contains("translationOffer: Self.carriedOffer(translationOffer, carriesGroupFlags: carriesGroupLanguageFlags)"),
+                      "le pied de la bulle ne montre l'action que sur le porteur")
+        XCTAssertTrue(bubble.contains("if let onSetActiveDisplayLanguageForGroup { return onSetActiveDisplayLanguageForGroup(language) }"),
+                      "dans le fil, le toucher de la marque vaut pour la suite avant de valoir pour le message")
     }
 
     // MARK: - Fabriques

@@ -20,6 +20,12 @@ struct MessageRowGroupReader {
         return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
     }
 
+    /// Le toucher de la marque d'une suite, posé sur son porteur (bulle ou rangée plate) : chaque membre prend la
+    /// version que SA propre action propose ; `nil` rend l'original (#24663, #26424).
+    func showLanguage(_ language: String?, inGroupEndingAt messageId: String) {
+        viewModel?.showLanguage(language, inGroup: messageIds(inGroupEndingAt: messageId))
+    }
+
     /// Le nombre de messages du bloc qui commence à cette rangée, elle comprise.
     func blockSize(startingAt localId: String) -> Int {
         let window = MessageRowGrouping.displayedWindow(of: localId, prep: prep, store: store)

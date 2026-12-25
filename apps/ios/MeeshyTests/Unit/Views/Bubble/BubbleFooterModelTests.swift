@@ -147,33 +147,6 @@ final class BubbleFooterModelTests: XCTestCase {
         XCTAssertTrue(BubbleStandardLayout.footerShowsRetry(isFailedOutgoing: false))
     }
 
-    // MARK: - #26424 : une suite de bulles porte une seule marque de traduction
-
-    func test_footerTranslation_theGroupCarrier_showsItsOwnAction() {
-        let ready = TranslationAction.translate(language: "fr", state: .ready)
-        let pending = TranslationAction.translate(language: "fr", state: .pending)
-
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(ready, includesControls: true, carriesGroupFlags: true), ready)
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(pending, includesControls: true, carriesGroupFlags: true), pending)
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(.showOriginal, includesControls: true, carriesGroupFlags: true), TranslationAction.showOriginal)
-    }
-
-    func test_footerTranslation_anotherMemberOfTheGroup_showsNoMark() {
-        let ready = TranslationAction.translate(language: "fr", state: .ready)
-
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(ready, includesControls: true, carriesGroupFlags: false), TranslationAction.none)
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(.showOriginal, includesControls: true, carriesGroupFlags: false), TranslationAction.none,
-                       "un membre traduit par le geste de sa suite se rend à l'original par le porteur")
-    }
-
-    func test_footerTranslation_nothingToTranslate_showsNoMarkEvenOnTheCarrier() {
-        let ready = TranslationAction.translate(language: "fr", state: .ready)
-
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(TranslationAction.none, includesControls: true, carriesGroupFlags: true), TranslationAction.none)
-        XCTAssertEqual(BubbleStandardLayout.footerTranslation(ready, includesControls: false, carriesGroupFlags: true), TranslationAction.none,
-                       "un emoji n'a pas de langue")
-    }
-
     // MARK: - #10794 : la coche « lu » se distingue sur ma bulle
 
     private func readModel(isMe: Bool) -> BubbleFooterModel {

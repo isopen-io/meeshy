@@ -42,10 +42,10 @@ extension BubbleStandardLayout {
         .allowsHitTesting(false)
     }
 
-    /// La langue à montrer ; `nil` : l'original.
+    /// La langue à montrer ; `nil` : l'original. La bulle décide de la portée : ce message, ou sa suite (#26424).
     func showLanguage(_ language: String?) {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            activeDisplayLangCode = language ?? content.translation?.originalLangCode
+            activeDisplayLangCode = language
         }
     }
 
