@@ -63,6 +63,9 @@ public fun MessageStickerArtwork(
             contentScale = ContentScale.Fit,
             modifier = framed.size(side),
         )
+        is StickerRenderSource.Provider -> StickerBoxLaw.providerBox(source.media.width, source.media.height, side.value).let { box ->
+            ProviderMediaCard(title = source.media.title, modifier = framed.size(box.width.dp, box.height.dp))
+        }
         is StickerRenderSource.Emoji -> Box(framed, contentAlignment = Alignment.Center) {
             Text(source.emoji, style = largeEmojiTextStyle(with(LocalDensity.current) { StickerBoxLaw.EMOJI_GLYPH_DP.dp.toSp() }))
         }
@@ -73,6 +76,7 @@ public fun MessageStickerArtwork(
 @Composable
 private fun messageStickerLabel(spec: BubbleStickerSpec): String {
     val sticker = spec.sticker
+    sticker.providerMedia?.let { return it.title }
     MeeStickerCatalog.sticker(sticker.templateId)?.let { return it.title }
     MeeInstantCatalog.instant(sticker.templateId)?.let { instant ->
         val words = sticker.slots.values.filter { it.isNotBlank() }

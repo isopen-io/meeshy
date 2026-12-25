@@ -74,5 +74,6 @@ object SocketSendPayloads {
         animation?.let { put("animation", it.wireName) }
         emoji?.let { put("emoji", it) }
         stickerId?.let { put("stickerId", it) }
+        ref?.let { put("ref", it) }
     }
 }

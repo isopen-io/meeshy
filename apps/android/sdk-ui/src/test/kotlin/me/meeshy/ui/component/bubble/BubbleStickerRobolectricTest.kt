@@ -5,6 +5,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import me.meeshy.sdk.model.BubbleStickerSpec
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.StickerPicture
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -48,5 +50,13 @@ class BubbleStickerRobolectricTest {
         compose.setContent { MeeshyTheme { MessageBubble(content = content(MessageSticker(templateId = "mee.mee-coucou"))) } }
         compose.onNodeWithContentDescription("photo-de-repli").assertDoesNotExist()
         compose.onNodeWithContentDescription(me.meeshy.sdk.model.sticker.MeeStickerCatalog.stickerById("mee-coucou")!!.title).assertExists()
+    }
+
+    @Test
+    fun `un GIF de fournisseur se dit par son titre, jamais une bulle vide`() {
+        val media = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-qui-danse", "Chat qui danse", 320, 240))!!
+        val gif = content(MessageSticker(ref = media.toJson())).copy(images = emptyList(), sticker = BubbleStickerSpec(MessageSticker(ref = media.toJson()), null))
+        compose.setContent { MeeshyTheme { MessageBubble(content = gif) } }
+        compose.onNodeWithContentDescription("Chat qui danse").assertExists()
     }
 }
