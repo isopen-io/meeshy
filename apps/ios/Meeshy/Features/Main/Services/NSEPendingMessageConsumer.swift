@@ -76,16 +76,14 @@ final class NSEPendingMessageConsumer {
         let user = AuthManager.shared.currentUser
         let userId = user?.id ?? ""
         let username = user?.username
-        // Une seule construction pour tout le lot : `ReaderPrism.resolve(for:)`
-        // est CALCULÉE et alloue un tableau à chaque lecture. Dans la boucle,
-        // elle se payait une fois par message pré-récupéré — sur le fil
-        // principal, avant la première bulle.
-        let prism = ReaderPrism.resolve(for: user)
-        // Ce que GRDB GRAVE dans `replyToJson` descend le prisme STRICT du
-        // lecteur (`ReaderPrism`) — la descente de la bulle et des deux autres
-        // chemins d'ingestion, REST et socket — jamais la liste à repli « fr » :
-        // deux prismes graveraient deux citations pour un même message.
-        let engravingPrism = ReaderPrism.resolve(for: user)
+        // La citation gravée et le cache suivent la langue que CHAQUE conversation affiche (#26314).
+        var displayed: [String: [String]] = [:]
+        func prism(in conversationId: String) -> [String] {
+            if let known = displayed[conversationId] { return known }
+            let languages = ReaderPrism.displayed(for: user, as: .message, in: conversationId)
+            displayed[conversationId] = languages
+            return languages
+        }
 
         var decodedAPIMessages: [APIMessage] = []
         var consumedFiles: [URL] = []
@@ -93,7 +91,7 @@ final class NSEPendingMessageConsumer {
             let apiMsg = item.message
             decodedAPIMessages.append(apiMsg)
             consumedFiles.append(item.url)
-            let message = apiMsg.toMessage(currentUserId: userId, currentUsername: username, preferredLanguages: prism)
+            let message = apiMsg.toMessage(currentUserId: userId, currentUsername: username, preferredLanguages: prism(in: apiMsg.conversationId))
 
             await CacheCoordinator.shared.messages.upsert(
                 item: message,
@@ -123,8 +121,10 @@ final class NSEPendingMessageConsumer {
         // renders INSTANTLY from local data with no network round-trip.
         guard !decodedAPIMessages.isEmpty else { return }
         do {
-            try await DependencyContainer.shared.messagePersistence
-                .upsertFromAPIMessages(decodedAPIMessages, preferredLanguages: engravingPrism)
+            for (conversationId, received) in Dictionary(grouping: decodedAPIMessages, by: \.conversationId) {
+                try await DependencyContainer.shared.messagePersistence
+                    .upsertFromAPIMessages(received, preferredLanguages: prism(in: conversationId))
+            }
             // Only drop the prefetch files once the messages are committed to GRDB,
             // so a persist failure leaves them on disk to retry next launch instead
             // of silently dropping the push-prefetched message.

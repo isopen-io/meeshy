@@ -9,7 +9,15 @@
   cursor: pointer;
   max-width: 100%;
   -webkit-tap-highlight-color: transparent;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 0.18));
+  filter: var(--sticker-float-shadow);
+}
+
+/* SUR UNE PAGE CLAIRE, LA DÉCOUPE (#26370) : le liseré blanc d'un sticker n'a
+   plus de bord sur une surface claire, et un dessin pâle s'y fond. Un contour
+   plus fin qu'un pixel suit sa silhouette, posé avant l'ombre du flottement
+   dans le MÊME filtre. Le thème sombre ne le porte pas : le liseré y suffit. */
+:root.light [data-sticker-open] {
+  filter: var(--sticker-cutout-edge) var(--sticker-float-shadow);
 }
 
 /* La COURSE du flottement est réservée dans la rangée : un `transform` ne
@@ -26,6 +34,8 @@
 
 :root {
   --sticker-float-travel: 4px;
+  --sticker-float-shadow: drop-shadow(0 6px 10px rgb(0 0 0 / 0.18));
+  --sticker-cutout-edge: drop-shadow(0 0 0.6px color-mix(in srgb, black 50%, transparent));
 }
 
 @keyframes sticker-float {

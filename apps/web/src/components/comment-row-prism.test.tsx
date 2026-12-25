@@ -4,6 +4,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { type PostComment } from '@/lib/api/publication-comments';
+import { clearTranslationChoices } from '@/lib/translation/choices';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CommentRow } from './comment-row';
@@ -43,6 +45,8 @@ import { CommentRow } from './comment-row';
  * change-t-il le texte LU ?**
  */
 
+withAutomaticTranslation();
+
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 let container: HTMLDivElement | null = null;
@@ -61,6 +65,7 @@ afterAll(async () => {
 });
 
 afterEach(async () => {
+  clearTranslationChoices();
   await act(async () => root?.unmount());
   container?.remove();
   root = null;
@@ -69,6 +74,7 @@ afterEach(async () => {
 
 const ORIGINAL_ES = 'Buenos días';
 const SERVI_EN = 'Good morning';
+const SERVI_FR = 'Bonjour';
 
 const commentaire = (patch: Partial<PostComment> = {}): PostComment =>
   ({
@@ -81,6 +87,9 @@ const commentaire = (patch: Partial<PostComment> = {}): PostComment =>
     ...patch,
   }) as PostComment;
 
+/** Traduit dans la langue de l'interface : c'est elle que l'action propose. */
+const enFrancais = (): PostComment => commentaire({ translations: { fr: { text: SERVI_FR } } });
+
 const monter = async (comment: PostComment): Promise<HTMLDivElement> => {
   container = document.createElement('div');
   document.body.append(container);
@@ -90,6 +99,7 @@ const monter = async (comment: PostComment): Promise<HTMLDivElement> => {
       <ul>
         <CommentRow
           comment={comment}
+          postId="p-1"
           language="fr"
           preferredLanguages={['fr', 'en']}
           locale="fr-FR"
@@ -104,14 +114,9 @@ const monter = async (comment: PostComment): Promise<HTMLDivElement> => {
 const texteLu = (host: ParentNode): string =>
   host.querySelector('[data-comment-row] p')?.textContent?.trim() ?? '';
 
-const drapeau = (host: ParentNode, code: string): HTMLButtonElement | null =>
-  host.querySelector<HTMLButtonElement>(`[data-comment-prism-flags] [data-prism-flag="${code}"]`);
+const action = (host: ParentNode): HTMLButtonElement | null => host.querySelector<HTMLButtonElement>('[data-content-translation] button');
 
-/**
- * **LES DRAPEAUX, COMME UN MESSAGE** (#16541, miroir `bubble.tsx` #7599) — la
- * rangée montre les AUTRES langues disponibles, l'original en tête, jamais
- * celle déjà servie ; la pastille 🌐 ne se pose que s'il n'y a aucun drapeau.
- */
+/** La même marque que sous un message (#26315) : « Voir l'original », puis « Voir en anglais ». */
 describe('Une rangée de commentaire traduite ANNONCE le Prisme', () => {
   test('le texte servi est celui du rang 2 — et le témoin le distingue de l’original', async () => {
     const host = await monter(commentaire());
@@ -120,12 +125,10 @@ describe('Une rangée de commentaire traduite ANNONCE le Prisme', () => {
     expect(texteLu(host)).not.toBe(ORIGINAL_ES);
   });
 
-  test('la rangée porte le DRAPEAU de l’original, à geste — pas celui de la langue servie', async () => {
-    const host = await monter(commentaire());
+  test('la rangée porte « Voir l’original »', async () => {
+    const host = await monter(enFrancais());
 
-    expect(drapeau(host, 'es')).not.toBe(null);
-    expect(drapeau(host, 'en')).toBe(null);
-    expect(host.querySelector('[data-prism-toggle]')).toBe(null);
+    expect(action(host)?.textContent).toBe('Voir l’original');
   });
 
   /** LE CONTRE-TÉMOIN — une rangée non traduite n'annonce rien. */
@@ -133,32 +136,28 @@ describe('Une rangée de commentaire traduite ANNONCE le Prisme', () => {
     const host = await monter(commentaire({ originalLanguage: 'fr', content: 'Bonjour', translations: {} }));
 
     expect(texteLu(host)).toBe('Bonjour');
-    expect(host.querySelector('[data-comment-prism-flags]')).toBe(null);
-    expect(host.querySelector('[data-prism-toggle]')).toBe(null);
+    expect(action(host)).toBe(null);
   });
 });
 
 describe('Et l’original s’ouvre AU GESTE — c’est l’effet qui est mesuré, pas l’annonce', () => {
-  test('toucher le drapeau de l’original change le texte LU', async () => {
-    const host = await monter(commentaire());
-    expect(texteLu(host)).toBe(SERVI_EN);
+  test('« Voir l’original » change le texte LU', async () => {
+    const host = await monter(enFrancais());
+    expect(texteLu(host)).toBe(SERVI_FR);
 
-    await act(async () => drapeau(host, 'es')?.click());
+    await act(async () => action(host)?.click());
 
     expect(texteLu(host)).toBe(ORIGINAL_ES);
-    expect(drapeau(host, 'en')).not.toBe(null);
-    expect(drapeau(host, 'es')).toBe(null);
   });
 
-  test('toucher le drapeau de la traduction revient à la langue du lecteur — le geste est réversible', async () => {
-    const host = await monter(commentaire());
+  test('la toucher de nouveau revient à la traduction — le geste est réversible', async () => {
+    const host = await monter(enFrancais());
 
-    await act(async () => drapeau(host, 'es')?.click());
+    await act(async () => action(host)?.click());
     expect(texteLu(host)).toBe(ORIGINAL_ES);
 
-    await act(async () => drapeau(host, 'en')?.click());
-    expect(texteLu(host)).toBe(SERVI_EN);
-    expect(drapeau(host, 'es')).not.toBe(null);
+    await act(async () => action(host)?.click());
+    expect(texteLu(host)).toBe(SERVI_FR);
   });
 
   /**
@@ -168,19 +167,19 @@ describe('Et l’original s’ouvre AU GESTE — c’est l’effet qui est mesur
    * d'un cran.
    */
   test('`lang` suit ce qui est RÉELLEMENT rendu, des deux côtés du geste', async () => {
-    const host = await monter(commentaire());
+    const host = await monter(enFrancais());
     const paragraphe = () => host.querySelector('[data-comment-row] p');
 
-    expect(paragraphe()?.getAttribute('lang')).toBe('en');
+    expect(paragraphe()?.getAttribute('lang')).toBe('fr');
 
-    await act(async () => drapeau(host, 'es')?.click());
+    await act(async () => action(host)?.click());
 
     expect(paragraphe()?.getAttribute('lang')).toBe('es');
   });
 });
 
-describe('Un commentaire VOCAL porte aussi ses drapeaux (#16541)', () => {
-  test('la piste jouée suit le drapeau touché', async () => {
+describe('Un commentaire VOCAL porte la même action (#16541)', () => {
+  test('la piste jouée suit la version choisie', async () => {
     const host = await monter(
       commentaire({
         content: '',
@@ -191,15 +190,15 @@ describe('Un commentaire VOCAL porte aussi ses drapeaux (#16541)', () => {
             mimeType: 'audio/mp4',
             fileUrl: '/voice-es.m4a',
             transcription: { text: 'Hola a todos', language: 'es' },
-            translations: { en: { type: 'audio', transcription: 'Hello everyone', url: '/voice-en.m4a' } },
+            translations: { fr: { type: 'audio', transcription: 'Salut tout le monde', url: '/voice-fr.m4a' } },
           } as unknown as NonNullable<PostComment['media']>[number],
         ],
       }),
     );
     const piste = () => host.querySelector('[data-comment-media] audio')?.getAttribute('src') ?? '';
 
-    expect(piste()).toContain('voice-en.m4a');
-    await act(async () => drapeau(host, 'es')?.click());
+    expect(piste()).toContain('voice-fr.m4a');
+    await act(async () => action(host)?.click());
     expect(piste()).toContain('voice-es.m4a');
   });
 });
@@ -217,7 +216,7 @@ describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', (
           duration: 2_000,
           transcription: { text: 'Hola a todos', language: 'es', segments: [{ startMs: 0, endMs: 900, text: 'Hola' }, { startMs: 900, endMs: 2_000, text: 'a todos' }] },
           translations: {
-            en: { type: 'audio', transcription: 'Hello everyone', url: '/voice-en.m4a', segments: [{ startMs: 0, endMs: 700, text: 'Hello' }, { startMs: 700, endMs: 1_800, text: 'everyone' }] },
+            fr: { type: 'audio', transcription: 'Salut tout le monde', url: '/voice-fr.m4a', segments: [{ startMs: 0, endMs: 700, text: 'Salut' }, { startMs: 700, endMs: 1_800, text: 'tout le monde' }] },
           },
         } as unknown as NonNullable<PostComment['media']>[number],
       ],
@@ -228,15 +227,15 @@ describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', (
 
   test('la transcription servie s’affiche sous le lecteur, dans la langue de la piste', async () => {
     const host = await monter(vocal());
-    expect(transcript(host)?.textContent).toContain('Hello');
-    expect(transcript(host)?.textContent).toContain('everyone');
-    expect(transcript(host)?.getAttribute('lang')).toBe('en');
+    expect(transcript(host)?.textContent).toContain('Salut');
+    expect(transcript(host)?.textContent).toContain('tout le monde');
+    expect(transcript(host)?.getAttribute('lang')).toBe('fr');
   });
 
-  test('un drapeau change la piste ET le texte, et remonte un élément audio neuf', async () => {
+  test('choisir l’original change la piste ET le texte, et remonte un élément audio neuf', async () => {
     const host = await monter(vocal());
     const before = host.querySelector('[data-comment-media] audio');
-    await act(async () => drapeau(host, 'es')?.click());
+    await act(async () => action(host)?.click());
     const after = host.querySelector('[data-comment-media] audio');
     expect(after?.getAttribute('src')).toContain('voice-es.m4a');
     expect(after).not.toBe(before);
@@ -252,7 +251,7 @@ describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', (
       plays += 1;
       return Promise.resolve();
     };
-    await act(async () => segment(host, 'everyone')?.click());
+    await act(async () => segment(host, 'tout le monde')?.click());
     expect(audio.currentTime).toBeCloseTo(0.7, 5);
     expect(plays).toBe(1);
   });
@@ -260,9 +259,9 @@ describe('un commentaire VOCAL se lit comme le vocal d’un message (#24125)', (
 
 describe('la bascule original ↔ traduction se fond, comme sur iOS', () => {
   test('au repos le texte est posé ; après le geste il entre en fondu', async () => {
-    const host = await monter(commentaire());
+    const host = await monter(enFrancais());
     expect(host.querySelector('[data-comment-row] p')?.className).not.toContain('kit-fade-in');
-    await act(async () => drapeau(host, 'es')?.click());
+    await act(async () => action(host)?.click());
     expect(host.querySelector('[data-comment-row] p')?.className).toContain('kit-fade-in');
   });
 });

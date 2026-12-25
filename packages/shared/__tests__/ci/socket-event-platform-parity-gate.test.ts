@@ -58,13 +58,6 @@ const ASYMETRIES: readonly {
   readonly raison: string;
   readonly events: readonly string[];
 }[] = [
-  {
-    absents: ['ios', 'android'],
-    raison:
-      'chantier en cours (#26314, #26310) : le serveur annonce la fin d\'une demande de traduction et le web '
-      + "l'écoute ; iOS et Android portent déjà les lois partagées, et leur lecteur arrive avec leur feuille.",
-    events: ['translation:request-updated'],
-  },
   /*
    * LA FAMILLE « ABSENTS DU WEB » A ÉTÉ REMESURÉE AU CYCLE 208 (#20271), et sa
    * raison unique — « chantier 2.0 : ces signaux ne sont pas encore portés » —

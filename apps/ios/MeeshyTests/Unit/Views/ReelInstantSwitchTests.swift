@@ -173,7 +173,7 @@ final class ReelInstantSwitchTests: XCTestCase {
                      "Main/Views/ReelPrewarm.swift", "Main/ViewModels/ReelsViewModel.swift", "Navigation/ReelNotificationOpener.swift"]
         for path in wired {
             let source = try String(contentsOf: appRoot.appendingPathComponent(path), encoding: .utf8)
-            XCTAssertTrue(source.contains("ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
+            XCTAssertTrue(source.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
                           "\(path) doit lire le Prisme strict du lecteur")
         }
     }

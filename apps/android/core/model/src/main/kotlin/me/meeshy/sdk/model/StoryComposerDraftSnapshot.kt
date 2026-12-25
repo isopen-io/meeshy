@@ -319,6 +319,8 @@ data class StoryComposerDraftSnapshot(
     val formats: List<String> = emptyList(),
     /** La story publiée que ce brouillon ÉDITE (iOS `draftEditingPostId`) ; `null` : une création, et un blob d'avant. */
     val editingPostId: String? = null,
+    /** La langue choisie à la pastille (#26317) ; `null` : celle de l'interface, et un blob d'avant. */
+    val language: String? = null,
 ) {
     /** Whether a publish of this draft is still owed a server confirmation (see [awaitingPublication]). */
     val isAwaitingPublication: Boolean

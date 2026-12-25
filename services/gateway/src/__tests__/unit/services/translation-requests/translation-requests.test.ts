@@ -82,21 +82,26 @@ const content = (
   content: { sourceLanguage: 'fr', contentVersion: version, stages: kinds.map((kind) => ({ kind, state })) },
 });
 
+const PLAIN = { isViewOnce: false, isBlurred: false, effectFlags: 0, isEncrypted: false, encryptionMode: null };
+
 const setup = () => {
   const table = makeTable();
+  const pieces: object[] = [];
   const clock = { now: START };
   const launch = jest.fn<LaunchTranslation>(async () => true);
   const notify = jest.fn<(requesterId: string, request: TranslationRequest) => void>();
+  const onSettled = jest.fn<(request: TranslationRequest) => void>();
   const build = () =>
     new TranslationRequestService({
-      prisma: { translationRequest: table.delegate } as unknown as PrismaClient,
+      prisma: { translationRequest: table.delegate, messageAttachment: { findMany: async () => pieces } } as unknown as PrismaClient,
       launch,
       notify,
+      onSettled,
       onError: (error) => { throw error; },
       now: () => new Date((clock.now += 1)),
       wait: async () => undefined,
     });
-  return { table, clock, launch, notify, service: build(), restart: build };
+  return { table, pieces, clock, launch, notify, onSettled, service: build(), restart: build };
 };
 
 const accepted = async (service: TranslationRequestService, who = ALICE) => {
@@ -141,6 +146,27 @@ describe('demander', () => {
     const { service, launch } = setup();
     expect((await accepted(service)).request.state).toBe('ready');
     expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('une conclusion se mesure une fois, qu’elle soit immédiate ou attendue', async () => {
+    const { service, onSettled } = setup();
+    await accepted(service);
+    expect(onSettled).not.toHaveBeenCalled();
+    mockLoad.mockResolvedValue(content('ready'));
+    await service.list(ALICE);
+    await service.list(ALICE);
+    await accepted(service);
+    expect(onSettled.mock.calls.map(([{ state }]) => state)).toEqual(['ready']);
+    await accepted(service, BOB);
+    expect(onSettled).toHaveBeenCalledTimes(2);
+  });
+
+  it('une partie inventée ne rouvre pas la même demande', async () => {
+    const { service, table, launch } = setup();
+    await accepted(service);
+    await service.request(ALICE, { ...INPUT, target: { ...INPUT.target, part: 'inventée' } });
+    expect(table.rows).toHaveLength(1);
+    expect(launch).toHaveBeenCalledTimes(1);
   });
 
   it('échoue tout de suite quand personne ne peut faire le travail, et « Réessayer » relance', async () => {
@@ -325,5 +351,57 @@ describe('revenir', () => {
     clock.now += 8 * 24 * 60 * MINUTE;
     await service.sweep();
     expect(table.rows).toHaveLength(0);
+  });
+
+  describe('un vocal dont la demande est conclue', () => {
+    const VOICE = { target: { kind: 'attachment' as const, id: MESSAGE }, targetLanguage: 'en' };
+    const settledVoice = async (piece: object | null) => {
+      const made = setup();
+      mockLoad.mockResolvedValue(content('ready'));
+      await made.service.request(ALICE, VOICE);
+      if (piece) made.pieces.push({ id: MESSAGE, ...PLAIN, message: { ...PLAIN, expiresAt: null, deletedAt: null, ...piece } });
+      return made;
+    };
+
+    it('effacé avec son message, il emporte sa demande au balayage', async () => {
+      const { service, table } = await settledVoice(null);
+      mockLoad.mockResolvedValue({ found: false, refusal: 'gone' });
+      await service.sweep();
+      expect(table.rows).toHaveLength(0);
+    });
+
+    it('protégé et refermé pour la personne, il emporte sa demande au balayage', async () => {
+      const { service, table } = await settledVoice({ isViewOnce: true });
+      mockLoad.mockResolvedValue({ found: false, refusal: 'protected' });
+      await service.sweep();
+      expect(table.rows).toHaveLength(0);
+    });
+
+    it('illisible, il ne retient pas la fin de conservation des autres', async () => {
+      const table = makeTable();
+      const onError = jest.fn();
+      const clock = { now: START };
+      const service = new TranslationRequestService({
+        prisma: { translationRequest: table.delegate, messageAttachment: { findMany: async () => { throw new Error('injoignable'); } } } as unknown as PrismaClient,
+        launch: async () => true,
+        notify: () => undefined,
+        onError,
+        now: () => new Date(clock.now),
+      });
+      mockLoad.mockResolvedValue(content('ready'));
+      await service.request(ALICE, VOICE);
+      clock.now += 8 * 24 * 60 * MINUTE;
+      await service.sweep();
+      expect(onError).toHaveBeenCalled();
+      expect(table.rows).toHaveLength(0);
+    });
+
+    it('ordinaire, il ne se relit pas à chaque balayage', async () => {
+      const { service, table } = await settledVoice({});
+      mockLoad.mockClear();
+      await service.sweep();
+      expect(mockLoad).not.toHaveBeenCalled();
+      expect(table.rows).toHaveLength(1);
+    });
   });
 });

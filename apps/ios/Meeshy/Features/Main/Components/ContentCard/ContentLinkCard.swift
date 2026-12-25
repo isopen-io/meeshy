@@ -38,7 +38,7 @@ struct ContentLinkCard: View {
     @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
     /// Le Prisme du lecteur, lu une fois par carte : la scène peint ses textes
     /// dans la langue du lecteur, comme le fil (`ReaderPrism`).
-    private let preferredLanguages: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    private let preferredLanguages: [String] = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
 
     init(match: ContentLinkMatch, accentColor: String, isDark: Bool,
          fallback: Fallback = .linkPreview, excludedPostId: String? = nil, chosenLanguage: String? = nil,

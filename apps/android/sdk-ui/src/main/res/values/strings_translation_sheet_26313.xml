@@ -24,7 +24,7 @@
     <string name="kit_translation_sheet_failure_unsupported_pair">This language isn’t supported for this content.</string>
     <string name="kit_translation_sheet_failure_timeout">The translation took too long.</string>
     <string name="kit_translation_sheet_failure_offline">There was no connection during the request.</string>
-    <string name="kit_translation_sheet_failure_consent_required">The author hasn’t allowed their voice to be processed.</string>
+    <string name="kit_translation_sheet_failure_consent_required">Voice processing isn’t turned on for this account.</string>
     <string name="kit_translation_sheet_failure_not_allowed">You no longer have access to this content.</string>
     <string name="kit_translation_sheet_failure_content_gone">This content no longer exists.</string>
     <string name="kit_translation_sheet_refusal_deleted">This content no longer exists.</string>

@@ -1,4 +1,4 @@
-import { resolvePrismTranslation } from '@meeshy/shared/utils/conversation-helpers';
+import { electForRecipient, type ContentPrism } from '../notifications/recipient-prism';
 import { transcriptTranslationTexts } from '@meeshy/shared/types/attachment-audio';
 import {
   MESSAGE_SEARCH_MEDIA_KINDS,
@@ -89,14 +89,14 @@ const durationOf = (piece: SearchHitAttachment, transcription: Transcription): n
   return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null;
 };
 
-export function servedTranscript(piece: SearchHitAttachment, carrier: SideContentCarrier, needle: string, languages: readonly string[]): MessageSearchTranscript | null {
+export function servedTranscript(piece: SearchHitAttachment, carrier: SideContentCarrier, needle: string, prism: ContentPrism): MessageSearchTranscript | null {
   const transcription = transcriptionOf(piece, carrier);
   if (!transcription) return null;
-  const served = resolvePrismTranslation({
-    translations: transcriptTranslationTexts(piece.translations),
-    originalLanguage: transcription.language,
-    preferredLanguages: languages,
-  });
+  const served = electForRecipient(
+    { translations: transcriptTranslationTexts(piece.translations), originalLanguage: transcription.language },
+    prism,
+    'transcript',
+  );
   return {
     attachmentId: piece.id,
     mediaKind: mediaKindOf(piece, transcription),

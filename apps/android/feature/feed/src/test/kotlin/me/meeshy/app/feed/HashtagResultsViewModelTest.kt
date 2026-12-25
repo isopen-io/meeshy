@@ -14,9 +14,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.ApiPost
-import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
-import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -119,20 +117,5 @@ class HashtagResultsViewModelTest {
 
         assertThat(vm.state.value.posts.single().isLiked).isTrue()
         assertThat(vm.state.value.posts.single().likeCount).isEqualTo(1)
-    }
-
-    @Test
-    fun `une traduction demandee d un drapeau arrive dans SA carte et seulement elle (#16004)`() = runTest {
-        val english = ApiPost(id = "a", content = "Hello", originalLanguage = "en")
-        coEvery { hashtags.posts("paris", null, any()) } returns NetworkResult.Success(PostPage(listOf(english, post("b")), null, false))
-        coEvery { posts.requestTranslation("a", "de") } returns NetworkResult.Success(Unit)
-        val vm = viewModel(reader = MeeshyUser(id = "me", username = "moi", systemLanguage = "fr"))
-        val untouched = vm.state.value.posts.single { it.id == "b" }
-
-        vm.cards.onFlagTap("a", "de")
-        social.translatedFlow.tryEmit(SocketPostTranslationUpdatedData("a", "de", ApiPostTranslationEntry(text = "Hallo")))
-
-        assertThat(vm.state.value.posts.single { it.id == "a" }.content).isEqualTo("Hallo")
-        assertThat(vm.state.value.posts.single { it.id == "b" }).isEqualTo(untouched)
     }
 }

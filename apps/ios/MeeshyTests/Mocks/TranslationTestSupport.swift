@@ -1,0 +1,112 @@
+import XCTest
+@testable import Meeshy
+import MeeshySDK
+
+extension XCTestCase {
+    /// La personne a choisi « Traduire automatiquement » : sans ce choix, tout écran montre l'original (#26310).
+    @MainActor
+    func translateAutomatically() {
+        TranslationDisplayStore.shared.reset()
+        TranslationDisplayStore.shared.adoptAccount("translated")
+        addTeardownBlock { TranslationDisplayStore.shared.reset() }
+    }
+}
+
+final class MockTranslationRequestsService: TranslationRequestsProviding, @unchecked Sendable {
+    struct Asked: Equatable {
+        let target: TranslationRequest.Target
+        let language: String
+    }
+
+    private let lock = NSLock()
+    private var _asked: [Asked] = []
+    private var _answer: Result<TranslationRequest.State, Error> = .success(.pending)
+    private var _mine: [TranslationRequest] = []
+
+    var asked: [Asked] { lock.withLock { _asked } }
+    var answer: Result<TranslationRequest.State, Error> {
+        get { lock.withLock { _answer } }
+        set { lock.withLock { _answer = newValue } }
+    }
+    var served: [TranslationRequest] {
+        get { lock.withLock { _mine } }
+        set { lock.withLock { _mine = newValue } }
+    }
+
+    func ask(_ target: TranslationRequest.Target, language: String) async throws -> TranslationRequest {
+        lock.withLock { _asked.append(Asked(target: target, language: language)) }
+        return .fixture(target, language: language, state: try answer.get())
+    }
+
+    func mine() async throws -> [TranslationRequest] { served }
+}
+
+final class MockTranslationQualityService: TranslationQualityProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _sent: [TranslationQualityReport] = []
+
+    var sent: [TranslationQualityReport] { lock.withLock { _sent } }
+
+    func send(_ report: TranslationQualityReport) async throws {
+        lock.withLock { _sent.append(report) }
+    }
+}
+
+extension TranslationRequest {
+    static func fixture(
+        _ target: Target, language: String = "fr", state: State, failure: Failure? = nil,
+        at date: Date = Date(timeIntervalSince1970: 10_000)
+    ) -> TranslationRequest {
+        let stage: Stage.State = switch state {
+        case .pending: .pending
+        case .running: .running
+        case .partial, .ready: .ready
+        case .failed, .cancelled: .failed
+        }
+        return TranslationRequest(
+            target: target, sourceLanguage: "en", targetLanguage: language, contentVersion: "v1", engine: .meeshy,
+            stages: [Stage(kind: .text, state: stage, failure: failure)], state: state, failure: failure,
+            requestedAt: date, updatedAt: date
+        )
+    }
+}
+
+@MainActor
+final class RecordingTranslationAnnouncer: TranslationAnnouncing {
+    struct Said: Equatable {
+        let contentId: String
+        let state: TranslationRequest.State
+        let isVisible: Bool
+        let isProtected: Bool
+    }
+
+    private(set) var said: [Said] = []
+    private(set) var see: (() -> Void)?
+    private(set) var retry: (() -> Void)?
+
+    func announce(
+        _ entry: TranslationRequestLedger.Entry, isVisible: Bool, isProtected: Bool,
+        see: @escaping () -> Void, retry: @escaping () -> Void
+    ) {
+        said.append(Said(contentId: entry.contentId, state: entry.request.state, isVisible: isVisible, isProtected: isProtected))
+        (self.see, self.retry) = (see, retry)
+    }
+}
+
+@MainActor
+extension TranslationRequestCenter {
+    static func isolated(
+        service: any TranslationRequestsProviding = MockTranslationRequestsService(),
+        storage: UserDefaults? = nil,
+        account: @escaping @MainActor () -> String? = { "lecteur" },
+        now: @escaping () -> Date = Date.init,
+        announcer: (any TranslationAnnouncing)? = nil,
+        quality: MockTranslationQualityService = MockTranslationQualityService()
+    ) -> TranslationRequestCenter {
+        TranslationRequestCenter(
+            service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
+            currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
+            quality: TranslationQualityReporter(service: quality, thank: {})
+        )
+    }
+}

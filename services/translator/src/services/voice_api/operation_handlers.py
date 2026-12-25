@@ -146,7 +146,10 @@ class OperationHandlers:
         webhook_url: Optional[str],
         priority: int,
         mobile_transcription: Optional[dict] = None,
-        original_sender_id: Optional[str] = None
+        original_sender_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        owns_audio: bool = False,
+        announces_to: Optional[dict] = None
     ) -> VoiceAPIResult:
         """Handle asynchronous voice translation"""
         try:
@@ -167,7 +170,11 @@ class OperationHandlers:
                 webhook_url=webhook_url,
                 priority=priority,
                 mobile_transcription=mobile_transcription,
-                original_sender_id=original_sender_id
+                original_sender_id=original_sender_id,
+                job_id=job_id,
+                owns_audio=owns_audio,
+                forgets_tracks=True,
+                announces_to=announces_to
             )
 
             return VoiceAPIResult(

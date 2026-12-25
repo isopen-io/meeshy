@@ -10,17 +10,21 @@ public struct MeeshyTranslationSheetActions {
     public let transcribe: (() -> Void)?
     public let correctSpokenLanguage: (() -> Void)?
     public let report: (() -> Void)?
+    /// Donner l'accord de traiter sa voix, quand c'est lui qui manque.
+    public let configureVoice: (() -> Void)?
 
     public init(display: @escaping (String?) -> Void,
                 request: @escaping (String) -> Void,
                 transcribe: (() -> Void)? = nil,
                 correctSpokenLanguage: (() -> Void)? = nil,
-                report: (() -> Void)? = nil) {
+                report: (() -> Void)? = nil,
+                configureVoice: (() -> Void)? = nil) {
         self.display = display
         self.request = request
         self.transcribe = transcribe
         self.correctSpokenLanguage = correctSpokenLanguage
         self.report = report
+        self.configureVoice = configureVoice
     }
 }
 
@@ -59,6 +63,20 @@ public extension View {
             maxWidth: MeeshyTranslationSheetMetrics.maximumWidth
         ) {
             MeeshyTranslationSheetContent(law: law, usesMediaInk: surface != .theme, actions: actions)
+        }
+    }
+}
+
+public extension View {
+    /// La même feuille pour une RANGÉE d'une liste (`meeshyAnchoredSheetCover`).
+    func meeshyTranslationSheetCover(isPresented: Binding<Bool>,
+                                     law: TranslationSheetLaw?,
+                                     surface: MeeshyAnchoredSheetSurface = .theme,
+                                     actions: MeeshyTranslationSheetActions) -> some View {
+        meeshyAnchoredSheetCover(isPresented: isPresented) { screen, isRaised in
+            screen.meeshyTranslationSheet(isPresented: isRaised, law: law, surface: surface, actions: actions)
+        } fallback: {
+            MeeshyTranslationSheetContent(law: law, usesMediaInk: false, actions: actions)
         }
     }
 }
@@ -199,7 +217,11 @@ struct MeeshyTranslationSheetRow: View {
             case .failed: texts(detail: words.failure(row.failure), detailColor: isDark ? MeeshyColors.error : MeeshyColors.errorInk)
             case .original, .available, .offered: choice
             }
-            if row.canRetry { retry }
+            if row.failure == .consentRequired, let configureVoice = actions.configureVoice {
+                remedy(words.configureVoice, spoken: words.configureVoice, action: configureVoice)
+            } else if row.canRetry {
+                remedy(words.retry, spoken: words.retry(in: name)) { actions.request(row.language) }
+            }
         }
         .frame(minHeight: MeeshyControlSize.tapTarget)
     }
@@ -246,16 +268,16 @@ struct MeeshyTranslationSheetRow: View {
         }
     }
 
-    private var retry: some View {
-        Button { actions.request(row.language) } label: {
-            Text(verbatim: words.retry)
+    private func remedy(_ title: String, spoken: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(verbatim: title)
                 .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: words.retry(in: name)))
+        .accessibilityLabel(Text(verbatim: spoken))
     }
 
     private func texts(detail: String?, detailColor: Color) -> some View {

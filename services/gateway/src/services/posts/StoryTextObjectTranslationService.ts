@@ -7,6 +7,7 @@
  * - Broadcasts story:translation-updated to the author's feed room
  */
 
+import { NOT_DELETED, storyTextVersion } from './translationArrival';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
@@ -20,6 +21,7 @@ import { withoutBlockedRecipients } from '../../utils/blocking';
 import {
   composeStoryContentForLanguage,
   isContentDerivedFromTextObjects,
+  storyTextObjectText,
 } from './storyContentComposition';
 import { isCanvasV3OrNewer, storyTranslatableTexts, translationSetPath } from './storyEffectsV3';
 import { servedTextIndex, textsWithoutCredits } from './repostCreditChips';
@@ -30,6 +32,7 @@ type HandleTranslationCompletedParams = {
   postId: string;
   textObjectIndex: number;
   translations: Record<string, string>;
+  sourceVersion?: string;
 };
 
 export class StoryTextObjectTranslationService {
@@ -75,10 +78,11 @@ export class StoryTextObjectTranslationService {
           communityId: true,
           content: true,
           storyEffects: true,
+          deletedAt: true,
         },
       });
 
-      if (!post) {
+      if (!post || post.deletedAt) {
         log.warn('Post not found — skipping', { postId });
         return;
       }
@@ -87,6 +91,12 @@ export class StoryTextObjectTranslationService {
       // tricks if a malicious translator response forges this field.
       if (!Number.isInteger(textObjectIndex) || textObjectIndex < 0 || textObjectIndex > 1000) {
         log.warn('rejected malformed textObjectIndex', { postId, textObjectIndex });
+        return;
+      }
+
+      const current = storyTranslatableTexts(post.storyEffects)?.[textObjectIndex];
+      if (params.sourceVersion && storyTextVersion((current && storyTextObjectText(current)) ?? '') !== params.sourceVersion) {
+        log.info('StoryTextObject: text changed since the request, not persisted', { postId, textObjectIndex });
         return;
       }
 
@@ -149,7 +159,7 @@ export class StoryTextObjectTranslationService {
       await (this.prisma as unknown as { $runCommandRaw: (cmd: Prisma.InputJsonObject) => Promise<unknown> }).$runCommandRaw({
         update: 'Post',
         updates: [{
-          q: { _id: { $oid: postId } },
+          q: { _id: { $oid: postId }, ...NOT_DELETED },
           u: { $set: setFields },
         }],
       });

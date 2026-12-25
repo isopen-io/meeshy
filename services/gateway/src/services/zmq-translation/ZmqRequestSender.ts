@@ -11,6 +11,7 @@
  * - Gestion du tracking des requêtes en cours
  */
 
+import { storyTextVersion } from '../posts/translationArrival';
 import { randomUUID } from 'crypto';
 import type { ZmqConnectionManager } from './ZmqConnectionManager';
 import { loadAudioAsBinary, audioFormatToMimeType } from './utils/zmq-helpers';
@@ -81,6 +82,7 @@ export class ZmqRequestSender {
     request: any;
     timestamp: number;
     timeoutId?: NodeJS.Timeout;
+    timeoutMs?: number;
     onTimeout?: (pendingLanguages?: string[]) => void;
     pendingLanguages?: Set<string>;
   }> = new Map();
@@ -236,6 +238,7 @@ export class ZmqRequestSender {
     // Préparer le message de commande audio (SANS chemin ni URL!)
     const requestMessage: AudioProcessRequest = {
       type: 'audio_process',
+      taskId,
       messageId: request.messageId,
       attachmentId: request.attachmentId,
       conversationId: request.conversationId,
@@ -468,6 +471,7 @@ export class ZmqRequestSender {
       postId: params.postId,
       textObjectIndex: params.textObjectIndex,
       text: params.text,
+      sourceVersion: storyTextVersion(params.text),
       sourceLanguage: params.sourceLanguage,
       targetLanguages: params.targetLanguages,
       timestamp: Date.now(),
@@ -503,7 +507,15 @@ export class ZmqRequestSender {
       }
     } });
 
-    this.pendingRequests.set(taskId, { ...entry, timeoutId, onTimeout });
+    this.pendingRequests.set(taskId, { ...entry, timeoutId, timeoutMs, onTimeout });
+  }
+
+  /** Le translator travaille encore sur cette requête : son échéance repart de zéro (#26330). */
+  renewTimeout(taskId: string): void {
+    const entry = this.pendingRequests.get(taskId);
+    if (!entry?.timeoutId || !entry.onTimeout || entry.timeoutMs === undefined) return;
+    clearTimeout(entry.timeoutId);
+    this.registerTimeout(taskId, entry.timeoutMs, entry.onTimeout);
   }
 
   /**
@@ -547,6 +559,12 @@ export class ZmqRequestSender {
    */
   hasPendingRequest(taskId: string): boolean {
     return this.pendingRequests.has(taskId);
+  }
+
+  /** Le texte que cette tâche traduit, tant qu'une de ses langues est attendue. */
+  pendingTranslationText(taskId: string): string | undefined {
+    const entry = this.pendingRequests.get(taskId);
+    return entry?.kind === 'translation' && typeof entry.request?.text === 'string' ? entry.request.text : undefined;
   }
 
   /**

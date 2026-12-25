@@ -44,6 +44,8 @@ data class FeedMediaItem(
     val alt: String?,
     val transcription: MessageTranscription?,
     val translatedAudios: List<MessageTranslatedAudio>,
+    /** La version de cette voix que la personne écoute ; `null` : les réglages décident. */
+    val voice: SocialVersion? = null,
 ) {
     /** Largeur / hauteur, `null` si l'une des deux dimensions manque ou vaut zéro. */
     val aspectRatio: Double?

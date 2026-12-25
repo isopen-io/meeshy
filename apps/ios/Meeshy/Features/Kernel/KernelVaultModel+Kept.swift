@@ -184,7 +184,7 @@ extension KernelVaultModel {
         }
     }
 
-    static var readerLanguages: [String] { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    static var readerLanguages: [String] { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message) }
 
     // MARK: - Ouvrir, lire
 

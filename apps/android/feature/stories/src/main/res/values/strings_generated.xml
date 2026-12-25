@@ -236,7 +236,6 @@
     <string name="stories_action_send">Send</string>
     <string name="stories_action_share">Share</string>
     <string name="stories_action_sound">Sound</string>
-    <string name="stories_action_translations">Translations</string>
     <string name="stories_action_unbookmark">Remove from bookmarks</string>
     <string name="stories_action_views">Views</string>
     <string name="stories_add">Add</string>
@@ -335,7 +334,6 @@
     <string name="stories_scene_overflow_menu">More options</string>
     <string name="stories_scene_overflow_save">Save</string>
     <string name="stories_scene_overflow_share">Share</string>
-    <string name="stories_translated">Translation available</string>
     <string name="stories_tray_add_story">Add a story</string>
     <string name="stories_tray_manage">Manage my stories</string>
     <string name="stories_tray_view_my_story">View my story</string>
@@ -426,11 +424,6 @@
     <string name="story_group_intro_offline">Offline</string>
     <string name="story_group_intro_online">Online</string>
     <string name="story_group_intro_skip_hint">Tap to skip to the story</string>
-    <string name="story_language_close">Close</string>
-    <string name="story_language_original">Original</string>
-    <string name="story_language_original_hint">Each text in its own language</string>
-    <string name="story_language_retranslate">Retranslate</string>
-    <string name="story_language_title">Languages</string>
     <string name="story_language_translate">Translate</string>
     <string name="story_media_accessibility">Accessibility</string>
     <string name="story_media_alt_a11yHint">Describes this media to people using VoiceOver.</string>

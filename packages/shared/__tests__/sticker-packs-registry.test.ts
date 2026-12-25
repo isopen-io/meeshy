@@ -117,7 +117,9 @@ describe('les packs Meeshy sont FRAIS (generate:sticker-packs)', () => {
  * `dev`, parce qu'aucune version intermédiaire n'a été publiée : les zones y déclarent la police de leur dessin
  * (#23530), les pièces graduées quittent les films et deviennent des jauges que le client pose (#23532), et les
  * lignes d'un même emplacement deviennent une zone à morceaux (#23531). Retenir chaque étape aurait servi à la
- * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index.
+ * passerelle des manifestes que personne ne cite, relus à chaque chargement de l'index. Enfin 28 packs
+ * montent d'une version, une seule pour deux corrections de dessin : les animations qui partaient de l'invisible
+ * commencent sur le dessin complet (#26368), et les dessins petits dans leur toile y sont agrandis (#26369).
  */
 const BUMPED: Readonly<Record<string, number>> = {
   /** Mee & Meo garde son slug ; ses items déclarent leur sorte (#23999), puis ses films tiennent dans leur scène (#24022),
@@ -133,19 +135,19 @@ const BUMPED: Readonly<Record<string, number>> = {
   'langage-jeune': 3,
   'amour': 3,
   'couple': 3,
-  'travail': 3,
-  'metiers': 3,
-  'metiers-route': 3,
-  'ecole': 3,
-  'ras-le-bol': 3,
-  'bouderie': 3,
-  'defis': 3,
-  'mots-doux': 3,
-  'actu': 3,
-  'main-heure': 3,
-  'main-lieux': 3,
-  'main-fetes': 3,
-  'main-calendrier': 3,
+  'travail': 4,
+  'metiers': 4,
+  'metiers-route': 4,
+  'ecole': 4,
+  'ras-le-bol': 4,
+  'bouderie': 4,
+  'defis': 4,
+  'mots-doux': 4,
+  'actu': 4,
+  'main-heure': 4,
+  'main-lieux': 4,
+  'main-fetes': 4,
+  'main-calendrier': 4,
   'instants-heure': 4,
   'instants-routines': 4,
   'instants-mobile': 4,
@@ -163,23 +165,23 @@ const BUMPED: Readonly<Record<string, number>> = {
   'situations': 3,
   /** « Animés » et le nouveau trait de Mee et de Meo reçoivent leur socle — texte, heure, position, et un direct
    * pour chacun des deux oiseaux (#24040). */
-  'animes': 2,
+  'animes': 3,
   'trait-mee': 3,
   'trait-meo': 3,
   /** Les dix packs moqueurs et les moqueurs dessinés reçoivent leur socle — texte, heure, position et un direct, dans
    * leurs manières (#24037). */
-  mdr: 2,
-  ptdr: 2,
-  moqueries: 2,
-  cheh: 2,
-  'tu-deranges': 2,
-  'je-denonce': 2,
-  'non-merci': 2,
-  ghoste: 2,
-  'ca-chauffe': 2,
-  'il-fait-froid': 2,
-  'moqueurs-dessines': 2,
-  'archive-v1': 2,
+  mdr: 3,
+  ptdr: 3,
+  moqueries: 3,
+  cheh: 3,
+  'tu-deranges': 3,
+  'je-denonce': 3,
+  'non-merci': 3,
+  ghoste: 3,
+  'ca-chauffe': 3,
+  'il-fait-froid': 3,
+  'moqueurs-dessines': 3,
+  'archive-v1': 3,
   'instants-jours': 3,
   'instants-meteo': 3,
   'instants-route': 3,
@@ -190,8 +192,8 @@ const BUMPED: Readonly<Record<string, number>> = {
   'amis': 2,
   'famille': 2,
   'aie': 2,
-  'humour': 2,
-  'main-meteo': 2,
+  'humour': 3,
+  'main-meteo': 3,
   /** Les neuf packs de l'atelier V6 reçoivent leur socle — texte, heure, position et un direct, leurs personnages
    * reposés dans la manière de l'atelier (#24038). */
   calendrier: 2,

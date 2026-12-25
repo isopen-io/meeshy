@@ -22,7 +22,7 @@ import retrofit2.Response
 class PostGestureRefusalTest {
 
     private val api: PostApi = mockk(relaxed = true)
-    private val repository = PostRepository(api, mockk(relaxed = true), mockk(relaxed = true))
+    private val repository = PostRepository(api, mockk(relaxed = true))
 
     private suspend fun seed(post: ApiPost) {
         coEvery { api.getFeed(null, any()) } returns

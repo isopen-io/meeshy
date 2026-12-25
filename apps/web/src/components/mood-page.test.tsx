@@ -8,6 +8,7 @@ import { BUILTIN_BANNER_PACKS } from '@/lib/profile-decor/catalog';
 import type { MoodPageView } from '@/lib/mood/page-view';
 import type { MoodReplyOutcome } from '@/lib/mood/reply';
 import type { RainScheduler } from '@/lib/mood/rain-dom';
+import type { ComposeLanguage } from '@/lib/view/use-compose-language';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MoodPageBody } from './mood-page';
@@ -100,6 +101,7 @@ const render = (props: Partial<Parameters<typeof MoodPageBody>[0]> = {}) => {
         onClose={() => undefined}
         rainScheduler={frames.scheduler}
         {...props}
+        compose={FRENCH}
         onSend={onSend}
       />,
     );
@@ -119,6 +121,16 @@ const submit = async (host: HTMLElement) => {
     host.querySelector<HTMLFormElement>('[data-mood-reply]')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     await Promise.resolve();
   });
+};
+
+const FRENCH: ComposeLanguage = {
+  language: 'fr',
+  source: 'interface',
+  setText: () => undefined,
+  choose: () => undefined,
+  question: () => null,
+  noteAnswered: () => undefined,
+  noteSent: () => undefined,
 };
 
 describe('ce que la page peint', () => {

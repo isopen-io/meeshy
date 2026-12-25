@@ -5,8 +5,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -22,7 +20,6 @@ import me.meeshy.sdk.link.LinkPreview
 import me.meeshy.sdk.link.LinkPreviewCache
 import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.link.LinkPreviewState
-import me.meeshy.sdk.model.contentcard.ContentCardTextLanguage
 import me.meeshy.sdk.model.link.MessageLinkEmbed
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.component.bubble.BubbleAccessibilityAction
@@ -31,8 +28,6 @@ import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.FlatRowFocus
 import me.meeshy.ui.component.bubble.greetsArrivals
 import me.meeshy.ui.format.bubbleClockLabel
-import me.meeshy.sdk.model.BubbleFlagTap
-import me.meeshy.sdk.model.playback.VoiceFlagRoute
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.sdk.model.reading.focal.FocalFocusTimestamp
@@ -63,11 +58,10 @@ internal class ChatMessageRowActions(
     /** Tap sur la carte d'un lieu partagé : la carte plein écran s'ouvre. */
     val onLocationClick: (messageId: String, location: me.meeshy.ui.component.bubble.BubbleLocation) -> Unit = { _, _ -> },
     val onReplyPreviewClick: (messageId: String) -> Unit = {},
-    val onFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
-    /** Un drapeau de la ligne basse d'une rangée plate (#24663) : la langue vaut pour toute la suite du message. */
-    val onGroupFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
-    /** Le drapeau d'une langue de PISTE d'un vocal (jamais un texte à traduire) : voix, texte et karaoké suivent. */
-    val onAudioLanguage: (messageId: String, code: String) -> Unit = { _, _ -> },
+    /** « Voir en français » porte la langue, « Voir l'original » porte `null` (#26314). */
+    val onShowLanguage: (messageId: String, language: String?) -> Unit = { _, _ -> },
+    /** Le même geste, pour toute la suite du message (#24663). */
+    val onShowGroupLanguage: (messageId: String, language: String?) -> Unit = { _, _ -> },
     val onReplyCountTap: (messageId: String) -> Unit = {},
     val onReplyCountLongPress: (messageId: String) -> Unit = {},
     val onRetry: (messageId: String) -> Unit = {},
@@ -83,8 +77,8 @@ internal class ChatMessageRowActions(
     val onGreetArrivals: (messageId: String) -> Unit = {},
     /** Double tap sur une notice d'appel de la rangée plate : rappeler (ou rejoindre l'appel en cours). */
     val onCallBack: (bubble: BubbleContent) -> Unit = {},
-    /** Icône de traduction de l'élu Focal : l'explorateur des langues du message. */
-    val onTranslationDetail: (messageId: String) -> Unit = {},
+    /** La feuille de traduction du message. */
+    val onTranslate: (messageId: String) -> Unit = {},
     /** Window-space frame of the bubble, captured during layout for the long-press hero. */
     val onBubbleFramed: (messageId: String, frame: Rect) -> Unit = { _, _ -> },
     /** Tap sur le nom de l'auteur cité dans une citation de la rangée plate : sa fiche profil. */
@@ -134,8 +128,6 @@ internal fun ChatMessageRow(
     focalScale: Float = 1f,
     /** Le mode sélection multiple est ouvert (#13294) : la rangée ne glisse plus, un toucher la coche. */
     selecting: Boolean = false,
-    /** Les traductions demandées (`messageId|langue`) : le drapeau de la langue attendue montre un indicateur. */
-    translatingLanguages: Set<String> = emptySet(),
     selected: Boolean = false,
     /** L'overlay d'appui long présente CETTE cellule : elle s'efface en fondu, la copie élevée prend sa place. */
     hiddenForOverlay: Boolean = false,
@@ -150,11 +142,9 @@ internal fun ChatMessageRow(
     val replyLabel = stringResource(R.string.chat_action_reply)
     val forwardLabel = stringResource(R.string.chat_action_forward)
     val menuLabel = stringResource(R.string.chat_swipe_action_menu)
-    // Le panneau secondaire est un état de vue de la bulle (iOS `@State secondaryLangCode`), pas du fil.
-    var secondaryCode by remember(messageId) { mutableStateOf<String?>(null) }
-    val flagHaptics = rememberMeeshyHaptics()
+    val languageHaptics = rememberMeeshyHaptics()
     val transcriptionRequests = LocalChatTranscriptionRequests.current
-    val callbacks = remember(bubble, actions, audioPlayer, transcriptionRequests, offer, replyLabel, forwardLabel, menuLabel, reacts, canWrite, secondaryCode) {
+    val callbacks = remember(bubble, actions, audioPlayer, transcriptionRequests, offer, replyLabel, forwardLabel, menuLabel, reacts, canWrite) {
         BubbleCallbacks(
             onLongPress = { actions.onLongPress(messageId) },
             onReactionClick = { emoji: String -> actions.onReactionClick(messageId, emoji) }.takeIf { reacts },
@@ -171,36 +161,15 @@ internal fun ChatMessageRow(
                 ?.let { postId -> { actions.onStoryCitationOpen(postId) } },
             onQuotedAuthorTap = { actions.onQuotedAuthorTap(bubble) }.takeIf { bubble.replyToAuthor != null },
             onQuotedMediaTap = bubble.replyToId?.let { quotedId -> { actions.onQuotedMediaTap(messageId, quotedId) } },
-            onFlagTap = { code ->
-                flagHaptics.light()
-                val voiceTrack = bubble.voiceFlagTrack(code)
-                if (voiceTrack != null) {
-                    actions.onAudioLanguage(messageId, voiceTrack)
-                } else {
-                    val strip = bubble.languageStrip
-                    val active = strip.firstOrNull { it.isActive }?.code
-                    val outcome = BubbleFlagTap.handleTap(
-                        code = code,
-                        current = BubbleFlagTap.Context(activeCode = active, secondaryCode = secondaryCode),
-                        originalLanguage = strip.firstOrNull { it.isOriginal }?.code,
-                        preferredCode = bubble.primaryLanguageCode,
-                        contentCodes = strip.filter { !it.isTranslatable }.mapTo(HashSet()) { it.code },
-                    )
-                    secondaryCode = outcome.secondaryCode
-                    when (outcome.action) {
-                        BubbleFlagTap.Action.SwitchPrimary ->
-                            if (outcome.activeCode != active) actions.onFlagTap(messageId, code)
-                        BubbleFlagTap.Action.RequestTranslation -> actions.onFlagTap(messageId, code)
-                        BubbleFlagTap.Action.OpenSecondary, BubbleFlagTap.Action.CloseSecondary, BubbleFlagTap.Action.None -> Unit
-                    }
-                }
+            onShowLanguage = { language ->
+                languageHaptics.light()
+                actions.onShowLanguage(messageId, language)
             },
-            onGroupFlagTap = { code ->
-                flagHaptics.light()
-                val voiceTrack = bubble.voiceFlagTrack(code)
-                if (voiceTrack != null) actions.onAudioLanguage(messageId, voiceTrack) else actions.onGroupFlagTap(messageId, code)
+            onShowGroupLanguage = { language ->
+                languageHaptics.light()
+                actions.onShowGroupLanguage(messageId, language)
             },
-            onTranslate = { actions.onTranslationDetail(messageId) },
+            onTranslate = { actions.onTranslate(messageId) },
             onShowReadStatus = { actions.onLongPress(messageId) },
             onRetry = { actions.onRetry(messageId) },
             onCallBack = { actions.onCallBack(bubble) }.takeIf { bubble.callSummary != null },
@@ -220,9 +189,6 @@ internal fun ChatMessageRow(
                 }
             } + BubbleAccessibilityAction(menuLabel) { actions.onLongPress(messageId) },
         ).withVoice(audioPlayer, bubble).withTranscriptionRequests(transcriptionRequests, bubble)
-    }
-    val translatingCodes = remember(translatingLanguages, messageId) {
-        translatingLanguages.filter { it.startsWith("$messageId|") }.mapTo(HashSet()) { it.removePrefix("$messageId|") }
     }
     val onSwipeReply: (() -> Unit)? = remember(messageId, actions, offer.canReply) {
         if (offer.canReply) {
@@ -258,20 +224,12 @@ internal fun ChatMessageRow(
     }
     val linkUrl = linkEmbed.previewUrl
     // La carte d'un contenu remplace son lien dans le texte AFFICHÉ (#21338) ; le message stocké garde le sien.
-    val shownBubble = remember(bubble, secondaryCode, translatingCodes, linkEmbed) {
+    val shownBubble = remember(bubble, linkEmbed) {
         val shownText = linkEmbed.shownText(bubble.text)
-        if (secondaryCode == null && translatingCodes.isEmpty() && shownText == bubble.text) {
-            bubble
-        } else {
-            bubble.copy(text = shownText, openSecondaryCode = secondaryCode, translatingCodes = translatingCodes)
-        }
+        if (shownText == bubble.text) bubble else bubble.copy(text = shownText)
     }
-    // La description de la carte suit la langue choisie sur les drapeaux du message, sinon le Prisme (#21338).
-    val cardLanguage = ContentCardTextLanguage.chosen(
-        activeCode = bubble.languageStrip.firstOrNull { it.isActive }?.code,
-        primaryCode = bubble.primaryLanguageCode,
-        secondaryCode = secondaryCode,
-    )
+    // La description de la carte suit la langue affichée du message (#21338).
+    val cardLanguage = bubble.displayedLanguage ?: bubble.originalLanguage
     // L'aperçu générique d'un lien de contenu n'est cherché que si sa carte retombe dessus.
     if (linkUrl != null && linkEmbed !is MessageLinkEmbed.ContentCard) {
         LaunchedEffect(linkUrl) { linkPreviewStore.request(linkUrl) }
@@ -399,7 +357,7 @@ private fun rememberFlatRowFocus(bubble: BubbleContent, scale: Float, actions: C
             contentScale = scale,
             timestampLabel = label,
             onShowMessageInfo = { actions.onLongPress(messageId) },
-            onShowTranslationDetail = { actions.onTranslationDetail(messageId) },
+            onShowTranslationDetail = { actions.onTranslate(messageId) },
         )
     }
 }
@@ -416,20 +374,4 @@ internal data class OpenedPlace(val messageId: String, val place: me.meeshy.sdk.
             )
         }
     }
-}
-
-/**
- * La langue de PISTE qu'un drapeau du pied sélectionne sur un vocal ouvert ([VoiceFlagRoute]) : `null` quand le drapeau est
- * un drapeau de texte (la loi des drapeaux de la bulle s'applique), inerte, ou que le vocal est protégé.
- */
-private fun BubbleContent.voiceFlagTrack(code: String): String? {
-    if (audios.isEmpty() || audios.any { it.isProtected }) return null
-    val original = audios.firstNotNullOfOrNull { it.originalLanguage }
-    val route = VoiceFlagRoute.route(
-        code = code,
-        textContentCodes = languageStrip.filter { !it.isTranslatable }.mapTo(HashSet()) { it.code },
-        audioOriginal = original,
-        audioTrackCodes = audios.flatMap { it.translatedLanguages },
-    )
-    return (route as? VoiceFlagRoute.Route.Audio)?.let { it.track ?: original }
 }

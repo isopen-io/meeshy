@@ -358,6 +358,11 @@ extension StoryComposerViewModel {
         currentEffects = effects
     }
 
+    public func respeak(from old: String, to new: String) {
+        declaredContentLanguage = new
+        slides = StoryWrittenLanguage.respoken(slides, from: old, to: new)
+    }
+
     func updateElementLanguage(elementId: String, language: String) {
         var effects = currentEffects
 

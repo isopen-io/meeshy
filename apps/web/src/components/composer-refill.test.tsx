@@ -44,7 +44,7 @@ type Sent = Parameters<Parameters<typeof Composer>[0]['onSend']>[0];
 
 function ThreadComposer({ conversationId, onSend = () => {} }: { readonly conversationId: string; readonly onSend?: (payload: Sent) => void }) {
   const access = useComposerAccess({ session: SESSION, conversationId, conversation: undefined, viewerId: 'u-viewer', rights: undefined });
-  return <Composer onSend={onSend} preferred={['fr']} {...access} />;
+  return <Composer onSend={onSend} {...access} />;
 }
 
 const mount = (conversationId: string, onSend?: (payload: Sent) => void) => {

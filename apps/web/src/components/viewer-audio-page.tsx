@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, SyntheticEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, SyntheticEvent } from 'react';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -31,14 +31,15 @@ import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from '.
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceKindHeading } from './voice-bubble-parts';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
-import { OnDemandNotice, TranscribeAction, TranslateOffers, ViewerAudioChip } from './viewer-audio-tools';
+import { OnDemandNotice, TranscribeAction, ViewerAudioChip } from './viewer-audio-tools';
 
 /**
  * LA PAGE AUDIO DE LA VISIONNEUSE (#8333) — miroir d'`AudioFullscreenPage`
  * (`apps/ios/Meeshy/Features/Main/Views/AudioFullscreenView.swift`) : l'onde,
  * les commandes (−10 s, lecture, +10 s), la position, la durée et la vitesse,
- * puis la transcription servie au Prisme du lecteur et la rangée des langues
- * où l'on choisit la version à écouter.
+ * puis la transcription servie et le geste de traduction du message qui la porte :
+ * la marque et la feuille du fil (#26318). Sans message, la rangée des versions
+ * déjà là, à écouter.
  *
  * UNE descente : `electAudio` rend le texte ET la piste ; la langue explorée
  * entre au rang 0 du prisme (`displayLanguage`), jamais une seconde boucle.
@@ -72,6 +73,8 @@ export type ViewerAudioPageProps = {
   readonly transcribable?: boolean;
   /** La colonne d'actions flotte au bord de fin de la scène (#21668) : la page lui laisse sa marge. */
   readonly railClearance?: boolean;
+  /** Le geste de traduction du message qui porte ce vocal ; absent, la page n'offre que les versions déjà là. */
+  readonly translation?: ReactNode;
 };
 
 const WAVE_BARS = 48;
@@ -112,12 +115,12 @@ export default function ViewerAudioPage({
   deps,
   transcribable = true,
   railClearance = false,
+  translation,
 }: ViewerAudioPageProps) {
   const [explored, setExplored] = useState<string | undefined>(displayLanguage);
-  const onDemand = useAudioOnDemand({ attachment: received, fallbackLanguage, readerLanguages: languages, transcribable, ...(deps !== undefined ? { deps } : {}) });
+  const onDemand = useAudioOnDemand({ attachment: received, fallbackLanguage, transcribable, ...(deps !== undefined ? { deps } : {}) });
   const attachment = onDemand.served;
   const { versions } = onDemand;
-  const [offering, setOffering] = useState(false);
   const { described, track } = electAudio({ attachment, readerLanguages: languages, displayLanguage: explored, fallbackLanguage });
 
   const [handedOffMs] = useState(() => takeVideoHandoff(attachment.id));
@@ -260,23 +263,22 @@ export default function ViewerAudioPage({
     setExplored(code);
   };
 
-  const listenInRef = useRef(listenIn);
-  listenInRef.current = listenIn;
-  /* Le bouton touché disparaît avec la demande qu'il portait (« Transcrire »,
-     la langue demandée) : le focus tomberait sur le document, hors du
+  /* Le choix vient de la marque ou de la feuille du message : une version déjà là se joue, une version
+     demandée se pose à son arrivée sans partir toute seule. */
+  const followed = useRef(displayLanguage);
+  useEffect(() => {
+    if (followed.current === displayLanguage) return;
+    followed.current = displayLanguage;
+    if (displayLanguage !== undefined && versions.includes(displayLanguage)) playOnSwitchRef.current = true;
+    setExplored(displayLanguage);
+  }, [displayLanguage, versions]);
+  /* Le bouton touché disparaît avec la demande qu'il portait (« Transcrire ») : le focus tomberait sur le document, hors du
      dialogue, et Échap ne fermerait plus rien. Il rejoint ce qui le remplace. */
   const rootRef = useRef<HTMLDivElement | null>(null);
   const regainFocus = (selector: string): void => {
     if (document.activeElement !== null && document.activeElement !== document.body) return;
     rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
   };
-  useEffect(() => {
-    if (onDemand.arrived === null) return;
-    setOffering(false);
-    listenInRef.current(onDemand.arrived);
-    regainFocus(`[data-viewer-audio-language="${onDemand.arrived}"]`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onDemand.arrived]);
   useEffect(() => {
     if (hasTranscript) regainFocus('[data-viewer-audio-play]');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -466,7 +468,11 @@ export default function ViewerAudioPage({
           </div>
         )}
 
-        {versions.length > 1 ? (
+        {translation !== undefined ? (
+          <div data-viewer-audio-translation className="flex justify-center" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
+            {translation}
+          </div>
+        ) : versions.length > 1 ? (
           <div
             role="group"
             aria-label={translate(language, 'media.audio.languages')}
@@ -484,14 +490,6 @@ export default function ViewerAudioPage({
           </div>
         ) : null}
 
-        <TranslateOffers
-          language={language}
-          offers={onDemand.offers}
-          pending={onDemand.pendingLanguages}
-          expanded={offering}
-          onToggle={() => setOffering((open) => !open)}
-          onRequest={onDemand.requestTranslation}
-        />
         <OnDemandNotice language={language} notice={onDemand.notice} />
       </div>
     </div>

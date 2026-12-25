@@ -85,6 +85,7 @@ class StatusRepository @Inject constructor(
         viaUsername: String? = null,
         visibilityUserIds: List<String>? = null,
         mentions: List<PostMentionInput>? = null,
+        originalLanguage: String? = null,
     ): NetworkResult<StatusEntry> {
         val request = CreatePostRequest(
             content = content,
@@ -97,6 +98,7 @@ class StatusRepository @Inject constructor(
             visibilityUserIds = visibilityUserIds?.takeIf { it.isNotEmpty() },
             mentions = mentions?.takeIf { it.isNotEmpty() },
             originPosition = origin.originFor(null),
+            originalLanguage = originalLanguage,
         )
         val cmid = OutboxIds.cmid()
         return when (val result = apiCall { postApi.create(request, cmid) }) {
@@ -147,6 +149,7 @@ class StatusRepository @Inject constructor(
             text = request.content.orEmpty(),
             visibility = request.visibility,
             updatedAtMillis = nowMillis,
+            language = request.originalLanguage,
         )
     }
 

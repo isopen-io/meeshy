@@ -307,8 +307,7 @@ final class StoryReaderFeatureDismissGuardTests: XCTestCase {
         }
         let block = String(code[range.lowerBound...].prefix(640))
 
-        for surface in ["showLanguageOptions", "showFullLanguagePicker",
-                        "showEmojiStrip", "showFullEmojiPicker", "showCommentsOverlay"] {
+        for surface in ["showEmojiStrip", "showFullEmojiPicker", "showCommentsOverlay"] {
             XCTAssertTrue(block.contains(surface),
                           "\(surface) doit compter comme une surface du reader")
         }
@@ -323,8 +322,7 @@ final class StoryReaderFeatureDismissGuardTests: XCTestCase {
         }
         let block = String(code[range.lowerBound...].prefix(1200))
 
-        for surface in ["showCommentsOverlay = false", "showLanguageOptions = false",
-                        "showEmojiStrip = false", "showFullEmojiPicker = false"] {
+        for surface in ["showCommentsOverlay = false", "showEmojiStrip = false", "showFullEmojiPicker = false"] {
             XCTAssertTrue(block.contains(surface), "startTimer doit remettre à zéro : \(surface)")
         }
     }

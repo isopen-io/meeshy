@@ -51,7 +51,7 @@ object AttachmentTranscriptionMerge {
         val index = if (id.isNotEmpty()) {
             message.attachments.indexOfFirst { it.id == id }
         } else {
-            message.attachments.indexOfFirst { it.isAudioAttachment }
+            message.attachments.indexOfFirst { it.isAudio }
         }
         if (index < 0) return null
 
@@ -77,9 +77,6 @@ object AttachmentTranscriptionMerge {
         }
         return message.copy(attachments = attachments)
     }
-
-    private val ApiMessageAttachment.isAudioAttachment: Boolean
-        get() = mimeType?.startsWith("audio/") == true
 
     private fun String?.equalsIgnoreCase(other: String?): Boolean =
         if (this == null || other == null) this == other else this.equals(other, ignoreCase = true)

@@ -60,7 +60,6 @@ class MessageRepositoryEndToEndRegimeTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, ledger: InMemoryEndToEndRegimeLedger) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),

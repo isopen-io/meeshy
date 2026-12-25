@@ -257,7 +257,7 @@ describe('PackIndex — le registre des stickers se lit depuis le dépôt et le 
       writeFileSync(join(design, 'sticker-packs/packs.json'), JSON.stringify([stickerRegistryEntry('coucou', 2, v2)]));
       writeFileSync(join(design, 'sticker-packs/retained.json'), JSON.stringify({ 'coucou@1': v1 }));
 
-      const index = loadPackIndex([design], {}, assets);
+      const index = loadPackIndex([design], assets);
       expect(versionsOf(index)).toEqual(['coucou@2']);
       expect(index.stickerRevision('coucou', 1)).toEqual(v1);
       expect(index.stickerRevision('coucou', 2)).toEqual(v2);
@@ -273,7 +273,7 @@ describe('PackIndex — le registre des stickers se lit depuis le dépôt et le 
     try {
       mkdirSync(join(design, 'sticker-packs'), { recursive: true });
       writeFileSync(join(design, 'sticker-packs/retained.json'), '{ pas du json');
-      expect(loadPackIndex([design], {}, design).rejected).toBe(1);
+      expect(loadPackIndex([design], design).rejected).toBe(1);
     } finally {
       rmSync(design, { recursive: true, force: true });
     }
@@ -282,7 +282,7 @@ describe('PackIndex — le registre des stickers se lit depuis le dépôt et le 
   it('le registre du dépôt se lit sans rien refuser, et chaque pack y sert sa version courante', () => {
     const design = join(REPO, 'packages/shared/design');
     expect(['sticker-packs/packs.json', 'sticker-packs/retained.json'].filter((file) => !existsSync(join(design, file)))).toEqual([]);
-    const index = loadPackIndex([design], {}, join(REPO, 'services/gateway/assets/packs'));
+    const index = loadPackIndex([design], join(REPO, 'services/gateway/assets/packs'));
     expect(index.rejected).toBe(0);
     for (const entry of index.entries('sticker')) {
       expect({ pack: entry.slug, served: index.stickerRevision(entry.slug, entry.version) }).toEqual({ pack: entry.slug, served: entry.contract });

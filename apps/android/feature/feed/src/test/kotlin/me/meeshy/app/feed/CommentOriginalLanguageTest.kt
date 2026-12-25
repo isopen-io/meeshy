@@ -29,8 +29,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Un commentaire part toujours avec une langue (#14502) : la pastille, sinon la détection, sinon ce que la pastille
- * affiche. Historique (#12484) :
+ * Un commentaire part toujours avec la langue que sa pastille affiche (#14502), celle de l'interface sauf choix ou réponse de
+ * l'auteur (#26317). Historique (#12484) :
  * « Commentaire test » sans langue déclarée laissait la passerelle le deviner, et il revenait
  * traduit à son propre auteur (« Commence à tester »).
  */
@@ -81,7 +81,7 @@ class CommentOriginalLanguageTest {
     }
 
     @Test
-    fun `a comment the identifier cannot read leaves with the reader's language shown on the pill (#14502)`() = runTest {
+    fun `a comment the identifier cannot read leaves with the interface language shown on the pill (#14502)`() = runTest {
         val vm = viewModel(LanguageIdentifying.Unavailable)
 
         vm.onDraftChange("ok")
@@ -120,14 +120,27 @@ class CommentOriginalLanguageTest {
     }
 
     @Test
-    fun `a comment clearly in another language keeps that language`() = runTest {
+    fun `a comment clearly in another language waits for the author's answer`() = runTest {
         val vm = viewModel(LanguageIdentifying { LanguageIdentification("en", 0.95) })
-
         vm.onDraftChange("Hello there my dear friend")
-        vm.submit()
 
+        vm.submit()
+        coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any()) }
+
+        vm.answerLanguageQuestion("en")
         coVerify(exactly = 1) {
             repository.addComment("p1", "Hello there my dear friend", null, null, null, "en")
         }
+    }
+
+    @Test
+    fun `closing the question sends nothing and keeps the words`() = runTest {
+        val vm = viewModel(LanguageIdentifying { LanguageIdentification("en", 0.95) })
+        vm.onDraftChange("Hello there my dear friend")
+        vm.submit()
+
+        vm.dismissLanguageQuestion()
+
+        coVerify(exactly = 0) { repository.addComment(any(), any(), any(), any(), any(), any()) }
     }
 }

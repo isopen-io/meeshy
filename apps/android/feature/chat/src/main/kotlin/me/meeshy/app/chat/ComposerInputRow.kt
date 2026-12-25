@@ -50,6 +50,9 @@ import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.composer.ComposerLanguagePill
+import me.meeshy.ui.component.composer.LANGUAGE_PILL_END_MARGIN
+import me.meeshy.ui.component.composer.rememberComposerLanguagePillWidthDp
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
 import me.meeshy.ui.component.kit.MeeshyBadgeContent

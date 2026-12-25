@@ -82838,6 +82838,53 @@
         }
       }
     },
+    "shop.search.prompt": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ابحث عن حزمة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paket suchen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search packs"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar un paquete"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chercher un pack"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerca un pacchetto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar um pacote"
+          }
+        }
+      }
+    },
     "shop.domain.sticker": {
       "extractionState": "manual",
       "localizations": {
@@ -87948,6 +87995,438 @@
           "stringUnit": {
             "state": "translated",
             "value": "tradução exibida"
+          }
+        }
+      }
+    },
+    "kit.translation_mark.see_in": {
+      "comment": "K51 — le verbe quand la langue proposée est connue : « Voir en français ». %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض باللغة %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf %@ ansehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver en %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir en %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedi in %@"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver em %@"
+          }
+        }
+      }
+    },
+    "kit.translation_mark.pending": {
+      "comment": "K51 — la traduction demandée n'est pas encore arrivée.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ الترجمة…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird übersetzt…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translating…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduciendo…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduction en cours…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzione in corso…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzindo…"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.ready": {
+      "comment": "La pilule d'une traduction demandée et arrivée. %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة إلى %@ جاهزة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzung fertig: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ translation ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción a %@ lista"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduction en %@ prête"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzione in %@ pronta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tradução para %@ pronta"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.partial": {
+      "comment": "La pilule d'une traduction arrivée en partie. %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الترجمة إلى %@ جاهزة جزئيًا"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzung teilweise fertig: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ translation partly ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traducción a %@ lista en parte"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduction en %@ prête en partie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Traduzione in %@ pronta in parte"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tradução para %@ pronta em parte"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.failed": {
+      "comment": "La pilule d'une traduction demandée et non aboutie. %@ : le nom de la langue.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّرت الترجمة إلى %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersetzung nicht gelungen: %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ translation didn’t work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traducción a %@ no se completó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traduction en %@ n’a pas abouti"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La traduzione in %@ non è riuscita"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tradução para %@ não foi concluída"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.many_ready": {
+      "comment": "Plusieurs traductions arrivées en même temps. %lld : leur nombre.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ترجمات جاهزة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Übersetzungen sind fertig"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld translations are ready"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traducciones están listas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traductions sont prêtes"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traduzioni sono pronte"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traduções estão prontas"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.many_failed": {
+      "comment": "Plusieurs traductions non abouties en même temps. %lld : leur nombre.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّرت %lld ترجمات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Übersetzungen sind nicht gelungen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld translations didn’t work"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traducciones no se completaron"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traductions n’ont pas abouti"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traduzioni non sono riuscite"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld traduções não foram concluídas"
+          }
+        }
+      }
+    },
+    "kit.translation_pill.reported": {
+      "comment": "La pilule verte après « Traduction incorrecte ».",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شكرًا، تم الإبلاغ. لا يُرسَل نصك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke, gemeldet. Ihr Text wird nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thanks, it’s reported. Your text is not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gracias, queda señalado. Su texto no se envía."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merci, c’est signalé. Votre texte n’est pas envoyé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grazie, segnalato. Il testo non viene inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrigado, foi sinalizado. O seu texto não é enviado."
+          }
+        }
+      }
+    },
+    "kit.translation_pill.see": {
+      "comment": "Le verbe de la pilule qui ouvre le contenu traduit.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedi"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver"
           }
         }
       }
@@ -103246,6 +103725,54 @@
         }
       }
     },
+    "kit.translation_sheet.configure_voice": {
+      "comment": "K58 — feuille de traduction : configureVoice.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إعداد صوتي"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meine Stimme einrichten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up my voice"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar mi voz"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurer ma voix"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configura la mia voce"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurar minha voz"
+          }
+        }
+      }
+    },
     "kit.translation_sheet.retry_in": {
       "comment": "K58 — feuille de traduction : retryIn.",
       "extractionState": "manual",
@@ -103925,43 +104452,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لم يسمح صاحب المحتوى بمعالجة صوته."
+            "value": "معالجة الصوت غير مفعّلة على هذا الحساب."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Verfasser hat die Verarbeitung seiner Stimme nicht erlaubt."
+            "value": "Die Stimmverarbeitung ist für dieses Konto nicht aktiviert."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The author hasn’t allowed their voice to be processed."
+            "value": "Voice processing isn’t turned on for this account."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El autor no ha autorizado el tratamiento de su voz."
+            "value": "El tratamiento de la voz no está activado en esta cuenta."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’auteur n’a pas autorisé le traitement de sa voix."
+            "value": "Le traitement de la voix n’est pas activé sur ce compte."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "L’autore non ha autorizzato il trattamento della sua voce."
+            "value": "Il trattamento della voce non è attivo su questo account."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O autor não autorizou o processamento da sua voz."
+            "value": "O processamento da voz não está ativado nesta conta."
           }
         }
       }

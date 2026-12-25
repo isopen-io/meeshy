@@ -28,7 +28,7 @@ const itTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'Questa lingua non è disponibile per questo contenuto.',
   'translation_sheet.failure.timeout': 'La traduzione ha richiesto troppo tempo.',
   'translation_sheet.failure.offline': 'Nessuna connessione durante la richiesta.',
-  'translation_sheet.failure.consent-required': 'L’autore non ha autorizzato il trattamento della sua voce.',
+  'translation_sheet.failure.consent-required': 'Il trattamento della voce non è attivo su questo account.',
   'translation_sheet.failure.not-allowed': 'Non hai più accesso a questo contenuto.',
   'translation_sheet.failure.content-gone': 'Questo contenuto non esiste più.',
   'translation_sheet.refusal.deleted': 'Questo contenuto non esiste più.',
@@ -44,6 +44,14 @@ const itTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} traduzioni non sono riuscite',
   'translation_sheet.pill.see': 'Vedi',
   'translation_sheet.pill.retry': 'Riprova',
+  'translation_sheet.pill.reported': 'Grazie, segnalato. Il testo non viene inviato.',
+  'compose_language.askMessage': 'Questo messaggio sembra essere in {language}.',
+  'compose_language.askText': 'Questo testo sembra essere in {language}.',
+  'compose_language.send': 'Invia in {language}',
+  'compose_language.publish': 'Pubblica in {language}',
+  'compose_language.keep': 'Mantieni in {language}',
+  'compose_language.keepElided': 'Mantieni in {language}',
+  'compose_language.dismiss': 'Chiudi senza inviare',
 } satisfies TranslationSheetCatalog;
 
 export default itTranslationSheet;

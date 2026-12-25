@@ -307,12 +307,6 @@ public struct AudioPlayerView: View {
     public var body: some View {
         VStack(spacing: 0) {
             mainPlayer
-
-            if chromePlan.showsLanguageStrip && !translatedAudios.isEmpty && !context.isCompact {
-                languageSelector
-                    .padding(.top, MeeshySpacing.xsPlus)
-                    .transition(.opacity)
-            }
         }
         .meeshyMotion(.rise, value: isTranscriptionExpanded)
         .onAppear {
@@ -761,20 +755,6 @@ public struct AudioPlayerView: View {
             countsDownOnly: chromePlan.showsOnlyProgress
         )
         .equatable().revealedMediaDuration(isPlaying: durationIsInUse)
-    }
-
-    // MARK: - Language Selector
-    private var languageSelector: some View {
-        AudioLanguageStrip(
-            translatedAudios: translatedAudios,
-            selectedAudioLanguage: selectedAudioLanguage,
-            isDark: isDark,
-            accent: accent,
-            onSelect: { code in
-                switchToLanguage(code)
-                externalLanguage?.wrappedValue = code == "orig" ? nil : code
-            }
-        )
     }
 
     // MARK: - Helpers

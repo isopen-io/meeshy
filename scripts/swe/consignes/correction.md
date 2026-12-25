@@ -1,0 +1,1 @@
+Étape : LA CORRECTION. Le pilote ou le relecteur a trouvé ce qui suit. Corrige la cause, pas le symptôme. N'affaiblis ni test, ni garde, ni plafond pour passer au vert. Si un point est faux, laisse le code et écris pourquoi dans `.swe/bloque.md`.

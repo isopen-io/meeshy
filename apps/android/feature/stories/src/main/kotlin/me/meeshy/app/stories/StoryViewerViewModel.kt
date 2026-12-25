@@ -1,19 +1,12 @@
 package me.meeshy.app.stories
 
-import me.meeshy.sdk.lang.ReaderPrism
-import me.meeshy.sdk.model.FeedMedia
-import me.meeshy.sdk.model.scene.ForegroundMediaFrame
-import me.meeshy.sdk.game.GameMomentPresence
-import me.meeshy.sdk.model.net.MediaRequestCredential
-import me.meeshy.sdk.util.resolveMediaUrl
-import me.meeshy.sdk.util.resolveServedImageUrl
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,64 +14,55 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.app.feed.SocialTranslations
+import me.meeshy.feature.feed.R as FeedR
+import me.meeshy.feature.stories.R
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.game.GameMomentPresence
 import me.meeshy.sdk.lang.LanguageResolver
-import me.meeshy.sdk.model.StorySourceWindow
-import me.meeshy.sdk.model.StoryViewerInitialAction
-import me.meeshy.sdk.model.StoryViewerScope
-import me.meeshy.sdk.story.isExpired
-import me.meeshy.sdk.model.StorySourceWindowMs
 import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.ContentRemovalPolicy
+import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.EngagementSessions
-import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.EngagementSurface
-import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.QualifiedView
-import me.meeshy.sdk.model.LanguageData
-import me.meeshy.sdk.model.StoryClipTransition
 import me.meeshy.sdk.model.StoryGroup
 import me.meeshy.sdk.model.StoryItem
-import me.meeshy.sdk.model.StoryBackgroundValue
-import me.meeshy.sdk.model.StoryMediaObject
-import me.meeshy.sdk.model.StorySlideDuration
 import me.meeshy.sdk.model.StoryTextObjectTranslationMerge
-import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.NetworkResult
-import me.meeshy.sdk.post.PostRepository
-import me.meeshy.sdk.post.PostCommentSettingsRepository
-import me.meeshy.sdk.model.PostCommentSettings
-import me.meeshy.sdk.privacy.PrivacyPreferencesStore
-import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.socket.SocialSocketManager
-import me.meeshy.sdk.report.ReportRepository
+import me.meeshy.sdk.model.StoryTranslationMerge
+import me.meeshy.sdk.model.StoryViewerInitialAction
+import me.meeshy.sdk.model.StoryViewerScope
 import me.meeshy.sdk.model.report.ReportReason
-import me.meeshy.sdk.model.scene.SceneObjectNumbers
-import me.meeshy.sdk.model.scene.SceneLookRecipe
-import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
 import me.meeshy.sdk.model.story.StoryBookmarkState
 import me.meeshy.sdk.model.story.StoryReaderPause
 import me.meeshy.sdk.model.story.StoryRepostDestination
-import me.meeshy.sdk.model.story.StoryViewerContentRules
 import me.meeshy.sdk.model.story.StoryRepostFailure
+import me.meeshy.sdk.model.story.StoryViewerContentRules
+import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.NetworkResult
+import me.meeshy.sdk.post.PostCommentSettingsRepository
+import me.meeshy.sdk.post.PostRepository
+import me.meeshy.sdk.privacy.PrivacyPreferencesStore
+import me.meeshy.sdk.report.ReportRepository
+import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.story.InMemoryStoryViewedLedger
 import me.meeshy.sdk.story.StoryDirectRepostOutcome
-import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.sdk.story.StoryReactionDelivery
 import me.meeshy.sdk.story.StoryReactionPublisher
+import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.sdk.story.StoryRepostPublisher
-import me.meeshy.sdk.story.InMemoryStoryViewedLedger
 import me.meeshy.sdk.story.StorySlideImpressions
 import me.meeshy.sdk.story.StoryViewReporting
 import me.meeshy.sdk.story.StoryViewedLedger
+import me.meeshy.sdk.story.isExpired
 import me.meeshy.sdk.story.purgingDeadStories
 import me.meeshy.sdk.story.toStoryGroups
 import me.meeshy.sdk.story.toStoryItem
-import me.meeshy.feature.stories.R
-import me.meeshy.feature.feed.R as FeedR
-import me.meeshy.sdk.model.ContentRemovalPolicy
-import me.meeshy.sdk.model.ContentRemovalReason
+import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastRequest
-import javax.inject.Inject
 
 @HiltViewModel
 class StoryViewerViewModel @Inject constructor(
@@ -98,6 +82,7 @@ class StoryViewerViewModel @Inject constructor(
     private val slideImpressions: StorySlideImpressions = StorySlideImpressions.None,
     private val viewedLedger: StoryViewedLedger = InMemoryStoryViewedLedger(),
     private val commentSettings: PostCommentSettingsRepository? = null,
+    translations: SocialTranslations? = null,
 ) : ViewModel() {
 
     private val userId: String = savedStateHandle.get<String>(USER_ID_ARG).orEmpty()
@@ -156,9 +141,8 @@ class StoryViewerViewModel @Inject constructor(
     private val bookmarks = StoryViewerBookmarks(viewModelScope) { id, on -> postRepository.setBookmarked(id, on) }
     val bookmark: StateFlow<StoryBookmarkState> = bookmarks.state
 
-    /** Ephemeral "Exploration" override, keyed to the slide it was chosen on. */
-    private val languageController = StoryLanguageController { clock.nowMillis() }
-    private var explorerOpen = false
+    /** La version lue de la story à l'écran. */
+    internal val translation = StoryTranslation(translations)
 
     /**
      * Image URLs whose load has resolved (succeeded or failed) on screen. Feeds
@@ -208,6 +192,7 @@ class StoryViewerViewModel @Inject constructor(
         load()
         observeReactionDeltas()
         observeTranslationUpdates()
+        observeTranslationChoice()
         observeStoryDeletions()
         observeStoryUpdates()
         observeGameMoment()
@@ -286,6 +271,28 @@ class StoryViewerViewModel @Inject constructor(
                 rawItems[event.postId] = merged
                 emit()
             }
+        }
+        viewModelScope.launch {
+            socialSocket.postTranslationUpdated.collectEachSafely { event ->
+                val item = rawItems[event.postId] ?: return@collectEachSafely
+                rawItems[event.postId] = StoryTranslationMerge.mergeTranslation(item, event.language, event.translation.text) ?: return@collectEachSafely
+                emit()
+            }
+        }
+    }
+
+    /** Le choix fait sur la story, ici ou depuis la pilule, change la scène ; une version que le direct a manquée se relit. */
+    private fun observeTranslationChoice() {
+        viewModelScope.launch {
+            translation.follow(
+                reread = { id ->
+                    requestedStory.fetched(id)?.firstOrNull()?.takeIf { id in rawItems }?.let { post ->
+                        rawItems[id] = post.toStoryItem()
+                        emit()
+                    }
+                },
+                onChange = ::emit,
+            )
         }
     }
 
@@ -506,35 +513,6 @@ class StoryViewerViewModel @Inject constructor(
         if (playback.currentSlide?.imageUrl == url) emit()
     }
 
-    /**
-     * Prisme « Exploration » : bascule la langue AFFICHÉE du slide courant.
-     * Re-tap sur la langue active = retour à la résolution automatique.
-     * L'override est éphémère — il meurt au changement de slide.
-     */
-    fun toggleLanguageOverride(code: String) {
-        val storyId = playback.currentSlide?.id ?: return
-        languageController.tap(storyId, code)
-        emit()
-    }
-
-    /** Choix dans l'explorateur de langues : la langue s'AFFICHE et se rechoisit sans basculer (≠ puce). */
-    fun selectLanguage(code: String) {
-        val storyId = playback.currentSlide?.id ?: return
-        languageController.select(storyId, code)
-        emit()
-    }
-
-    fun openLanguageExplorer() {
-        if (playback.currentSlide == null) return
-        explorerOpen = true
-        emit()
-    }
-
-    fun closeLanguageExplorer() {
-        explorerOpen = false
-        emit()
-    }
-
     fun markCurrentViewed() {
         val slideId = playback.currentSlide?.id ?: return
         slideImpressions.record(slideId)
@@ -674,7 +652,7 @@ class StoryViewerViewModel @Inject constructor(
     /** La chaîne du Prisme pour la transcription : l'exploration en tête, puis les rangs stricts du lecteur. */
     fun transcriptLanguageChain(): List<String> = StoryViewerContentRules.viewerLanguageChain(
         base = StoryContentResolver.readerLanguages(sessionRepository.currentUser.value ?: EmptyContentPreferences),
-        override = languageController.overrideFor(playback.currentSlide?.id),
+        override = translation.override(playback.currentSlide?.id?.let(rawItems::get)),
     )
 
     private fun emit() {
@@ -685,15 +663,14 @@ class StoryViewerViewModel @Inject constructor(
         // Dwell follows the slide on screen; a dismissed viewer is treated as no slide, so the
         // running session ends the moment the viewer is swiped away rather than lingering to teardown.
         transitionDwell(if (playback.isDismissed) null else currentId)
-        val override = languageController.overrideFor(currentId)
-        val prefsNow = sessionRepository.currentUser.value ?: EmptyContentPreferences
         val currentItem = currentId?.let { rawItems[it] }
-        val currentResolved = currentItem?.let { StoryContentResolver.resolve(it, prefsNow, override) }
+        val override = translation.override(currentItem)
+        translation.show(currentItem)
         val reaction = playback.currentSlide?.let { reactionStates.stateFor(it) } ?: StoryReactionState()
         bookmarks.show(currentItem)
         // The current slide is always re-projected from its raw item: [rawItems] is the
-        // single source of truth for translated content and can change at runtime (a
-        // tapped exploration [override], an on-demand pull, or a realtime
+        // single source of truth for translated content and can change at runtime (the
+        // reader's choice [override], or a realtime
         // `story:translation-updated` merge). With no override and no runtime merge this
         // reproduces the projection [toSlideView] already computed, so non-current slides
         // pass through untouched.
@@ -729,21 +706,6 @@ class StoryViewerViewModel @Inject constructor(
             canCompose = rawItems[currentId]?.let { StoryRecomposition.offered(it.storyEffects, it.content, it.media.size) } == true,
             prefetchUrls = StoryPrefetchPlanner.plan(playback),
             canAutoAdvance = StoryAutoAdvanceGate.shouldCountdown(playback.currentSlide, resolvedImageUrls),
-            availableLanguages = availableLanguagesFor(currentId),
-            languageOverride = override,
-            activeLanguageCode = currentResolved?.languageCode
-                ?: override?.takeUnless(StoryLanguageOverride::isOriginal),
-            languageExplorer = if (explorerOpen && currentItem != null && currentResolved != null) {
-                StoryLanguageExplorerBuilder.build(
-                    item = currentItem,
-                    preferences = prefsNow,
-                    resolved = currentResolved,
-                    override = override,
-                    translatingCodes = translatingCodesOf(currentId, currentItem),
-                )
-            } else {
-                null
-            },
             isPaused = pause.isPaused,
             isMuted = isMuted,
             authorAvatarUrl = playback.currentGroup?.avatarUrl,
@@ -753,117 +715,6 @@ class StoryViewerViewModel @Inject constructor(
             commentsDisabled = currentItem?.commentsDisabled == true,
             commentsClosed = currentItem?.commentsClosed == true,
         )
-    }
-
-    /**
-     * The story's language bar: every present translation as a content chip, plus —
-     * once the story carries at least one translation — each configured content
-     * language the story has no content for yet as a translatable request chip
-     * (Prisme on-demand request arm, mirroring the feed strip). The gate keeps a
-     * pure-original story (no translations) from dumping every preferred language as
-     * a request affordance; an anonymous/logged-out viewer (no prefs) sees only the
-     * present translations.
-     *
-     * The Prisme applies to ALL of a slide's content (CLAUDE.md §Cohérence), so a
-     * present language is any language a translation exists for across the caption
-     * **and** the on-canvas text overlays — not the caption alone. A slide whose
-     * overlays are translated but whose caption is not would otherwise expose no way
-     * to explore them. Caption languages lead (in caption order), then each
-     * overlay-only language, all deduped case-insensitively.
-     */
-    private fun availableLanguagesFor(storyId: String?): List<StoryLanguageOption> {
-        val item = storyId?.let { rawItems[it] } ?: return emptyList()
-        val captionCodes = item.translations.orEmpty()
-            .filter { it.language.isNotBlank() && it.content.isNotBlank() }
-            .map { it.language }
-        val overlayCodes = item.storyEffects?.textObjects.orEmpty()
-            .flatMap { it.translations.orEmpty().entries }
-            .filter { it.key.isNotBlank() && it.value.isNotBlank() }
-            .map { it.key }
-        val presentCodes = (captionCodes + overlayCodes).distinctBy { it.lowercase() }
-        val present = presentCodes.map { languageOption(it, storyId, isTranslatable = false) }
-        if (present.isEmpty()) return emptyList()
-
-        val user = sessionRepository.currentUser.value ?: return present
-        val presentLower = presentCodes.mapTo(mutableSetOf()) { it.lowercase() }
-        val translatable = ReaderPrism.resolve(user)
-            .distinctBy { it.lowercase() }
-            .filter { it.lowercase() !in presentLower }
-            .map { languageOption(it, storyId, isTranslatable = true) }
-        return present + translatable
-    }
-
-    private fun languageOption(
-        code: String,
-        storyId: String,
-        isTranslatable: Boolean,
-    ): StoryLanguageOption {
-        val info = LanguageData.info(code)
-        return StoryLanguageOption(
-            code = code,
-            flag = info?.flag ?: "🌐",
-            label = info?.nativeName ?: code,
-            isTranslatable = isTranslatable,
-            isTranslating = languageController.isTranslating(storyId, code),
-        )
-    }
-
-    /** Les langues qui tournent : première traduction demandée, ou retraduction dont le texte n'a pas bougé. */
-    private fun translatingCodesOf(storyId: String, item: StoryItem): Set<String> =
-        languageController.translatingCodes(storyId) +
-            languageController.retranslatingCodes(storyId) { code -> item.translatedText(code) }
-
-    private fun StoryItem.translatedText(code: String): String? =
-        translations.orEmpty().firstOrNull { it.language.equals(code, ignoreCase = true) }?.content
-
-    /**
-     * « Retraduire » : la base du texte servi est mémorisée, le spinner tient jusqu'à ce qu'il change (traduction
-     * arrivée par socket ou tirée ici) ou 20 s, puis l'écran se rafraîchit seul (iOS `retranslateTimeout`).
-     */
-    fun retranslateStory(code: String) {
-        val storyId = playback.currentSlide?.id ?: return
-        val baseline = rawItems[storyId]?.translatedText(code) ?: return
-        languageController.beginRetranslation(storyId, code, baseline)
-        emit()
-        viewModelScope.launch {
-            delay(StoryViewerContentRules.RETRANSLATE_TIMEOUT_MILLIS)
-            emit()
-        }
-        requestStoryTranslation(code)
-    }
-
-    /**
-     * On-demand translation request (Prisme pull side): the viewer tapped a configured
-     * language the current slide has no content for yet. Pulls the translation, merges it
-     * into the raw item so the language becomes a live content chip, and switches the
-     * "Exploration" override to it so the slide re-renders in the requested language the
-     * moment it lands. A failed/inert translation leaves the strip to retry; a second tap
-     * while the request is in flight is ignored. Mirror of the feed card's
-     * `requestOnDemandTranslation`, scoped to the current slide.
-     */
-    fun requestStoryTranslation(code: String) {
-        val storyId = playback.currentSlide?.id ?: return
-        val item = rawItems[storyId] ?: return
-        val target = code.trim()
-        if (target.isEmpty()) return
-        if (!languageController.beginTranslation(storyId, target)) return
-        emit()
-        viewModelScope.launch {
-            try {
-                val merged = storyRepository.translateStory(item, target)
-                if (merged != null) {
-                    rawItems[storyId] = merged
-                    languageController.select(storyId, target)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Inert — a failed request leaves the strip untouched to retry.
-            } finally {
-                languageController.endTranslation(storyId, target)
-                emit()
-            }
-        }
     }
 
     private fun StoryGroup.toGroupSlides(): StoryGroupSlides {

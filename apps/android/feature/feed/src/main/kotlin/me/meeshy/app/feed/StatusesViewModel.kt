@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.EngagementSurface
 import me.meeshy.sdk.model.MeeshyUser
@@ -41,6 +43,8 @@ import me.meeshy.sdk.status.StatusRepository
 import me.meeshy.sdk.status.orderedForBar
 import me.meeshy.sdk.status.toStatusEntry
 import javax.inject.Inject
+import me.meeshy.sdk.translation.ComposeLanguageDraft
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /**
  * The mood-statuses bar — port of iOS `StatusViewModel`. Loads the `friends` (or
@@ -81,6 +85,7 @@ class StatusesViewModel @Inject constructor(
     private val clock: CacheClock,
     private val privacyPreferencesStore: PrivacyPreferencesStore,
     engagement: FeedEngagementRepository,
+    private val languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
 ) : ViewModel() {
 
     private val mode = MutableStateFlow(StatusFeedMode.FRIENDS)
@@ -474,6 +479,10 @@ class StatusesViewModel @Inject constructor(
         }
     }
 
+    /** La langue du mot d'une humeur (#26317), le temps d'une ouverture du composeur. */
+    fun moodLanguage(scope: CoroutineScope): ComposeLanguageDraft =
+        ComposeLanguageDraft(scope, languageIdentifier, ComposeLanguagePrompt.Wording.PUBLICATION)
+
     /**
      * Les humeurs en cours d'envoi. Un second Publier de la MÊME humeur pendant qu'elle part est ignoré ; une AUTRE
      * humeur part, même si la première n'est pas arrivée (#18271) : le ViewModel est partagé par toutes les ouvertures du
@@ -496,8 +505,9 @@ class StatusesViewModel @Inject constructor(
         viaUsername: String? = null,
         visibilityUserIds: List<String>? = null,
         mentions: List<PostMentionInput>? = null,
+        originalLanguage: String? = null,
     ) {
-        val mood = StatusPublishRequest(emoji, content, visibility, audioUrl, repostOfId, viaUsername, visibilityUserIds, mentions)
+        val mood = StatusPublishRequest(emoji, content, visibility, audioUrl, repostOfId, viaUsername, visibilityUserIds, mentions, originalLanguage)
         if (!publishing.add(mood)) return
         status.update { it.copy(error = null) }
         val ticket = statusBarCacheRepository.ticket()
@@ -512,6 +522,7 @@ class StatusesViewModel @Inject constructor(
                     viaUsername = viaUsername,
                     visibilityUserIds = visibilityUserIds,
                     mentions = mentions,
+                    originalLanguage = originalLanguage,
                 )
                 when (result) {
                     is NetworkResult.Success -> {

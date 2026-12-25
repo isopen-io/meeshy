@@ -19,6 +19,8 @@ from enum import Enum
 from collections import OrderedDict
 import base64
 
+from utils.audio_format import mime_type_for, read_audio_bytes
+from utils.media_input import write_recording
 from utils.served_time import served_utc
 
 from .job_webhook import admitted_webhook_url, send_job_webhook
@@ -28,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 VOICE_JOB_FAILED = "Voice translation job failed"
 VOICE_LANGUAGE_FAILED = "Voice translation failed for this language"
+
+
+class EveryLanguageFailed(Exception):
+    """Aucune langue demandée n'a été traduite."""
 
 
 class JobStatus(str, Enum):
@@ -59,14 +65,17 @@ class TranslationJob:
     audio_path: Optional[str] = None
     audio_url: Optional[str] = None
     audio_base64: Optional[str] = None
+    owns_audio: bool = False  # Fichier écrit pour cette seule tâche : effacé avec elle (#26330)
+    forgets_tracks: bool = False  # Les pistes partent vers le Gateway, qui les garde : rien n'en reste ici (#26330)
     source_language: Optional[str] = None
     target_languages: List[str] = field(default_factory=list)
-    generate_voice_clone: bool = True
+    generate_voice_clone: bool = False
     original_sender_id: Optional[str] = None  # L'auteur de la voix, quand il n'est pas le demandeur (#26323)
 
     # Options
     webhook_url: Optional[str] = None
     callback_metadata: Dict[str, Any] = field(default_factory=dict)
+    announces_to: Optional[Dict[str, str]] = None  # messageId et attachmentId, posés par le Gateway seul (#26330)
     mobile_transcription: Optional[Dict[str, Any]] = None  # Transcription existante pour optimisation
 
     # Progress
@@ -164,6 +173,8 @@ class PipelineResult:
         # Convertir translations dict en array pour le Gateway
         translations_array = []
         for lang, translation_data in self.translations.items():
+            if translation_data.get("success") is False:
+                continue
             translation_entry = {
                 "targetLanguage": lang,
                 "translatedText": translation_data.get("translated_text", ""),
@@ -204,6 +215,22 @@ class PipelineResult:
             } if self.voice_cloned else None,
             "processingTimeMs": self.processing_time_ms
         }
+
+    def to_published_dict(self) -> Dict[str, Any]:
+        """Le résultat publié vers le Gateway, son compris : lui seul peut servir la piste (#26330)."""
+        published = self.to_dict()
+        for entry in published["translations"]:
+            translation = self.translations[entry["targetLanguage"]]
+            audio = read_audio_bytes(audio_path=translation.get("audio_path"))
+            if audio:
+                entry["audioBase64"] = base64.b64encode(audio).decode("ascii")
+                entry["audioMimeType"] = translation.get("audio_mime_type") or mime_type_for(None)
+        return published
+
+    def forget_tracks(self) -> None:
+        for translation in self.translations.values():
+            if translation.get("audio_path"):
+                Path(translation["audio_path"]).unlink(missing_ok=True)
 
 
 class TranslationPipelineService:
@@ -284,6 +311,7 @@ class TranslationPipelineService:
         # CRITIQUE: Callback pour notifier quand un job est complété
         # Utilisé pour publier via ZMQ PUB vers le Gateway
         self.on_job_completed = on_job_completed
+        self.on_text_ready = None
 
         # Queue de jobs (OrderedDict pour maintenir l'ordre)
         self._jobs: OrderedDict[str, TranslationJob] = OrderedDict()
@@ -405,12 +433,16 @@ class TranslationPipelineService:
         audio_base64: Optional[str] = None,
         source_language: Optional[str] = None,
         target_languages: List[str] = None,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         webhook_url: Optional[str] = None,
         priority: JobPriority = JobPriority.NORMAL,
         callback_metadata: Dict[str, Any] = None,
         mobile_transcription: Optional[Dict[str, Any]] = None,
-        original_sender_id: Optional[str] = None
+        original_sender_id: Optional[str] = None,
+        job_id: Optional[str] = None,
+        owns_audio: bool = False,
+        forgets_tracks: bool = False,
+        announces_to: Optional[Dict[str, str]] = None
     ) -> TranslationJob:
         """
         Soumet un nouveau job de traduction async.
@@ -427,6 +459,10 @@ class TranslationPipelineService:
             priority: Priorité du job
             callback_metadata: Métadonnées pour le webhook
             original_sender_id: Compte de l'auteur de la voix (défaut : le demandeur)
+            job_id: Identifiant choisi par le demandeur, un UUID ; tout autre est remplacé
+            owns_audio: `audio_path` n'appartient qu'à cette tâche et s'efface avec elle
+            forgets_tracks: les pistes s'effacent une fois publiées vers le Gateway
+            announces_to: la pièce à qui annoncer chaque texte traduit avant sa voix
 
         Returns:
             TranslationJob créé
@@ -440,23 +476,28 @@ class TranslationPipelineService:
 
         # Créer le job
         job = TranslationJob(
-            id=self._generate_job_id(),
+            id=self._requested_job_id(job_id) or self._generate_job_id(),
             user_id=user_id,
             audio_path=audio_path,
             audio_url=audio_url,
             audio_base64=audio_base64,
+            owns_audio=owns_audio,
+            forgets_tracks=forgets_tracks,
             source_language=source_language,
             target_languages=target_languages,
             generate_voice_clone=generate_voice_clone,
             webhook_url=admitted_webhook_url(webhook_url),
             priority=priority,
             callback_metadata=callback_metadata or {},
+            announces_to=announces_to,
             mobile_transcription=mobile_transcription,
             original_sender_id=original_sender_id
         )
 
         # Ajouter à la queue
         async with self._jobs_lock:
+            if job.id in self._jobs:
+                return self._jobs[job.id]
             self._jobs[job.id] = job
             self._stats["jobs_created"] += 1
 
@@ -492,12 +533,39 @@ class TranslationPipelineService:
             return False
 
     async def _process_job(self, job_id: str, worker_id: int):
-        """Traite un job de traduction"""
-        start_time = time.time()
-
+        """Traite un job de traduction, puis efface le son qui n'était qu'à lui"""
         job = await self.get_job(job_id)
-        if not job or job.status == JobStatus.CANCELLED:
+        if not job:
             return
+        try:
+            if job.status != JobStatus.CANCELLED:
+                await self._run_job(job, worker_id)
+        finally:
+            self._discard_owned_audio(job)
+
+    def _announce_text(self, job: TranslationJob):
+        """L'annonce d'un texte traduit avant sa voix ; la voix, elle, voyage avec la fin de la tâche."""
+        if not (self.on_text_ready and job.announces_to):
+            return None
+
+        async def announce(translation: Dict[str, Any]) -> None:
+            if translation.get('sound_follows'):
+                await self.on_text_ready(job, translation)
+
+        return announce
+
+    def _discard_owned_audio(self, job: TranslationJob) -> None:
+        job.audio_base64 = None
+        if not job.owns_audio or not job.audio_path:
+            return
+        try:
+            Path(job.audio_path).unlink(missing_ok=True)
+        except OSError as e:
+            logger.error(f"[PIPELINE] ❌ Son d'entrée non effacé pour {job.id}: {type(e).__name__}")
+
+    async def _run_job(self, job: TranslationJob, worker_id: int):
+        start_time = time.time()
+        job_id = job.id
 
         logger.info(f"[PIPELINE] 🚀 Worker {worker_id} traite job {job_id}")
 
@@ -574,6 +642,7 @@ class TranslationPipelineService:
                         audio_path=audio_path,
                         audio_duration_ms=result.original_duration_ms,
                         original_sender_id=job.original_sender_id,
+                        generate_voice_clone=job.generate_voice_clone,
                         existing_voice_profile=None,
                         learn_from_audio=voice_owner_is_the_only_or_main_speaker(
                             getattr(transcription, 'speaker_count', None),
@@ -666,7 +735,7 @@ class TranslationPipelineService:
                         cloning_params=None,
                         max_workers=min(len(job.target_languages), 4),
                         source_audio_path=audio_path,
-                        on_translation_ready=None
+                        on_translation_ready=self._announce_text(job)
                     )
 
                     logger.info(f"[PIPELINE] ✅ Mono-speaker: {len(translations)} langues traduites")
@@ -680,6 +749,7 @@ class TranslationPipelineService:
                         "translated_text": translated_audio.translated_text,
                         "audio_path": translated_audio.audio_path,
                         "audio_url": translated_audio.audio_url,
+                        "audio_mime_type": translated_audio.audio_mime_type,
                         "duration_ms": translated_audio.duration_ms,
                         "voice_cloned": translated_audio.voice_cloned,
                         "voice_quality": translated_audio.voice_quality,
@@ -692,12 +762,8 @@ class TranslationPipelineService:
                 import traceback
                 traceback.print_exc()
 
-                # Fallback sur toutes les langues
-                for target_lang in job.target_languages:
-                    result.translations[target_lang] = {
-                        "error": VOICE_LANGUAGE_FAILED,
-                        "success": False
-                    }
+            for target_lang in job.target_languages:
+                result.translations.setdefault(target_lang, {"error": VOICE_LANGUAGE_FAILED, "success": False})
 
             # ═══════════════════════════════════════════════════════════════
             # ÉTAPE 5: FINALISER
@@ -707,13 +773,16 @@ class TranslationPipelineService:
             processing_time = int((time.time() - start_time) * 1000)
             result.processing_time_ms = processing_time
 
+            job._pipeline_result = result
+            if not any(translation["success"] for translation in result.translations.values()):
+                raise EveryLanguageFailed(VOICE_LANGUAGE_FAILED)
+
             # Marquer comme terminé
             job.status = JobStatus.COMPLETED
             job.progress = 100
             job.current_step = "completed"
             job.completed_at = datetime.now(timezone.utc)
             job.result = result.to_dict()
-            job._pipeline_result = result
 
             # Stats
             self._stats["jobs_completed"] += 1
@@ -742,8 +811,9 @@ class TranslationPipelineService:
             traceback.print_exc()
 
             job.status = JobStatus.FAILED
-            job.error = VOICE_JOB_FAILED
-            job.error_code = type(e).__name__
+            every_language_failed = isinstance(e, EveryLanguageFailed)
+            job.error = VOICE_LANGUAGE_FAILED if every_language_failed else VOICE_JOB_FAILED
+            job.error_code = "translation_failed" if every_language_failed else type(e).__name__
             job.completed_at = datetime.now(timezone.utc)
             self._stats["jobs_failed"] += 1
 
@@ -786,9 +856,9 @@ class TranslationPipelineService:
             # Décoder le base64
             temp_path = self.audio_output_dir / f"input_{job.id}.wav"
             audio_data = base64.b64decode(job.audio_base64)
-            with open(temp_path, 'wb') as f:
-                f.write(audio_data)
-            return str(temp_path)
+            job.owns_audio = True
+            job.audio_path = str(temp_path)
+            return await asyncio.to_thread(write_recording, temp_path, audio_data)
 
         if job.audio_url:
             # TODO: Télécharger depuis l'URL
@@ -809,6 +879,14 @@ class TranslationPipelineService:
         if not job.webhook_url:
             return
         await send_job_webhook(job.webhook_url, webhook_payload(job))
+
+    @staticmethod
+    def _requested_job_id(job_id: Optional[str]) -> Optional[str]:
+        """L'UUID du demandeur, qui peut ainsi inscrire la tâche AVANT de l'envoyer (#26330)."""
+        try:
+            return str(uuid.UUID(job_id)) if job_id else None
+        except (ValueError, AttributeError, TypeError):
+            return None
 
     def _generate_job_id(self) -> str:
         """Identifiant opaque (#19292) : aucun fragment de l'utilisateur ni de l'heure."""
@@ -854,7 +932,7 @@ class TranslationPipelineService:
         user_id: str,
         audio_path: str,
         target_languages: List[str],
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         source_language: Optional[str] = None,
         mobile_transcription: Optional[Dict[str, Any]] = None,
         original_sender_id: Optional[str] = None

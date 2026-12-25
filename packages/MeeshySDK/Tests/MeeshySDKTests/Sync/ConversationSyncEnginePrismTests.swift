@@ -34,11 +34,15 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
                 id: "u-me", username: "me", systemLanguage: "de", regionalLanguage: "fr"
             )
         }
+        // Le lecteur a choisi « Traduire automatiquement » : sans ce choix, une citation se grave en original (#26314).
+        TranslationDisplayStore.shared.reset()
+        TranslationDisplayStore.shared.adoptAccount("translated")
     }
 
     override func tearDown() async throws {
         let restored = originalUser
         await MainActor.run { AuthManager.shared.currentUser = restored }
+        TranslationDisplayStore.shared.reset()
         try await super.tearDown()
     }
 
@@ -114,6 +118,18 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
         XCTAssertEqual(quote?.previewText, "Hello", "nil ⇒ l'original, jamais `translations.first`")
     }
 
+    func test_ensureMessages_withoutTheAutomaticChoice_servesTheOriginal() async throws {
+        TranslationDisplayStore.shared.reset()
+        let service = MockMessageService()
+        service.listResult = .success(try makeResponse(quotedTranslations: [translation("fr", "Bonjour")]))
+        let (engine, cache) = try makeEngine(messageService: service)
+
+        await engine.ensureMessages(for: "conv1", force: true)
+
+        let quote = await cachedQuote(in: cache)
+        XCTAssertEqual(quote?.previewText, "Hello", "l'original par défaut vaut aussi pour la citation (#26314)")
+    }
+
     // MARK: - fetchOlderMessages
 
     func test_fetchOlderMessages_servesTheQuoteInTheReaderLanguage() async throws {
@@ -179,7 +195,7 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
         let persistenceUnit = try Self.unit(of: "Persistence/MessagePersistenceActor")
         XCTAssertTrue(persistenceUnit.contains("func upsertFromAPIMessages("),
                       "l'unité doit porter le puits — une lecture qui ne le voit pas ne garde rien")
-        XCTAssertFalse(persistenceUnit.contains("Self.readerPrism()"),
+        XCTAssertFalse(persistenceUnit.contains("Self.readerPrism("),
                        "aucune lecture du MainActor dans la boucle d'écriture — le prisme se résout à la mise en file")
 
         // Et le prisme mis en file est LA descente de la bulle (`ReaderPrism`),
@@ -187,7 +203,7 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
         // gravent deux citations pour un même message, et chaque ouverture
         // rejoue un changement de ligne pour un contenu identique.
         let readerPrism = try Self.source("Persistence/MessagePersistenceActor+ReaderPrism.swift")
-        XCTAssertTrue(readerPrism.contains("ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
+        XCTAssertTrue(readerPrism.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversationId)"),
                       "`readerPrism()` doit servir la descente stricte du lecteur — celle que la bulle affiche")
         XCTAssertFalse(readerPrism.contains("preferredContentLanguages"),
                        "`preferredContentLanguages` replie sur « fr » et ignore la locale de l'appareil : deux prismes graveraient deux citations")

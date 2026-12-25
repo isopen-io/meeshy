@@ -44,7 +44,7 @@ extension ConversationListView {
             // B1 (Prisme Linguistique) — resolved once at row creation
             // time. Re-evaluates when AuthManager publishes a new currentUser
             // because the parent body re-runs on @Published changes.
-            preferredContentLanguages: passContext.preferredContentLanguages,
+            preferredContentLanguages: passContext.displayedLanguages(in: conversation.id),
             previewFingerprint: conversationViewModel.previewLoader.fingerprint(for: conversation.id),
             previewLoader: conversationViewModel.previewLoader,
             leadingActions: swipeActions.leadingSwipeActions(for: conversation),

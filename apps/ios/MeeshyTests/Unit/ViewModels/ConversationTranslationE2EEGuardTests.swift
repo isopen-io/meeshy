@@ -6,10 +6,9 @@ import MeeshySDK
 
 /// **Aucun texte clair ne part vers la traduction SERVEUR d'un message que le
 /// serveur ne lit pas** (#11214, fail-closed). Le menu « Traduire » d'une
-/// conversation chiffrée de bout en bout appelait `translationService.translate`
-/// avec le clair déchiffré : le serveur recevait exactement ce que le chiffrement
-/// lui retire. La traduction y passe par l'appareil (`DeviceTranslationCoordinator`) ;
-/// une demande serveur est refusée AVANT tout appel, et le refus est dit.
+/// conversation chiffrée de bout en bout envoyait le clair déchiffré : le serveur
+/// recevait exactement ce que le chiffrement lui retire. La traduction y passe par
+/// l'appareil (`DeviceTranslationCoordinator`) ; rien n'est demandé au serveur.
 @MainActor
 final class ConversationTranslationE2EEGuardTests: XCTestCase {
 
@@ -18,13 +17,11 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
 
     private func makeSUT(
         regimeMemory: any EndToEndRegimeMemoryProviding = EndToEndRegimeMemory(defaults: nil)
-    ) -> (ConversationViewModel, MockTranslationService, MockAttachmentTranslationService) {
+    ) -> ConversationViewModel {
         let auth = MockAuthManager()
         auth.simulateLoggedIn(user: MeeshyUser(id: "000000000000000000000088", username: "lecteur", displayName: "Lecteur", systemLanguage: "fr"))
         let pool = try! DatabaseQueue()
         try! MessageDatabaseMigrations.runAll(on: pool)
-        let translation = MockTranslationService()
-        let audio = MockAttachmentTranslationService()
         let sut = ConversationViewModel(
             conversationId: conversationId,
             authManager: auth,
@@ -35,79 +32,53 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
             messageSocket: MockMessageSocket(),
             dependencies: ConversationDependencies(
                 persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: regimeMemory)
-            ),
-            translationService: translation,
-            attachmentTranslationService: audio
+            )
         )
-        return (sut, translation, audio)
+        sut.translationRequests = .isolated()
+        return sut
     }
 
-    private func encryptedMessage() -> Message {
-        Message(id: messageId, conversationId: conversationId, senderId: "p-1", content: "Bonjour",
-                isEncrypted: true, encryptionMode: "e2ee")
+    private func plainMessage(
+        attachments: [MeeshyMessageAttachment] = [], content: String = "Hello", encryptionMode: String? = nil
+    ) -> Message {
+        Message(id: messageId, conversationId: conversationId, senderId: "p-1", content: content, originalLanguage: "en",
+                isEncrypted: encryptionMode != nil, encryptionMode: encryptionMode, attachments: attachments)
     }
 
-    func test_text_inAnEndToEndConversation_neverReachesTheServer() async {
-        let (sut, translation, _) = makeSUT()
-        var refusals: [ConversationViewModel.TranslationRequestFailure] = []
-        let token = sut.translationRequestFailed.sink { refusals.append($0) }
-        defer { token.cancel() }
-
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Bonjour", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: "e2ee"
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 0)
-        XCTAssertEqual(refusals.map(\.kind), [.text], "le refus est DIT : la feuille quitte son état « en cours »")
-        XCTAssertNil(sut.messageTranslations[messageId])
-        XCTAssertFalse(sut.translatingTextLanguages[messageId]?.contains("en") ?? false)
+    private func vocal() -> MeeshyMessageAttachment {
+        MeeshyMessageAttachment(id: "att-1", messageId: messageId, fileName: "a.m4a", originalName: "a.m4a", mimeType: "audio/m4a",
+                                fileSize: 1024, filePath: "/a.m4a", fileUrl: "https://cdn/a.m4a", uploadedBy: "p-1")
     }
 
-    func test_text_ofAnEncryptedMessage_neverReachesTheServer_evenInAPlainConversation() async {
-        let (sut, translation, _) = makeSUT()
-        sut.messages = [encryptedMessage()]
-
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Bonjour", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: nil
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 0)
+    /// Ce qui part au serveur quand « Voir en français » est touché.
+    private func askedOfTheServer(
+        _ message: Message, mode: String?, regimeMemory: any EndToEndRegimeMemoryProviding = EndToEndRegimeMemory(defaults: nil)
+    ) -> [String] {
+        let sut = makeSUT(regimeMemory: regimeMemory)
+        sut.currentConversation = MeeshyConversation(id: conversationId, identifier: conversationId, encryptionMode: mode)
+        sut.messages = [message]
+        sut.showLanguage("fr", for: messageId)
+        return sut.translationRequests.ledger.unsent.map(\.key).sorted()
     }
 
-    func test_text_anUnknownConversationMode_failsClosed() async {
-        let (sut, translation, _) = makeSUT()
-
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Bonjour", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: "inconnu"
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 0, "un régime inconnu se lit comme un régime que le serveur ne lit pas")
+    func test_showLanguage_inAnEndToEndConversation_asksNothingOfTheServer() {
+        let asked = askedOfTheServer(plainMessage(attachments: [vocal()]), mode: "e2ee")
+        XCTAssertEqual(asked, [])
     }
 
-    func test_audio_inAnEndToEndConversation_neverReachesTheServer() async {
-        let (sut, _, audio) = makeSUT()
-
-        await sut.requestAudioTranslation(
-            messageId: messageId, attachmentId: "att-1", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: "e2ee"
-        )
-
-        XCTAssertEqual(audio.translateCallCount, 0)
-        XCTAssertFalse(sut.translatingAudioLanguages[messageId]?.contains("en") ?? false)
+    func test_showLanguage_onAnEncryptedMessage_asksNothingOfTheServer_evenInAPlainConversation() {
+        let asked = askedOfTheServer(plainMessage(encryptionMode: "e2ee"), mode: nil)
+        XCTAssertEqual(asked, [])
     }
 
-    func test_text_inAServerReadableConversation_stillTranslates() async {
-        let (sut, translation, _) = makeSUT()
+    func test_showLanguage_anUnknownConversationMode_failsClosed() {
+        let asked = askedOfTheServer(plainMessage(), mode: "inconnu")
+        XCTAssertEqual(asked, [], "un régime inconnu se lit comme un régime que le serveur ne lit pas")
+    }
 
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Bonjour", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: "server"
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 1)
+    func test_showLanguage_inAServerReadableConversation_asksForTheTextAndTheVoice() {
+        let asked = askedOfTheServer(plainMessage(attachments: [vocal()]), mode: "server")
+        XCTAssertEqual(asked, ["attachment|att-1||fr", "message|\(messageId)||fr"])
     }
 
     // MARK: - Un message en clair dans une conversation chiffrée (#11380)
@@ -141,7 +112,8 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
         enabledAt: Date? = Date(timeIntervalSince1970: 1_000),
         regimeMemory: any EndToEndRegimeMemoryProviding = EndToEndRegimeMemory(defaults: nil)
     ) -> ConversationViewModel {
-        let (sut, _, _) = makeSUT(regimeMemory: regimeMemory)
+        translateAutomatically()
+        let sut = makeSUT(regimeMemory: regimeMemory)
         sut.currentConversation = conversation(mode: mode, enabledAt: enabledAt)
         sut.messages = [message]
         sut.messageTranslations[messageId] = [clearTranslation()]
@@ -217,7 +189,7 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
         let message = decryptedOnDevice()
         let sut = thread(mode: "e2ee", message: message)
 
-        sut.setActiveTranslation(for: messageId, translation: clearTranslation())
+        sut.setBubbleActiveDisplayLanguage("fr", for: messageId)
 
         XCTAssertNil(sut.preferredTranslation(for: messageId))
     }
@@ -278,7 +250,7 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
         let memory = EndToEndRegimeMemory(defaults: nil)
         _ = memory.resolve(conversationId: conversationId, served: EndToEndRegime(encryptionMode: "e2ee", enabledAt: activation))
         let message = forgedPlaintext()
-        let (sut, _, _) = makeSUT(regimeMemory: memory)
+        let sut = makeSUT(regimeMemory: memory)
         sut.messages = [message]
         sut.messageTranslations[messageId] = [clearTranslation()]
 
@@ -392,36 +364,17 @@ final class ConversationTranslationE2EEGuardTests: XCTestCase {
 
     /// Le serveur ressert un message déchiffré sur l'appareil étiqueté
     /// « server » : son clair ne part pas à la traduction du serveur.
-    func test_text_ofAMessageDecryptedOnDevice_relabeledServerReadable_neverReachesTheServer() async {
-        let (sut, translation, _) = makeSUT(regimeMemory: rememberedEndToEnd())
-        var message = Message(id: messageId, conversationId: conversationId, senderId: "p-1", content: "Q2lwaGVy",
-                              isEncrypted: true, encryptionMode: "server")
-        message.adoptDecryptedContent("Salut")
-        sut.messages = [message]
-
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Salut", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: nil
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 0)
+    func test_showLanguage_onAMessageDecryptedOnDevice_relabeledServerReadable_asksNothingOfTheServer() {
+        var message = plainMessage(content: "Q2lwaGVy", encryptionMode: "server")
+        message.adoptDecryptedContent("Hi")
+        let asked = askedOfTheServer(message, mode: nil, regimeMemory: rememberedEndToEnd())
+        XCTAssertEqual(asked, [])
     }
 
     /// Une conversation vue chiffrée, servie sans mode : la traduction se fait sur l'appareil.
-    func test_text_inAConversationRememberedEncrypted_servedWithoutMode_neverReachesTheServer() async {
-        let (sut, translation, audio) = makeSUT(regimeMemory: rememberedEndToEnd())
-
-        await sut.requestTextTranslation(
-            messageId: messageId, content: "Bonjour", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: nil
-        )
-        await sut.requestAudioTranslation(
-            messageId: messageId, attachmentId: "att-1", sourceLanguage: "fr", targetLanguage: "en",
-            conversationEncryptionMode: "server"
-        )
-
-        XCTAssertEqual(translation.translateCallCount, 0)
-        XCTAssertEqual(audio.translateCallCount, 0)
+    func test_showLanguage_inAConversationRememberedEncrypted_servedWithoutMode_asksNothingOfTheServer() {
+        let asked = askedOfTheServer(plainMessage(attachments: [vocal()]), mode: nil, regimeMemory: rememberedEndToEnd())
+        XCTAssertEqual(asked, [])
     }
 
     // MARK: - Une conversation vue chiffrée le reste (#12949)

@@ -19,8 +19,6 @@ class MessageActionMenuTest {
         isPending: Boolean = false,
         isFailed: Boolean = false,
         isOutgoing: Boolean = false,
-        isTranslated: Boolean = false,
-        isShowingOriginal: Boolean = false,
         isStarred: Boolean = false,
         canEdit: Boolean = false,
         canDeleteForEveryone: Boolean = false,
@@ -40,8 +38,6 @@ class MessageActionMenuTest {
         isPending = isPending,
         isFailed = isFailed,
         isOutgoing = isOutgoing,
-        isTranslated = isTranslated,
-        isShowingOriginal = isShowingOriginal,
         isStarred = isStarred,
         canEdit = canEdit,
         canDeleteForEveryone = canDeleteForEveryone,
@@ -170,8 +166,6 @@ class MessageActionMenuTest {
             MessageActionMenu.actions(
                 ctx(
                     isOutgoing = true,
-                    isTranslated = true,
-                    isShowingOriginal = false,
                     canEdit = true,
                     canDeleteForEveryone = true,
                     pinAction = PinAction.Pin,
@@ -180,8 +174,6 @@ class MessageActionMenuTest {
         ).containsExactly(
             MessageAction.Reply,
             MessageAction.Forward,
-            MessageAction.ShowOriginal,
-            MessageAction.ExploreLanguages,
             MessageAction.Copy,
             MessageAction.Pin,
             MessageAction.Star,
@@ -189,34 +181,6 @@ class MessageActionMenuTest {
             MessageAction.DeleteForEveryone,
             MessageAction.DeleteForMe,
         ).inOrder()
-    }
-
-    // MARK: - translation branch
-
-    @Test
-    fun a_translated_message_showing_translation_offers_to_show_the_original() {
-        val actions = MessageActionMenu.actions(ctx(isTranslated = true, isShowingOriginal = false))
-        assertThat(actions).contains(MessageAction.ShowOriginal)
-        assertThat(actions).doesNotContain(MessageAction.ShowTranslation)
-        assertThat(actions).contains(MessageAction.ExploreLanguages)
-    }
-
-    @Test
-    fun a_translated_message_showing_the_original_offers_to_show_the_translation() {
-        val actions = MessageActionMenu.actions(ctx(isTranslated = true, isShowingOriginal = true))
-        assertThat(actions).contains(MessageAction.ShowTranslation)
-        assertThat(actions).doesNotContain(MessageAction.ShowOriginal)
-        assertThat(actions).contains(MessageAction.ExploreLanguages)
-    }
-
-    @Test
-    fun an_untranslated_message_drops_the_translation_actions() {
-        val actions = MessageActionMenu.actions(ctx(isTranslated = false))
-        assertThat(actions).containsNoneOf(
-            MessageAction.ShowOriginal,
-            MessageAction.ShowTranslation,
-            MessageAction.ExploreLanguages,
-        )
     }
 
     // MARK: - pin branch

@@ -102,10 +102,9 @@ struct StoryCommentThreadWriter {
 /// place pour l'auteur. Un fichier par responsabilité.
 extension StoryViewerView {
 
-    func makeStoryCommentRow(_ comment: FeedComment, readerLanguages: [String]) -> StoryCommentRowView {
+    func makeStoryCommentRow(_ comment: FeedComment) -> StoryCommentRowView {
         StoryCommentRowView(
             comment: comment,
-            readerLanguages: readerLanguages,
             reactions: commentSession.hearts.tally(of: comment),
             onReply: {
                 withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
@@ -137,7 +136,7 @@ extension StoryViewerView {
             onRemove: ContentRemovalOffer.comment(comment) { reason in
                 Task { await storyCommentWriter?.remove(comment, reason: reason) }
             }, commentsClosed: currentStory?.commentsClosed == true,
-            onRequestTranslation: CommentSheetRules.translationRequester(postId: currentStory?.id, commentId: comment.id),
+            translationStoryId: currentStory?.id,
             onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
         )
     }

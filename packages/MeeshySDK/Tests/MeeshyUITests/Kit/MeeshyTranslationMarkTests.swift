@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import SwiftUI
+import MeeshySDK
 @testable import MeeshyUI
 
 /// K51 — la marque de traduction lue comme des VALEURS : le mode déduit, la bascule
@@ -102,6 +103,28 @@ struct MeeshyTranslationMarkTests {
         #expect(MeeshyTranslationMarkWords.toggle(mode: .original, bundle: fr, locale: locale) == "Voir la traduction")
         #expect(MeeshyTranslationMarkWords.toggleValue(mode: .translated, bundle: fr, locale: locale) == "traduction affichée")
         #expect(MeeshyTranslationMarkWords.toggleValue(mode: .original, bundle: fr, locale: locale) == "original affiché")
+    }
+
+    @Test("l'action n'est que son verbe : ni mention, ni point, jamais repliée, cible de 44 pt")
+    func action_isItsVerbAlone() {
+        let action = Self.recipe(density: .action, mode: .original, width: 120)
+        #expect(action.showsToggle && action.acceptsToggle)
+        #expect(!action.showsMention && !action.showsSeparator && !action.wrapsToggle)
+        #expect(action.tapTarget == 44)
+        #expect(!Self.recipe(density: .action, isPending: true).acceptsToggle)
+    }
+
+    @Test("le verbe nomme la langue proposée, dans la langue de l'interface")
+    @MainActor
+    func see_namesTheLanguage() throws {
+        let fr = try KitAtomVectors.lproj("fr", bundle: .module)
+        let en = try KitAtomVectors.lproj("en", bundle: .module)
+        #expect(MeeshyTranslationMarkWords.see(in: "fr", bundle: fr, locale: Locale(identifier: "fr")) == "Voir en français")
+        #expect(MeeshyTranslationMarkWords.see(in: "fr", bundle: en, locale: Locale(identifier: "en")) == "See in French")
+        let words = MeeshyTranslationSheetWords(locale: Locale(identifier: "fr"), bundle: fr)
+        #expect(words.pill(.success, language: "en") == "Traduction en anglais prête")
+        #expect(words.pill(.error, language: "en") == "La traduction en anglais n’a pas abouti")
+        #expect(words.manyReady(3) == "3 traductions sont prêtes")
     }
 
     @Test("garde de source : aucun type du domaine, aucun code de langue, aucun résolveur du Prisme, aucun singleton, aucun verre dessiné")

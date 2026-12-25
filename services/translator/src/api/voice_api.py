@@ -25,6 +25,7 @@ from datetime import datetime
 from enum import Enum
 
 from api.service_auth import require_service_token
+from utils.media_input import UnreadableRecording, write_recording
 from utils.served_time import served_utc
 from utils.voice_cache_guard import (
     INVALID_USER_ID_DETAIL,
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 VOICE_JOB_SUBMIT_FAILED_DETAIL = "Voice translation job could not be submitted"
 VOICE_PROFILE_READ_FAILED_DETAIL = "Voice profile could not be read"
+UNREADABLE_AUDIO_DETAIL = "Unreadable audio"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -47,7 +49,7 @@ class TranslateRequest(BaseModel):
     """Requête de traduction vocale"""
     target_languages: List[str] = Field(default=["en"], description="Target languages")
     source_language: Optional[str] = Field(None, description="Source language (auto-detect if not provided)")
-    generate_voice_clone: bool = Field(True, description="Clone the speaker's voice")
+    generate_voice_clone: bool = Field(False, description="Clone the speaker's voice")
     audio_base64: Optional[str] = Field(None, description="Audio encoded in base64")
 
 
@@ -55,7 +57,7 @@ class TranslateAsyncRequest(BaseModel):
     """Requête de traduction async"""
     target_languages: List[str] = Field(default=["en"])
     source_language: Optional[str] = None
-    generate_voice_clone: bool = True
+    generate_voice_clone: bool = False
     webhook_url: Optional[str] = Field(None, description="URL to call when job completes")
     priority: int = Field(1, ge=0, le=3, description="Job priority (0=low, 3=urgent)")
     callback_metadata: Optional[Dict[str, Any]] = None
@@ -259,7 +261,7 @@ def create_voice_api_router(
         audio: UploadFile = File(..., description="Audio file to translate"),
         target_languages: str = Form("en", description="Comma-separated target languages"),
         source_language: Optional[str] = Form(None),
-        generate_voice_clone: bool = Form(True),
+        generate_voice_clone: bool = Form(False),
         authorization: Optional[str] = Header(None)
     ):
         """
@@ -272,7 +274,7 @@ def create_voice_api_router(
             audio: Source audio file (multipart/form-data)
             target_languages: Comma-separated target language codes (e.g., "en,fr,es")
             source_language: Source language code (auto-detect if not provided)
-            generate_voice_clone: Clone the speaker's voice for TTS (default: True)
+            generate_voice_clone: Clone the speaker's voice for TTS (default: False)
             authorization: Bearer token for authentication
 
         Returns:
@@ -341,7 +343,7 @@ def create_voice_api_router(
         audio: UploadFile = File(...),
         target_language: str = Form("en"),
         source_language: Optional[str] = Form(None),
-        generate_voice_clone: bool = Form(True),
+        generate_voice_clone: bool = Form(False),
         output_format: str = Form("mp3"),
         authorization: Optional[str] = Header(None)
     ):
@@ -355,7 +357,7 @@ def create_voice_api_router(
             audio: Source audio file to translate
             target_language: Target language code (default: en)
             source_language: Source language code (auto-detect if not provided)
-            generate_voice_clone: Clone the speaker's voice (default: True)
+            generate_voice_clone: Clone the speaker's voice (default: False)
             output_format: Output audio format: mp3, wav (default: mp3)
             authorization: Bearer token for authentication
 
@@ -399,7 +401,7 @@ def create_voice_api_router(
         audio: UploadFile = File(...),
         target_languages: str = Form("en"),
         source_language: Optional[str] = Form(None),
-        generate_voice_clone: bool = Form(True),
+        generate_voice_clone: bool = Form(False),
         webhook_url: Optional[str] = Form(None),
         priority: int = Form(1),
         authorization: Optional[str] = Header(None)
@@ -414,7 +416,7 @@ def create_voice_api_router(
             audio: Source audio file (multipart/form-data)
             target_languages: Comma-separated target language codes
             source_language: Source language code (auto-detect if not provided)
-            generate_voice_clone: Clone the speaker's voice (default: True)
+            generate_voice_clone: Clone the speaker's voice (default: False)
             webhook_url: URL to call when job completes (optional)
             priority: Job priority 0-3 (0=low, 1=normal, 2=high, 3=urgent)
             authorization: Bearer token for authentication
@@ -448,7 +450,8 @@ def create_voice_api_router(
                 target_languages=target_langs,
                 generate_voice_clone=generate_voice_clone,
                 webhook_url=webhook_url,
-                priority=JobPriority(priority)
+                priority=JobPriority(priority),
+                owns_audio=True
             )
 
             return JobResponse(
@@ -658,7 +661,11 @@ def create_voice_api_router(
             raise HTTPException(status_code=503, detail="Voice analyzer not available")
 
         temp_path1 = await _save_upload(audio1, UPLOAD_DIR, prefix="compare1_")
-        temp_path2 = await _save_upload(audio2, UPLOAD_DIR, prefix="compare2_")
+        try:
+            temp_path2 = await _save_upload(audio2, UPLOAD_DIR, prefix="compare2_")
+        except HTTPException:
+            temp_path1.unlink(missing_ok=True)
+            raise
 
         try:
             result = await voice_analyzer.compare(
@@ -941,9 +948,10 @@ def create_voice_api_router(
         suffix = Path(upload.filename).suffix if upload.filename else ".wav"
         temp_path = directory / f"{prefix}{uuid.uuid4()}{suffix}"
 
-        with open(temp_path, "wb") as f:
-            content = await upload.read()
-            f.write(content)
+        try:
+            await asyncio.to_thread(write_recording, temp_path, await upload.read())
+        except UnreadableRecording:
+            raise HTTPException(status_code=400, detail=UNREADABLE_AUDIO_DETAIL) from None
 
         return temp_path
 

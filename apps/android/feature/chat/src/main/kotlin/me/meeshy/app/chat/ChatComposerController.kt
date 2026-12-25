@@ -26,9 +26,7 @@ import me.meeshy.sdk.composer.ComposerSendKind
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.ComposeLanguageDetector
 import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -68,6 +66,9 @@ import me.meeshy.sdk.reaction.RecentEmojiStore
 import me.meeshy.sdk.session.AnonymousSessionStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.ComposeLanguageGate
+import me.meeshy.sdk.translation.ComposeLanguageHold
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 
 /**
  * The composer of the conversation screen: the draft and its durable autosave, the
@@ -96,7 +97,7 @@ internal class ChatComposerController(
     private val pendingTray: () -> ComposerTrayController? = { null },
     private val composerText: ComposerTextHolder = ComposerTextHolder(),
     private val recentEmojis: RecentEmojiStore? = null,
-    private val languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
+    languageIdentifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
     mentionContacts: MentionContacts = MentionContacts.None,
     private val endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
     private val pendingPreviews: PendingMediaPreviewing = PendingMediaPreviewing.None,
@@ -119,6 +120,16 @@ internal class ChatComposerController(
     val mentionOpenness: StateFlow<Boolean?> get() = opennessReader.known
 
     fun rememberMentionOpenness(value: Boolean?) = opennessReader.remember(value)
+
+    private val languageHold = ComposeLanguageHold(
+        scope = scope,
+        gate = ComposeLanguageGate(languageIdentifier) { state.value.composerLanguageSeed },
+        wording = ComposeLanguagePrompt.Wording.MESSAGE,
+        ask = { question -> state.update { it.copy(languageQuestion = question) } },
+    )
+
+    /** La pastille telle qu'elle était quand « Modifier » a pris la barre. */
+    private var languageBeforeEdit: ComposerLanguageState? = null
 
     private var isEmittingTyping = false
     private var typingReemitJob: Job? = null
@@ -210,7 +221,7 @@ internal class ChatComposerController(
                 pendingEffects = restored.effects,
                 composerLanguage = restored.selectedLanguage
                     ?.let { current.composerLanguage.withManualPick(it) }
-                    ?: current.composerLanguage.onDraftReplaced(restored.text),
+                    ?: current.composerLanguage.forNextDraft(),
             )
         }
     }
@@ -252,9 +263,8 @@ internal class ChatComposerController(
     }
 
     /**
-     * Overrides the composer's source language from the language picker. The pick
-     * wins over live detection and freezes further analysis until the composer is
-     * cleared on send (iOS `TextAnalyzer.setLanguageOverride`).
+     * La langue choisie à la pastille : elle reste tant que la barre est ouverte, et la question de langue ne se
+     * pose pas pour ce brouillon (#26317).
      */
     fun onComposerLanguagePicked(code: String) {
         state.update { it.copy(composerLanguage = it.composerLanguage.withManualPick(code)) }
@@ -272,10 +282,9 @@ internal class ChatComposerController(
      * [ChatUiState.pendingEffects] are read from state and persisted too, so a self-destruct
      * duration or a confetti effect armed but not yet sent survives navigation (iOS
      * `MessageDraft.effectFlags`/`isBlurEnabled`/`ephemeralDurationRawValue` parity). The manual
-     * composer-language pick ([ComposerLanguageState.manualOverride]) is likewise read from state
+     * composer-language pick ([ComposerLanguageState.chosen]) is likewise read from state
      * and persisted, so a deliberate language override rides along the draft (iOS
-     * `MessageDraft.selectedLanguage` parity) — live detection is not persisted, it re-derives from
-     * the restored text.
+     * `MessageDraft.selectedLanguage` parity).
      */
     private fun persistDraft(rawText: String, replyToId: String?) {
         if (state.value.isEditing) return
@@ -287,7 +296,7 @@ internal class ChatComposerController(
             nowIso = java.time.Instant.ofEpochMilli(clock.nowMillis()).toString(),
             previous = lastPersistedDraft,
             effects = state.value.pendingEffects,
-            selectedLanguage = state.value.composerLanguage.manualOverride,
+            selectedLanguage = state.value.composerLanguage.chosen,
         )
         lastPersistedDraft = when (decision) {
             is DraftPersist.Save -> decision.draft
@@ -424,7 +433,7 @@ internal class ChatComposerController(
         stopTypingEmission()
         val editingId = state.value.editingMessageId
         if (editingId != null) {
-            if (text == editingOriginal?.trim()) {
+            if (text == editingOriginal?.trim() && editedLanguage(editingId) == null) {
                 cancelEdit()
                 return
             }
@@ -446,14 +455,13 @@ internal class ChatComposerController(
         if (place != null && !ComposerSendGate.evaluate(ComposerSendKind.LOCATION, state.value.composerAffordances, state.value.slowModeState(sentAtMillis)).allowed) return
         if (!stagedKindsAllowed(tray, sentAtMillis)) return
         val user = sessionRepository.currentUser.value ?: return
+        if (languageHold.holds(text, state.value.composerLanguage, ::send)) return
         val replyToId = state.value.replyingToMessageId
         val effects = state.value.pendingEffects
         // #14591 — fixé au geste : un fil chiffré de bout en bout n'envoie JAMAIS par le chemin en clair.
         val endToEndPeer = if (state.value.isEndToEnd) state.value.directPeerUserId ?: return else null
         val batch = tray?.takeForSend()
-        // A manual pick is the source language; otherwise the text is identified at send, the
-        // sender's own language as the fallback — never a partial detection of the typing (#12484).
-        val manualLanguage = state.value.composerLanguage.manualOverride
+        val sentLanguage = state.value.composerLanguageCode
         val textOrigin = ComposerDraftOrigin.declared(composerText.state.origin, text)
         composerText.clear()
         mentions.reset()
@@ -465,7 +473,7 @@ internal class ChatComposerController(
                 pendingEffects = MessageEffects(),
                 isEffectsPickerOpen = false,
                 lastSelfSentAtMillis = sentAtMillis,
-                composerLanguage = ComposerLanguageState(),
+                composerLanguage = it.composerLanguage.forNextDraft(),
             )
         }
         _pendingPlace.value = null
@@ -476,18 +484,6 @@ internal class ChatComposerController(
         val gesture = mediaUploadQueue.ticket()
         scope.launch(gesture.asCoroutineContext()) {
             try {
-                val senderLanguage = LanguageResolver.resolveUserLanguage(user)
-                // Une pièce sans légende n'a aucun texte à identifier : sa bulle ne passe pas derrière l'identifieur.
-                val sentLanguage = if (batch != null && text.isBlank()) {
-                    manualLanguage ?: senderLanguage
-                } else {
-                    ComposeLanguageDetector.originalLanguageAtSend(
-                        text = text,
-                        manual = manualLanguage,
-                        senderLanguage = senderLanguage,
-                        identifier = languageIdentifier,
-                    )
-                }
                 // Un lieu qui voyage avec des pièces ou un collage part en message à lui, d'abord :
                 // le texte et les pièces gardent leur envoi, le lieu n'est jamais perdu.
                 val placeAlone = place != null && (batch != null || clipboard != null)
@@ -501,13 +497,13 @@ internal class ChatComposerController(
                     )
                 }
                 if (batch != null) {
-                    if (clipboard != null) sendClipboardContent(text, clipboard, user, replyToId, effects, textOrigin)
+                    if (clipboard != null) sendClipboardContent(text, clipboard, sentLanguage, user, replyToId, effects, textOrigin)
                     sendStagedBatch(
                         tray, batch, if (clipboard != null) "" else text, sentLanguage, user,
                         if (clipboard != null) null else replyToId, effects, textOrigin.takeIf { clipboard == null },
                     )
                 } else if (clipboard != null) {
-                    sendClipboardContent(text, clipboard, user, replyToId, effects, textOrigin)
+                    sendClipboardContent(text, clipboard, sentLanguage, user, replyToId, effects, textOrigin)
                 } else if (endToEndPeer != null) {
                     endToEnd.sendText(conversationId, endToEndPeer, text, sentLanguage, user, replyToId, effects)
                 } else {
@@ -532,6 +528,16 @@ internal class ChatComposerController(
         }
     }
 
+    /** La réponse à la question, et l'envoi suit : la langue vaut pour ce brouillon. */
+    fun answerLanguageQuestion(code: String) {
+        languageHold.close()
+        state.update { it.copy(composerLanguage = it.composerLanguage.withAnswer(code)) }
+        send()
+    }
+
+    /** Fermer la question rend la main au texte : rien ne part. */
+    fun dismissLanguageQuestion() = languageHold.close()
+
     /**
      * #18975 — un envoi chiffré qui n'a pas pu partir (coffre indisponible, appareil pas encore préparé) rend au composeur le
      * texte et la réponse du geste, sans écraser ce qui a été écrit entre-temps : le texte saisi n'est jamais détruit.
@@ -554,6 +560,7 @@ internal class ChatComposerController(
     private suspend fun sendClipboardContent(
         text: String,
         clipboard: ClipboardContent,
+        languageCode: String,
         user: MeeshyUser,
         replyToId: String?,
         effects: MessageEffects,
@@ -572,11 +579,7 @@ internal class ChatComposerController(
         messageRepository.sendOptimistic(
             conversationId = conversationId,
             content = text,
-            originalLanguage = ComposeLanguageDetector.detect(
-                text.ifBlank { clipboard.text },
-                fallback = LanguageResolver.resolveUserLanguage(user),
-                identifier = languageIdentifier,
-            ),
+            originalLanguage = languageCode,
             sender = user,
             replyToId = replyToId,
             effects = effects,
@@ -612,6 +615,7 @@ internal class ChatComposerController(
             return
         }
         val replyToId = state.value.replyingToMessageId
+        val sentLanguage = state.value.composerLanguageCode
         state.update { it.copy(replyingToMessageId = null, lastSelfSentAtMillis = sentAtMillis) }
         stopTypingEmission()
         val gesture = mediaUploadQueue.ticket()
@@ -622,7 +626,7 @@ internal class ChatComposerController(
                 messageRepository.sendOptimistic(
                     conversationId = conversationId,
                     content = "",
-                    originalLanguage = LanguageResolver.resolveUserLanguage(user),
+                    originalLanguage = sentLanguage,
                     sender = user,
                     replyToId = replyToId,
                     messageType = AttachmentMessageType.forMime(mimeType),
@@ -828,9 +832,11 @@ internal class ChatComposerController(
         if (!editable) return
         if (draftBeforeEdit == null) draftBeforeEdit = composerText.text
         editingOriginal = message.content
-        replaceDraft(message.content)
+        if (languageBeforeEdit == null) languageBeforeEdit = state.value.composerLanguage
+        composerText.replace(message.content, restored = true)
         state.update {
             it.copy(
+                composerLanguage = it.composerLanguage.withManualPick(message.originalLanguage ?: it.composerLanguageSeed),
                 editingMessageId = messageId,
                 actionMessageId = null,
                 replyingToMessageId = null,
@@ -868,10 +874,18 @@ internal class ChatComposerController(
         state.update { it.copy(editingMessageId = null) }
     }
 
-    /** Le brouillon change d'un bloc (édition ouverte ou quittée) : la langue repart de lui. */
+    /** L'édition est finie : le brouillon qu'elle avait mis de côté revient, avec sa langue. */
     private fun replaceDraft(text: String) {
         composerText.replace(text, restored = true)
-        state.update { it.copy(composerLanguage = it.composerLanguage.onDraftReplaced(text)) }
+        val language = languageBeforeEdit ?: state.value.composerLanguage
+        languageBeforeEdit = null
+        state.update { it.copy(composerLanguage = language) }
+    }
+
+    /** La langue corrigée à la pastille pendant une édition ; `null` : inchangée. */
+    private fun editedLanguage(messageId: String): String? {
+        val stored = messages.value.firstOrNull { it.message.id == messageId }?.message?.originalLanguage
+        return state.value.composerLanguage.chosen?.takeIf { it != (stored ?: state.value.composerLanguageSeed) }
     }
 
     private fun takeDraftBeforeEdit(): String {
@@ -882,11 +896,12 @@ internal class ChatComposerController(
     }
 
     private fun applyEdit(messageId: String, content: String) {
+        val language = editedLanguage(messageId)
         replaceDraft(takeDraftBeforeEdit())
         state.update { it.copy(editingMessageId = null) }
         scope.launch {
             try {
-                if (messageRepository.editOptimistic(messageId, content)) {
+                if (messageRepository.editOptimistic(messageId, content, language)) {
                     workManager.enqueue(OutboxFlushWorker.buildRequest())
                 }
             } catch (e: CancellationException) {

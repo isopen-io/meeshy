@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.serialization.TolerantSerializer
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * Le message CITÉ tel que `GET /messages` et `message:new` le servent — miroir de
@@ -308,6 +309,8 @@ data class ApiMessage(
             translations.filter { it.isEncrypted != true },
             prefs,
             originalLanguage,
+            ContentKind.MESSAGE,
+            conversationId,
         )
 
     /** Le contenu est un cryptogramme : il ne se rend jamais en clair. */

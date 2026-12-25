@@ -15,7 +15,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ApiResponseMeta
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.api.StoryApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.After
 import org.junit.Before
@@ -42,7 +41,6 @@ class StoryCacheSourceTest {
 
     private fun repository(viewer: String? = "me") = StoryRepository(
         api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
-        mockk<TranslationApi>(relaxed = true),
         session = session(viewer),
     )
 

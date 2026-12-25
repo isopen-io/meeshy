@@ -1,7 +1,5 @@
 package me.meeshy.sdk.model.composer
 
-import me.meeshy.sdk.model.ComposerLanguageState
-
 /** Le palier du texte du champ : il décide où chaque icône de la ligne se pose (B1–B3). */
 public enum class ComposerLineStage { SHORT, LONG, VERY_LONG }
 
@@ -29,8 +27,8 @@ public object ComposerOneLineLayout {
     /** Un palier ne redescend qu'une fois le texte repassé d'au moins ce nombre de caractères sous son seuil (B5). */
     public const val HYSTERESIS: Int = 6
 
-    /** La pastille de langue part au-delà de ce nombre de mots : le seuil est CELUI du détecteur (A4, H1). */
-    public const val LANGUAGE_WORD_LIMIT: Int = ComposerLanguageState.WORD_LOCK_THRESHOLD
+    /** La pastille de langue part au-delà de ce nombre de mots (A4, H1) : la question à l'envoi prend le relais. */
+    public const val LANGUAGE_WORD_LIMIT: Int = 10
 
     /** Le palier d'un texte, sans mémoire. */
     public fun stage(characterCount: Int): ComposerLineStage = when {
@@ -77,7 +75,7 @@ public object ComposerOneLineLayout {
     /** Où une icône se pose. */
     public enum class Spot { FIELD, ABOVE_ADD, ABSENT }
 
-    /** Ce que porte la fin du champ : la langue avec le focus (A3, A4), rien. La photo en est sortie (#25394). */
+    /** Ce que porte la fin du champ : la langue avec le focus, dès qu'il y a un texte ou un vocal joint (A3, A4, #26317), rien. La photo en est sortie (#25394). */
     public enum class FieldEnd { LANGUAGE, NONE }
 
     /** Ce qui se pose au-dessus de (+), du haut vers le bas. */
@@ -138,7 +136,8 @@ public object ComposerOneLineLayout {
 
     private fun fieldEnd(context: Context): FieldEnd {
         val offer = context.offer
-        if (!context.fieldFocused || context.recording) return FieldEnd.NONE
+        val hasContent = context.hasText || context.audioAttached || context.editing
+        if (!context.fieldFocused || context.recording || !hasContent) return FieldEnd.NONE
         val languageOpen = context.editing || context.wordCount <= LANGUAGE_WORD_LIMIT
         return if (offer.language && languageOpen) FieldEnd.LANGUAGE else FieldEnd.NONE
     }

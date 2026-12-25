@@ -29,6 +29,7 @@ from utils.audio_format import mime_type_for
 from utils.audio_pipeline_metrics import timed_audio_stage
 
 # Import services
+from .spoken_segments import spoken_segments
 from ..tts_service import (
     TTSService,
     TTSResult,
@@ -176,7 +177,7 @@ class TranslationStage:
         original_sender_id: Optional[str] = None,
         existing_voice_profile: Optional[Dict[str, Any]] = None,
         use_original_voice: bool = True,
-        generate_voice_clone: bool = True,
+        generate_voice_clone: bool = False,
         learn_from_audio: bool = True
     ) -> Tuple[Optional[VoiceModel], str]:
         """
@@ -522,6 +523,12 @@ class TranslationStage:
                 message_id=message_id
             )
 
+            # Le texte se lit tout de suite ; sa voix prend près d'une minute (#26330).
+            await self._notify_translation_ready(
+                on_translation_ready, target_languages, target_lang, message_id, attachment_id,
+                TranslatedAudioVersion.text_only_version(target_lang, translated_text), None, sound_follows=True,
+            )
+
             # 2. Generate TTS audio — une synthèse en échec garde le TEXTE (#16340)
             try:
                 tts_result = await self._synthesize_translation(
@@ -544,76 +551,14 @@ class TranslationStage:
                 )
                 return (target_lang, text_only)
 
-            # 3. RE-TRANSCRIPTION LÉGÈRE POUR SEGMENTS FINS (mono-locuteur)
-            # ═══════════════════════════════════════════════════════════════
-            fine_segments = None
-            if tts_result.audio_path and os.path.exists(tts_result.audio_path):
-                try:
-                    # Créer métadonnées de "tour" unique pour mono-speaker
-                    turns_metadata = [{
-                        'start_ms': 0,
-                        'end_ms': tts_result.duration_ms,
-                        'speaker_id': 's0',  # Speaker unique pour mono
-                        'voice_similarity_score': tts_result.voice_quality if tts_result.voice_cloned else None
-                    }]
-
-                    # Re-transcrire l'audio traduit
-                    from .retranscription_service import retranscribe_translated_audio
-                    fine_segments = await retranscribe_translated_audio(
-                        audio_path=tts_result.audio_path,
-                        target_language=target_lang,
-                        turns_metadata=turns_metadata
-                    )
-
-                    # Vérifier si les segments sont valides
-                    is_empty = not fine_segments or len(fine_segments) == 0
-                    is_fallback = fine_segments and len(fine_segments) > 0 and fine_segments[0].get('fallback', False)
-
-                    if is_empty or is_fallback:
-                        logger.warning(
-                            f"[TRANSLATION_STAGE] ⚠️ Re-transcription invalide pour {target_lang} "
-                            f"(vide={is_empty}, fallback={is_fallback}), création segment avec texte traduit"
-                        )
-                        # Créer un segment unique avec le texte traduit complet
-                        fine_segments = [{
-                            'text': translated_text,
-                            'startMs': 0,
-                            'endMs': tts_result.duration_ms,
-                            'speakerId': 's0',
-                            'confidence': 0.9,
-                            'voiceSimilarityScore': tts_result.voice_quality if tts_result.voice_cloned else None,
-                            'language': target_lang
-                        }]
-
-                except Exception as e:
-                    logger.warning(
-                        f"[TRANSLATION_STAGE] ⚠️ Échec re-transcription segments fins: {e}"
-                    )
-                    # Fallback: créer un segment avec le texte traduit complet
-                    fine_segments = [{
-                        'text': translated_text,
-                        'startMs': 0,
-                        'endMs': tts_result.duration_ms,
-                        'speakerId': 's0',
-                        'confidence': 0.9,
-                        'voiceSimilarityScore': tts_result.voice_quality if tts_result.voice_cloned else None,
-                        'language': target_lang
-                    }]
-            else:
-                # Fichier audio introuvable - créer segment de fallback
-                logger.warning(
-                    f"[TRANSLATION_STAGE] ⚠️ Fichier audio introuvable pour {target_lang}, "
-                    f"création segment de fallback"
-                )
-                fine_segments = [{
-                    'text': translated_text,
-                    'startMs': 0,
-                    'endMs': tts_result.duration_ms,
-                    'speakerId': 's0',
-                    'confidence': 0.9,
-                    'voiceSimilarityScore': tts_result.voice_quality if tts_result.voice_cloned else None,
-                    'language': target_lang
-                }]
+            # 3. Calage du son sur le texte prononcé
+            fine_segments = spoken_segments(
+                translated_text,
+                tts_result.duration_ms,
+                speaker_id='s0',
+                language=target_lang,
+                voice_similarity=tts_result.voice_quality if tts_result.voice_cloned else None,
+            )
 
             # 4. Cache audio (avec segments)
             await self._cache_translated_audio(
@@ -638,7 +583,7 @@ class TranslationStage:
                 processing_time_ms=tts_result.processing_time_ms,
                 audio_data_base64=tts_result.audio_data_base64,
                 audio_mime_type=tts_result.audio_mime_type,
-                segments=fine_segments  # Segments fins avec timestamps exacts
+                segments=fine_segments
             )
 
             # 6. Callback pour remontée progressive (MONO-SPEAKER)
@@ -715,6 +660,7 @@ class TranslationStage:
         attachment_id: str,
         translation_result: "TranslatedAudioVersion",
         fine_segments: Optional[List[Dict[str, Any]]],
+        sound_follows: bool = False,
     ) -> None:
         if on_translation_ready and target_languages:
             try:
@@ -734,7 +680,9 @@ class TranslationStage:
                     'is_single_language': is_single_language,
                     'is_last_language': is_last_language,
                     'current_index': current_index,
-                    'total_languages': total_languages
+                    'total_languages': total_languages,
+                    # Le texte seul, en avance : l'annonce de la voix, ou de son échec, viendra ensuite
+                    'sound_follows': sound_follows
                 }
 
                 # Appeler le callback (peut être async)
@@ -802,28 +750,19 @@ class TranslationStage:
         model_type: str,
         message_id: Optional[str] = None
     ) -> str:
-        """Translate text via ML service"""
+        """Traduit, ou lève : le texte d'origine ne passe jamais pour une traduction (#26330)."""
         if not self.translation_service:
-            logger.warning(
-                "[TRANSLATION_STAGE] Translation service unavailable, "
-                "returning original text"
-            )
-            return text
+            raise RuntimeError("Translation service unavailable")
 
-        try:
-            result = await self.translation_service.translate_with_structure(
-                text=text,
-                source_language=source_language,
-                target_language=target_language,
-                model_type=model_type,
-                source_channel="audio_pipeline",
-                message_id=message_id
-            )
-            return result.get('translated_text', text)
-
-        except Exception as e:
-            logger.error(f"[TRANSLATION_STAGE] Translation error: {e}")
-            return text
+        result = await self.translation_service.translate_with_structure(
+            text=text,
+            source_language=source_language,
+            target_language=target_language,
+            model_type=model_type,
+            source_channel="audio_pipeline",
+            message_id=message_id
+        )
+        return result['translated_text']
 
     async def _cache_translated_audio(
         self,

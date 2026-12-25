@@ -19,9 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import me.meeshy.sdk.model.AudioPlayerChrome
-import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.playback.VoiceStackPlan
-import me.meeshy.sdk.model.playback.VoiceTrackLanguages
 import me.meeshy.sdk.model.voice.shouldShowConsentNotice
 import me.meeshy.ui.R
 import me.meeshy.sdk.model.settings.SettingsInvite
@@ -36,8 +34,7 @@ public const val BUBBLE_AUDIO_STACK_ROW_TAG: String = "bubble-audio-stack-row"
  * **La pile des vocaux d'un message** (iOS `AudioStackView`, directive porteur #10654) : chaque piste sur sa rangée, de
  * haut en bas, chacune avec son lecteur COMPLET ; plusieurs pistes se disent « Vocal 2 sur 3 » à TalkBack. Le toucher
  * d'une rangée démarre la file du moteur partagé depuis elle, qui enchaîne les suivantes. Le pied du message (heure,
- * coche, drapeaux) reste UN, posé par la bulle — ses drapeaux sont l'union des langues des pistes
- * ([BubbleVoiceStackFooter]). L'avis de consentement vocal, cliquable, ferme la pile.
+ * coche, geste de traduction) reste UN, posé par la bulle. L'avis de consentement vocal, cliquable, ferme la pile.
  */
 @Composable
 public fun BubbleAudioStack(
@@ -101,33 +98,5 @@ public fun BubbleAudioStack(
 /** Le consentement vocal manquant ne se propose que sous MON message qui porte un audio ([shouldShowConsentNotice]). */
 internal fun BubbleContent.showsVoiceConsentNotice(): Boolean =
     audios.isNotEmpty() && shouldShowConsentNotice(isOwn = isOutgoing, voiceConsentMissing = voiceConsentMissing)
-
-/**
- * Les drapeaux du pied UNIQUE d'une pile (iOS `AudioStackView.sharedFooterModel`) : l'union ordonnée des langues de
- * toutes les pistes ([VoiceStackPlan.footerLanguages]), le drapeau actif suivant la piste servie. Un vocal SEUL porte
- * les drapeaux de ses pistes (iOS `audioFooter` : l'origine d'abord, puis chaque piste traduite) ; sans langue de piste, ou
- * protégé (rien ne part à côté d'un vocal scellé), le pied garde les drapeaux du texte.
- */
-public object BubbleVoiceStackFooter {
-
-    public fun chips(content: BubbleContent): List<LanguageChip> {
-        if (content.audios.isEmpty() || content.audios.any { it.isProtected }) return content.languageStrip
-        val codes = VoiceStackPlan.footerLanguages(
-            content.audios.map { VoiceTrackLanguages(it.attachmentId, it.originalLanguage, it.translatedLanguages) },
-        )
-        if (codes.isEmpty()) return content.languageStrip
-        val originals = content.audios.mapNotNullTo(HashSet()) { it.originalLanguage?.trim()?.lowercase() }
-        val active = content.audios.firstNotNullOfOrNull { it.audioLanguage?.trim()?.lowercase() }
-        return codes.map { code ->
-            content.languageStrip.firstOrNull { it.code.equals(code, ignoreCase = true) }
-                ?: LanguageChip(
-                    code = code,
-                    info = LanguageData.info(code),
-                    isOriginal = code in originals,
-                    isActive = code == active,
-                )
-        }
-    }
-}
 
 private val VOICE_RING_DIAMETER = 36.dp

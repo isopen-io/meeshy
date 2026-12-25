@@ -67,9 +67,12 @@ final class CommentThreadViewModel: ObservableObject {
         didSet {
             topLevelRoots = roots.filter { $0.parentId == nil }
             rootsTouched = true
+            StickerRefWarmUp.warm(in: roots)
         }
     }
-    @Published var replies: [String: [FeedComment]] = [:]
+    @Published var replies: [String: [FeedComment]] = [:] {
+        didSet { StickerRefWarmUp.warm(in: replies.values.flatMap { $0 }) }
+    }
     @Published var expandedThreads: Set<String> = []
     @Published private(set) var loadingReplies: Set<String> = []
     @Published var repliesHasMore: [String: Bool] = [:]
@@ -105,7 +108,7 @@ final class CommentThreadViewModel: ObservableObject {
         embedded: [FeedComment] = [],
         postService: PostServiceProviding = PostService.shared,
         preferredLanguages: @escaping @MainActor () -> [String] = {
-            ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+            ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .comment)
         },
         store: CommentThreadStore = .cache,
         transport: CommentSendTransport = .live
@@ -118,6 +121,7 @@ final class CommentThreadViewModel: ObservableObject {
         self.transport = transport
         self.roots = embedded
         self.rootsTouched = false
+        StickerRefWarmUp.warm(in: embedded)
     }
 
     /// The roots once anything wrote them, `nil` while only the embedded rows

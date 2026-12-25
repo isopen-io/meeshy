@@ -77,7 +77,7 @@ final class ConversationIncomingMessageReconciler {
     private func refreshKnownNotice(_ apiMsg: APIMessage, delegate: ConversationSocketDelegate) async -> Bool {
         guard Self.refreshesKnownNotice(apiMsg, known: delegate.containsMessage(id: apiMsg.id) || wasSeen(apiMsg.id)) else { return false }
         if let persistence = persistenceProvider() {
-            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId))
         }
         return true
     }
@@ -116,7 +116,7 @@ final class ConversationIncomingMessageReconciler {
             // below — `delegate.messages` (and therefore this
             // index) can change across the suspension point.
             let optimistic = delegate.messages[optimisticIdx]
-            let decoded = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            let decoded = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId))
             var msgArray = [decoded]
             await delegate.decryptMessagesIfNeeded(&msgArray)
             guard let serverMsg = msgArray.first else { return }
@@ -200,7 +200,7 @@ final class ConversationIncomingMessageReconciler {
                 if hasNewData, let persistence = persistenceProvider() {
                     // Write refreshed attachment data through persistence;
                     // store observation surfaces the update to the view.
-                    let refreshed = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+                    let refreshed = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId))
                     let attachmentsJson = try? JSONEncoder().encode(EndToEndAttachmentOverlay.sealedForStorage(refreshed.attachments))
                     do {
                         try await persistence.updateAttachmentsJson(
@@ -252,7 +252,7 @@ final class ConversationIncomingMessageReconciler {
         // them — a media-only or encrypted message received via
         // socket rendered as an empty bubble.
         if let persistence = persistenceProvider() {
-            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId))
         }
 
         // Own message from another device — persisted above;
@@ -263,7 +263,7 @@ final class ConversationIncomingMessageReconciler {
         // for the transient UI signals (scroll-to-bottom preview) —
         // the persisted row stays ciphertext on disk and the
         // display pipeline decrypts it.
-        let decoded = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+        let decoded = apiMsg.toMessage(currentUserId: userId, currentUsername: AuthManager.shared.currentUser?.username, preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId))
         var msgArray = [decoded]
         await delegate.decryptMessagesIfNeeded(&msgArray)
         guard let msg = msgArray.first else { return }

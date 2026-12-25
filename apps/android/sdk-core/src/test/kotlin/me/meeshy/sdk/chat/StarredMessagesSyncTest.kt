@@ -19,7 +19,7 @@ class StarredMessagesSyncTest {
     ) : StarredSource {
         override suspend fun message(messageId: String) = message
         override suspend fun conversation(conversationId: String) = conversation
-        override suspend fun readerPrism() = prism
+        override suspend fun readerPrism(conversationId: String?) = prism
     }
 
     private fun msg(id: String = "m1", content: String = "Hello", translations: List<ApiTextTranslation> = emptyList()) =

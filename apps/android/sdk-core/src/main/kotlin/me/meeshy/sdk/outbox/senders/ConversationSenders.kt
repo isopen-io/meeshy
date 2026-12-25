@@ -88,6 +88,7 @@ public class UpdateConversationPrefsHandler @Inject constructor(
                 isMuted = prefs.isMuted,
                 isArchived = prefs.isArchived,
                 mentionsOnly = prefs.mentionsOnly,
+                translationDisplay = prefs.translationDisplay,
                 categoryId = when {
                     prefs.categoryId != null -> JsonPrimitive(prefs.categoryId)
                     prefs.clearCategory -> JsonNull

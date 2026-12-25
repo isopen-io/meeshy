@@ -169,9 +169,7 @@ struct FocalRowInput: Equatable {
     let showsAgentGrammar: Bool
     let highlightSearchTerm: String?
     let mentionDisplayNames: [String: String]
-    let userLanguages: (regional: String?, custom: String?)
     let activeDisplayLangCode: String?
-    let secondaryLangCode: String?
     let voiceConsentMissing: Bool
 
     // MARK: - Enrichissements audio (mêmes dictionnaires que la bulle)
@@ -251,9 +249,7 @@ struct FocalRowInput: Equatable {
         showsAgentGrammar: Bool,
         highlightSearchTerm: String?,
         mentionDisplayNames: [String: String],
-        userLanguages: (regional: String?, custom: String?),
         activeDisplayLangCode: String?,
-        secondaryLangCode: String?,
         voiceConsentMissing: Bool,
         transcription: String?,
         translatedAudios: [MessageTranslatedAudio],
@@ -294,9 +290,7 @@ struct FocalRowInput: Equatable {
         self.showsAgentGrammar = showsAgentGrammar
         self.highlightSearchTerm = highlightSearchTerm
         self.mentionDisplayNames = mentionDisplayNames
-        self.userLanguages = userLanguages
         self.activeDisplayLangCode = activeDisplayLangCode
-        self.secondaryLangCode = secondaryLangCode
         self.voiceConsentMissing = voiceConsentMissing
         self.transcription = transcription
         self.translatedAudios = translatedAudios
@@ -311,12 +305,7 @@ struct FocalRowInput: Equatable {
         self.availableWidth = availableWidth
     }
 
-    /// Manuelle (pas synthétisée) : `userLanguages` est un TUPLE — les
-    /// tuples ne conforment à aucun protocole nominal, `Equatable` ne peut
-    /// donc pas être auto-synthétisé sur un type qui en porte un en
-    /// propriété stockée (même raison documentée par le contrat, qui déclare
-    /// cette signature explicitement plutôt que de laisser `Equatable`
-    /// implicite). `allAudioItems`/`content` comparés par identité/valeur
+    /// Manuelle (pas synthétisée) : `allAudioItems`/`content` comparés par identité/valeur
     /// (`ConversationViewModel.AudioItem` n'est PAS `Equatable` — comparé
     /// par `id` seul, comme tout gate de re-render dans ce dépôt qui touche
     /// des collections issues du ViewModel, ex. `BubbleContent.Attachments`).
@@ -352,9 +341,7 @@ struct FocalRowInput: Equatable {
             && lhs.showsAgentGrammar == rhs.showsAgentGrammar
             && lhs.highlightSearchTerm == rhs.highlightSearchTerm
             && lhs.mentionDisplayNames == rhs.mentionDisplayNames
-            && lhs.userLanguages == rhs.userLanguages
             && lhs.activeDisplayLangCode == rhs.activeDisplayLangCode
-            && lhs.secondaryLangCode == rhs.secondaryLangCode
             && lhs.voiceConsentMissing == rhs.voiceConsentMissing
             && lhs.transcription == rhs.transcription
             && lhs.translatedAudios == rhs.translatedAudios
@@ -385,7 +372,7 @@ extension FocalRowInput {
         var translatedAudios: [MessageTranslatedAudio] = []
         var preferredAudioLangCode: String? = nil
         var transcription: String? = nil
-        var userLanguages: (regional: String?, custom: String?) = (nil, nil)
+        var translationOffer: TranslationOffer? = nil
         var mentionDisplayNames: [String: String] = [:]
         var currentUserId: String = ""
         var senderPresence: PresenceState = .offline
@@ -417,8 +404,7 @@ extension FocalRowInput {
     /// Le texte est celui de la cellule : la même `BubbleContent`, avec la
     /// traduction que le fil sert DÉJÀ (`servedTranslation`, l'élue de
     /// `preferredTranslation(for:)`, override manuel compris ; `nil` =
-    /// l'original) et le drapeau qu'il a basculé — la source que
-    /// `MessageOverlayMenu.previewServedText` lit aussi. La fabrique ne
+    /// l'original) et la langue qu'il a choisie. La fabrique ne
     /// redescend jamais le Prisme : une seconde descente à côté de celle du fil
     /// serait une jumelle à tenir d'accord.
     static func preview(
@@ -435,8 +421,7 @@ extension FocalRowInput {
             translations: translations,
             preferredTranslation: servedTranslation,
             translatedAudios: context.translatedAudios,
-            userLanguages: context.userLanguages,
-            secondaryLangCode: selection?.secondaryLangCode,
+            translationOffer: context.translationOffer,
             activeDisplayLangCode: selection?.activeDisplayLangCode,
             preferredAudioLangCode: context.preferredAudioLangCode,
             currentUserId: context.currentUserId,
@@ -469,9 +454,7 @@ extension FocalRowInput {
             showsAgentGrammar: MeeshyFeatureFlags.isAgentGrammarEnabled,
             highlightSearchTerm: nil,
             mentionDisplayNames: context.mentionDisplayNames,
-            userLanguages: context.userLanguages,
             activeDisplayLangCode: selection?.activeDisplayLangCode,
-            secondaryLangCode: selection?.secondaryLangCode,
             voiceConsentMissing: false,
             transcription: context.transcription,
             translatedAudios: context.translatedAudios,
@@ -529,7 +512,6 @@ struct FocalRowActions {
     var onShareFile: ((URL) -> Void)?
     var onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
     var onReactToAttachment: ((String, String) -> Void)?
-    var onRequestTranslation: ((String, String) -> Void)?
     var onShowTranslationDetail: ((String) -> Void)?
     /// « Lire la suite » / « Réduire » (#8147) : l'hôte déplie le message EN
     /// PLACE et replie le précédent — il n'existe plus de feuille de lecture.
@@ -542,7 +524,6 @@ struct FocalRowActions {
     /// `onSetActiveDisplayLanguage` (message seul) : elle cible le message
     /// élu, quelle que soit sa position dans son groupe.
     var onSetActiveDisplayLanguageForGroup: ((String, String?) -> Void)?
-    var onSetSecondaryLanguage: ((String, String?) -> Void)?
     var onPlayAudio: ((String) -> Void)?
     /// CORRIGÉ vs le texte littéral du contrat (`ProfileUser`, inexistant
     /// dans le dépôt) — voir doc de tête de fichier.
@@ -596,11 +577,9 @@ struct FocalRowActions {
         onMediaTap: ((MessageAttachment) -> Void)? = nil,
         onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)? = nil,
         onReactToAttachment: ((String, String) -> Void)? = nil,
-        onRequestTranslation: ((String, String) -> Void)? = nil,
         onShowTranslationDetail: ((String) -> Void)? = nil,
         onSetActiveDisplayLanguage: ((String, String?) -> Void)? = nil,
         onSetActiveDisplayLanguageForGroup: ((String, String?) -> Void)? = nil,
-        onSetSecondaryLanguage: ((String, String?) -> Void)? = nil,
         onPlayAudio: ((String) -> Void)? = nil,
         onOpenProfile: ((ProfileSheetUser) -> Void)? = nil,
         onMoodTap: ((CGPoint) -> Void)? = nil,
@@ -622,11 +601,9 @@ struct FocalRowActions {
         self.onMediaTap = onMediaTap
         self.onConsumeViewOnce = onConsumeViewOnce
         self.onReactToAttachment = onReactToAttachment
-        self.onRequestTranslation = onRequestTranslation
         self.onShowTranslationDetail = onShowTranslationDetail
         self.onSetActiveDisplayLanguage = onSetActiveDisplayLanguage
         self.onSetActiveDisplayLanguageForGroup = onSetActiveDisplayLanguageForGroup
-        self.onSetSecondaryLanguage = onSetSecondaryLanguage
         self.onPlayAudio = onPlayAudio
         self.onOpenProfile = onOpenProfile
         self.onMoodTap = onMoodTap

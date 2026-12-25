@@ -27,7 +27,7 @@ final class StoryCommentsOverlayRenderTests: XCTestCase {
         return StoryCommentsRenderInputs(
             comments: comments, commentCount: comments.count, replies: replies,
             expandedThreads: [], loadingReplies: [], repliesHasMore: [:],
-            isLoading: false, readerLanguages: ["fr"], isStoryExpired: false,
+            isLoading: false, isStoryExpired: false,
             targetCommentId: nil, targetParentCommentId: nil, safeBottom: 34,
             replyingToId: nil, hearts: hearts
         )

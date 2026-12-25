@@ -11,31 +11,28 @@ import MeeshyUI
 /// 1. « Auteur · durée » : le nom ouvre le profil, la durée ouvre le profil
 ///    sur la publication. Une publication encore en envoi montre l'horloge à la
 ///    place de la durée, comme sur la carte (#14879).
-/// 2. Les drapeaux des AUTRES langues disponibles (trois, puis « +N »), puis le
-///    glyphe des traductions. Un drapeau REMPLACE le texte lu ; le glyphe et
-///    « +N » ouvrent le panneau des traductions, d'où l'on en demande une autre.
+/// 2. « Voir en français » ou « Voir l'original » (#26315), quand il y a quelque
+///    chose à en dire ; l'appui long ouvre la feuille de traduction.
 ///
 /// La seconde ligne s'efface quand l'en-tête se replie : la barre repliée n'a
 /// la hauteur que d'une ligne.
-struct PostDetailHeaderIdentity: View {
+struct PostDetailHeaderIdentity<LanguageLine: View>: View {
     let author: String
     let age: String?
     let isPending: Bool
-    let flags: (codes: [String], overflow: Int)
-    let offersTranslations: Bool
+    let showsLanguageLine: Bool
     let collapse: CGFloat
     let textColor: Color
     let mutedColor: Color
     let onAuthor: () -> Void
     let onAge: () -> Void
-    let onFlag: (String) -> Void
-    let onTranslations: () -> Void
+    @ViewBuilder let languageLine: () -> LanguageLine
 
     var body: some View {
         VStack(spacing: 0) {
             authorLine
             if showsLanguageLine {
-                languageLine
+                languageLine()
                     .opacity(Double(1 - collapse))
                     .frame(height: 30 * (1 - collapse), alignment: .top)
                     .clipped()
@@ -44,10 +41,6 @@ struct PostDetailHeaderIdentity: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    private var showsLanguageLine: Bool {
-        !flags.codes.isEmpty || offersTranslations
     }
 
     private var authorLine: some View {
@@ -82,27 +75,5 @@ struct PostDetailHeaderIdentity: View {
         }
         .frame(minHeight: 26)
         .contentShape(Rectangle())
-    }
-
-    private var languageLine: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            ForEach(flags.codes, id: \.self) { code in
-                LanguageFlagChip(code: code, isActive: false, metrics: .overlay) { onFlag(code) }
-            }
-            if flags.overflow > 0 {
-                Button(action: onTranslations) {
-                    Text("+\(flags.overflow)")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(mutedColor)
-                        .frame(minWidth: 32, minHeight: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "a11y.post.translations", defaultValue: "Traductions", bundle: .main))
-            }
-            if offersTranslations {
-                TranslationsBadge(metrics: .overlay, action: onTranslations)
-            }
-        }
     }
 }

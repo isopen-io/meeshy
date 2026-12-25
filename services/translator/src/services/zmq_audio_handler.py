@@ -177,7 +177,8 @@ class AudioHandler:
             }
             logger.debug(f"[TRANSLATOR] Profil vocal reconstruit: {len(voice_profile_bytes)} bytes")
 
-        task_id = str(uuid.uuid4())
+        # #26330 — la passerelle solde sa requête par ce numéro : en inventer un la laissait échouer 15 min plus tard.
+        task_id = request_data.get('taskId') or str(uuid.uuid4())
         start_time = time.time()
 
         if not _retry_audio_pipeline_import():
@@ -191,6 +192,8 @@ class AudioHandler:
             )
             return
 
+        progressive_tracks = []
+        temporary_audio_path = None
         try:
             # Valider les données requises
             required_fields = ['messageId', 'attachmentId', 'senderId']
@@ -249,7 +252,8 @@ class AudioHandler:
             # sinon chaque audio multipart fuit un fichier temp (disque qui se
             # remplit). 'path' est exclu (fichier legacy pré-existant, pas à nous ;
             # cleanup_temp_file garde de toute façon sur TEMP_AUDIO_DIR).
-            should_cleanup_audio = audio_source in ('base64', 'url', 'binary')
+            if audio_source in ('base64', 'url', 'binary'):
+                temporary_audio_path = local_audio_path
 
             # Préparer les métadonnées mobiles
             metadata = None
@@ -320,14 +324,15 @@ class AudioHandler:
                     logger.info("=" * 70)
                 try:
                     await self._publish_transcription_result(task_id, transcription_data, post_reference)
-                finally:
-                    # #26330 — le vocal suivant se transcrit pendant que celui-ci attend ses voix.
+                except Exception:
                     await transcription_published()
+                    raise
+                # #26330 — le vocal suivant se transcrit pendant que celui-ci attend ses voix.
+                await transcription_published()
 
             # Callback pour publier chaque traduction dès qu'elle est prête
             # (envoi progressif des traductions au lieu d'attendre la fin).
             # #13102 — retenues pour être effacées même si la tâche échoue ensuite.
-            progressive_tracks = []
             async def on_translation_ready(translation_data: dict):
                 progressive_tracks.append(translation_data.get('translation'))
                 await self._publish_translation_ready(task_id, translation_data)
@@ -409,22 +414,13 @@ class AudioHandler:
                 f"audio_source={audio_source}"
             )
 
-            # Nettoyer le fichier temporaire si nécessaire
-            if should_cleanup_audio:
-                audio_fetcher.cleanup_temp_file(local_audio_path)
+        except asyncio.CancelledError:
+            self._forget_tracks(progressive_tracks)
+            raise
 
         except Exception as e:
             logger.error(f"❌ [TRANSLATOR] Erreur audio process: {type(e).__name__}")
-            self._forget_tracks(locals().get('progressive_tracks') or [])
-
-            # Nettoyer le fichier temporaire en cas d'erreur
-            try:
-                if 'should_cleanup_audio' in locals() and should_cleanup_audio and 'local_audio_path' in locals():
-                    if AUDIO_FETCHER_AVAILABLE and get_audio_fetcher is not None:
-                        audio_fetcher = get_audio_fetcher()
-                        audio_fetcher.cleanup_temp_file(local_audio_path)
-            except Exception:
-                pass  # Ignorer les erreurs de nettoyage
+            self._forget_tracks(progressive_tracks)
 
             rejected = isinstance(e, AudioPathRejected)
             await self._publish_audio_error(
@@ -434,6 +430,11 @@ class AudioHandler:
                 error=AUDIO_PATH_REJECTED_MESSAGE if rejected else "Audio processing failed",
                 error_code=AUDIO_PATH_REJECTED if rejected else "processing_failed"
             )
+
+        finally:
+            # Le clair d'un vocal ne survit pas à sa tâche : réussie, échouée ou annulée à l'arrêt.
+            if temporary_audio_path:
+                audio_fetcher.cleanup_temp_file(temporary_audio_path)
 
     @staticmethod
     def _post_reference(request_data: dict) -> dict:
@@ -869,10 +870,13 @@ class AudioHandler:
             total_languages = translation_data.get('total_languages', 1)
 
             # Logique de choix du type d'événement:
+            # - Texte en avance sur sa voix → 'audio_translations_progressive' : rien n'est fini
             # - 1 seule langue → 'audio_translation_ready'
             # - Dernière langue (multi) → 'audio_translations_completed'
             # - Autre langue (multi) → 'audio_translations_progressive'
-            if is_single_language:
+            if translation_data.get('sound_follows'):
+                event_type = 'audio_translations_progressive'
+            elif is_single_language:
                 event_type = 'audio_translation_ready'
                 logger.info(f"[ZMQ] 📤 Événement: AUDIO_TRANSLATION_READY (langue unique)")
             elif is_last_language:

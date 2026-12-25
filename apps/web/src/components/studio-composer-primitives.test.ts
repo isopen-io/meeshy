@@ -39,7 +39,6 @@ const ROWS: readonly (readonly [file: string, anchor: string, primitive: Primiti
   ['components/composer-sticker-sheet.tsx', 'data-sticker-create', 'MeeshyButton'],
   ['components/composer-sticker-sheet.tsx', 'data-sticker-paste', 'MeeshyButton'],
   ['components/composer-sticker-sheet.tsx', 'data-sticker-manage', 'MeeshyButton'],
-  ['components/composer-sticker-sheet.tsx', 'data-sticker-shop-more', 'MeeshyButtonLink'],
   ['components/composer-tray.tsx', "'composer.recording.cancel'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.stop'", 'MeeshyGlassButtonFace'],
   ['components/composer-tray.tsx', "'composer.recording.send'", 'MeeshyGlassButtonFace'],

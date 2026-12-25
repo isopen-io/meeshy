@@ -151,37 +151,6 @@ class ListedPostScreensViewModelTest {
     private fun hallo(postId: String = "p1") =
         SocketPostTranslationUpdatedData(postId, "de", ApiPostTranslationEntry(text = "Hallo"))
 
-    /** Toucher « de » sur p1, puis la traduction arrive : p1 la sert, p2 n'a pas bougé (#16004). */
-    private fun assertTranslationLandsOnItsCard(vm: () -> List<FeedPostPresentation>, cards: ListedPostCardActions) {
-        coEvery { posts.requestTranslation("p1", "de") } returns NetworkResult.Success(Unit)
-        val untouched = vm().single { it.id == "p2" }
-
-        cards.onFlagTap("p1", "de")
-        assertThat(vm().single { it.id == "p1" }.content).isEqualTo("Hello")
-        social.translatedFlow.tryEmit(hallo())
-
-        assertThat(vm().single { it.id == "p1" }.content).isEqualTo("Hallo")
-        assertThat(vm().single { it.id == "p2" }).isEqualTo(untouched)
-    }
-
-    @Test
-    fun `une traduction demandee depuis les favoris arrive dans SA carte et seulement elle`() = runTest {
-        val vm = bookmarks(english, post("p2"))
-        assertTranslationLandsOnItsCard({ vm.state.value.posts }, vm.cards)
-    }
-
-    @Test
-    fun `une traduction demandee depuis les publications d un auteur arrive dans SA carte et seulement elle`() = runTest {
-        val vm = userPosts(english, post("p2"))
-        assertTranslationLandsOnItsCard({ vm.state.value.posts }, vm.cards)
-    }
-
-    @Test
-    fun `une traduction demandee depuis A proximite arrive dans SA carte et seulement elle`() = runTest {
-        val vm = nearby(english, post("p2"))
-        assertTranslationLandsOnItsCard({ vm.state.value.posts }, vm.cards)
-    }
-
     @Test
     fun `une traduction poussee pour un post absent de la liste ne touche aucune carte`() = runTest {
         val vm = bookmarks(english, post("p2"))

@@ -28,7 +28,7 @@ const arTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'هذه اللغة غير مدعومة لهذا المحتوى.',
   'translation_sheet.failure.timeout': 'استغرقت الترجمة وقتًا طويلًا.',
   'translation_sheet.failure.offline': 'لم يكن هناك اتصال أثناء الطلب.',
-  'translation_sheet.failure.consent-required': 'لم يسمح صاحب المحتوى بمعالجة صوته.',
+  'translation_sheet.failure.consent-required': 'معالجة الصوت غير مفعّلة على هذا الحساب.',
   'translation_sheet.failure.not-allowed': 'لم يعد بإمكانك الوصول إلى هذا المحتوى.',
   'translation_sheet.failure.content-gone': 'لم يعد هذا المحتوى موجودًا.',
   'translation_sheet.refusal.deleted': 'لم يعد هذا المحتوى موجودًا.',
@@ -44,6 +44,14 @@ const arTranslationSheet = {
   'translation_sheet.pill.manyFailed': 'تعذّرت {count} ترجمات',
   'translation_sheet.pill.see': 'عرض',
   'translation_sheet.pill.retry': 'إعادة المحاولة',
+  'translation_sheet.pill.reported': 'شكرًا، تم الإبلاغ. لا يُرسَل نصك.',
+  'compose_language.askMessage': 'يبدو أن هذه الرسالة مكتوبة باللغة {language}.',
+  'compose_language.askText': 'يبدو أن هذا النص مكتوب باللغة {language}.',
+  'compose_language.send': 'إرسال باللغة {language}',
+  'compose_language.publish': 'نشر باللغة {language}',
+  'compose_language.keep': 'الإبقاء على {language}',
+  'compose_language.keepElided': 'الإبقاء على {language}',
+  'compose_language.dismiss': 'إغلاق دون إرسال',
 } satisfies TranslationSheetCatalog;
 
 export default arTranslationSheet;

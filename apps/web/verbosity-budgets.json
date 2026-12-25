@@ -105,8 +105,8 @@
       "firstScreen": 28
     },
     "c-conversation": {
-      "total": 128,
-      "firstScreen": 97
+      "total": 134,
+      "firstScreen": 102
     },
     "calls": {
       "total": 48,
@@ -173,7 +173,7 @@
       "firstScreen": 91
     },
     "feed": {
-      "total": 368,
+      "total": 380,
       "firstScreen": 27
     },
     "forgot-password": {
@@ -321,15 +321,15 @@
       "firstScreen": 10
     },
     "post-post": {
-      "total": 70,
-      "firstScreen": 70
+      "total": 75,
+      "firstScreen": 75
     },
     "privacy": {
       "total": 2125,
       "firstScreen": 70
     },
     "reels": {
-      "total": 103,
+      "total": 112,
       "firstScreen": 15
     },
     "reset-password": {
@@ -337,7 +337,7 @@
       "firstScreen": 27
     },
     "settings": {
-      "total": 51,
+      "total": 69,
       "firstScreen": 32
     },
     "settings-appareils-chiffres": {
@@ -393,8 +393,8 @@
       "firstScreen": 10
     },
     "story-post": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 16,
+      "firstScreen": 16
     },
     "terms": {
       "total": 1910,
@@ -659,15 +659,15 @@
     },
     "c-conversation": {
       "de": {
-        "total": 136,
-        "firstScreen": 104
+        "total": 128,
+        "firstScreen": 97
       },
       "a": {
-        "total": 137,
-        "firstScreen": 104
+        "total": 134,
+        "firstScreen": 102
       },
-      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
-      "issue": 21529
+      "motif": "L'original s'affiche par défaut : « Voir en français » dit en toutes lettres, sous un message que le lecteur ne lit pas, le geste que portaient les drapeaux",
+      "issue": 26314
     },
     "me-progression-ligue": {
       "de": {
@@ -755,15 +755,15 @@
     },
     "settings": {
       "de": {
-        "total": 53,
-        "firstScreen": 36
-      },
-      "a": {
-        "total": 57,
+        "total": 51,
         "firstScreen": 32
       },
-      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
-      "issue": 21807
+      "a": {
+        "total": 69,
+        "firstScreen": 32
+      },
+      "motif": "« Traduire automatiquement en français » et sa phrase : le choix de lire traduit est volontaire et éteint par défaut, la personne doit savoir ce qu'il fait avant de l'activer ; une rangée, sous le premier écran",
+      "issue": 26314
     },
     "home": {
       "de": {
@@ -887,15 +887,15 @@
     },
     "feed": {
       "de": {
-        "total": 371,
-        "firstScreen": 29
+        "total": 368,
+        "firstScreen": 27
       },
       "a": {
-        "total": 372,
-        "firstScreen": 30
+        "total": 380,
+        "firstScreen": 27
       },
-      "motif": "La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
-      "issue": 22738
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Le reste de l'écart est le texte d'origine, dont le nombre de mots diffère de sa traduction ; le premier écran ne bouge pas. Relèvement précédent (#22738, 371 → 372) : La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 26310
     },
     "settings-notifications-volet": {
       "de": {
@@ -1040,6 +1040,42 @@
       },
       "motif": "Chaque story dit, comme MyStoryActionBar.swift:63, son nombre de réactions et de commentaires à côté de ses vues : deux chiffres qui comptent pour deux mots, la date gardant la forme longue d'iOS",
       "issue": 21852
+    },
+    "post-post": {
+      "de": {
+        "total": 70,
+        "firstScreen": 70
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 75
+      },
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Cinq mots, dans la seule carte de la vue.",
+      "issue": 26310
+    },
+    "reels": {
+      "de": {
+        "total": 103,
+        "firstScreen": 15
+      },
+      "a": {
+        "total": 112,
+        "firstScreen": 15
+      },
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Le reste de l'écart est le texte d'origine des légendes ; le premier écran ne bouge pas.",
+      "issue": 26310
+    },
+    "story-post": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "motif": "Une story s'affiche dans sa langue d'origine, et « Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : trois mots, le seul accès à la traduction, pas de la prose.",
+      "issue": 26310
     }
   }
 }

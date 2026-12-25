@@ -15,7 +15,8 @@ import { decodeTranslationRequest } from './decode-request';
  */
 export type TranslationPlace =
   | { readonly kind: 'message'; readonly conversationId: string; readonly messageId: string }
-  | { readonly kind: 'post'; readonly postId: string; readonly commentId?: string };
+  | { readonly kind: 'post'; readonly postId: string; readonly commentId?: string }
+  | { readonly kind: 'story'; readonly storyId: string };
 
 export type TranslationEntry = {
   readonly request: TranslationRequest;
@@ -43,6 +44,7 @@ const isPlace = (value: unknown): value is TranslationPlace => {
   if (typeof value !== 'object' || value === null) return false;
   const place = value as Record<string, unknown>;
   if (place.kind === 'message') return typeof place.conversationId === 'string' && typeof place.messageId === 'string';
+  if (place.kind === 'story') return typeof place.storyId === 'string';
   return place.kind === 'post' && typeof place.postId === 'string' && (place.commentId === undefined || typeof place.commentId === 'string');
 };
 

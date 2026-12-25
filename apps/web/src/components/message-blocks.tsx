@@ -9,7 +9,6 @@ import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
 import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
 import { openReactorsSheet } from '@/lib/view/reactors-sheet-store';
-import { languageColor, flag, languageName } from '@/lib/languages';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { META_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
@@ -28,9 +27,6 @@ import { QuoteFrame } from './quote-frame';
 import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
 import { EmbeddedLinkText } from './embedded-link-text';
-import { prismToggleLabel, TRANSLATED_KEY, type PrismSubject } from './prism-labels';
-
-export { prismToggleLabel, type PrismSubject } from './prism-labels';
 
 /* LA CARTE DU CONTENU CITÉ, à la demande : `message-blocks` est importé par des routes
    (story, fil) qui ne citent jamais — la carte et son moteur de scène n'entrent pas
@@ -67,90 +63,6 @@ export const CHECKS: Record<Delivery, { readonly name: GlyphName; readonly size:
  * UNIQUE dans `@/lib/view/message-status-label` (92w), réexporté ici pour ses
  * consommateurs historiques ET partagé avec le libellé d'accessibilité. */
 export { statusLabel };
-
-/**
- * LA PASTILLE DU PRISME — elle ne se montre QUE si le texte affiché est une
- * TRADUCTION (« la traduction ne se signale que par la pastille du pied ») et
- * elle a un EFFET : elle ouvre, et referme, le message dans sa langue
- * d'origine. Elle était rendue INCONDITIONNELLEMENT et sans `onClick` — donc
- * elle mentait deux fois : sur un message non traduit, et à chaque clic.
- *
- * Le geste double celui du premier drapeau du pied, et c'est voulu :
- * l'exploration de l'original est l'affordance DISCRÈTE du Prisme, le pied
- * étant l'affordance EXHAUSTIVE (toutes les langues servies).
- *
- * ## SANS `onToggle`, ELLE INFORME ET NE PROMET RIEN (#6862, revue-correction)
- *
- * La lecture souveraine de l'administration est le premier hôte du dépôt qui
- * n'a AUCUNE prise de langue : on ne change pas la langue lue au nom d'un
- * tiers. Le bouton y restait pourtant peint, focalisable, annoncé « Afficher
- * le message dans sa langue d'origine » — et son clic n'appelait rien. C'est
- * le contrôle sans effet de la loi 4, sous la forme qui a déjà coûté au dépôt
- * (`PostCard`, cycle 123 du `CLAUDE.md`) : cliquer ne changeait PAS le texte lu.
- *
- * Le FAIT reste dit — « ce texte est une traduction » est l'indicateur discret
- * du Prisme (§ Transparence), et le retirer priverait le lecteur d'une
- * information vraie. Seul le GESTE disparaît : une `<span>`, donc ni halte de
- * tabulation, ni `aria-pressed`, ni verbe à l'infinitif.
- */
-export function PrismPastille({
-  servedLanguage,
-  originalLanguage,
-  active,
-  language,
-  subject,
-  onToggle,
-}: {
-  servedLanguage: string;
-  originalLanguage: string;
-  active: string | null;
-  /** La langue de l'INTERFACE — jamais celle du contenu, que le Prisme résout. */
-  language: InterfaceLanguage;
-  subject: PrismSubject;
-  /** ABSENTE ⇒ l'hôte ne sait pas explorer une autre langue : aucun bouton. */
-  onToggle?: () => void;
-}) {
-  if (servedLanguage === originalLanguage) return null;
-  const isOpen = active === originalLanguage;
-
-  if (onToggle === undefined) {
-    return (
-      <span
-        data-prism-indicator
-        className="grid size-[22px] place-items-center rounded-menu"
-        style={{ color: 'var(--color-i400)' }}
-      >
-        <Glyph name="translate" size={12} />
-        <span className="offscreen">{translate(language, TRANSLATED_KEY[subject])}</span>
-      </span>
-    );
-  }
-
-  return (
-    <button
-      type="button"
-      data-prism-toggle
-      onClick={() => {
-        impact('light');
-        onToggle();
-      }}
-      aria-pressed={isOpen}
-      aria-label={prismToggleLabel(language, subject, isOpen)}
-      /* `tap-target-22` étend la zone TACTILE par un `::after` en débord
-         (`app.css`) sans grandir le DESSIN — élargir visuellement ce bouton
-         grandirait chaque message traduit. Défaut #5566 (revue, défaut 11
-         puis défaut 1 de la revue-correction) : plein en VERTICAL (-11px,
-         rien ne le dispute), borné en HORIZONTAL à la moitié du gap réel
-         vers `Flags` (-2px) pour ne jamais voler le clic du premier drapeau —
-         le geste PLEIN existe ailleurs (menu long-appui du message, hors
-         périmètre de ce lot). */
-      className="tap-target-22 grid size-[22px] place-items-center rounded-menu"
-      style={{ color: isOpen ? languageColor(originalLanguage) : 'var(--color-i400)' }}
-    >
-      <Glyph name="translate" size={12} />
-    </button>
-  );
-}
 
 /**
  * `reactionSummary` est la forme DÉNORMALISÉE du serveur (`{ emoji: n }`) —
@@ -424,95 +336,6 @@ export function Check({
   const clock = status === 'pending' && sendStartedAt !== undefined ? <SendingClock startedAt={sendStartedAt}>{node}</SendingClock> : node;
   if (status === 'pending' && progressKey !== undefined) return <SendProgressMark progressKey={progressKey} fallback={clock} />;
   return clock;
-}
-
-/**
- * La bande de drapeaux du pied — au plus `limit` (4 par défaut, la cote
- * historique de ce composant). La rangée ÉLUE du fil (#5648) passe
- * `FLAG_LIMIT_PLAIN` (3) sur sa ligne basse ordinaire et
- * `FLAG_LIMIT_MAGNIFIED` (5) sur sa bande de focus
- * (`FocalMetrics.FocusStrip.flagLimitPlain/.flagLimitMagnified`,
- * gardées par `scripts/check-curve.mjs`) — deux cotes iOS, un seul
- * composant.
- *
- * `onPick` reste REQUIS, à l'inverse de `PrismPastille.onToggle` (#6862,
- * revue-correction). Ces drapeaux sont un CONTRÔLE et rien d'autre — sans
- * geste, ils n'informent de rien qu'un lecteur puisse utiliser. Un hôte sans
- * prise de langue ne doit donc pas les monter du tout, et le type le lui dit :
- * rendre `onPick` optionnel ferait DISPARAÎTRE la bande en silence chez un
- * hôte qui a simplement oublié de la brancher — un contrôle absent ne se voit
- * dans aucun témoin (`vue sans consommateur`).
- */
-export function Flags({
-  languages,
-  active,
-  onPick,
-  limit = 4,
-}: {
-  languages: readonly string[];
-  active: string | null;
-  onPick: (code: string) => void;
-  limit?: number;
-}) {
-  return (
-    /* `gap-1` (4px) et non `gap-0.5` (2px, defaut 1 de la revue-correction
-       #5566) : le debord horizontal de `tap-target-22` (`app.css`) se borne a
-       la MOITIE du gap reel pour ne jamais franchir la boite d'un voisin —
-       avec 2px de gap la borne (1px) etait trop maigre pour offrir un
-       agrandissement horizontal utile ; unifiee sur 4px (le meme gap que le
-       conteneur pastille+drapeaux dans `bubble.tsx`/`focal-row.tsx`), elle
-       porte -2px de chaque cote sans jamais se recouvrir. */
-    <span className="flex items-center gap-1">
-      {languages.slice(0, limit).map((code) => {
-        const isActive = code === active;
-        return (
-          <button
-            key={code}
-            type="button"
-            data-prism-flag={code}
-            onClick={() => {
-              impact('light');
-              onPick(code);
-            }}
-            aria-pressed={isActive}
-            /* 22 px de DESSIN et non 44 : elargir cette cible grandirait
-               CHAQUE bulle traduite. `tap-target-22` (`app.css`) etend la
-               zone TACTILE par un `::after` en debord, sans toucher au
-               layout — plein en vertical, borne en horizontal a la moitie
-               du gap de 4px vers les freres (pastille et drapeaux voisins,
-               defaut 1 de la revue-correction #5566) pour qu'aucun drapeau
-               ne vole jamais le clic de son voisin. La compensation par un
-               second geste a taille pleine ailleurs (menu « Plus »)
-               N'EXISTE PAS dans ce depot (mesure, revue #5566 defaut 11) :
-               cette classe est desormais la SEULE compensation, et elle est
-               reelle — sans jamais deborder sur autrui. */
-            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none"
-            title={languageName(code)}
-          >
-            <span className="flex flex-col items-center gap-px">
-              <span
-                data-flag-glyph
-                className="transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
-                style={{ fontSize: 11, transform: isActive ? 'scale(1.1)' : 'none' }}
-              >
-                {flag(code)}
-              </span>
-              <span
-                data-flag-mark
-                className="block rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
-                style={{
-                  width: 10,
-                  height: 1.5,
-                  backgroundColor: languageColor(code),
-                  opacity: isActive ? 1 : 0,
-                }}
-              />
-            </span>
-          </button>
-        );
-      })}
-    </span>
-  );
 }
 
 // `SecondaryText` (le panneau « sous le texte » ouvert par un tap de

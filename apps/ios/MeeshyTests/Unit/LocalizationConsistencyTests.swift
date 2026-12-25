@@ -257,10 +257,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         // #8095 — même geste que le #6145 : la légende servie et ses libellés
         // VoiceOver ont quitté le fichier épinglé avec leurs deux clés.
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaGalleryView+Captions.swift",  // 2
-        // La rangée de langues de la légende a quitté le fichier épinglé avec sa clé
-        // (`gallery.caption.languages`) : sa destination s'inscrit dans le même commit.
-        // #21858 — la rangée de la galerie a rejoint celle des scènes : la clé l'a suivie.
-        "apps/ios/Meeshy/Features/Main/Views/MediaCaptionTranslationRow.swift",  // 3
         "apps/ios/Meeshy/Features/Stories/Views/StoryExportShareSheet.swift",  // 9
         "apps/ios/Meeshy/Features/Contacts/DiscoverViewModel.swift",  // 4
         "apps/ios/Meeshy/Features/Contacts/RequestsViewModel.swift",  // 8
@@ -304,7 +300,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/MessageListViewController+DayOverlays.swift",
         "apps/ios/Meeshy/Features/Main/Views/MessageListViewController+Rows.swift",
         "apps/ios/Meeshy/Features/Main/ViewModels/ConversationViewModel.swift",  // 7
-        "apps/ios/Meeshy/Features/Stories/Views/StoryLanguageDetailView.swift",  // 7
         "apps/ios/Meeshy/Features/River/View/RiverBubbleView.swift",  // 6
         "apps/ios/Meeshy/Features/Settings/ViewModels/VoiceProfileManageViewModel.swift",  // 6
         "apps/ios/Meeshy/Features/Main/Views/ConversationListHelpers.swift",  // 6
@@ -373,7 +368,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleFailedRetryBar.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Views/ConversationMediaViews.swift",
         "apps/ios/Meeshy/Features/Main/Views/DownloadBadgeView.swift",  // 2
-        "apps/ios/Meeshy/Features/Stories/Views/StoryLanguageQuickBar.swift",  // 2
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView.swift",  // 2
         "apps/ios/Meeshy/Features/Stories/Notifications/StoryNotificationOfflineContent.swift",  // 2
         // #6508 — les mots d'un échec d'ouverture ont QUITTÉ l'écran ci-dessus
@@ -657,7 +651,6 @@ final class LocalizationConsistencyTests: XCTestCase {
         // sinon les deux cliquets ci-dessous cesseraient de les voir — la
         // dérive silencieuse que #4425 décrit pour `StoryViewModel`.
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",  // 2
-        "apps/ios/Meeshy/Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift",  // 6
         "apps/ios/Meeshy/Features/Stories/Views/StoryViewerContainer.swift",  // 6
         "apps/ios/Meeshy/Features/Main/Views/iPadRootView+Panels.swift",  // 6
         "apps/ios/Meeshy/MeeshyApp.swift",  // 6

@@ -178,6 +178,31 @@ class VoiceHandler:
             if self.pub_socket:
                 await self.pub_socket.send(json.dumps(error_response).encode('utf-8'))
 
+    async def _on_translated_text_ready(self, job, translation: dict):
+        """Le texte traduit part sans attendre sa voix, sous l'annonce que la passerelle lit déjà (#26330)."""
+        if not self.pub_socket:
+            return
+        text = translation['translation']
+        await self.pub_socket.send(json.dumps({
+            'type': 'audio_translations_progressive',
+            'taskId': job.id,
+            'messageId': job.announces_to['messageId'],
+            'attachmentId': job.announces_to['attachmentId'],
+            'language': text.language,
+            'translatedAudio': {
+                'targetLanguage': text.language,
+                'translatedText': text.translated_text,
+                'audioUrl': '',
+                'audioPath': '',
+                'durationMs': 0,
+                'voiceCloned': False,
+                'voiceQuality': 0.0,
+                'audioMimeType': text.audio_mime_type or 'audio/mp3',
+                'textOnly': True,
+            },
+            'timestamp': time.time(),
+        }).encode('utf-8'))
+
     async def _on_translation_job_completed(self, job):
         """
         CRITIQUE: Callback appelé par TranslationPipelineService quand un job est terminé.
@@ -197,7 +222,10 @@ class VoiceHandler:
             }
 
             if job.status.value == 'completed' and job.result:
-                response['result'] = job.result
+                pipeline_result = getattr(job, '_pipeline_result', None)
+                response['result'] = (
+                    await asyncio.to_thread(pipeline_result.to_published_dict) if pipeline_result else job.result
+                )
             elif job.error:
                 response['error'] = job.error
                 response['errorCode'] = job.error_code
@@ -205,6 +233,8 @@ class VoiceHandler:
             # Publier via ZMQ PUB
             if self.pub_socket:
                 await self.pub_socket.send(json.dumps(response).encode('utf-8'))
+                if getattr(job, 'forgets_tracks', False) is True and job._pipeline_result:
+                    await asyncio.to_thread(job._pipeline_result.forget_tracks)
                 logger.info(
                     f"📤 [TRANSLATOR] Translation job completed: {job.id} "
                     f"(status={job.status.value})"
@@ -263,6 +293,7 @@ class VoiceHandler:
         # CRITIQUE: Configurer le callback pour le translation_pipeline
         if translation_pipeline and hasattr(translation_pipeline, 'on_job_completed'):
             translation_pipeline.on_job_completed = self._on_translation_job_completed
+            translation_pipeline.on_text_ready = self._on_translated_text_ready
             logger.info("✅ [ZMQ] Translation pipeline callback configuré pour notifications ZMQ")
 
         # Also configure voice profile handler

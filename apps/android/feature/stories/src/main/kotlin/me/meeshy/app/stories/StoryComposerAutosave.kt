@@ -1,5 +1,6 @@
 package me.meeshy.app.stories
 
+import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.model.composer.sound.SoundTranscriptions
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.model.StoryBackgroundValue
@@ -181,6 +182,7 @@ data class StoryDraftFormat(
     val format: String? = null,
     val media: List<UploadedMedia> = emptyList(),
     val formats: List<String> = emptyList(),
+    val language: String? = null,
 )
 
 /** Projects the deck's persistable fields onto a durable snapshot stamped [nowIso]. */
@@ -237,6 +239,7 @@ fun StorySlideDeck.toDraftSnapshot(
     format = format.format,
     media = format.media,
     formats = format.formats,
+    language = format.language,
 )
 
 /**
@@ -461,3 +464,10 @@ fun StoryComposerDraft.withAnnotations(annotations: StoryDraftAnnotations): Stor
     allowSoundExtraction = annotations.allowSoundExtraction,
     commentsDisabled = annotations.commentsDisabled,
 )
+
+/**
+ * Whether a restored draft's media [id] can still be published: an offline placeholder ([OutboxIds.isCmid]) needs its bytes
+ * in the blob store; a server id is gone once the gateway swept it ([swept], #8012) — a draft picked up after 24 h must not
+ * publish a story missing its media unsaid.
+ */
+internal suspend fun MediaBlobStore.stillServes(id: String, swept: Boolean): Boolean = if (OutboxIds.isCmid(id)) has(id) else !swept

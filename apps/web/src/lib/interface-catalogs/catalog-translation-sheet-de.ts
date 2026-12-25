@@ -28,7 +28,7 @@ const deTranslationSheet = {
   'translation_sheet.failure.unsupported-pair': 'Diese Sprache wird für diesen Inhalt nicht unterstützt.',
   'translation_sheet.failure.timeout': 'Die Übersetzung hat zu lange gedauert.',
   'translation_sheet.failure.offline': 'Während der Anfrage bestand keine Verbindung.',
-  'translation_sheet.failure.consent-required': 'Der Verfasser hat die Verarbeitung seiner Stimme nicht erlaubt.',
+  'translation_sheet.failure.consent-required': 'Die Stimmverarbeitung ist für dieses Konto nicht aktiviert.',
   'translation_sheet.failure.not-allowed': 'Du hast keinen Zugriff mehr auf diesen Inhalt.',
   'translation_sheet.failure.content-gone': 'Dieser Inhalt existiert nicht mehr.',
   'translation_sheet.refusal.deleted': 'Dieser Inhalt existiert nicht mehr.',
@@ -44,6 +44,14 @@ const deTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} Übersetzungen sind nicht gelungen',
   'translation_sheet.pill.see': 'Ansehen',
   'translation_sheet.pill.retry': 'Erneut versuchen',
+  'translation_sheet.pill.reported': 'Danke, gemeldet. Ihr Text wird nicht gesendet.',
+  'compose_language.askMessage': 'Diese Nachricht scheint auf {language} zu sein.',
+  'compose_language.askText': 'Dieser Text scheint auf {language} zu sein.',
+  'compose_language.send': 'Auf {language} senden',
+  'compose_language.publish': 'Auf {language} veröffentlichen',
+  'compose_language.keep': 'Auf {language} belassen',
+  'compose_language.keepElided': 'Auf {language} belassen',
+  'compose_language.dismiss': 'Schließen, ohne zu senden',
 } satisfies TranslationSheetCatalog;
 
 export default deTranslationSheet;

@@ -86,6 +86,8 @@ type World = {
   readonly clearHistoryBefore?: Record<string, Date>;
   readonly languages?: { systemLanguage: string };
   readonly orphanedSender?: boolean;
+  readonly translationDisplay?: 'original' | 'translated';
+  readonly conversationDisplays?: Record<string, string>;
 };
 
 const ORPHANED_SENDER_ERROR = 'Inconsistent query result: Field sender is required to return data, got `null` instead.';
@@ -104,8 +106,12 @@ function prismaFor(world: World) {
     },
     conversationShareLink: { findMany: async () => [] },
     userConversationPreferences: {
-      findMany: async () => Object.entries(world.clearHistoryBefore ?? {}).map(([conversationId, clearHistoryBefore]) => ({ conversationId, clearHistoryBefore })),
+      findMany: async (args: { select?: Record<string, unknown> }) =>
+        args.select?.translationDisplay === true
+          ? Object.entries(world.conversationDisplays ?? {}).map(([conversationId, translationDisplay]) => ({ conversationId, translationDisplay }))
+          : Object.entries(world.clearHistoryBefore ?? {}).map(([conversationId, clearHistoryBefore]) => ({ conversationId, clearHistoryBefore })),
     },
+    userPreferences: { findUnique: async () => ({ application: { translationDisplay: world.translationDisplay ?? 'translated' } }) },
     userMessageDeletion: { findMany: async () => [] },
     messageStatusEntry: { findMany: async () => [] },
     message: {
@@ -230,6 +236,23 @@ describe('GET /messages/search — Prisme du lecteur', () => {
     };
     const { body } = await search(world, 'plage');
     expect(body.data[0]).toMatchObject({ content: 'on se voit à la plage', servedLanguage: 'fr', originalContent: 'see you at the beach', originalLanguage: 'en' });
+  });
+
+  it("sert l'original à qui n'a pas demandé la traduction automatique, et trouve toujours par la traduction", async () => {
+    const world: World = {
+      messages: [message(CONV_MINE, 'see you at the beach', { translations: { fr: { text: 'on se voit à la plage' } } })],
+      translationDisplay: 'original',
+    };
+    const { body } = await search(world, 'plage');
+    expect(body.data[0]).toMatchObject({ content: 'see you at the beach', servedLanguage: null, originalLanguage: 'en' });
+  });
+
+  it('suit le réglage de la conversation avant celui du compte', async () => {
+    const messages = [message(CONV_MINE, 'see you at the beach', { translations: { fr: { text: 'on se voit à la plage' } } })];
+    const kept = await search({ messages, conversationDisplays: { [CONV_MINE]: 'original' } }, 'plage');
+    expect(kept.body.data[0]).toMatchObject({ content: 'see you at the beach' });
+    const asked = await search({ messages, translationDisplay: 'original', conversationDisplays: { [CONV_MINE]: 'translated' } }, 'plage');
+    expect(asked.body.data[0]).toMatchObject({ content: 'on se voit à la plage', servedLanguage: 'fr' });
   });
 
   it('ne trouve pas un message par une traduction chiffrée au repos', async () => {

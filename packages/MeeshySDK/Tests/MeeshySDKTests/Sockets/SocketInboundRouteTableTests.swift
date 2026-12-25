@@ -61,7 +61,7 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "sleep:cleared", "sleep:updated",
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
-        "translation:failed", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
+        "translation:failed", "translation:request-updated", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
         "user:identity-updated", "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
@@ -337,6 +337,19 @@ final class SocketInboundRouteTableTests: XCTestCase {
 
         await expectOneValue(from: SharedTranslationSocketChannel.events, where: { $0.id == "st-route" }) {
             registrar.deliver("message:translation-shared", payload)
+        }
+    }
+
+    func test_translationRequestUpdated_reachesItsChannel() async {
+        let registrar = installed(MessageSocketRoutes.all(for: .shared))
+        let payload: [String: Any] = [
+            "target": ["kind": "message", "id": "m-route"], "sourceLanguage": "es", "targetLanguage": "fr",
+            "contentVersion": "v1", "engine": "meeshy", "stages": [["kind": "text", "state": "ready"]], "state": "ready",
+            "failure": NSNull(), "requestedAt": "2026-12-24T08:15:30.000Z", "updatedAt": "2026-12-24T08:15:31.000Z",
+        ]
+
+        await expectOneValue(from: MessageSocketManager.shared.translationRequestUpdated, where: { $0.target.id == "m-route" && $0.state == .ready }) {
+            registrar.deliver("translation:request-updated", payload)
         }
     }
 

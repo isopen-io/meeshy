@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostTranslationEntry
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -11,6 +13,8 @@ import org.junit.Test
  * porteur du 2026-12-02) : ce sont les drapeaux du MESSAGE qui explorent une autre langue, et la description suit.
  */
 class ContentCardTextVersionsTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private fun prefs(system: String?) = object : LanguageResolver.ContentLanguagePreferences {
         override val systemLanguage: String? = system
@@ -50,12 +54,5 @@ class ContentCardTextVersionsTest {
         assertThat(card.text).isEmpty()
         assertThat(card.textVersions).isEqualTo(ContentCardTextVersions.None)
         assertThat(card.textIn("en")).isEmpty()
-    }
-    @Test
-    fun `the card follows the message only once the reader chose a flag on it`() {
-        assertThat(ContentCardTextLanguage.chosen(activeCode = "fr", primaryCode = "fr", secondaryCode = null)).isNull()
-        assertThat(ContentCardTextLanguage.chosen(activeCode = "en", primaryCode = "fr", secondaryCode = null)).isEqualTo("en")
-        assertThat(ContentCardTextLanguage.chosen(activeCode = "fr", primaryCode = "fr", secondaryCode = "de")).isEqualTo("de")
-        assertThat(ContentCardTextLanguage.chosen(activeCode = null, primaryCode = "fr", secondaryCode = null)).isNull()
     }
 }

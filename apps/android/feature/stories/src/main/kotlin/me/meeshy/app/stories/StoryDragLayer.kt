@@ -83,14 +83,10 @@ internal fun Modifier.trackStoryRailRegion(source: StoryDragFrameSource): Modifi
     source.railRegion = StoryDragRegion(bounds.left, bounds.top, bounds.right, bounds.bottom)
 }
 
-/** Le cadre de la barre de réactions ou de langues ouverte, en coordonnées racine ; `null` quand elle est fermée. */
+/** Le cadre de la barre de réactions ouverte, en coordonnées racine ; `null` quand elle est fermée. */
 internal fun StoryRailController.openBarRegion(): StoryDragRegion? {
-    val tiles = when {
-        reactionBarVisible -> reactionTileBounds.values
-        languageBarVisible -> languageTileBounds.values
-        else -> return null
-    }
-    return tiles.map { StoryDragRegion(it.left, it.top, it.right, it.bottom) }.reduceOrNull(StoryDragRegion::union)
+    if (!reactionBarVisible) return null
+    return reactionTileBounds.values.map { StoryDragRegion(it.left, it.top, it.right, it.bottom) }.reduceOrNull(StoryDragRegion::union)
 }
 
 /** Le décalage horizontal que la couche de glissé confie au cube d'auteurs, en pixels (négatif = vers l'auteur suivant). */

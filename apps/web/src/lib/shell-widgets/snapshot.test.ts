@@ -78,7 +78,7 @@ const input = (conversations: readonly Conversation[], partial: Partial<WidgetSn
   conversations,
   overrides: NO_OVERRIDES,
   viewerId: VIEWER,
-  languages: ['fr'],
+  languagesOf: () => ['fr'],
   interfaceLanguage: 'fr',
   now: NOW,
   ...partial,

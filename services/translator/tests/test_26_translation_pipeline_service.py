@@ -34,6 +34,8 @@ from dataclasses import dataclass
 # Add src directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from fixtures.real_recording import REAL_RECORDING
+
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -753,7 +755,7 @@ class TestTranslationPipelineServiceJobSubmission:
 
         await pipeline_service.initialize()
 
-        audio_base64 = base64.b64encode(b"fake_audio_data").decode('utf-8')
+        audio_base64 = base64.b64encode(REAL_RECORDING).decode('utf-8')
 
         job = await pipeline_service.submit_job(
             user_id="user_base64",
@@ -959,7 +961,7 @@ class TestTranslationPipelineServiceAudioInput:
 
         # Create a test audio file
         audio_path = Path(temp_audio_dir) / "test_audio.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         job = TranslationJob(
             id="job_path",
@@ -978,7 +980,7 @@ class TestTranslationPipelineServiceAudioInput:
         logger.info("Test 26.28: prepare_audio_input base64")
         from services.translation_pipeline_service import TranslationJob
 
-        audio_data = b"fake_audio_data"
+        audio_data = REAL_RECORDING
         audio_base64 = base64.b64encode(audio_data).decode('utf-8')
 
         job = TranslationJob(
@@ -1328,7 +1330,7 @@ class TestTranslationPipelineServiceTranslationStage:
 
         # Create test audio file
         audio_path = Path(temp_audio_dir) / "voice_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Mock the translation_stage.process_languages to return a result dict
         mock_translated_audio = MagicMock()
@@ -1383,7 +1385,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "no_voice_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         mock_translated_audio = MagicMock()
         mock_translated_audio.translated_text = "Hola mundo"
@@ -1430,7 +1432,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "same_lang_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # When source == target, process_languages is still called with the language.
         # The translation stage handles same-language cases internally.
@@ -1478,7 +1480,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "error_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Make process_languages raise an exception
         pipeline_service.translation_stage.process_languages = AsyncMock(
@@ -1496,19 +1498,11 @@ class TestTranslationPipelineServiceTranslationStage:
 
         await pipeline_service._process_job("job_error", 0)
 
-        # Job should complete with error fallback entries in translations
+        # Aucune langue traduite : la tâche s'annonce en échec, jamais comme une traduction vide (#26330)
         result_job = await pipeline_service.get_job("job_error")
-        assert result_job.status == JobStatus.COMPLETED
-        assert result_job.result is not None
-
-        # The error fallback creates entries with success: False in result.translations
-        translations = result_job.result.get('translations', [])
-        assert len(translations) >= 1
-        # Find the fr entry - translations is now an array
-        fr_entry = next((t for t in translations if t.get('targetLanguage') == 'fr'), None)
-        assert fr_entry is not None
-        # The error fallback in to_dict creates entries from the error dict
-        # which may not have translatedText but should have the error info
+        assert result_job.status == JobStatus.FAILED
+        assert result_job.result is None
+        assert result_job._pipeline_result.translations["fr"]["success"] is False
 
         await pipeline_service.close()
         logger.info("translation_stage error handling OK")
@@ -1531,7 +1525,7 @@ class TestTranslationPipelineServiceSyncTranslation:
 
         # Create a test audio file
         audio_path = Path(temp_audio_dir) / "test_sync.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Submit a job via translate_sync but don't wait for completion
         # Just verify that job submission works correctly
@@ -1677,7 +1671,7 @@ class TestTranslationPipelineServiceWorkerLoop:
 
         # Create test audio file
         audio_path = Path(temp_audio_dir) / "worker_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Submit a job
         job = await pipeline_service.submit_job(
@@ -1882,20 +1876,10 @@ class TestTranslationPipelineServiceProcessJob:
         await pipeline_service._process_job("multi_lang_job", 0)
 
         result_job = await pipeline_service.get_job("multi_lang_job")
-        # When process_languages raises, the fallback creates error entries for all languages
-        assert result_job.status == JobStatus.COMPLETED
-        assert result_job.result is not None
-
-        # translations is now an array from to_dict()
-        translations = result_job.result.get('translations', [])
-        assert len(translations) == 3
-
-        # Each entry should have the error info (success: False in the internal dict
-        # gets converted to the array format by to_dict with empty translatedText)
-        target_langs_in_result = [t.get('targetLanguage') for t in translations]
-        assert 'fr' in target_langs_in_result
-        assert 'de' in target_langs_in_result
-        assert 'es' in target_langs_in_result
+        assert result_job.status == JobStatus.FAILED
+        assert result_job.result is None
+        served = result_job._pipeline_result.translations
+        assert {lang: entry["success"] for lang, entry in served.items()} == {"fr": False, "de": False, "es": False}
 
         await pipeline_service.close()
         logger.info("process_job translation fails for language OK")

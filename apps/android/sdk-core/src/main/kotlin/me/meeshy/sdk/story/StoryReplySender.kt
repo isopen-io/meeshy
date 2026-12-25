@@ -8,9 +8,7 @@ import me.meeshy.sdk.conversation.DirectConversationResolution
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.conversation.conversationOrNull
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
-import me.meeshy.sdk.lang.ComposeLanguageDetector
-import me.meeshy.sdk.lang.LanguageIdentifying
-import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.NetworkResult
@@ -40,10 +38,16 @@ class StoryReplySender(
         workManager: WorkManager,
     ) : this(conversations, messages, endToEndRegime, { workManager.enqueue(OutboxFlushWorker.buildRequest()) })
 
-    suspend fun send(text: String, storyId: String, authorId: String, sender: MeeshyUser): StoryReplyOutcome {
+    suspend fun send(
+        text: String,
+        storyId: String,
+        authorId: String,
+        sender: MeeshyUser,
+        language: String = ComposerLanguage.current(),
+    ): StoryReplyOutcome {
         if (text.isBlank() || storyId.isBlank() || authorId.isBlank()) return StoryReplyOutcome.FAILED
         return try {
-            deliver(text, storyId, authorId, sender)
+            deliver(text, storyId, authorId, sender, language)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -51,18 +55,12 @@ class StoryReplySender(
         }
     }
 
-    private suspend fun deliver(text: String, storyId: String, authorId: String, sender: MeeshyUser): StoryReplyOutcome {
+    private suspend fun deliver(text: String, storyId: String, authorId: String, sender: MeeshyUser, language: String): StoryReplyOutcome {
         val resolution = conversations.directConversationWith(authorId)
         val conversationId = resolution.conversationOrNull?.id ?: return StoryReplyOutcome.FAILED
         if (endToEndRegime.isSealed(conversationId)) return StoryReplyOutcome.ENCRYPTED
         val mode = knownMode(resolution, conversationId) ?: return StoryReplyOutcome.FAILED
         if (EndToEndRegime.isEndToEnd(mode.value)) return StoryReplyOutcome.ENCRYPTED
-        val language = ComposeLanguageDetector.originalLanguageAtSend(
-            text = text,
-            manual = null,
-            senderLanguage = LanguageResolver.resolveUserLanguage(sender),
-            identifier = LanguageIdentifying.Unavailable,
-        )
         messages.sendOptimistic(
             conversationId = conversationId,
             content = text,

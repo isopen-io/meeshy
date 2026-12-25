@@ -248,56 +248,25 @@ final class LongPressProtectedMessageTests: XCTestCase {
         [translation("fr", "Plus que 12 jours ❤️"), translation("en", "Only 12 more days ❤️")]
     }
 
-    private func served(preferred: MessageTranslation?,
-                        selection: ConversationViewModel.BubbleLanguageSelection? = nil,
-                        usesFlatRow: Bool = false) -> OverlayPreviewServedText {
-        MessageOverlayMenu.previewServedText(
-            message: koreanMessage(), textTranslations: koreanTranslations, translatedAudios: [],
-            preferredTranslation: preferred, userLanguages: (regional: "en", custom: nil),
-            selection: selection, usesFlatRow: usesFlatRow, preferredAudioLangCode: nil, currentUserId: "u1")
+    private func overlay(preferred: MessageTranslation?, chosen: String? = nil) -> ThemedMessageBubble {
+        MessageOverlayMenu(
+            message: koreanMessage(), contactColor: "#6366F1",
+            messageBubbleFrame: CGRect(x: 0, y: 0, width: 240, height: 64), isPresented: .constant(true),
+            textTranslations: koreanTranslations,
+            threadLanguage: MessageOverlayMenu.ThreadLanguage(selection: .init(activeDisplayLangCode: chosen)),
+            preferredTranslation: preferred
+        ).previewBubble
     }
 
-    /// Prisme `['fr']`, message coréen, traduction française disponible : le fil
-    /// dit le français, l'aperçu aussi — plus l'original coréen.
-    func test_previewServedText_servesThePrismTranslation_notTheOriginal() {
-        XCTAssertEqual(served(preferred: koreanTranslations[0]).text, "Plus que 12 jours ❤️")
+    /// Le fil sert le français, l'aperçu aussi.
+    func test_preview_servesWhatTheThreadServes() {
+        XCTAssertEqual(overlay(preferred: koreanTranslations[0]).preferredTranslation, koreanTranslations[0])
+        XCTAssertNil(overlay(preferred: nil).preferredTranslation)
     }
 
-    /// Override manuel vers l'original (`activeTranslationOverrides[id] = nil`) :
-    /// la cellule rend l'original, l'aperçu aussi.
-    func test_previewServedText_manualOverrideToTheOriginal_servesTheOriginal() {
-        XCTAssertEqual(served(preferred: nil).text, "이제 12일만 기다리면 돼 ❤️")
-    }
-
-    /// Le drapeau basculé dans le fil gouverne la face affichée de l'aperçu.
-    func test_previewServedText_followsTheFlagSelectedInTheThread() {
-        let selection = ConversationViewModel.BubbleLanguageSelection(activeDisplayLangCode: "en", secondaryLangCode: nil)
-        XCTAssertEqual(served(preferred: koreanTranslations[0], selection: selection).text, "Only 12 more days ❤️")
-    }
-
-    /// La bande de drapeaux est celle de la cellule : la même source
-    /// (`BubbleContent`), jamais une liste recomposée par l'aperçu.
-    func test_previewServedText_flags_areTheCellFlags() {
-        let cell = BubbleContent(message: koreanMessage(), translations: koreanTranslations,
-                                 preferredTranslation: koreanTranslations[0],
-                                 userLanguages: (regional: "en", custom: nil), currentUserId: "u1")
-        let preview = served(preferred: koreanTranslations[0])
-
-        XCTAssertEqual(preview.flags, cell.translation?.availableFlags)
-        XCTAssertFalse(preview.flags.contains("fr"), "la langue affichée n'est pas un drapeau de la bande")
-    }
-
-    /// En Focal et en Script, la rangée du fil porte aussi la langue affichée,
-    /// marquée active : l'aperçu reprend CETTE bande, pas celle d'une bulle.
-    func test_previewServedText_inAFlatRowThread_carriesTheDisplayedLanguageAsActive() {
-        let preview = served(preferred: koreanTranslations[0], usesFlatRow: true)
-        let cell = BubbleContent(message: koreanMessage(), translations: koreanTranslations,
-                                 preferredTranslation: koreanTranslations[0],
-                                 userLanguages: (regional: "en", custom: nil), currentUserId: "u1")
-        let row = FocalRow.focusFlagCodes(originalLangCode: "ko", availableFlags: cell.translation?.availableFlags ?? [],
-                                          activeLangCode: "fr", limit: FocalMetrics.FocusStrip.flagLimitPlain)
-
-        XCTAssertEqual(preview.flags, row)
-        XCTAssertEqual(preview.activeFlag, "fr")
+    /// La langue choisie dans le fil gouverne la face affichée de l'aperçu.
+    func test_preview_followsTheLanguageChosenInTheThread() {
+        XCTAssertEqual(overlay(preferred: koreanTranslations[0], chosen: "en").activeDisplayLangCode, "en")
+        XCTAssertEqual(overlay(preferred: koreanTranslations[0], chosen: "ko").activeDisplayLangCode, "ko")
     }
 }

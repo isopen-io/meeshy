@@ -11,10 +11,6 @@
         {
           "androidName": "feed_repost_original",
           "status": "android-only"
-        },
-        {
-          "androidName": "feed_repost_show_language",
-          "status": "android-only"
         }
       ]
     }

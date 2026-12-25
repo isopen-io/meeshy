@@ -6,10 +6,14 @@ import me.meeshy.sdk.lang.AttachmentTranscriptPrism
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.MessageTranscriptionFiche.Request
 import me.meeshy.sdk.model.MessageTranscriptionFiche.State
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /** #13779 — la fiche Transcription : états, transcription complète, traductions, langue servie par le Prisme. */
 class MessageTranscriptionFicheTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String? = null,

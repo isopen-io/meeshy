@@ -27,6 +27,7 @@ import {
   translationRequestState,
 } from '@meeshy/shared/utils/translation-request';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
+import { settledRequestsOnFadingPieces } from './fadingPieces';
 import type { LaunchTranslation } from './launchTranslation';
 import type { PipelineSignal } from './pipelineSignals';
 import { loadRequestedContent, type RequestedContent, type RequestedContentResult, type RequestRefusal } from './requestedContent';
@@ -50,6 +51,8 @@ type Dependencies = {
   readonly launch: LaunchTranslation;
   readonly notify: (requesterId: string, request: TranslationRequest) => void;
   readonly onError: (error: unknown) => void;
+  /** Ce qu'une demande a donné, une fois : sans contenu ni personne (#26319). */
+  readonly onSettled?: (request: TranslationRequest) => void;
   readonly now?: () => Date;
   readonly wait?: (ms: number) => Promise<void>;
 };
@@ -110,11 +113,16 @@ const progressOf = (stages: readonly TranslationStage[]): Progress => ({
 
 type Reread = { readonly failure?: TranslationFailureCode };
 
+/** Au-delà, une demande n'est plus suivie à l'événement : le balayage la conclut. */
+const RESUMED_REQUESTS = 5_000;
+
 export class TranslationRequestService {
   private readonly now: () => Date;
   private readonly wait: (ms: number) => Promise<void>;
   /** Les demandes ouvertes, par contenu : un événement qui n'en vise aucune ne coûte aucune lecture. */
   private readonly open = new Map<string, Map<string, string>>();
+
+  private fadingAfter: string | null = null;
 
   constructor(private readonly deps: Dependencies) {
     this.now = deps.now ?? (() => new Date());
@@ -123,11 +131,17 @@ export class TranslationRequestService {
 
   /** Les demandes laissées ouvertes par le processus précédent. */
   async resume(): Promise<void> {
-    const rows = await this.deps.prisma.translationRequest.findMany({ where: { state: { in: OPEN_STATES } } });
+    const rows = await this.deps.prisma.translationRequest.findMany({
+      where: { state: { in: OPEN_STATES } },
+      orderBy: { updatedAt: 'desc' },
+      take: RESUMED_REQUESTS,
+    });
     rows.forEach((row) => this.track(row));
   }
 
-  async request(requesterId: string, input: TranslationRequestInput): Promise<RequestOutcome> {
+  async request(requesterId: string, asked: TranslationRequestInput): Promise<RequestOutcome> {
+    // Aucun contenu ne se découpe encore : une `part` inventée ouvrirait une demande de plus pour le même texte.
+    const input = { ...asked, target: { kind: asked.target.kind, id: asked.target.id } };
     const targetLanguage = normalizeLanguageForDedup(input.targetLanguage);
     const loaded = await this.load(requesterId, { target: input.target, targetLanguage });
     if (loaded.found === false) return { accepted: false, refusal: loaded.refusal };
@@ -138,7 +152,9 @@ export class TranslationRequestService {
     if (opened.isNew && !isTranslationRequestSettled(opened.row.state as TranslationRequestState)) {
       return this.accepted(await this.start(opened.row, content), true);
     }
-    return this.accepted(opened.row, opened.isNew);
+    const outcome = this.accepted(opened.row, opened.isNew);
+    if (opened.isNew && outcome.accepted) this.deps.onSettled?.(outcome.request);
+    return outcome;
   }
 
   /** Au retour de la personne : ce qui a abouti ou échoué sans elle est déjà conclu dans la réponse. */
@@ -173,10 +189,22 @@ export class TranslationRequestService {
       orderBy: { updatedAt: 'asc' },
       take: SWEEP_BATCH,
     });
-    await this.rereadAll(rows);
+    await this.rereadAll([...rows, ...(await this.fading())]);
     await prisma.translationRequest.deleteMany({
       where: { updatedAt: { lt: new Date(now - TRANSLATION_REQUEST_RETENTION_MS) } },
     });
+  }
+
+  /** Sa panne ne retient ni les délais dépassés ni la fin de conservation. */
+  private async fading(): Promise<readonly TranslationRequestRow[]> {
+    try {
+      const page = await settledRequestsOnFadingPieces(this.deps.prisma, this.fadingAfter);
+      this.fadingAfter = page.next;
+      return page.requests;
+    } catch (error) {
+      this.deps.onError(error);
+      return [];
+    }
   }
 
   /** Par petits groupes ; une lecture en panne n'emporte ni les autres ni la réponse. */
@@ -367,6 +395,7 @@ export class TranslationRequestService {
     if (!current) return row;
     const served = servedTranslationRequest(current);
     if (count === 1 && served) this.deps.notify(row.requesterId, served);
+    if (count === 1 && served && isSettled && !(before && isTranslationRequestSettled(before.state))) this.deps.onSettled?.(served);
     return current;
   }
 

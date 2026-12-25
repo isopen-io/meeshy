@@ -35,7 +35,6 @@ class RepostEmbedCellTest {
         authorAvatarUrl = null,
         createdAtIso = null,
         content = "Le texte d'origine",
-        isTranslated = false,
         previewImageUrl = null,
         extraMediaCount = 0,
         likeCount = 0,

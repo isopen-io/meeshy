@@ -14,6 +14,9 @@ la synthèse. La synthèse dure bien plus longtemps : en gardant une place uniqu
 début à la fin, deux vocaux en synthèse retenaient la transcription de tous les
 suivants. `transcription_published()` fait passer la tâche de l'une à l'autre.
 
+La synthèse d'un post a ses places à elle : il demande sa voix dans toutes les
+langues, près d'une heure, et deux posts fermaient la synthèse aux messages.
+
 Le gateway marque un média de post par `postId` / `postMediaId`
 (`AudioProcessRequest`, `services/gateway/src/services/zmq-translation/types.ts`).
 """
@@ -75,13 +78,13 @@ class _Place:
     """La place que tient UNE tâche : la transcription d'abord, la synthèse ensuite."""
 
     def __init__(self, priority: int, synthesis: _Gate) -> None:
-        self._priority = priority
+        self.priority = priority
         self._synthesis = synthesis
         self._held: _Gate | None = None
 
     async def enter(self, gate: _Gate) -> None:
         self.leave()
-        await gate.acquire(self._priority)
+        await gate.acquire(self.priority)
         self._held = gate
 
     async def move_to_synthesis(self) -> None:
@@ -97,6 +100,12 @@ class _Place:
 _current_place: ContextVar[_Place | None] = ContextVar("audio_admission_place", default=None)
 
 
+def current_audio_priority() -> int:
+    """La priorité de la tâche en cours ; hors de toute admission, quelqu'un attend en face."""
+    place = _current_place.get()
+    return MESSAGE_VOICE if place is None else place.priority
+
+
 async def transcription_published() -> None:
     """La tâche en cours a publié sa transcription : elle cède sa place et attend celle de la synthèse."""
     place = _current_place.get()
@@ -107,10 +116,11 @@ async def transcription_published() -> None:
 class AudioAdmission:
     def __init__(self, concurrency: int = DEFAULT_CONCURRENCY) -> None:
         self._transcription = _Gate(concurrency)
-        self._synthesis = _Gate(concurrency)
+        self._message_synthesis = _Gate(concurrency)
+        self._post_synthesis = _Gate(concurrency)
 
     async def run(self, priority: int, start: Callable[[], Awaitable[T]]) -> T:
-        place = _Place(priority, self._synthesis)
+        place = _Place(priority, self._post_synthesis if priority == POST_MEDIA else self._message_synthesis)
         await place.enter(self._transcription)
         token = _current_place.set(place)
         try:
