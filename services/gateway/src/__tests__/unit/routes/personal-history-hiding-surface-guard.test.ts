@@ -482,6 +482,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: "Ne lit que les preuves de fin d'un message (supprimé, échu, consommé) pour TAIRE son enveloppe : la lecture ne sert rien, elle retire. L'enveloppe elle-même s'adresse à un appareil, et son accusé l'efface." },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: "Balayage serveur sans lecteur : il annonce à toute la conversation la fin d'un message échu." },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: "Arme l'échéance commune des messages en attente : aucun contenu lu ni servi." },
+  'evidence/reportEvidence.ts': { kind: 'exempt', reads: 2, why: "Messages joints à un signalement (#26336) : ce que la personne a LU, qu'elle se l'ait masqué depuis ou non. Rien ne lui est resservi, et ce qu'elle efface pour elle reste ce qu'on lui a écrit." },
 
   // #7451 — les deux moitiés du décompte éphémère. Aucune des deux ne SERT de
   // contenu : le masquage protège ce qu'un lecteur VOIT, et ces lectures ne

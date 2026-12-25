@@ -61,7 +61,7 @@ function estObjectId(valeur: string): boolean {
  */
 export type Signalant = { userId?: string; participantId?: string };
 
-const lecteur = ({ userId, participantId }: Signalant): HistoryReader | null => {
+export const lecteur = ({ userId, participantId }: Signalant): HistoryReader | null => {
   if (userId) return { kind: 'user', userId };
   return participantId ? { kind: 'anonymous', participantId } : null;
 };

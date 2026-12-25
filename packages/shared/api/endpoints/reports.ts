@@ -12,5 +12,8 @@
  * Les paramètres sont encodés ICI (encodeURIComponent) : passer la valeur brute.
  */
 
+/** GET /api/v1/reports/capabilities */
+export const capabilities = '/api/v1/reports/capabilities';
+
 /** POST /api/v1/reports */
 export const root = '/api/v1/reports';

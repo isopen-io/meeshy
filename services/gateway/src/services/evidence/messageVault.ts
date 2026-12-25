@@ -170,13 +170,54 @@ export async function openCopyFile(
   return { ...described, stream: await openEvidenceFile({ uploadRoot, copyId: row.id, index, size: file.size, key, ...(range ? { range } : {}) }) };
 }
 
+/** Ce qu'une copie contient, prêt à être scellé dans une autre : ses fichiers se rouvrent un par un. */
+export function contentsOf(vault: Vault, row: SealedMessageCopy): Pick<CopyToSeal, 'body' | 'files' | 'proven'> {
+  const { files, ...body } = openCopy(row);
+  return {
+    body,
+    proven: row.proven,
+    files: files.map(({ kept, ...file }, index) => ({
+      ...file,
+      bytes: kept ? { size: file.size, open: async () => (await openCopyFile(vault, row, index))?.stream ?? null } : null,
+    })),
+  };
+}
+
+/** La copie que ce message a laissée à sa fin. */
+export const lapsedCopyOf = ({ prisma }: Vault, messageId: string): Promise<SealedMessageCopy | null> =>
+  prisma.sealedMessageCopy.findFirst({ where: copyOf({ messageId, origin: 'lifetime', reportId: null }) });
+
+export type WrittenMessage = { readonly id: string; readonly createdAt: Date };
+
+/** Les messages d'une conversation qui ont laissé une copie à leur fin, les plus récents d'abord. `senders` nul : de tout le monde. */
+export async function lapsedMessagesOf({ prisma }: Vault, { conversationId, sentAt, senders, take }: {
+  readonly conversationId: string;
+  readonly sentAt: Prisma.DateTimeFilter;
+  readonly senders: readonly string[] | null;
+  readonly take: number;
+}): Promise<readonly WrittenMessage[]> {
+  const copies = await prisma.sealedMessageCopy.findMany({
+    where: { conversationId, sentAt, origin: 'lifetime', ...(senders === null ? {} : { senderParticipantId: { in: [...senders] } }) },
+    select: { messageId: true, sentAt: true },
+    orderBy: { sentAt: 'desc' },
+    take,
+  });
+  return copies.map((copy) => ({ id: copy.messageId, createdAt: copy.sentAt }));
+}
+
 const REPORT_COPIES_READ = 1000;
+
+/** Les messages que ce signalement tient déjà. */
+export const messagesOfReport = async ({ prisma }: Vault, reportId: string): Promise<ReadonlySet<string>> => {
+  const copies = await prisma.sealedMessageCopy.findMany({ where: { reportId }, select: { messageId: true }, take: REPORT_COPIES_READ });
+  return new Set(copies.map(({ messageId }) => messageId));
+};
 
 export const copiesOfReport = ({ prisma }: Vault, reportId: string): Promise<SealedMessageCopy[]> =>
   prisma.sealedMessageCopy.findMany({ where: { reportId }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: REPORT_COPIES_READ });
 
 /** Les signalements qui ont des copies, dans l'ordre de leur identifiant ; `destroyAfter` ne vaut que si toutes disent la même date. */
-export type ReportCopies = { readonly reportId: string; readonly agreed: boolean; readonly destroyAfter: Date | null; readonly lastSealedAt: Date };
+export type ReportCopies = { readonly reportId: string; readonly agreed: boolean; readonly destroyAfter: Date | null };
 
 export async function reportsWithCopies(
   { prisma }: Vault,
@@ -187,7 +228,7 @@ export async function reportsWithCopies(
     where: { AND: [{ origin: 'report' }, ...(after === null ? [] : [{ reportId: { gt: after } }])] },
     _count: { _all: true, destroyAfter: true },
     _min: { destroyAfter: true },
-    _max: { destroyAfter: true, createdAt: true },
+    _max: { destroyAfter: true },
     orderBy: { reportId: 'asc' },
     take,
   });
@@ -195,7 +236,6 @@ export async function reportsWithCopies(
     reportId,
     agreed: _count.destroyAfter === 0 || (_count.destroyAfter === _count._all && _min.destroyAfter?.getTime() === _max.destroyAfter?.getTime()),
     destroyAfter: _max.destroyAfter,
-    lastSealedAt: _max.createdAt,
   }));
 }
 

@@ -491,6 +491,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'e2ee/E2EEEnvelopeRelay.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'MessageLifetimeSweepService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'evidence/LapsedMessageSettlementService.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'evidence/reportEvidence.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageLifetime.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'CallService.ts': {
     kind: 'exempt',

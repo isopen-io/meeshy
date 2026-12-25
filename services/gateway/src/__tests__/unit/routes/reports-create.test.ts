@@ -150,7 +150,7 @@ describe('POST /reports — un geste ordinaire, à une adresse ordinaire', () =>
     expect(res.statusCode).toBe(201);
     const servi = res.json().data as Record<string, unknown>;
     expect(Object.keys(servi).sort()).toEqual(
-      ['createdAt', 'id', 'reportType', 'reportedEntityId', 'reportedType', 'status'].sort()
+      ['attachedMessages', 'createdAt', 'id', 'reportType', 'reportedEntityId', 'reportedType', 'status'].sort()
     );
 
     await app.close();

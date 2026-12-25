@@ -12,11 +12,10 @@
  * | le même, signalement clos                                       | `none`    |
  * | retiré par son auteur ou par la modération                      | `none`    |
  *
- * Un retrait VOULU ne se contourne pas en signalant : il se reconnaît à ce que son
- * instant n'est ni celui du balayage (`lifetimeAnnouncedAt`, écrit avec `deletedAt`)
- * ni celui de la conversation.
+ * Un retrait VOULU ne se contourne pas en signalant : `services/messaging/messageSilence.ts`.
  */
 import { isWithinMessageLifetime } from '@meeshy/shared/utils/message-lifetime';
+import { CONVERSATION_OBSOLESCENCE_SELECT, wasSilenced, type ConversationObsolescence } from '../../services/messaging/messageSilence';
 import { OPEN_REPORT_STATUSES } from '../../services/reports/priorityQueue';
 import { messageContentIsProtected, messageContentProtectionSelect, type MessageProtectionFields } from './media-protection';
 
@@ -34,7 +33,7 @@ export const reportedMessageReadingSelect = {
 } as const;
 
 /** Ce qu'une requête de conversation doit ramener, pour l'obsolescence. */
-export const conversationObsolescenceSelect = { deletedAt: true, purgeAfter: true } as const;
+export const conversationObsolescenceSelect = CONVERSATION_OBSOLESCENCE_SELECT;
 
 type ReportedMessageRow = MessageProtectionFields & {
   readonly deletedAt: Date | null;
@@ -42,16 +41,7 @@ type ReportedMessageRow = MessageProtectionFields & {
   readonly lifetimeAnnouncedAt?: Date | null;
 };
 
-type ConversationObsolescence = { readonly deletedAt?: Date | null; readonly purgeAfter?: Date | null };
-
 export type ReportedMessageReading = 'whole' | 'excerpt' | 'none';
-
-const sameInstant = (one: Date | null | undefined, other: Date): boolean => one != null && one.getTime() === other.getTime();
-
-/** Tu sans avoir été retiré : par le balayage de sa durée de vie, ou par l'obsolescence de sa conversation. */
-const wasSilenced = (row: ReportedMessageRow, deletedAt: Date, conversation: ConversationObsolescence | null | undefined): boolean =>
-  sameInstant(row.lifetimeAnnouncedAt, deletedAt)
-  || (conversation?.purgeAfter != null && sameInstant(conversation.deletedAt, deletedAt));
 
 export function reportedMessageReading({ message, conversation, reportStatus, now = new Date() }: {
   readonly message: ReportedMessageRow;
