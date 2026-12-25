@@ -70,8 +70,8 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const leaving = useRef(new AbortController());
   useEffect(() => {
-    const life = (leaving.current = new AbortController());
-    return () => life.abort();
+    leaving.current = new AbortController();
+    return () => leaving.current.abort();
   }, []);
   const join = async (chosen: readonly KernelEntry[]): Promise<boolean> => {
     const { signal } = leaving.current;
@@ -92,7 +92,13 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
     onJoin([...sources.keys()], (file) => ({ sourceKey: sources.get(file) ?? '', memoryOnly: true }));
     return true;
   };
-  return { preparing, problem, join };
+  const cancel = (): void => {
+    leaving.current.abort();
+    leaving.current = new AbortController();
+    setPreparing(null);
+    setProblem(null);
+  };
+  return { preparing, problem, join, cancel };
 }
 
 function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attached' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
@@ -100,7 +106,7 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
   const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
   const { library, readable } = useStore(vault.store);
-  const { preparing, problem, join } = useExport({ vault, onJoin });
+  const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
   const entries = tab === 'RECENTS' ? recentsOf(library.entries, (category) => vault.mode(category) === 'INHERITED') : (library.entries[tab] ?? []);
@@ -112,6 +118,7 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
     setChosen((list) => (list.some(({ id }) => id === entry.id) ? list.filter(({ id }) => id !== entry.id) : [...list, entry]));
   };
   const change = (next: KernelTab): void => {
+    cancel();
     setChosen([]);
     setTab(next);
   };

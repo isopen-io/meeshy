@@ -4,11 +4,13 @@ import { act } from 'react';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingMark } from '@/lib/send/attachments';
+import { openModalLayer } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
 import KernelPage from './composer-kernel-page';
+import { CodeEntry } from './kernel/kernel-code-entry';
 import { KernelTextProvider } from './kernel/kernel-parts';
 
 const mounter = createActMounter();
@@ -101,6 +103,64 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
       ['mer.jpg', 'image/jpeg', 'vague', true, true],
     ]);
     expect(s.host.querySelector('[data-kernel-export]')).toBeNull();
+  });
+
+  test('le pavé ne compte que ses propres frappes, et prend le focus en paraissant', async () => {
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.focus();
+    const digits = await mounter.mount(<KernelTextProvider value={kernelTextOf('fr')}><CodeEntry kind="digits" label="Code" onSubmit={() => undefined} /></KernelTextProvider>);
+    const dots = (): string | null | undefined => digits.querySelector('[data-kernel-dots]')?.getAttribute('data-kernel-dots');
+    const type = (target: EventTarget, init: KeyboardEventInit = {}) => act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, ...init })));
+    const pad = digits.querySelector('[role="group"]');
+    if (pad === null) throw new Error('attendu');
+    expect(document.activeElement).toBe(pad);
+    draft.remove();
+    await type(pad);
+    await type(pad, { repeat: true });
+    expect(dots()).toBe('1');
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    await type(elsewhere);
+    expect(dots()).toBe('1');
+    elsewhere.remove();
+    const release = openModalLayer();
+    await type(document.body);
+    expect(dots()).toBe('1');
+    release();
+    await type(document.body);
+    expect(dots()).toBe('2');
+  });
+
+  test('un code à lettres prend aussi le focus : il ne s’écrit jamais dans le brouillon', async () => {
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.focus();
+    const s = await page();
+    await s.until('le champ', () => s.host.querySelector('[data-kernel-code-form] input') !== null);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-code-form] input'));
+    draft.remove();
+  });
+
+  test('changer d’onglet pendant la préparation l’annule : rien n’est joint après coup', async () => {
+    const s = await page();
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    const [beach] = [...s.bench.gateway.items.values()];
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${beach?.id}/parts/0`, async () => {
+      await held;
+      return { status: 200, body: beach?.parts.get(0) ?? new Uint8Array() };
+    });
+    await s.press('[data-kernel-action="export"]');
+    await s.press('[data-kernel-tab="IMAGE"]');
+    release();
+    await act(() => settle(30));
+    expect(s.joined).toEqual([]);
+    s.bench.gateway.restore();
+    await s.press(tile('mer.jpg'));
+    await s.press('[data-kernel-action="export"]');
+    await s.until('la seule pièce choisie ensuite', () => s.joined.length === 1);
+    expect(s.joined.map(({ name }) => name)).toEqual(['mer.jpg']);
   });
 
   test('un document actif part comme un fichier quelconque', async () => {
