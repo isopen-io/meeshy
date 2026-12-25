@@ -150,6 +150,7 @@ extension ConversationView {
             ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { router.pop() }
             if let lifetime = headerLifetime {
                 ConversationHeaderLifetimePill(lifetime: lifetime, accentColor: accentColor) { composerState.openInfo(on: .preferences) }
+                    .layoutPriority(1)
             }
             Spacer()
             ThemedAvatarButton(
