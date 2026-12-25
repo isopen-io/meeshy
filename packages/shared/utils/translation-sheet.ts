@@ -1,5 +1,6 @@
 import type { TranslationFailureCode, TranslationRequest, TranslationStageKind } from '../types/translation-request.js';
 import { isSameLanguage, normalizeLanguageForDedup } from './language-normalize.js';
+import { translationDisplayMode, type AccountTranslationDisplay, type ConversationTranslationDisplay } from './translation-display.js';
 import { translationPrivacyNote, type TranslationEngineDecision, type TranslationEngineRefusal, type TranslationPrivacyNote } from './translation-engine.js';
 
 /**
@@ -28,6 +29,32 @@ export type TranslationSheetRow = {
 
 export type TranslationTranscriptState = 'none' | 'absent' | 'running' | 'ready' | 'failed';
 
+/**
+ * CE QUE L'HÔTE REMET POUR LA RANGÉE DE RÉGLAGE (#26428). La portée est dite par
+ * l'hôte, jamais déduite du genre de contenu : une légende, un vocal ou une
+ * transcription vivent dans une conversation comme sous un post. Les réglages
+ * sont remis tels que relus ; `translationDisplayMode` dit ce qu'ils valent.
+ * `hasAccount` : une session anonyme n'a personne pour tenir un réglage.
+ */
+export type TranslationSheetSettingContext =
+  | { readonly scope: 'conversation'; readonly hasAccount: boolean; readonly conversationDisplay?: unknown; readonly accountDisplay?: unknown }
+  | { readonly scope: 'account'; readonly hasAccount: boolean; readonly accountDisplay?: unknown };
+
+/**
+ * LA RANGÉE DE RÉGLAGE, en tête de la feuille : « Toujours traduire cette
+ * conversation » sous un contenu d'une conversation, « Traduire automatiquement
+ * en français » sous un post, un commentaire, un réel ou une story.
+ *
+ * `isOn` : le mode d'avant le contenu est `translated` ; `rules` est éteint.
+ * `writes` : ce que l'interrupteur écrit, pour qu'aucun hôte ne le décide. Sous
+ * une conversation, `inherit` chaque fois que le compte donne déjà l'état voulu ;
+ * sur le compte, toujours un choix explicite, qui gagne sur les règles du serveur.
+ * `language` : celle de l'interface, que la rangée du compte nomme.
+ */
+export type TranslationSheetSetting =
+  | { readonly scope: 'conversation'; readonly isOn: boolean; readonly writes: ConversationTranslationDisplay }
+  | { readonly scope: 'account'; readonly isOn: boolean; readonly language: string; readonly writes: AccountTranslationDisplay };
+
 export type TranslationSheetInput = {
   readonly originalLanguage: string | null;
   /** La langue affichée ; `null` = l'original. */
@@ -43,9 +70,13 @@ export type TranslationSheetInput = {
   readonly engine: TranslationEngineDecision;
   /** `none` : le contenu n'a pas de voix. */
   readonly transcript: TranslationTranscriptState;
+  /** Absent : l'hôte ne porte pas encore la rangée de réglage, et la feuille est celle d'avant. */
+  readonly setting?: TranslationSheetSettingContext | null;
 };
 
 export type TranslationSheet = {
+  /** `null` : rien à régler d'ici (hôte sans contexte, session anonyme, interrupteur sans effet). */
+  readonly setting: TranslationSheetSetting | null;
   readonly original: TranslationSheetRow | null;
   readonly available: readonly TranslationSheetRow[];
   readonly running: readonly TranslationSheetRow[];
@@ -82,6 +113,33 @@ const distinct = (languages: readonly string[], taken: ReadonlySet<string>): rea
     return true;
   });
 };
+
+const translatesByDefault = (displays: { readonly conversationDisplay?: unknown; readonly accountDisplay?: unknown }): boolean =>
+  translationDisplayMode(displays).mode === 'translated';
+
+/** Chiffré de bout en bout, sans appareil capable : rien ne traduira ici, quel que soit le réglage. */
+const translatesNothingHere = (engine: TranslationEngineDecision): boolean => engine.use === 'none' && engine.reason === 'encrypted';
+
+/**
+ * Pas de rangée sans compte pour tenir le réglage, ni quand l'interrupteur
+ * n'aurait aucun effet. Une rangée ALLUMÉE reste toujours, pour qu'on puisse
+ * l'éteindre ; être hors ligne ne la retire pas ; celle du compte agit ailleurs
+ * que sur ce contenu, et reste.
+ */
+function resolveSheetSetting(input: TranslationSheetInput): TranslationSheetSetting | null {
+  const context = input.setting ?? null;
+  if (context === null || !context.hasAccount) return null;
+
+  const inherited = translatesByDefault({ accountDisplay: context.accountDisplay });
+  if (context.scope === 'account') {
+    return { scope: 'account', isOn: inherited, language: input.interfaceLanguage, writes: inherited ? 'original' : 'translated' };
+  }
+
+  const isOn = translatesByDefault(context);
+  if (!isOn && translatesNothingHere(input.engine)) return null;
+  const explicit = isOn ? 'original' : 'translated';
+  return { scope: 'conversation', isOn, writes: inherited === isOn ? explicit : 'inherit' };
+}
 
 export function resolveTranslationSheet(input: TranslationSheetInput): TranslationSheet {
   const { originalLanguage, displayedLanguage, engine } = input;
@@ -130,6 +188,7 @@ export function resolveTranslationSheet(input: TranslationSheetInput): Translati
 
   const showsTranslation = available.some((entry) => entry.isDisplayed);
   return {
+    setting: resolveSheetSetting(input),
     original: originalLanguage === null && available.length === 0 ? null : row(originalLanguage ?? '', 'original', { isDisplayed: !showsTranslation }),
     available,
     running,

@@ -102,7 +102,7 @@ struct TranslationLawVectorTests {
     }
 
     @Test func sheet() throws {
-        try Self.replay("translation-sheet", atLeast: 15) { raw in
+        try Self.replay("translation-sheet", atLeast: 48) { raw in
             let input = try #require(raw as? JSON)
             let sheet = TranslationSheetLaw(.init(
                 originalLanguage: input["originalLanguage"] as? String,
@@ -120,9 +120,11 @@ struct TranslationLawVectorTests {
                 profileLanguages: input["profileLanguages"] as? [String] ?? [],
                 supportedLanguages: input["supportedLanguages"] as? [String] ?? [],
                 engine: Self.engine(input["engine"] as? JSON ?? [:]),
-                transcript: .init(rawValue: input["transcript"] as? String ?? "") ?? .none
+                transcript: .init(rawValue: input["transcript"] as? String ?? "") ?? .none,
+                setting: (input["setting"] as? JSON).map(Self.settingContext)
             ))
             return [
+                "setting": sheet.setting.map(Self.settingRow) ?? NSNull(),
                 "original": sheet.original.map(Self.json) ?? NSNull(),
                 "available": sheet.available.map(Self.json),
                 "running": sheet.running.map(Self.json),
@@ -209,5 +211,22 @@ struct TranslationLawVectorTests {
             "progress": row.progress.map { $0 as Any } ?? NSNull(), "stage": orNull(row.stage?.rawValue),
             "failure": orNull(row.failure?.rawValue), "canRetry": row.canRetry,
         ]
+    }
+
+    /// Ce que l'hôte remet pour la rangée de réglage ; un réglage absent ou nul n'a pas été posé.
+    private static func settingContext(_ raw: JSON) -> TranslationSheetLaw.SettingContext {
+        let accountDisplay = setting(raw["accountDisplay"])
+        let hasAccount = raw["hasAccount"] as? Bool ?? false
+        guard raw["scope"] as? String == "conversation" else { return .account(accountDisplay: accountDisplay, hasAccount: hasAccount) }
+        return .conversation(conversationDisplay: setting(raw["conversationDisplay"]), accountDisplay: accountDisplay, hasAccount: hasAccount)
+    }
+
+    private static func settingRow(_ row: TranslationSheetLaw.Setting) -> JSON {
+        switch row {
+        case .conversation(let isOn, let writes):
+            return ["scope": "conversation", "isOn": isOn, "writes": writes]
+        case .account(let isOn, let language, let writes):
+            return ["scope": "account", "isOn": isOn, "language": language, "writes": writes]
+        }
     }
 }

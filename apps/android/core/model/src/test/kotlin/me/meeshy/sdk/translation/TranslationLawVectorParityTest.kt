@@ -97,7 +97,7 @@ class TranslationLawVectorParityTest {
     }
 
     @Test
-    fun `la feuille`() = replay("translation-sheet", atLeast = 15) { raw ->
+    fun `la feuille`() = replay("translation-sheet", atLeast = 48) { raw ->
         val input = raw.jsonObject
         val sheet = TranslationSheetLaw.resolve(
             TranslationSheetLaw.Input(
@@ -117,9 +117,11 @@ class TranslationLawVectorParityTest {
                 supportedLanguages = input.strings("supportedLanguages"),
                 engine = engine(input.getValue("engine").jsonObject),
                 transcript = TranslationSheetLaw.Transcript.entries.first { it.wire == input.text("transcript") },
+                setting = (input["setting"] as? JsonObject)?.let(::settingContext),
             ),
         )
         buildJsonObject {
+            put("setting", sheet.setting?.let(::settingRow) ?: JsonNull)
             put("original", sheet.original?.let(::json) ?: JsonNull)
             put("available", JsonArray(sheet.available.map(::json)))
             put("running", JsonArray(sheet.running.map(::json)))
@@ -206,4 +208,21 @@ class TranslationLawVectorParityTest {
             }
         },
     )
+
+    /** Ce que l'hôte remet pour la rangée de réglage ; un réglage absent ou nul n'a pas été posé. */
+    private fun settingContext(raw: JsonObject): TranslationSheetLaw.SettingContext {
+        val accountDisplay = setting(raw["accountDisplay"])
+        val hasAccount = raw.flag("hasAccount")
+        return if (raw.text("scope") == "conversation") {
+            TranslationSheetLaw.SettingContext.Conversation(setting(raw["conversationDisplay"]), accountDisplay, hasAccount)
+        } else {
+            TranslationSheetLaw.SettingContext.Account(accountDisplay, hasAccount)
+        }
+    }
+
+    private fun settingRow(row: TranslationSheetLaw.Setting): JsonObject = when (row) {
+        is TranslationSheetLaw.Setting.Conversation -> obj("scope" to "conversation", "isOn" to row.isOn, "writes" to row.writes)
+        is TranslationSheetLaw.Setting.Account ->
+            obj("scope" to "account", "isOn" to row.isOn, "language" to row.language, "writes" to row.writes)
+    }
 }
