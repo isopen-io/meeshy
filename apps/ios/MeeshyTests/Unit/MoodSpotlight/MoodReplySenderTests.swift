@@ -73,7 +73,7 @@ final class MoodReplySenderTests: XCTestCase {
         let (sut, conversations, messages) = makeSUT()
         conversations.findDirectWithResult = .success(directConversation(id: "0000000000000000000000aa"))
 
-        let conversationId = try await sut.sendReply("Trop bien", to: makeEntry())
+        let conversationId = try await sut.sendReply("Trop bien", in: nil, to: makeEntry())
 
         XCTAssertEqual(conversationId, "0000000000000000000000aa")
         XCTAssertEqual(conversations.lastFindDirectWithUserId, "author-1")
@@ -86,7 +86,7 @@ final class MoodReplySenderTests: XCTestCase {
     func test_sendReply_noDirectConversation_createsOneWithTheAuthor() async throws {
         let (sut, conversations, messages) = makeSUT()
 
-        _ = try await sut.sendReply("Coucou", to: makeEntry())
+        _ = try await sut.sendReply("Coucou", in: nil, to: makeEntry())
 
         XCTAssertEqual(conversations.createCallCount, 1)
         XCTAssertEqual(conversations.lastCreateType, "direct")
@@ -99,7 +99,7 @@ final class MoodReplySenderTests: XCTestCase {
         let (sut, conversations, messages) = makeSUT(endToEnd: e2ee)
         conversations.findDirectWithResult = .success(directConversation(id: "0000000000000000000000aa"))
 
-        _ = try await sut.sendReply("Salut", to: makeEntry())
+        _ = try await sut.sendReply("Salut", in: nil, to: makeEntry())
 
         XCTAssertEqual(messages.lastSendRequest?.content, "Salut")
         XCTAssertNil(messages.lastSendRequest?.isEncrypted)
@@ -111,7 +111,7 @@ final class MoodReplySenderTests: XCTestCase {
         let (sut, conversations, messages) = makeSUT(endToEnd: e2ee)
         conversations.findDirectWithResult = .success(directConversation(id: "0000000000000000000000aa", encryptionMode: "e2ee"))
 
-        _ = try await sut.sendReply("Salut", to: makeEntry())
+        _ = try await sut.sendReply("Salut", in: nil, to: makeEntry())
 
         let request = try XCTUnwrap(messages.lastSendRequest)
         XCTAssertEqual(request.encryptionProtocol, "libsignal-v1")
@@ -132,7 +132,7 @@ final class MoodReplySenderTests: XCTestCase {
         let (sut, conversations, messages) = makeSUT()
         conversations.findDirectWithResult = .success(directConversation(id: "0000000000000000000000aa"))
 
-        _ = try await sut.sendReply("Trop bien", to: makeEntry())
+        _ = try await sut.sendReply("Trop bien", in: nil, to: makeEntry())
 
         let row = try XCTUnwrap(queue.enqueuedItems.first)
         XCTAssertEqual(row.conversationId, "0000000000000000000000aa")
@@ -151,7 +151,7 @@ final class MoodReplySenderTests: XCTestCase {
         let (sut, _, messages) = makeSUT()
         messages.sendResult = .failure(URLError(.notConnectedToInternet))
 
-        _ = try await sut.sendReply("Salut", to: makeEntry())
+        _ = try await sut.sendReply("Salut", in: nil, to: makeEntry())
 
         XCTAssertEqual(queue.enqueuedItems.count, 1)
         XCTAssertTrue(persistence.failedLocalIds.isEmpty)
@@ -165,7 +165,7 @@ final class MoodReplySenderTests: XCTestCase {
         queue.enqueueItemError = URLError(.cannotCreateFile)
 
         do {
-            _ = try await sut.sendReply("Salut", to: makeEntry())
+            _ = try await sut.sendReply("Salut", in: nil, to: makeEntry())
             XCTFail("expected a failure")
         } catch {}
         XCTAssertEqual(persistence.failedLocalIds.count, 1)
@@ -179,7 +179,7 @@ final class MoodReplySenderTests: XCTestCase {
         messages.sendResult = .failure(URLError(.timedOut))
 
         do {
-            _ = try await sut.sendReply("Salut", to: makeEntry())
+            _ = try await sut.sendReply("Salut", in: nil, to: makeEntry())
             XCTFail("expected a failure")
         } catch {}
         XCTAssertTrue(queue.enqueuedItems.isEmpty)
