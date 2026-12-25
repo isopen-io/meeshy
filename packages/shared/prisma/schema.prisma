@@ -1877,6 +1877,7 @@ model MessageStatusEntry {
   @@index([readAt])
   @@index([deliveredAt])
   @@index([conversationId, participantId, readAt]) // Comptage non-lus par participant dans une conversation
+  @@index([conversationId, participantId, exactReadAt], map: "MessageStatusEntry_conversationId_participantId_exactReadAt_idx") // Départ d'une conversation : ce qui a été lu pendant la visite (#26461)
   @@index([participantId, conversationId]) // Historique lecture d'un participant toutes conversations
   // #7451 — la clé du balayage des décomptes éphémères échus : « échéance
   // passée ET annonce pas encore faite ». Sans elle, la passe à la minute
@@ -2184,7 +2185,7 @@ model PostReaction {
   user User @relation("UserPostReactionsAuthored", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([postId, userId, emoji], name: "post_user_reaction_unique")
-  @@index([postId])
+  @@index([postId, createdAt], map: "PostReaction_postId_createdAt_idx") // Les dernières réactions d'un post (#26461)
   @@index([userId])
   @@index([emoji])
   @@index([userId, postId])
@@ -5448,6 +5449,7 @@ model PostMedia {
   /// Sert le rattrapage et la garde de revendication (filtre sur uploadeur
   /// parmi les médias en attente).
   @@index([uploaderId, postId])
+  @@index([filePath], map: "PostMedia_filePath_idx") // L'auteur d'une voix copiée (#26461)
   @@index([processingState, createdAt]) // #11264 — le balayage des pièces `pending` sans tâche (worker de médias)
 }
 

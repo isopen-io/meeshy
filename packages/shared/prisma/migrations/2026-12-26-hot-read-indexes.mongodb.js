@@ -10,11 +10,18 @@
  *   adresse à chaque lien écrit, et la liste des liens d'une personne.
  * - TrackingLinkClick (trackingLinkId, clickedAt) : chaque clic public et les statistiques d'un lien.
  * - AffiliateRelation (affiliateUserId, createdAt) : les filleuls d'une personne.
+ * - MessageStatusEntry (conversationId, participantId, exactReadAt) : quitter une conversation relisait tous les
+ *   accusés du lecteur dans ce fil (10 000 documents lus contre 5).
+ * - PostReaction (postId, createdAt) : les dernières réactions d'un post, à chaque commentaire.
+ * - PostMedia (filePath) : retrouver l'auteur d'une voix copiée.
+ * - Notification (context.commentId) et (metadata.commentId) : supprimer ou modifier un commentaire parcourait
+ *   toute la collection. Un chemin de `Json` ne se déclare pas dans Prisma : ces deux-là vivent ICI, et CREUX
+ *   (`sparse`), car une notification qui ne parle d'aucun commentaire n'a pas à y entrer.
  *
- * Aucune donnée n'est lue ni modifiée. Un index se reconnaît à sa CLÉ ; un index de même clé mais partiel, épars
- * ou à collation propre est SIGNALÉ (sortie 2), jamais remplacé. Idempotente.
+ * Aucune donnée n'est lue ni modifiée. Un index se reconnaît à sa CLÉ ; un index de même clé mais partiel, à
+ * collation propre, ou épars alors qu'on le veut complet, est SIGNALÉ (sortie 2), jamais remplacé. Idempotente.
  *
- * Les deux anciens index que Message et Post n'utilisent plus (préfixes des nouveaux) ne se retirent que sur
+ * Les anciens index que Message, Post et PostReaction n'utilisent plus (préfixes des nouveaux) ne se retirent que sur
  * demande explicite, DROP_REDUNDANT=1, et seulement si le nouvel index existe déjà : on joue d'abord la création,
  * on vérifie les plans, on retire ensuite.
  *
@@ -47,11 +54,21 @@ const specs = [
   { collection: 'TrackingLink', name: 'TrackingLink_createdBy_originalUrl_idx', key: { createdBy: 1, originalUrl: 1 } },
   { collection: 'TrackingLinkClick', name: 'TrackingLinkClick_trackingLinkId_clickedAt_idx', key: { trackingLinkId: 1, clickedAt: 1 } },
   { collection: 'AffiliateRelation', name: 'AffiliateRelation_affiliateUserId_createdAt_idx', key: { affiliateUserId: 1, createdAt: 1 } },
+  {
+    collection: 'MessageStatusEntry',
+    name: 'MessageStatusEntry_conversationId_participantId_exactReadAt_idx',
+    key: { conversationId: 1, participantId: 1, exactReadAt: 1 },
+  },
+  { collection: 'PostReaction', name: 'PostReaction_postId_createdAt_idx', key: { postId: 1, createdAt: 1 }, replaces: { postId: 1 } },
+  { collection: 'PostMedia', name: 'PostMedia_filePath_idx', key: { filePath: 1 } },
+  { collection: 'Notification', name: 'Notification_context_commentId_idx', key: { 'context.commentId': 1 }, sparse: true },
+  { collection: 'Notification', name: 'Notification_metadata_commentId_idx', key: { 'metadata.commentId': 1 }, sparse: true },
 ];
 
 const sameKey = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const servesEveryRead = (index) => index.partialFilterExpression === undefined && index.sparse !== true && index.collation === undefined;
+const servesEveryRead = (index, spec) =>
+  index.partialFilterExpression === undefined && (index.sparse !== true || spec.sparse === true) && index.collation === undefined;
 
 const report = { created: [], present: [], dropped: [], blocked: [] };
 const collections = db.getCollectionNames();
@@ -60,13 +77,13 @@ for (const spec of specs) {
   const existing = collections.includes(spec.collection) ? db.getCollection(spec.collection).getIndexes() : [];
   const match = existing.find((index) => sameKey(index.key, spec.key));
 
-  if (match && !servesEveryRead(match)) {
+  if (match && !servesEveryRead(match, spec)) {
     report.blocked.push(`${spec.collection}.${match.name} — même clé, mais partiel, épars ou à collation propre`);
     continue;
   }
 
   if (!match) {
-    if (!dryRun) db.getCollection(spec.collection).createIndex(spec.key, { name: spec.name });
+    if (!dryRun) db.getCollection(spec.collection).createIndex(spec.key, spec.sparse ? { name: spec.name, sparse: true } : { name: spec.name });
     report.created.push(`${spec.collection}.${spec.name}`);
     continue;
   }

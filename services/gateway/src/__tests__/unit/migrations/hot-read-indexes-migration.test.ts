@@ -16,12 +16,12 @@ const ROOT = resolve(__dirname, '../../../../../../packages/shared/prisma');
 const SCRIPT = resolve(ROOT, 'migrations/2026-12-26-hot-read-indexes.mongodb.js');
 const SCHEMA = readFileSync(resolve(ROOT, 'schema.prisma'), 'utf8');
 
-type Index = { readonly name: string; readonly key: Record<string, number>; readonly partialFilterExpression?: Record<string, unknown> };
+type Index = { readonly name: string; readonly key: Record<string, number>; readonly sparse?: boolean; readonly partialFilterExpression?: Record<string, unknown> };
 type Seed = Readonly<Record<string, readonly Index[]>>;
 
 const OLD_MESSAGE: Index = { name: 'Message_conversationId_deletedAt_createdAt_idx', key: { conversationId: 1, deletedAt: 1, createdAt: 1 } };
 const OLD_POST: Index = { name: 'Post_type_createdAt_idx', key: { type: 1, createdAt: 1 } };
-const EXISTING: Seed = { Message: [OLD_MESSAGE], Post: [OLD_POST], PostComment: [], TrackingLink: [], TrackingLinkClick: [], AffiliateRelation: [] };
+const EXISTING: Seed = { Message: [OLD_MESSAGE], Post: [OLD_POST], PostComment: [], TrackingLink: [], TrackingLinkClick: [], AffiliateRelation: [], MessageStatusEntry: [], PostReaction: [], PostMedia: [], Notification: [] };
 
 const EXPECTED: Readonly<Record<string, readonly string[]>> = {
   Message: ['conversationId, deletedAt, createdAt, id'],
@@ -30,14 +30,20 @@ const EXPECTED: Readonly<Record<string, readonly string[]>> = {
   TrackingLink: ['conversationId, originalUrl', 'createdBy, originalUrl'],
   TrackingLinkClick: ['trackingLinkId, clickedAt'],
   AffiliateRelation: ['affiliateUserId, createdAt'],
+  MessageStatusEntry: ['conversationId, participantId, exactReadAt'],
+  PostReaction: ['postId, createdAt'],
+  PostMedia: ['filePath'],
 };
+
+/** Un chemin de `Json` ne se déclare pas dans Prisma : ces index-là vivent dans la migration seule, et creux. */
+const JSON_PATHS = ['context.commentId', 'metadata.commentId'];
 
 const fakeDatabase = (seed: Seed) => {
   const indexes = new Map<string, Index[]>(Object.entries(seed).map(([name, list]) => [name, [...list]]));
   const journal: string[] = [];
   const getCollection = (name: string) => ({
     getIndexes: () => [...(indexes.get(name) ?? [])],
-    createIndex: (key: Record<string, number>, options: { name: string }) => {
+    createIndex: (key: Record<string, number>, options: { name: string; sparse?: boolean }) => {
       journal.push(`create ${options.name}`);
       indexes.set(name, [...(indexes.get(name) ?? []), { key, ...options }]);
     },
@@ -79,6 +85,15 @@ describe('2026-12-26-hot-read-indexes.mongodb.js', () => {
     for (const key of keys) expect(modelBlock(collection)).toContain(`@@index([${key}]`);
   });
 
+  it('Notification : retrouver ce qui parle d’un commentaire suit un index creux, reconnu au second passage', () => {
+    const database = fakeDatabase(EXISTING);
+    run(database);
+
+    expect(createdKeys(database, 'Notification')).toEqual(JSON_PATHS);
+    expect((database.indexes.get('Notification') ?? []).every((index) => index.sparse === true)).toBe(true);
+    expect(run(database)).not.toContain('quit 2');
+  });
+
   it('garde les anciens index au premier passage, et se rejoue sans rien changer', () => {
     const database = fakeDatabase(EXISTING);
     run(database);
@@ -104,7 +119,7 @@ describe('2026-12-26-hot-read-indexes.mongodb.js', () => {
 
     expect(database.journal).toEqual([]);
     expect(printed[0]).toContain('SIMULATION');
-    expect(printed).toContain('Créés (7) :');
+    expect(printed).toContain('Créés (12) :');
   });
 
   it('un index de même clé mais partiel est signalé (sortie 2), jamais remplacé', () => {
