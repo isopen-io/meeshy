@@ -8949,43 +8949,90 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطوّلًا على رسالة أو وسائط أو ملف، ثم اختر «%@»."
+            "value": "اضغط مطوّلًا على رسالة أو وسائط أو ملف، أو افتح قائمة «…» لمنشور أو مجتمع، ثم اختر «%@»."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte eine Nachricht, ein Medium oder eine Datei gedrückt und wähle „%@“."
+            "value": "Halte eine Nachricht, ein Medium oder eine Datei gedrückt, oder öffne das Menü „…“ eines Beitrags oder einer Community, und wähle „%@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch and hold a message, media or a file, then choose “%@”."
+            "value": "Touch and hold a message, media or a file, or open the “…” menu of a post or community, then choose “%@”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado un mensaje, un contenido multimedia o un archivo y elige «%@»."
+            "value": "Mantén pulsado un mensaje, un contenido multimedia o un archivo, o abre el menú «…» de una publicación o comunidad, y elige «%@»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appui long sur un message, un média ou un fichier, puis « %@ »."
+            "value": "Appui long sur un message, un média ou un fichier, ou menu « … » d'une publication ou d'une communauté, puis « %@ »."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto un messaggio, un contenuto multimediale o un file, poi scegli «%@»."
+            "value": "Tieni premuto un messaggio, un contenuto multimediale o un file, oppure apri il menu «…» di un post o di una community, poi scegli «%@»."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque e segure uma mensagem, uma mídia ou um arquivo e escolha “%@”."
+            "value": "Toque e segure uma mensagem, uma mídia ou um arquivo, ou abra o menu “…” de uma publicação ou comunidade, e escolha “%@”."
+          }
+        }
+      }
+    },
+    "kernel.intro.kind.messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرسائل"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensajes"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messaggi"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mensagens"
           }
         }
       }
@@ -9315,6 +9362,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Guarde suas imagens, vídeos, documentos e músicas sem publicá-los."
+          }
+        }
+      }
+    },
+    "kernel.setup.welcome.body.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احتفظ بصورك وفيديوهاتك ومستنداتك وموسيقاك ورسائلك، وبروابط المنشورات والمجتمعات التي تريد العودة إليها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre deine Bilder, Videos, Dokumente, Musik und Nachrichten auf, dazu Links zu Beiträgen und Communities, die du wiederfinden willst."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep your images, videos, documents, music and messages, plus links to the posts and communities you want to find again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda tus imágenes, vídeos, documentos, música y mensajes, y el enlace de las publicaciones y comunidades que quieras volver a encontrar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde tes images, vidéos, documents, musiques et messages, et le lien des publications et communautés à retrouver."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva immagini, video, documenti, musica e messaggi, e il link dei post e delle community da ritrovare."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarde suas imagens, vídeos, documentos, músicas e mensagens, e o link das publicações e comunidades que você quer reencontrar."
           }
         }
       }
@@ -421672,53 +421766,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Escolher da fototeca mesmo assim"
-          }
-        }
-      }
-    },
-    "kernel.home.addHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "للإضافة: اضغط مطولًا على صورة أو ملف أو منشور، ثم «أضف إلى الـ Kernel»."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Hinzufügen: Foto, Datei oder Beitrag lange drücken, dann „Zum Kernel hinzufügen“."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To add: long-press a photo, a file or a post, then “Add to Kernel”."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para añadir: mantén pulsada una foto, un archivo o una publicación y elige «Añadir al Kernel»."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pour ajouter : appui long sur une photo, un fichier ou une publication, puis « Ajouter au Kernel »."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Per aggiungere: tieni premuto su una foto, un file o un post, poi «Aggiungi al Kernel»."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Para adicionar: toque e segure uma foto, um arquivo ou uma publicação e escolha “Adicionar ao Kernel”."
           }
         }
       }

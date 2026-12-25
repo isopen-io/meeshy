@@ -2,30 +2,39 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// Page 1 : quatre contenus viennent se ranger, puis la porte se ferme.
+/// Page 1 : les contenus viennent se ranger, puis la porte se ferme. Un message et les liens gardés entrent ensemble, au
+/// croisement des quatre dossiers : la place que le coffre leur donne.
 struct KernelPurposeScene: View {
-    static let beats = KernelCategory.allCases.count + 2
+    static func beats(keepsMessages: Bool) -> Int { KernelIntroKind.folders.count + (keepsMessages ? 3 : 2) }
     let beat: Int
+    let keepsMessages: Bool
 
     private static let side: CGFloat = 164
     private static let origins = [CGSize(width: -126, height: -78), CGSize(width: 122, height: -88),
                                   CGSize(width: -120, height: 82), CGSize(width: 128, height: 74)]
+    private static let keptOrigins = [CGSize(width: 134, height: -8), CGSize(width: -134, height: 2), CGSize(width: 2, height: -106)]
 
     var body: some View {
         ZStack {
             Circle().fill(MeeshyColors.indigo500.opacity(isClosed ? 0.22 : 0.1)).frame(width: 236, height: 236)
                 .scaleEffect(isClosed ? 1 : 0.86)
-            KernelVaultArt(side: Self.side, filled: isClosed ? KernelCategory.allCases.count : 0, isClosed: isClosed)
+            KernelVaultArt(side: Self.side, filled: isClosed ? KernelCategory.allCases.count : 0, isClosed: isClosed,
+                          holdsConversations: isClosed && keepsMessages)
             if !isClosed {
-                ForEach(Array(KernelCategory.allCases.enumerated()), id: \.offset) { index, category in
-                    tile(category, index: index)
+                Group {
+                    ForEach(Array(KernelCategory.allCases.enumerated()), id: \.offset) { index, category in
+                        tile(category, index: index)
+                    }
+                    if keepsMessages {
+                        ForEach(Array(KernelIntroKind.kept.enumerated()), id: \.element) { index, kind in kept(kind, index: index) }
+                    }
                 }
                 .transition(.identity)
             }
         }
     }
 
-    private var isClosed: Bool { beat >= Self.beats - 1 }
+    private var isClosed: Bool { beat >= Self.beats(keepsMessages: keepsMessages) - 1 }
 
     private func tile(_ category: KernelCategory, index: Int) -> some View {
         let isStored = beat > index
@@ -37,6 +46,14 @@ struct KernelPurposeScene: View {
             .scaleEffect(isStored ? 1 : 1.18)
             .rotationEffect(.degrees(isStored ? 0 : (index.isMultiple(of: 2) ? -9 : 8)))
             .offset(isStored ? KernelVaultArt.slotOffset(index, side: Self.side) : Self.origins[index])
+    }
+
+    /// Le même rond que celui du coffre : quand la porte se ferme, rien ne saute.
+    private func kept(_ kind: KernelIntroKind, index: Int) -> some View {
+        let isStored = beat > KernelIntroKind.folders.count
+        return KernelKeptDisc(kind: kind, side: Self.side)
+            .shadow(color: .black.opacity(isStored ? 0 : 0.22), radius: 8, y: 5)
+            .offset(isStored ? .zero : Self.keptOrigins[index])
     }
 }
 

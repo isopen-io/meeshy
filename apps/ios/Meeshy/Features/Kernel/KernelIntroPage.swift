@@ -1,5 +1,6 @@
-import Foundation
 import MeeshySDK
+import MeeshyUI
+import SwiftUI
 
 /// La présentation du Kernel (#26027), dans l'ordre où on la balaie : à quoi il
 /// sert, comment y ranger, pourquoi personne d'autre ne le lit, ce qui arrive si
@@ -13,6 +14,55 @@ nonisolated enum KernelIntroPage: Int, CaseIterable, Identifiable, Sendable {
     var id: Int { rawValue }
     var next: KernelIntroPage? { KernelIntroPage(rawValue: rawValue + 1) }
     var previous: KernelIntroPage? { KernelIntroPage(rawValue: rawValue - 1) }
+}
+
+/// Ce qui se range dans le Kernel, annoncé seulement une fois livré (#26060) : les quatre dossiers partout ; un message, et le
+/// lien d'une publication ou d'une communauté, quand ce serveur sait les garder. Y déplacer une conversation (#26057) ne se dit pas encore.
+nonisolated enum KernelIntroKind: Hashable, Identifiable, Sendable {
+    case folder(KernelCategory)
+    case message
+    case publication
+    case community
+
+    var id: Self { self }
+
+    static let folders = KernelCategory.allCases.map(KernelIntroKind.folder)
+    /// Le message en dernier : c'est lui que l'on voit au centre du coffre.
+    static let kept: [KernelIntroKind] = [.community, .publication, .message]
+
+    /// Les tuiles, par rangées : ce qui se copie, puis ce que ce serveur garde en plus.
+    static func rows(keepsMessages: Bool) -> [[KernelIntroKind]] {
+        keepsMessages ? [folders, kept.reversed()] : [folders]
+    }
+}
+
+@MainActor extension KernelIntroKind {
+    var title: String {
+        switch self {
+        case .folder(let category): KernelCategoryLabel.title(category)
+        case .message: String(localized: "kernel.intro.kind.messages", defaultValue: "Messages")
+        case .publication: KernelBookmarkCopy.folder
+        case .community: KernelBookmarkCopy.communities
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .folder(let category): KernelCategoryLabel.icon(category)
+        case .message: "bubble.left.fill"
+        case .publication: KernelBookmarkCopy.symbol("POST")
+        case .community: KernelBookmarkCopy.symbol(KernelCommunityMark.type)
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .folder(let category): KernelCategoryLabel.tint(category)
+        case .message: MeeshyColors.tileSaffron
+        case .publication: MeeshyColors.tileCoral
+        case .community: MeeshyColors.tileTeal
+        }
+    }
 }
 
 /// Revoir la présentation depuis les réglages du Kernel : elle se tourne et se ferme, elle ne crée rien.
@@ -94,9 +144,9 @@ enum KernelIntroCopy {
                      keepsMessages: Bool = KernelKeptAvailability.shared.verdict() == .served) -> String {
         let attempts = KernelAttemptPolicy.destroyAt
         switch page {
-        case .purpose: return KernelSetupCopy.welcomeBody
+        case .purpose: return keepsMessages ? KernelSetupCopy.welcomeBodyKept : KernelSetupCopy.welcomeBody
         case .adding where keepsMessages:
-            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Appui long sur un message, un média ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
+            return String(localized: "kernel.intro.adding.body.messages", defaultValue: "Appui long sur un message, un média ou un fichier, ou menu « … » d'une publication ou d'une communauté, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .adding:
             return String(localized: "kernel.intro.adding.body", defaultValue: "Appui long sur une photo, une vidéo, un son ou un fichier, puis « \(MessageActionVerb.keepInKernel.label) ».")
         case .privacy:

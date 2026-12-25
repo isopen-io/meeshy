@@ -225,7 +225,7 @@ struct KernelSetupReady: View {
                         .map { MeeshyNoteItem(systemImage: "checkmark.circle.fill", text: $0) }, kind: .ok)
                         .padding(MeeshySpacing.lg)
                 }
-                MeeshyNote(KernelHomeCopy.addHint, lead: .systemImage(MessageActionVerb.keepInKernel.symbol))
+                MeeshyNote(KernelIntroCopy.body(.adding, alertsByMail: false), lead: .systemImage(MessageActionVerb.keepInKernel.symbol))
             }
         }
     }

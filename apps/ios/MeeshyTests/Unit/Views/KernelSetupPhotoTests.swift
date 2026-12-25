@@ -59,14 +59,17 @@ final class KernelSetupPhotoTests: XCTestCase {
         return KernelSetupView(model: model, onClose: {})
     }
 
-    private func intro(_ page: KernelIntroPage) throws -> some View {
-        try setup { $0.showIntroPage(page) }
+    /// Ce que ce serveur garde se fixe ici : la photo ne dépend pas de ce que le simulateur a appris.
+    private func intro(_ page: KernelIntroPage, keepsMessages: Bool = true) -> some View {
+        KernelIntroView(page: page, alertsByMail: true, finalLabel: KernelSetupCopy.createMine, onSelect: { _ in }, onContinue: {},
+                        keepsMessages: keepsMessages)
+            .padding(.top, MeeshyControlSize.tapTarget)
     }
 
     private func beats(of page: KernelIntroPage) -> [Int] {
         let count: Int
         switch page {
-        case .purpose: count = KernelPurposeScene.beats
+        case .purpose: count = KernelPurposeScene.beats(keepsMessages: true)
         case .adding: count = KernelAddingScene.beats
         case .privacy: count = KernelPrivacyScene.beats
         case .defense: count = KernelDefenseScene.failures.count
@@ -82,6 +85,12 @@ final class KernelSetupPhotoTests: XCTestCase {
                 try photograph(intro(page).environment(\.kernelSceneBeat, beat),
                                named: "presentation-\(page.rawValue + 1)-\(page)-instant\(index + 1)", style: index == 1 ? .dark : .light)
             }
+        }
+    }
+
+    func test_photo_intro_anOlderServer() throws {
+        for page in [KernelIntroPage.purpose, .adding] {
+            try photograph(intro(page, keepsMessages: false).environment(\.meeshyForceReduceMotion, true), named: "presentation-\(page.rawValue + 1)-ancien-serveur")
         }
     }
 

@@ -97,6 +97,66 @@ final class KernelIntroTests: XCTestCase {
         XCTAssertTrue(KernelIntroCopy.body(.adding, alertsByMail: true).contains(MessageActionVerb.keepInKernel.label))
     }
 
+    // MARK: - Tout ce que le Kernel garde (#26060)
+
+    /// Un message, une publication et une communauté ne s'annoncent que si ce serveur sait les garder.
+    func test_kinds_followWhatTheServerKeeps() {
+        XCTAssertEqual(KernelIntroKind.rows(keepsMessages: false), [KernelIntroKind.folders])
+        XCTAssertEqual(KernelIntroKind.rows(keepsMessages: true),
+                       [KernelIntroKind.folders, [.message, .publication, .community]])
+    }
+
+    /// Chaque puce du Kernel ouvert a sa tuile : la suivante qui s'ajoutera devra se présenter aussi.
+    func test_everyFilterOfTheOpenKernel_hasItsTile() {
+        for keeps in [false, true] {
+            let filters = KernelHomeChip.scrolling(servesMessages: keeps).filter { $0 != .recents }
+            XCTAssertEqual(KernelIntroKind.rows(keepsMessages: keeps).joined().count, filters.count, "\(keeps)")
+        }
+    }
+
+    func test_kinds_eachHasItsOwnNameAndDrawing() {
+        let kinds = KernelIntroKind.rows(keepsMessages: true).flatMap { $0 }
+        XCTAssertEqual(Set(kinds.map(\.title)).count, kinds.count)
+        XCTAssertEqual(Set(kinds.map(\.symbol)).count, kinds.count)
+        for kind in kinds { XCTAssertNotNil(UIImage(systemName: kind.symbol), kind.symbol) }
+    }
+
+    /// Lu dans chaque langue du catalogue, pas seulement dans celle du simulateur.
+    func test_texts_nameTheKeptKinds_inEveryLanguage() throws {
+        let words = ["ar": ["رسائل", "منشورات", "مجتمعات"], "de": ["Nachrichten", "Beiträge", "Communities"], "en": ["messages", "posts", "communities"],
+                     "es": ["mensajes", "publicaciones", "comunidades"], "fr": ["messages", "publications", "communautés"],
+                     "it": ["messaggi", "post", "community"], "pt-BR": ["mensagens", "publicações", "comunidades"]]
+        for (language, expected) in words {
+            let bundle = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)), language)
+            let purpose = bundle.localizedString(forKey: "kernel.setup.welcome.body.kept", value: "", table: nil)
+            for word in expected { XCTAssertTrue(purpose.contains(word), "\(language) : \(purpose)") }
+            let adding = bundle.localizedString(forKey: "kernel.intro.adding.body.messages", value: "", table: nil)
+            XCTAssertTrue(adding.contains("…") && adding.contains("%@"), "\(language) : \(adding)")
+        }
+    }
+
+    func test_anOlderServer_promisesNothingMore() {
+        XCTAssertEqual(KernelIntroCopy.body(.purpose, alertsByMail: true, keepsMessages: false), KernelSetupCopy.welcomeBody)
+        XCTAssertEqual(KernelIntroCopy.body(.purpose, alertsByMail: true, keepsMessages: true), KernelSetupCopy.welcomeBodyKept)
+        XCTAssertEqual(KernelPurposeScene.beats(keepsMessages: false) + 1, KernelPurposeScene.beats(keepsMessages: true))
+    }
+
+    /// Les sept tuiles se voient sans faire défiler, petit iPhone compris.
+    func test_everyTile_isOnScreen_aboveTheButton() throws {
+        for size in [CGSize(width: 402, height: 874), CGSize(width: 375, height: 667)] {
+            let screen = RenderedScreen(KernelIntroView(page: .adding, alertsByMail: true, finalLabel: KernelIntroCopy.done,
+                                                        onSelect: { _ in }, onContinue: {}, keepsMessages: true)
+                .environment(\.meeshyForceReduceMotion, true)
+                .padding(.top, 64), size: size, hostSafeArea: size.height > 700)
+            defer { screen.dismount() }
+            let button = try XCTUnwrap(screen.frame(labeledPrefix: KernelSetupCopy.continueLabel))
+            for kind in KernelIntroKind.rows(keepsMessages: true).joined() {
+                let tile = try XCTUnwrap(screen.frame(labeledPrefix: kind.title), kind.title)
+                XCTAssertLessThanOrEqual(tile.maxY, button.minY - 20, "\(kind.title), \(size)")
+            }
+        }
+    }
+
     // MARK: - Les scènes
 
     func test_aScene_playsOnlyWhenSeen_andNeverWithReducedMotion() {
@@ -128,6 +188,9 @@ final class KernelIntroTests: XCTestCase {
         XCTAssertTrue(strong.contains(KernelSetupCopy.ruleLength), "la longueur minimale reste dite")
         XCTAssertTrue(KernelSetupCopy.kindSpoken(.digits).contains(KernelSetupCopy.digitsDetail))
         XCTAssertGreaterThan(KernelCodeKind.alphanumeric.sampleStrength, KernelCodeKind.digits.sampleStrength)
+        for kind in [KernelCodeKind.alphanumeric, .digits] {
+            XCTAssertFalse(KernelSetupCopy.kindSpoken(kind).contains(".."), "une phrase finie ne prend pas un second point")
+        }
     }
 
     /// Les deux choix se voient d'un coup d'œil, petit iPhone compris.

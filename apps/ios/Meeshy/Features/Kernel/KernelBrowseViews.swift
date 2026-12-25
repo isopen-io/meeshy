@@ -282,10 +282,6 @@ struct KernelHomeChipsBar: View {
 
 enum KernelHomeCopy {
     static var exit: String { String(localized: "kernel.home.exit", defaultValue: "Sortir") }
-    static var addHint: String {
-        String(localized: "kernel.home.addHint",
-               defaultValue: "Pour ajouter : appui long sur une photo, un fichier ou une publication, puis « Ajouter au Kernel ».")
-    }
     static var settings: String { String(localized: "kernel.home.settings", defaultValue: "Réglages") }
     static var chips: String { String(localized: "kernel.home.chips", defaultValue: "Dossiers du Kernel") }
     static var recents: String { String(localized: "kernel.home.recents", defaultValue: "Récents") }

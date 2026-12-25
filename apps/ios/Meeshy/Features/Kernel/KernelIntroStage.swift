@@ -101,7 +101,8 @@ struct KernelVaultArt: View {
             ForEach(Array(KernelCategory.allCases.enumerated()), id: \.offset) { index, category in
                 slot(category, isFilled: index < filled).offset(Self.slotOffset(index, side: side))
             }
-            if holdsConversations { conversations }
+            // Au croisement des quatre dossiers : un message y range son texte, ses pièces vont dans les leurs.
+            if holdsConversations { KernelKeptDisc(kind: .message, side: side) }
             door.rotation3DEffect(.degrees(-108 * swing), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: Self.perspective)
         }
         .frame(width: side, height: side)
@@ -123,14 +124,6 @@ struct KernelVaultArt: View {
             .frame(width: side * 0.32, height: side * 0.32)
     }
 
-    /// Au croisement des quatre dossiers : un message y range son texte, ses pièces vont dans les leurs.
-    private var conversations: some View {
-        Circle().fill(MeeshyColors.tileSaffron)
-            .overlay(Circle().strokeBorder(MeeshyColors.indigo950, lineWidth: side * 0.02))
-            .overlay(Image(systemName: "bubble.left.fill").font(MeeshyFont.relative(side * 0.11, weight: .semibold)).foregroundStyle(.white))
-            .frame(width: side * 0.27, height: side * 0.27)
-    }
-
     private var door: some View {
         shell(LinearGradient(colors: [MeeshyColors.indigo400.opacity(0.86), MeeshyColors.indigo700.opacity(0.9)],
                              startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -140,5 +133,18 @@ struct KernelVaultArt: View {
                     .overlay(Image(systemName: symbol).font(MeeshyFont.relative(side * 0.18, weight: .bold)).foregroundStyle(MeeshyColors.indigo600))
                     .opacity(1 - min(1, swing * 1.6))
             }
+    }
+}
+
+/// Ce qui se garde entier ou par son lien : un rond, au centre du coffre.
+struct KernelKeptDisc: View {
+    let kind: KernelIntroKind
+    let side: CGFloat
+
+    var body: some View {
+        Circle().fill(kind.tint)
+            .overlay(Circle().strokeBorder(MeeshyColors.indigo950, lineWidth: side * 0.02))
+            .overlay(Image(systemName: kind.symbol).font(MeeshyFont.relative(side * 0.11, weight: .semibold)).foregroundStyle(.white))
+            .frame(width: side * 0.27, height: side * 0.27)
     }
 }

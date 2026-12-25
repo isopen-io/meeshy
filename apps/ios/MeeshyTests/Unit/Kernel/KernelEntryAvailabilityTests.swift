@@ -98,9 +98,12 @@ final class SourcesKernelTabAvailabilityTests: XCTestCase {
     /// La phrase qui dit comment ajouter remplace les portes : localisée, elle nomme le geste et l'action.
     func test_theAddHint_namesTheLongPressAndTheAction() {
         let french = Bundle.main.path(forResource: "fr", ofType: "lproj").flatMap(Bundle.init(path:))
-        let hint = french?.localizedString(forKey: "kernel.home.addHint", value: nil, table: nil) ?? KernelHomeCopy.addHint
-        XCTAssertTrue(hint.localizedCaseInsensitiveContains("appui long"), hint)
-        XCTAssertTrue(hint.contains("Ajouter au Kernel"), hint)
+        for key in ["kernel.intro.adding.body", "kernel.intro.adding.body.messages"] {
+            let hint = french?.localizedString(forKey: key, value: nil, table: nil) ?? ""
+            XCTAssertTrue(hint.localizedCaseInsensitiveContains("appui long"), hint)
+            XCTAssertTrue(hint.contains("%@"), hint)
+        }
+        XCTAssertTrue(KernelIntroCopy.body(.adding, alertsByMail: false).contains(MessageActionVerb.keepInKernel.label))
     }
 
     private static var kernelFolder: URL {
