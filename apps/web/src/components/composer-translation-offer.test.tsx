@@ -42,7 +42,7 @@ const VIEWER = 'u-offre';
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadTranslationSheetCatalog('fr'), loadMessagePiecesCatalog('fr'), import('./composer-translation-offer'), import('./composer-emoji-rail'), import('@/lib/translation/conversation-offer-live')]);
+  await Promise.all([loadTranslationSheetCatalog('fr'), loadMessagePiecesCatalog('fr'), import('./composer-emoji-rail'), import('@/lib/translation/conversation-offer-live')]);
 });
 const conversation = (over: Record<string, unknown> = {}): Conversation => ({ id: 'c-o', type: 'group', encryptionMode: null, userPreferences: [], ...over }) as unknown as Conversation;
 beforeEach(() => {

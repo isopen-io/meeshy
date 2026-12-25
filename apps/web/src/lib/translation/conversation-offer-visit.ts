@@ -4,7 +4,7 @@ import {
 } from '@meeshy/shared/utils/conversation-translation-offer';
 import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 
-import type { ConversationOfferStage, ConversationOfferVisit } from './conversation-offer-port';
+import type { ConversationOffer, ConversationOfferVisit } from './conversation-offer-port';
 
 const scheduled = (run: () => void, delay: number): (() => void) => {
   const timer = setTimeout(run, delay);
@@ -27,7 +27,8 @@ export function openConversationOfferVisit({
   write,
   now = Date.now,
   schedule = scheduled,
-}: ConversationOfferStage & {
+}: Pick<ConversationOffer, 'state'> & {
+  readonly hasBand: () => boolean;
   readonly wasShown: () => boolean;
   readonly remember: () => void;
   /** Écrit le réglage de la conversation ; `false` quand il a été refusé et défait. */

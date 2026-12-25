@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { bandOccupant, type BandOccupant } from '@/lib/send/composer-field-band';
 
 import { onComposerPanelCloseRequest } from './composer-panel-close';
-import type { ComposerTranslationOffer } from './use-composer-translation-offer';
 import type { ComposerWand } from './use-composer-wand';
 
 /**
@@ -39,7 +38,8 @@ export function useComposerBand({
   panelOpen,
   setPanelOpen,
   recording,
-  offer,
+  offered,
+  closeOffer,
   mentionsOpen,
   languageAsked,
   field,
@@ -49,7 +49,9 @@ export function useComposerBand({
   readonly panelOpen: boolean;
   readonly setPanelOpen: (open: boolean) => void;
   readonly recording: boolean;
-  readonly offer: ComposerTranslationOffer;
+  /** L'offre de tout traduire (#26427) demande la bande. */
+  readonly offered: boolean;
+  readonly closeOffer: () => void;
   readonly mentionsOpen: boolean;
   readonly languageAsked: boolean;
   readonly field: RefObject<HTMLTextAreaElement | null>;
@@ -81,7 +83,7 @@ export function useComposerBand({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- la FERMETURE du menu seule rend le focus.
   }, [wand.open]);
 
-  const occupant = bandOccupant({ recording, panelOpen, mentionsOpen, languageAsked, wandOpen: wand.open, translationOffered: offer.kind !== 'none', emojiRailOpen });
+  const occupant = bandOccupant({ recording, panelOpen, mentionsOpen, languageAsked, wandOpen: wand.open, translationOffered: offered, emojiRailOpen });
   return {
     occupant,
     emojiRailOpen,
@@ -100,7 +102,7 @@ export function useComposerBand({
       const opening = !emojiRailOpen || occupant === 'translationOffer';
       setEmojiRailOpen(opening);
       if (!opening) return;
-      if (occupant === 'translationOffer') offer.port?.tell('closed');
+      if (occupant === 'translationOffer') closeOffer();
       wand.close();
       setPanelOpen(false);
     },

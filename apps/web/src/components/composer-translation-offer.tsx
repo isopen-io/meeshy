@@ -1,9 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ComponentProps, type MouseEvent } from 'react';
+import { useStore } from 'zustand/react';
+
+import type { ConversationTranslationOfferState } from '@meeshy/shared/utils/conversation-translation-offer';
 
 import { translateTranslationSheet } from '@/lib/i18n-translation-sheet-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
 import { useTranslationSheetCatalog } from '@/lib/view/translation-sheet-words';
-import type { ComposerTranslationOffer as Offer } from '@/lib/view/use-composer-translation-offer';
 
 import { Glyph } from './glyph';
 import { MeeshyButton } from './kit/meeshy-button';
@@ -13,35 +16,68 @@ const ignoreRepeatedPress = (event: MouseEvent): void => {
   if (event.detail > 1) event.stopPropagation();
 };
 
-type Props = {
-  readonly offer: Offer;
-  readonly language: InterfaceLanguage;
-  readonly returnFocusTo: () => HTMLElement | null;
-  /** La phrase à dire au lecteur d'écran, dans une région née avant la bande ; vide quand la bande s'en va. */
-  readonly onSay: (sentence: string) => void;
-};
+const sentenceOf = (kind: ConversationTranslationOfferState['kind'], language: InterfaceLanguage): string =>
+  translateTranslationSheet(language, kind === 'offer' ? 'translation_sheet.setting.conversation' : 'translation_sheet.offer.active');
+
+/** Le composeur est-il à l'écran ? Ni réduit à sa bulle (`ThreadComposerFold`), ni mis de côté par une modification (`MessageEditDock`). */
+const isOnScreen = (region: HTMLElement | null): boolean =>
+  region !== null &&
+  region.closest('[data-composer-fold-host]')?.querySelector('[data-composer-unfold]') == null &&
+  region.closest<HTMLElement>('[data-composer-aside]')?.style.display !== 'none';
+
+/**
+ * LA PLACE DE L'OFFRE DANS LE COMPOSEUR (#26427), posée au premier geste de traduction, donc avant la première phrase :
+ * la région où elle s'annonce, sans prendre le focus ; ce qui dit si elle a où se montrer ; ce qui la retire
+ * quand on écrit.
+ */
+export function ConversationOfferPlace({ offer, language, text, isShown, onOffered }: ComponentProps<ConversationOffer['Place']>) {
+  const { kind } = useStore(offer.state);
+  const hasWords = useTranslationSheetCatalog(language);
+  const region = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    offer.placeIs(() => isOnScreen(region.current));
+    return () => offer.placeIs(() => false);
+  }, [offer]);
+
+  const isOffered = kind !== 'none';
+  useEffect(() => {
+    if (!isOffered) return undefined;
+    onOffered(true);
+    return () => onOffered(false);
+  }, [isOffered, onOffered]);
+
+  const written = useRef(text);
+  useEffect(() => {
+    if (written.current === text) return;
+    written.current = text;
+    offer.tell('typed');
+  }, [offer, text]);
+
+  return (
+    <p ref={region} role="status" className="sr-only" data-translation-offer-voice="">
+      {isShown && isOffered && hasWords ? sentenceOf(kind, language) : ''}
+    </p>
+  );
+}
 
 /**
  * « TOUJOURS TRADUIRE CETTE CONVERSATION · ACTIVER » (#26427) — dans la bande au-dessus du champ, puis « Cette
  * conversation est traduite · Annuler ». Un appui ne retire jamais le focus du champ ; au clavier, il y revient quand
  * la bande s'en va sous lui. Rien ne paraît avant ses phrases.
  */
-export function ComposerTranslationOffer(props: Props) {
-  return useTranslationSheetCatalog(props.language) ? <OfferBand {...props} /> : null;
+export function ConversationOfferBand(props: ComponentProps<ConversationOffer['Band']>) {
+  const { kind } = useStore(props.offer.state);
+  const hasWords = useTranslationSheetCatalog(props.language);
+  return hasWords && kind !== 'none' ? <OfferBand {...props} kind={kind} /> : null;
 }
 
-function OfferBand({ offer, language, returnFocusTo, onSay }: Props) {
+function OfferBand({ offer, kind, language, returnFocusTo }: ComponentProps<ConversationOffer['Band']> & { readonly kind: 'offer' | 'confirmation' }) {
   const sentenceId = useId();
   const root = useRef<HTMLDivElement>(null);
   const back = useRef(returnFocusTo);
   back.current = returnFocusTo;
-  const { kind, port } = offer;
   const isOffer = kind === 'offer';
-  const sentence = translateTranslationSheet(language, isOffer ? 'translation_sheet.setting.conversation' : 'translation_sheet.offer.active');
-  useEffect(() => {
-    onSay(sentence);
-    return () => onSay('');
-  }, [sentence, onSay]);
+  const sentence = sentenceOf(kind, language);
 
   const isOnKeyboard = (): boolean => root.current?.querySelector(':focus-visible') != null;
 
@@ -49,7 +85,7 @@ function OfferBand({ offer, language, returnFocusTo, onSay }: Props) {
   const followsToUndo = useRef(false);
   const activate = (): void => {
     followsToUndo.current = isOnKeyboard();
-    port?.tell('activate');
+    offer.tell('activate');
   };
   useEffect(() => {
     if (kind !== 'confirmation' || !followsToUndo.current) return;
@@ -88,7 +124,7 @@ function OfferBand({ offer, language, returnFocusTo, onSay }: Props) {
             onPress={activate}
             data={{ 'data-translation-offer-activate': '' }}
           />
-          <button type="button" className="btn-icon" data-translation-offer-close="" aria-label={translateTranslationSheet(language, 'translation_sheet.close')} aria-describedby={sentenceId} onClick={() => port?.tell('closed')}>
+          <button type="button" className="btn-icon" data-translation-offer-close="" aria-label={translateTranslationSheet(language, 'translation_sheet.close')} aria-describedby={sentenceId} onClick={() => offer.tell('closed')}>
             <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
           </button>
         </>
@@ -99,7 +135,7 @@ function OfferBand({ offer, language, returnFocusTo, onSay }: Props) {
             accessibilityLabel={`${translateTranslationSheet(language, 'translation_sheet.offer.undo')}, ${sentence}`}
             kind="text"
             size={44}
-            onPress={() => port?.tell('undo')}
+            onPress={() => offer.tell('undo')}
             data={{ 'data-translation-offer-undo': '' }}
           />
         </span>

@@ -7,24 +7,26 @@ import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-transl
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 
 import type { Conversation, Message } from '@/lib/api/types';
-import { suiteAround } from '@/lib/grouping';
 import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
-import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-port';
+import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
 import { noteReading } from '@/lib/translation/quality';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
 import { displayPrism } from './display-prism';
 import { deviceTranslationWanted } from './device-translation-request';
-import { requestMessageTranslation } from './message-translation-request';
 import { messageCarriesVoice, offersMessageTranslation, translatedKindOf, type MessageTranslationHost } from './message-translation';
 import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
 import { useTranslationSettings } from './use-display-languages';
+
+/** Demander une traduction ne sert qu'au geste : chargé avec lui, comme le registre qu'il ouvre (`translation/live`). */
+const requestTranslation = async (input: Parameters<(typeof import('./message-translation-request'))['requestMessageTranslation']>[0]): Promise<void> =>
+  (await import('./message-translation-request')).requestMessageTranslation(input);
 
 /**
  * LA TRADUCTION, POUR TOUT UN FIL (#26314) — ce que chaque rangée peut offrir,
@@ -41,7 +43,7 @@ export function useThreadTranslation(params: {
   readonly hasAccount: boolean;
   /** Pour les témoins : ce que l'appareil répond quand on lui demande s'il sait traduire. */
   readonly probe?: (() => Promise<DeviceTranslationCapability>) | undefined;
-}): { readonly host: MessageTranslationHost; readonly offers: (message: Message) => boolean; readonly conversationOffer: ConversationOfferPort | undefined } {
+}): { readonly host: MessageTranslationHost; readonly offers: (message: Message) => boolean; readonly conversationOffer: ConversationOffer | undefined } {
   const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
   const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
   const capability = useDeviceTranslationCapability(probe);
@@ -67,10 +69,11 @@ export function useThreadTranslation(params: {
     },
     [conversation, serverReads, hasAccount, capability, settings.interfaceLanguage, viewerId, encryptionMode],
   );
-  const { port: conversationOffer, noteTranslated } = useConversationTranslationOffer({
+  const { offer: conversationOffer, noteTranslated } = useConversationTranslationOffer({
     conversationId,
     viewerId,
     hasAccount,
+    messages,
     conversationDisplay: settings.conversationDisplay,
     accountDisplay: settings.accountDisplay,
     encryptionMode,
@@ -81,9 +84,7 @@ export function useThreadTranslation(params: {
     (message: Message, language: string, members?: readonly string[]): void => {
       const run = members === undefined ? [message] : messages.filter((candidate) => candidate.id === message.id || members.includes(candidate.id));
       const isTranslated = (member: Message): boolean => translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
-      if (!isSameLanguage(message.originalLanguage, language) && run.some((member) => isTranslated(member) || canRequest(member))) {
-        noteTranslated([message, ...suiteAround(messages, message.id)].map(({ id }) => id));
-      }
+      if (!isSameLanguage(message.originalLanguage, language) && run.some((member) => isTranslated(member) || canRequest(member))) noteTranslated(message.id);
       run.forEach((member) => {
         const isThere = isSameLanguage(member.originalLanguage, language) || isTranslated(member);
         if (serverReads(member) && isOpenToTranslation(member)) {
@@ -92,7 +93,7 @@ export function useThreadTranslation(params: {
         }
         chooseContentLanguage(member.id, language);
         if (isThere || !canRequest(member)) return;
-        void requestMessageTranslation({
+        void requestTranslation({
           message: member,
           language,
           conversationId,

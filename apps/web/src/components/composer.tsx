@@ -8,7 +8,7 @@ import { ComposeLanguageSheet } from './compose-language-control';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { ComposerLine, type ComposerLineRight } from './composer-line';
 import { ComposerWandButton } from './composer-wand-button';
-import { useComposerFold, useComposerIsFolded, useReportComposerPending } from './thread-composer-fold';
+import { useComposerFold, useReportComposerPending } from './thread-composer-fold';
 import { ComposerContentCard } from './composer-content-card';
 import { ComposerBand } from './composer-band';
 import { ComposerToolBand } from './composer-tool-band';
@@ -63,8 +63,7 @@ import { useComposerProtection } from '@/lib/view/use-composer-protection';
 import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useComposerBand } from '@/lib/view/use-composer-band';
-import { useComposerTranslationOffer } from '@/lib/view/use-composer-translation-offer';
-import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-port';
+import type { ConversationOffer } from '@/lib/translation/conversation-offer-port';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
 import { primaryPointerIsCoarse, useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
 import { useComposerVoice } from '@/lib/view/use-composer-voice';
@@ -210,7 +209,7 @@ export const Composer = memo(function Composer({
   /** Les pièces du brouillon (#24425) : reprises au montage, rangées à chaque sélection. Absent ⇒ rien de durable. */
   draftPieces?: DraftPiecesPort | undefined;
   /** « Toujours traduire cette conversation » (#26427), tenue par le fil ; écrire ou envoyer la retire. */
-  translationOffer?: ConversationOfferPort | undefined;
+  translationOffer?: ConversationOffer | undefined;
   /**
    * LA GRAINE DU BROUILLON RESTAURÉ (#6175) — lue UNE fois au montage
    * (`useState` paresseux ci-dessous), jamais relue après : c'est l'hôte
@@ -239,8 +238,10 @@ export const Composer = memo(function Composer({
   /** Le lecteur et la conversation (`wandRecentsScopeOf`) : les dernières combinaisons de la baguette y sont gardées (#24424, § E4). */
   scope?: string;
 }) {
+  const [offered, setOffered] = useState(false);
+  const noteSent = () => translationOffer?.tell('sent');
   const onSend: typeof sendToThread = (payload) => {
-    translationOffer?.tell('sent');
+    noteSent();
     sendToThread(payload);
   };
   const [text, setText] = useState(() => draft?.text ?? '');
@@ -265,7 +266,7 @@ export const Composer = memo(function Composer({
   const rootRef = useRef<HTMLDivElement>(null);
   const library = useRef<HTMLInputElement>(null);
   /* LE SONDAGE (#12639) — tuile et feuille servies par `composer-poll.tsx`, jamais sans un fil qui l'admet. */
-  const poll = usePollComposer({ onOpen: () => setPanelOpen(false) });
+  const poll = usePollComposer({ onOpen: () => setPanelOpen(false), onSent: noteSent });
   const [capturing, setCapturing] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   /** LA MENTION (#7826, #7846) — le mécanisme PARTAGÉ par tous les champs
@@ -317,8 +318,7 @@ export const Composer = memo(function Composer({
   useDraftPieces({ port: draftPieces, pending, setPending, protection: effective, onNotKept: () => setFileRefusal(translate(uiLanguage, 'composer.draftPieces.notKept')) });
   const wand = useComposerWand({ protection: shield, scope });
   /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
-  const offer = useComposerTranslationOffer({ port: translationOffer, text, isFolded: useComposerIsFolded() });
-  const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, offer, mentionsOpen: mention.suggestions.open, languageAsked: gate.question !== null, field, root: rootRef });
+  const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, offered, closeOffer: () => translationOffer?.tell('closed'), mentionsOpen: mention.suggestions.open, languageAsked: gate.question !== null, field, root: rootRef });
   const wandMenuId = useId();
 
   /**
@@ -757,7 +757,7 @@ export const Composer = memo(function Composer({
       </ComposerBand>
       {ownMedia.zone}
 
-      <ComposerToolBand band={band} wand={wand} wandMenuId={wandMenuId} shield={shield} offer={offer} language={uiLanguage} onEmoji={insertEmoji} onMoreEmojis={() => setEmojiSheetOpen(true)} field={() => field.current} />
+      <ComposerToolBand band={band} wand={wand} wandMenuId={wandMenuId} shield={shield} offer={translationOffer} onOffered={setOffered} text={text} language={uiLanguage} onEmoji={insertEmoji} onMoreEmojis={() => setEmojiSheetOpen(true)} field={() => field.current} />
 
       {gate.question}
       {languageSheetOpen ? (
