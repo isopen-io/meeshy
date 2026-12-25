@@ -26,10 +26,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,7 +73,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 private val GRID_SPACING = 8.dp
-private val GRID_HORIZONTAL_PADDING = 12.dp
+internal val GRID_HORIZONTAL_PADDING = 12.dp
 private const val FAILURE_TOAST_MS = 4_000L
 
 /**
@@ -148,6 +146,8 @@ internal fun RecentMediaGrid(
     var isBatchResolving by remember { mutableStateOf(false) }
     var failures by remember { mutableStateOf(0) }
     var previewItem by remember { mutableStateOf<RecentMediaItem?>(null) }
+
+    val keepInKernel = rememberRecentMediaKernelKeep()
 
     LaunchedEffect(selection.ids) { onSelectionChanged?.invoke(selection.ids) }
     LaunchedEffect(attachedAssetIds) { selection = selection.discard(attachedAssetIds) }
@@ -264,7 +264,7 @@ internal fun RecentMediaGrid(
 
     Column(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(visible = selection.isActive) {
-            SelectionBar(
+            RecentMediaSelectionBar(
                 count = selection.count,
                 isBatchResolving = isBatchResolving,
                 accentColor = accentColor,
@@ -273,6 +273,13 @@ internal fun RecentMediaGrid(
                     selection = selection.clear()
                 },
                 onConfirm = ::confirmSelection,
+                onKeepInKernel = keepInKernel?.let { keep ->
+                    {
+                        haptics.medium()
+                        keep(selection.pickedAmong(items))
+                        selection = selection.clear()
+                    }
+                },
             )
         }
         if (offersSelection && selectDoor == null) SelectButtonRow(accentColor, ::beginSelection)
@@ -447,58 +454,6 @@ internal fun RecentMediaSelectButton(accentColor: Color, onClick: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             color = accentColor,
         )
-    }
-}
-
-@Composable
-private fun SelectionBar(
-    count: Int,
-    isBatchResolving: Boolean,
-    accentColor: Color,
-    onCancel: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    val cancelLabel = stringResource(R.string.composer_a11y_cancelSelection)
-    val addLabel = stringResource(R.string.composer_a11y_addSelection)
-    val canConfirm = count > 0 && !isBatchResolving
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = GRID_HORIZONTAL_PADDING, vertical = MeeshySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.composer_recent_cancelSelection),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier
-                .clip(RoundedCornerShape(MeeshyRadius.pill))
-                .clickable(role = Role.Button, onClickLabel = cancelLabel, onClick = onCancel)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-        )
-        Box(Modifier.weight(1f))
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(MeeshyRadius.pill))
-                .background(accentColor.copy(alpha = if (canConfirm) 1f else 0.5f))
-                .clickable(enabled = canConfirm, role = Role.Button, onClickLabel = addLabel, onClick = onConfirm)
-                .heightIn(min = 48.dp)
-                .padding(horizontal = MeeshySpacing.mdPlus),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        ) {
-            if (isBatchResolving) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-            } else {
-                Icon(Icons.Filled.AddCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            }
-            Text(
-                text = stringResource(R.string.composer_recent_addSelected, count),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-            )
-        }
     }
 }
 

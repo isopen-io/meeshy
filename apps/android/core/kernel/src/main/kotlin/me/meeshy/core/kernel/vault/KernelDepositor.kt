@@ -64,7 +64,12 @@ public class KernelDepositor(
 ) {
     /** Un nouvel essai avec la même instance reprend le même élément. */
     public suspend fun deposit(incoming: KernelIncoming, pin: KernelDepositPin): KernelDepositOutcome = try {
-        send(Media(incoming, clock()), pin)
+        val plain = incoming.hold() ?: throw CancellationException("released")
+        try {
+            send(Media(incoming, plain, clock()), pin)
+        } finally {
+            plain.letGo()
+        }
         KernelDepositOutcome.Kept
     } catch (_: CancellationException) {
         currentCoroutineContext().ensureActive()
@@ -78,8 +83,11 @@ public class KernelDepositor(
         items.forEach { withdraw(it.provenance) }
     }
 
-    private class Media(private val incoming: KernelIncoming, private val now: Long) : KernelDepositItem {
-        private val plain = incoming.plain ?: throw CancellationException("released")
+    private class Media(
+        private val incoming: KernelIncoming,
+        private val plain: KernelIncoming.Plain,
+        private val now: Long,
+    ) : KernelDepositItem {
         override val clientItemId get() = incoming.clientItemId
         override val folder get() = incoming.category.name
         override val source get() = plain.source

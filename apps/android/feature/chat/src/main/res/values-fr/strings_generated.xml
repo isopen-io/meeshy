@@ -173,6 +173,7 @@
     <string name="common_unknown">Inconnu</string>
     <string name="composer_a11y_addSelection">Ajouter la sélection</string>
     <string name="composer_a11y_cancelSelection">Annuler la sélection</string>
+    <string name="composer_a11y_keepSelection">Ajouter la sélection au Kernel</string>
     <string name="composer_a11y_openFullLibrary">Ouvrir toute la photothèque</string>
     <string name="composer_a11y_recentPhoto">Photo récente</string>
     <string name="composer_a11y_recentVideo">Vidéo récente</string>
@@ -242,6 +243,7 @@
     <string name="composer_recent_edit">Éditer</string>
     <string name="composer_recent_grantAccess">Autoriser l\'accès aux photos</string>
     <string name="composer_recent_grantAccess_hint">Pour retrouver vos médias récents ici</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">Sélectionner</string>
     <string name="composer_recording_add_image">Ajouter une image</string>
     <string name="composer_recording_placeholder">Écrire…</string>

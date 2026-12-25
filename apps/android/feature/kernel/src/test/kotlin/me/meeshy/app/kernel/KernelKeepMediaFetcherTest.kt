@@ -18,6 +18,8 @@ class KernelKeepMediaFetcherTest {
     private val photo = ByteArray(300) { (it % 251).toByte() }
     private val offline = MapFetcher(mapOf(url to KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)))
 
+    private val noDevice = KernelDeviceMedia { throw AssertionError("la pellicule n'est pas lue pour une adresse du réseau") }
+
     private val KernelKeepFetch.whole: ByteArray
         get() = (this as KernelKeepFetch.Read).source.let { it.read(0, it.size.toInt()) }
 
@@ -27,7 +29,7 @@ class KernelKeepMediaFetcherTest {
     @Test
     fun `a media already on the device is kept offline, without one request`() = runBlocking {
         var closed = 0
-        val fetcher = KernelKeepMediaFetcher(cacheOf(ByteArrayInputStream(photo), photo.size.toLong()) { closed++ }, offline)
+        val fetcher = KernelKeepMediaFetcher(noDevice, cacheOf(ByteArrayInputStream(photo), photo.size.toLong()) { closed++ }, offline)
 
         assertThat(fetcher.fetch(keepRequest(url)).whole).isEqualTo(photo)
         assertThat(offline.reads.get()).isEqualTo(0)
@@ -38,13 +40,13 @@ class KernelKeepMediaFetcherTest {
     fun `a media missing from the cache is asked once to the network`() = runBlocking {
         val online = MapFetcher(mapOf(url to KernelKeepFetch.Read(photo)))
 
-        assertThat(KernelKeepMediaFetcher({ _, _ -> null }, online).fetch(keepRequest(url)).whole).isEqualTo(photo)
+        assertThat(KernelKeepMediaFetcher(noDevice, { _, _ -> null }, online).fetch(keepRequest(url)).whole).isEqualTo(photo)
         assertThat(online.reads.get()).isEqualTo(1)
     }
 
     @Test
     fun `offline is said only when the cache does not hold the media`() = runBlocking {
-        assertThat(KernelKeepMediaFetcher({ _, _ -> null }, offline).fetch(keepRequest(url)))
+        assertThat(KernelKeepMediaFetcher(noDevice, { _, _ -> null }, offline).fetch(keepRequest(url)))
             .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
     }
 
@@ -60,7 +62,7 @@ class KernelKeepMediaFetcherTest {
         )
         for (cache in caches) {
             val online = MapFetcher(mapOf(url to KernelKeepFetch.Read(photo)))
-            assertThat(KernelKeepMediaFetcher(cache, online).fetch(keepRequest(url)).whole).isEqualTo(photo)
+            assertThat(KernelKeepMediaFetcher(noDevice, cache, online).fetch(keepRequest(url)).whole).isEqualTo(photo)
             assertThat(online.reads.get()).isEqualTo(1)
         }
     }
@@ -69,8 +71,27 @@ class KernelKeepMediaFetcherTest {
     fun `a cached media beyond the bound is refused without asking it to the network`() = runBlocking {
         val cache = cacheOf(ByteArrayInputStream(photo), KernelKeepIncoming.MAX_IN_MEMORY + 1)
 
-        assertThat(KernelKeepMediaFetcher(cache, offline).fetch(keepRequest(url)))
+        assertThat(KernelKeepMediaFetcher(noDevice, cache, offline).fetch(keepRequest(url)))
             .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.TOO_LARGE))
+        assertThat(offline.reads.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `a media of the device is read where it is, neither from the cache nor from the network`() = runBlocking {
+        val address = "content://media/external/images/media/12"
+        val untouched = CachedMediaSource { _, _ -> throw AssertionError("cache lu") }
+        val fetcher = KernelKeepMediaFetcher({ asked -> KernelKeepFetch.Read(asked.encodeToByteArray()) }, untouched, offline)
+
+        assertThat(fetcher.fetch(keepRequest(address)).whole).isEqualTo(address.encodeToByteArray())
+        assertThat(offline.reads.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `a path of the device is never read`() = runBlocking {
+        val fetcher = KernelKeepMediaFetcher(noDevice, { _, _ -> throw AssertionError("cache lu") }, offline)
+
+        assertThat(fetcher.fetch(keepRequest("file:///data/data/me.meeshy.app/secret")))
+            .isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))
         assertThat(offline.reads.get()).isEqualTo(0)
     }
 }

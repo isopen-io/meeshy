@@ -34,7 +34,19 @@ public class KernelIncoming(
     public val origin: String? = null,
 ) {
     /** Ce que l'élément porte en clair : son contenu et sa vignette. Une garde en cours tient SA référence jusqu'à sa fin. */
-    internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?)
+    internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?) {
+        private var holders = 1
+
+        /** Retient le contenu pour une garde ; `false` s'il est déjà rendu. */
+        @Synchronized
+        fun retain(): Boolean = (holders > 0).also { if (it) holders++ }
+
+        /** Le dernier à le tenir ferme un média lu par plages sur l'appareil. */
+        fun letGo() {
+            val last = synchronized(this) { --holders == 0 }
+            if (last) runCatching { (source as? AutoCloseable)?.close() }
+        }
+    }
 
     @Volatile
     internal var plain: Plain? = Plain(source, thumbnail)
@@ -70,8 +82,11 @@ public class KernelIncoming(
      */
     internal fun release() {
         itemKey.release()
-        plain = null
+        synchronized(itemKey) { plain.also { plain = null } }?.letGo()
     }
+
+    /** Le contenu, retenu jusqu'à son [Plain.letGo] même si l'élément se relâche entre-temps ; `null` : déjà relâché. */
+    internal fun hold(): Plain? = plain?.takeIf { it.retain() }
 
     public val isReleased: Boolean get() = itemKey.isReleased
 

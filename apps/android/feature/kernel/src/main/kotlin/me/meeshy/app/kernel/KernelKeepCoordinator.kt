@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -87,14 +88,21 @@ object KernelKeepPreparation {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
             when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.source, request, items.map { it.name }.toSet())
-                is KernelKeepFetch.Refused -> {
-                    KernelKeepRun.discard(items)
-                    return Outcome.Refused(fetched.reason, request.name?.takeIf { it.isNotBlank() })
+                is KernelKeepFetch.Read -> items += try {
+                    build(fetched.source, request, items.map { it.name }.toSet())
+                } catch (_: IOException) {
+                    (fetched.source as? AutoCloseable)?.close()
+                    return refused(items, KernelKeepRefusal.UNREADABLE, request)
                 }
+                is KernelKeepFetch.Refused -> return refused(items, fetched.reason, request)
             }
         }
         return Outcome.Ready(items.toList())
+    }
+
+    private fun refused(read: List<KernelIncoming>, reason: KernelKeepRefusal, request: KernelKeepRequest): Outcome {
+        KernelKeepRun.discard(read)
+        return Outcome.Refused(reason, request.name?.takeIf { it.isNotBlank() })
     }
 }
 

@@ -128,9 +128,13 @@ public class KernelLibrary internal constructor(
      * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus.
      */
     public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
-        val plain = incoming.plain ?: return@working false
-        val itemKey = incoming.itemKey.copy() ?: return@working false
-        itemKey.use { add(incoming, plain, it) }
+        val plain = incoming.hold() ?: return@working false
+        try {
+            val itemKey = incoming.itemKey.copy() ?: return@working false
+            itemKey.use { add(incoming, plain, it) }
+        } finally {
+            plain.letGo()
+        }
     }
 
     private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray): Boolean {
