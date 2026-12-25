@@ -35,6 +35,7 @@ fun rememberRenderedKernelKeep(): (RenderedKeepWork, KeepProvenance?) -> (File?)
             val keep = keeper.rendering(provenance) { permits.allows(work) }
             val receive: (File?) -> Unit = { file ->
                 if (file != null) {
+                    SceneExportFiles.lend(file)
                     val address = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                     keep(address.toString(), SceneExportPlan.mimeType(file.path)) { SceneExportFiles.discard(file) }
                 }
