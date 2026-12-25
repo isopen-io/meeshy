@@ -16,7 +16,7 @@ import {
 
 type Part = { readonly octet: number; readonly longueur: number };
 type Manifest = { readonly folder: KernelFolder; readonly json: string; readonly partCount: number; readonly contentDigest?: string };
-type Line = Manifest & { readonly id: string; readonly clientItemId: string; readonly withCode?: boolean };
+type Line = Manifest & { readonly id: string; readonly clientItemId: string; readonly openedBy?: 'dek:' | 'dek-deposited:' | 'depositSeal' };
 type Vectors = {
   readonly digests: readonly { readonly label: string; readonly parts: readonly Part[]; readonly partDigestsHex: readonly string[]; readonly digest: string }[];
   readonly refusedDigests: readonly { readonly label: string; readonly partDigestsHex: readonly string[] }[];
@@ -35,8 +35,8 @@ const hex = (value: Uint8Array) => Buffer.from(value).toString('hex');
 const permutations = <T>(items: readonly T[]): readonly (readonly T[])[] =>
   items.length < 2 ? [items] : items.flatMap((item, index) => permutations([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
 
-const opened = ({ id, clientItemId, folder, withCode, ...manifest }: Line): KernelObjectLine => ({
-  id, clientItemId, folder, withCode, reading: kernelObjectOf({ folder, ...manifest }),
+const opened = ({ id, clientItemId, folder, openedBy, ...manifest }: Line): KernelObjectLine => ({
+  id, clientItemId, folder, withCode: openedBy === undefined ? undefined : openedBy === 'dek:', reading: kernelObjectOf({ folder, ...manifest }),
 });
 const messageBody = (json: string) => {
   const reading = readKernelKept(json, 1);

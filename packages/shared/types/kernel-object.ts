@@ -16,6 +16,7 @@
  * LA LOI DÉSIGNE, ELLE N'AUTORISE PAS. Avant un retrait, #26487 :
  * - rappelle la loi pour CHAQUE ligne, et relit en entier celle qui reste et
  *   celle qui part, parts comprises ;
+ * - exige que celle qui reste s'ouvre et se lise avec l'app qui retire ;
  * - exige, TOUJOURS, les mêmes octets pour chaque pièce d'origine et pour un
  *   média : la loi n'en compare que le type et la taille. Une ligne dont les
  *   octets démentent sa marque sort de la liste, et la loi se rejoue ;
@@ -34,6 +35,7 @@
 import {
   KERNEL_KEPT_FOLDER,
   KERNEL_LIMITS,
+  kernelPartCount,
   readKernelKept,
   type KernelFolder,
   type KernelKeptMessageBody,
@@ -78,7 +80,10 @@ export type KernelObjectMark = 'absent' | 'held' | 'doubtful';
 export type KernelObjectReading = {
   readonly object: string;
   readonly mark: KernelObjectMark;
-  /** Ce lecteur a tout compris. Sinon la ligne porte un champ plus récent, que la retirer perdrait : elle ne cède jamais. */
+  /**
+   * Ce lecteur a tout compris. Sinon la ligne porte un champ plus récent, que la retirer perdrait : elle ne cède jamais.
+   * Le corps se compare tel qu'écrit à ce que rend le lecteur, sans rien normaliser : un sticker aux `slots: {}` reste aussi.
+   */
   readonly whole: boolean;
   /** Le message gardé ; `null` pour un lien ou un média, qui n'ont qu'une version. */
   readonly version: KernelKeptMessageBody | null;
@@ -173,11 +178,27 @@ const mediaDigest = (mark: unknown, contentDigest: string | undefined): string |
   return MEDIA_DIGEST.test(digest) ? digest : null;
 };
 
+const LARGEST_MEASURE = 2 ** 31 - 1;
+const BASE64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isWithin = (value: unknown, largest: number): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= largest;
+const isMeasure = (value: unknown): boolean => value === undefined || isWithin(value, LARGEST_MEASURE);
+
+/** Ce que les apps exigent pour ouvrir un média. Une bonne copie ne cède pas à une ligne que personne ne sait lire. Un fichier vide est lisible. */
+const isReadableMedia = ({ name, mimeType, plainSize, addedAt, width, height, durationMs, thumbnail, source }: JsonObject, partCount: number): boolean =>
+  isText(name) && isText(mimeType) && Number.isFinite(addedAt)
+  && isWithin(plainSize, KERNEL_LIMITS.maxPlainSize) && partCount === kernelPartCount(plainSize)
+  && [width, height, durationMs].every(isMeasure)
+  && (thumbnail === undefined || (isText(thumbnail) && thumbnail.length % 4 === 0 && BASE64_BODY.test(thumbnail)))
+  && (source === undefined || isText(source));
+
 /** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, clé répétée, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
 export function kernelObjectOf(input: KernelObjectInput): KernelObjectReading | null {
   const manifest = parseManifest(input.json);
   if (manifest === null) return null;
   if (input.folder === KERNEL_KEPT_FOLDER) return readKeptObject(manifest, input);
+  if (!isReadableMedia(manifest, input.partCount)) return null;
 
   const digest = mediaDigest(manifest.object, input.contentDigest);
   if (digest === null) return null;
@@ -243,7 +264,8 @@ const rankOf = ({ id, withCode, reading }: KernelObjectLine): string =>
 const canSurvive = (candidate: KernelObjectLine, line: KernelObjectLine, reading: KernelObjectReading): boolean => {
   const other = candidate.reading;
   if (other === null || other.object !== reading.object || candidate.folder !== line.folder) return false;
-  if (!ITEM_ID.test(candidate.id.toLowerCase()) || candidate.clientItemId === line.clientItemId) return false;
+  const id = candidate.id.toLowerCase();
+  if (!ITEM_ID.test(id) || id === line.id.toLowerCase() || candidate.clientItemId === line.clientItemId) return false;
   // Une marque douteuse ne fait céder personne, sauf un ajout sans code devant un ajout avec code.
   if (other.mark === 'doubtful' && (candidate.withCode !== true || line.withCode === true)) return false;
   return rankOf(candidate) < rankOf(line) && sameVersion(other.version, reading.version);
