@@ -353,6 +353,20 @@ describe('MeeshyTranslationMark — l’encre de chaque état tient 4,5:1, mesur
   });
 });
 
+describe('MeeshyTranslationMark — ce qu’elle dit ne sort pas d’elle (#26426)', () => {
+  const sheet = readFileSync(fileURLToPath(new URL('../../styles/kit-translation-mark.css', import.meta.url)), 'utf8');
+  const rootRule = /\.kit-translation\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? '';
+
+  for (const density of ['line', 'legend'] as const)
+    test(`${density} : la région d’annonce, posée hors flux, a la marque pour bloc conteneur — elle défile avec son hôte au lieu d’allonger le cadre de l’écran`, () => {
+      const container = mount(<MeeshyTranslationMark density={density} caption={<span>Le tram 28</span>} isShowingOriginal onToggle={() => {}} words={WORDS} />);
+      const said = container.querySelector('[role="status"]');
+      expect(said?.classList.contains('sr-only')).toBe(true);
+      expect(said?.parentElement).toBe(container.querySelector('[data-kit-translation-mark]'));
+      expect(rootRule).toMatch(/\bposition:\s*relative;/);
+    });
+});
+
 describe('MeeshyTranslationMark — pureté', () => {
   test('aucun type du domaine, aucun code de langue, aucun résolveur du Prisme, aucun flou', () => {
     for (const file of ['./meeshy-translation-mark.tsx', './meeshy-translation-mark-recipe.ts']) {
