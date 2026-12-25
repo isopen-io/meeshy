@@ -508,7 +508,11 @@ class AuthRepository @Inject constructor(
         sessionEnding?.runAll()
         val frozenJwt = tokenStore.jwt
         val frozenSessionToken = tokenStore.sessionToken
-        purgeLocalSession()
+        try {
+            purgeLocalSession()
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
         // Trois essais en arrière-plan puis reprise WorkManager : la déconnexion ne les attend jamais.
         serverLogout?.closeInBackground(frozenJwt, frozenSessionToken)
             ?: closeServerSession(frozenJwt, frozenSessionToken)
@@ -544,7 +548,11 @@ class AuthRepository @Inject constructor(
     suspend fun suspendActiveSession(keepsSession: Boolean) {
         if (!keepsSession) return logout()
         sessionEnding?.runAll()
-        purgeLocalSession(keepTokens = true)
+        try {
+            purgeLocalSession(keepTokens = true)
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
     }
 
     /** Rend [userId] actif sur la session qu'il garde ; `false` quand il n'en garde aucune (le mot de passe est requis). */
