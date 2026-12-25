@@ -765,7 +765,7 @@ export class CommentReactionHandler {
       // le transport qui a posé la réaction, celui qui la défait la retire.
       void retractReactionNotifications(
         this.prisma,
-        { subject: { kind: 'comment', id: validated.commentId }, actorId: userId, emoji: validated.emoji },
+        { subject: { kind: 'comment', id: validated.commentId, recipientId: thread.authorId }, actorId: userId, emoji: validated.emoji },
         this.notificationService
       ).catch(err => this.logger.error('comment reaction notification retraction failed', err, { commentId: validated.commentId }));
     } catch (error: unknown) {
