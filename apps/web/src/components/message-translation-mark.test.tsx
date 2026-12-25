@@ -1,12 +1,12 @@
 import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
-import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
+import type { TranslationFailureCode, TranslationRequest } from '@meeshy/shared/types/translation-request';
 
 import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import type { MessageTranslationHost } from '@/lib/view/message-translation';
-import { translationRequestStore } from '@/lib/translation/request-store';
+import { translationEntryKey, translationRequestStore, type TranslationPlace } from '@/lib/translation/request-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { translationHostOf, WithTranslation, type TranslationGesture } from '@/test-support/message-translation';
@@ -70,10 +70,21 @@ for (const [skin, row] of Object.entries(SKINS))
     const show = async (params: { readonly message?: Message; readonly chosen?: string; readonly host?: Partial<MessageTranslationHost>; readonly place?: Partial<PlacedMessage>; readonly languages?: readonly string[] } = {}) => {
       const journal: TranslationGesture[] = [];
       const node = row(placeOf(params.message ?? messageOf(), params.place), { languages: params.languages ?? NOTHING_SERVED, ...(params.chosen === undefined ? {} : { displayLanguage: params.chosen }) });
-      const host = await mounter.mount(<WithTranslation host={translationHostOf(journal, params.host)}>{node}</WithTranslation>);
+      const under = (over: Partial<MessageTranslationHost> = {}) => <WithTranslation host={translationHostOf(journal, { ...params.host, ...over })}>{node}</WithTranslation>;
+      const host = await mounter.mount(under());
       const toggle = () => host.querySelector<HTMLButtonElement>('[data-kit-translation-mark] button');
-      return { host, journal, toggle };
+      const hold = () => act(() => void toggle()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+      return { host, journal, toggle, hold, network: (isOnline: boolean) => mounter.rerender(host, under({ isOnline })) };
     };
+    const bare = () => messageOf({ translations: [] });
+    const begin = (over: { readonly target?: TranslationRequest['target']; readonly place?: TranslationPlace | null } = {}) =>
+      act(() => translationRequestStore.begin({ target: over.target ?? { kind: 'message', id: 'm-1' }, language: 'fr', place: over.place ?? null, engine: 'meeshy', mayReachServer: true, now: AT.getTime() }));
+    const served = (over: Partial<TranslationRequest>): TranslationRequest => ({
+      target: { kind: 'message', id: 'm-1' }, sourceLanguage: 'en', targetLanguage: 'fr', contentVersion: 'v1', engine: 'meeshy',
+      stages: [{ kind: 'text', state: 'running' }], state: 'running', failure: null, requestedAt: AT.toISOString(), updatedAt: AT.toISOString(), ...over,
+    });
+    const failedWith = (failure: TranslationFailureCode, over: Partial<TranslationRequest> = {}): TranslationRequest =>
+      served({ stages: [{ kind: 'text', state: 'failed', failure }], state: 'failed', failure, ...over });
 
     test('par défaut, l’original se lit et l’action propose la langue de l’interface', async () => {
       const { host, toggle } = await show();
@@ -117,22 +128,103 @@ for (const [skin, row] of Object.entries(SKINS))
       expect(toggle()).toBeNull();
     });
 
-    test('la demande partie, l’action dit qu’elle est en cours et l’original reste', async () => {
-      const { host, toggle } = await show({ message: messageOf({ translations: [] }), chosen: 'fr' });
-      act(() => translationRequestStore.begin({ target: { kind: 'message', id: 'm-1' }, language: 'fr', place: null, engine: 'meeshy', mayReachServer: true, now: AT.getTime() }));
+    test('la demande partie, la marque dit qu’elle est en cours, à l’encre entière, et l’original reste', async () => {
+      const { host, journal, toggle, hold } = await show({ message: bare(), chosen: 'fr' });
+      begin();
       expect(host.textContent).toContain('See you tomorrow');
       expect(toggle()?.textContent).toBe('Traduction en cours…');
-      expect(toggle()?.getAttribute('aria-disabled')).toBe('true');
+      expect(toggle()?.getAttribute('aria-busy')).toBe('true');
+      expect(toggle()?.disabled).toBe(false);
+      expect(host.querySelector('[data-kit-translation-mark] [data-kit-progress-ring]')).not.toBeNull();
+      act(() => toggle()?.click());
+      expect(journal).toEqual([]);
+      hold();
+      expect(journal).toEqual([['explore', 'm-1']]);
     });
 
-    test('après un échec, l’action se propose de nouveau', async () => {
-      const failed: TranslationRequest = {
-        target: { kind: 'message', id: 'm-1' }, sourceLanguage: 'en', targetLanguage: 'fr', contentVersion: 'v1', engine: 'meeshy',
-        stages: [{ kind: 'text', state: 'failed', failure: 'timeout' }], state: 'failed', failure: 'timeout', requestedAt: AT.toISOString(), updatedAt: AT.toISOString(),
-      };
-      translationRequestStore.receive(failed);
-      const { toggle } = await show({ message: messageOf({ translations: [] }), chosen: 'fr' });
+    test('quand le moteur mesure, l’anneau se remplit', async () => {
+      const { host, toggle } = await show({ message: bare(), chosen: 'fr' });
+      act(() => void translationRequestStore.receive(served({ stages: [{ kind: 'text', state: 'running', progress: 0.6 }] })));
+      expect(toggle()?.textContent).toBe('Traduction en cours…');
+      expect(host.querySelector('[data-kit-translation-mark] [data-kit-progress-ring]')?.getAttribute('data-form')).toBe('determinate');
+    });
+
+    test('un vocal dit son étape : la transcription, puis la voix', async () => {
+      const voice = messageOf({ content: '', translations: [], attachments: [{ id: 'a-1', mimeType: 'audio/webm', fileUrl: '/a.webm', originalName: 'a.webm' }] } as unknown as Partial<Message>);
+      const { toggle } = await show({ message: voice, chosen: 'fr' });
+      const place = { kind: 'message', conversationId: 'c-1', messageId: 'm-1' } as const;
+      const target = { kind: 'attachment', id: 'a-1' } as const;
+      begin({ target, place });
+      act(() => void translationRequestStore.receive(served({ target, stages: [{ kind: 'transcription', state: 'running' }, { kind: 'text', state: 'pending' }, { kind: 'voice', state: 'pending' }] })));
+      expect(toggle()?.textContent).toBe('Transcription…');
+      act(() => void translationRequestStore.receive(served({ target, updatedAt: new Date(AT.getTime() + 1000).toISOString(), stages: [{ kind: 'transcription', state: 'ready' }, { kind: 'text', state: 'ready' }, { kind: 'voice', state: 'running' }] })));
+      expect(toggle()?.textContent).toBe('Traduction de la voix…');
+    });
+
+    test('hors ligne, la demande gardée attend le réseau : le toucher ne relance rien, et l’état s’efface au retour du réseau', async () => {
+      const { journal, toggle, hold, network } = await show({ message: bare(), chosen: 'fr', host: { isOnline: false } });
+      begin();
+      expect(toggle()?.textContent).toBe('En attente du réseau');
+      expect(toggle()?.hasAttribute('aria-busy')).toBe(false);
+      act(() => toggle()?.click());
+      expect(journal).toEqual([]);
+      hold();
+      expect(journal).toEqual([['explore', 'm-1']]);
+      await network(true);
+      expect(toggle()?.textContent).toBe('Traduction en cours…');
+      await network(false);
+      expect(toggle()?.textContent).toBe('En attente du réseau');
+    });
+
+    test('après un échec, la marque dit « Réessayer », et un toucher relance la demande de la suite', async () => {
+      translationRequestStore.receive(failedWith('timeout'));
+      const { journal, toggle } = await show({ message: bare(), chosen: 'fr', place: { flagGroup: ['m-0', 'm-1'] } });
+      expect(toggle()?.textContent).toBe('Réessayer');
+      expect(toggle()?.hasAttribute('aria-disabled')).toBe(false);
+      act(() => toggle()?.click());
+      expect(journal).toEqual([['show', 'm-1', 'fr', ['m-0', 'm-1']]]);
+    });
+
+    test('l’échec arrivé sous les yeux remplace l’anneau sur place, sans autre geste', async () => {
+      const { toggle } = await show({ message: bare(), chosen: 'fr' });
+      begin();
+      expect(toggle()?.textContent).toBe('Traduction en cours…');
+      act(() => translationRequestStore.settle(translationEntryKey({ kind: 'message', id: 'm-1' }, 'fr'), { state: 'failed', failure: 'unavailable' }, AT.getTime() + 1000));
+      expect(toggle()?.textContent).toBe('Réessayer');
+    });
+
+    test('une demande sans nouvelle depuis trente minutes a échoué : la marque propose de réessayer', async () => {
+      const { toggle } = await show({ message: bare(), chosen: 'fr' });
+      begin();
+      act(() => translationRequestStore.expire(AT.getTime() + 30 * 60 * 1000 + 1));
+      expect(toggle()?.textContent).toBe('Réessayer');
+    });
+
+    test('un échec définitif se dit « Indisponible en français », et un toucher ouvre la feuille au lieu de redemander', async () => {
+      translationRequestStore.receive(failedWith('unsupported-pair'));
+      const { journal, toggle } = await show({ message: bare(), chosen: 'fr' });
+      expect(toggle()?.textContent).toBe('Indisponible en français');
+      act(() => toggle()?.click());
+      expect(journal).toEqual([['explore', 'm-1']]);
+    });
+
+    test('ce qu’on a demandé se dit encore quand plus aucun moteur n’a le droit de demander', async () => {
+      translationRequestStore.receive(failedWith('timeout'));
+      const { toggle } = await show({ message: bare(), host: { canRequest: () => false } });
+      expect(toggle()?.textContent).toBe('Indisponible en français');
+    });
+
+    test('l’échec d’avant une modification du texte ne se dit pas sur le nouveau texte', async () => {
+      translationRequestStore.receive(failedWith('timeout'));
+      const { toggle } = await show({ message: messageOf({ translations: [], isEdited: true, editedAt: new Date(AT.getTime() + 60_000) }) });
       expect(toggle()?.textContent).toBe('Voir en français');
+    });
+
+    test('la version arrivée, la marque suit le texte : on lit le français, l’original est à un geste', async () => {
+      translationRequestStore.receive(failedWith('timeout'));
+      const { host, toggle } = await show({ chosen: 'fr' });
+      expect(host.textContent).toContain('À demain');
+      expect(toggle()?.textContent).toBe('Voir l’original');
     });
 
     test('un appui long ouvre la feuille', async () => {

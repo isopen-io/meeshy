@@ -2,13 +2,16 @@ import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import type { TranslationFailureCode, TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
 import type { PostComment } from '@/lib/api/publication-comments';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
 import { chooseContentLanguage, clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
-import { translationRequestStore } from '@/lib/translation/request-store';
+import { GROUPING_MS } from '@/lib/translation/announcer';
+import { translationEntryKey, translationRequestStore, type TranslationPlace } from '@/lib/translation/request-store';
+import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import { openTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { createActMounter } from '@/test-support/act-mount';
@@ -33,10 +36,17 @@ beforeAll(async () => {
   await import('@/lib/translation/live');
 });
 beforeEach(() => translationRequestStore.bind('u-me'));
+const setOnline = (isOnline: boolean): void => {
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => isOnline });
+  window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
+};
+
 afterEach(async () => {
   await mounter.unmountAll();
   clearTranslationChoices();
+  clearFeedbackPill();
   translationRequestStore.bind(null);
+  setOnline(true);
 });
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
@@ -80,10 +90,11 @@ const commentOf = (over: Partial<PostComment> = {}): PostComment =>
     ...over,
   }) as PostComment;
 
-const SURFACES: Readonly<Record<string, { readonly id: string; readonly kind: string; readonly ready: () => ReactElement; readonly bare: () => ReactElement; readonly french: () => ReactElement }>> = {
+const SURFACES: Readonly<Record<string, { readonly id: string; readonly kind: 'post' | 'comment'; readonly place: TranslationPlace; readonly ready: () => ReactElement; readonly bare: () => ReactElement; readonly french: () => ReactElement }>> = {
   publication: {
     id: 'p-1',
     kind: 'post',
+    place: { kind: 'post', postId: 'p-1' },
     ready: () => <Card post={postOf()} />,
     bare: () => <Card post={postOf({ translations: null })} />,
     french: () => <Card post={postOf({ content: 'À demain', originalLanguage: 'fr', translations: null })} />,
@@ -91,6 +102,7 @@ const SURFACES: Readonly<Record<string, { readonly id: string; readonly kind: st
   commentaire: {
     id: 'c-1',
     kind: 'comment',
+    place: { kind: 'post', postId: 'p-1', commentId: 'c-1' },
     ready: () => <Row comment={commentOf()} />,
     bare: () => <Row comment={commentOf({ translations: null })} />,
     french: () => <Row comment={commentOf({ content: 'À demain', originalLanguage: 'fr', translations: null })} />,
@@ -154,6 +166,100 @@ for (const [name, surface] of Object.entries(SURFACES))
       await mounter.settleUntil(() => document.querySelector('[data-kit-translation-sheet], .kit-translate') !== null, 'la feuille ouverte');
       expect(translationSheetOpener.getState().target).toBeNull();
       expect(host.textContent).toContain('À demain');
+    });
+  });
+
+const AT = Date.parse('2026-12-24T09:30:00.000Z');
+const requestOf = (target: TranslationTarget, over: Partial<TranslationRequest> = {}): TranslationRequest => ({
+  target, sourceLanguage: 'en', targetLanguage: 'fr', contentVersion: 'v1', engine: 'meeshy',
+  stages: [{ kind: 'text', state: 'running' }], state: 'running', failure: null, requestedAt: new Date(AT).toISOString(), updatedAt: new Date(AT + 1000).toISOString(), ...over,
+});
+const failureOf = (target: TranslationTarget, failure: TranslationFailureCode): TranslationRequest =>
+  requestOf(target, { stages: [{ kind: 'text', state: 'failed', failure }], state: 'failed', failure });
+const pause = (ms: number) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+const sheetIsOpen = () => document.querySelector('[data-translation-sheet], .kit-translate') !== null;
+
+for (const [name, surface] of Object.entries(SURFACES))
+  describe(`la marque dit ce qui se passe — ${name} (#26426)`, () => {
+    const target: TranslationTarget = { kind: surface.kind, id: surface.id };
+    const key = translationEntryKey(target, 'fr');
+    const entry = () => translationRequestStore.store.getState().entries[key];
+    const asked = async () => {
+      const host = await mounter.mount(surface.bare());
+      await act(async () => {
+        chooseContentLanguage(surface.id, 'fr');
+        translationRequestStore.begin({ target, language: 'fr', place: surface.place, engine: 'meeshy', mayReachServer: true, now: AT });
+      });
+      return host;
+    };
+    const failed = async (failure: TranslationFailureCode) => {
+      const host = await asked();
+      await act(async () => void translationRequestStore.receive(failureOf(target, failure)));
+      return host;
+    };
+
+    test('la demande partie : « Traduction en cours… » avec un anneau, et le toucher ne relance rien', async () => {
+      const host = await asked();
+      expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
+      expect(actionOf(host)?.getAttribute('aria-busy')).toBe('true');
+      expect(host.querySelector('[data-content-translation] [data-kit-progress-ring]')).not.toBeNull();
+      const before = entry();
+      await press(actionOf(host));
+      expect(entry()).toBe(before);
+      expect(host.textContent).toContain('See you tomorrow');
+    });
+
+    test('hors ligne : « En attente du réseau », rien ne repart au toucher, et l’état s’efface au retour du réseau', async () => {
+      setOnline(false);
+      const host = await asked();
+      expect(actionOf(host)?.textContent).toBe('En attente du réseau');
+      const before = entry();
+      await press(actionOf(host));
+      expect(entry()).toBe(before);
+      await act(async () => setOnline(true));
+      expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
+    });
+
+    test('après un échec : « Réessayer », et un toucher relance la demande', async () => {
+      const host = await failed('timeout');
+      expect(actionOf(host)?.textContent).toBe('Réessayer');
+      expect(actionOf(host)?.hasAttribute('aria-disabled')).toBe(false);
+      await press(actionOf(host));
+      await mounter.settleUntil(() => entry()?.request.state === 'pending', 'la demande relancée');
+      expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
+      expect(sheetIsOpen()).toBe(false);
+    });
+
+    test('après un échec définitif : « Indisponible en français », et un toucher ouvre la feuille sans rien redemander', async () => {
+      const host = await failed('unsupported-pair');
+      expect(actionOf(host)?.textContent).toBe('Indisponible en français');
+      const before = entry();
+      await press(actionOf(host));
+      await mounter.settleUntil(sheetIsOpen, 'la feuille ouverte');
+      expect(entry()).toBe(before);
+    });
+
+    test('un échec montré sous les yeux est tenu pour annoncé : la marque le dit, aucune pilule ne s’y ajoute', async () => {
+      const { translationRequests } = await import('@/lib/translation/live');
+      const host = await asked();
+      const shown = host.querySelector<HTMLElement>('[data-content-translation]');
+      if (shown === null) throw new Error('marque absente');
+      shown.getBoundingClientRect = () => ({ top: 10, bottom: 50, left: 0, right: 100, width: 100, height: 40, x: 0, y: 10, toJSON: () => ({}) });
+      await act(async () => translationRequests.receive(failureOf(target, 'timeout')));
+      await pause(GROUPING_MS + 100);
+      expect(actionOf(host)?.textContent).toBe('Réessayer');
+      expect(entry()?.isAnnounced).toBe(true);
+      expect(feedbackPillStore.getState().current).toBeNull();
+    });
+
+    test('le même échec, le contenu quitté, se dit une fois par la pilule', async () => {
+      const { translationRequests } = await import('@/lib/translation/live');
+      await asked();
+      await mounter.unmountAll();
+      await act(async () => translationRequests.receive(failureOf(target, 'timeout')));
+      await pause(GROUPING_MS + 100);
+      expect(feedbackPillStore.getState().current?.kind).toBe('error');
+      expect(entry()?.isAnnounced).toBe(true);
     });
   });
 
