@@ -1103,6 +1103,17 @@ jobs:
           node scripts/check-sticker-envelope.mjs --self-test
           node scripts/check-sticker-envelope.mjs
 
+      # #26368 — UN STICKER S'OUVRE SUR SON DESSIN COMPLET. Une `<img>` de SVG
+      # démarre ses animations au temps zéro : un geste qui part de l'invisible
+      # donnait une case vide à chaque affichage. Chaque dessin du catalogue
+      # est rendu tel qu'il s'ouvre, puis au repos, et les deux se comparent.
+      - name: Gate première image des stickers (catalogue)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-sticker-first-image.mjs --self-test
+          node scripts/check-sticker-first-image.mjs
+
       # #6277 / #6133 — aucun disque flottant ne recouvre, au repos, un texte de
       # carte du Flux, un libellé du plateau ni un contrôle du chrome
       # (elementFromPoint, deux schémas, 390×844 et 320×568) ; l'en-tête du Flux

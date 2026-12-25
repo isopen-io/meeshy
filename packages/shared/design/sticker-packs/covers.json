@@ -184,16 +184,16 @@
     },
     "mots-doux": {
       "key": "croquis-etoile",
-      "source": "83a6d0a3ee0c0cd861694cf70d3df09dc0a5b95fe06c5191b77e54b7180c5b93",
+      "source": "6c3de6baded22bdd90eb0e9a7f6412736e5ab210fb3365244a0567e131486341",
       "cover": {
-        "src": "6d0584f174e1c253.webp",
-        "bytes": 8238,
-        "sha256": "6d0584f174e1c253af9cf165bd763d321459efb3a70b686f0d51ffb262f4cbfe"
+        "src": "3ba9bacd6d4443d6.webp",
+        "bytes": 10282,
+        "sha256": "3ba9bacd6d4443d6919fc2237fa242e0ba8ba7828f9e93fcaffee8a711ec0538"
       }
     },
     "actu": {
       "key": "politique-votez",
-      "source": "2dae3a6a812423cfbf24d4e5488f926da4c805a574925b172f8b4fea363b1107",
+      "source": "61b399fe590a467703762b80d85eee5ade21992f08170c6dff46aad2350e146c",
       "cover": {
         "src": "c9bc839b24b207e6.webp",
         "bytes": 18914,
@@ -211,7 +211,7 @@
     },
     "main-lieux": {
       "key": "lieu-tampon-9",
-      "source": "8faa12cb39a91fc6ad4e0c2bca8c63f4eda90a538610b4671e052812cc1d0633",
+      "source": "7022839da74788598f1202e3e4fea1ecab20b46d0f63bc15b3eec380e9a2dd3c",
       "cover": {
         "src": "24d36efe4f7ed3ae.webp",
         "bytes": 15950,
@@ -499,7 +499,7 @@
     },
     "je-denonce": {
       "key": "c-est-lui-griffon",
-      "source": "4742cbfce2caf1ca76114f1caebe3139261c8097b1e4307409611a316a1972bc",
+      "source": "f9d47dcdef1225493079f8733f9227ff7e6cc8a51cd03c5d24f63d78eb79e0e8",
       "cover": {
         "src": "68368951f9bdbc0a.webp",
         "bytes": 9440,
@@ -508,20 +508,20 @@
     },
     "non-merci": {
       "key": "non-point-sel",
-      "source": "44a2fde9f500cb3331117eed3a219c2ad0b86380aea22d279d3b38405956d188",
+      "source": "60f6c57a9f92689721d5e5dcfc14806dde8e17f3830d4f65c147b25a2036690d",
       "cover": {
-        "src": "7c15622bac03c070.webp",
-        "bytes": 3876,
-        "sha256": "7c15622bac03c070f50579a7ef4c9897a06e0fea95cdf3be6068088134f47b6d"
+        "src": "5da40c317f2d913c.webp",
+        "bytes": 7092,
+        "sha256": "5da40c317f2d913caa9e7f855ccdb680194c018668737e6ee7caa56db2897013"
       }
     },
     "ghoste": {
       "key": "laisse-en-vu-glitch",
-      "source": "042f5f1c23db31aa244670475c9c91ead61fd3f6117f86f1471d75b41dac0705",
+      "source": "23f6057375d3f5a4bc64af2d96610c7027d516157a438c74b8468559766ee4d9",
       "cover": {
-        "src": "bb953ecbd72b0711.webp",
-        "bytes": 5722,
-        "sha256": "bb953ecbd72b0711cc35b9937c789c25ff07bc85af5a6ad03b4805f809c4a98f"
+        "src": "30413719b1afa306.webp",
+        "bytes": 8982,
+        "sha256": "30413719b1afa3063bd2622a51e994c49d22cda7ecb2d03c64f0bca062031773"
       }
     },
     "ca-chauffe": {

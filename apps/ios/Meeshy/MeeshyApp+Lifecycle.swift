@@ -177,6 +177,8 @@ extension MeeshyApp {
             Task { await UserStickerStore.shared.purge() }
             Task { await KlipyRefResolver.shared.purge() }
             StickerRefStill.purge()
+            StickerRefMemory.purge()
+            StickerRefWarmUp.forget()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:

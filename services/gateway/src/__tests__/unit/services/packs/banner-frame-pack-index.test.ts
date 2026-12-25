@@ -50,7 +50,7 @@ function setup(contract: unknown) {
       },
     ]),
   );
-  return loadPackIndex([design], {}, assets);
+  return loadPackIndex([design], assets);
 }
 
 describe('le registre des cadres de bannière', () => {

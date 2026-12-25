@@ -27,6 +27,7 @@ import { bindPostEngagement } from './publication-engagement';
 import { bindProfileDecorSync } from '../profile-decor/equip';
 import { bindPackInstallationSync } from '../packs/installation-sync';
 import { bindStickerLibrarySync } from '../stickers/library-sync';
+import { bindStickerRefWarmUp } from '../stickers/warm-sticker-refs';
 import { bindGameStateSync } from './game-state-live';
 import { bindPreferencesLiveLazily } from './preferences-live';
 
@@ -154,6 +155,8 @@ function bridgeCalls(next: RealtimeConnection | null): void {
   const undecor = bindProfileDecorSync({ socket: next.socket, queryClient: appQueryClient });
   /* `sticker:library-updated` (#16515) : un sticker ajouté, remonté ou retiré sur un autre de mes appareils. */
   const unstickers = bindStickerLibrarySync({ socket: next.socket, queryClient: appQueryClient });
+  /* `message:new` (#26350) : le sticker qu'un message porte par référence se lit dès son arrivée. */
+  const unwarm = bindStickerRefWarmUp({ socket: next.socket });
   /* `pack:installation-updated` (#20354) : un pack acheté, GAGNÉ ou retiré sur un autre de mes appareils.
      Un pack gagné n'a aucun geste local qui l'annonce — sans cet écouteur, le navigateur ne pouvait RIEN en savoir. */
   const unpacks = bindPackInstallationSync({ socket: next.socket, queryClient: appQueryClient });
@@ -194,6 +197,7 @@ function bridgeCalls(next: RealtimeConnection | null): void {
     unengagePosts();
     undecor();
     unstickers();
+    unwarm();
     unpacks();
     ungame();
     unpreferences();
