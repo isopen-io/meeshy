@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 
 import '@/styles/kernel.css';
 
@@ -7,6 +7,7 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { PasswordInput } from '@/components/password-input';
 import { PIN_LENGTH } from '@/lib/kernel/kernel-code-rules';
 import type { KernelCodeKind } from '@/lib/kernel/kernel-wire';
+import { impact, warning } from '@/lib/view/haptics';
 import { modalLayersOpen } from '@/lib/view/modal-layers';
 import { ActionButton } from '@/routes/link-page-parts';
 
@@ -14,7 +15,7 @@ import { CARD, FOCUS, INK, INK_2, TextButton, useKernelText } from './kernel-par
 import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 /** Le dernier point se remplit sous les yeux avant que le code parte. */
-const LAST_DOT_MS = 140;
+const LAST_DOT_MS = 220;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'] as const;
 
 export type CodeEntryProps = {
@@ -58,6 +59,7 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
       timer.current = null;
       setHeld(false);
       latest.current.clear();
+      impact('light');
       latest.current.onSubmit(code);
     }, LAST_DOT_MS);
   };
@@ -100,7 +102,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
     <div ref={pad} tabIndex={-1} role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad outline-none grid justify-items-center gap-6">
       <div key={refusals} className={`flex h-6 items-center gap-4 ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, index) => (
-          <span key={index} className="kernel-dot" data-filled={index < filled ? '' : undefined} />
+          <span key={index} className="kernel-dot" style={{ '--dot': index } as CSSProperties} data-filled={index < filled ? '' : undefined} />
         ))}
       </div>
       <p role="status" className="sr-only">
@@ -136,6 +138,7 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
     event.preventDefault();
     if (busy || tooShort) return;
     setCode('');
+    impact('light');
     onSubmit(code);
   };
   return (
@@ -151,7 +154,16 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
   );
 }
 
-export const CodeEntry = (props: CodeEntryProps) => (props.kind === 'digits' ? <PinPad {...props} /> : <CodeField {...props} />);
+/** Un refus se sent là où le navigateur sait vibrer. */
+export function CodeEntry(props: CodeEntryProps) {
+  const { refusals = 0 } = props;
+  const felt = useRef(refusals);
+  useEffect(() => {
+    if (refusals > felt.current) warning();
+    felt.current = refusals;
+  }, [refusals]);
+  return props.kind === 'digits' ? <PinPad {...props} /> : <CodeField {...props} />;
+}
 
 /** Un code dont on ne connaît pas la forme (dossier, coffre ancien) garde sa bascule. */
 export function SwitchableCodeEntry({ initial, canSwitch = true, onSubmit, ...entry }: Omit<CodeEntryProps, 'kind' | 'onSubmit'> & { readonly initial: KernelCodeKind; readonly canSwitch?: boolean; readonly onSubmit: (code: string, kind: KernelCodeKind) => void }) {

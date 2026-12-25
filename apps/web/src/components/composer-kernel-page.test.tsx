@@ -1,9 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act } from 'react';
+import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingMark } from '@/lib/send/attachments';
+import { installHapticsDriver } from '@/lib/view/haptics';
 import { openModalLayer } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -129,6 +130,25 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     release();
     await type(document.body);
     expect(dots()).toBe('2');
+  });
+
+  test('le code qui part et le refus se sentent, là où l’appareil vibre (#23089)', async () => {
+    const cues: string[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const Entry = () => {
+        const [refusals, setRefusals] = useState(0);
+        return <CodeEntry kind="digits" label="Code" refusals={refusals} onSubmit={() => (cues.push('parti'), setRefusals(refusals + 1))} />;
+      };
+      const root = await mounter.mount(<KernelTextProvider value={kernelTextOf('fr')}><Entry /></KernelTextProvider>);
+      for (const digit of '123456') await act(async () => root.querySelector<HTMLElement>(`[data-kernel-key="${digit}"]`)?.click());
+      expect(root.querySelector('.kernel-wave')).not.toBeNull();
+      expect(cues).toEqual([]);
+      await act(() => settle(260));
+      expect(cues).toEqual(['light', 'parti', 'warning']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 
   test('un code à lettres prend aussi le focus : il ne s’écrit jamais dans le brouillon', async () => {
