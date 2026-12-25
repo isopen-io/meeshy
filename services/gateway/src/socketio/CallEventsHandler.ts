@@ -146,6 +146,8 @@ export type DisconnectParticipation = {
   id: string;
   participantId: string;
   callSessionId: string;
+  /** Posé quand le départ est déjà écrit : la reprise ne fait que l'annoncer. */
+  leftAt?: Date | null;
   callSession: { mode: string; conversationId: string; status: string };
 };
 
@@ -1020,7 +1022,7 @@ export class CallEventsHandler {
       const remainingParticipants = await withRetry(() => this.prisma.$transaction(async (tx) => {
         await tx.callParticipant.update({
           where: { id: participation.id },
-          data: { leftAt: now }
+          data: { leftAt: participation.leftAt ?? now }
         });
         return tx.callParticipant.count({
           where: {
@@ -1250,7 +1252,7 @@ export class CallEventsHandler {
         endForBoth: () => this.forceEndOrphanedCallAfterOptimisticBroadcast(io, callId, userId, reason),
         leaveAlone: async (session, line) => {
           this.clearBufferedOfferFor(callId, userId, line.participantId);
-          const participation = { id: line.id, participantId: line.participantId, callSessionId: callId, callSession: session };
+          const participation = { id: line.id, participantId: line.participantId, leftAt: line.leftAt, callSessionId: callId, callSession: session };
           await this.forceCleanupParticipationAfterLeaveFailure({ io, participation, userId, leaveError: error });
           await socket.leave(ROOMS.call(callId));
         }

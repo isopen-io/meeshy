@@ -8,9 +8,12 @@
  *
  *  - à deux, le départ de l'un termine l'appel ;
  *  - en groupe, la personne part seule, les autres continuent ;
- *  - qui n'a pas de ligne vivante dans cet appel n'y change rien. Une seule
- *    exception, la même que pour `call:end` : l'appelé d'un appel à deux qui
- *    refuse avant d'avoir rejoint.
+ *  - son départ peut être écrit quand l'erreur survient (relecture en échec,
+ *    réponse de la base perdue) : une ligne quittée à l'instant se traite comme
+ *    vivante, sinon personne n'apprendrait ce départ ;
+ *  - qui n'a pas de ligne dans cet appel, ou l'a quitté avant, n'y change rien.
+ *    Une seule exception, la même que pour `call:end` : l'appelé d'un appel à
+ *    deux qui refuse avant d'avoir rejoint.
  */
 import { isDuoCall } from '../services/calls/answeredCallRoster';
 import { TERMINAL_STATUSES } from '../services/calls/callStatuses';
@@ -28,6 +31,12 @@ export type DepartureRecoveryDeps = {
   readonly leaveAlone: (session: RecoveredSession, line: DepartedLine) => Promise<void>;
 };
 
+/** Le temps qu'un geste met à échouer, relectures et essais compris. */
+export const JUST_LEFT_MS = 10_000;
+
+const isStillThere = (line: DepartedLine): boolean => !line.leftAt;
+const hasJustLeft = (line: DepartedLine): boolean => !!line.leftAt && Date.now() - line.leftAt.getTime() < JUST_LEFT_MS;
+
 /** Ne rejette jamais : si la relecture échoue aussi, le ramasse-miettes tranche. */
 export async function recoverFailedDeparture(
   deps: DepartureRecoveryDeps,
@@ -37,7 +46,8 @@ export async function recoverFailedDeparture(
     const session = await deps.callService.getCallSession(callId);
     if (TERMINAL_STATUSES.includes(session.status)) return;
 
-    const line = session.participants.find((p) => (p.participant?.userId ?? p.participantId) === userId && !p.leftAt);
+    const mine = session.participants.filter((p) => (p.participant?.userId ?? p.participantId) === userId);
+    const line = mine.find(isStillThere) ?? mine.find(hasJustLeft);
     if (!isDuoCall({ conversation: session.conversation ?? null, invitedUserIds: session.invitedUserIds ?? null })) {
       if (line) await deps.leaveAlone(session, line);
       return;

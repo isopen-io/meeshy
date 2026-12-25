@@ -1,15 +1,22 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { recoverFailedDeparture, type DepartureRecoveryDeps } from '../call-departure-recovery';
+import { JUST_LEFT_MS, recoverFailedDeparture, type DepartureRecoveryDeps } from '../call-departure-recovery';
 
 type World = {
   readonly type?: 'direct' | 'group';
   readonly status?: string;
-  readonly mine?: 'alive' | 'left' | 'none';
+  readonly mine?: 'alive' | 'just-left' | 'left' | 'none';
   readonly invited?: readonly string[];
   readonly mayDecline?: boolean;
 };
 
 const ME = 'marie';
+
+const LEFT_AT: Record<NonNullable<World['mine']>, () => Date | null> = {
+  alive: () => null,
+  'just-left': () => new Date(Date.now() - 1_000),
+  left: () => new Date(Date.now() - 2 * JUST_LEFT_MS),
+  none: () => null,
+};
 
 const lineOf = (userId: string, leftAt: Date | null) => ({ id: `line-${userId}`, participantId: `p-${userId}`, leftAt, participant: { userId } });
 
@@ -22,7 +29,7 @@ const recover = async ({ type = 'group', status = 'active', mine = 'alive', invi
     participants: [
       lineOf('paul', null),
       lineOf('lea', null),
-      ...(mine === 'none' ? [] : [lineOf(ME, mine === 'left' ? new Date() : null)]),
+      ...(mine === 'none' ? [] : [lineOf(ME, LEFT_AT[mine]())]),
     ],
   };
   const endForBoth = jest.fn(async () => undefined);
@@ -41,7 +48,10 @@ describe('recoverFailedDeparture (#26465)', () => {
   it.each<readonly [string, World, { ended: number; left: readonly string[] }]>([
     ['en groupe, la personne part seule', { type: 'group' }, { ended: 0, left: [`line-${ME}`] }],
     ['en groupe, qui n’a jamais rejoint n’y change rien', { type: 'group', mine: 'none' }, { ended: 0, left: [] }],
-    ['en groupe, qui est déjà partie n’y change rien', { type: 'group', mine: 'left' }, { ended: 0, left: [] }],
+    ['en groupe, qui est partie depuis longtemps n’y change rien', { type: 'group', mine: 'left' }, { ended: 0, left: [] }],
+    ['en groupe, un départ écrit à l’instant reste à annoncer', { type: 'group', mine: 'just-left' }, { ended: 0, left: [`line-${ME}`] }],
+    ['à deux, un départ écrit à l’instant termine l’appel', { type: 'direct', mine: 'just-left' }, { ended: 1, left: [] }],
+    ['à deux, qui est partie depuis longtemps n’y change rien', { type: 'direct', mine: 'left' }, { ended: 0, left: [] }],
     ['en groupe, même un refus permis n’arrête pas les autres', { type: 'group', mine: 'none', mayDecline: true }, { ended: 0, left: [] }],
     ['à deux, le départ de l’une termine l’appel', { type: 'direct' }, { ended: 1, left: [] }],
     ['à deux, l’appelée qui refuse sans avoir rejoint le termine', { type: 'direct', mine: 'none', mayDecline: true }, { ended: 1, left: [] }],

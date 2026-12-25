@@ -15,7 +15,7 @@ jest.mock('../../utils/logger', () => ({
 
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { CallStatus } from '@meeshy/shared/prisma/client';
-import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { CLIENT_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { startLiveCallWorld, until, type LiveCallWorld, type Phone } from '../../__tests__/helpers/live-call-world';
 import { describeWithMongod } from '../../__tests__/helpers/mongod-suite';
 
@@ -119,6 +119,22 @@ describeWithMongod('la reprise d’un départ en échec, sur une vraie base (#26
 
     expect((await world.written(call.callId)).live).toEqual([call.members[0]!.participantId]);
     expect(watched.mock.calls).toEqual([[call.callId]]);
+  });
+
+  it('un départ écrit dont la relecture échoue s’annonce aux autres, et la personne sort de la salle', async () => {
+    const call = await world.inCall('group', 3, 3);
+    const leave = world.callService.leaveCall.bind(world.callService);
+    jest.spyOn(world.callService, 'leaveCall').mockImplementationOnce(async (data) => {
+      await leave(data);
+      throw OUTAGE;
+    });
+
+    call.seated[1]!.client.emit(CALL_EVENTS.LEAVE, { callId: call.callId });
+
+    await until(() => call.seated[2]!.heard.includes(CALL_EVENTS.PARTICIPANT_LEFT));
+    await until(async () => (await world.io.in(ROOMS.call(call.callId)).fetchSockets()).length === 2);
+    expect(call.seated[0]!.heard).not.toContain(CALL_EVENTS.ENDED);
+    expect((await world.written(call.callId)).live).toEqual([call.members[0]!.participantId, call.members[2]!.participantId].sort());
   });
 
   it('la sortie de reprise se rejoue quand un battement croise son écriture', async () => {
