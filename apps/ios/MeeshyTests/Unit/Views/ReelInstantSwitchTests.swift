@@ -179,7 +179,9 @@ final class ReelInstantSwitchTests: XCTestCase {
         // La page d'un réel passe par la feuille de traduction unique (#26315), qui porte la descente stricte.
         let page = try String(contentsOf: appRoot.appendingPathComponent("Main/Views/ReelPageView.swift"), encoding: .utf8)
         XCTAssertTrue(page.contains("var translation = SocialTranslation()"), "la page d'un réel élit sa langue par SocialTranslation")
+        XCTAssertFalse(page.contains("ReaderPrism."), "la page ne redescend pas le prisme à côté de sa porte")
         let shared = try String(contentsOf: appRoot.appendingPathComponent("Main/Services/SocialTranslation.swift"), encoding: .utf8)
+        XCTAssertTrue(shared.contains("ReaderPrism.displayed("), "SocialTranslation tient l'original devant le Prisme")
         XCTAssertTrue(shared.contains("ReaderPrism.resolve(for: reader())"), "SocialTranslation descend le Prisme strict du lecteur")
         XCTAssertFalse(shared.contains("preferredContentLanguages"), "SocialTranslation n'élit rien sur les défauts de composition")
     }
