@@ -20,10 +20,11 @@ import pytest
 from fastapi import FastAPI
 
 import api.audio_api as audio_api
+from fixtures.real_recording import REAL_RECORDING
 from service_token import service_client
 
 SENTINEL = "SENTINELLE25046"
-AUDIO_BYTES = b"RIFF0000WAVEfmt "
+AUDIO_BYTES = REAL_RECORDING
 ROUTE = "/v1/audio/transcriptions"
 
 

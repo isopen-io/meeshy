@@ -51,31 +51,67 @@ export function parseWaveformField(raw: unknown): number[] {
  */
 export const COMPUTED_WAVEFORM_SAMPLES = 100;
 
+/** Crêtes retenues d'un flux, quelle que soit sa durée : quatre secondes à 8 kHz sans rien replier. */
+const KEPT_PEAKS = 32_768;
+
+const int16 = (low: number, high: number): number => ((low | (high << 8)) << 16) >> 16;
+
+export type Pcm16Waveform = {
+  readonly add: (chunk: Buffer) => void;
+  readonly samples: (targetSamples?: number) => number[];
+};
+
 /**
  * Réduit un flux PCM 16 bits signé, MONO, en `targetSamples` amplitudes de
  * crête normalisées dans `[0, 1]` — une valeur par tranche égale du flux.
  *
- * Fonction PURE, sans E/S : c'est le décodage (ffmpeg, cf. `SoundCaptureService`)
- * qui produit ce buffer, jamais cette fonction — elle reste testable sans
- * binaire externe. Un buffer vide ou plus court qu'un seul échantillon 16 bits
- * rend `[]`, jamais une division par zéro.
+ * Le flux se lit AU FIL de l'eau et ne se garde pas : seules ses crêtes
+ * restent, par fenêtres dont la largeur double quand elles sont toutes prises.
+ * La mémoire ne dépend donc pas de la durée du son (#26415), et chaque tranche
+ * est juste à une fenêtre près. Le décodage (ffmpeg, cf. `SoundCaptureService`)
+ * reste dehors : aucun binaire externe n'est nécessaire pour tester. Un flux
+ * vide ou plus court qu'un seul échantillon 16 bits rend `[]`.
  */
-export function pcm16ToWaveform(pcm: Buffer, targetSamples: number = COMPUTED_WAVEFORM_SAMPLES): number[] {
-  const sampleCount = Math.floor(pcm.length / 2);
-  if (sampleCount === 0 || targetSamples <= 0) return [];
+export function pcm16Waveform(): Pcm16Waveform {
+  const peaks = new Uint16Array(KEPT_PEAKS);
+  let window = 1;
+  let count = 0;
+  let pendingByte: number | null = null;
 
-  const bucketSize = Math.max(1, Math.floor(sampleCount / targetSamples));
-  const result: number[] = [];
+  const widen = (): void => {
+    for (let i = 0; i < KEPT_PEAKS / 2; i++) peaks[i] = Math.max(peaks[2 * i], peaks[2 * i + 1]);
+    peaks.fill(0, KEPT_PEAKS / 2);
+    window *= 2;
+  };
 
-  for (let start = 0; start < sampleCount && result.length < targetSamples; start += bucketSize) {
-    const end = Math.min(start + bucketSize, sampleCount);
-    let peak = 0;
-    for (let i = start; i < end; i++) {
-      const amplitude = Math.abs(pcm.readInt16LE(i * 2));
-      if (amplitude > peak) peak = amplitude;
-    }
-    result.push(Math.min(1, peak / 32768));
-  }
+  const take = (sample: number): void => {
+    if (count === window * KEPT_PEAKS) widen();
+    const at = Math.floor(count / window);
+    const amplitude = Math.abs(sample);
+    if (amplitude > peaks[at]) peaks[at] = amplitude;
+    count += 1;
+  };
 
-  return result;
+  return {
+    add: (chunk) => {
+      if (chunk.length === 0) return;
+      const start = pendingByte === null ? 0 : 1;
+      if (pendingByte !== null) take(int16(pendingByte, chunk[0]));
+      const end = chunk.length - ((chunk.length - start) % 2);
+      for (let i = start; i < end; i += 2) take(int16(chunk[i], chunk[i + 1]));
+      pendingByte = end < chunk.length ? chunk[end] : null;
+    },
+    samples: (targetSamples = COMPUTED_WAVEFORM_SAMPLES) => {
+      if (count === 0 || targetSamples <= 0) return [];
+      const bucketSize = Math.max(1, Math.floor(count / targetSamples));
+      const result: number[] = [];
+      for (let start = 0; start < count && result.length < targetSamples; start += bucketSize) {
+        const end = Math.min(start + bucketSize, count);
+        let peak = 0;
+        for (let i = Math.floor(start / window); i * window < end; i++) peak = Math.max(peak, peaks[i]);
+        result.push(Math.min(1, peak / 32768));
+      }
+      return result;
+    },
+  };
 }
