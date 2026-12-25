@@ -76,6 +76,7 @@ struct KernelUnlockView: View {
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+        .task(id: model.status?.alertPosition) { await model.alertPosition.prepare(for: model.status) }
     }
 
     private var vaultSide: CGFloat? {

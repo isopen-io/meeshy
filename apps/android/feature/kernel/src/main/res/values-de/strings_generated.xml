@@ -100,6 +100,7 @@
     </plurals>
     <string name="kernel_selection_empty">Tippe auf die Elemente, die du auswählen willst</string>
     <string name="kernel_settings">Kernel-Einstellungen</string>
+    <string name="kernel_settings_alertPosition">Standort in Warnungen</string>
     <string name="kernel_settings_categoryCode">Code für %1$s</string>
     <string name="kernel_settings_changeCode">Kernel-Code ändern</string>
     <string name="kernel_settings_codeOnAdd">Code bei jedem Hinzufügen verlangen</string>

@@ -76,6 +76,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let folders: [Folder]?
     /// L'ajout sans code (#25158). Absent : une passerelle plus ancienne.
     public let deposit: KernelDepositStatus?
+    /// Les courriels d'alerte portent la position de l'appareil (#22777). Absent : une passerelle plus ancienne.
+    public let alertPosition: Bool?
     /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
     let codeKind: String?
 
@@ -248,6 +250,11 @@ public protocol KernelServiceProviding: Sendable {
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String) async -> KernelServiceError
+    /// Les mêmes, avec la position que l'appareil connaît déjà ; `nil` : la passerelle n'en reçoit pas.
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant
+    func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError
+    /// Le consentement, coffre ouvert.
+    func setAlertPosition(_ enabled: Bool, session: String) async throws
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
     /// `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `nil` pour un dossier.
@@ -262,6 +269,19 @@ public protocol KernelServiceProviding: Sendable {
     func deleteItem(itemId: String, session: String) async throws
     func attempts(session: String) async throws -> [KernelAttemptRow]
     func destroy(accountPassword: String) async throws
+}
+
+/// Une doublure qui ne connaît pas la position s'en passe ; `KernelService` répond aux trois.
+public extension KernelServiceProviding {
+    func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session)
+    }
+
+    func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
+        await unlockAbort(loginId: loginId)
+    }
+
+    func setAlertPosition(_ enabled: Bool, session: String) async throws { throw KernelServiceError.unavailable }
 }
 
 // MARK: - Service
@@ -501,13 +521,18 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
-        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
-        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session) }
-        return try await openings.opening(for: await account()) { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil) }
+        try await unlockFinish(loginId: loginId, finishLoginRequest: finishLoginRequest, session: session, position: nil)
     }
 
-    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?) async throws -> KernelSessionGrant {
-        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil)
+    public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session, position) }
+        return try await openings.opening(for: await account()) { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil, position) }
+    }
+
+    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?,
+                              _ position: KernelAlertPosition?) async throws -> KernelSessionGrant {
+        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil, position: position)
         let answer = try await exchange(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session)
         return try decode(KernelSessionGrant.self, answer.data).onDeviceClock(answer.clockLead)
     }
@@ -517,12 +542,20 @@ public final class KernelService: KernelServiceProviding {
         let finishLoginRequest: String
         /// Absent hors de la première ouverture : une passerelle d'avant #22782 l'ignore.
         let firstSinceLaunch: Bool?
+        let position: KernelAlertPosition?
+    }
+
+    struct UnlockAbortBody: Encodable {
+        let loginId: String
+        let position: KernelAlertPosition?
     }
 
     /// Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée.
-    public func unlockAbort(loginId: String) async -> KernelServiceError {
+    public func unlockAbort(loginId: String) async -> KernelServiceError { await unlockAbort(loginId: loginId, position: nil) }
+
+    public func unlockAbort(loginId: String, position: KernelAlertPosition?) async -> KernelServiceError {
         do {
-            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: ["loginId": loginId])
+            _ = try await send(MeEndpoint.kernelUnlockAbort, method: "POST", json: UnlockAbortBody(loginId: loginId, position: position))
             return .server(status: 200)
         } catch let error as KernelServiceError {
             return error
@@ -641,6 +674,10 @@ public final class KernelService: KernelServiceProviding {
 
     public func attempts(session: String) async throws -> [KernelAttemptRow] {
         try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", query: Self.wholeJournal, session: session))
+    }
+
+    public func setAlertPosition(_ enabled: Bool, session: String) async throws {
+        _ = try await send(MeEndpoint.kernelAlertPosition, method: "PUT", json: ["enabled": enabled], session: session)
     }
 
     // MARK: Destruction

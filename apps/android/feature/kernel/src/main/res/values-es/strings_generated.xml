@@ -103,6 +103,7 @@
     </plurals>
     <string name="kernel_selection_empty">Toca los elementos que quieres elegir</string>
     <string name="kernel_settings">Ajustes del Kernel</string>
+    <string name="kernel_settings_alertPosition">Ubicación en las alertas</string>
     <string name="kernel_settings_categoryCode">Código de %1$s</string>
     <string name="kernel_settings_changeCode">Cambiar el código del Kernel</string>
     <string name="kernel_settings_codeOnAdd">Pedir el código al añadir</string>

@@ -100,6 +100,7 @@
     </plurals>
     <string name="kernel_selection_empty">Tap the items to choose</string>
     <string name="kernel_settings">Kernel settings</string>
+    <string name="kernel_settings_alertPosition">Location in alerts</string>
     <string name="kernel_settings_categoryCode">%1$s code</string>
     <string name="kernel_settings_changeCode">Change the Kernel code</string>
     <string name="kernel_settings_codeOnAdd">Ask for the code on every add</string>

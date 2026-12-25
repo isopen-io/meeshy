@@ -126,6 +126,7 @@ final class KernelVaultModel: ObservableObject {
     @Published var keptShelf = KernelKeptShelf()
 
     let service: any KernelServiceProviding
+    let alertPosition: KernelAlertPositionSource
     let keptService: any KernelKeptServiceProviding
     let keptAvailability: KernelKeptAvailability
     let opaque: (any KernelOpaqueClient)?
@@ -164,7 +165,7 @@ final class KernelVaultModel: ObservableObject {
          keptService: any KernelKeptServiceProviding = KernelService.shared,
          keptAvailability: KernelKeptAvailability = .shared,
          revocations: KernelRevocations = .shared,
-         deposits: KernelDepositRing = KernelDepositRing(),
+         deposits: KernelDepositRing = KernelDepositRing(), alertPosition: KernelAlertPositionSource = KernelAlertPositionSource(),
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.service = service
         self.opaque = opaque
@@ -174,6 +175,7 @@ final class KernelVaultModel: ObservableObject {
         self.keptAvailability = keptAvailability
         self.revocations = revocations
         self.deposits = deposits
+        self.alertPosition = alertPosition
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
@@ -395,9 +397,10 @@ final class KernelVaultModel: ObservableObject {
             guard epoch == startedAt else { throw KernelServiceError.sessionRequired }
             let started = try await service.unlockStart(target: target, startLoginRequest: login.request, session: session)
             guard let done = try await opaque.finishLogin(code: code, state: login.state, response: started.loginResponse) else {
-                throw await service.unlockAbort(loginId: started.loginId)
+                throw await service.unlockAbort(loginId: started.loginId, position: alertPosition.position(for: status))
             }
-            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session), done.exportKey)
+            return (try await service.unlockFinish(loginId: started.loginId, finishLoginRequest: done.finishRequest, session: session,
+                                                   position: alertPosition.position(for: status)), done.exportKey)
         }
         if session != nil { verification = Task { _ = await check.result } }
         defer { verification = nil }
