@@ -57,4 +57,11 @@ final class NSEPendingMessageConsumerPendingTests: XCTestCase {
         XCTAssertEqual(alive.map(\.message.id), ["m2"])
         XCTAssertEqual(dead.map(\.message.id), ["m1"], "son dépôt s'efface, il ne se relit pas à chaque relance")
     }
+
+    func test_sorted_deletionsUnreadable_givesNothingBackAndKeepsEveryDeposit() throws {
+        let (alive, dead) = NSEPendingMessageConsumer.sorted([try pending("m1")], deleted: nil)
+
+        XCTAssertTrue(alive.isEmpty, "sans la liste des suppressions, rien ne se repeint")
+        XCTAssertTrue(dead.isEmpty, "les dépôts restent sur le disque pour la prochaine relance")
+    }
 }

@@ -99,6 +99,39 @@ final class MessageTombstoneStandsTests: XCTestCase {
         try assertSilent(db, "supprimé avant que l'écho de son envoi n'arrive")
     }
 
+    /// La suppression tombe entre la lecture de la ligne et l'écriture de l'écho : c'est la ligne au moment d'ÉCRIRE qui décide.
+    func test_theEchoOfASend_neverOverwritesADeletionThatLandsMeanwhile() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent("tombstone-\(UUID().uuidString).sqlite").path
+        addTeardownBlock { ["", "-wal", "-shm"].forEach { try? FileManager.default.removeItem(atPath: path + $0) } }
+        let setup = try DatabaseQueue(path: path)
+        try MessageDatabaseMigrations.runAll(on: setup)
+        try await MessagePersistenceActor(dbWriter: setup).upsertFromAPIMessages([try served()])
+        try setup.close()
+
+        var configuration = Configuration()
+        configuration.prepareDatabase { db in
+            guard db.configuration.readonly else { return }
+            db.trace(options: .profile) { event in
+                guard case let .profile(statement, _) = event, statement.sql.contains("FROM \"messages\"") else { return }
+                try? DatabaseQueue(path: path).write { other in
+                    try other.execute(sql: "UPDATE messages SET deletedAt = ?, content = NULL, attachmentsJson = NULL", arguments: [Date()])
+                }
+            }
+        }
+        let pool = try DatabasePool(path: path, configuration: configuration)
+
+        try await MessagePersistenceActor(dbWriter: pool).updateServerAckedFields(
+            localId: Self.messageId, content: "SECRET-TEXTE", attachmentsJson: Data("[]".utf8), reactionsJson: nil,
+            pinnedAt: nil, pinnedBy: nil, isEdited: false, editedAt: nil, deletedAt: nil,
+            deliveredCount: 1, readCount: 0, deliveredToAllAt: nil, readByAllAt: nil, updatedAt: Date()
+        )
+
+        let row = try await pool.read { try MessageRecord.fetchOne($0, key: Self.messageId) }
+        XCTAssertNotNil(row?.deletedAt)
+        XCTAssertNil(row?.content)
+        XCTAssertNil(row?.attachmentsJson)
+    }
+
     func test_markUndeleted_thenAPage_bringsTheMessageBack() async throws {
         let (actor, db) = try await deleted()
 
@@ -136,6 +169,25 @@ final class MessageTombstoneStandsTests: XCTestCase {
 
         XCTAssertNil(try row(db).deletedAt)
         XCTAssertEqual(try row(db).content, "SECRET-TEXTE")
+    }
+
+    /// Conversation chiffrée : la page servie ne peut pas lever la suppression, elle n'écrit donc rien dessous.
+    func test_neverAccepted_inASealedConversation_aPageWritesNothingUnderTheTombstone() async throws {
+        let db = try DatabaseQueue()
+        try MessageDatabaseMigrations.runAll(on: db)
+        let actor = MessagePersistenceActor(dbWriter: db, conversationSeals: { _ in true })
+        try await actor.upsertFromAPIMessages([try served()])
+        try await actor.markDeletedAwaitingConfirmation(localId: Self.messageId, deletedAt: Date().addingTimeInterval(-3_600))
+
+        let before = try row(db)
+
+        try await actor.upsertFromAPIMessages([try served(["content": "SECRET-RESERVI", "attachments": []])])
+
+        let after = try row(db)
+        XCTAssertNotNil(after.deletedAt)
+        XCTAssertNil(after.content, "un message écrit avant l'activation du chiffrement")
+        XCTAssertEqual(after.attachmentsJson, before.attachmentsJson, "la pièce attend la réponse du serveur, telle quelle")
+        XCTAssertEqual(after.changeVersion, before.changeVersion)
     }
 
     func test_acceptedByTheServer_aStalePageNeverBringsItBack() async throws {

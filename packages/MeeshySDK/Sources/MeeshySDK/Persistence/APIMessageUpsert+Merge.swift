@@ -60,6 +60,11 @@ extension APIMessageUpsert {
         let guards = mergeGuards(
             existing: existing, api: api, columns: columns, pending: pending, conversationSealed: conversationSealed
         )
+        // La charge ne peut pas lever cette suppression : elle n'écrit donc rien dessous (#26403).
+        let deletionIsKept = guards.signalsAreLocal || guards.pendingDelete
+        guard existing.deletedAt == nil || api.deletedAt != nil || !deletionIsKept else {
+            return MessageTombstone.kept(existing, api: api)
+        }
         var record = mergedContent(existing, api: api, columns: columns, guards: guards)
         record = mergedNature(record, api: api, columns: columns, guards: guards)
         record = mergedReferences(record, api: api, columns: columns, reply: reply)

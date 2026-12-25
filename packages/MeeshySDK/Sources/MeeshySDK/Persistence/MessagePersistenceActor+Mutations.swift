@@ -294,7 +294,8 @@ extension MessagePersistenceActor {
         let existing = try await dbWriter.read { db in
             try MessageRecord.filter(Column("localId") == localId).fetchOne(db)
         }
-        // Supprimé avant que l'écho de son envoi n'arrive : l'écho n'en rend rien (#26403).
+        // Supprimé avant que l'écho de son envoi n'arrive : l'écho n'en rend rien (#26403). L'UPDATE le revérifie :
+        // la suppression peut tomber entre cette lecture et lui.
         guard existing?.deletedAt == nil else { return }
         let affectedConversationId = existing?.conversationId
         // Une ligne chiffrée de bout en bout ne s'écrit qu'opaque, et sa pièce
@@ -320,7 +321,7 @@ extension MessagePersistenceActor {
                     deliveredCount = ?, readCount = ?,
                     deliveredToAllAt = ?, readByAllAt = ?,
                     updatedAt = ?, changeVersion = changeVersion + 1
-                    WHERE localId = ?
+                    WHERE localId = ? AND deletedAt IS NULL
                     """,
                 arguments: [
                     content, written, reactionsJson,

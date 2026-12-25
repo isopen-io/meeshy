@@ -144,14 +144,16 @@ final class NSEPendingMessageConsumer {
         let deleted = await bestEffort("nsePendingMessageConsumer.tombstones", category: .grdb) {
             try await tombstones.ids(among: staged.map(\.message.id))
         }
-        let (alive, dead) = Self.sorted(staged, deleted: deleted ?? [])
+        let (alive, dead) = Self.sorted(staged, deleted: deleted)
         for item in dead { FileManager.default.removeItemLogging(at: item.url, context: "deleted NSE prefetch file", logger: logger) }
         return alive
     }
 
-    /// Les messages déposés, séparés de ceux que la base tient déjà pour supprimés.
-    nonisolated static func sorted(_ staged: [DecodedPending], deleted: Set<String>) -> (alive: [DecodedPending], dead: [DecodedPending]) {
-        (staged.filter { !deleted.contains($0.message.id) }, staged.filter { deleted.contains($0.message.id) })
+    /// Les messages déposés, séparés de ceux que la base tient déjà pour supprimés. Suppressions illisibles (`nil`) : rien
+    /// ne se repeint ni ne s'efface, les dépôts attendent la prochaine relance.
+    nonisolated static func sorted(_ staged: [DecodedPending], deleted: Set<String>?) -> (alive: [DecodedPending], dead: [DecodedPending]) {
+        guard let deleted else { return ([], []) }
+        return (staged.filter { !deleted.contains($0.message.id) }, staged.filter { deleted.contains($0.message.id) })
     }
 
     /// La lecture disque ET le décodage, dans une tâche DÉTACHÉE.
