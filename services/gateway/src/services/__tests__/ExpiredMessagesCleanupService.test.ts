@@ -23,7 +23,9 @@ jest.mock('../../utils/logger-enhanced', () => {
 
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { ExpiredMessagesCleanupService } from '../ExpiredMessagesCleanupService';
+import { memoryMarks } from '../../__tests__/helpers/memory-marks';
 import { sharedTranslationRow, sharedTranslationTable } from '../../__tests__/helpers/shared-translation-table';
+import type { PeriodMarkStore } from '../../utils/run-once-per-period';
 
 const sharedLog = enhancedLogger.child({ module: 'test-probe' }) as unknown as {
   error: jest.Mock;
@@ -154,6 +156,7 @@ const buildService = (
   options: {
     attachments?: { deleteAttachment: (id: string) => Promise<void> };
     manager?: ReturnType<typeof buildManager> | null;
+    marks?: PeriodMarkStore;
   } = {},
 ) => {
   const prisma = buildPrisma(rows);
@@ -163,6 +166,7 @@ const buildService = (
     attachmentRemover: attachments,
     now: () => NOW,
     resolveManager: () => manager,
+    marks: options.marks ?? memoryMarks(),
   });
   return { service, prisma, attachments, manager };
 };
@@ -554,6 +558,21 @@ describe('ExpiredMessagesCleanupService', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('un redémarrage ne relit pas tous les messages système : le rattrapage des avis de capture ne passe qu’une fois (#26468)', async () => {
+    const marks = memoryMarks();
+    const restart = async () => {
+      const { service, prisma } = buildService([], { marks });
+      service.start(60_000);
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      service.stop();
+      const { findMany } = (prisma as unknown as { message: { findMany: jest.Mock } }).message;
+      return findMany.mock.calls.filter(([args]) => JSON.stringify(args).includes('"messageSource":"system"')).length;
+    };
+
+    expect(await restart()).toBe(1);
+    expect(await restart()).toBe(0);
   });
 });
 

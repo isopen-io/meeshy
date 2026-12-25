@@ -1205,7 +1205,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       // exécutée en production jusqu'à ce que `/posts/nearby` rende 500. Un
       // contrôle RÉTROACTIF sur une base qui contient déjà des données est par
       // définition incompatible avec une porte « base vide ».
-      this.sondeDeTypage = demarrerSondeDeTypage(this.prisma);
+      this.sondeDeTypage = demarrerSondeDeTypage(this.prisma, { cache: getCacheStore() });
       logger.info('✓ Schema drift probe started');
 
       // Start expired-messages sweep (per-minute): erase content + ciphertext

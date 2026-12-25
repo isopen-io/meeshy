@@ -5,6 +5,7 @@ import {
   applyMessageRemovalEffects,
   type RetractedNotificationAnnouncer,
 } from './messaging/messageRemovalEffects';
+import { getCacheStore } from './CacheStore';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
 import {
   broadcastMessageMutation,
@@ -12,13 +13,14 @@ import {
 } from '../socketio/broadcastMessageMutation';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { readByIds } from '../utils/read-by-ids';
+import type { PeriodMarkStore } from '../utils/run-once-per-period';
 import {
   isLegacyViewOnceBurn,
   purgeDueViewOnceContent,
   reevaluateLegacyViewOnceBurn,
 } from './messaging/purgeViewOnceContent';
 import { loadQuoteDescendants } from './messaging/quoteCascade';
-import { backfillCaptureNoticeDeadlines } from './messaging/captureNoticeRetention';
+import { backfillCaptureNoticeDeadlinesOnce } from './messaging/captureNoticeRetention';
 import { guardedInterval } from '../utils/guarded-timer';
 import { broadcastViewOnceFact } from '../socketio/broadcastViewOnceFact';
 
@@ -132,6 +134,8 @@ export interface ExpiredMessagesCleanupOptions {
    * n'annoncerait jamais rien.
    */
   resolveManager?: () => MessageMutationManager | null | undefined;
+  /** Où se marque ce qui ne se rejoue pas à chaque démarrage. Injecté par les tests ; sinon le cache du processus. */
+  marks?: PeriodMarkStore;
 }
 
 export const EXPIRED_MESSAGES_SWEEP_INTERVAL_MS = 60 * 1000;
@@ -165,6 +169,7 @@ export class ExpiredMessagesCleanupService {
   private readonly attachmentRemover: ExpiredMessageAttachmentRemover;
   private readonly now: () => Date;
   private readonly resolveManager: () => MessageMutationManager | null | undefined;
+  private readonly marks: () => PeriodMarkStore;
 
   constructor(
     private prisma: PrismaClient,
@@ -177,17 +182,18 @@ export class ExpiredMessagesCleanupService {
     this.attachmentRemover = options.attachmentRemover ?? new AttachmentService(prisma);
     this.now = options.now ?? (() => new Date());
     this.resolveManager = options.resolveManager ?? (() => null);
+    this.marks = () => options.marks ?? getCacheStore();
   }
 
   start(intervalMs: number = EXPIRED_MESSAGES_SWEEP_INTERVAL_MS): void {
     // Une passe immédiate au démarrage : le passif accumulé pendant que le
     // service était arrêté est précisément celui qui a le plus dépassé son
     // échéance.
-    // #9629 — les avis de capture écrits avant leur échéance la reçoivent
-    // d'abord : la passe immédiate détruit alors ceux qu'elle a déjà dépassés.
-    void backfillCaptureNoticeDeadlines(this.prisma)
-      .then(() => this.cleanup())
-      .catch((err) => log.warn('initial sweep failed', { err }));
+    void this.cleanup().catch((err) => log.warn('initial sweep failed', { err }));
+    // #9629 — les avis de capture écrits avant leur échéance la reçoivent ; la
+    // passe suivante détruit ceux qu'elle a déjà dépassés.
+    void backfillCaptureNoticeDeadlinesOnce(this.prisma, this.marks())
+      .catch((err) => log.warn('capture notice deadline backfill failed', { err }));
     void this.purgeViewOnce().catch((err) => log.warn('initial view-once purge failed', { err }));
     this.interval = guardedInterval({ name: 'expired-messages-cleanup', everyMs: intervalMs, logger: log, run: () => {
       void this.cleanup().catch((err) => log.warn('scheduled sweep failed', { err }));
