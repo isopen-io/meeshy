@@ -92,13 +92,16 @@ struct MeeshySpaceScreen: View {
         }
     }
 
+    /// Les entrées se construisent ici, pas dans la fermeture du `ForEach` : iOS 26 l'appellerait hors du fil principal (#9456).
     private func buttons(_ offered: [MeeshySpaceExit]) -> some View {
-        ForEach(offered) { exit in
-            MeeshyButton(MeeshySpaceScreenCopy.label(exit), systemImage: MeeshySpaceScreenCopy.symbol(exit),
-                         kind: exit == .send ? .primary : .glass, size: .s44,
-                         isPending: exit == .publish && isPreparing) { Task { await perform(exit) } }
-                .accessibilityIdentifier("meeshySpace.exit.\(exit.rawValue)")
-        }
+        ForEach(offered.map { AsyncRenderRow(id: $0.id, content: button($0)) }, content: asyncRenderRowContent)
+    }
+
+    private func button(_ exit: MeeshySpaceExit) -> some View {
+        MeeshyButton(MeeshySpaceScreenCopy.label(exit), systemImage: MeeshySpaceScreenCopy.symbol(exit),
+                     kind: exit == .send ? .primary : .glass, size: .s44,
+                     isPending: exit == .publish && isPreparing) { Task { await perform(exit) } }
+            .accessibilityIdentifier("meeshySpace.exit.\(exit.rawValue)")
     }
 
     private func perform(_ exit: MeeshySpaceExit) async {
