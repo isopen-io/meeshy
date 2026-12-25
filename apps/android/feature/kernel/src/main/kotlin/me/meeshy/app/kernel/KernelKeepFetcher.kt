@@ -2,8 +2,7 @@ package me.meeshy.app.kernel
 
 import java.io.IOException
 import java.io.InputStream
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -20,6 +19,10 @@ import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelSharedText
+import me.meeshy.sdk.net.HttpClientContributor
+import me.meeshy.sdk.net.MediaHttpClient
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** Ce que la lecture d'un média rend : ses octets EN MÉMOIRE, ou pourquoi la garde ne part pas. */
 sealed interface KernelKeepFetch {
@@ -161,12 +164,20 @@ object KernelKeepReader {
 
 /**
  * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
- * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec se dit « illisible » ; une coupure, « injoignable », qui se
- * réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans fin ; annulée — le
- * compte est sorti —, elle ferme sa connexion et s'arrête au premier bloc.
+ * aucune adresse autre que HTTPS ou HTTP, aucune identité. Une réponse en échec se dit « illisible » ; une coupure,
+ * « injoignable », qui se réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans
+ * fin ; annulée — le compte est sorti —, elle COUPE sa connexion. `HttpURLConnection` ne le savait pas : fermer son flux
+ * confie le reste du corps à un nettoyeur qui le lit en tenant le verrou, et notre propre fermeture l'attendait jusqu'au bout.
  */
-class KernelKeepHttpFetcher internal constructor(private val totalMs: Long) : KernelKeepFetching {
-    @Inject constructor() : this(TOTAL_MS)
+class KernelKeepHttpFetcher internal constructor(
+    private val totalMs: Long = TOTAL_MS,
+    client: OkHttpClient = OkHttpClient.Builder().followSslRedirects(false).build(),
+) : KernelKeepFetching {
+    private val calls = client.newBuilder().connectTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).readTimeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
+
+    @Inject
+    constructor(shared: OkHttpClient, contributors: Set<@JvmSuppressWildcards HttpClientContributor>) :
+        this(TOTAL_MS, MediaHttpClient.deriveForSignedMedia(shared, contributors) { emptyMap() })
 
     override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch =
         withTimeoutOrNull(totalMs) { read(request) } ?: KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
@@ -174,22 +185,23 @@ class KernelKeepHttpFetcher internal constructor(private val totalMs: Long) : Ke
     private suspend fun read(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
         if (!KernelKeepAddress.isFetchable(request.url)) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         try {
-            val connection = URL(request.url.trim()).openConnection() as HttpURLConnection
-            connection.connectTimeout = TIMEOUT_MS
-            connection.readTimeout = TIMEOUT_MS
-            connection.useCaches = false
-            val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+            val call = calls.newCall(Request.Builder().url(request.url.trim()).build())
+            val cutter = launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     awaitCancellation()
                 } finally {
-                    connection.disconnect()
+                    call.cancel()
                 }
             }
             try {
-                if (connection.responseCode !in SUCCESS) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
-                StoppableStream(connection.inputStream, coroutineContext::ensureActive).use { KernelKeepReader.read(it, connection.contentLengthLong.takeIf { length -> length >= 0 }) }
+                call.execute().use { response ->
+                    val body = response.body
+                    if (!response.isSuccessful || body == null) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
+                    val length = body.contentLength().takeIf { it >= 0 }
+                    StoppableStream(body.byteStream(), coroutineContext::ensureActive).use { KernelKeepReader.read(it, length) }
+                }
             } finally {
-                closer.cancel()
+                cutter.cancel()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -211,9 +223,8 @@ class KernelKeepHttpFetcher internal constructor(private val totalMs: Long) : Ke
     }
 
     private companion object {
-        const val TIMEOUT_MS = 30_000
+        const val TIMEOUT_MS = 30_000L
         const val TOTAL_MS = 600_000L
-        val SUCCESS = 200..299
     }
 }
 
