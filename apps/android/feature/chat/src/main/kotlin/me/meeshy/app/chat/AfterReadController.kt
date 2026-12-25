@@ -29,7 +29,7 @@ class AfterReadController @Inject constructor(
 
     private var host: ChatControllerHost? = null
 
-    /** La visionneuse et la bulle ferment la MÊME ouverture : elle ne se compte qu'une fois. */
+    /** La visionneuse, la bulle et la sortie ferment la MÊME ouverture : elle ne se compte qu'une fois. */
     private val closedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
@@ -46,11 +46,23 @@ class AfterReadController @Inject constructor(
         visit.updateAndGet { it.noting(messageIds, among) { message -> viewer != null && message.senderId == viewer } }
     }
 
-    /** La sortie : ce qui a été vu part ; une seconde sortie ne trouve plus rien. */
-    fun consumeOnExit() {
-        val host = host ?: return
+    /**
+     * La sortie : ce qui a été vu part ; une seconde sortie ne trouve plus rien. Une vue unique encore ouverte dans la
+     * visionneuse compte aussi (#26446) : le processus peut mourir sans qu'elle se referme. Celles de l'auteur sont
+     * épargnées (iOS `viewOnceConsumableOnExit`). Vrai : la visionneuse montre un contenu consommé, l'hôte la ferme.
+     */
+    fun consumeOnExit(): Boolean {
+        val host = host ?: return false
+        val opened = host.uiState.value.imageViewer?.viewOnceMessageIds.orEmpty().filterNot { isAuthoredByMe(host, it) }
+        opened.forEach(::consumeViewOnce)
         val (ids, _) = visit.getAndSet(AfterReadVisit()).takeAll()
         consumption.consumeAfterRead(host.conversationId, ids)
+        return opened.isNotEmpty()
+    }
+
+    private fun isAuthoredByMe(host: ChatControllerHost, messageId: String): Boolean {
+        val viewer = sessionRepository.currentUser.value?.id ?: return false
+        return host.messages.value.any { it.message.id == messageId && it.message.senderId == viewer }
     }
 
     /**

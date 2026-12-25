@@ -512,7 +512,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     selectEphemeralDuration = this::selectEphemeralDuration,
     selectEphemeralChoice = this::selectEphemeralChoice,
     noteDisplayed = { ids -> controllers.find<AfterReadController>()?.noteDisplayed(ids) },
-    consumeAfterReadOnExit = { controllers.find<AfterReadController>()?.consumeOnExit() },
+    consumeAfterReadOnExit = { if (controllers.find<AfterReadController>()?.consumeOnExit() == true) dismissImageViewer() },
     consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
     clearEffects = this::clearEffects,
     clearPanelEffects = this::clearPanelEffects,

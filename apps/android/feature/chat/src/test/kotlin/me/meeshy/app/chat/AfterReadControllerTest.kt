@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.conversation.LocalMessage
@@ -16,20 +18,27 @@ import me.meeshy.sdk.conversation.MessageConsumption
 import me.meeshy.sdk.e2ee.libsignal.EndToEndGesture
 import me.meeshy.sdk.e2ee.libsignal.EndToEndThreadAccess
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.session.SessionRepository
 import org.junit.Test
 
 /** #14618 — une vue unique scellée se consomme par un signal chiffré ; écrite en clair, par le serveur. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AfterReadControllerTest {
 
-    private class FakeHost(override val scope: CoroutineScope) : ChatControllerHost {
+    private class FakeHost(override val scope: CoroutineScope, viewer: ConversationGallery? = null) : ChatControllerHost {
         override val conversationId = "c1"
         override val uiState: StateFlow<ChatUiState> =
-            MutableStateFlow(ChatUiState(conversationId = "c1", directPeerUserId = "peer", encryptionMode = "e2ee", endToEndAvailable = true))
+            MutableStateFlow(
+                ChatUiState(
+                    conversationId = "c1", directPeerUserId = "peer", encryptionMode = "e2ee", endToEndAvailable = true, imageViewer = viewer,
+                ),
+            )
         override val messages: StateFlow<List<LocalMessage>> = MutableStateFlow(
             listOf(
                 LocalMessage(ApiMessage(id = "sealed", conversationId = "c1", isEncrypted = true, encryptionMode = "e2ee")),
                 LocalMessage(ApiMessage(id = "clear", conversationId = "c1", content = "avant l'activation")),
+                LocalMessage(ApiMessage(id = "mine", conversationId = "c1", senderId = "me", content = "avant l'activation")),
             ),
         )
         override fun reportError(message: String?) = Unit
@@ -66,5 +75,48 @@ class AfterReadControllerTest {
         controller.consumeViewOnce("clear")
 
         verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+    }
+
+    private fun viewer(vararg messageIds: String, isViewOnce: Boolean = true) =
+        ConversationGallery(messageIds.map { GalleryPage(url = "content://test/$it", messageId = it, isViewOnce = isViewOnce) }, startIndex = 0)
+
+    private fun session(): SessionRepository =
+        mockk(relaxed = true) { every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "moi")) }
+
+    private fun TestScope.controller(consumption: MessageConsumption, viewer: ConversationGallery?) =
+        AfterReadController(consumption, session(), EndToEndThreadAccess.None).apply { attach(FakeHost(backgroundScope, viewer)) }
+
+    /** #26446 — Accueil puis app balayée : la visionneuse ne se referme jamais, la sortie consomme à sa place. */
+    @Test
+    fun `leaving with a view-once in the viewer consumes it once, whatever closes next`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+        val controller = controller(consumption, viewer("clear"))
+
+        assertThat(controller.consumeOnExit()).isTrue()
+        verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+        controller.consumeViewOnce("clear")
+        controller.detach()
+
+        verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+    }
+
+    @Test
+    fun `leaving the thread for good consumes what the viewer still shows`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+
+        controller(consumption, viewer("clear")).detach()
+
+        verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+    }
+
+    @Test
+    fun `leaving spares the author's own view-once and an ordinary photo`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+
+        assertThat(controller(consumption, viewer("mine")).consumeOnExit()).isFalse()
+        assertThat(controller(consumption, viewer("clear", isViewOnce = false)).consumeOnExit()).isFalse()
+        assertThat(controller(consumption, null).consumeOnExit()).isFalse()
+
+        verify(exactly = 0) { consumption.consumeViewOnce(any(), any()) }
     }
 }
