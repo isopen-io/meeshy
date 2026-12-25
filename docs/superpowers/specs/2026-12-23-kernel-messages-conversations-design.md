@@ -119,7 +119,7 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 - **La marque** est le champ facultatif `object`, au premier niveau du manifeste scellé (§ 3). Seule une copie marquée peut partir. Deux doublons d'avant cette version restent, visibles, jusqu'à un geste.
 - **Celle qui reste** : l'ajout avec code, sinon la copie sans marque, sinon le plus petit `_id`.
 - **Un message modifié entre deux gardes** est le même objet dans une autre version : les deux copies restent. Une traduction, une piste traduite, une transcription ou des votes en plus ne font pas une autre version ; ceux que seule la copie retirée portait partent avec elle.
-- **Au moindre doute, les deux restent** : marque douteuse, champ d'une version plus récente, pièce de rôle inconnu, relecture incomplète.
+- **Au moindre doute, les deux restent** : marque douteuse, clé écrite deux fois, champ d'une version plus récente, pièce de rôle inconnu, octets différents, relecture incomplète.
 
 **Un code propre sur Images ne couvre pas une photo gardée dans un message.** Défaut choisi : elle s'ouvre avec le code du Kernel, comme le reste du message. Garder ce message est un autre geste, et le code d'un dossier protège ce qui est dans ce dossier. L'app le dit aux deux endroits : dans le réglage du code propre, **« Les photos gardées dans un message s'ouvrent avec le code du Kernel »** ; et au moment de garder, si Images, Vidéos, Documents ou Audio a son code.
 Écarté : demander le code d'Images pour garder un message qui porte une photo. C'est la seule fermeture réelle, mais elle impose deux codes pour un geste courant.

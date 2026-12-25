@@ -15,12 +15,14 @@
  *
  * LA LOI DÉSIGNE, ELLE N'AUTORISE PAS. Avant un retrait, #26487 :
  * - rappelle la loi pour CHAQUE ligne, et relit en entier celle qui reste et
- *   celle qui part, parts comprises. Une candidate qui ment sort de la liste ;
+ *   celle qui part, parts comprises ;
+ * - exige, TOUJOURS, les mêmes octets pour chaque pièce d'origine et pour un
+ *   média : la loi n'en compare que le type et la taille. Une ligne dont les
+ *   octets démentent sa marque sort de la liste, et la loi se rejoue ;
  * - si celle qui reste est SANS CODE, ne retire rien dès qu'elle contredit ou
- *   ajoute ce que `sameVersion` ignore : nom affiché, pseudo, traduction,
- *   transcription, piste traduite (octets compris), langue, votes, nom d'une
- *   pièce ou d'un média, titre de la conversation, genre d'une publication. Le
- *   déposant n'est pas authentifié : un faux passerait sinon pour l'original.
+ *   ajoute quoi que ce soit, champ inconnu compris, sauf `keptAt`, `addedAt`,
+ *   `pad` et `object`. Elle peut seulement avoir moins. Le déposant n'est pas
+ *   authentifié : un faux passerait sinon pour l'original.
  *
  * Tout texte se compare exactement. Swift doit comparer les octets UTF-8 : son
  * `==` de String tient « é » composé et « é » décomposé pour égaux.
@@ -102,11 +104,32 @@ const MEDIA_MANIFEST_FIELDS = new Set([...SHARED_FIELDS, 'width', 'height', 'dur
 
 const isJsonObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Le manifeste brut, sans ses nuls : un nul vaut absent, comme dans `readKernelKept`. */
+const JSON_TOKEN = /"[^"\\]*(?:\\.[^"\\]*)*"(\s*:)?|[{}[\]]/g;
+
+/** Une clé écrite deux fois dans un même objet, échappements compris. Suppose un JSON bien formé. */
+const repeatsKey = (json: string): boolean => {
+  const open: Set<string>[] = [];
+  for (const [token, colon] of json.matchAll(JSON_TOKEN)) {
+    if (token === '{' || token === '[') open.push(new Set());
+    else if (token === '}' || token === ']') open.pop();
+    else if (colon !== undefined) {
+      const key: unknown = JSON.parse(token.slice(0, -colon.length));
+      const keys = open.at(-1);
+      if (typeof key !== 'string' || keys?.has(key)) return true;
+      keys?.add(key);
+    }
+  }
+  return false;
+};
+
+/**
+ * Le manifeste brut, sans ses nuls : un nul vaut absent, comme dans `readKernelKept`.
+ * Une clé répétée ne se juge pas : un lecteur garde la première, un autre la dernière.
+ */
 const parseManifest = (json: string): JsonObject | null => {
   try {
     const value: unknown = JSON.parse(json, (_key, field: unknown) => (field === null ? undefined : field));
-    return isJsonObject(value) ? value : null;
+    return isJsonObject(value) && !repeatsKey(json) ? value : null;
   } catch {
     return null;
   }
@@ -150,7 +173,7 @@ const mediaDigest = (mark: unknown, contentDigest: string | undefined): string |
   return MEDIA_DIGEST.test(digest) ? digest : null;
 };
 
-/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
+/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, clé répétée, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
 export function kernelObjectOf(input: KernelObjectInput): KernelObjectReading | null {
   const manifest = parseManifest(input.json);
   if (manifest === null) return null;
@@ -206,14 +229,14 @@ export type KernelObjectLine = {
   readonly id: string;
   readonly clientItemId: string;
   readonly folder: KernelFolder;
-  /** Vrai seulement si la clé s'est ouverte sous l'AAD `dek:`. Inconnu : comme un ajout sans code. */
+  /** Vrai seulement si la clé s'est ouverte sous l'AAD `dek:`. Inconnu : la ligne peut rester, au rang d'un ajout sans code, mais ne cède jamais. */
   readonly withCode?: boolean | undefined;
   readonly reading: KernelObjectReading | null;
 };
 
 const ITEM_ID = /^[a-f0-9]{24}$/;
 
-/** Avec code, puis sans marque, puis le plus petit `_id`. Rien n'y dépend de ce que ce lecteur comprend d'une marque : deux appareils rangent pareil. */
+/** Avec code, puis sans marque, puis le plus petit `_id`. Rien n'y dépend de ce que ce lecteur comprend d'une marque. */
 const rankOf = ({ id, withCode, reading }: KernelObjectLine): string =>
   `${withCode === true ? 0 : 1}${reading?.mark === 'absent' ? 0 : 1}${id.toLowerCase()}`;
 
@@ -226,10 +249,13 @@ const canSurvive = (candidate: KernelObjectLine, line: KernelObjectLine, reading
   return rankOf(candidate) < rankOf(line) && sameVersion(other.version, reading.version);
 };
 
-/** La ligne devant laquelle `line` cède : la PREMIÈRE du même objet, du même dossier et de la même version. `null` : elle reste. */
+/**
+ * La ligne devant laquelle `line` cède : la PREMIÈRE du même objet, du même dossier et de la même version. `null` : elle reste.
+ * Ce qu'un appareil ignore ne fait que retirer des cessions : deux appareils qui en savent plus ou moins ne retirent jamais tout.
+ */
 export function supersededBy(line: KernelObjectLine, lines: readonly KernelObjectLine[]): KernelObjectLine | null {
   const { reading } = line;
-  if (reading === null || reading.mark !== 'held' || !reading.whole || !ITEM_ID.test(line.id.toLowerCase())) return null;
+  if (line.withCode === undefined || reading === null || reading.mark !== 'held' || !reading.whole || !ITEM_ID.test(line.id.toLowerCase())) return null;
   return lines
     .filter((candidate) => canSurvive(candidate, line, reading))
     .reduce<KernelObjectLine | null>((first, candidate) => (first === null || rankOf(candidate) < rankOf(first) ? candidate : first), null);

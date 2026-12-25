@@ -107,9 +107,14 @@ for (const [name, object] of MEDIA_FORMS) {
   read(`média, marque douteuse : ${name}, empreinte recalculée`, 'DOCUMENT', marked(media(), object), is(`media:${D1}`, 'doubtful'), { contentDigest: D1 });
 }
 read('média, marque nulle : absente', 'IMAGE', marked(media(), null), is(`media:${D1}`, 'absent'), { contentDigest: D1 });
-// Une clé répétée : la DERNIÈRE compte, sur les trois plateformes. Sinon deux appareils rangeraient les lignes autrement.
-read('la clé `object` répétée, la dernière compte', 'KEPT', ascii(marked(kept('message', message), `message:${M1}`)).replace('{', '{"object":null,'), is(`message:${M1}`, 'held'));
-read('la clé `object` répétée, la dernière est nulle', 'KEPT', ascii(marked(kept('message', message), null)).replace('{', `{"object":"message:${M1}",`), is(`message:${M1}`, 'absent'));
+// Une clé répétée : un lecteur garderait la première, un autre la dernière, et deux appareils rangeraient les lignes autrement. Aucun objet.
+const repeated = (from, to) => ascii(marked(kept('message', message), `message:${M1}`)).replace(from, to);
+read('la clé `object` répétée', 'KEPT', repeated('{', '{"object":null,'), null);
+read('la clé `object` répétée, écrite avec un échappement', 'KEPT', repeated('{', '{"\\u006fbject":null,'), null);
+read('une clé répétée dans le corps', 'KEPT', repeated('"messageId":', '"messageId":"x","messageId":'), null);
+read('une clé répétée dans un média', 'IMAGE', ascii(marked(media(), `media:${D1}`)).replace('{', '{"object":null,'), null, { contentDigest: D1 });
+read('la même clé dans deux objets voisins, et un texte qui imite une clé', 'KEPT',
+  marked(kept('message', { ...message, text: { content: '{"a":1,"a":2} \\" "object":', language: 'en', translations: [{ language: 'fr', text: 'a' }, { language: 'es', text: 'a' }] } }), `message:${M1}`), is(`message:${M1}`, 'held'));
 
 read('kept.v: 2', 'KEPT', marked({ ...kept('message', message), kept: { v: 2, kind: 'message', body: message } }, `message:${M1}`), null);
 read('kind inconnu', 'KEPT', marked(kept('hologram', message), `message:${M1}`), null);
@@ -159,6 +164,19 @@ const differs = (label, change, from = rich) => pair(label, from, { ...from, ...
 const without = (body, key) => Object.fromEntries(Object.entries(body).filter(([name]) => name !== key));
 const piece = (change) => ({ pieces: [{ ...image, ...change }, voice] });
 
+const everything = {
+  ...rich,
+  author: { ...rich.author, avatar: '/9j/4AAQ+w==' },
+  pieces: [{ ...image, alt: { ...image.alt, translations: [{ language: 'fr', text: 'Une plage' }] } }, { ...voice, transcript: { text: 'The meeting moved', language: 'en', translations: [{ language: 'fr', text: 'La réunion est déplacée' }] } }, dubbed],
+  poll: { ...rich.poll, closedAt: KEPT_AT },
+  ref: { ...rich.ref, conversationTitle: 'Famille', conversationType: 'group', wasE2EE: true },
+};
+read('un message qui porte tous les champs connus : tout est compris', 'KEPT', marked(kept('message', everything, withFiles), M), is(M, 'held'));
+read('un sticker de pack, sa langue et ses textes : tout est compris', 'KEPT',
+  marked(kept('message', { ...message, sticker: { ref: { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋', lang: 'fr', slots: { titre: 'Bravo' } }, alt: 'Coucou' } }), M), is(M, 'held'));
+read('une photo et sa vignette : tout est compris', 'IMAGE', marked(media({ thumbnail: '/9j/4AAQ+w==' }), `media:${D1}`), is(`media:${D1}`, 'held'));
+read('une vidéo et sa durée : tout est compris', 'VIDEO', marked(media({ mimeType: 'video/mp4', durationMs: 1200, thumbnail: '/9j/4AAQ+w==' }), `media:${D1}`), is(`media:${D1}`, 'held'));
+
 same('rien ne change', {});
 differs('editedAt différent', { editedAt: '2026-12-20T08:32:00.000Z' });
 pair('editedAt d’un seul côté', rich, without(rich, 'editedAt'), false);
@@ -188,6 +206,7 @@ pair('pièce de rôle inconnu à gauche', { ...rich, pieces: [image, voice, holo
 pair('pièce de rôle inconnu à droite', rich, { ...rich, pieces: [image, voice, hologram] }, false);
 pair('pièce de rôle inconnu des deux côtés', { ...rich, pieces: [image, voice, hologram] }, { ...rich, pieces: [image, voice, hologram] }, false);
 differs('lieu déplacé', { place: { ...rich.place, longitude: 2.2946 } });
+differs('latitude seule', { place: { ...rich.place, latitude: 48.8585 } });
 differs('nom du lieu', { place: { ...rich.place, name: 'Trocadéro' } });
 differs('adresse du lieu', { place: { ...rich.place, address: 'Lyon' } });
 differs('genre du lieu', { place: { ...rich.place, category: 'parc' } });
@@ -197,6 +216,9 @@ differs('emoji du sticker', { sticker: { ...rich.sticker, emoji: '🎉' } });
 differs('texte du sticker', { sticker: { ...rich.sticker, alt: 'Salut' } });
 differs('question du sondage', { poll: { ...rich.poll, question: 'On part où ?' } });
 differs('un choix du sondage', { poll: { ...rich.poll, options: [rich.poll.options[0], { ...rich.poll.options[1], text: 'Lundi' }] } });
+differs('un choix de plus au sondage', { poll: { ...rich.poll, options: [...rich.poll.options, { text: 'Lundi', mine: false }] } });
+pair('sondage d’un seul côté', rich, without(rich, 'poll'), false);
+pair('sticker d’un seul côté', rich, without(rich, 'sticker'), false);
 differs('citation d’un autre texte', { quote: { ...rich.quote, text: 'Tu pars ?' } });
 differs('citation d’un autre auteur', { quote: { ...rich.quote, author: 'Awa' } });
 differs('citation d’une autre date', { quote: { ...rich.quote, sentAt: '2026-12-20T08:00:01.000Z' } });
@@ -227,7 +249,7 @@ same('nom, dimensions, vignette et langues d’une pièce', piece({ name: 'IMG_1
 const id = (n) => `64f0c0ffee00000000000${n}`;
 const superseded = [];
 const line = (n, manifest, { withCode = false, folder = 'KEPT', partCount = 1, ...more } = {}) =>
-  ({ id: id(n), clientItemId: `item-${n}`, folder, ...(withCode === undefined ? {} : { withCode }), json: ascii(manifest), partCount, ...more });
+  ({ id: id(n), clientItemId: `item-${n}`, folder, ...(withCode === null ? {} : { withCode }), json: ascii(manifest), partCount, ...more });
 /** `cedes` : pour chaque ligne qui cède, l'_id de celle qui reste. Toute autre ligne reste. */
 const scene = (label, lines, cedes = {}) => superseded.push({ label, lines, cedes });
 const plain = kept('message', message);
@@ -244,8 +266,11 @@ scene('dépôt marqué contre dépôt sans marque plus récent', [line(101, mark
 scene('deux dépôts marqués : le plus petit _id reste', [line(101, mark), line(102, mark)], { [id(102)]: id(101) });
 scene('deux ajouts avec code marqués', [line(101, mark, CODE), line(102, mark, CODE)], { [id(102)]: id(101) });
 scene('ajouts avec code : sans marque avant marqué', [line(101, mark, CODE), line(102, plain, CODE)], { [id(101)]: id(102) });
-scene('origine inconnue : comme un ajout sans code', [line(101, mark, { withCode: undefined }), line(102, mark), line(103, mark, CODE)], { [id(101)]: id(103), [id(102)]: id(103) });
-scene('origine inconnue des deux côtés', [line(101, mark, { withCode: undefined }), line(102, mark, { withCode: undefined })], { [id(102)]: id(101) });
+const UNKNOWN_ORIGIN = { withCode: null };
+scene('origine inconnue : elle ne cède pas, même à un ajout avec code', [line(101, mark, UNKNOWN_ORIGIN), line(102, mark, CODE)]);
+scene('origine inconnue plus récente : elle ne cède pas', [line(101, mark), line(102, mark, UNKNOWN_ORIGIN)]);
+scene('origine inconnue plus ancienne : elle reste, au rang d’un ajout sans code', [line(101, mark, UNKNOWN_ORIGIN), line(102, mark)], { [id(102)]: id(101) });
+scene('un ajout avec code ne cède pas à une origine inconnue', [line(101, plain, UNKNOWN_ORIGIN), line(102, mark, CODE)]);
 scene('trois lignes marquées désignent la même', [line(101, mark), line(102, mark), line(103, mark)], { [id(102)]: id(101), [id(103)]: id(101) });
 scene('avec code, sans marque, marquée : la première gagne', [line(101, mark), line(102, plain), line(103, mark, CODE)], { [id(101)]: id(103) });
 scene('deux doublons sans marque ne cèdent jamais', [line(101, plain), line(102, plain)]);
@@ -292,7 +317,7 @@ const bareLink = ascii(marked(kept('post', post(P1)), `post:${P1}`));
 const padded = { json: bareLink.replace('"pad":""', `"pad":"${' '.repeat(8192 - Buffer.byteLength(bareLink))}"`), jsonBytes: Buffer.byteLength(bareLink), paddedBytes: 8192, object: `post:${P1}` };
 
 const vectors = {
-  _doc: 'My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.',
+  _doc: 'My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.',
   digests,
   refusedDigests,
   objects,

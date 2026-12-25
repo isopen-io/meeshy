@@ -1,5 +1,5 @@
 {
-  "_doc": "My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.",
+  "_doc": "My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.",
   "digests": [
     {
       "label": "une petite part",
@@ -686,24 +686,42 @@
       }
     },
     {
-      "label": "la clé `object` répétée, la dernière compte",
+      "label": "la clé `object` répétée",
       "folder": "KEPT",
       "json": "{\"object\":null,\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "la clé `object` répétée, écrite avec un échappement",
+      "folder": "KEPT",
+      "json": "{\"\\u006fbject\":null,\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "une clé répétée dans le corps",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"x\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "une clé répétée dans un média",
+      "folder": "IMAGE",
+      "json": "{\"object\":null,\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "la même clé dans deux objets voisins, et un texte qui imite une clé",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"{\\\"a\\\":1,\\\"a\\\":2} \\\\\\\" \\\"object\\\":\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"a\"},{\"language\":\"es\",\"text\":\"a\"}]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
       "partCount": 1,
       "expected": {
         "object": "message:64f0c0ffee0000000000a001",
         "mark": "held",
-        "whole": true
-      }
-    },
-    {
-      "label": "la clé `object` répétée, la dernière est nulle",
-      "folder": "KEPT",
-      "json": "{\"object\":\"message:64f0c0ffee0000000000a001\",\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":null}",
-      "partCount": 1,
-      "expected": {
-        "object": "message:64f0c0ffee0000000000a001",
-        "mark": "absent",
         "whole": true
       }
     },
@@ -919,6 +937,50 @@
         "mark": "held",
         "whole": true
       }
+    },
+    {
+      "label": "un message qui porte tous les champs connus : tout est compris",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\",\"avatar\":\"/9j/4AAQ+w==\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Une plage\"}]},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\",\"transcript\":{\"text\":\"The meeting moved\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"La r\\u00e9union est d\\u00e9plac\\u00e9e\"}]}},{\"role\":\"translatedAudio\",\"offset\":30,\"size\":5,\"of\":1,\"mimeType\":\"audio/mpeg\",\"language\":\"fr\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":true,\"conversationTitle\":\"Famille\",\"conversationType\":\"group\"},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}],\"closedAt\":\"2026-12-25T10:00:00.000Z\"},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "message:64f0c0ffee0000000000a001",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "un sticker de pack, sa langue et ses textes : tout est compris",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\",\"lang\":\"fr\",\"slots\":{\"titre\":\"Bravo\"}},\"alt\":\"Coucou\"}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "message:64f0c0ffee0000000000a001",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "une photo et sa vignette : tout est compris",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"thumbnail\":\"/9j/4AAQ+w==\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "une vidéo et sa durée : tout est compris",
+      "folder": "VIDEO",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"video/mp4\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":1200,\"thumbnail\":\"/9j/4AAQ+w==\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
     }
   ],
   "versions": [
@@ -1091,6 +1153,12 @@
       "same": false
     },
     {
+      "label": "latitude seule",
+      "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8585,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "same": false
+    },
+    {
       "label": "nom du lieu",
       "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
       "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Trocad\\u00e9ro\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
@@ -1142,6 +1210,24 @@
       "label": "un choix du sondage",
       "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
       "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Lundi\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "same": false
+    },
+    {
+      "label": "un choix de plus au sondage",
+      "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false},{\"text\":\"Lundi\",\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "same": false
+    },
+    {
+      "label": "sondage d’un seul côté",
+      "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "same": false
+    },
+    {
+      "label": "sticker d’un seul côté",
+      "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
+      "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
       "same": false
     },
     {
@@ -1495,7 +1581,28 @@
       }
     },
     {
-      "label": "origine inconnue : comme un ajout sans code",
+      "label": "origine inconnue : elle ne cède pas, même à un ajout avec code",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "withCode": true,
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "origine inconnue plus récente : elle ne cède pas",
       "lines": [
         {
           "id": "64f0c0ffee00000000000101",
@@ -1509,32 +1616,19 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
-          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
-          "partCount": 1
-        },
-        {
-          "id": "64f0c0ffee00000000000103",
-          "clientItemId": "item-103",
-          "folder": "KEPT",
-          "withCode": true,
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
       ],
-      "cedes": {
-        "64f0c0ffee00000000000101": "64f0c0ffee00000000000103",
-        "64f0c0ffee00000000000102": "64f0c0ffee00000000000103"
-      }
+      "cedes": {}
     },
     {
-      "label": "origine inconnue des deux côtés",
+      "label": "origine inconnue plus ancienne : elle reste, au rang d’un ajout sans code",
       "lines": [
         {
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1550,6 +1644,27 @@
       "cedes": {
         "64f0c0ffee00000000000102": "64f0c0ffee00000000000101"
       }
+    },
+    {
+      "label": "un ajout avec code ne cède pas à une origine inconnue",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "withCode": true,
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
     },
     {
       "label": "trois lignes marquées désignent la même",

@@ -34,12 +34,23 @@ Avis de `crypto-e2ee` puis d'`auditeur-adversarial`, le 2026-12-25, tous deux «
 | Un champ plus récent se perd avec la ligne retirée | **Corrigé.** Une ligne qui porte un champ inconnu, à n'importe quel niveau, ne cède jamais (`whole`). |
 | `sameVersion` ne voit ni l'auteur ni la citation | **Corrigé.** S'ajoutent : date d'envoi, type, conversation, compte de l'auteur (son nom s'il n'a pas de compte), invité, citation, auteur du transfert. |
 | Retirer « sans marque avant marquée » de l'ordre | Refusé : la copie d'avant cette version doit rester (#26484). Le point précédent et le suivant couvrent le risque. |
-| Exiger un corps identique si la survivante est sans code | Refusé dans la loi : presque tout message gardé deux fois resterait en double. **Reporté sur le retrait** : si la survivante est sans code et contredit ou ajoute un élément non comparé, #26487 ne retire rien. |
-| La clé `object` écrite deux fois dans le JSON | La dernière compte. Deux vecteurs le fixent pour les trois plateformes. |
+| Exiger un corps identique si la survivante est sans code | Refusé dans la loi : presque tout message gardé deux fois resterait en double. **Reporté sur le retrait** : si la survivante est sans code et contredit ou ajoute quoi que ce soit, sauf `keptAt`, `addedAt`, `pad` et `object`, #26487 ne retire rien. |
+
+### Ce que l'audit du lot fini a changé
+
+Audit d'`auditeur-adversarial` du même jour, « bloquant », corrigé dans le lot.
+
+| Point | Réponse |
+|---|---|
+| Une origine inconnue sur un appareil, connue sur l'autre : chacun retire une copie | **Corrigé.** Une ligne d'origine inconnue ne cède jamais. Elle peut rester, au rang d'un ajout sans code. Le test à deux appareils fait varier l'origine. |
+| Le contrat du retrait n'exige pas les mêmes octets | **Corrigé.** Toujours les mêmes octets pour chaque pièce d'origine et pour un média. |
+| Une clé écrite deux fois : `JSON.parse` garde la dernière, rien ne le garantit en Swift | **Corrigé.** Une clé répétée, à n'importe quel niveau, ne donne aucun objet. Swift a déjà ce détecteur dans `MeeshyE2EE` (`E2EEJSONDuplicateKeys`), à rendre accessible au Kernel dans #26486. |
+| Aucun manifeste complet dans les vecteurs | **Corrigé.** Message complet, sticker, photo avec vignette et vidéo avec durée. |
+| Règles sans vecteur | **Corrigé.** Choix en plus, sondage ou sticker d'un seul côté, latitude seule. |
 
 ### Conséquences
 
-- **Une réponse peut rester en double.** Le texte de sa citation est celui que l'app affichait, donc parfois traduit entre deux gardes. Un double visible vaut mieux qu'une perte.
+- **Une réponse peut rester en double.** Le texte de sa citation est celui que l'app affichait, donc parfois traduit entre deux gardes, et sa date manque quand le message cité n'était pas en mémoire. Un double visible vaut mieux qu'une perte.
 - **Une traduction, une transcription ou une piste que seule la copie retirée portait est perdue.** C'est le choix de #26484, à redire au porteur avant #26487.
 - Un ancien doublon sans marque ne part jamais seul.
 - **#26058 devra poser la même marque** sur les médias copiés d'une conversation déplacée. Sinon une copie automatique doublera une garde à la main.
