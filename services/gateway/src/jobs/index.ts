@@ -39,7 +39,7 @@ import { EmailService } from '../services/EmailService';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { MagicLinkService } from '../services/MagicLinkService';
 import { getCacheStore } from '../services/CacheStore';
-import { GeoIPService, cleanGeoCache, warmGeoIpDatabase } from '../services/GeoIPService';
+import { cleanGeoCache, warmGeoIpDatabase } from '../services/GeoIPService';
 import { BanService } from '../services/admin/ban.service';
 import { UserAuditService } from '../services/admin/user-audit.service';
 import { UserManagementService } from '../services/admin/user-management.service';
@@ -112,7 +112,7 @@ export class BackgroundJobsManager {
     this.unlockAccountsJob = new UnlockAccountsJob(prisma);
     // Reuse the existing passwordless-login mechanism for the digest CTA
     // (single source of truth — no duplicate token model/service).
-    const magicLinkService = new MagicLinkService(prisma, getCacheStore(), emailService, new GeoIPService());
+    const magicLinkService = new MagicLinkService(prisma, getCacheStore());
     this.notificationDigestJob = new NotificationDigestJob(prisma, emailService, magicLinkService);
     this.deliveryQueueCleanupJob = new DeliveryQueueCleanupJob(deliveryQueue);
     this.mutationLogCleanupJob = new MutationLogCleanupJob(prisma);
