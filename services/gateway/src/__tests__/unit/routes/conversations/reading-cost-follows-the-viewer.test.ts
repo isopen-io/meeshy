@@ -138,10 +138,11 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     ['la liste d’une paire', () => get(`/conversations?limit=30&withUserId=${PEER}`), [DIRECT, SALON]],
     ['le delta', () => get(`/conversations?limit=30&updatedSince=${at(0).toISOString()}`), [DIRECT, SALON]],
     ['la recherche', () => get('/conversations/search?q=Personne%202'), [DIRECT, SALON]],
+    ['une liste vide', () => get(`/conversations?limit=30&withUserId=${user(9)}`), []],
   ])('%s : trois cents conversations d’inconnus de plus ne coûtent rien', async (label, reading, expected) => {
     const read = reading();
     const before = await measured(read);
-    await strangersArrive(['la liste', 'la liste d’une paire', 'le delta', 'la recherche'].indexOf(label) + 1);
+    await strangersArrive(['la liste', 'la liste d’une paire', 'le delta', 'la recherche', 'une liste vide'].indexOf(label) + 1);
     const after = await measured(read);
     expect([...before.result.map((row) => row.id)].sort()).toEqual([...expected].sort());
     expect(after.result).toEqual(before.result);
