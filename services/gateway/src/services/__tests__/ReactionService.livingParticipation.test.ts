@@ -148,7 +148,7 @@ describe('le point de convergence des réactions de message n’admet qu’une p
     );
   });
 
-  it('PROJECTION — le `where` de la relation incluse PORTE la loi, mot pour mot', async () => {
+  it('PROJECTION — la relation incluse ne lit que l’AUTEUR, sous la loi mot pour mot (#26459)', async () => {
     const { service, findUnique } = buildService(living);
 
     await react(service);
@@ -157,7 +157,7 @@ describe('le point de convergence des réactions de message n’admet qu’une p
       expect.objectContaining({
         include: expect.objectContaining({
           conversation: expect.objectContaining({
-            include: { participants: { where: PARTICIPATION_VIVANTE } },
+            include: { participants: { where: { ...PARTICIPATION_VIVANTE, id: PARTICIPANT_ID }, select: { id: true, userId: true } } },
           }),
         }),
       })

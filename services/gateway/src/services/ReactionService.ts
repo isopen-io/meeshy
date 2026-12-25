@@ -166,7 +166,10 @@ export class ReactionService {
             // posée avant son bannissement ? — reste entier et se décide en
             // amont, aux portes de #19525. Le témoin de clôture
             // (`conversationClosedWriteVerbs.test.ts` § 3) ne voit pas cet axe.
-            participants: { where: PARTICIPATION_VIVANTE }
+            //
+            // Et la SEULE ligne de l'auteur : charger tous les membres pour en
+            // vérifier un coûtait 98 ms à 2 000 membres, contre 8 (#26459).
+            participants: { where: { ...PARTICIPATION_VIVANTE, id: participantId }, select: { id: true, userId: true } }
           }
         }
       }
