@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lifecycle.AppLifecycleHook
+import me.meeshy.sdk.net.api.TranslationQualityApi
 import me.meeshy.sdk.preferences.PreferenceSnapshotStore
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.sdk.session.SessionRepository
@@ -68,6 +69,11 @@ internal object TranslationRequestProvidesModule {
     @Singleton
     fun providePills(): TranslationPillCenter = TranslationPillCenter(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
+    @Provides
+    @Singleton
+    fun provideQuality(api: TranslationQualityApi): TranslationQualityReporter =
+        TranslationQualityReporter(CoroutineScope(SupervisorJob() + Dispatchers.Default)) { api.send(it) }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Provides
     @Singleton
@@ -77,6 +83,7 @@ internal object TranslationRequestProvidesModule {
         session: SessionRepository,
         clock: CacheClock,
         pills: TranslationPillCenter,
+        quality: TranslationQualityReporter,
     ): TranslationRequestCenter = TranslationRequestCenter(
         service = service,
         store = store,
@@ -84,6 +91,7 @@ internal object TranslationRequestProvidesModule {
         nowMillis = clock::nowMillis,
         announcer = pills,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
+        quality = quality,
     )
 }
 

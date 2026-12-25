@@ -16,7 +16,7 @@ internal fun ChatTranslationSheetHost(state: ChatUiState, actions: ChatHostActio
     val untranscribed = remember(messageId, state.messages) {
         state.messages.firstOrNull { it.messageId == messageId }?.audios.orEmpty().filter { it.transcriptionText == null && !it.isProtected }
     }
-    val sheetActions = remember(messageId, actions, transcriptions, untranscribed) {
+    val sheetActions = remember(messageId, state.translationSheet, actions, transcriptions, untranscribed) {
         val id = messageId.orEmpty()
         MeeshyTranslationSheetActions(
             display = { language ->
@@ -26,6 +26,12 @@ internal fun ChatTranslationSheetHost(state: ChatUiState, actions: ChatHostActio
             request = { language -> actions.showLanguage(id, language) },
             transcribe = transcriptions?.takeIf { untranscribed.isNotEmpty() }?.let { requests ->
                 { untranscribed.forEach { requests.request(id, it) } }
+            },
+            report = actions.incorrectTranslationReport(id)?.let { report ->
+                {
+                    report()
+                    actions.closeTranslationSheet()
+                }
             },
         )
     }

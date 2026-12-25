@@ -21,8 +21,10 @@ import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.translation.TranslationAnnouncement
 import me.meeshy.sdk.translation.TranslationPillCenter
 import me.meeshy.sdk.translation.TranslationPlace
+import me.meeshy.sdk.translation.TranslationQualityReporter
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.ui.component.kit.translationPillText
+import me.meeshy.ui.component.kit.translationReportedText
 
 /**
  * La pilule des traductions demandées, depuis n'importe quel écran : la toucher ouvre le contenu dans la langue demandée,
@@ -31,6 +33,7 @@ import me.meeshy.ui.component.kit.translationPillText
 class TranslationPillOverlay @Inject constructor(
     private val pills: TranslationPillCenter,
     private val requests: TranslationRequestCenter,
+    private val quality: TranslationQualityReporter,
     private val toasts: FeedbackToastCenter,
 ) : AppOverlay {
     override val order: Int = 810
@@ -43,6 +46,9 @@ class TranslationPillOverlay @Inject constructor(
             pills.pills.collect { pill ->
                 toasts.show(translationPillText(context, pill.tone, pill.language, pill.count), kindOf(pill.tone), onTap = pill.open)
             }
+        }
+        LaunchedEffect(quality, context) {
+            quality.thanks.collect { toasts.show(translationReportedText(context), FeedbackToastKind.SUCCESS) }
         }
         LaunchedEffect(requests, navigator) {
             requests.placesToOpen.collect { place ->

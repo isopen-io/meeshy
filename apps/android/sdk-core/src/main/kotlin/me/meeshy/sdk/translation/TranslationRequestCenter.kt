@@ -54,6 +54,7 @@ class TranslationRequestCenter(
     private val nowMillis: () -> Long,
     private val announcer: TranslationAnnouncing,
     private val scope: CoroutineScope,
+    val quality: TranslationQualityReporter? = null,
 ) : AppLifecycleHook, PerAccountCache {
 
     private val mutableLedger = MutableStateFlow(TranslationRequestLedger())

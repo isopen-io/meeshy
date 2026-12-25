@@ -338,6 +338,7 @@
     <string name="kit_translation_pill_many_ready">%1$d Übersetzungen sind fertig</string>
     <string name="kit_translation_pill_partial">Übersetzung teilweise fertig: %1$s</string>
     <string name="kit_translation_pill_ready">Übersetzung fertig: %1$s</string>
+    <string name="kit_translation_pill_reported">Danke, gemeldet. Ihr Text wird nicht gesendet.</string>
     <string name="kit_translation_pill_see">Ansehen</string>
     <string name="kit_translation_sheet_configure_voice">Meine Stimme einrichten</string>
     <string name="lentille_mode_menu_selected">ausgewählt</string>

@@ -29,6 +29,7 @@ import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.sdk.translation.TranslationPlace
+import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestLedger
 import me.meeshy.sdk.translation.TranslationSheetLaw
@@ -121,6 +122,7 @@ internal class ChatTranslationController(
     fun show(messageId: String, language: String?) {
         val message = messageOf(messageId) ?: return
         val chosen = language ?: message.originalLanguage ?: return
+        noteReading(message, language)
         choices.update { it + (messageId to chosen) }
         if (language != null) requestWhatIsMissing(message, language)
     }
@@ -165,6 +167,39 @@ internal class ChatTranslationController(
         }
     }
 
+    // La qualité
+
+    /** Rien ne se dit d'un message que le serveur ne lit pas, ni d'un message protégé. */
+    private fun mayTellQuality(message: ApiMessage): Boolean =
+        access().serverReads(message) && DeviceTranslationEligibility.isUnprotected(message)
+
+    private fun kindOf(message: ApiMessage) = if (message.content.isNotBlank()) ContentKind.MESSAGE else ContentKind.VOICE
+
+    /** La langue de la traduction affichée ; `null` pour l'original. */
+    private fun displayedTranslation(message: ApiMessage, choice: String?, offer: TranslationOffer): String? {
+        val languages = message.translatedLanguages
+        val displayed = offer.standingChoice(choice, message.originalLanguage, languages)
+            ?: PrismRank.admissible(displayedPrism(), message.originalLanguage).firstOrNull { it isSame message.originalLanguage || it isIn languages }
+        return displayed?.takeUnless { it isSame message.originalLanguage }
+    }
+
+    private fun noteReading(message: ApiMessage, language: String?) {
+        if (!mayTellQuality(message)) return
+        services?.requests?.quality?.note(
+            contentId = message.id, kind = kindOf(message), originalLanguage = message.originalLanguage,
+            from = displayedTranslation(message, choices.value[message.id], offer()), to = language,
+            isThere = language == null || language isSame message.originalLanguage || language isIn message.translatedLanguages,
+        )
+    }
+
+    /** « Traduction incorrecte » ; `null` quand rien ne peut se signaler. */
+    fun incorrectReport(messageId: String): (() -> Unit)? {
+        val quality = services?.requests?.quality ?: return null
+        val message = messageOf(messageId)?.takeIf(::mayTellQuality) ?: return null
+        val language = displayedTranslation(message, choices.value[messageId], offer()) ?: return null
+        return { quality.reportIncorrect(TranslationReading(messageId, kindOf(message), message.originalLanguage, language)) }
+    }
+
     // La feuille
 
     fun openSheet(messageId: String) {
@@ -197,12 +232,10 @@ internal class ChatTranslationController(
         val serverReads = reading.access.serverReads(message)
         val languages = message.translatedLanguages
         val offer = reading.offerFor(message) ?: offer()
-        val displayed = offer.standingChoice(reading.choices[message.id], message.originalLanguage, languages)
-            ?: PrismRank.admissible(displayedPrism(), message.originalLanguage).firstOrNull { it isSame message.originalLanguage || it isIn languages }
         return TranslationSheetLaw.resolve(
             TranslationSheetLaw.Input(
                 originalLanguage = message.originalLanguage,
-                displayedLanguage = displayed?.takeUnless { it isSame message.originalLanguage },
+                displayedLanguage = displayedTranslation(message, reading.choices[message.id], offer),
                 availableLanguages = languages,
                 requests = ledger.requestsFor(message.id).filter { it.requestedAt >= message.editedAt.orEmpty() }.map(TranslationSheetLaw::Request),
                 interfaceLanguage = offer.interfaceLanguage,

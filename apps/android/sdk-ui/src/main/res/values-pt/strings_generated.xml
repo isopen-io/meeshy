@@ -341,6 +341,7 @@
     <string name="kit_translation_pill_many_ready">%1$d traduções estão prontas</string>
     <string name="kit_translation_pill_partial">Tradução para %1$s pronta em parte</string>
     <string name="kit_translation_pill_ready">Tradução para %1$s pronta</string>
+    <string name="kit_translation_pill_reported">Obrigado, foi sinalizado. O seu texto não é enviado.</string>
     <string name="kit_translation_pill_see">Ver</string>
     <string name="kit_translation_sheet_configure_voice">Configurar minha voz</string>
     <string name="lentille_mode_menu_selected">selecionado</string>

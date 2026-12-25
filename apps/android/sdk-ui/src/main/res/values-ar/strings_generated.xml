@@ -350,6 +350,7 @@
     <string name="kit_translation_pill_many_ready">%1$d ترجمات جاهزة</string>
     <string name="kit_translation_pill_partial">الترجمة إلى %1$s جاهزة جزئيًا</string>
     <string name="kit_translation_pill_ready">الترجمة إلى %1$s جاهزة</string>
+    <string name="kit_translation_pill_reported">شكرًا، تم الإبلاغ. لا يُرسَل نصك.</string>
     <string name="kit_translation_pill_see">عرض</string>
     <string name="kit_translation_sheet_configure_voice">إعداد صوتي</string>
     <string name="lentille_mode_menu_selected">محدد</string>

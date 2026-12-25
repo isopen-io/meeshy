@@ -42,6 +42,12 @@
         },
         {
           "catalog": "ui",
+          "iosKey": "kit.translation_pill.reported",
+          "androidName": "kit_translation_pill_reported",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
           "iosKey": "kit.translation_mark.see_in",
           "androidName": "kit_translation_mark_see_in",
           "status": "adopted"

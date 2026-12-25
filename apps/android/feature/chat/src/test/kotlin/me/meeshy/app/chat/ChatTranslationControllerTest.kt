@@ -30,6 +30,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.TranslationEntry
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.translation.DeviceTranslationPair
+import me.meeshy.sdk.net.api.TranslationQualityReportBody
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.translation.DeviceTranslator
@@ -38,6 +39,7 @@ import me.meeshy.sdk.translation.TranslationEngine
 import me.meeshy.sdk.translation.TranslationEngineDecision
 import me.meeshy.sdk.translation.TranslationPlace
 import me.meeshy.sdk.translation.TranslationPrivacyNote
+import me.meeshy.sdk.translation.TranslationQualityReporter
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
@@ -99,6 +101,7 @@ class ChatTranslationControllerTest {
         val underWay: MutableStateFlow<Map<String, List<String>>>,
         val translationReceived: MutableSharedFlow<TranslationEvent>,
         val edited: MutableSharedFlow<ApiMessage>,
+        val quality: List<TranslationQualityReportBody>,
     ) {
         val sheet: TranslationSheetLaw? get() = flow.value.translationSheet
 
@@ -130,6 +133,8 @@ class ChatTranslationControllerTest {
         every { requests.ledger } returns ledger
         every { requests.sheetContentId } returns sheetContentId
         every { requests.underWay("c1") } returns underWay
+        val told = mutableListOf<TranslationQualityReportBody>()
+        every { requests.quality } returns TranslationQualityReporter(screenScope()) { told += it }
         val engine = mockk<DeviceTranslationEngine>()
         coEvery { engine.availability(any()) } answers {
             if (firstArg<DeviceTranslationPair>() in devicePairs) DeviceTranslationAvailability.READY else DeviceTranslationAvailability.UNSUPPORTED
@@ -144,7 +149,7 @@ class ChatTranslationControllerTest {
             sessionRepository = session, messageSocketManager = socket, conversationId = "c1",
             services = ChatTranslationServices(requests, engine, device, fetcher),
         )
-        return Rig(controller, flow, messages, repo, requests, fetched, ledger, sheetContentId, underWay, translationReceived, edited)
+        return Rig(controller, flow, messages, repo, requests, fetched, ledger, sheetContentId, underWay, translationReceived, edited, told)
     }
 
     private fun Rig.verifyNothingAsked() {
@@ -153,6 +158,33 @@ class ChatTranslationControllerTest {
     }
 
     // Montrer
+
+    @Test
+    fun `an incorrect translation is reported by its languages alone`() = runTest {
+        val rig = rig()
+        assertThat(rig.controller.incorrectReport("m1")).isNull()
+
+        rig.controller.show("m1", "es")
+        rig.controller.incorrectReport("m1")!!.invoke()
+        advanceUntilIdle()
+
+        assertThat(rig.quality).containsExactly(
+            TranslationQualityReportBody("shown", "en", "es", "meeshy", "message"),
+            TranslationQualityReportBody("incorrect", "en", "es", "meeshy", "message"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `an encrypted thread says nothing about what is read`() = runTest {
+        val rig = rig(state = ChatUiState(conversationId = "c1", encryptionMode = "e2ee"))
+
+        rig.controller.show("m1", "es")
+        rig.controller.show("m1", null)
+        advanceUntilIdle()
+
+        assertThat(rig.controller.incorrectReport("m1")).isNull()
+        assertThat(rig.quality).isEmpty()
+    }
 
     @Test
     fun `a version already there is shown without asking for anything`() = runTest {

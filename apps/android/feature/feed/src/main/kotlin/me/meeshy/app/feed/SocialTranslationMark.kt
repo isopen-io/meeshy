@@ -84,13 +84,19 @@ fun SocialTranslationSheet(translations: SocialTranslations = LocalSocialTransla
     val subject = sheet ?: return
     val laws = remember(translations, subject.content) { translations.sheetLaws(subject.content) }
     val law by laws.collectAsStateWithLifecycle(initialValue = null)
-    val actions = remember(translations, subject) {
+    val actions = remember(translations, subject, law) {
         MeeshyTranslationSheetActions(
             display = { language ->
                 translations.show(subject.content, language, subject.companions)
                 translations.closeSheet()
             },
             request = { language -> translations.show(subject.content, language, subject.companions) },
+            report = translations.incorrectReport(subject.content)?.let { report ->
+                {
+                    report()
+                    translations.closeSheet()
+                }
+            },
         )
     }
     ViewerDialog(onDismissRequest = translations::closeSheet, properties = viewerDialogProperties(secure = false)) {

@@ -4,6 +4,9 @@ import android.content.Context
 import me.meeshy.sdk.translation.TranslationAnnouncement
 import me.meeshy.ui.R
 
+/** Après « Traduction incorrecte ». */
+public fun translationReportedText(context: Context): String = context.getString(R.string.kit_translation_pill_reported)
+
 /** « Traduction en anglais prête » ; sans langue, plusieurs traductions à la fois. */
 public fun translationPillText(context: Context, tone: TranslationAnnouncement.Tone, language: String?, count: Int): String {
     val resources = context.resources

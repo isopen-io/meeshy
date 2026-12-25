@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.net.api.TranslationQualityReportBody
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.preferences.PreferenceSnapshotStore
 import me.meeshy.sdk.translation.TranslatableContent
@@ -20,6 +21,7 @@ import me.meeshy.sdk.translation.TranslationAskOutcome
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationPlace
+import me.meeshy.sdk.translation.TranslationQualityReporter
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequest.Kind
 import me.meeshy.sdk.translation.TranslationRequest.Target
@@ -35,6 +37,7 @@ class SocialTranslationsTest {
 
     private val posted: Locale = Locale.getDefault()
     private val asked = mutableListOf<Pair<Target, String>>()
+    private val told = mutableListOf<TranslationQualityReportBody>()
     private val arrivals = MutableSharedFlow<SocialTranslationArrival>(extraBufferCapacity = 8)
 
     @Before
@@ -74,6 +77,7 @@ class SocialTranslationsTest {
         nowMillis = { 0L },
         announcer = { _, _, _ -> },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        quality = TranslationQualityReporter(TestScope(UnconfinedTestDispatcher(testScheduler))) { told += it },
     )
 
     private fun TestScope.sut(reader: LanguageResolver.ContentLanguagePreferences? = MeeshyUser(id = "lecteur", username = "lecteur", systemLanguage = "fr")) =
@@ -103,6 +107,35 @@ class SocialTranslationsTest {
         sut.show(content, null)
         assertThat(sut.view(content).text).isEqualTo("Hello")
         assertThat(asked).isEmpty()
+    }
+
+    @Test
+    fun `une traduction lue puis quittee se compte une fois, sans rien dire du contenu`() = runTest {
+        val sut = sut()
+        val content = post(translations = mapOf("fr" to "Bonjour"))
+
+        repeat(2) {
+            sut.show(content, "fr")
+            sut.show(content, null)
+        }
+
+        assertThat(told).containsExactly(
+            TranslationQualityReportBody("shown", "en", "fr", "meeshy", "post"),
+            TranslationQualityReportBody("returned", "en", "fr", "meeshy", "post"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `une traduction incorrecte se signale seulement quand elle est affichee et le contenu libre`() = runTest {
+        val sut = sut()
+        val content = post(translations = mapOf("fr" to "Bonjour"))
+        assertThat(sut.incorrectReport(content)).isNull()
+
+        sut.show(content, "fr")
+        assertThat(sut.incorrectReport(post(translations = mapOf("fr" to "Bonjour"), isProtected = true))).isNull()
+        sut.incorrectReport(content)!!.invoke()
+
+        assertThat(told.last()).isEqualTo(TranslationQualityReportBody("incorrect", "en", "fr", "meeshy", "post"))
     }
 
     @Test

@@ -27,6 +27,7 @@ import me.meeshy.sdk.translation.TranslationContentHost
 import me.meeshy.sdk.translation.TranslationDisplaySettings
 import me.meeshy.sdk.translation.TranslationEngineDecision
 import me.meeshy.sdk.translation.TranslationOffer
+import me.meeshy.sdk.translation.TranslationReading
 import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.translation.TranslationRequestCenter
 import me.meeshy.sdk.translation.TranslationRequestLedger
@@ -164,12 +165,31 @@ class SocialTranslations(
 
     /** [language] `null` : l'original. Une version qui manque se demande à Meeshy, pour le texte et pour [companions]. */
     fun show(content: TranslatableContent, language: String?, companions: List<TranslatableContent> = emptyList()) {
+        noteReading(content, language)
         known.update { it.copy(choices = it.choices + (content.place.contentId to Choice(language))) }
         if (language == null) return
         (listOf(content) + companions).distinctBy { it.target }.forEach { text ->
             hold(text)
             if (mayRequest(text) && text.adding(arrivedOf(text)).isMissing(language)) requests?.ask(text.target, language, text.place)
         }
+    }
+
+    private fun noteReading(content: TranslatableContent, language: String?) {
+        if (content.isProtected) return
+        val current = content.adding(arrivedOf(content))
+        requests?.quality?.note(
+            contentId = content.target.id, kind = content.kind, originalLanguage = content.originalLanguage,
+            from = displayedLanguage(current, offerFor(content)), to = language,
+            isThere = language == null || !current.isMissing(language),
+        )
+    }
+
+    /** « Traduction incorrecte » ; `null` devant l'original et devant un contenu protégé. */
+    fun incorrectReport(content: TranslatableContent): (() -> Unit)? {
+        val quality = requests?.quality?.takeUnless { content.isProtected } ?: return null
+        val shownNow = shown.value[content.target]?.content ?: content
+        val language = displayedLanguage(shownNow.adding(arrivedOf(shownNow)), offerFor(shownNow)) ?: return null
+        return { quality.reportIncorrect(TranslationReading(content.target.id, content.kind, content.originalLanguage, language)) }
     }
 
     private fun hold(content: TranslatableContent) = known.update { state ->
