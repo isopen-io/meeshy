@@ -9,8 +9,7 @@ import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import type { HttpTransport } from '@/lib/api/http';
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
-import { keepableOf, mediaLibraryQueryOptions, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
-import { attachmentSrc } from '@/lib/api/media-url';
+import { keepableOf, mediaLibraryQueryOptions, pictureOf, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
 import { clockOf } from '@/lib/kernel/kernel-screen-laws';
@@ -56,11 +55,6 @@ const KINDS: readonly SceneKind[] = ['story', 'reel', 'post'];
 const KIND_NAMES: Readonly<Record<SceneKind, KernelKey>> = { story: 'kernel.web.space.story', reel: 'kernel.web.space.reel', post: 'kernel.web.space.post' };
 
 const keyOf = ({ id }: SceneMedia): string => `scene:${id}`;
-
-const pictureOf = ({ thumbnailUrl, mimeType, fileUrl }: SceneMedia): string | null => {
-  const source = thumbnailUrl ?? (mimeType.startsWith('image/') ? fileUrl : null);
-  return source === null ? null : attachmentSrc(source);
-};
 
 function SceneTile({ media, rank, isComing, onPress, onKeep }: { readonly media: SceneMedia; readonly rank: number; readonly isComing: boolean; readonly onPress: () => void; readonly onKeep: (() => void) | null }) {
   const text = useKernelText();

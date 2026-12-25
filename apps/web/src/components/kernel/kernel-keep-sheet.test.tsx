@@ -196,6 +196,38 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(s.bench.gateway.items.size).toBe(1);
   });
 
+  const lines = (host: HTMLElement): readonly HTMLElement[] => [...host.querySelectorAll<HTMLElement>('[data-kernel-keep-line]')];
+  const isBefore = (first: Element | null, then: Element | null | undefined): boolean => first !== null && then instanceof Element && (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  /** Ce que le lecteur d'écran dit de la feuille en l'ouvrant, avant le code. */
+  const announced = (host: HTMLElement): string | undefined => host.ownerDocument.getElementById(host.querySelector('dialog')?.getAttribute('aria-describedby') ?? '')?.textContent?.trim();
+
+  test('le code d’abord ; dessous, ce qu’on ajoute : vignette, nom, dossier, annoncé dès l’ouverture (#26100)', async () => {
+    const s = await sheet(async () => photo());
+    await s.shows('[data-kernel-code-form]');
+    await s.shows('[data-kernel-keep-line] img');
+    const [line, ...others] = lines(s.host);
+    expect(others).toEqual([]);
+    expect(isBefore(s.host.querySelector('[data-kernel-code-form]'), line)).toBe(true);
+    expect(line?.textContent).toContain('plage.jpg');
+    expect(line?.textContent).toContain('Images');
+    expect(announced(s.host)).toContain('Se range dans Images.');
+    expect(s.host.textContent).not.toContain('1 média');
+  });
+
+  test('plusieurs médias : leur nombre, puis une ligne chacun, qui part quand il est gardé (#26100)', async () => {
+    const late = heldBack();
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [...late.items, { id: 'm3', name: 'soir.mp3', category: 'AUDIO', read: async () => photo() }]);
+    await s.press('[data-kernel-action="keep-whole"]');
+    await s.says('3 médias');
+    expect(announced(s.host)).toBe('3 médias');
+    expect(lines(s.host).map((line) => line.querySelector('[data-kernel-keep-name]')?.textContent)).toEqual(['plage.jpg', 'mer.mp4', 'soir.mp3']);
+    expect(isBefore(s.host.querySelector('[data-kernel-code-form]'), lines(s.host)[0])).toBe(true);
+    await s.typeCode(CODE);
+    await s.says('1 sur 3 déjà gardés');
+    expect(lines(s.host).map((line) => line.dataset.kernelKeepLine)).toEqual(['m2', 'm3']);
+    expect(s.host.textContent).not.toContain('3 médias');
+  });
+
   test('un média du lot échoue : ce qui est gardé le reste, l’échec se dit et se reprend', async () => {
     let turn = 0;
     const s = await sheet(async () => photo(), undefined, 'u:lea', second(async () => (turn++ === 0 ? 'offline' : secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }))));

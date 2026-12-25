@@ -74,6 +74,7 @@ const itKernel = {
   'kernel.web.keep.missing.one': '{0} media non è stato conservato',
   'kernel.web.keep.missing.other': '{0} media non sono stati conservati',
   'kernel.keep.interrupted': 'Conservazione interrotta: sei uscito dal Kernel.',
+  'kernel.keep.mediaCount.other': '{0} media',
   'kernel.keep.partial': '{0} su {1} già conservati',
   'kernel.keep.choice.title': 'Cosa aggiungere al Kernel?',
   'kernel.keep.choice.whole': 'Il post · i suoi {0} media',

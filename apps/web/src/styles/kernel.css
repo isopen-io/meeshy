@@ -56,6 +56,64 @@
   object-fit: cover;
 }
 
+.kernel-gate {
+  padding-block: var(--kernel-gate-air, 1.5rem);
+}
+
+/* « Ajouter au Kernel » (#26100) : le code d'abord, ce qu'on ajoute dessous. La liste cède sa place la première et défile
+   seule ; sa dernière ligne, coupée, dit qu'il en reste. */
+.kernel-keep {
+  --kernel-room: calc(min(90dvh, 100dvh - 2rem) - 9.5rem);
+  --kernel-gate-air: 0.25rem 0.5rem;
+  --shown: 1.6;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.kernel-keep-stage {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* L'anneau d'une touche s'échappe sous la dernière rangée : sa place, sinon la scène défilerait pour lui seul. */
+.kernel-keep .kernel-keys {
+  margin-bottom: calc(var(--key) * 0.21 - 0.5rem);
+}
+
+.kernel-keep-list {
+  --line: 3rem;
+  display: flex;
+  flex: 0 1000 auto;
+  flex-direction: column;
+  min-height: calc(min(var(--lines), var(--shown)) * var(--line) + 1.25rem);
+}
+
+.kernel-keep-lines {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.kernel-keep-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--line);
+}
+
+@media (max-height: 40em) {
+  .kernel-keep {
+    --shown: 1.2;
+  }
+
+  .kernel-keep .kernel-gate-mark {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .kernel-dot {
     transition:

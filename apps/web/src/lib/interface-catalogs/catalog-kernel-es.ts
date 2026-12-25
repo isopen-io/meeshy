@@ -74,6 +74,7 @@ const esKernel = {
   'kernel.web.keep.missing.one': '{0} medio no se guardó',
   'kernel.web.keep.missing.other': '{0} medios no se guardaron',
   'kernel.keep.interrupted': 'Guardado interrumpido: saliste de tu Kernel.',
+  'kernel.keep.mediaCount.other': '{0} medios',
   'kernel.keep.partial': '{0} de {1} ya guardados',
   'kernel.keep.choice.title': '¿Qué añadir al Kernel?',
   'kernel.keep.choice.whole': 'La publicación · sus {0} medios',

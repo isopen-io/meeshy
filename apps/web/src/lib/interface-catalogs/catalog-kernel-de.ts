@@ -74,6 +74,7 @@ const deKernel = {
   'kernel.web.keep.missing.one': '{0} Medium wurde nicht behalten',
   'kernel.web.keep.missing.other': '{0} Medien wurden nicht behalten',
   'kernel.keep.interrupted': 'Behalten unterbrochen: Du hast deinen Kernel verlassen.',
+  'kernel.keep.mediaCount.other': '{0} Medien',
   'kernel.keep.partial': '{0} von {1} bereits behalten',
   'kernel.keep.choice.title': 'Was zum Kernel hinzufügen?',
   'kernel.keep.choice.whole': 'Den Beitrag · seine {0} Medien',

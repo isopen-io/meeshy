@@ -316,7 +316,7 @@ describe('ce qui se montre', () => {
     await waits('le code', () => host.querySelector('[data-kernel-code-form]') !== null && host.textContent?.includes('Se range dans') === true);
     const pad = host.querySelector('[data-kernel-code-form]')!;
     const above = [...host.querySelectorAll('h2:not([data-sheet-title]), p')].filter((node) => (node.compareDocumentPosition(pad) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
-    expect(above.map((node) => node.textContent).filter((words) => words !== '')).toEqual(['plage.jpg', 'Se range dans Images.', 'Saisis ton code Kernel']);
+    expect(above.map((node) => node.textContent).filter((words) => words !== '')).toEqual(['Saisis ton code Kernel']);
   });
 
   test('un élément ajouté sans code le dit, un autre non', async () => {

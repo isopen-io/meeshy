@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 
 import { currentCredential } from '@/lib/api/client';
+import { pictureOf } from '@/lib/api/media-library';
 import { kernelTextOf, loadKernelCatalog, type KernelText } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceFile } from '@/lib/kernel/device-file';
@@ -61,7 +62,7 @@ const whenSeen = (say: () => void): void => {
 
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
 export function openKernelKeep({ lot, source, owner }: { readonly lot: KernelKeepLot; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
-  const items = lot.medias.map((media): KernelKeepItem => ({ id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), read: (signal) => readMedia(media, source, signal) }));
+  const items = lot.medias.map((media): KernelKeepItem => ({ id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), ...(source === 'publication' ? { picture: pictureOf(media) } : {}), read: (signal) => readMedia(media, source, signal) }));
   return openSheet(items, owner, { shown: lot.shown });
 }
 

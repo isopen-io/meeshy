@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { GlyphSvg, type GlyphShape } from '@/components/glyph';
-import { GLYPHS } from '@/components/glyphs';
+import { GlyphSvg } from '@/components/glyph';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -19,17 +18,13 @@ import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
-import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useFocusWhenLost, useKernelText } from './kernel-parts';
+import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, RankBadge, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
-const GLYPH_OF: Readonly<Record<KernelCategory, GlyphShape>> = { IMAGE: GLYPHS.image, VIDEO: KERNEL_GLYPHS.videoCamera, DOCUMENT: KERNEL_GLYPHS.fileText, AUDIO: KERNEL_GLYPHS.musicNote };
-
 export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
-  const { thumbnail } = entry.manifest;
-  const picture = useMemo(() => (thumbnail === undefined ? null : new Blob([thumbnail], { type: 'image/jpeg' })), [thumbnail]);
-  const url = useBlobUrl(picture);
-  return url === null ? <GlyphSvg glyph={GLYPH_OF[entry.category]} size={26} /> : <img src={url} alt="" draggable={false} />;
+  const url = useThumbnailUrl(entry.manifest.thumbnail);
+  return url === null ? <GlyphSvg glyph={CATEGORY_GLYPHS[entry.category]} size={26} /> : <img src={url} alt="" draggable={false} />;
 }
 
 type CellProps = { readonly entry: KernelEntry; /** Hors sélection : `null` ; non coché : 0 ; sinon son rang, qui est celui de l'envoi. */ readonly rank: number | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
@@ -93,7 +88,7 @@ export function RowCell(cell: CellProps) {
     <button type="button" data-kernel-entry={entry.id} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
       {rank === null ? (
         <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-          <GlyphSvg glyph={GLYPH_OF[entry.category]} size={22} />
+          <GlyphSvg glyph={CATEGORY_GLYPHS[entry.category]} size={22} />
         </span>
       ) : (
         <SelectionMark rank={rank} />

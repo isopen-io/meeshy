@@ -12,6 +12,8 @@ export type KernelKeepItem = {
   readonly name: string;
   /** Le dossier que son type annonce ; le média lu a le dernier mot. */
   readonly category: KernelCategory;
+  /** La vignette que la publication sert déjà : elle se montre en attendant que le média soit lu. */
+  readonly picture?: string | null;
   /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. `item` le relirait. */
   readonly held?: { readonly incoming: KernelIncoming; readonly item: KernelKeepItem };
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */

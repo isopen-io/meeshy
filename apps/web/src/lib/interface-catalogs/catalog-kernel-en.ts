@@ -74,6 +74,7 @@ const enKernel = {
   'kernel.web.keep.missing.one': '{0} media item wasn’t kept',
   'kernel.web.keep.missing.other': '{0} media items weren’t kept',
   'kernel.keep.interrupted': 'Keeping stopped: you left your Kernel.',
+  'kernel.keep.mediaCount.other': '{0} media',
   'kernel.keep.partial': '{0} of {1} already kept',
   'kernel.keep.choice.title': 'Add what to the Kernel?',
   'kernel.keep.choice.whole': 'The post · its {0} media',

@@ -4,6 +4,7 @@ import type { SavableMedia } from '@/lib/media/save-piece';
 
 import type { HttpTransport } from './http';
 import { ApiError } from './client';
+import { attachmentSrc } from './media-url';
 import { mediaLibraryAvailability } from './media-library-availability';
 
 export type SceneKind = 'story' | 'reel' | 'post';
@@ -50,6 +51,12 @@ function sceneMediaOf(raw: unknown): SceneMedia | null {
     isCopy: copiesEphemeralSource !== false,
   };
 }
+
+/** L'image qui montre un média sans le lire : sa vignette, sinon l'image elle-même. */
+export const pictureOf = ({ thumbnailUrl, mimeType, fileUrl }: SavableMedia): string | null => {
+  const source = thumbnailUrl ?? (mimeType.startsWith('image/') ? fileUrl : null);
+  return source === null ? null : attachmentSrc(source);
+};
 
 /**
  * CE QU'UN APPUI LONG GARDE DANS LE KERNEL (#22451, #24422) : la publication entière si tous ses médias sont lus, sinon le seul

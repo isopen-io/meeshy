@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GLYPHS } from '@/components/glyphs';
@@ -12,7 +12,8 @@ import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { INK, INK_2, KernelNoticeView, KernelTextProvider, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
+import { KernelKeepList } from './kernel-keep-list';
+import { INK_2, KernelNoticeView, KernelTextProvider, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 
 export type KernelKeepSheetProps = {
@@ -37,6 +38,7 @@ export type KernelKeepSheetProps = {
 export function KernelKeepSheet(props: KernelKeepSheetProps) {
   const { session, owner, text, onClose, items, shown } = props;
   const touched = shown === undefined ? undefined : items[shown];
+  const summaryId = useId();
   const [chosen, setChosen] = useState<readonly KernelKeepItem[] | null>(items.length > 1 && touched !== undefined ? null : items);
   useEffect(() => {
     if (session.account() !== owner) return onClose();
@@ -44,8 +46,8 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   }, [session, owner, onClose]);
   return (
     <KernelTextProvider value={text}>
-      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" onClose={onClose}>
-        {chosen === null && touched !== undefined ? <Choice items={items} touched={touched} onChoose={setChosen} /> : chosen === null || session.account() !== owner ? null : <KeepingAll {...props} items={chosen} />}
+      <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" describedBy={summaryId} onClose={onClose}>
+        {chosen === null && touched !== undefined ? <Choice items={items} touched={touched} onChoose={setChosen} /> : chosen === null || session.account() !== owner ? null : <KeepingAll {...props} items={chosen} summaryId={summaryId} />}
       </Sheet>
     </KernelTextProvider>
   );
@@ -85,9 +87,10 @@ function Kept({ total, name, category, onClose, onOpenKernel }: Pick<KernelKeepS
 }
 
 const NONE: readonly KernelCategory[] = [];
+type KeepingProps = KernelKeepSheetProps & { readonly summaryId: string };
 
 /** Le lot vit hors de la feuille : la fermer le laisse finir tant que le coffre est ouvert. */
-function KeepingAll(props: KernelKeepSheetProps) {
+function KeepingAll(props: KeepingProps) {
   const { session, owner, items, keptBefore = NONE, onEnd } = props;
   const [run, setRun] = useState<KernelKeepRun | null>(null);
   const told = useRef(onEnd);
@@ -100,56 +103,46 @@ function KeepingAll(props: KernelKeepSheetProps) {
   return run === null ? null : <Keeping {...props} run={run} />;
 }
 
-function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }: KernelKeepSheetProps & { readonly run: KernelKeepRun }) {
+function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOpenKernel }: KeepingProps & { readonly run: KernelKeepRun }) {
   const text = useKernelText();
   const { vault } = run;
   const threshold = useKernelThreshold(vault);
   const { kept, incoming, problem } = useStore(run.store);
   const isReadable = useStore(vault.store, ({ readable }) => incoming !== null && readable.includes(incoming.category));
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
-  const [item] = run.left();
-  const total = kept.length + run.left().length;
+  const left = run.left();
+  const total = kept.length + left.length;
   const last = kept.at(-1);
   // Un autre lot envoie déjà tout ceci, ou l'a gardé : rien à montrer deux fois.
-  const isEmpty = item === undefined && last === undefined;
+  const isEmpty = left.length === 0 && last === undefined;
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
-  if (item === undefined) return last === undefined ? null : <Kept total={total} name={items[0]?.name} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
+  if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="grid gap-2 overflow-y-auto px-4 pb-4">
-      {kept.length === 0 ? null : (
-        <p role="status" className="text-center text-caption" style={INK_2}>
-          {text.say('kernel.keep.partial', kept.length, total)}
-        </p>
-      )}
-      <p className="truncate text-center text-body font-medium" style={INK}>
-        {item.name}
-      </p>
-      {incoming === null ? null : (
-        <p className="text-center text-caption" style={INK_2}>
-          {text.say('kernel.keep.filedIn', text.say(TAB_NAMES[incoming.category]))}
-        </p>
-      )}
-      <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
-        {() => {
-          if (problem !== null)
+    <div className="kernel-keep px-4 pb-2">
+      <div className="kernel-keep-stage">
+        <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
+          {() => {
+            if (problem !== null)
+              return (
+                <KernelNoticeView glyph={GLYPHS.warningCircle} title={problemText(text, problem)}>
+                  <ActionButton onClick={run.retry} data={{ 'data-kernel-action': 'keep-retry' }}>
+                    {text.say('kernel.retry')}
+                  </ActionButton>
+                </KernelNoticeView>
+              );
+            if (incoming !== null && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
             return (
-              <KernelNoticeView glyph={GLYPHS.warningCircle} title={problemText(text, problem)}>
-                <ActionButton onClick={run.retry} data={{ 'data-kernel-action': 'keep-retry' }}>
-                  {text.say('kernel.retry')}
-                </ActionButton>
-              </KernelNoticeView>
+              <div className="grid justify-items-center gap-3 py-12">
+                <MeeshyProgressRing label={text.say('kernel.web.sending')} diameter={48} tint={{ solid: 'var(--color-ios-brand)' }} />
+                <span className="text-body" style={INK_2}>
+                  {text.say('kernel.web.sending')}
+                </span>
+              </div>
             );
-          if (incoming !== null && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
-          return (
-            <div className="grid justify-items-center gap-3 py-12">
-              <MeeshyProgressRing label={text.say('kernel.web.sending')} diameter={48} tint={{ solid: 'var(--color-ios-brand)' }} />
-              <span className="text-body" style={INK_2}>
-                {text.say('kernel.web.sending')}
-              </span>
-            </div>
-          );
-        }}
-      </KernelThreshold>
+          }}
+        </KernelThreshold>
+      </div>
+      <KernelKeepList items={left} incoming={incoming} kept={kept.length} summaryId={summaryId} />
     </div>
   );
 }

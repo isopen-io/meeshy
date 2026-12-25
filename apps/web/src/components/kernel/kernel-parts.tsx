@@ -1,10 +1,14 @@
-import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
+import { GLYPHS } from '@/components/glyphs';
+import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
+import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 
 const TextContext = createContext<KernelText | null>(null);
 export const KernelTextProvider = TextContext.Provider;
@@ -22,6 +26,8 @@ export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   DOCUMENT: 'kernel.category.document',
   AUDIO: 'kernel.category.audio',
 };
+
+export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory, GlyphShape>> = { IMAGE: GLYPHS.image, VIDEO: KERNEL_GLYPHS.videoCamera, DOCUMENT: KERNEL_GLYPHS.fileText, AUDIO: KERNEL_GLYPHS.musicNote };
 
 const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   unavailable: 'kernel.error.unavailable',
@@ -123,6 +129,11 @@ export function useBlobUrl(source: Blob | null): string | null {
     return () => URL.revokeObjectURL(made);
   }, [source]);
   return url;
+}
+
+/** La vignette d'un élément, lue dans son manifeste : en mémoire, le temps de l'afficher. */
+export function useThumbnailUrl(thumbnail: Bytes | undefined): string | null {
+  return useBlobUrl(useMemo(() => (thumbnail === undefined ? null : new Blob([thumbnail], { type: 'image/jpeg' })), [thumbnail]));
 }
 
 /** La pastille numérotée d'un élément retenu : la même sur mes Scènes et dans My Kernel. */

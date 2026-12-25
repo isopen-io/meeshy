@@ -78,8 +78,8 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
   const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.say('kernel.web.waitingLocked', waiting) : undefined;
   const kind = status?.codeKind ?? null;
   return (
-    <section className="mx-auto grid w-full max-w-md justify-items-center gap-4 py-6">
-      <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
+    <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
+      <span aria-hidden="true" className="kernel-gate-mark" style={{ color: 'var(--color-ios-brand)' }}>
         <Glyph name="lock" size={32} />
       </span>
       <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt.outcome, shown)} alertId={alertId} />
@@ -98,7 +98,7 @@ export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVa
   if (warning !== null) return warning;
   const title = text.say('kernel.unlock.category', text.say(TAB_NAMES[category]));
   return (
-    <section className="mx-auto grid w-full max-w-md justify-items-center gap-4 py-6">
+    <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <CodeTitle title={title} alert={outcomeText(text, attempt.outcome, attempt.info)} alertId={alertId} />
       <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={send} />
     </section>

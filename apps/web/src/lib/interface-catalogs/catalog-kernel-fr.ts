@@ -72,6 +72,7 @@ const frKernel = {
   'kernel.web.keep.missing.one': '{0} média n’a pas été gardé',
   'kernel.web.keep.missing.other': '{0} médias n’ont pas été gardés',
   'kernel.keep.interrupted': 'Garde interrompue : tu es sorti du Kernel.',
+  'kernel.keep.mediaCount.other': '{0} médias',
   'kernel.keep.partial': '{0} sur {1} déjà gardés',
   'kernel.keep.choice.title': 'Ajouter quoi au Kernel ?',
   'kernel.keep.choice.whole': 'La publication · ses {0} médias',

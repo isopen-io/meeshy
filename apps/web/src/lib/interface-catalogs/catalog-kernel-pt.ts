@@ -74,6 +74,7 @@ const ptKernel = {
   'kernel.web.keep.missing.one': '{0} mídia não foi guardada',
   'kernel.web.keep.missing.other': '{0} mídias não foram guardadas',
   'kernel.keep.interrupted': 'Guarda interrompida: você saiu do Kernel.',
+  'kernel.keep.mediaCount.other': '{0} mídias',
   'kernel.keep.partial': '{0} de {1} já guardadas',
   'kernel.keep.choice.title': 'Adicionar o que ao Kernel?',
   'kernel.keep.choice.whole': 'A publicação · suas {0} mídias',
