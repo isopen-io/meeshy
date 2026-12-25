@@ -6,7 +6,6 @@ import {
   type PresentedMemberCount,
 } from '@meeshy/shared/utils/member-visibility';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
-import { conversationActiveMemberCountSelect } from '../conversations/utils/active-member-count';
 import { idParts } from '../../utils/read-by-ids';
 
 /**
@@ -24,7 +23,7 @@ export async function memberCountsServedTo(
 ): Promise<(conversationId: string) => PresentedMemberCount> {
   const parts = await Promise.all(idParts(conversationIds).map((ids) => prisma.participant.groupBy({
     by: ['conversationId'],
-    where: { conversationId: { in: ids }, ...conversationActiveMemberCountSelect.participants.where },
+    where: { conversationId: { in: ids }, ...PARTICIPATION_VIVANTE },
     _count: { _all: true },
   })));
   const counts = new Map(parts.flat().map((row) => [row.conversationId, row._count._all]));
