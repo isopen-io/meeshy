@@ -289,13 +289,13 @@ extension MessagePersistenceActor {
         readByAllAt: Date?,
         updatedAt: Date
     ) async throws {
-        // Snapshot the optimistic attachments BEFORE the UPDATE overwrites
-        // them — adoption pairs each new attachment with the optimistic
-        // file:// URL we just replaced. A pre-write read is safe: adoption
-        // is idempotent and the worst race (row gone) yields a no-op.
+        // Snapshot the optimistic attachments BEFORE the UPDATE overwrites them: adoption pairs each new attachment
+        // with the file:// URL we just replaced. It is idempotent, and the worst race (row gone) yields a no-op.
         let existing = try await dbWriter.read { db in
             try MessageRecord.filter(Column("localId") == localId).fetchOne(db)
         }
+        // Supprimé avant que l'écho de son envoi n'arrive : l'écho n'en rend rien (#26403).
+        guard existing?.deletedAt == nil else { return }
         let affectedConversationId = existing?.conversationId
         // Une ligne chiffrée de bout en bout ne s'écrit qu'opaque, et sa pièce
         // n'a pas de copie hors de son coffre (#12952).
@@ -306,11 +306,9 @@ extension MessagePersistenceActor {
             await SentMediaCopyCarry(previousJson: oldAtts, servedJson: newAtts, messageFlags: existing?.effectFlags ?? 0).perform()
         }
         try await dbWriter.write { db in
-            // `COALESCE(?, col)` keeps the existing blob when the caller passes
-            // `nil`. A server ACK echo never *removes* a message's attachments
-            // or reactions; a media echo that races server-side processing can
-            // legitimately arrive attachment-less, and a hard overwrite would
-            // blank the optimistic file:// preview into an empty bubble.
+            // `COALESCE(?, col)` keeps the existing blob when the caller passes `nil`. A server ACK echo never *removes*
+            // a message's attachments or reactions; a media echo that races server-side processing can legitimately
+            // arrive attachment-less, and a hard overwrite would blank the optimistic file:// preview.
             try db.execute(
                 sql: """
                     UPDATE messages
