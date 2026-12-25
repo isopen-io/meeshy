@@ -155,7 +155,7 @@ function buildReportApp(authContext = makeAuthContext()) {
     user: { findUnique: async () => ({ id: '507f1f77bcf86cd799439012' }) },
     message: { findUnique: async () => ({ conversationId: '507f1f77bcf86cd799439088' }) },
     conversation: { findUnique: async () => ({ id: '507f1f77bcf86cd799439014' }) },
-    participant: { findFirst: async () => ({ id: 'p1' }) },
+    participant: { findFirst: async () => ({ id: 'p1', isActive: true }) },
   } as any);
   app.decorate('authenticate', async (request: any) => {
     request.authContext = authContext;
