@@ -141,8 +141,9 @@ extension KernelVaultModel {
 struct KernelChatsDoor {
     enum Answer: Equatable { case reachable, gone, unreachable }
 
+    /// Le cache suffit pour une conversation qu'il dit active ; inactive ou absente, la passerelle tranche.
     var known: @MainActor (String) async -> Bool = { id in
-        await CacheCoordinator.shared.conversations.load(for: "list").snapshot()?.contains { $0.id == id } ?? false
+        await CacheCoordinator.shared.conversations.load(for: "list").snapshot()?.contains { $0.id == id && $0.isActive } ?? false
     }
     /// Supprimée pour tous, une conversation est encore servie, `isActive` à faux.
     var ask: @MainActor (String) async throws -> Bool? = { try await ConversationService.shared.getByIdTypedRefusals($0).isActive }

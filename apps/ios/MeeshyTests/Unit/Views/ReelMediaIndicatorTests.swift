@@ -145,10 +145,8 @@ final class ReelPageMotionAndAvatarTests: XCTestCase {
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
         XCTAssertFalse(page.contains(".easeInOut("))
         XCTAssertFalse(page.contains(".spring("))
-        XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 1)
-        let chrome = AppSourceGuard.stripComments(
-            try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageChrome.swift"))
-        XCTAssertTrue(chrome.contains("SocialTranslationMark("), "la langue du réel bascule par la marque commune, qui porte son animation")
+        XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 1,
+                       "la description se déplie par le kit ; la traduction s'ouvre dans sa feuille (#26310)")
     }
 }
 

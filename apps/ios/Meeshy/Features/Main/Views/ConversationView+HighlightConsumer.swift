@@ -16,7 +16,7 @@ struct ConversationHighlightConsumer {
     let router: Router
     let conversationId: String?
     let isLoaded: (String) -> Bool
-    let loadAround: (String) async -> Void
+    let loadAround: @MainActor (String) async -> Void
     let scrollTo: (String) -> Void
 
     /// La demande ne se retire qu'à l'instant de viser (#26056) : sous deux feuilles qui partent l'une après l'autre, la
