@@ -317,7 +317,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/conversationCard.ts#0': 'mesure-effectif-servi',
   'services/conversationCard.ts#1': 'mesure-effectif-servi',
   'services/world/worldConversation.ts#0': 'mesure-effectif-servi',
-  'services/ConversationStatsService.ts#0': 'mesure-effectif-servi',
   'services/conversations/ensureGlobalConversationMembership.ts#0': 'mesure-effectif-servi',
   'services/notifications/fanout/member-joined.ts#0': 'mesure-effectif-servi',
   'services/messaging/viewOnceAudience.ts#0': 'mesure-denominateur-destructif',

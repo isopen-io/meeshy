@@ -104,7 +104,6 @@ import type {
   SocketIOMessage,
 } from '@meeshy/shared/types/socketio-events';
 import { CLIENT_EVENTS, SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { conversationStatsService } from '../services/ConversationStatsService';
 import type { Message } from '@meeshy/shared/types/index';
 import { buildMessageNewPayload } from './messageNewPayload';
 import { resolveWireSenderId } from './messageEditedPayload';
@@ -2423,18 +2422,6 @@ export class MeeshySocketIOManager {
           logger.warn(`Translation transform failed for message ${message.id}`, { error });
         }
       }
-
-      // Fire stats update as true fire-and-forget — it is a non-critical DB side-effect
-      // (cache warm-up for `conversation:stats`). Previously awaited via Promise.allSettled,
-      // which blocked the broadcast by the full duration of the MongoDB write (~10–50ms).
-      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
-        this.prisma,
-        conversationId,
-        message.originalLanguage || 'fr',
-        () => this.getConnectedUsers()
-      ).catch(error => {
-        logger.warn(`⚠️ [PERF] Erreur calcul stats (non-bloquant): ${error}`);
-      });
 
       // Construire le payload de message pour broadcast - compatible avec les types existants
       // CORRECTION CRITIQUE: Utiliser l'ObjectId normalisé pour cohérence client-serveur

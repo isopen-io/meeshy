@@ -6211,17 +6211,6 @@ describe('MeeshySocketIOManager', () => {
   // -------------------------------------------------------------------------
 
   describe('_broadcastNewMessage - stats catch warn', () => {
-    it('logs warning when conversationStatsService.updateOnNewMessage rejects', async () => {
-      const { conversationStatsService } = jest.requireMock('../../services/ConversationStatsService') as any;
-      conversationStatsService.updateOnNewMessage.mockRejectedValueOnce(new Error('stats fail'));
-      prisma.conversation.findUnique.mockResolvedValue(null);
-      prisma.participant.findMany.mockResolvedValue([]);
-
-      const msg = makeMessage({ conversationId: 'conv-123456789012' });
-      await expect(manager.broadcastMessage(msg, 'conv-123456789012')).resolves.not.toThrow();
-      // Broadcast should still emit MESSAGE_NEW despite stats failure
-      expect(ioState.toEmit).toHaveBeenCalledWith(SERVER_EVENTS.MESSAGE_NEW, expect.anything());
-    });
   });
 
   // -------------------------------------------------------------------------

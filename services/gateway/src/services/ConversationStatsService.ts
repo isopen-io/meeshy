@@ -1,5 +1,6 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -41,17 +42,41 @@ export interface ConversationStats {
   updatedAt: Date;
 }
 
+/** Ce qui se garde une heure : les comptes. Qui est en ligne se relit à chaque lecture. */
+type ConversationCounts = Omit<ConversationStats, 'onlineUsers'>;
+
 interface CacheEntry {
-  stats: ConversationStats;
+  counts: ConversationCounts;
   expiresAt: number;
 }
 
+/** La conversation visée, résolue une fois. `global` : ses membres sont tous les comptes actifs. */
+interface ResolvedConversation {
+  readonly id: string;
+  readonly global: boolean;
+}
+
+const GLOBAL_IDENTIFIER = 'meeshy';
+
+const countByLanguage = (rows: ReadonlyArray<{ language: string; count: number }>): Record<string, number> =>
+  rows.reduce<Record<string, number>>((totals, { language, count }) => {
+    // Deux codes bruts (`en`, `en-US`) tombent sur la même clé : leurs comptes s'ajoutent.
+    const key = canonicalStatLanguage(language);
+    return { ...totals, [key]: (totals[key] || 0) + count };
+  }, {});
+
+/**
+ * Les statistiques servies à l'ouverture d'une conversation (`conversation:stats`) et dans la réponse d'une édition ou
+ * d'une suppression.
+ *
+ * Rien ne les met à jour à l'envoi (#26466) : le recalcul y coûtait à chaque message un temps proportionnel à TOUS les
+ * connectés de la passerelle, et comptait chaque message deux fois.
+ */
 export class ConversationStatsService {
   private static instance: ConversationStatsService | null = null;
   private readonly cache = new Map<string, CacheEntry>();
   private readonly ttlMs: number;
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
-  private readonly updateLocks = new Map<string, Promise<void>>();
 
   private constructor(ttlMs: number = 60 * 60 * 1000) { // 1h par défaut
     this.ttlMs = ttlMs;
@@ -75,261 +100,88 @@ export class ConversationStatsService {
     return this.instance;
   }
 
-  public getActiveConversationIds(): string[] {
-    return Array.from(this.cache.keys()).filter((id) => {
-      const entry = this.cache.get(id)!;
-      return Date.now() < entry.expiresAt;
-    });
-  }
-
-  public invalidate(conversationId: string): void {
-    this.cache.delete(conversationId);
-  }
-
-  private isValid(entry?: CacheEntry | null): entry is CacheEntry {
-    return !!entry && Date.now() < entry.expiresAt;
-  }
-
   public async getOrCompute(
     prisma: PrismaClient,
     conversationId: string,
     getConnectedUserIds: () => string[]
   ): Promise<ConversationStats> {
-    const existing = this.cache.get(conversationId);
-    if (this.isValid(existing)) {
-      return existing!.stats;
+    const conversation = await this.resolveConversation(prisma, conversationId);
+    if (!conversation) {
+      return { messagesPerLanguage: {}, participantsPerLanguage: {}, participantCount: 0, onlineUsers: [], updatedAt: new Date() };
     }
+    const [counts, onlineUsers] = await Promise.all([
+      this.countsOf(prisma, conversationId, conversation),
+      this.onlineUsersOf(prisma, conversation, getConnectedUserIds()),
+    ]);
+    return { ...counts, onlineUsers };
+  }
 
-    const stats = await this.computeStats(prisma, conversationId, getConnectedUserIds);
-    this.cache.set(conversationId, {
-      stats,
-      expiresAt: Date.now() + this.ttlMs
+  private async resolveConversation(prisma: PrismaClient, conversationId: string): Promise<ResolvedConversation | null> {
+    const global = conversationId === GLOBAL_IDENTIFIER;
+    const row = await prisma.conversation.findFirst({
+      where: global ? { identifier: GLOBAL_IDENTIFIER } : { id: conversationId },
+      select: { id: true },
     });
-    return stats;
+    return row ? { id: row.id, global } : null;
   }
 
-  public async updateOnNewMessage(
-    prisma: PrismaClient,
-    conversationId: string,
-    messageLanguage: string,
-    getConnectedUserIds: () => string[]
-  ): Promise<ConversationStats> {
-    // Serialized per conversationId: two messages landing back-to-back in the
-    // same conversation must not both read the pre-increment snapshot across
-    // the `await computeOnlineUsers` below, which would drop one increment.
-    return this.withConversationLock(conversationId, async () => {
-      const existing = this.cache.get(conversationId);
-      if (!this.isValid(existing)) {
-        // Recompute from DB if not present/expired
-        return await this.getOrCompute(prisma, conversationId, getConnectedUserIds);
-      }
+  private async countsOf(prisma: PrismaClient, key: string, conversation: ResolvedConversation): Promise<ConversationCounts> {
+    const cached = this.cache.get(key);
+    if (cached && Date.now() < cached.expiresAt) return cached.counts;
 
-      // Incremental update on message language count
-      const stats = { ...existing!.stats };
-      stats.messagesPerLanguage = { ...stats.messagesPerLanguage };
-      const incLang = canonicalStatLanguage(messageLanguage);
-      stats.messagesPerLanguage[incLang] = (stats.messagesPerLanguage[incLang] || 0) + 1;
-
-      // Refresh online users snapshot quickly (cheap intersection)
-      stats.onlineUsers = await this.computeOnlineUsers(prisma, conversationId, getConnectedUserIds());
-      stats.updatedAt = new Date();
-
-      this.cache.set(conversationId, {
-        stats,
-        expiresAt: Date.now() + this.ttlMs
-      });
-      return stats;
-    });
+    const counts = await this.computeCounts(prisma, conversation);
+    this.cache.set(key, { counts, expiresAt: Date.now() + this.ttlMs });
+    return counts;
   }
 
-  /**
-   * Chains `fn` after any in-flight update for the same key so concurrent
-   * callers never interleave a read-modify-write on the same cache entry.
-   * Self-cleaning: the lock entry is removed once its chain drains, so
-   * `updateLocks` only holds entries for conversations with an update
-   * in flight (bounded by concurrency, not by total conversations ever seen).
-   */
-  private async withConversationLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
-    const previous = this.updateLocks.get(key) ?? Promise.resolve();
-    const result = previous.then(fn, fn);
-    const settled = result.then(
-      () => undefined,
-      () => undefined
-    );
-    this.updateLocks.set(key, settled);
-    settled.finally(() => {
-      if (this.updateLocks.get(key) === settled) {
-        this.updateLocks.delete(key);
-      }
-    });
-    return result;
-  }
-
-  public async recompute(
-    prisma: PrismaClient,
-    conversationId: string,
-    getConnectedUserIds: () => string[]
-  ): Promise<ConversationStats> {
-    const stats = await this.computeStats(prisma, conversationId, getConnectedUserIds);
-    this.cache.set(conversationId, { stats, expiresAt: Date.now() + this.ttlMs });
-    return stats;
-  }
-
-  private async computeStats(
-    prisma: PrismaClient,
-    conversationId: string,
-    getConnectedUserIds: () => string[]
-  ): Promise<ConversationStats> {
-    // Résoudre l'ID réel de la conversation si c'est un identifiant
-    let realConversationId = conversationId;
-    let isGlobalConversation = false;
-    
-    if (conversationId === "meeshy") {
-      const globalConversation = await prisma.conversation.findFirst({
-        where: { identifier: "meeshy" }
-      });
-      
-      if (globalConversation) {
-        realConversationId = globalConversation.id;
-        isGlobalConversation = true;
-      } else {
-        // Si la conversation globale n'existe pas, retourner des stats vides
-        return {
-          messagesPerLanguage: {},
-          participantsPerLanguage: {},
-          participantCount: 0,
-          onlineUsers: [],
-          updatedAt: new Date()
-        };
-      }
-    } else {
-      // Vérifier si c'est une conversation normale
-      const conversation = await prisma.conversation.findFirst({
-        where: { id: conversationId }
-      });
-      
-      if (!conversation) {
-        return {
-          messagesPerLanguage: {},
-          participantsPerLanguage: {},
-          participantCount: 0,
-          onlineUsers: [],
-          updatedAt: new Date()
-        };
-      }
-    }
-
-    // Messages per language
-    const messagesAgg = await prisma.message.groupBy({
-      by: ['originalLanguage'],
-      where: { conversationId: realConversationId, deletedAt: null },
-      _count: { _all: true }
-    }).catch(() => [] as any[]);
-
-    const messagesPerLanguage: Record<string, number> = {};
-    for (const row of messagesAgg) {
-      // Somme (jamais assignation) : deux codes bruts distincts — `'en'` et
-      // `'en-US'` — canonicalisent vers la même clé, leurs comptes doivent
-      // fusionner, pas s'écraser l'un l'autre.
-      const lang = canonicalStatLanguage(row.originalLanguage);
-      messagesPerLanguage[lang] = (messagesPerLanguage[lang] || 0) + row._count._all;
-    }
-
-    // Participants and participants per language
-    let participantCount = 0;
-    const participantsPerLanguage: Record<string, number> = {};
-    
-    if (isGlobalConversation) {
-      const users = await prisma.user.findMany({
-        where: { isActive: true },
-        select: { id: true, systemLanguage: true }
-      }).catch(() => []);
-      participantCount = users.length;
-      for (const u of users) {
-        const lang = canonicalStatLanguage(u.systemLanguage);
-        participantsPerLanguage[lang] = (participantsPerLanguage[lang] || 0) + 1;
-      }
-    } else {
-      const members = await prisma.participant.findMany({
-        where: {
-          conversationId: realConversationId,
-          isActive: true,
-          // Note: userId is required field, no need to filter nulls
-        },
-        select: { user: { select: { id: true, systemLanguage: true } } }
-      }).catch(() => [] as any[]);
-      participantCount = members.length;
-      for (const m of members) {
-        // Sécurité supplémentaire si user est null
-        if (m.user) {
-          const lang = canonicalStatLanguage(m.user.systemLanguage);
-          participantsPerLanguage[lang] = (participantsPerLanguage[lang] || 0) + 1;
-        }
-      }
-    }
-
-    // Online users snapshot. Pass the RAW identifier (not realConversationId): computeOnlineUsers
-    // re-derives the global flag by comparing its argument to the "meeshy" literal, and the global
-    // conversation has no Participant rows — handing it the resolved ObjectId sends it down the
-    // participant-filter branch, which finds nothing and yields []. Mirrors updateOnNewMessage.
-    const onlineUsers = await this.computeOnlineUsers(prisma, conversationId, getConnectedUserIds());
-
+  private async computeCounts(prisma: PrismaClient, conversation: ResolvedConversation): Promise<ConversationCounts> {
+    const [messages, languages] = await Promise.all([
+      prisma.message.groupBy({
+        by: ['originalLanguage'],
+        where: { conversationId: conversation.id, deletedAt: null },
+        _count: { _all: true }
+      }).catch(() => []),
+      this.memberLanguages(prisma, conversation).catch(() => []),
+    ]);
     return {
-      messagesPerLanguage,
-      participantCount,
-      participantsPerLanguage,
-      onlineUsers,
+      messagesPerLanguage: countByLanguage(messages.map((row) => ({ language: row.originalLanguage, count: row._count._all }))),
+      participantCount: languages.length,
+      participantsPerLanguage: countByLanguage(languages.flatMap((language) => (language === null ? [] : [{ language, count: 1 }]))),
       updatedAt: new Date()
     };
   }
 
-  private async computeOnlineUsers(
+  /** Une entrée par membre présent ; `null` pour un membre sans compte (invité, compte effacé). */
+  private async memberLanguages(prisma: PrismaClient, conversation: ResolvedConversation): Promise<Array<string | null>> {
+    if (conversation.global) {
+      const users = await prisma.user.findMany({ where: { isActive: true }, select: { systemLanguage: true } });
+      return users.map((user) => user.systemLanguage);
+    }
+    const members = await prisma.participant.findMany({
+      where: { conversationId: conversation.id, ...PARTICIPATION_VIVANTE },
+      select: { user: { select: { systemLanguage: true } } }
+    });
+    return members.map((member) => member.user?.systemLanguage ?? null);
+  }
+
+  /** Part des membres de LA conversation, jamais de tous les connectés de la passerelle. */
+  private async onlineUsersOf(
     prisma: PrismaClient,
-    conversationId: string,
-    connectedUserIds: string[]
+    conversation: ResolvedConversation,
+    connectedUserIds: readonly string[]
   ): Promise<OnlineUserInfo[]> {
     if (connectedUserIds.length === 0) return [];
-
-    let allowedIds: string[] = connectedUserIds;
-    
-    // Résoudre l'ID réel de la conversation si c'est un identifiant
-    let realConversationId = conversationId;
-    let isGlobalConversation = false;
-    
-    if (conversationId === "meeshy") {
-      const globalConversation = await prisma.conversation.findFirst({
-        where: { identifier: "meeshy" }
-      });
-      
-      if (globalConversation) {
-        realConversationId = globalConversation.id;
-        isGlobalConversation = true;
-      } else {
-        return []; // Conversation globale n'existe pas
-      }
-    } else {
-      // Vérifier si c'est une conversation normale
-      const conversation = await prisma.conversation.findFirst({
-        where: { id: conversationId },
-        select: { id: true }
-      });
-
-      if (!conversation) {
-        return []; // Conversation n'existe pas
-      }
-    }
-    
-    if (!isGlobalConversation) {
-      const members = await prisma.participant.findMany({
-        where: { conversationId: realConversationId, isActive: true, userId: { in: connectedUserIds } },
-        select: { userId: true }
-      }).catch(() => [] as any[]);
-      allowedIds = members.map((m: any) => m.userId);
-      if (allowedIds.length === 0) return [];
-    }
+    const connected = new Set(connectedUserIds);
+    const online = conversation.global
+      ? [...connected]
+      : (await prisma.participant.findMany({
+          where: { conversationId: conversation.id, ...PARTICIPATION_VIVANTE },
+          select: { userId: true }
+        }).catch(() => [])).flatMap(({ userId }) => (userId !== null && connected.has(userId) ? [userId] : []));
+    if (online.length === 0) return [];
 
     const users = await prisma.user.findMany({
-      where: { id: { in: allowedIds } },
+      where: { id: { in: online } },
       select: {
         id: true,
         username: true,
@@ -353,5 +205,3 @@ export class ConversationStatsService {
 }
 
 export const conversationStatsService = ConversationStatsService.getInstance();
-
-
