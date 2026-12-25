@@ -74,7 +74,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelPinEntry
-import me.meeshy.core.kernel.screen.KernelPinKindLaw
 import me.meeshy.core.kernel.screen.KernelPinPadLook
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.AccessibilityAnnouncer
@@ -108,18 +107,21 @@ private fun padAccent(): Color = LocalKernelHostTint.current ?: MeeshyPalette.In
 private class PinPadState(private val scope: CoroutineScope) {
     var entry by mutableStateOf(KernelPinEntry())
         private set
-    private var chosen by mutableStateOf(KernelCodeKind.DIGITS)
+    /** Le clavier que la personne a pris, à la bascule ou en y tapant ; la forme servie n'y touche plus. */
+    private var chosen by mutableStateOf<KernelCodeKind?>(null)
     private var beat by mutableStateOf<Job?>(null)
 
-    fun shown(served: KernelCodeKind?): KernelCodeKind = KernelPinKindLaw.shown(served, chosen, entry.code)
+    fun shown(served: KernelCodeKind?): KernelCodeKind = chosen ?: served ?: KernelCodeKind.DIGITS
 
     val isBeating: Boolean get() = beat != null
 
     fun type(text: String) {
+        chosen = KernelCodeKind.ALPHANUMERIC
         entry = KernelPinEntry(text)
     }
 
     fun tap(key: String, minimumLength: Int, onSubmit: (String, KernelCodeKind) -> Unit) {
+        chosen = KernelCodeKind.DIGITS
         val tap = entry.tap(key, minimumLength)
         entry = tap.entry
         tap.submitted?.let { submitAfterTheLastDot(it, KernelCodeKind.DIGITS, onSubmit) }
@@ -160,8 +162,8 @@ private class PinPadState(private val scope: CoroutineScope) {
  * surface leur donne et rebondissent, chaque point rempli grossit, le DERNIER se remplit sous les yeux avant que le code
  * parte, et les points pleins ondulent tant que l'hôte vérifie le code puis déchiffre ce qu'il ouvre. TalkBack entend
  * « chiffre saisi », jamais le chiffre. Un code ne part jamais d'un pavé quitté : le battement s'annule si l'écran part
- * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; le pavé s'ouvre
- * dedans, sans bascule. [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
+ * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; elle ne
+ * choisit que le clavier de départ — périmée, elle ne doit pas rendre le bon code insaisissable. [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
  */
 @Composable
 internal fun KernelPinPad(
@@ -198,7 +200,7 @@ internal fun KernelPinPad(
             PinHeader(title, subtitle)
             val shown = state.shown(kind)
             PinEntryArea(state, shown, side, warning, isWorking, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
-            if (allowsAlphanumeric && KernelPinKindLaw.offersSwitch(kind, shown)) {
+            if (allowsAlphanumeric) {
                 PinKindSwitch(shown, enabled = !state.isBeating && !isWorking) { state.switchFrom(shown) }
             }
         }

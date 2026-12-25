@@ -24,7 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** #22929 — le pavé du coffre s'ouvre dans la forme de son code, et la bascule ne reste que lorsqu'on l'ignore. */
+/** #22929 — le pavé du coffre s'ouvre dans la forme de son code, et l'autre clavier reste toujours à un geste. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en")
 class KernelPinPadKindTest {
@@ -59,18 +59,20 @@ class KernelPinPadKindTest {
     private fun hasKeys() = compose.onAllNodes(hasContentDescription("5") and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
 
     @Test
-    fun `a digit code opens on the keys, without a switch`() {
+    fun `a digit code opens on the keys, and letters stay within reach`() {
         pad(KernelCodeKind.DIGITS)
         assertThat(hasKeys()).isTrue()
-        assertThat(shows(TO_LETTERS)).isFalse()
+        compose.onNodeWithText(TO_LETTERS).performScrollTo().performClick()
+        assertThat(hasField()).isTrue()
     }
 
     @Test
-    fun `a letter code opens on its field, ready to type, without a switch`() {
+    fun `a letter code opens on its field, ready to type, and the keys stay within reach`() {
         pad(KernelCodeKind.ALPHANUMERIC)
         assertThat(hasField()).isTrue()
-        assertThat(shows(TO_DIGITS)).isFalse()
         compose.onNode(isFocused()).assertExists()
+        compose.onNodeWithText(TO_DIGITS).performScrollTo().performClick()
+        assertThat(hasKeys()).isTrue()
     }
 
     @Test
@@ -107,7 +109,7 @@ class KernelPinPadKindTest {
     fun `the vault gate opens in the form of its code`() {
         gate(category = null)
         assertThat(hasField()).isTrue()
-        assertThat(shows(TO_DIGITS)).isFalse()
+        assertThat(shows(TO_DIGITS)).isTrue()
     }
 
     @Test
