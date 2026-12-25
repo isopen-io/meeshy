@@ -7,7 +7,7 @@ import { bandOccupant } from './composer-field-band';
  * « jamais deux bandes empilées », #22708).
  */
 const at = (overrides: Partial<Parameters<typeof bandOccupant>[0]> = {}) =>
-  bandOccupant({ recording: false, panelOpen: false, wandOpen: false, emojiRailOpen: false, ...overrides });
+  bandOccupant({ recording: false, panelOpen: false, mentionsOpen: false, languageAsked: false, wandOpen: false, translationOffered: false, emojiRailOpen: false, ...overrides });
 
 describe('l’occupant de la bande', () => {
   test('rien d’ouvert : la bande est vide', () => {
@@ -23,5 +23,20 @@ describe('l’occupant de la bande', () => {
   test('panneau (+) ouvert ou prise en cours : la bande est vide, quoi qu’on ait ouvert', () => {
     expect(at({ panelOpen: true, wandOpen: true })).toBe('empty');
     expect(at({ recording: true, emojiRailOpen: true })).toBe('empty');
+  });
+
+  test('l’offre de traduire la conversation passe après le détail d’une protection, avant les emojis (#26427)', () => {
+    expect(at({ translationOffered: true })).toBe('translationOffer');
+    expect(at({ translationOffered: true, emojiRailOpen: true })).toBe('translationOffer');
+    expect(at({ translationOffered: true, wandOpen: true })).toBe('wand');
+    expect(at({ translationOffered: true, recording: true })).toBe('empty');
+    expect(at({ translationOffered: true, panelOpen: true })).toBe('empty');
+  });
+
+  test('les mentions et la question de langue passent avant l’offre : elles ont leur propre couche, l’offre attend', () => {
+    expect(at({ translationOffered: true, mentionsOpen: true })).toBe('empty');
+    expect(at({ translationOffered: true, languageAsked: true })).toBe('empty');
+    expect(at({ mentionsOpen: true, wandOpen: true })).toBe('wand');
+    expect(at({ mentionsOpen: true, emojiRailOpen: true })).toBe('emojiRail');
   });
 });
