@@ -69,7 +69,7 @@ import { legacyMemberRole } from './legacyMemberRole';
 import { newMemberRefusal } from '../conversations/newMemberAdmission';
 import { cutClearTalkieOnEndToEndReturn, pairsSealedBeforeReturn } from '../conversations/endToEndReturnTalkieCut';
 import { settleReplayedRow } from './writtenRegimeSettlement';
-import { isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
+import { admissionReadFailed, isRetryableMessageWrite, MESSAGE_SEND_RETRY_AFTER_SECONDS } from './retryableWrite';
 
 const logger = enhancedLogger.child({ module: 'MessagingService' });
 
@@ -444,13 +444,13 @@ export class MessagingService {
       //      La requête est ensuite RÉÉCRITE avec l'instantané ADMIS : ce que
       //      le transport a reçu (nature déclarée comprise) n'atteint jamais
       //      `metadata.attachmentReplyTo`, seule la nature relue du MIME y
-      //      entre. La route REST relit la même garde plus tôt pour répondre
-      //      en 400 ; la seconde lecture est redondante mais inoffensive.
+      //      entre. La route REST ne la rejoue pas (#26466) : elle rend ce
+      //      refus en 400.
       const citation = await admitAttachmentReply(this.prisma, {
         conversationId,
         senderParticipantId: participant.id, replyToId: request.replyToId,
         attachmentReplyTo: request.attachmentReplyTo
-      });
+      }).catch(admissionReadFailed);
       if (!citation.ok) {
         logger.info('reply citation refused', { ...corr, conversationId, reason: citation.reason });
         return this.createErrorResponse(citation.reason ?? 'Message cité invalide');
@@ -467,7 +467,7 @@ export class MessagingService {
         conversationId,
         senderParticipantId: participant.id,
         storyReplyToId: request.storyReplyToId
-      });
+      }).catch(admissionReadFailed);
       if (!storyCitation.ok) {
         logger.info('story reply citation refused', { ...corr, conversationId, reason: storyCitation.reason });
         return this.createErrorResponse(storyCitation.reason ?? 'Story citée invalide');

@@ -47,7 +47,6 @@ import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
 import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
-import { admitAttachmentReply } from '../../services/messaging/attachmentReplyAdmission';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
 import { GUEST_ATTACHMENT_REFUSAL_CODES } from '@meeshy/shared/types/guest-attachment-kinds';
 import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../../services/messaging/conversationWriteAdmission';
@@ -431,17 +430,7 @@ export function registerSendMessageRoute(
       // MessagingService unifié — instance partagée construite une seule fois
       const messagingService = getMessagingService();
 
-      // #6164 / #6601 — CITER UN MESSAGE, ET SA PIÈCE NOMMÉE. `replyToId` est
-      // refusé s'il ne désigne pas un message vivant de CETTE conversation ;
-      // une pièce citée en plus est refusée si elle n'appartient pas à ce
-      // message. Les deux bornes vivent au site unique `admitAttachmentReply` —
-      // tout transport qui porte ces champs passe par elle, jamais par une
-      // transcription locale.
-      const citation = await admitAttachmentReply(prisma, { conversationId, senderParticipantId: participantId, replyToId, attachmentReplyTo });
-      if (!citation.ok) {
-        return sendBadRequest(reply, citation.reason ?? 'Pièce jointe citée invalide');
-      }
-
+      // La citation (`replyToId`, pièce nommée) se juge dans `handleMessage`, comme au socket, après le contrôle de rejeu.
       const messageRequest = {
         conversationId,
         content: content || '',
@@ -482,11 +471,8 @@ export function registerSendMessageRoute(
         // #26050 — jugés par `admitBringSend`, à l'écriture.
         ...(bringSent === undefined ? {} : { bringSent }),
         ...(bringReplyTo === undefined ? {} : { bringReplyTo }),
-        // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
-        // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
-        // sous `metadata.attachmentReplyTo` par le site unique de composition
-        // (`clientDeclaredMetadata`).
-        attachmentReplyTo: citation.snapshot ?? undefined,
+        // Le seul identifiant demandé : `handleMessage` le remplace par l'instantané admis, nature relue du MIME.
+        attachmentReplyTo,
         // Le FAIT du chiffrement, c'est la présence du chiffré — pas un booléen
         // posé à côté. Gater sur `isEncrypted` perdait dans les DEUX sens : un
         // chiffré sans le drapeau était jeté (alors que le `.refine()` ci-dessus
