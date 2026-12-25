@@ -365,7 +365,7 @@ jest.mock('../../services/MessageReadStatusService.js', () => ({
 }));
 
 jest.mock('../../services/PushNotificationService', () => ({
-  PushNotificationService: jest.fn().mockImplementation(() => ({
+  getPushNotificationService: jest.fn(() => ({
     sendPushNotification: jest.fn().mockResolvedValue(undefined),
   })),
 }));

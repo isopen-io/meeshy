@@ -195,6 +195,7 @@ export class PushNotificationService {
   private apnsClientProduction: any = null;
   private apnsClientSandbox: any = null;
   private initialized = false;
+  private initializing: Promise<void> | null = null;
 
   // Circuit breakers prevent hammering FCM/APNs during outages.
   // OPEN after 5 consecutive failures; recovers after 60s with 2 probe successes.
@@ -242,13 +243,14 @@ export class PushNotificationService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  /**
-   * Initialize push notification providers
-   * Called lazily on first use
-   */
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
+  /** Ouvre les transports au premier envoi. Les envois qui arrivent pendant l'ouverture l'attendent, ils ne la rejouent pas. */
+  initialize(): Promise<void> {
+    if (this.initialized) return Promise.resolve();
+    this.initializing ??= this.openTransports().finally(() => { this.initializing = null; });
+    return this.initializing;
+  }
 
+  private async openTransports(): Promise<void> {
     if (!config.enabled) {
       pushLogger.info('Push notifications disabled');
       this.initialized = true;
@@ -977,7 +979,7 @@ export class PushNotificationService {
   }
 }
 
-// Singleton instance
+/** Le seul exemplaire de la passerelle : ses disjoncteurs sont ceux que l'écran d'administration montre (#26468). */
 let pushNotificationServiceInstance: PushNotificationService | null = null;
 
 export function getPushNotificationService(prisma: PrismaClient): PushNotificationService {

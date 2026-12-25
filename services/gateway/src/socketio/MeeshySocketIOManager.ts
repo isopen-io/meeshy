@@ -80,7 +80,7 @@ import { MessageReadStatusService } from '../services/MessageReadStatusService.j
 import { ConversationBridgeService } from '../services/ConversationBridgeService';
 import type { ConversationBridge } from '@meeshy/shared/types/conversation-bridge';
 import { EmailService } from '../services/EmailService';
-import { PushNotificationService } from '../services/PushNotificationService';
+import { getPushNotificationService } from '../services/PushNotificationService';
 import { NotificationService } from '../services/notifications/NotificationService';
 import { setSharedNotificationService } from '../services/notifications/notification-service-registry';
 import { PrivacyPreferencesService } from '../services/PrivacyPreferencesService';
@@ -1288,7 +1288,7 @@ export class MeeshySocketIOManager {
       this.notificationService.setSocketIO(this.io, this.userSockets);
 
       // Wire push notifications
-      const pushService = new PushNotificationService(this.prisma);
+      const pushService = getPushNotificationService(this.prisma);
       this.notificationService.setPushNotificationService(pushService);
 
       // Wire email for immediate high-priority notifications
