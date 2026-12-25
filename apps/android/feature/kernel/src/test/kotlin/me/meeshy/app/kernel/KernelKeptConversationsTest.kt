@@ -184,6 +184,20 @@ class KernelKeptConversationsTest {
         assertThat(plain.isTranslated).isFalse()
     }
 
+    @Test
+    fun `a translated voice without its own words, or in a language the reader does not read, gives way to the original`() {
+        val english = KernelKeptPiece(KernelKeptPiece.TRANSLATED_AUDIO, 10, 10, "audio/mp4", of = 0, language = "en")
+        val wordless = KernelKeptPiece(KernelKeptPiece.ORIGINAL, 0, 10, "audio/mp4", transcript = KernelKeptCaption("Bonjour", "fr"))
+        val worded = wordless.copy(transcript = KernelKeptCaption("Bonjour", "fr", listOf(KernelKeptTranslation("en", "Hello"))))
+
+        listOf(wordless to listOf("en"), worded to listOf("fr", "en"), worded to emptyList()).forEach { (original, languages) ->
+            val served = KernelKeptVoice.served(listOf(original, english), 0, languages)
+            assertThat(served.track).isEqualTo(original)
+            assertThat(served.text).isEqualTo("Bonjour")
+            assertThat(served.isTranslated).isFalse()
+        }
+    }
+
     private object NoBookmarks : KernelBookmarkSource {
         override suspend fun read(target: me.meeshy.core.kernel.kept.KernelKeptLink.Target) = error("aucun signet ici")
 

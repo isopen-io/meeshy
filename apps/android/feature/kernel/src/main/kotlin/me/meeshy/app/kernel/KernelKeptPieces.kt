@@ -167,13 +167,12 @@ internal class KernelKeptVoice(val track: KernelKeptPiece, val text: String?, va
         fun served(pieces: List<KernelKeptPiece>, rank: Int, languages: List<String>): KernelKeptVoice {
             val original = pieces[rank]
             val transcript = original.transcript
+            val text = transcript?.served(languages)
+            if (text == transcript?.text) return KernelKeptVoice(original, text, isTranslated = false)
             val translated = pieces.firstOrNull { it.role == KernelKeptPiece.TRANSLATED_AUDIO && it.of == rank }
-            if (translated == null) {
-                val text = transcript?.served(languages)
-                return KernelKeptVoice(original, text, isTranslated = text != transcript?.text)
-            }
-            val text = transcript?.translations?.firstOrNull { it.language.equals(translated.language, ignoreCase = true) }?.text
-            return KernelKeptVoice(translated, text ?: transcript?.text, isTranslated = true)
+            val spoken = transcript?.translations?.firstOrNull { it.language.equals(translated?.language, ignoreCase = true) }?.text
+            if (translated == null || spoken == null) return KernelKeptVoice(original, text, isTranslated = true)
+            return KernelKeptVoice(translated, spoken, isTranslated = true)
         }
     }
 }
