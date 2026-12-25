@@ -310,7 +310,7 @@ export class CallService {
   private readonly creditCallEngagement: (callId: string) => void;
 
   /** #9109 — un groupe réduit à un seul participant se termine après la grâce de reprise. */
-  private readonly loneSurvivorGrace = new LoneSurvivorGrace({
+  readonly loneSurvivorGrace = new LoneSurvivorGrace({
     graceMs: CALL_REJOIN_GRACE_MS,
     readCall: (callId) => this.getCallSession(callId),
     endFor: async ({ callId, userId, participantId, lastLeaverUserId }) => {

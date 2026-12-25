@@ -14,6 +14,7 @@ jest.mock('../../utils/logger', () => ({
 }));
 
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
+import type { CallStatus } from '@meeshy/shared/prisma/client';
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { startLiveCallWorld, until, type LiveCallWorld, type Phone } from '../../__tests__/helpers/live-call-world';
 import { describeWithMongod } from '../../__tests__/helpers/mongod-suite';
@@ -106,6 +107,18 @@ describeWithMongod('la reprise d’un départ en échec, sur une vraie base (#26
 
     expect(await world.written(call.callId)).toEqual({ status: 'rejected', live: [] });
     await until(() => call.seated[0]!.heard.includes(CALL_EVENTS.ENDED));
+  });
+
+  it('en groupe décroché, la dernière personne laissée par une reprise ne garde pas un appel sans fin', async () => {
+    const call = await world.inCall('group', 3, 2);
+    await world.callService.updateCallStatus(call.callId, 'active' as CallStatus);
+    const watched = jest.spyOn(world.callService.loneSurvivorGrace, 'arm');
+    jest.spyOn(world.callService, 'leaveCall').mockRejectedValueOnce(OUTAGE);
+
+    await hangUp(call.seated[1]!, call.callId);
+
+    expect((await world.written(call.callId)).live).toEqual([call.members[0]!.participantId]);
+    expect(watched.mock.calls).toEqual([[call.callId]]);
   });
 
   it('la sortie de reprise se rejoue quand un battement croise son écriture', async () => {

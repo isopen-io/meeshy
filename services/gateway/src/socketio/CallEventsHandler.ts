@@ -1099,6 +1099,8 @@ export class CallEventsHandler {
           // session and must evict every remaining socket from its room.
           emptyCallRoom(io, participation.callSessionId);
         }
+      } else {
+        this.callService.loneSurvivorGrace.arm(participation.callSessionId);
       }
 
       logger.info('✅ Socket: Force cleanup successful on disconnect', {
