@@ -306,6 +306,7 @@ internal class ChatHostActions(
     val clearPendingPlace: () -> Unit,
     val pickFile: (java.io.File, String, String?) -> Unit,
     val sendSticker: (me.meeshy.ui.component.composer.ComposerStickerPick) -> Unit,
+    val sendStickerReference: me.meeshy.ui.component.composer.ComposerStickerReferenceSend,
     val removePendingAttachment: (String) -> Unit,
     val stagePendingUris: (List<Uri>) -> Unit,
     val dismissImageViewer: () -> Unit,
@@ -457,6 +458,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     clearPendingPlace = this::clearPendingPlace,
     pickFile = this::onPickFile,
     sendSticker = this::sendSticker,
+    sendStickerReference = this::sendStickerReference,
     removePendingAttachment = { id -> controllers.find<ComposerTrayController>()?.remove(id) },
     stagePendingUris = { uris -> controllers.find<ComposerTrayController>()?.stageUris(uris) },
     stageFile = { file, mime ->

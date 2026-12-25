@@ -59,6 +59,7 @@ internal fun stickerChipTitle(chip: StickerFlatChip): String = stringResource(
         StickerFlatChip.NORMAL -> R.string.sticker_flat_chip_normal
         StickerFlatChip.INSTANT -> R.string.sticker_flat_chip_instant
         StickerFlatChip.DUO -> R.string.sticker_flat_chip_duo
+        StickerFlatChip.GIF -> R.string.sticker_flat_chip_gif
         StickerFlatChip.SMILEYS -> R.string.sticker_sheet_tab_smileys
     },
 )
@@ -140,8 +141,12 @@ internal fun StickerShopHeader(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun StickerSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
-    val prompt = stringResource(R.string.sticker_flat_search_prompt)
+internal fun StickerSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    prompt: String = stringResource(R.string.sticker_flat_search_prompt),
+) {
     val clear = stringResource(R.string.sticker_sheet_search_clear)
     Row(
         modifier = modifier

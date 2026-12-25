@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.integrations.KlipyDecoding
 import me.meeshy.sdk.model.integrations.KlipyKind
+import me.meeshy.sdk.model.integrations.KlipyMedia
 import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.sdk.session.PerAccountCache
 
@@ -21,6 +22,9 @@ public interface ProviderMediaResolving {
 
     /** Les octets résolus chez le fournisseur ; `null` : retiré, fournisseur fermé, hors ligne. Jamais d'erreur. */
     public suspend fun resolve(media: ProviderMediaRef): ByteArray?
+
+    /** L'aperçu d'un média que KLIPY vient de lister : son adresse est connue, rien ne se redemande. */
+    public suspend fun preview(media: KlipyMedia): ByteArray? = null
 }
 
 /**
@@ -70,13 +74,18 @@ public class KlipyMediaResolver internal constructor(
 
     override fun stored(media: ProviderMediaRef): ByteArray? = synchronized(lock) { bytes[keyOf(media)] }
 
-    override suspend fun resolve(media: ProviderMediaRef): ByteArray? {
-        val key = keyOf(media)
+    override suspend fun resolve(media: ProviderMediaRef): ByteArray? = keyOf(media).let { key -> asked(key) { fetch(key) } }
+
+    override suspend fun preview(media: KlipyMedia): ByteArray? = asked(Key(media.kind, media.slug)) {
+        download(media.preview.url)?.let(Outcome::Loaded) ?: Outcome.Failed
+    }
+
+    private suspend fun asked(key: Key, fetch: suspend () -> Outcome): ByteArray? {
         val asked = synchronized(lock) {
             bytes[key]?.let { return it }
             missingSince[key]?.let { if (now() - it < missingTtlMs) return null }
             val started = generation
-            loading.getOrPut(key) { scope.async { load(key, started) } }
+            loading.getOrPut(key) { scope.async { load(key, started, fetch) } }
         }
         return asked.await()
     }
@@ -91,8 +100,8 @@ public class KlipyMediaResolver internal constructor(
         }
     }
 
-    private suspend fun load(key: Key, started: Int): ByteArray? {
-        val outcome = fetch(key)
+    private suspend fun load(key: Key, started: Int, fetch: suspend () -> Outcome): ByteArray? {
+        val outcome = fetch()
         synchronized(lock) {
             if (generation == started) {
                 loading.remove(key)

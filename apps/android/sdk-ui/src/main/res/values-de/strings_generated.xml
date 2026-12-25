@@ -552,6 +552,7 @@
     <string name="slide_rail_delete_confirm_action">Löschen</string>
     <string name="slide_rail_delete_confirm_title">Diese Szene löschen?</string>
     <string name="sticker_flat_chip_duo">Duo</string>
+    <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Moment</string>
     <string name="sticker_flat_chip_normal">Normal</string>
     <string name="sticker_flat_chips_label">Sticker-Arten</string>
@@ -560,7 +561,13 @@
     <string name="sticker_flat_search_empty">Kein Sticker passt zu dieser Suche</string>
     <string name="sticker_flat_search_prompt">Suchen: ein Wort, eine Stimmung</string>
     <string name="sticker_flat_shop_more">Mehr Sticker</string>
+    <string name="sticker_gif_empty">KLIPY hat nichts gefunden</string>
+    <string name="sticker_gif_failed">KLIPY antwortet gerade nicht</string>
     <string name="sticker_gif_item">GIF</string>
+    <string name="sticker_gif_kind_gifs">GIFs</string>
+    <string name="sticker_gif_kind_label">Was KLIPY zeigt</string>
+    <string name="sticker_gif_kind_stickers">Sticker</string>
+    <string name="sticker_gif_powered_by">Powered by KLIPY</string>
     <string name="sticker_instant_field_heure">Uhrzeit</string>
     <string name="sticker_instant_field_lieu">Ort</string>
     <string name="sticker_instant_field_meteo">Wetter</string>

@@ -60,9 +60,9 @@ internal fun StickerFlatGrid(
     }
 }
 
-/** Ce qu'une puce montre. `key(chip)` : en changer reconstruit la grille, donc repart du haut, sans filtre de catégorie. */
+/** Ce qu'une puce montre. `key(chip)` : en changer reconstruit la grille, donc repart du haut, sans filtre de catégorie. [query] : ce que cherche la puce GIF. */
 @Composable
-internal fun StickerFlatPage(view: StickerFlatView, chip: StickerFlatChip, onOpenShop: (() -> Unit)?) = key(chip) {
+internal fun StickerFlatPage(view: StickerFlatView, chip: StickerFlatChip, onOpenShop: (() -> Unit)?, query: String = "") = key(chip) {
     var category by rememberSaveable { mutableStateOf<MeeIntent?>(null) }
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val emojiColumns = GridCells.Fixed(STICKER_EMOJI_COLUMNS)
@@ -83,6 +83,7 @@ internal fun StickerFlatPage(view: StickerFlatView, chip: StickerFlatChip, onOpe
             val duos = view.shelf.items.filter { it.kind == StickerKind.DUO }
             items(duos.size, key = { duos[it].key }) { StickerShelfCell(duos[it], view.capabilities.packImage) }
         }
+        StickerFlatChip.GIF -> view.capabilities.gif?.let { StickerGifPage(it, query, view.accent) }
     }
 }
 

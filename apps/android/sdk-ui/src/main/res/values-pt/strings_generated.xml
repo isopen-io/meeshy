@@ -558,6 +558,7 @@
     <string name="slide_rail_delete_confirm_action">Excluir</string>
     <string name="slide_rail_delete_confirm_title">Excluir esta cena?</string>
     <string name="sticker_flat_chip_duo">Dupla</string>
+    <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instante</string>
     <string name="sticker_flat_chip_normal">Normais</string>
     <string name="sticker_flat_chips_label">Tipos de figurinhas</string>
@@ -566,7 +567,13 @@
     <string name="sticker_flat_search_empty">Nenhuma figurinha corresponde a esta busca</string>
     <string name="sticker_flat_search_prompt">Buscar: uma palavra, um humor</string>
     <string name="sticker_flat_shop_more">Mais figurinhas</string>
+    <string name="sticker_gif_empty">A KLIPY não encontrou nada</string>
+    <string name="sticker_gif_failed">A KLIPY não está respondendo agora</string>
     <string name="sticker_gif_item">GIF</string>
+    <string name="sticker_gif_kind_gifs">GIFs</string>
+    <string name="sticker_gif_kind_label">O que a KLIPY mostra</string>
+    <string name="sticker_gif_kind_stickers">Figurinhas</string>
+    <string name="sticker_gif_powered_by">Powered by KLIPY</string>
     <string name="sticker_instant_field_heure">Hora</string>
     <string name="sticker_instant_field_lieu">Local</string>
     <string name="sticker_instant_field_meteo">Clima</string>

@@ -33,6 +33,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.launch
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.integrations.KlipyProviding
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.StickerUsageEntry
 import me.meeshy.sdk.net.MeeshyConfig
@@ -45,6 +46,7 @@ import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.sticker.StickerCapabilities
 import me.meeshy.ui.sticker.StickerConstruction
 import me.meeshy.ui.sticker.StickerEmojiCategory
+import me.meeshy.ui.sticker.StickerGifShelf
 import me.meeshy.ui.sticker.StickerLibraryShelf
 import me.meeshy.ui.sticker.StickerLibraryThumb
 import me.meeshy.ui.sticker.StickerPackShopPage
@@ -61,6 +63,7 @@ interface StoryStickerSheetEntryPoint {
     fun stickerLibraryStore(): StickerLibraryStore
     fun subjectLifting(): SubjectLifting
     fun meeshyConfig(): MeeshyConfig
+    fun klipy(): KlipyProviding
 }
 
 /** Ce que la feuille du compositeur et le « Faire un sticker » d'un média partagent : les magasins et les octets. */
@@ -109,12 +112,14 @@ internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss
  * TOUTES les capacités de la feuille (#13847) : Mee, Meo, Mee & Meo, les packs installés, Mes stickers, les cadres à mots
  * et d'heure, les Instants de Mee (#14345), les Smileys et la Boutique. La scène d'une story et le
  * composeur des conversations (#14334) montrent la même feuille, Instants compris (#22970, iOS `meeInstantsProvided` sur
- * les deux) ; seule la destination diffère.
+ * les deux) ; seule la destination diffère, et [gif], que seule une
+ * conversation sait envoyer (#22993).
  */
 @Composable
 internal fun rememberStoryStickerCapabilities(
     kit: StoryStickerKit,
     imageModel: (String) -> Any?,
+    gif: StickerGifShelf? = null,
 ): StickerCapabilities {
     val packStore = kit.entryPoint.stickerPackStore()
     val library = kit.entryPoint.stickerLibraryStore()
@@ -163,6 +168,7 @@ internal fun rememberStoryStickerCapabilities(
             }, imageModel = imageModel)
         },
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
+        gif = gif,
     )
 }
 

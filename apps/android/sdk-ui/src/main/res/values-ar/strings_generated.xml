@@ -576,6 +576,7 @@
     <string name="slide_rail_delete_confirm_action">حذف</string>
     <string name="slide_rail_delete_confirm_title">حذف هذا المشهد؟</string>
     <string name="sticker_flat_chip_duo">ثنائية</string>
+    <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">لحظية</string>
     <string name="sticker_flat_chip_normal">عادية</string>
     <string name="sticker_flat_chips_label">أنواع الملصقات</string>
@@ -584,7 +585,13 @@
     <string name="sticker_flat_search_empty">لا يوجد ملصق يطابق هذا البحث</string>
     <string name="sticker_flat_search_prompt">ابحث: كلمة أو مزاج</string>
     <string name="sticker_flat_shop_more">المزيد من الملصقات</string>
+    <string name="sticker_gif_empty">لم تعثر KLIPY على أي شيء</string>
+    <string name="sticker_gif_failed">KLIPY لا تستجيب حاليًا</string>
     <string name="sticker_gif_item">صورة GIF</string>
+    <string name="sticker_gif_kind_gifs">صور GIF</string>
+    <string name="sticker_gif_kind_label">ما تعرضه KLIPY</string>
+    <string name="sticker_gif_kind_stickers">ملصقات</string>
+    <string name="sticker_gif_powered_by">Powered by KLIPY</string>
     <string name="sticker_instant_field_heure">الساعة</string>
     <string name="sticker_instant_field_lieu">المكان</string>
     <string name="sticker_instant_field_meteo">الطقس</string>

@@ -33,6 +33,13 @@ class StickerFlatShelfTest {
     }
 
     @Test
+    fun `la puce GIF suit les stickers et précède les smileys, et n'ouvre jamais la vue`() {
+        val offered = StickerFlatChip.offered(false, false, StickerKind.entries.toSet(), smileys = true, gif = true)
+        assertThat(offered.takeLast(3)).containsExactly(StickerFlatChip.DUO, StickerFlatChip.GIF, StickerFlatChip.SMILEYS).inOrder()
+        assertThat(StickerFlatChip.opening(offered)).isEqualTo(StickerFlatChip.NORMAL)
+    }
+
+    @Test
     fun `la vue s'ouvre sur les récents, sinon sur les normaux, sinon sur ce qui est servi`() {
         assertThat(StickerFlatChip.opening(chips(true, true, setOf(StickerKind.NORMAL)))).isEqualTo(StickerFlatChip.RECENTS)
         assertThat(StickerFlatChip.opening(chips(true, false, setOf(StickerKind.NORMAL)))).isEqualTo(StickerFlatChip.NORMAL)

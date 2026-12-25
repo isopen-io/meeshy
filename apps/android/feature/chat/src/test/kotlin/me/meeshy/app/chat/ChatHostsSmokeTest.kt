@@ -75,6 +75,7 @@ class ChatHostsSmokeTest {
         clearPendingPlace = { },
         pickFile = { _, _, _ -> },
         sendSticker = {},
+        sendStickerReference = { false },
         removePendingAttachment = { _ -> },
         stagePendingUris = { _ -> },
         dismissImageViewer = { },

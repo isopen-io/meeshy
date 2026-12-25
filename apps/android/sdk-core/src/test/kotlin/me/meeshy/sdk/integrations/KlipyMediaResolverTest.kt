@@ -63,6 +63,19 @@ class KlipyMediaResolverTest {
     }
 
     @Test
+    fun `l'apercu de la grille vient droit du CDN, et la bulle envoyee s'en sert`() = runTest {
+        val catalogue = Catalogue()
+        val cdn = KlipyWire("GIF89a")
+        val resolver = resolver(catalogue, cdn)
+        assertThat(resolver.preview(klipyMedia("a")).text()).isEqualTo("GIF89a")
+        assertThat(resolver.resolve(ref("a")).text()).isEqualTo("GIF89a")
+        assertThat(catalogue.calls).isEmpty()
+        assertThat(cdn.sent.map { it.url }).containsExactly("https://static.klipy.com/a-sm.webp")
+        assertThat(resolver.preview(klipyMedia("b", cdn = "https://evil.test"))).isNull()
+        assertThat(cdn.sent).hasSize(1)
+    }
+
+    @Test
     fun `sans cle servie, tout manque, et l'absence ne se garde pas`() = runTest {
         var client: KlipySearching? = null
         val resolver = KlipyMediaResolver({ client }, KlipyWire("GIF89a"), backgroundScope, { currentTimeMs })
