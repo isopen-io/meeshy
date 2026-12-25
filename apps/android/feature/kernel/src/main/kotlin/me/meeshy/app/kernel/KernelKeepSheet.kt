@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -123,7 +122,7 @@ private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelInco
 @Composable
 private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, viewModel: KernelKeepViewModel, onKept: () -> Unit, createPassword: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
-    var settingUp by rememberSaveable { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(vault.setup.inProgress) }
     val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, items.map { it.category }) { it in state.openedCategories }
     LaunchedEffect(stage) {
         if (!KernelKeepStage.handsOff(stage, viewModel.isHandedOff)) return@LaunchedEffect
