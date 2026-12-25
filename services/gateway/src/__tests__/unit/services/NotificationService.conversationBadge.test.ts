@@ -66,6 +66,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     message: {
       findUnique: jest.fn(),
       findMany: jest.fn(),
+      aggregateRaw: jest.fn(),
     },
     postMedia: {
       findFirst: jest.fn(),
@@ -143,6 +144,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { NotificationService } from '../../../services/notifications/NotificationService';
 import { withUnread } from '../../../services/push-delivery-preferences';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 
 const RECIPIENT_ID = '507f1f77bcf86cd799439011';
 const SENDER_ID = '507f1f77bcf86cd799439012';
@@ -230,9 +232,9 @@ describe('NotificationService — badge du push (F1 ; D-L1, #7218 : conversation
         ? fixtures.filter((f) => f.isMuted).map((f) => ({ conversationId: f.conversationId }))
         : []
     );
-    // #7199 (G2) — `computeUnreadCounts` (`unreadCountsCore.ts`) compte
-    // désormais par `message.findMany` borné par le plancher, plus par
-    // `message.count` par conversation.
+    // Le non-lu se compte par lot, dans la base (#26453) ; le double groupe ce
+    // que ce `findMany` décrit.
+    (prisma.message.aggregateRaw as jest.Mock).mockImplementation(aggregateUnreadOver(prisma.message.findMany));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (prisma.message.findMany as jest.Mock).mockImplementation(async ({ where }: any) => {
       const unreadMessages = byConversation.get(where.conversationId)?.unreadMessages ?? 0;

@@ -697,6 +697,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    * masquage est personnel. D'où `applications: 0` et deux marqueurs EN
    * MÉMOIRE ci-dessous, seule forme que le balayage puisse prouver ici.
    */
+  'unreadCountsAcross.ts': { kind: 'applies', reads: 1, applications: 0 }, // #26453 : le même calcul, une ligne par conversation ; masqué par le plancher reçu, marqueurs ci-dessous.
   'unreadCountsCore.ts': { kind: 'applies', reads: 3, applications: 0 }, // 1 → 3 (#26457) : le lecteur seul se compte dans la base, sans message masqué.
 
   /**
@@ -766,6 +767,7 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * type et par la CONSTRUCTION de l'ensemble) — un marqueur doit tomber avec
    * ce qu'il garde.
    */
+  'unreadCountsAcross.ts': ['floor.floorMs', 'floor.hiddenMessageIds === null', 'measureUnreadCounts('],
   'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has(', 'floors[0].hiddenMessageIds === null ?'],
 
   /**

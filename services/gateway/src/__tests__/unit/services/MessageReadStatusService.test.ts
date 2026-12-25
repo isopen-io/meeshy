@@ -13,6 +13,7 @@
  */
 
 import { MessageReadStatusService, buildCursorFreshnessGuard } from '../../../services/MessageReadStatusService';
+import { aggregateUnreadOver } from '../../helpers/unread-aggregate-double';
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 
 // Mock the NotificationService import (used dynamically in markMessagesAsRead)
@@ -56,6 +57,7 @@ const mockPrisma: any = {
     findFirst: jest.fn(),
     findUnique: jest.fn(),
     findMany: jest.fn(),
+    aggregateRaw: jest.fn(),
     update: jest.fn()
   },
   // Les DEUX tables du masquage personnel (#20873). Elles manquaient, et le
@@ -408,8 +410,7 @@ describe('MessageReadStatusService', () => {
     it('should compute fresh counts per conversation using batch queries (iter-4)', async () => {
       const lastReadAt = new Date('2026-05-21T10:00:00Z');
       const joinedAt = new Date('2026-04-01');
-      // iter-4 batch path : participant.findMany + cursor.findMany + message.findMany × N
-      // conversations — le calcul partagé (#7199) compte en mémoire, pas par `message.count`.
+      // iter-4 batch path : participant.findMany + cursor.findMany + UN compte par lot, dans la base (#26453).
       mockPrisma.participant.findMany.mockResolvedValueOnce([
         { id: testParticipantId, conversationId: conversationIds[0], joinedAt },
         { id: testParticipantId, conversationId: conversationIds[1], joinedAt },
@@ -422,11 +423,14 @@ describe('MessageReadStatusService', () => {
         unreadRows(lastReadAt, where.conversationId === conversationIds[0] ? 5 : where.conversationId === conversationIds[1] ? 3 : 0)
       );
 
+      mockPrisma.message.aggregateRaw.mockImplementation(aggregateUnreadOver(mockPrisma.message.findMany));
+
       const result = await service.getUnreadCountsForConversations([testParticipantId], conversationIds);
 
       expect(result.get(conversationIds[0])).toBe(5);
       expect(result.get(conversationIds[1])).toBe(3);
       expect(result.get(conversationIds[2])).toBe(0);
+      expect(mockPrisma.message.aggregateRaw).toHaveBeenCalledTimes(1);
       expect(mockPrisma.message.count).not.toHaveBeenCalled();
     });
 
@@ -3244,15 +3248,17 @@ describe('MessageReadStatusService', () => {
         participantId: testParticipantId, lastReadAt
       }));
       mockPrisma.conversationReadCursor.findMany.mockResolvedValueOnce(cursorRows);
-      // message.findMany appelé une fois par conversation (20 appels parallèles) — le calcul
-      // partagé (#7199) compte en mémoire ; la conversation pilote le nombre de lignes rendues.
+      // Vingt conversations, UNE lecture (#26453) ; la conversation pilote le nombre de lignes rendues.
       mockPrisma.message.findMany.mockImplementation(async ({ where }: any) =>
         unreadRows(lastReadAt, expected[where.conversationId] ?? 0)
       );
 
+      mockPrisma.message.aggregateRaw.mockImplementation(aggregateUnreadOver(mockPrisma.message.findMany));
+
       const result = await service.getUnreadCountsForConversations([testParticipantId], conversationIds);
 
       expect(result.size).toBe(conversationCount);
+      expect(mockPrisma.message.aggregateRaw).toHaveBeenCalledTimes(1);
       for (const id of conversationIds) {
         expect(result.get(id)).toBe(expected[id]);
       }

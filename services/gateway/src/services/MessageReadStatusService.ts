@@ -43,6 +43,7 @@ import {
 // `getUnreadCountsForUser` en sont deux orchestrateurs autour du MÊME cœur —
 // voir le doc-comment du module.
 import { measureUnreadCounts, unreadFloorFor } from './unreadCountsCore';
+import { measureUnreadCountsAcross } from './unreadCountsAcross';
 import { measureUnreadCount } from './unreadCountOfParticipant';
 import {
   unreadCountsMeasured,
@@ -354,15 +355,12 @@ export class MessageReadStatusService {
   /**
    * Calcule le unreadCount pour plusieurs conversations d'un utilisateur.
    *
-   * Orchestrateur symétrique de `getUnreadCountsForParticipants` autour du MÊME calcul
-   * partagé (`computeUnreadCounts` — #7199) : ici l'axe batché est la CONVERSATION (un
-   * utilisateur, N conversations) plutôt que le PARTICIPANT (une conversation, N
-   * participants). Curseurs et masquage personnel restent chargés PAR CONVERSATION —
-   * ce que `loadPersonalHistoryHidingByConversation` sait déjà faire en 2 requêtes
-   * batchées, contrat inchangé — puis chaque conversation appelle le calcul séparément
-   * (en parallèle, `Promise.all`) : `computeUnreadCounts` porte sur UNE conversation à
-   * la fois, sa borne `message.findMany` ne se partage pas entre conversations
-   * différentes.
+   * Orchestrateur symétrique de `getUnreadCountsForParticipants` : ici l'axe batché est
+   * la CONVERSATION (un utilisateur, N conversations) plutôt que le PARTICIPANT (une
+   * conversation, N participants). Curseurs et masquage personnel sont chargés en
+   * requêtes batchées, puis `measureUnreadCountsAcross` compte par lot dans la base —
+   * et rend au calcul unitaire (`measureUnreadCounts`, #7199) ce qu'une borne ne dit
+   * pas : messages masqués un à un, plancher absent, avis de capture.
    *
    * Le masquage personnel est chargé PAR CONVERSATION : une coupure d'historique
    * appartient à un couple (utilisateur, conversation), jamais à l'utilisateur seul.
@@ -465,47 +463,31 @@ export class MessageReadStatusService {
         cursors.map((c) => [c.participantId, readFloorOf(c)])
       );
 
-      // 3. Un participant par conversation dans ce chemin (résolution ci-dessus,
-      // OR id/userId) — grouper reste correct si jamais deux lignes visaient la
-      // même conversation (la dernière conversation calculée gagne, comme l'ancien
-      // `unreadCounts.set` appelé en boucle).
-      const byConversation = new Map<string, typeof participants>();
-      for (const p of participants) {
-        const bucket = byConversation.get(p.conversationId);
-        if (bucket) bucket.push(p);
-        else byConversation.set(p.conversationId, [p]);
-      }
+      // 3. Une ligne par conversation : si jamais deux participations visaient la
+      // même, la dernière gagne.
+      const byConversation = new Map(participants.map((p) => [p.conversationId, p] as const));
 
-      // 4. Une conversation = un appel au calcul partagé, tous en parallèle.
-      //
-      // Le verdict est CONJONCTIF : une seule conversation non prouvée rend
-      // l'instantané entier non prouvé. C'est volontairement grossier — le
-      // grain fin serait un verdict par conversation, et aucun des quatre
-      // émetteurs n'en a besoin pour se taire (#20825). Affiner reste possible
-      // sans toucher aux appelants : `complete` est un champ, pas une position.
+      // 4. Le compte se fait par LOT dans la base (#26453) : une lecture par
+      // conversation en lançait cent vingt pour un seul badge.
       //
       // Le verdict est PAR CONVERSATION, pas global (#20825, audit
       // adversarial) : cette lecture sert l'instantané de reconnexion, qui
       // porte TOUTES les conversations du lecteur sans borne — 118 mesurées en
-      // production. Un verdict global aurait tu les 117 prouvées pour une
-      // tombée, au moment exact (déploiement, élection de réplica) où le taux
-      // d'échec monte ET où tout le monde se reconnecte.
-      const verdicts = await Promise.all(
-        Array.from(byConversation.entries()).map(async ([conversationId, group]) => {
-          const floors = group.map((p) =>
-            unreadFloorFor(
-              p,
-              cursorMap.get(p.id) ?? null,
-              hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
-            )
-          );
-          const measured = await measureUnreadCounts(this.prisma, conversationId, floors);
-          for (const p of group) {
-            unreadCounts.set(conversationId, measured.counts.get(p.id) ?? 0);
-          }
-          return { conversationId, complete: measured.complete };
-        })
+      // production. Un verdict global aurait tu les prouvées pour celles qui ne
+      // le sont pas, au moment exact (déploiement, élection de réplica) où le
+      // taux d'échec monte ET où tout le monde se reconnecte.
+      const verdicts = await measureUnreadCountsAcross(
+        this.prisma,
+        [...byConversation.values()].map((p) => ({
+          conversationId: p.conversationId,
+          floor: unreadFloorFor(
+            p,
+            cursorMap.get(p.id) ?? null,
+            hidingByConversation.value.get(p.conversationId) ?? NO_PERSONAL_HIDING
+          ),
+        }))
       );
+      for (const { conversationId, count } of verdicts) unreadCounts.set(conversationId, count);
 
       // Une conversation DEMANDÉE dont aucune ligne de participation n'a été
       // résolue n'a contribué AUCUN verdict : la carte porte le zéro que le
