@@ -1,4 +1,5 @@
 import { withKey } from './kernel-code-door';
+import type { KernelDepositRing } from './kernel-deposit-ring';
 import { cipherSize, MAX_PLAIN_SIZE, openManifest, openPart, partCount, sealManifest, sealPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
@@ -14,11 +15,13 @@ export type KernelEntries = Readonly<Partial<Record<KernelCategory, readonly Ker
 export type KernelLibraryState = {
   readonly entries: KernelEntries;
   readonly listing: readonly KernelCategory[];
+  /** Les ajouts sans code qui ne s'ouvrent pas : dits, jamais jetés en silence (#25160). */
+  readonly unreadable: Readonly<Partial<Record<KernelCategory, readonly KernelItemRow[]>>>;
   /** Les dossiers dont la dernière lecture a échoué : ni vides, ni en route. */
   readonly failed: Readonly<Partial<Record<KernelCategory, KernelProblem>>>;
 };
 
-export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {} };
+export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {}, unreadable: {} };
 
 export type KernelContent = { readonly blob: Blob } | { readonly problem: KernelProblem };
 export type KernelAddOutcome = { readonly kept: true } | { readonly kept: false; readonly problem: KernelProblem };
@@ -37,6 +40,8 @@ export type KernelLibraryHost = {
   /** Rend ce qu'il faut dire, et referme le coffre si la session n'existe plus. */
   handle(error: unknown): KernelProblem;
   working<T>(work: () => Promise<T>): Promise<T>;
+  /** L'ajout sans code ; `null` là où rien ne le porte. */
+  readonly deposits: KernelDepositRing | null;
 };
 
 /**
@@ -93,12 +98,17 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const setEntries = (category: KernelCategory, list: readonly KernelEntry[], gone: readonly string[]): void =>
     host.publish((state) => ({ ...state, entries: { ...state.entries, [category]: list.filter(({ id }) => !gone.includes(id)) } }));
 
+  const setUnreadable = (category: KernelCategory, rows: readonly KernelItemRow[], gone: readonly string[]): void =>
+    host.publish((state) => ({ ...state, unreadable: { ...state.unreadable, [category]: rows.filter(({ id }) => !gone.includes(id)) } }));
+
+  const itemKeyOf = (row: KernelItemRow, categoryKey: Bytes): Promise<Bytes> => (host.deposits === null ? unwrapItemKey(row.wrappedDek, categoryKey, row.clientItemId) : host.deposits.itemKey(row, categoryKey));
+
   const setFailed = (category: KernelCategory, problem: KernelProblem | null): void =>
     host.publish(({ failed: { [category]: _before, ...failed }, ...state }) => ({ ...state, failed: problem === null ? failed : { ...failed, [category]: problem } }));
 
   const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<KernelEntry | null> => {
     try {
-      const manifest = await withKey(await unwrapItemKey(row.wrappedDek, categoryKey, row.clientItemId), (dek) => openManifest(row.encryptedManifest, dek));
+      const manifest = await withKey(await itemKeyOf(row, categoryKey), (dek) => openManifest(row.encryptedManifest, dek));
       return { id: row.id, category: row.category, createdAt: row.createdAt, row, manifest };
     } catch {
       return null;
@@ -110,18 +120,22 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const removedBefore = removed.length;
     const gone = (): readonly string[] => removed.slice(removedBefore);
     let collected: readonly KernelEntry[] = [];
+    let unreadable: readonly KernelItemRow[] = [];
     let cursor: string | null = null;
     do {
       const page: Awaited<ReturnType<KernelService['items']>> = await service.items(category, cursor, session);
       if (!inside(startedAt, category)) return;
-      const opened = await withKey(host.categoryKey(category), (key) => Promise.all(page.rows.filter((row) => row.category === category).map((row) => openRow(row, key))));
+      const rows = page.rows.filter((row) => row.category === category);
+      const opened = await withKey(host.categoryKey(category), (key) => Promise.all(rows.map((row) => openRow(row, key))));
       if (!inside(startedAt, category)) return;
       collected = [...collected, ...opened.filter((entry) => entry !== null)];
+      unreadable = [...unreadable, ...rows.filter((row, at) => row.isDeposit && opened[at] === null)];
       cursor = page.nextCursor;
       const shown = host.state().entries[category]?.length ?? 0;
       if (shown <= collected.length) setEntries(category, collected, gone());
-    } while (cursor !== null && collected.length < LISTING_CEILING);
+    } while (cursor !== null && collected.length + unreadable.length < LISTING_CEILING);
     setEntries(category, collected, gone());
+    if (unreadable.length > 0 || host.state().unreadable[category] !== undefined) setUnreadable(category, unreadable, gone());
   };
 
   const loadEntries = async (category: KernelCategory): Promise<void> => {
@@ -138,30 +152,32 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
-  const sendParts = async (params: { readonly incoming: KernelIncoming; readonly dek: Bytes; readonly itemId: string; readonly session: string; readonly startedAt: number; readonly progress: KernelProgress }) => {
-    const { incoming, dek, itemId, session, startedAt, progress } = params;
+  const sendParts = async (params: { readonly incoming: KernelIncoming; readonly dek: Bytes; readonly itemId: string; readonly session: string; readonly check: () => void; readonly progress: KernelProgress }) => {
+    const { incoming, dek, itemId, session, check, progress } = params;
     const total = partCount(incoming.source.size);
     for (let index = 0; index < total; index += 1) {
-      stillInside(startedAt);
+      check();
       const part = await sealPart(incoming.source, index, dek);
-      stillInside(startedAt);
+      check();
       await service.uploadPart(itemId, index, part, session);
       progress((index + 1) / total);
     }
-    stillInside(startedAt);
+    check();
     await service.commitItem(itemId, session);
   };
 
-  const store = async (incoming: KernelIncoming, dek: Bytes, startedAt: number, progress: KernelProgress): Promise<void> => {
-    const { source, category, clientItemId } = incoming;
+  const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<void> => {
+    const { source, category, clientItemId, provenance } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     const session = host.session();
     const encryptedManifest = await sealManifest(manifestOf(incoming, host.now()), dek);
-    stillInside(startedAt);
+    check();
     const wrappedDek = await withKey(host.categoryKey(category), (key) => wrapItemKey(dek, key, clientItemId));
-    stillInside(startedAt);
+    check();
+    // Commencé avec le code, il ne se dépose plus : la passerelle garde sa ligne sous cette enveloppe-ci.
+    provenance.startsWithCode();
     const created = await service.createItem({ clientItemId, category, encryptedManifest, wrappedDek, cipherSize: cipherSize(source.size), partCount: partCount(source.size) }, session);
-    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, startedAt, progress });
+    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
   };
 
   const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal): Promise<Blob> => {
@@ -170,7 +186,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const total = partCount(plainSize);
     const parts: Bytes[] = [];
     let done = 0;
-    const dek = await withKey(host.categoryKey(entry.category), (key) => unwrapItemKey(entry.row.wrappedDek, key, entry.row.clientItemId));
+    const dek = await withKey(host.categoryKey(entry.category), (key) => itemKeyOf(entry.row, key));
     try {
       await pooled(total, READING_WIDTH, async (index) => {
         stillInside(startedAt);
@@ -187,15 +203,19 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
+  const removableDeposits = (category: KernelCategory): readonly KernelItemRow[] =>
+    (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
+
   return {
     loadEntries,
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
-      const { entries, listing, failed } = host.state();
+      const { entries, listing, failed, unreadable } = host.state();
       const stale = KERNEL_FOLDER_ORDER.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;
-        const listed = entries[category]?.length;
+        const read = entries[category]?.length;
+        const listed = read === undefined ? undefined : read + (unreadable[category]?.length ?? 0);
         const served = host.servedCount(category);
         return listed === undefined || failed[category] !== undefined || (served !== null && served !== listed);
       });
@@ -204,15 +224,19 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
     /**
      * « Garder ces octets » : chiffre ici, envoie les parts scellées une à une, valide. Un échec laisse `incoming` intact,
-     * et le reprendre ne crée pas de second élément.
+     * et le reprendre ne crée pas de second élément. `signal` l'arrête avant sa validation, comme quitter le Kernel.
      */
-    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined): Promise<KernelAddOutcome> =>
+    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelAddOutcome> =>
       host.working(async () => {
         const startedAt = host.epoch();
+        const check = (): void => {
+          stillInside(startedAt);
+          if (signal?.aborted === true) throw new KernelLeftDuringOperation();
+        };
         const dek = incoming.itemKey();
         if (dek === null) return { kept: false, problem: 'generic' };
         try {
-          await withKey(dek, (key) => store(incoming, key, startedAt, progress));
+          await withKey(dek, (key) => store(incoming, key, check, progress));
         } catch (error) {
           return { kept: false, problem: host.epoch() === startedAt ? host.handle(error) : 'locked' };
         }
@@ -246,6 +270,35 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         setEntries(entry.category, host.state().entries[entry.category] ?? [], [entry.id]);
         await host.refresh();
         return null;
+      }),
+
+    /** Ceux qu'on peut retirer : ceux dont cet appareil, ou un autre, a pu juger. */
+    removableDeposits,
+
+    /** Retire d'un geste les ajouts illisibles d'un dossier. Il se relit d'abord : une conversion a pu les changer de forme. */
+    removeUnreadable: (category: KernelCategory): Promise<KernelProblem | null> =>
+      host.working(async () => {
+        const startedAt = host.epoch();
+        const { deposits } = host;
+        if (deposits === null) return null;
+        try {
+          await loadEntries(category);
+          stillInside(startedAt);
+          const session = host.session();
+          const rows = removableDeposits(category);
+          for (const row of rows.filter(({ wrappedDek }) => wrappedDek !== '')) {
+            await service.deleteItem(row.id, session);
+            stillInside(startedAt);
+          }
+          await deposits.discard(rows.filter(({ wrappedDek }) => wrappedDek === ''), session);
+          stillInside(startedAt);
+          removed = [...removed, ...rows.map(({ id }) => id)];
+          setUnreadable(category, host.state().unreadable[category] ?? [], removed);
+          await host.refresh();
+          return null;
+        } catch (error) {
+          return host.epoch() === startedAt ? host.handle(error) : 'locked';
+        }
       }),
 
     forget(): void {

@@ -253,7 +253,7 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     const s = await page();
     await s.open();
     await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
-    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => 'offline' }]));
+    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'IMAGE', read: async () => 'offline' }]));
     const notice = s.host.querySelector('[data-kernel-leftover]');
     expect(notice?.textContent).toContain('1 média n’a pas été gardé');
     expect(notice?.querySelector('span')?.className).toContain('basis-full');

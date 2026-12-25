@@ -1,3 +1,4 @@
+import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus, KernelUnconvertedDeposit } from '@meeshy/shared/types/kernel-deposit';
 import { isKernelCategory, type KernelCategory } from '@meeshy/shared/types/kernel-kept';
 
 export type { KernelCategory };
@@ -25,6 +26,10 @@ export type KernelStatus = {
   readonly destroyedByFailures: boolean;
   /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
   readonly codeKind: KernelCodeKind | null;
+  /** Le coffre servi et son époque ; `null` d'une passerelle plus ancienne. */
+  readonly vault: { readonly vaultId: string; readonly epoch: number } | null;
+  /** L'ajout sans code (#25160) ; `null` : la passerelle ne l'annonce pas. */
+  readonly deposit: KernelDepositStatus | null;
 };
 
 export type KernelWrappedCategory = { readonly category: KernelCategory; readonly wrappedKey: string };
@@ -34,6 +39,8 @@ export type KernelGrant = {
   readonly expiresAt: number;
   readonly wrappedMasterKey: string | null;
   readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly wrappedKey: string | null }[];
+  readonly epoch: number | null;
+  readonly deposit: KernelDepositGrant | null;
 };
 
 /** L'ouverture d'essai d'un code proposé (#26067) ; les clés sont celles que la passerelle a REÇUES. */
@@ -60,8 +67,15 @@ export type KernelItemRow = {
   readonly clientItemId: string;
   readonly category: KernelCategory;
   readonly encryptedManifest: string;
+  /** Vide : un ajout sans code qu'aucune ouverture n'a encore remis sous la clé du dossier. */
   readonly wrappedDek: string;
   readonly createdAt: number;
+  /** Ajouté sans code. L'AAD le porte : une ligne qui ment sur ce point ne s'ouvre pas. */
+  readonly isDeposit: boolean;
+  readonly depositSeal: string | null;
+  readonly depositKeyId: string | null;
+  /** Un appareil l'a déjà dit illisible. */
+  readonly unreadable: boolean;
 };
 
 export type KernelAttemptRow = {
@@ -103,6 +117,54 @@ const categoryOf = (value: unknown): KernelCategory => (isKernelCategory(value) 
 /** Un dossier d'une version plus récente ne rend pas la réponse illisible. */
 const knownRows = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.category)) : []);
 
+const epochOf = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : null);
+
+const servedVaultOf = (s: Fields): KernelStatus['vault'] => {
+  const epoch = epochOf(s.epoch);
+  return typeof s.vaultId === 'string' && epoch !== null ? { vaultId: s.vaultId, epoch } : null;
+};
+
+/** Un dossier que le web ne montre pas (les messages gardés) ne s'y dépose pas non plus. */
+const knownFolders = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.folder)) : []);
+
+const depositPairOf = (row: Fields): KernelDepositPair => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId), publicKey: textOf(row.publicKey), sealedPrivateKey: textOf(row.sealedPrivateKey) });
+
+export const decodeDepositPair = (value: unknown): KernelDepositPair => depositPairOf(fieldsOf(value));
+
+/** Un réglage qu'on ne sait pas lire exige le code. */
+export const decodeDepositSetting = (value: unknown): KernelDepositSettingReply => {
+  const s = fieldsOf(value);
+  return { requiresCode: s.requiresCode !== false, settingSeal: optionalText(s.settingSeal), settingVersion: countOf(s.settingVersion) };
+};
+
+/** Un bloc `deposit` illisible vaut un bloc absent : il ne fait jamais échouer un état ni une ouverture. */
+const whenReadable = <T>(value: unknown, read: (fields: Fields) => T): T | null => {
+  if (value === undefined || value === null) return null;
+  try {
+    return read(fieldsOf(value));
+  } catch {
+    return null;
+  }
+};
+
+const depositStatusOf = (value: unknown): KernelDepositStatus | null =>
+  whenReadable(value, (d) => ({
+    available: d.available === true,
+    requiresCode: d.requiresCode !== false,
+    settingVersion: countOf(d.settingVersion),
+    unconverted: countOf(d.unconverted),
+    folders: knownFolders(d.folders).map((row) => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId) })),
+  }));
+
+const depositGrantOf = (value: unknown): KernelDepositGrant | null =>
+  whenReadable(value, (d) => ({ ...decodeDepositSetting(d), vaultId: textOf(d.vaultId), epoch: epochOf(d.epoch) ?? unreadable(), keys: knownFolders(d.keys).map(depositPairOf) }));
+
+export const decodeUnconverted = (value: unknown): readonly KernelUnconvertedDeposit[] =>
+  listOf(value).map((entry) => {
+    const row = fieldsOf(entry);
+    return { id: textOf(row.id), folder: textOf(row.folder) as KernelCategory, clientItemId: textOf(row.clientItemId), depositSeal: textOf(row.depositSeal), depositKeyId: textOf(row.depositKeyId), unreadable: row.unreadable === true };
+  });
+
 export function decodeStatus(value: unknown): KernelStatus {
   const s = fieldsOf(value);
   const state = s.state === 'NONE' || s.state === 'ACTIVE' || s.state === 'DESTROYED' ? s.state : unreadable();
@@ -120,6 +182,8 @@ export function decodeStatus(value: unknown): KernelStatus {
     destroyedAt: dateOf(s.destroyedAt),
     destroyedByFailures: s.reason === 'FAILURES',
     codeKind: kindOf(s.codeKind),
+    vault: servedVaultOf(s),
+    deposit: depositStatusOf(s.deposit),
   };
 }
 
@@ -130,6 +194,8 @@ export function decodeGrant(value: unknown): KernelGrant {
     expiresAt: dateOf(g.expiresAt) ?? unreadable(),
     wrappedMasterKey: optionalText(g.wrappedMasterKey),
     categories: knownRows(g.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), wrappedKey: optionalText(row.wrappedKey) })),
+    epoch: epochOf(g.epoch),
+    deposit: depositGrantOf(g.deposit),
   };
 }
 
@@ -153,6 +219,10 @@ export const decodeItems = (value: unknown): readonly KernelItemRow[] =>
       encryptedManifest: textOf(row.encryptedManifest),
       wrappedDek: optionalText(row.wrappedDek) ?? '',
       createdAt: dateOf(row.createdAt) ?? 0,
+      isDeposit: row.origin === 'deposit',
+      depositSeal: optionalText(row.depositSeal),
+      depositKeyId: optionalText(row.depositKeyId),
+      unreadable: row.unreadable === true,
     };
   });
 

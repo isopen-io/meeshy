@@ -1,5 +1,6 @@
 import { bytesOf, wipe, type Bytes } from './bytes';
 import { newClientItemId, randomKey } from './kernel-crypto';
+import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
 import type { KernelManifest } from './kernel-manifest';
 import type { KernelCategory } from './kernel-wire';
 
@@ -28,6 +29,8 @@ export type KernelIncoming = KernelIncomingInput & {
   readonly itemKey: () => Bytes | null;
   /** La DEK quitte la mémoire une fois l'élément CONFIRMÉ, jamais avant : une reprise en a besoin. */
   readonly release: () => void;
+  /** Commencé avec le code, ou sans (#25160) : elle suit l'identifiant client, jusque dans une reprise. */
+  readonly provenance: KernelProvenance;
 };
 
 export function kernelCategoryOf(mimeType: string): KernelCategory {
@@ -48,7 +51,15 @@ export function kernelIncoming(input: KernelIncomingInput): KernelIncoming {
       wipe(dek);
       dek = null;
     },
+    provenance: createKernelProvenance(),
   };
+}
+
+/** Sa clé est encore en mémoire : le même élément peut repartir. */
+export function isHeld(incoming: KernelIncoming): boolean {
+  const key = incoming.itemKey();
+  wipe(key);
+  return key !== null;
 }
 
 export const manifestOf = ({ name, mimeType, source, width, height, durationMs, thumbnail, origin }: KernelIncoming, addedAtMs: number): KernelManifest => ({

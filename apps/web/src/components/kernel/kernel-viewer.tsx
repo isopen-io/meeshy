@@ -10,6 +10,7 @@ import type { KernelEntry, KernelLibrary } from '@/lib/kernel/kernel-library';
 import { ActionButton } from '@/routes/link-page-parts';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
+import { KernelAddedWithoutCode } from './kernel-deposit-parts';
 import { HeaderButton, INK, KernelNoticeView, problemText, QUIET_FOCUS, useBlobUrl, useKernelText } from './kernel-parts';
 
 type Content = { readonly kind: 'loading'; readonly fraction: number } | { readonly kind: 'ready'; readonly blob: Blob } | { readonly kind: 'failed'; readonly problem: KernelProblem };
@@ -124,6 +125,7 @@ export function KernelViewer({ library, entry, onDelete, onClose }: { readonly l
           </KernelNoticeView>
         ) : null}
       </div>
+      <KernelAddedWithoutCode row={entry.row} />
       {isAsking ? <ConfirmDialog name="kernel-download" title={text.say('kernel.web.download')} body={text.say('kernel.web.downloadNote')} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.web.download')} tone="default" onConfirm={download} onCancel={() => setIsAsking(false)} /> : null}
     </section>
   );

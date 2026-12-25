@@ -97,7 +97,7 @@ describe('le vrai composeur et le Kernel (#24421)', () => {
 });
 
 test('« Réessayer » rouvre la feuille sur ce qui manquait, et le range (#24422)', async () => {
-  await act(async () => session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) }]));
+  await act(async () => session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'VIDEO', read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) }]));
   await act(() => resumeKernelKeep());
   await until('la feuille', () => (document.body.textContent ?? '').includes('mer.mp4'));
   await typeCode();

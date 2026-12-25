@@ -79,17 +79,17 @@ async function openWith(key: CryptoKey, sealed: Bytes, aad: string): Promise<Byt
   }
 }
 
-const sealText = async (plain: Bytes, key: Bytes, aad: string): Promise<string> => encodeBase64Url(await sealWith(await aesKey(key, 'encrypt'), plain, aad));
+export const sealText = async (plain: Bytes, key: Bytes, aad: string): Promise<string> => encodeBase64Url(await sealWith(await aesKey(key, 'encrypt'), plain, aad));
 
-const openText = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => {
+export const openText = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => {
   const bytes = decodeBase64Url(sealed);
   if (bytes === null) throw malformed();
   return openWith(await aesKey(key, 'decrypt'), bytes, aad);
 };
 
-const sealKey = async (secret: Bytes, wrapping: Bytes, aad: string): Promise<string> => sealText(live(secret), wrapping, aad);
+export const sealKey = async (secret: Bytes, wrapping: Bytes, aad: string): Promise<string> => sealText(live(secret), wrapping, aad);
 
-const openKey = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => live(await openText(sealed, key, aad));
+export const openKey = async (sealed: string, key: Bytes, aad: string): Promise<Bytes> => live(await openText(sealed, key, aad));
 
 export const wrapMasterKey = (masterKey: Bytes, wrapping: Bytes): Promise<string> => sealKey(masterKey, wrapping, 'mk:v1');
 export const unwrapMasterKey = (wrapped: string, wrapping: Bytes): Promise<Bytes> => openKey(wrapped, wrapping, 'mk:v1');

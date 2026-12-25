@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import type { KernelIncoming } from './kernel-incoming';
 import type { KernelProblem } from './kernel-laws';
+import { holding } from './kernel-leftover';
 import type { KernelSession } from './kernel-session';
 import type { KernelVault } from './kernel-vault';
 import type { KernelCategory } from './kernel-wire';
@@ -9,6 +10,10 @@ import type { KernelCategory } from './kernel-wire';
 export type KernelKeepItem = {
   readonly id: string;
   readonly name: string;
+  /** Le dossier que son type annonce ; le média lu a le dernier mot. */
+  readonly category: KernelCategory;
+  /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. `item` le relirait. */
+  readonly held?: { readonly incoming: KernelIncoming; readonly item: KernelKeepItem };
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */
   readonly read: (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 };
@@ -30,6 +35,8 @@ export type KernelKeepEnd = {
 export type KernelKeepRun = {
   readonly vault: KernelVault;
   readonly store: StoreApi<KernelKeepProgress>;
+  /** Ce que ce lot n'a pas encore gardé ; le premier est celui qui passe. */
+  left(): readonly KernelKeepItem[];
   /** Le seuil est franchi, création conclue : ce qui est lu peut se ranger. */
   allow(isOpen: boolean): void;
   retry(): void;
@@ -37,37 +44,60 @@ export type KernelKeepRun = {
   detach(): void;
 };
 
-const NOTHING: KernelKeepProgress = { kept: [], incoming: null, problem: null };
-
 /**
  * Un lot à garder (#24422), un média après l'autre. Sa feuille le montre mais ne le porte pas : fermée, le lot finit tant que
  * le coffre reste ouvert, qu'il tient LUI-MÊME ouvert (`session.keep`). Verrouillage, masquage ou échéance l'arrêtent
  * aussitôt ; un autre compte aussi, sans un mot.
  */
-export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly session: KernelSession; readonly owner: string; readonly items: readonly KernelKeepItem[]; readonly onEnd: (end: KernelKeepEnd) => void }): KernelKeepRun {
-  const store = createStore<KernelKeepProgress>(() => NOTHING);
-  const { vault, exit } = session.keep();
+export function createKernelKeepRun({ session, owner, items, keptBefore = [], onEnd }: {
+  readonly session: KernelSession;
+  readonly owner: string;
+  readonly items: readonly KernelKeepItem[];
+  /** Ce que ce lot avait déjà gardé sans code, avant qu'un refus le mène ici (#25160). */
+  readonly keptBefore?: readonly KernelCategory[];
+  readonly onEnd: (end: KernelKeepEnd) => void;
+}): KernelKeepRun {
+  const store = createStore<KernelKeepProgress>(() => ({ kept: keptBefore, incoming: null, problem: null }));
+  const claim = session.leftover.claim(items);
+  const isDropped = ({ id }: KernelKeepItem): boolean => claim.signal(id).aborted;
+  const done = new Set<string>();
+  const left = (): readonly KernelKeepItem[] => claim.items.filter((item) => !done.has(item.id) && !isDropped(item));
+  const { vault, adding, refreshOpen, exit } = session.keep();
   const life = new AbortController();
+  /** Le média qui passe : lu, puis rangé. */
+  let current: KernelKeepItem | null = null;
   let reading = false;
   let handed = false;
   let isAllowed = false;
+  let hasOpened = false;
   let isAlone = false;
 
   const isOpen = (): boolean => vault.store.getState().phase.kind === 'open';
   const isReadable = ({ category }: KernelIncoming): boolean => vault.store.getState().readable.includes(category);
 
   const read = (item: KernelKeepItem): void => {
+    current = item;
     reading = true;
     store.setState({ problem: null });
     void item
       .read(life.signal)
       .catch((): KernelProblem => 'generic')
       .then((result) => {
-        if (life.signal.aborted) return typeof result === 'string' ? undefined : result.release();
+        if (life.signal.aborted || current !== item) {
+          if (typeof result !== 'string' && !session.leftover.holds(result)) result.release();
+          return;
+        }
         reading = false;
         store.setState(typeof result === 'string' ? { problem: result } : { incoming: result });
         return step();
       });
+  };
+
+  /** Sort l'élément de la file ; sa clé reste si le reliquat le tient. */
+  const letGo = (incoming: KernelIncoming | null, wasHanded: boolean): void => {
+    if (incoming === null) return;
+    if (wasHanded) adding.discard(incoming.clientItemId, session.leftover.holds);
+    if (!session.leftover.holds(incoming)) incoming.release();
   };
 
   const end = (reason: KernelKeepEnd['reason']): void => {
@@ -75,15 +105,14 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     life.abort();
     stops.forEach((stop) => stop());
     const { incoming, kept } = store.getState();
-    if (incoming !== null) {
-      session.adding.discard(incoming.clientItemId);
-      incoming.release();
-    }
+    const isMine = session.account() === owner;
+    const [first, ...others] = left();
+    const rest = first === undefined ? [] : [incoming === null ? first : holding(first, incoming), ...others];
+    if (isAlone && isMine) session.leftover.put(rest);
+    letGo(incoming, handed);
+    claim.end();
     exit();
-    if (!isAlone || session.account() !== owner) return;
-    const rest = items.slice(kept.length);
-    session.leftover.put(rest);
-    onEnd({ reason, kept, rest });
+    if (isAlone && isMine && kept.length + rest.length > 0) onEnd({ reason, kept, rest });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
@@ -91,50 +120,70 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     if (life.signal.aborted) return;
     if (session.account() !== owner) return end('locked');
     const { incoming, problem, kept } = store.getState();
-    const item = items[kept.length];
+    if (current !== null && isDropped(current)) {
+      const wasHanded = handed;
+      current = null;
+      reading = false;
+      handed = false;
+      store.setState({ incoming: null, problem: null });
+      letGo(incoming, wasHanded);
+      return step();
+    }
+    const [item] = left();
     if (item === undefined) return isAlone ? end('kept') : undefined;
     if (isAlone && !isOpen()) return end('locked');
     if (problem !== null) return isAlone ? end(problem) : undefined;
-    if (incoming === null) return reading ? undefined : read(item);
+    if (incoming === null) {
+      if (!reading) read(item);
+      return;
+    }
     if (!handed) {
       if (!isAllowed || !isOpen()) return;
       if (!isReadable(incoming)) return isAlone ? end('needs-code') : undefined;
       handed = true;
-      return session.adding.add([incoming], owner);
+      return adding.add([incoming], owner);
     }
-    const waiting = session.adding.store.getState().find((entry) => entry.incoming === incoming);
+    const waiting = adding.store.getState().find((entry) => entry.incoming === incoming);
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
     if (waiting !== undefined) return;
     handed = false;
+    current = null;
+    done.add(item.id);
     session.leftover.settle(item.id);
+    void refreshOpen();
     store.setState({ kept: [...kept, incoming.category], incoming: null });
+    claim.end([item.id]);
     return step();
   };
 
   const clock = setInterval(vault.tick, 1000);
-  const stops = [vault.store.subscribe(step), session.adding.store.subscribe(step), store.subscribe(step), session.watchAccount(step), () => clearInterval(clock)];
+  const stops = [vault.store.subscribe(step), adding.store.subscribe(step), store.subscribe(step), session.watchAccount(step), session.leftover.underWay.subscribe(step), () => clearInterval(clock)];
   step();
 
   return {
     vault,
     store,
+    left,
     allow(isOpenNow) {
       isAllowed = isOpenNow;
+      hasOpened ||= isOpenNow;
       step();
     },
     retry() {
       const { incoming, problem } = store.getState();
       if (problem === null) return;
-      if (incoming !== null && handed) session.adding.retry(incoming.clientItemId);
+      if (incoming !== null && handed) adding.retry(incoming.clientItemId);
       store.setState({ problem: null });
     },
     detach() {
       const { incoming, problem, kept } = store.getState();
-      const isGoing = kept.length < items.length && isAllowed && isOpen() && problem === null && (incoming === null || handed || isReadable(incoming));
-      // Rien n'était en route : la fermer est un refus, sauf s'il faut dire ce qui manque d'un lot entamé.
-      isAlone = isGoing || (kept.length > 0 && kept.length < items.length);
+      const remains = left();
+      const isGoing = remains.length > 0 && isAllowed && isOpen() && problem === null && (incoming === null || handed || isReadable(incoming));
+      // Rien n'était en route : la fermer est un refus, sauf s'il faut dire ce qui manque : un lot entamé, un élément que le reliquat tient.
+      isAlone = isGoing || (remains.length > 0 && (kept.length > 0 || session.leftover.among(remains.map(({ id }) => id)).length > 0));
       if (isGoing) return step();
-      return end(isOpen() ? (problem ?? 'needs-code') : 'locked');
+      // Personne n'est « sorti du Kernel » sans y être entré : il manquait le code.
+      return end(isOpen() || !hasOpened ? (problem ?? 'needs-code') : 'locked');
     },
   };
 }

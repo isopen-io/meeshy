@@ -155,7 +155,7 @@ describe('sortir efface et révoque (#24420)', () => {
     await vault.unlock(CODE);
     late('/api/v1/me/kernel/items');
     await vault.library.loadEntries('DOCUMENT');
-    expect(vault.store.getState().library).toEqual({ entries: {}, listing: [], failed: {} });
+    expect(vault.store.getState().library).toEqual({ entries: {}, listing: [], failed: {}, unreadable: {} });
   });
 
   test('une session échue se referme à son échéance, sans attendre un geste', async () => {

@@ -5,7 +5,9 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
+import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
@@ -30,7 +32,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
-}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr') {
+}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr', keptBefore: readonly KernelCategory[] = []) {
   const bench = await kernelBench();
   await prepare(bench);
   let who = initially;
@@ -47,7 +49,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
     window,
   });
   const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
-  const items = [{ id: 'm1', name: 'plage.jpg', read }, ...more];
+  const items = [{ id: 'm1', name: 'plage.jpg', category: 'IMAGE' as const, read }, ...more];
   const host = await mounter.mount(
     <KernelKeepSheet
       session={session}
@@ -55,6 +57,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
       items={items}
       onEnd={(end) => void seen.ends.push(end)}
       {...(more.length === 0 ? {} : { shown: 0 })}
+      keptBefore={keptBefore}
       text={kernelTextOf(language)}
       names={['lea']}
       sendPasswordLink={async () => true}
@@ -174,7 +177,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', read }];
+  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read }];
 
   test('une publication : on demande quoi garder, et le lot ne se dit qu’une fois (#24422)', async () => {
     const s = await sheet(async () => photo(), undefined, 'u:lea', second());
@@ -265,7 +268,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(notice.textContent).not.toContain('mer.mp4');
     await mounter.click(notice.querySelector('[data-kernel-action="leftover-retry"]'));
     expect([resumed, left(s)]).toEqual([1, ['m2']]);
-    const again = { id: 'm2', name: 'mer.mp4', read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) };
+    const again = { id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) };
     const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: [again], onEnd: () => undefined });
     await act(async () => run.allow(true));
     await s.until('le reste gardé', () => left(s).length === 0);
@@ -278,6 +281,99 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(left(s)).toEqual([]);
     run.detach();
     exit();
+  });
+
+  test('un lot déjà entamé sans code (#25160) : la feuille le compte, et la fermer dit ce qui manque', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', ['VIDEO', 'IMAGE']);
+    await s.says('2 sur 3 déjà gardés');
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ kept, rest }) => [kept, rest.map(({ id }) => id)])).toEqual([[['VIDEO', 'IMAGE'], ['m1']]]);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', message: '2 sur 3 déjà gardés' });
+    expect(left(s)).toEqual(['m1']);
+  });
+
+  test('un lot déjà entamé sans code se finit avec le code, et se dit entier', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', ['VIDEO']);
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  test('fermer la feuille n’efface pas l’élément que le reliquat tient (#25160)', async () => {
+    const incoming = photo();
+    incoming.provenance.startsWithDeposit({ folder: 'IMAGE' } as never);
+    const s = await sheet(async () => incoming);
+    await act(async () => settle(10));
+    await act(async () => s.session.leftover.put([{ id: 'm1', name: 'plage.jpg', category: 'IMAGE', held: { incoming, item: { id: 'm1', name: 'plage.jpg', category: 'IMAGE', read: async () => photo() } }, read: async () => incoming }]));
+    await mounter.unmountAll();
+    expect(incoming.itemKey()).not.toBeNull();
+    await act(async () => s.session.leftover.clear());
+    expect(incoming.itemKey()).toBeNull();
+  });
+
+  test('l’envoi au code échoue, la feuille se ferme : l’élément que le reliquat tient garde sa clé, et la suite ne le double pas (#25160)', async () => {
+    const incoming = photo();
+    incoming.provenance.startsWithDeposit({ folder: 'IMAGE' } as never);
+    let reads = 0;
+    const item: KernelKeepItem = { id: 'm1', name: 'plage.jpg', category: 'IMAGE', read: async () => ((reads += 1), photo()) };
+    const s = await sheet(async () => incoming);
+    await act(async () => s.session.leftover.put([{ ...item, held: { incoming, item }, read: async () => incoming }]));
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    await mounter.unmountAll();
+    expect(incoming.itemKey()).not.toBeNull();
+    expect(left(s)).toEqual(['m1']);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', action: { label: 'Réessayer' } });
+    s.bench.gateway.restore();
+    const { vault, exit } = s.session.enter();
+    await act(async () => void (await vault.unlock(CODE)));
+    const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: s.session.leftover.store.getState(), onEnd: () => undefined });
+    await act(async () => run.allow(true));
+    await s.until('gardé', () => left(s).length === 0);
+    expect([reads, s.bench.gateway.items.size]).toEqual([0, 1]);
+    run.detach();
+    exit();
+  });
+
+  test('verrouillé pendant la validation, qui aboutit ensuite : rien ne reste à reprendre, et la reprise ne garde pas le média une seconde fois (#25160)', async () => {
+    let reads = 0;
+    const s = await sheet(async () => ((reads += 1), photo()));
+    const { gateway } = s.bench;
+    let answer = (): void => undefined;
+    gateway.answer('/api/v1/me/kernel/items', () => {
+      const created = gateway.respond(gateway.seen.at(-1)!);
+      gateway.answer(`/api/v1/me/kernel/items/${[...gateway.items.keys()].at(-1)}/commit`, () => {
+        const committed = gateway.respond(gateway.seen.at(-1)!);
+        return new Promise((done) => (answer = () => done(committed)));
+      });
+      return created;
+    });
+    await s.typeCode(CODE);
+    await s.until('la validation partie', () => [...gateway.items.values()].some(({ state }) => state === 'COMMITTED'));
+    await mounter.unmountAll();
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.ends.map(({ reason }) => reason)).toEqual(['locked']);
+    expect(left(s)).toEqual(['m1']);
+    const { vault, exit } = s.session.enter();
+    await act(async () => void (await vault.unlock(CODE)));
+    const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: s.session.leftover.store.getState(), onEnd: () => undefined });
+    await act(async () => (answer(), settle(20)));
+    await act(async () => (run.allow(true), settle(50)));
+    expect([gateway.items.size, reads, left(s), run.left(), s.session.leftover.underWay.getState().size]).toEqual([1, 1, [], [], 0]);
+    run.detach();
+    exit();
+  });
+
+  test('« Écarter » arrête aussi une reprise au code partie sans sa feuille (#25160)', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    await act(async () => s.session.leftover.put(late.items));
+    await act(async () => s.session.leftover.clear());
+    late.arrive();
+    await act(() => settle(50));
+    expect([s.bench.gateway.items.size, late.incoming.itemKey(), left(s)]).toEqual([1, null, []]);
+    expect(s.seen.ends.map(({ reason, rest }) => [reason, rest])).toEqual([['kept', []]]);
   });
 
   test('le nombre de médias gardés s’accorde en arabe', async () => {

@@ -11,6 +11,8 @@ export type KernelRequest = {
   readonly bytes?: Bytes;
   /** Le jeton d'ouverture du coffre : il ne remplace jamais la session du compte. */
   readonly session?: string | null;
+  /** Le jeton d'UN ajout sans code en cours : il écrit ses parts, le valide ou l'abandonne, et rien d'autre. */
+  readonly depositToken?: string;
   readonly signal?: AbortSignal;
   /** Part même si l'onglet se ferme : réservé à ce qui conclut. */
   readonly keepalive?: boolean;
@@ -57,7 +59,7 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
   };
 
   const attempt = async (request: KernelRequest, credential: Credential | null): Promise<KernelResponse> => {
-    const { method, path, json, bytes, session, keepalive } = request;
+    const { method, path, json, bytes, session, depositToken, keepalive } = request;
     const signal = signalOf(request);
     const body = json === undefined ? bytes : JSON.stringify(json);
     try {
@@ -69,6 +71,9 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
           ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(bytes === undefined ? {} : { 'Content-Type': 'application/octet-stream' }),
           ...(session === undefined || session === null ? {} : { 'X-Kernel-Session': session }),
+          // Ce client sait lire un élément ajouté sans code : sans ce mot, la passerelle n'en sert aucun.
+          'X-Kernel-Deposits': '1',
+          ...(depositToken === undefined ? {} : { 'X-Kernel-Deposit': depositToken }),
         },
         ...(body === undefined ? {} : { body }),
         ...(signal === undefined ? {} : { signal }),

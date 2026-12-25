@@ -10,6 +10,7 @@ import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { canGoBack } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 
+import { KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { KernelHome, type KernelLanding } from './kernel-home';
 import { HeaderButton, INK, KernelTextProvider } from './kernel-parts';
 import { KernelSettings, type SettingsPage } from './kernel-settings';
@@ -114,7 +115,10 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
         <KernelThreshold state={threshold} waiting={waiting} names={names} sendPasswordLink={sendPasswordLink} onLeave={onLeave}>
           {() =>
             settingsPage === null ? (
-              <KernelHome vault={vault} session={session} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+              <>
+                {isViewing ? null : <KernelUnreadableDeposits vault={vault} onProblem={setNotice} />}
+                <KernelHome vault={vault} session={session} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+              </>
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />
             )
