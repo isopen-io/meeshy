@@ -266,7 +266,7 @@ public sealed interface KernelKeepStage {
 
 /**
  * La garde d'un lot, dans l'ordre : elle s'arrête au premier échec et rend combien sont gardés en tout. Un élément
- * CONFIRMÉ déposé relâche sa clé (#24445, relevé de #24443) : la garde est seule à le tenir, et une reprise ne prend
+ * CONFIRMÉ déposé relâche sa clé et ses octets (#24445, #24643) : la garde est seule à le tenir, et une reprise ne prend
  * que ceux qui restent — sous les MÊMES instances, donc les mêmes identifiants client et les mêmes clés.
  */
 public object KernelKeepRun {
@@ -281,7 +281,7 @@ public object KernelKeepRun {
         return kept
     }
 
-    /** Ce qui ne sera pas gardé — la feuille fermée avant le code, une garde coupée par la sortie du compte — oublie ses clés. */
+    /** Ce qui ne sera pas gardé — la feuille fermée avant le code, une garde coupée par la sortie du compte — oublie ses clés et ses octets. */
     public fun discard(items: List<KernelIncoming>) {
         items.forEach { it.release() }
     }

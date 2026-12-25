@@ -7,13 +7,13 @@ import org.junit.Test
 /**
  * #24428 — conception § 5.3 : ni clé ni clair du Kernel ne quitte la mémoire du processus. Les clés vivent dans
  * `KernelKeyRing`, le clair dans la composition, et rien d'autre ne s'écrit. Ce témoin lit les sources du coffre (le
- * cœur, l'écran et le transport) et refuse toute API qui persiste ou fait sortir une donnée du processus : disque,
+ * cœur, l'écran et le transport) et de TOUT module qui en importe quelque chose (#24584), et refuse toute API qui persiste ou fait sortir une donnée du processus : disque,
  * Bundle d'état sauvegardé, journal système (`Log`, `Timber`, `println`), partage de fichier, presse-papiers
  * (`ClipboardManager`, `LocalClipboard`). Un ajout qui en aurait besoin se discute, il ne passe pas en silence.
  *
- * Il vit dans `:feature:kernel`, le module qui VOIT les trois racines, et `feature/kernel/build.gradle.kts` les déclare
- * en entrées de sa tâche de test : sans cela, un lot qui ne touche que l'écran ou le transport trouverait la tâche du
- * cœur à jour en cache, et le témoin serait vert sans avoir rien relu (relecture de la PR #24478).
+ * Ses fichiers ne s'énumèrent pas : ils se déduisent de leurs imports, dans tous les modules. `feature/kernel/build.gradle.kts`
+ * déclare les mêmes sources en entrées de sa tâche de test : sans cela, un lot qui ne touche qu'un consommateur trouverait
+ * la tâche à jour en cache, et le témoin serait vert sans avoir rien relu (relecture de la PR #24478).
  */
 class KernelNoDiskTest {
 
@@ -45,25 +45,23 @@ class KernelNoDiskTest {
     /** Importer l'état sauvegardé ne garde rien : seuls ses USAGES sont lus, un par un. */
     private val savedStateImport = "import androidx.compose.runtime.saveable."
 
-    private val roots = listOf(
-        "apps/android/core/kernel/src/main/kotlin",
-        "apps/android/feature/kernel/src/main/kotlin",
-        "apps/android/sdk-core/src/main/kotlin/me/meeshy/sdk/kernel",
-    )
+    /**
+     * Ce qui est du Kernel, ou s'en sert, importé ou nommé en entier. `core.kernel.scenes` n'y compte pas pour un
+     * consommateur : ce sont les scènes publiées d'un compte, ni une clé ni un contenu du coffre.
+     */
+    private val kernel = Regex("""\bme\.meeshy\.(core|app|sdk)\.kernel\b(?!\.scenes\.)""")
 
-    private fun repository(): File {
-        var dir: File? = File(".").absoluteFile
-        while (dir != null) {
-            if (File(dir, roots.first()).isDirectory) return dir
-            dir = dir.parentFile
-        }
-        throw AssertionError("Racine du dépôt introuvable depuis ${File(".").absolutePath}")
-    }
+    private fun isOfTheKernel(lines: List<String>): Boolean = lines.any(kernel::containsMatchIn)
 
-    private fun sources(): List<File> {
-        val repo = repository()
-        return roots.flatMap { root -> File(repo, root).walkTopDown().filter { it.isFile && it.extension == "kt" }.toList() }
-    }
+    private fun androidRoot(): File = generateSequence(File(".").absoluteFile) { it.parentFile }
+        .firstOrNull { File(it, "settings.gradle.kts").isFile && File(it, "core/kernel/src/main").isDirectory }
+        ?: throw AssertionError("Racine d'apps/android introuvable depuis ${File(".").absolutePath}")
+
+    private fun sources(): List<File> = androidRoot().walkTopDown()
+        .onEnter { !(it.name == "build" && File(it.parentFile, "build.gradle.kts").isFile) }
+        .filter { it.isFile && it.extension == "kt" && "/src/main/" in it.invariantSeparatorsPath }
+        .filter { isOfTheKernel(it.readLines()) }
+        .toList()
 
     private fun code(file: File): List<Pair<Int, String>> = file.readLines()
         .mapIndexed { index, line -> index + 1 to line.trim() }
@@ -116,5 +114,16 @@ class KernelNoDiskTest {
 
         assertThat(names).containsAtLeast("KernelVault.kt", "KernelKeyRing.kt", "KernelScreen.kt", "RetrofitKernelTransport.kt")
         assertThat(names.size).isAtLeast(30)
+    }
+
+    @Test
+    fun `un consommateur du Kernel est lu dans quelque module qu'il vive`() {
+        assertThat(sources().map { it.name }).containsAtLeast("ChatKernelKeep.kt", "KernelKeepHost.kt", "ShareTargetActivity.kt", "ImageViewerActions.kt")
+
+        assertThat(isOfTheKernel(listOf("package me.meeshy.app.chat", "import me.meeshy.core.kernel.vault.KernelPickEvent"))).isTrue()
+        assertThat(isOfTheKernel(listOf("    val picked: me.meeshy.core.kernel.vault.KernelEntry"))).isTrue()
+        assertThat(isOfTheKernel(listOf("package me.meeshy.core.kernel.scenes"))).isTrue()
+        assertThat(isOfTheKernel(listOf("import me.meeshy.core.kernel.scenes.SceneFreshness"))).isFalse()
+        assertThat(isOfTheKernel(listOf("import me.meeshy.core.model.Message"))).isFalse()
     }
 }

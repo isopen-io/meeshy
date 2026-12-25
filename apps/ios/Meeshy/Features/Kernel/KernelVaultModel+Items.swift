@@ -100,9 +100,11 @@ extension KernelVaultModel {
     // MARK: - Lister (N8, #23824)
 
     /// Un dossier, page après page : chaque page se déchiffre HORS du fil principal et paraît dès qu'elle est
-    /// lue — une relecture ne raccourcit jamais une liste déjà montrée. `pageLimit` borne les pages lues.
+    /// lue — une relecture ne raccourcit jamais une liste déjà montrée, et ne ramène jamais un élément retiré
+    /// pendant qu'elle lisait (#24586). `pageLimit` borne les pages lues.
     func loadEntries(_ category: KernelCategory, pageLimit: Int = .max) async {
         let startedAt = epoch
+        let removedBefore = removed.count
         setListing(category, true)
         defer { if epoch == startedAt { setListing(category, false) } }
         do {
@@ -118,9 +120,12 @@ extension KernelVaultModel {
                 guard epoch == startedAt else { return }
                 let rows = await Self.openRows(page.items, categoryKey: ck, depositKey: depositKey)
                 guard epoch == startedAt else { return }
-                rows.opened.forEach { if let image = $0.image { thumbnails.store(image, for: $0.row.id) } }
+                let gone = Set(removed.dropFirst(removedBefore))
+                rows.opened.forEach { if let image = $0.image, !gone.contains($0.row.id) { thumbnails.store(image, for: $0.row.id) } }
                 collected += rows.opened.map { KernelEntry(id: $0.row.id, row: $0.row, manifest: $0.manifest) }
                 unreadable += rows.unreadable
+                collected.removeAll { gone.contains($0.id) }
+                unreadable.removeAll { gone.contains($0.id) }
                 if (entries[category]?.count ?? 0) <= collected.count { setEntries(collected, for: category) }
                 cursor = page.nextCursor
                 pages += 1
@@ -409,8 +414,10 @@ extension KernelVaultModel {
 
     func delete(_ entry: KernelEntry) async {
         do {
+            let startedAt = epoch
             try await service.deleteItem(itemId: entry.id, session: try session())
-            thumbnails.remove(entry.id)
+            guard epoch == startedAt else { return }
+            withdraw([entry.id], from: entry.row.category)
             await loadEntries(entry.row.category)
             await refresh()
         } catch {

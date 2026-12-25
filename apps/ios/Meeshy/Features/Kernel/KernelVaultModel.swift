@@ -87,6 +87,8 @@ final class KernelVaultModel: ObservableObject {
     @Published var lastError: String?
     /// Les médias dont la validation est partie sans réponse : on ne sait pas s'ils sont rangés.
     var uncertain: Set<UUID> = []
+    /// Les éléments retirés depuis l'ouverture, dans l'ordre : une liste partie avant un retrait n'en ramène aucun (#24586).
+    private(set) var removed: [String] = []
     /// Le coffre a été créé pendant qu'on quittait le Kernel : le pavé
     /// d'ouverture le dit, jusqu'à la prochaine ouverture.
     @Published private(set) var createdWhileLeaving = false
@@ -545,6 +547,7 @@ final class KernelVaultModel: ObservableObject {
         unreadableDeposits = [:]
         deposits.forget()
         listing = []
+        removed = []
         categoryGrace.reset()
         graceExpiry?.cancel()
         graceExpiry = nil
@@ -611,6 +614,14 @@ final class KernelVaultModel: ObservableObject {
     }
 
     func setEntries(_ list: [KernelEntry], for category: KernelCategory) { entries[category] = list }
+
+    /// Retire ces éléments de ce qui est montré, et de toute liste déjà partie qui les tiendrait encore.
+    func withdraw(_ ids: Set<String>, from category: KernelCategory) {
+        removed += ids
+        for id in ids { thumbnails.remove(id) }
+        if let shown = entries[category] { entries[category] = shown.filter { !ids.contains($0.id) } }
+        if let rows = unreadableDeposits[category] { unreadableDeposits[category] = rows.filter { !ids.contains($0.id) } }
+    }
 
     func setUnreadableDeposits(_ rows: [KernelItemRow], for category: KernelCategory) {
         guard unreadableDeposits[category] ?? [] != rows else { return }

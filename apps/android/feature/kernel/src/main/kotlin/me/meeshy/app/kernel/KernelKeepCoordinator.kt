@@ -76,7 +76,7 @@ object KernelKeepPreparation {
     sealed interface Outcome {
         class Ready(val items: List<KernelIncoming>) : Outcome
 
-        data class Refused(val reason: KernelKeepRefusal) : Outcome
+        data class Refused(val reason: KernelKeepRefusal, val name: String? = null) : Outcome
     }
 
     suspend fun prepare(
@@ -90,7 +90,7 @@ object KernelKeepPreparation {
                 is KernelKeepFetch.Read -> items += build(fetched.source, request, items.map { it.name }.toSet())
                 is KernelKeepFetch.Refused -> {
                     KernelKeepRun.discard(items)
-                    return Outcome.Refused(fetched.reason)
+                    return Outcome.Refused(fetched.reason, request.name?.takeIf { it.isNotBlank() })
                 }
             }
         }
@@ -112,6 +112,7 @@ class KernelKeepCoordinator @Inject constructor(
     private val account: KernelKeepAccount,
     private val fetcher: KernelKeepFetching,
     private val labels: KernelKeepLabels,
+    private val thumbnails: KernelKeepThumbnails,
     private val announcer: KernelKeepAnnouncing,
     private val navigator: KernelKeepNavigator,
     private val clock: KernelClock,
@@ -220,7 +221,7 @@ class KernelKeepCoordinator @Inject constructor(
             when {
                 prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items, owner))
                 account.current() != owner -> Unit
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { if (account.current() == owner) prepare(requests, fetch) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason, prepared.name) { if (account.current() == owner) prepare(requests, fetch) }
             }
         }.invokeOnCompletion { preparing.value = false }
         return true
@@ -291,7 +292,13 @@ class KernelKeepCoordinator @Inject constructor(
     }
 
     private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
-        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
+        KernelKeepIncoming.of(
+            source, request,
+            stamp = KernelKeepCapture.stamp(source, request) ?: labels.stamp(clock.now()),
+            untitled = labels::untitled,
+            thumbnail = thumbnails.make(source, source.mimeType(request)),
+            taken = taken,
+        )
 
     private companion object {
         /** Ce que `kernel:state` annonce quand le Kernel se ferme pour tous les appareils du compte. */
