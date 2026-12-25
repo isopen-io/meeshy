@@ -60,11 +60,16 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
     /// (`MeeshyMessage.quotesProtectedContent`).
     let quotesProtectedContent: Bool
 
-    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false) {
+    /// Une pièce chiffrée dont l'auteur n'a pas dit la protection (client
+    /// antérieur, #26446) : elle se lit, le texte se copie, la pièce ne sort pas.
+    let holdsUnknownProtection: Bool
+
+    init(law: ContentExitLaw, holdsBlur: Bool, isEncrypted: Bool, quotesProtectedContent: Bool = false, holdsUnknownProtection: Bool = false) {
         self.law = law
         self.holdsBlur = holdsBlur
         self.isEncrypted = isEncrypted
         self.quotesProtectedContent = quotesProtectedContent
+        self.holdsUnknownProtection = holdsUnknownProtection
     }
 
     static let unrestricted = MessageExitOffer(law: .ordinary, holdsBlur: false, isEncrypted: false)
@@ -88,7 +93,7 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
         // sur l'appareil partirait EN CLAIR vers le serveur et la cible. Une seule
         // loi pour toutes les portes (menu, Plus…, glissé, double toucher, sélection).
         if exit == .forward { return law.forward.isAllowed && !isEncrypted }
-        guard !holdsBlur else { return false }
+        guard !holdsBlur, exit == .copy || !holdsUnknownProtection else { return false }
         switch exit {
         case .forward: return law.forward.isAllowed && !isEncrypted
         case .copy, .save, .share: return law.exportable
@@ -129,7 +134,8 @@ extension Message {
             law: contentExitLaw,
             holdsBlur: holdsBlur,
             isEncrypted: isEncrypted || attachments.contains { $0.isEncrypted },
-            quotesProtectedContent: quotesProtectedContent
+            quotesProtectedContent: quotesProtectedContent,
+            holdsUnknownProtection: attachments.contains { $0.sealedProtectionUnknown == true }
         )
     }
 

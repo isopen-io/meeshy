@@ -70,6 +70,71 @@ struct E2EEPiecesVectorTests {
         }
     }
 
+    // MARK: - La protection d'une pièce (#26446)
+
+    private struct Served: Decodable {
+        let isViewOnce: Bool?
+        let maxViewOnceCount: Int?
+        let isBlurred: Bool?
+        let effectFlags: UInt32?
+    }
+
+    private struct Effective: Decodable {
+        let known: Bool
+        let isViewOnce: Bool
+        let isBlurred: Bool
+        let effectFlags: UInt32
+        let maxViewOnceCount: Int?
+    }
+
+    private func decoded<Value: Decodable>(_ type: Value.Type, _ object: Any?) throws -> Value {
+        try JSONDecoder().decode(type, from: JSONSerialization.data(withJSONObject: try #require(object)))
+    }
+
+    @Test func eachUnion_appliesWhatEitherSideSays_andKnowsWhetherTheAuthorSpoke() throws {
+        for entry in try entries("unions", of: "attachment-protection.vectors.json") {
+            let name = Comment(rawValue: entry["name"] as? String ?? "?")
+            let sealed = entry["sealed"] is NSNull ? nil : try decoded(E2EEAttachmentProtection.self, entry["sealed"])
+            let served = try decoded(Served.self, entry["served"])
+            let expected = try decoded(Effective.self, entry["expected"])
+            let row = MeeshyMessageAttachment(
+                isViewOnce: served.isViewOnce ?? false, maxViewOnceCount: served.maxViewOnceCount, viewOnceCount: 1,
+                isBlurred: served.isBlurred ?? false, effectFlags: served.effectFlags
+            )
+
+            let piece = MeeshyMessageAttachment().protected(bySealed: sealed, served: row)
+
+            #expect((piece.sealedProtectionUnknown == true) == !expected.known, name)
+            #expect(piece.isViewOnce == expected.isViewOnce, name)
+            #expect(piece.isBlurred == expected.isBlurred, name)
+            #expect((piece.effectFlags ?? 0) == expected.effectFlags, name)
+            #expect(piece.maxViewOnceCount == expected.maxViewOnceCount, name)
+            #expect(piece.viewOnceCount == 1, "ce qui a été ouvert vient de la ligne servie")
+        }
+    }
+
+    @Test func anIntentWithNothingArmed_isStillSaid() {
+        #expect(E2EEAttachmentProtection(MessageProtectionIntent.none) == E2EEAttachmentProtection(isViewOnce: false, isBlurred: false, effectFlags: 0))
+    }
+
+    @Test func anIntent_sealsItsOpenings_andItsFlame() {
+        let twice = E2EEAttachmentProtection(MessageProtectionIntent(isViewOnce: true, maxViewOnceCount: 2))
+        #expect(twice == E2EEAttachmentProtection(isViewOnce: true, maxViewOnceCount: 2, isBlurred: false, effectFlags: MessageEffectFlags.viewOnce.rawValue))
+        let flame = E2EEAttachmentProtection(MessageProtectionIntent(ephemeralAfterRead: true))
+        #expect(MessageEffectFlags(rawValue: flame.effectFlags).isSuperset(of: [.ephemeral, .ephemeralAfterRead]))
+    }
+
+    @Test func thePiecesShown_neverStoreTheUnknownMark_norLoseTheServedProtection() {
+        let row = MeeshyMessageAttachment(isViewOnce: true, maxViewOnceCount: 2, viewOnceCount: 1, encryptionMode: E2EEWire.mode)
+
+        let stored = EndToEndDiskPlaintextLaw.opaque(row.protected(bySealed: nil, served: row))
+
+        #expect(stored.sealedProtectionUnknown == nil)
+        #expect(stored.isViewOnce)
+        #expect(stored.maxViewOnceCount == 2)
+        #expect(stored.viewOnceCount == 1)
+    }
+
     // MARK: - Le lieu
 
     @Test func aPlace_becomesTheSealedPlace_withoutItsServerIdentifier() throws {
