@@ -75,22 +75,41 @@ struct KernelSettingsSheet: View {
 /// replié, feuille Sources fermée, visionneuse quittée) peut ne plus être là.
 /// Le Kernel se présente donc au-dessus de ce qui est présenté à cet instant —
 /// une feuille posée à la racine y serait refusée sans bruit —, code demandé.
+///
+/// Tant qu'il est là, il passe devant ce qui joue : une story se fige au lieu
+/// de finir dessous et de le refermer avec son lecteur (#26059).
 @MainActor
 final class KernelOpenPresenter {
     nonisolated deinit {}
     static let shared = KernelOpenPresenter()
+    static let holder = "kernel"
+
+    private let interruption: PlaybackInterruption
+    private let top: @MainActor () -> UIViewController?
     private weak var host: UIViewController?
 
-    func open() {
-        guard host?.presentingViewController == nil, let top = Self.topViewController() else { return }
-        let controller = UIHostingController(rootView: KernelHostedScenePhase {
-            KernelSettingsSheet(onClose: { [weak self] in self?.close() })
-        })
-        host = controller
-        top.present(controller, animated: true)
+    init(interruption: PlaybackInterruption = .shared,
+         top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
+        self.interruption = interruption
+        self.top = top
     }
 
-    private func close() {
+    func open() {
+        open { KernelHostedScenePhase { KernelSettingsSheet(onClose: { [weak self] in self?.close() }) } }
+    }
+
+    func open(@ViewBuilder _ sheet: () -> some View) {
+        guard host?.presentingViewController == nil, let top = top() else { return }
+        let controller = KernelOpenController(rootView: sheet())
+        controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
+        top.present(controller, animated: true)
+        // Présentation refusée par UIKit : rien n'est devant, rien ne se fige.
+        guard controller.presentingViewController != nil else { return }
+        host = controller
+        interruption.begin(by: Self.holder)
+    }
+
+    func close() {
         host?.dismiss(animated: true)
         host = nil
     }
@@ -101,6 +120,19 @@ final class KernelOpenPresenter {
             top = presented
         }
         return top
+    }
+}
+
+/// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
+/// écran plus haut, il n'est pas parti.
+private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    var onGone: (() -> Void)?
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isBeingDismissed || presentingViewController == nil else { return }
+        onGone?()
+        onGone = nil
     }
 }
 
