@@ -229,8 +229,10 @@ class RouteManifestRatchetTest {
          * 197 : plus `GET /translation-display`, `GET /translation-requests` et `POST /translation-requests`
          * (#26312 : lire l'original ou la traduction, et retrouver une traduction demandée), servies par la
          * passerelle avant ses clients ; #26313 les portera en branchant la feuille de traduction.
+         * 198 : plus `GET /reports/capabilities` (#26336 : ce qu'un signalement peut emporter), servie par la passerelle
+         * avant ses clients ; #26336 la portera avec l'option « joindre des messages » de la feuille de signalement.
          */
-        const val TO_PORT_CEILING = 197
+        const val TO_PORT_CEILING = 198
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur", "implementee-par-transport")
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// **Une conversation que cet appareil ne liste pas encore** : un message privé
 /// tout neuf, un groupe où l'on vient d'être ajouté, une ligne que `fullSync()`

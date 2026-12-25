@@ -553,6 +553,13 @@
    ]
   },
   {
+   "status": "a-porter",
+   "reason": "Ce qu'un signalement peut emporter (#26336, #19351) : la passerelle dit si des messages se joignent, combien et sur quelles périodes, et un client la lit avant de le proposer. Android la portera avec l'option de sa feuille de signalement.",
+   "routes": [
+    "GET /api/v1/reports/capabilities"
+   ]
+  },
+  {
    "status": "implementee-par-transport",
    "reason": "Ajouter au Kernel sans code (#25158) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
    "routes": [
