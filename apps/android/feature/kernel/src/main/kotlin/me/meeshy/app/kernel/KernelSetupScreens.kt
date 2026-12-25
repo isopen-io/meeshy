@@ -110,6 +110,7 @@ private fun AttemptLadderCard(alertAddress: String?) {
             if (alertAddress != null) {
                 MeeshyNote(
                     text = stringResource(R.string.kernel_setup_attempts_mail),
+                    form = MeeshyNoteForm.Banner,
                     lead = MeeshyNoteLead.Icon(MeeshyIcons.MailFilled),
                     detail = "${stringResource(R.string.kernel_setup_alertsTo)} $alertAddress",
                 )
