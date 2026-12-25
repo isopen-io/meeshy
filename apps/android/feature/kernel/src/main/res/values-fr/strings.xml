@@ -15,5 +15,4 @@
     <string name="kernel_error_interrupted">Une ouverture a été interrompue. Réessaie un peu plus tard.</string>
     <string name="kernel_error_in_progress">Une autre ouverture est déjà en cours. Réessaie un peu plus tard.</string>
     <string name="kernel_error_full">Ton Kernel est plein. Retire des éléments avant d’en ajouter.</string>
-    <string name="kernel_settings_alertPosition">Position dans les alertes</string>
 </resources>

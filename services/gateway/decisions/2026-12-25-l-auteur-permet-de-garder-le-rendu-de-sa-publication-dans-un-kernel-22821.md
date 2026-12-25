@@ -1,4 +1,4 @@
-# L'auteur permet, ou non, de garder le rendu de sa publication dans le Kernel d'un autre (2026-12-25, #22821)
+## L'auteur permet, ou non, de garder le rendu de sa publication dans le Kernel d'un autre (2026-12-25, #22821)
 
 **Contexte.** Dans une scène, le recadrage et la coupe ne sont que des bornes : le fichier servi est la source entière. Le Kernel d'un spectateur ne reçoit donc rien d'une publication composée ou d'une story d'un autre, et rien ne disait que l'auteur le permettait.
 

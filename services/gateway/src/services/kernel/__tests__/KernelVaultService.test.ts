@@ -102,6 +102,17 @@ describe("le journal porte l'appareil de l'acte (#21623)", () => {
   });
 });
 
+describe('une panne en refermant les sessions', () => {
+  it("ne retient ni l'alerte ni le journal de la pause (#21491)", async () => {
+    const h = harness();
+    await h.create('483920');
+    h.prisma.kernelSession.deleteMany = async () => { throw new Error('coupure'); };
+    for (let n = 0; n < 3; n++) await h.attempt('000000', 'VAULT', null, null, null);
+    expect(h.alerts).toHaveLength(1);
+    expect(h.devices.map(([type]) => type)).toContain('KERNEL_LOCKED');
+  });
+});
+
 describe('la position GPS dans les alertes (#22777)', () => {
   const position = { latitude: 48.8566, longitude: 2.3522, accuracy: 12 };
   const context: KernelAttemptContext = { ip: null, userAgent: null, deviceFingerprint: null, location: 'Paris, France', deviceLabel: null, timezone: null, position };
@@ -129,6 +140,16 @@ describe('la position GPS dans les alertes (#22777)', () => {
     await other.service.allowAlertPosition(USER, token, true);
     await other.service.allowAlertPosition(USER, token, false);
     expect(await alerted(other)).toEqual([null]);
+  });
+
+  it("répéter l'accord ne le redate pas", async () => {
+    const h = harness();
+    const { grant } = await h.create('483920');
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    const first = h.prisma.kernelVault.rows[0].alertPositionSince;
+    h.advance(60_000);
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    expect(h.prisma.kernelVault.rows[0].alertPositionSince).toEqual(first);
   });
 
   it('se règle coffre ouvert seulement', async () => {

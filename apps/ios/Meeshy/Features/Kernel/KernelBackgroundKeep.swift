@@ -8,6 +8,8 @@ import UIKit
 @MainActor
 protocol KernelKeepAnnouncing: AnyObject {
     func kept(_ toast: FeedbackToast)
+    /// Gardé, et venu de la photothèque : le toast propose d'y supprimer les originaux, sans jamais le faire seul (#22776).
+    func kept(_ toast: FeedbackToast, originals: [String])
     func stopped(_ message: String, retry: @escaping () -> Void)
     /// Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va.
     func retryWithdrawn()
@@ -318,7 +320,10 @@ final class KernelBackgroundKeep {
 
     func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String) {
         guard let cut = rest.first else {
-            announcer.kept(items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count))
+            let toast = items.count == 1 ? KernelKeepCopy.keptToast(in: items[0].category) : KernelKeepCopy.keptToast(count: items.count)
+            let originals = items.compactMap(\.photoAssetId)
+            guard !originals.isEmpty, originals.count == items.count else { return announcer.kept(toast) }
+            announcer.kept(KernelKeepCopy.offeringToDelete(originals.count, after: toast), originals: originals)
             return
         }
         offerAgain(rest, saying: KernelKeepCopy.failure(cut.mayBeKept ? KernelKeepCopy.maybeKept : reason,

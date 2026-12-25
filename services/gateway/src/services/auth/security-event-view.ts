@@ -91,11 +91,12 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
    * Coffre My Kernel (`services/kernel/KernelVaultService.ts`, #21480, #21562).
    *
    * Le registre classe l'ACTEUR, jamais le SUJET : servir au titulaire
-   * l'adresse d'un essai raté lui livrerait celle d'un tiers. Les quatre
-   * gestes qui exigent une preuve — la création sous session, l'ouverture par
+   * l'adresse d'un essai raté lui livrerait celle d'un tiers. Les trois
+   * gestes qui exigent le code — l'ouverture par
    * la preuve OPAQUE, et les deux changements de code, qui exigent une session
    * de coffre ouverte — portent le titulaire ; la pause et l'essai raté ne le
-   * portent pas.
+   * portent pas, ni la création : une session de compte y suffit, donc un tiers
+   * qui la tient. Le journal du Kernel la montre toujours.
    *
    * Un échec se compte dans la requête de qui l'a commis (`abortUnlock`, preuve
    * refusée) : sa trace est celle d'un tiers possible, donc `unproven`. Une
@@ -105,7 +106,7 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
    *
    * La création et les changements de code portent l'appareil de l'acte depuis #21623 : les lignes d'avant n'en ont pas.
    */
-  KERNEL_CREATED: 'holder',
+  KERNEL_CREATED: 'unproven',
   KERNEL_UNLOCKED: 'holder',
   KERNEL_CODE_CHANGED: 'holder',
   KERNEL_CATEGORY_CODE_CHANGED: 'holder',

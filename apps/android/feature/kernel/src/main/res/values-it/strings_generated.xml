@@ -115,6 +115,7 @@
     <string name="kernel_selection_send">Invia (%1$d)</string>
     <string name="kernel_send">Invia</string>
     <string name="kernel_settings">Impostazioni del Kernel</string>
+    <string name="kernel_settings_alertPosition">Posizione negli avvisi</string>
     <string name="kernel_settings_categoryCode">Codice di %1$s</string>
     <string name="kernel_settings_changeCode">Cambia il codice del Kernel</string>
     <string name="kernel_settings_codeOnAdd">Chiedi il codice a ogni aggiunta</string>

@@ -104,11 +104,12 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
  * Un code vient de changer : l'essai en place sur CETTE porte prouverait l'ancien (#26097), il est retiré sans
  * compter. Un essai sur une autre porte reste, et se comptera : sinon changer un code rendrait des essais à qui
  * devine celui d'un dossier. La ligne s'écrit TOUJOURS d'une valeur neuve : un essai réservé au même instant entre
- * alors en conflit, et l'un des deux se rejoue.
+ * alors en conflit, et l'un des deux se rejoue. `false` : une pause vient d'être posée, elle ferme la session qui change ce code.
  */
-export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: string): Promise<void> {
+export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: string, now: Date): Promise<boolean> {
   const ledger = await tx.kernelAttemptLedger.findUnique({ where: { vaultId } });
-  if (!ledger) return;
+  if (!ledger) return true;
+  if (ledger.lockedUntil && ledger.lockedUntil > now) return false;
   await tx.kernelAttemptLedger.updateMany({
     where: { vaultId },
     data: {
@@ -116,6 +117,7 @@ export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: strin
       updatedAt: new Date(Math.max(Date.now(), ledger.updatedAt.getTime() + 1)),
     },
   });
+  return true;
 }
 
 /** Ouvre un dossier dans cette session, relue ICI : un autre dossier refermé entre-temps ne se rouvre pas. `false` : session disparue. */

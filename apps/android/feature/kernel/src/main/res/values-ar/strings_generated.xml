@@ -124,6 +124,7 @@
     <string name="kernel_selection_send">إرسال (%1$d)</string>
     <string name="kernel_send">إرسال</string>
     <string name="kernel_settings">إعدادات الـ Kernel</string>
+    <string name="kernel_settings_alertPosition">الموقع في التنبيهات</string>
     <string name="kernel_settings_categoryCode">رمز %1$s</string>
     <string name="kernel_settings_changeCode">تغيير رمز الـ Kernel</string>
     <string name="kernel_settings_codeOnAdd">طلب الرمز عند كل إضافة</string>

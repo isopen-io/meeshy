@@ -112,6 +112,7 @@
     <string name="kernel_selection_send">Senden (%1$d)</string>
     <string name="kernel_send">Senden</string>
     <string name="kernel_settings">Kernel-Einstellungen</string>
+    <string name="kernel_settings_alertPosition">Standort in Warnungen</string>
     <string name="kernel_settings_categoryCode">Code für %1$s</string>
     <string name="kernel_settings_changeCode">Kernel-Code ändern</string>
     <string name="kernel_settings_codeOnAdd">Code bei jedem Hinzufügen verlangen</string>

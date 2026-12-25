@@ -532,7 +532,8 @@ final class KernelKeepTests: XCTestCase {
     /// traduite n'entrent dans la requête (la loi n'a même pas de quoi les recevoir).
     func test_audioFullscreenPage_keepsTheAttachment_neverTheLanguageListenedTo() throws {
         let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
-        XCTAssertTrue(page.contains("saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source)"))
+        XCTAssertTrue(page.contains("saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment).from(item.authorName, at: item.createdAt)"))
+        XCTAssertTrue(page.contains("source: kernelKeep.source)"))
         let rules = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenRules.swift"))
         let law = try XCTUnwrap(rules.range(of: "enum AudioFullscreenKernelKeep").map { String(rules[$0.lowerBound...]) })
         XCTAssertFalse(law.contains("listening"))

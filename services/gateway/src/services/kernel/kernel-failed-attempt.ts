@@ -1,7 +1,11 @@
 /** Compter un code faux de My Kernel, et poser sa conséquence, dans UNE transaction (#21491). */
 import { kernelAttemptPolicy, type KernelAttemptOutcome } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { closeVault, NO_PENDING_ATTEMPT } from './kernel-erase';
 import { settledWrite, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'KernelAttempts' });
 
 export type KernelCountedFailure = { readonly failures: number; readonly outcome: KernelAttemptOutcome; readonly lockedUntil: Date | null };
 
@@ -34,8 +38,9 @@ export async function countFailedAttempt(
     });
     if (count !== 1) continue;
     // Hors de la transaction : une session qui sert écrit sans cesse sa ligne, et ce conflit ferait perdre l'échec
-    // lui-même. La pause ferme déjà ces sessions (`requireSession`), et dure plus qu'elles : ceci ne fait que ranger.
-    if (lockedUntil) await prisma.kernelSession.deleteMany({ where: { vaultId } });
+    // lui-même. La pause ferme déjà ces sessions (`requireSession`), et dure plus qu'elles : ceci ne fait que ranger,
+    // et sa panne ne retient ni le courriel ni le journal.
+    if (lockedUntil) await prisma.kernelSession.deleteMany({ where: { vaultId } }).catch((error: unknown) => logger.error('kernel sessions left after a pause', loggablePrismaError(error)));
     return { failures, outcome, lockedUntil };
   }
   throw new Error('kernel attempt ledger never settled');

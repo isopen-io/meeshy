@@ -74,7 +74,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     advice: "Si ce n'était pas toi, quelqu'un connaît peut-être ton téléphone ou ton compte. Nous te conseillons de tout supprimer maintenant, puis de changer le mot de passe de ton compte.",
     button: 'Tout supprimer maintenant',
     notYou: "Le lien te demandera de te connecter et de saisir le mot de passe de ton compte : à lui seul, il ne supprime rien.",
-    rows: { when: 'Heure', where: 'Lieu (approximatif)', position: 'Position GPS', device: 'Appareil', ip: 'Adresse IP' },
+    rows: { when: 'Heure', where: 'Lieu (approximatif)', position: "Position déclarée par l'appareil (non vérifiée)", device: 'Appareil', ip: 'Adresse IP' },
     recreate: "Tu peux recréer un Kernel vide depuis l'application.",
   },
   en: {
@@ -100,7 +100,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     advice: "If this wasn't you, someone may have access to your phone or account. We recommend erasing everything now, then changing your account password.",
     button: 'Erase everything now',
     notYou: 'The link will ask you to sign in and enter your account password: on its own, it erases nothing.',
-    rows: { when: 'Time', where: 'Location (approximate)', position: 'GPS position', device: 'Device', ip: 'IP address' },
+    rows: { when: 'Time', where: 'Location (approximate)', position: 'Position reported by the device (unverified)', device: 'Device', ip: 'IP address' },
     recreate: 'You can create a new empty Kernel from the app.',
   },
 };

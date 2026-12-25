@@ -5,8 +5,10 @@
       "resDir": "feature/kernel/src/main/res",
       "entries": [
         {
+          "catalog": "app",
+          "iosKey": "kernel.settings.alertPosition",
           "androidName": "kernel_settings_alertPosition",
-          "status": "android-only"
+          "status": "adopted"
         },
         {
           "catalog": "app",
