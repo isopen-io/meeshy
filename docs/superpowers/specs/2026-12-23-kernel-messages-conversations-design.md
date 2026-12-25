@@ -113,7 +113,13 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Auteur.** Seul le nom affiché est obligatoire. `userId` et `username` manquent pour un invité ou un compte supprimé ; `isGuest` le dit. Le portrait est une miniature de 96 px dans le corps : une adresse distante cesserait de répondre, et la consulter dirait au serveur ce que l'on relit.
 
-**Rien n'est jamais effacé sur la seule parole du serveur.** Une ligne absente, une part manquante, une erreur 404 ou un déchiffrement raté s'affichent. Seul un geste de la personne supprime un message gardé.
+**Rien n'est jamais effacé sur la seule parole du serveur.** Une ligne absente, une part manquante, une erreur 404 ou un déchiffrement raté s'affichent. Seul un geste de la personne supprime un message gardé, à une exception près : la copie **en trop** du même objet, dans la même version, une fois l'autre relue en entier (« Un objet, une copie », ci-dessous).
+
+**Un objet, une copie** (#26484, #26485). Un même message, une même publication, une même communauté ou un même média n'a qu'une copie dans son dossier. Kernel ouvert avec le code, l'app le reconnaît avant d'ajouter et dit « Déjà dans ton Kernel ». Ajouté sans code, elle dit « Gardé », et la copie en trop part à une ouverture suivante. La loi est commune aux trois plateformes (`packages/shared/types/kernel-object.ts`) :
+- **La marque** est le champ facultatif `object`, au premier niveau du manifeste scellé (§ 3). Seule une copie marquée peut partir. Deux doublons d'avant cette version restent, visibles, jusqu'à un geste.
+- **Celle qui reste** : l'ajout avec code, sinon la copie sans marque, sinon le plus petit `_id`.
+- **Un message modifié entre deux gardes** est le même objet dans une autre version : les deux copies restent. Une traduction, une piste traduite, une transcription ou des votes en plus ne font pas une autre version ; ceux que seule la copie retirée portait partent avec elle.
+- **Au moindre doute, les deux restent** : marque douteuse, champ d'une version plus récente, pièce de rôle inconnu, relecture incomplète.
 
 **Un code propre sur Images ne couvre pas une photo gardée dans un message.** Défaut choisi : elle s'ouvre avec le code du Kernel, comme le reste du message. Garder ce message est un autre geste, et le code d'un dossier protège ce qui est dans ce dossier. L'app le dit aux deux endroits : dans le réglage du code propre, **« Les photos gardées dans un message s'ouvrent avec le code du Kernel »** ; et au moment de garder, si Images, Vidéos, Documents ou Audio a son code.
 Écarté : demander le code d'Images pour garder un message qui porte une photo. C'est la seule fermeture réelle, mais elle impose deux codes pour un geste courant.
@@ -343,7 +349,7 @@ Décision du porteur, 2026-12-23 : **« il faut garder juste les liens des publi
 | Pas de réseau, délai dépassé, `5xx`, `429`, réponse illisible | « Impossible de charger », avec « Réessayer ». **Jamais** « supprimée » ni « indisponible » |
 | `401` | le compte se reconnecte ; la carte ne conclut rien |
 
-Aucun signet ne se retire tout seul, quelle que soit la réponse.
+Aucun signet ne se retire à cause d'une réponse, quelle qu'elle soit. Seul un signet en trop, vers la même publication, part tout seul (« Garder deux fois », ci-dessous).
 
 **Une story ou une humeur échue.** Le serveur ne détruit plus les stories et la route de détail rend encore une story échue à un compte connecté : c'est l'app qui ferme, d'après `expiresAt`, sinon le signet deviendrait un accès permanent. Ma propre story échue reste lisible, comme dans mes archives. Une personne nommée dedans a une fenêtre de 24 h, ouverte par sa première **vue** (`referenceAccess.ts`). Une carte ne compte aucune vue : dessiner le contenu le laisserait lisible sans fin. Elle propose donc « Ouvrir », et c'est l'écran habituel qui compte la vue. L'échéance se revérifie à chaque affichage, pas seulement à la réception. Que la route serve ces stories à un autre client est un sujet antérieur, à traiter à part.
 
@@ -355,7 +361,7 @@ Aucun signet ne se retire tout seul, quelle que soit la réponse.
 
 **Ce que cela retire.** Aujourd'hui « Ajouter au Kernel », sur une publication, copie ses médias (`KernelKeepPublication.swift`, `StoryKernelKeep`), avec le choix « toute la publication ou ce média ». L'action pose désormais un signet et ce choix disparaît, sur l'onglet Meeshy aussi. Les médias déjà rangés restent où ils sont. La règle « ces fichiers peuvent-ils sortir ? » n'a plus d'objet ici et ne se porte pas sur Android.
 
-**Garder deux fois.** La liste ouverte connaît déjà le lien : l'app dit « Déjà dans ton Kernel ». Deux appareils au même instant peuvent faire un doublon, sans conséquence.
+**Garder deux fois.** La liste ouverte connaît déjà le lien : l'app dit « Déjà dans ton Kernel ». Une story, un réel, une humeur et une publication de même `postId` sont le même objet. Sans code, ou depuis deux appareils au même instant, un doublon peut naître : s'il porte la marque, il part à une ouverture suivante, selon la règle de D2, « Un objet, une copie ».
 **Refus.** Une publication pas encore envoyée n'a pas de lien : l'action est absente.
 **Ce qu'on perd.** Rien ne survit à la suppression de l'original, même de la mienne. Une story d'ami ne s'ouvre plus après son expiration. L'écran de garde le dit : « Un lien privé, pas une copie. »
 
@@ -367,7 +373,7 @@ Spécifications suivies : OPAQUE RFC 9807 (ouverture, inchangée) ; HKDF RFC 586
 
 **Élément gardé.** Un manifeste et un contenu, sous une seule DEK aléatoire, avec les AAD existantes `manifest:v1`, `seg:<rang>:<dernier>:v1` et `dek:<clientItemId>:v1`.
 
-**Manifeste** (`KernelManifest`, deux champs ajoutés, facultatifs) :
+**Manifeste** (`KernelManifest`, trois champs ajoutés, facultatifs) :
 
 ```
 name      : "kept"                 constante ; le champ est obligatoire dans les types livrés, le vrai texte est dans le corps
@@ -376,7 +382,14 @@ plainSize : taille du contenu BOURRÉ, en octets
 addedAt   : obligatoire, secondes depuis 2001-01-01 (Foundation), comme aujourd'hui
 kept      : { v: 1, kind: "message" | "post" | "community", body: { ... } }
 pad       : espaces, pour que le JSON tombe sur 8, 16 … 1 024 Kio
+object    : "message:<messageId>" | "post:<postId>" | "community:<communityId>" | "media:<empreinte>"
 ```
+
+**La marque `object`** (#26485) vaut pour les éléments gardés et pour les médias. Elle ne figure que dans le manifeste scellé, et `kept.v` reste à 1.
+- **Mal typée, elle vaut absente pour la lecture** : l'élément reste lisible. Swift doit donc la décoder sans échouer. Pour la loi, elle est « douteuse » : elle ne provoque aucun retrait.
+- L'identité d'un élément gardé se lit dans `body.ref`, jamais dans la marque. Celle d'un média est l'empreinte recalculée, sinon la marque.
+- L'empreinte d'un média : SHA-256 de la suite des SHA-256 de ses parts en clair de 7 Mio, en base64url sans remplissage.
+- Le bourrage la compte. Si elle seule faisait dépasser 1 Mio, elle s'omet : l'élément se garde sans marque.
 
 **Corps d'un message** (`kept.body`) ; `?` = absent plutôt que nul :
 
