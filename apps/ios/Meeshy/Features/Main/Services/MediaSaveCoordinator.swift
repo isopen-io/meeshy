@@ -171,9 +171,6 @@ final class MediaSaveCoordinator: ObservableObject {
     /// Non-nil quand la feuille « Ajouter au Kernel » doit s'afficher (#22453) :
     /// les médias, résolus par le MÊME résolveur qu'« Enregistrer », en mémoire.
     @Published var kernelBatch: KernelKeepBatch?
-    /// Non-nil quand une publication à plusieurs médias demande « toute la
-    /// publication ou ce média » (G4, #22451).
-    @Published var pendingKernelChoice: PublicationKernelKeep?
     @Published var alreadyInPhone: AlreadyInPhoneNotice?
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
@@ -299,14 +296,14 @@ final class MediaSaveCoordinator: ObservableObject {
     /// refus se dit et la feuille ne s'ouvre pas ; le portillon est celui du message, relu avant la validation.
     ///
     /// Le même message, dont la garde précédente n'a pas eu de réponse, repart avec SON brouillon : il ne se garde pas deux fois.
-    func keepInKernel(messageId: String, keeper: KernelBackgroundKeep = .shared,
+    func keepInKernel(messageId: String, subject: KernelKeptParcel.Subject = .message, keeper: KernelBackgroundKeep = .shared,
                       preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         guard !isProcessing, kernelBatch == nil else { return }
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         switch keeper.pending(messageId: messageId) {
-        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress)
+        case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress(subject))
         case .doubtful(let parcel): return await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, isRetry: true))
         case .none: break
         }
@@ -448,24 +445,15 @@ final class MediaSaveCoordinator: ObservableObject {
         }
     }
 
-    /// G4 : la publication entière ou le média affiché.
-    func keepInKernel(choice: PublicationKernelKeep.Choice, of keep: PublicationKernelKeep) async {
-        pendingKernelChoice = nil
-        await keepInKernel(keep.requests(for: choice), source: .publication)
-    }
-
-    /// **G4, le site unique** : une publication à plusieurs médias dont on sait
-    /// lequel est montré demande « toute la publication ou ce média » ; sinon
-    /// elle se garde entière, sans question.
-    func keepOrAsk(_ keep: PublicationKernelKeep) {
-        guard !keep.asksFirst else { return askWhatToKeep(keep) }
-        Task { await keepInKernel(choice: .whole, of: keep) }
-    }
-
-    func askWhatToKeep(_ keep: PublicationKernelKeep) {
+    /// **Une PUBLICATION** (#26059) : son lien, jamais une copie. Rien ne se lit ni ne se télécharge ; un doute sur la garde
+    /// précédente se reprend comme pour un message.
+    func keepInKernel(_ mark: KernelPublicationMark, keeper: KernelBackgroundKeep = .shared,
+                      account: @MainActor () -> String? = { AuthManager.shared.activeAccountId }) async {
         guard mayLeave(nil) else { return }
-        lastOutcome = nil
-        pendingKernelChoice = keep
+        let owner = account()
+        await keepInKernel(messageId: mark.postId, subject: .publication, keeper: keeper) { _ in
+            KernelKeptPreparer.prepare(mark, account: owner)
+        }
     }
 
     /// Ce que la préparation d'un ajout rend, hors du fil principal ; le message se compose au retour.

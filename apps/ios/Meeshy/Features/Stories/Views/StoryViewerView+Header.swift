@@ -57,8 +57,8 @@ nonisolated enum StoryOptionsMenuEntry: Hashable {
     /// « Imager » (#13871) : la même vidéo, rangée dans Photos, à la longueur
     /// choisie au-delà d'une minute.
     case imager
-    /// « Ajouter au Kernel » (#22451, G4) : les médias de la story, juste après
-    /// « Enregistrer » — absent sans Kernel disponible ou sans média.
+    /// « Ajouter au Kernel » (#26059) : le lien de la story, juste après
+    /// « Enregistrer » — absent sans Kernel disponible ou avant l'envoi.
     case keepInKernel
     case report
     /// #11535 — la modération rend PRIVÉE la story d'un autre, avec un motif.
@@ -217,7 +217,7 @@ struct StoryHeaderView: View {
     @Environment(\.storyOptionsMenuPresenceChange) private var optionsMenuPresenceChange: ((Bool) -> Void)?
     /// « Ajouter au Kernel » (#22451) : l'en-tête DEMANDE, `StoryViewerSheets`
     /// garde — c'est lui qui tient le flux d'enregistrement.
-    @Environment(\.storyKernelKeep) private var storyKernelKeep: (([MediaSaveRequest]) -> Void)?
+    @Environment(\.storyKernelKeep) private var storyKernelKeep: ((KernelPublicationMark) -> Void)?
 
     /// La cible résolue pour la slide COURANTE. Cachée : l'en-tête est reconstruit à chaque
     /// tick de la barre de progression, et le contenu d'un `Menu` est construit
@@ -467,7 +467,8 @@ struct StoryHeaderView: View {
             canRemove: ContentRemovalPolicy.mayRemovePublication(authoredByViewer: isOwnStory, platformRole: AuthManager.shared.currentUser?.role),
             isPending: StoryHeaderTime.showsPendingClock(for: currentStory),
             canToggleComments: toggleComments != nil,
-            offersKernel: storyKernelKeep != nil && !storyKernelRequests.isEmpty
+            offersKernel: storyKernelKeep != nil && storyKernelMark != nil
+                && KernelKeptAvailability.shared.verdict() == .served
                 && KernelEntryAvailability.offersKeep(kernelAvailable: KernelEntryAvailability.isAvailable(),
                                                       isRegistered: KernelEntryAvailability.accountIsRegistered),
             railOffersSend: StoryActionRailPlan.offersSend(isPending: StoryHeaderTime.showsPendingClock(for: currentStory)),
@@ -475,8 +476,8 @@ struct StoryHeaderView: View {
         )
     }
 
-    private var storyKernelRequests: [MediaSaveRequest] {
-        currentStory.map { StoryKernelKeep.requests(for: $0, in: currentGroup, viewerId: AuthManager.shared.currentUser?.id) } ?? []
+    private var storyKernelMark: KernelPublicationMark? {
+        currentStory.flatMap { KernelPublicationMark($0, in: currentGroup) }
     }
 
     /// « Envoyer » (#21306) : le ⋯ ouvre la vue d'envoi Meeshy, présentée par
@@ -582,10 +583,10 @@ struct StoryHeaderView: View {
                 }
             }
         case .keepInKernel:
-            if let storyKernelKeep {
+            if let storyKernelKeep, let mark = storyKernelMark {
                 Button {
                     pauseTimer()
-                    storyKernelKeep(storyKernelRequests)
+                    storyKernelKeep(mark)
                 } label: {
                     Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
                 }
