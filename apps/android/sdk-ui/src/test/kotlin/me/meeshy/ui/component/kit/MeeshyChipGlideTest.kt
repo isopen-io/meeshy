@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -44,6 +45,14 @@ class MeeshyChipGlideTest {
         compose.waitForIdle()
     }
 
+    /** Horloge tenue par le test : personne ne publie l'écriture à sa place. */
+    private fun choose(id: String) {
+        compose.runOnUiThread {
+            current = id
+            Snapshot.sendApplyNotifications()
+        }
+    }
+
     private val left: Float get() = requireNotNull(glide).pill.left
 
     @Test
@@ -53,7 +62,7 @@ class MeeshyChipGlideTest {
         assertThat(requireNotNull(glide).pill.width).isEqualTo(50f)
 
         compose.mainClock.autoAdvance = false
-        current = "c"
+        choose("c")
         compose.mainClock.advanceTimeBy(100)
         assertThat(left).isGreaterThan(0f)
         assertThat(left).isLessThan(100f)
@@ -68,7 +77,7 @@ class MeeshyChipGlideTest {
         show(reduceMotion = true)
 
         compose.mainClock.autoAdvance = false
-        current = "c"
+        choose("c")
         compose.mainClock.advanceTimeBy(50)
 
         assertThat(left).isEqualTo(100f)
