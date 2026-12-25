@@ -14,6 +14,7 @@ import { FANOUT_ROW_CAP } from './row-cap';
 import { getBlockedUserIdsAmong } from '../../../utils/blocking';
 import type { FanoutDependencies } from './dependencies';
 import { livingAmong, mentionReceivers, resolveEntourage, thirdPartyEntourage, type Entourage } from './entourage';
+import { settleFanOut } from '../notificationFanOutBudget';
 
 /** Les trois lectures bornées qui composent les seaux d'un fan-out de fil. */
 export type FanoutBucket = 'previousComments' | 'entourage' | 'reactors';
@@ -405,7 +406,7 @@ export async function createStoryCommentNotificationsBatch(
     alreadyAddressedUserIds: [params.storyAuthorId],
   });
   const excludeSet = new Set([...(params.excludeUserIds ?? []), ...mentioned]);
-  const tasks: Array<Promise<unknown>> = [];
+  const tasks: Array<() => Promise<unknown>> = [];
 
   // 1. Story author notification — always sent regardless of excludeUserIds
   //    (STORY_NEW_COMMENT has priority over all fan-out notifications).
@@ -413,7 +414,7 @@ export async function createStoryCommentNotificationsBatch(
   //    (route) — bucket sauté pour ne pas le notifier deux fois.
   if (authorId !== params.commenterId && postType === 'STORY') {
     const aLang = langs.get(authorId) ?? 'fr';
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId: authorId,
         type: 'story_new_comment',
@@ -432,7 +433,7 @@ export async function createStoryCommentNotificationsBatch(
   for (const recipientId of engagedRecipients) {
     if (excludeSet.has(recipientId)) continue;
     const rLang = langs.get(recipientId) ?? 'fr';
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId: recipientId,
         type: 'story_thread_reply',
@@ -454,7 +455,7 @@ export async function createStoryCommentNotificationsBatch(
   for (const recipientId of friendRecipients) {
     if (excludeSet.has(recipientId)) continue;
     const rLang = langs.get(recipientId) ?? 'fr';
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId: recipientId,
         type: 'friend_story_comment',
@@ -471,5 +472,5 @@ export async function createStoryCommentNotificationsBatch(
 
   // createNotification ne rejette jamais (catch interne + log du userId
   // exact) : attendre les tasks suffit, pas de gestion rejected ici.
-  await Promise.allSettled(tasks);
+  await settleFanOut(tasks);
 }

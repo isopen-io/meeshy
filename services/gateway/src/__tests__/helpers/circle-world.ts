@@ -121,7 +121,8 @@ export function monde(world: World = {}) {
       // Un compte jamais supprimé n'a PAS de clé `deletedAt` (leçon 318) : `{ deletedAt: null }` seul ne l'apparie pas.
       findMany: async (args: { where: LivingWhere & { id: { in: string[] }; blockedUserIds?: { has: string }; isActive?: boolean } }) => {
         const { blockedUserIds } = args.where;
-        if (blockedUserIds) return args.where.id.in.filter((id) => blockedOf(id).includes(blockedUserIds.has)).map((id) => ({ id }));
+        // Sans candidats nommés, la question est « qui a bloqué X ? » : tous les comptes répondent.
+        if (blockedUserIds) return (args.where.id?.in ?? Object.keys(blocks)).filter((id) => blockedOf(id).includes(blockedUserIds.has)).map((id) => ({ id }));
         if (args.where.isActive !== true) {
           return args.where.id.in.map((id) => ({
             id,
