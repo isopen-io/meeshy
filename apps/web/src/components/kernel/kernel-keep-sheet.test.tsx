@@ -31,7 +31,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
-}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], keptBefore: readonly KernelCategory[] = []) {
+}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], language: 'fr' | 'ar' = 'fr', keptBefore: readonly KernelCategory[] = []) {
   const bench = await kernelBench();
   await prepare(bench);
   let who = initially;
@@ -57,7 +57,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
       onEnd={(end) => void seen.ends.push(end)}
       {...(more.length === 0 ? {} : { shown: 0 })}
       keptBefore={keptBefore}
-      text={kernelTextOf('fr')}
+      text={kernelTextOf(language)}
       names={['lea']}
       sendPasswordLink={async () => true}
       onClose={() => {
@@ -283,7 +283,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   });
 
   test('un lot déjà entamé sans code (#25160) : la feuille le compte, et la fermer dit ce qui manque', async () => {
-    const s = await sheet(async () => photo(), undefined, 'u:lea', [], ['VIDEO', 'IMAGE']);
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', ['VIDEO', 'IMAGE']);
     await s.says('2 sur 3 déjà gardés');
     await mounter.unmountAll();
     expect(s.seen.ends.map(({ kept, rest }) => [kept, rest.map(({ id }) => id)])).toEqual([[['VIDEO', 'IMAGE'], ['m1']]]);
@@ -292,7 +292,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   });
 
   test('un lot déjà entamé sans code se finit avec le code, et se dit entier', async () => {
-    const s = await sheet(async () => photo(), undefined, 'u:lea', [], ['VIDEO']);
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], 'fr', ['VIDEO']);
     await s.typeCode(CODE);
     await s.says('2 médias gardés dans le Kernel');
     expect(s.bench.gateway.items.size).toBe(1);
@@ -314,6 +314,12 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     const ar = await loadKernelCatalog('ar').then(() => kernelTextOf('ar'));
     const phrases = [2, 3, 11, 100].map((n) => ar.count('kernel.web.keep.doneMany', n).replace(/[\d٠-٩]+/g, '#'));
     expect(new Set(phrases).size).toBe(4);
+    const two = ar.count('kernel.web.keep.doneMany', 2);
+    expect(keepEndPill({ reason: 'kept', kept: ['IMAGE', 'VIDEO'], rest: [] }, ar, () => undefined).message).toBe(two);
+    const s = await sheet(async () => photo(), undefined, 'u:lea', second(), 'ar');
+    await s.press('[data-kernel-action="keep-whole"]');
+    await s.typeCode(CODE);
+    await s.says(two);
   });
 
   test('un écran du Kernel ouvert pendant le lot redemande le code', async () => {

@@ -67,7 +67,7 @@ async function page(attached: readonly string[] = [], folderCode?: string, zone:
   };
   const phase = (): string => bench.vault.store.getState().phase.kind;
   const become = (next: string): Promise<void> => act(async () => { who = next; heard(); });
-  return { bench, host, joined, seen, until, press, open, phase, become };
+  return { bench, session, host, joined, seen, until, press, open, phase, become };
 }
 
 const tile = (name: string): string => `[aria-label="${name}"]`;
@@ -227,6 +227,46 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await other.until('les vignettes', () => other.host.querySelector(tile('plage.jpg')) !== null);
     expect(document.activeElement).toBe(draft);
     draft.remove();
+  });
+
+  test('le code d’un dossier, puis « Joindre », rendent le focus à la liste', async () => {
+    const s = await page([], FOLDER_CODE);
+    await s.open();
+    const isOnList = (): boolean => document.activeElement !== null && document.activeElement === s.host.querySelector('[data-kernel-pick]');
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-action="code-kind"]');
+    await s.until('le champ', () => s.host.querySelector('[data-kernel-code-form] input') !== null);
+    s.host.querySelector<HTMLElement>('[data-kernel-code-form] input')?.focus();
+    await s.open(FOLDER_CODE);
+    await s.until('le document', () => s.host.querySelector('[data-kernel-entry]') !== null);
+    expect(isOnList()).toBe(true);
+    await s.press('[data-kernel-entry]');
+    const join = s.host.querySelector<HTMLElement>('[data-kernel-action="export"]');
+    join?.focus();
+    expect(document.activeElement).toBe(join);
+    await s.press('[data-kernel-action="export"]');
+    await s.until('la pièce', () => s.joined.length === 1);
+    expect(isOnList()).toBe(true);
+  });
+
+  test('ce qu’un lot arrêté n’a pas gardé se propose aussi ici, sur sa propre ligne', async () => {
+    const s = await page();
+    await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => 'offline' }]));
+    const notice = s.host.querySelector('[data-kernel-leftover]');
+    expect(notice?.textContent).toContain('1 média n’a pas été gardé');
+    expect(notice?.querySelector('span')?.className).toContain('basis-full');
+  });
+
+  test('une liste lue à moitié garde ce qu’elle montre et dit la panne', async () => {
+    const s = await page();
+    await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await act(() => s.bench.vault.library.loadEntries('VIDEO'));
+    await act(() => s.bench.vault.library.loadEntries('IMAGE'));
+    expect([s.host.querySelector(tile('plage.jpg')) === null, s.host.querySelector('[data-load-problem]') === null]).toEqual([false, false]);
   });
 
   test('un document actif part comme un fichier quelconque', async () => {

@@ -161,6 +161,21 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     }
   });
 
+  test('la coupure pendant la suite se dit sous les tuiles déjà là, sans anneau', async () => {
+    const s = await panel();
+    await s.until('la première page', () => s.host.querySelector('[data-scene-media="m1"]') !== null);
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await s.press('[data-kernel-action="scene-more"]');
+      await s.until('la phrase', () => s.host.querySelector('[role="alert"]')?.textContent === 'Pas de connexion. Réessaie une fois en ligne.');
+      expect(['[data-scene-media="m1"]', '[role="progressbar"]', '[data-kernel-action="scene-more"]'].map((selector) => s.host.querySelector(selector) !== null)).toEqual([true, false, false]);
+      await act(async () => onlineManager.setOnline(true));
+      await s.until('la suite', () => s.host.querySelector('[data-scene-media="m3"]') !== null);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   test('une passerelle sans Scènes ouvre droit sur le Kernel ; sans l’un ni l’autre, le panneau se replie', async () => {
     const answer = (): ApiResult<unknown> => ({ ok: false, status: 404, error: 'x' }) as ApiResult<unknown>;
     const s = await panel({ hasKernel: true, answer });

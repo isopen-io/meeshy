@@ -66,11 +66,14 @@ export function TextButton({ children, onClick, disabled = false, danger = false
   );
 }
 
-/** Le geste qui a mené ici a emporté son bouton : le focus vient au contenu. S'il est ailleurs, il y reste. */
-export function useFocusWhenLost(ref: RefObject<HTMLElement | null>): void {
+/** Un conteneur qui prend le focus sans se cerner : `:focus-visible` pose un anneau ET un halo, les deux s'éteignent. */
+export const QUIET_FOCUS = 'outline-none focus-visible:shadow-none';
+
+/** Le geste qui a mené ici a emporté son bouton : le focus vient au contenu, à chaque `turn`. S'il est ailleurs, il y reste. */
+export function useFocusWhenLost(ref: RefObject<HTMLElement | null>, turn = ''): void {
   useEffect(() => {
     if (document.activeElement === null || document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
-  }, [ref]);
+  }, [ref, turn]);
 }
 
 /** Une liste qui n'a pas pu se charger : ce qui bloque, et le geste qui la redemande quand il peut aboutir. */

@@ -11,7 +11,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { KernelAddedWithoutCode } from './kernel-deposit-parts';
-import { HeaderButton, INK, KernelNoticeView, problemText, useBlobUrl, useKernelText } from './kernel-parts';
+import { HeaderButton, INK, KernelNoticeView, problemText, QUIET_FOCUS, useBlobUrl, useKernelText } from './kernel-parts';
 
 type Content = { readonly kind: 'loading'; readonly fraction: number } | { readonly kind: 'ready'; readonly blob: Blob } | { readonly kind: 'failed'; readonly problem: KernelProblem };
 
@@ -107,7 +107,7 @@ export function KernelViewer({ library, entry, onDelete, onClose }: { readonly l
   useBackDismiss(onClose, { escape: true });
   useEffect(() => ref.current?.focus(), []);
   return (
-    <section ref={ref} tabIndex={-1} aria-labelledby={titleId} data-kernel-viewer className="flex h-full flex-col outline-none">
+    <section ref={ref} tabIndex={-1} aria-labelledby={titleId} data-kernel-viewer className={`flex h-full flex-col ${QUIET_FOCUS}`}>
       <header className="flex shrink-0 items-center gap-1 px-2" style={{ height: 64 }}>
         <HeaderButton glyph={GLYPHS.x} label={text.say('kernel.close')} onClick={onClose} data="close-viewer" />
         <h2 id={titleId} dir="auto" className="min-w-0 flex-1 truncate text-body font-semibold" style={INK}>

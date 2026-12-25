@@ -189,6 +189,76 @@ describe('dedans', () => {
     return s;
   };
 
+  test('après le code, le focus vient à l’accueil ; après une visionneuse ou le code d’un dossier aussi', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' }));
+    await owner.library.add(secretFile());
+    await owner.setOwnCode(FOLDER_CODE, 'DOCUMENT');
+    await owner.leave();
+    const s = await opened(bench);
+    const isOnHome = (): boolean => document.activeElement !== null && document.activeElement === s.find('[data-kernel-home]');
+    expect(isOnHome()).toBe(true);
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-viewer]');
+    s.find('[data-kernel-action="close-viewer"]')?.focus();
+    await s.press('[data-kernel-action="close-viewer"]');
+    expect(isOnHome()).toBe(true);
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-action="code-kind"]');
+    await s.shows('[data-kernel-code-form] input');
+    s.find('[data-kernel-code-form] input')?.focus();
+    await s.typeCode(FOLDER_CODE);
+    await s.shows('[data-kernel-entry]');
+    expect(isOnHome()).toBe(true);
+  });
+
+  test('ce qu’un lot arrêté n’a pas gardé se propose à l’accueil', async () => {
+    const s = await opened();
+    expect(s.find('[data-kernel-leftover]')).toBeNull();
+    await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => 'offline' }]));
+    expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 média n’a pas été gardé');
+  });
+
+  test('un dossier JAMAIS lu dont la liste échoue dit la panne : ni « Rien ici », ni « Ajouter »', async () => {
+    const s = await screen(await created());
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await s.typeCode(CODE);
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.shows('[data-load-problem]');
+    expect(s.find('[data-kernel-home]')?.textContent).not.toMatch(/Rien ici|Ajouter/);
+  });
+
+  test('la durée d’une vidéo et le rang d’un document retenu se disent au lecteur d’écran', async () => {
+    const s = await opened();
+    const film = kernelIncoming({ source: new Blob(['film']), name: 'mer.mp4', mimeType: 'video/mp4', durationMs: 83_000 });
+    await act(async () => s.session.adding.add([film, secretFile()], 'u:lea'));
+    await s.press('[data-kernel-tab="VIDEO"]');
+    await s.shows('[data-kernel-entry]');
+    const said = (): string | undefined => document.getElementById(s.find('[data-kernel-entry]')?.getAttribute('aria-describedby') ?? '')?.textContent ?? undefined;
+    expect(said()).toBe('1:23');
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-action="select"]');
+    await s.press('[data-kernel-entry]');
+    expect(s.find('[data-kernel-entry] .sr-only')?.textContent).toBe('numéro 1');
+  });
+
+  const SHOWN = [['mer.mp4', 'video/mp4', 'video'], ['voix.mp3', 'audio/mpeg', 'audio'], ['note.txt', 'text/plain', 'text'], ['plage.jpg', 'image/jpeg', 'image']] as const;
+  SHOWN.forEach(([name, mimeType, family]) =>
+    test(`${family} : « Télécharger » est offert${family === 'text' ? '' : ', et illisible ici, il prend toute la place'}`, async () => {
+      const s = await opened();
+      await act(async () => s.session.adding.add([secretFile({ name, mimeType })], 'u:lea'));
+      await s.press(`[data-kernel-tab="${family === 'text' ? 'DOCUMENT' : family.toUpperCase()}"]`);
+      await s.press('[data-kernel-entry]');
+      await s.shows(`[data-kernel-shown="${family}"]`);
+      expect(s.find('[data-kernel-action="download-shown"]')).not.toBeNull();
+      if (family === 'text') return;
+      await act(async () => void s.find(`[data-kernel-shown="${family}"]`)?.dispatchEvent(new Event('error')));
+      expect([s.find('[data-kernel-shown]') === null, s.find('[data-kernel-action="download-shown"]') === null, s.find('[data-kernel-action="download"]')?.getAttribute('download')]).toEqual([true, true, name]);
+    }),
+  );
+
   test('un fichier choisi se range, se lit, puis se supprime pour de bon', async () => {
     const s = await opened();
     const picker = s.host.querySelector<HTMLInputElement>('[data-kernel-picker]');
@@ -241,7 +311,7 @@ describe('dedans', () => {
     }
   });
 
-  test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit ; jamais lu, il ne se dit pas vide', async () => {
+  test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit', async () => {
     const s = await opened();
     await act(async () => s.session.adding.add([secretFile()], 'u:lea'));
     await s.press('[data-kernel-tab="DOCUMENT"]');

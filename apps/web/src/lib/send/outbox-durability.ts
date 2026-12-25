@@ -1,12 +1,16 @@
+import type { QueryClient } from '@tanstack/react-query';
 import type { StoreApi } from 'zustand/vanilla';
 
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { ApiFailure } from '@/lib/api/http';
+import type { MessagesInfiniteData } from '@/lib/api/messages-pages';
+import type { Attachment, Message } from '@/lib/api/types';
 import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
+import { retirePreviewUrl } from './attachment-preview-url';
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
 import type { DeviceRecords } from './device-records';
-import { undetailedPreview } from '@/lib/api/ephemeral-cache';
+import { withoutMemoryOnlyDetail } from '@/lib/api/ephemeral-cache';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 import { SEND_CANCELLED } from './send-cancel';
@@ -105,35 +109,55 @@ export const queuedSendsInOrder = (state: OutboxState): readonly { readonly conv
     .flatMap(([conversationId, entries]) => entries.filter(neverReachedServer).map((entry) => ({ conversationId, entry })))
     .sort((a, b) => byComposition(a.entry, b.entry));
 
-const withoutLocalPreviews = (entry: OutboxEntry): OutboxEntry => {
-  const { attachments: _previews, ...message } = entry.message;
-  return { ...entry, message };
+/**
+ * RIEN D'UNE PIÈCE DU KERNEL NE S'ÉCRIT, OÙ QU'ELLE SOIT (#24421) : la bulle, le message cité, la citation de la citation. La
+ * copie structurée d'IndexedDB n'a pas de passe de sérialisation : l'entrée se parcourt avant d'y aller, fichiers et dates tels quels.
+ */
+const withoutKernelDetail = <T,>(value: T): T => undetailed(value) as T;
+const undetailed = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(undetailed);
+  if (typeof value !== 'object' || value === null || Object.getPrototypeOf(value) !== Object.prototype) return value;
+  if ((value as { readonly memoryOnly?: unknown }).memoryOnly === true) return { ...attachmentDefaults, ...(withoutMemoryOnlyDetail(value) as object), memoryOnly: true };
+  return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, undetailed(inner)]));
 };
 
-const revived = (entry: OutboxEntry): OutboxEntry => ({
-  ...entry,
-  delivery: 'failed',
-  message: entry.upload === undefined ? entry.message : { ...entry.message, attachments: entry.upload.files.map(attachmentPreviewOf) },
-});
+/** Les aperçus se refont depuis les fichiers rangés — et seulement alors. */
+const rebuildsPreviews = (entry: OutboxEntry): boolean =>
+  entry.upload !== undefined && entry.upload.files.length > 0 && entry.upload.files.length >= (entry.message.attachments?.length ?? 0);
+
+/** Une adresse `blob:` meurt avec son onglet : la place de la pièce reste, sans image cassée. */
+const placesOf = (attachments: readonly Attachment[]): readonly Attachment[] =>
+  attachments.map((preview) => (preview.fileUrl.startsWith('blob:') ? { ...preview, fileUrl: '' } : preview));
+
+const revivedPieces = ({ message, upload }: OutboxEntry): Pick<OutboxEntry['message'], 'attachments'> => {
+  if (upload !== undefined && upload.files.length > 0) return { attachments: upload.files.map(attachmentPreviewOf) };
+  return message.attachments === undefined ? {} : { attachments: placesOf(message.attachments) };
+};
+
+const revived = (entry: OutboxEntry): OutboxEntry => ({ ...entry, delivery: 'failed', message: { ...entry.message, ...revivedPieces(entry) } });
 
 const PIECES_GONE: ApiFailure = { ok: false, status: 0, error: 'Pièces jointes introuvables pour cet envoi', code: UPLOAD_PARTIAL };
 
 /**
- * Une pièce du Kernel ne s'écrit pas sur l'appareil (#24421) : l'envoi part tant que l'onglet vit. Fermé avant, il revient
- * NON ENVOYÉ avec son texte et la place de ses pièces, sans rien d'elles, et ne part jamais amputé.
+ * CE QUI S'ÉCRIT D'UN ENVOI — une règle, pas un compte de tours : un message qui DÉCLARE des pièces garde leur place sur
+ * l'appareil tant que rien ne permet de les refaire. C'est cette place qui interdit l'envoi du texte seul (`uploadPhase`).
+ * Une pièce du Kernel ne s'écrit pas (#24421) : fermé avant de partir, l'envoi revient NON ENVOYÉ, texte et place seulement.
  */
 const storable = (entry: OutboxEntry): OutboxEntry => {
-  if (entry.upload?.files.some(isMemoryOnly) !== true) return withoutLocalPreviews(entry);
-  const { upload: _files, ...rest } = entry;
-  const attachments = (entry.message.attachments ?? []).map((preview) => ({ ...attachmentDefaults, ...undetailedPreview(preview) }));
-  return { ...rest, delivery: 'failed', lastError: PIECES_GONE, message: { ...entry.message, attachments } };
+  if (entry.upload?.files.some(isMemoryOnly) === true) {
+    const { upload: _files, ...rest } = entry;
+    return { ...rest, delivery: 'failed', lastError: PIECES_GONE };
+  }
+  if (!rebuildsPreviews(entry)) return entry;
+  const { attachments: _previews, ...message } = entry.message;
+  return { ...entry, message };
 };
 
 const storedOf = (state: OutboxState, mayPersist: (conversationId: string) => boolean): StoredOutbox | undefined => {
   const rows = Object.fromEntries(
     Object.entries(state.entries)
       .filter(([conversationId]) => mayPersist(conversationId))
-      .map(([conversationId, entries]) => [conversationId, entries.map(storable)] as const)
+      .map(([conversationId, entries]) => [conversationId, entries.map((entry) => withoutKernelDetail(storable(entry)))] as const)
       .filter(([, entries]) => entries.length > 0),
   );
   return Object.keys(rows).length === 0 ? undefined : rows;
@@ -156,6 +180,45 @@ const stillCutOff = (outbox: StoreApi<OutboxState>, conversationId: string, clie
   return entry !== undefined && neverReachedServer(entry);
 };
 
+const isThreadKey = (key: readonly unknown[]): boolean => key[0] === 'conversations' && key[2] === 'messages';
+
+/** Les clés d'envoi que le SERVEUR a redites à leur auteur — jamais celles d'une bulle locale, dont l'id est la clé. */
+const servedClientIds = (data: unknown): readonly string[] => {
+  const pages = (data as MessagesInfiniteData | undefined)?.pages;
+  if (!Array.isArray(pages)) return [];
+  return (pages as MessagesInfiniteData['pages']).flatMap((page) =>
+    (page.messages as readonly (Message & { readonly clientMessageId?: string | null })[]).flatMap(({ id, clientMessageId }) =>
+      typeof clientMessageId === 'string' && clientMessageId !== id ? [clientMessageId] : [],
+    ),
+  );
+};
+
+/**
+ * LE FIL SERVI FAIT FOI (#24421) — accepté par le serveur, sa réponse perdue avec l'onglet, un envoi revient « non envoyé » alors
+ * que son message est dans le fil. Dès que le serveur redit son `clientMessageId`, la file l'oublie.
+ */
+function settleServed(outbox: StoreApi<OutboxState>, data: unknown): void {
+  const waiting = Object.entries(outbox.getState().entries).flatMap(([conversationId, entries]) => entries.map(({ message }) => ({ conversationId, message })));
+  if (waiting.length === 0) return;
+  const served = new Set(servedClientIds(data));
+  waiting
+    .filter(({ message }) => served.has(message.clientMessageId))
+    .forEach(({ conversationId, message }) => {
+      outbox.getState().remove(conversationId, message.clientMessageId);
+      (message.attachments ?? []).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
+    });
+}
+
+function followServedThreads(outbox: StoreApi<OutboxState>, queryClient: QueryClient): () => void {
+  const cache = queryClient.getQueryCache();
+  return cache.subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'success' && isThreadKey(event.query.queryKey)) settleServed(outbox, event.query.state.data);
+  });
+}
+
+const settleCached = (outbox: StoreApi<OutboxState>, queryClient: QueryClient): void =>
+  queryClient.getQueryCache().getAll().filter(({ queryKey }) => isThreadKey(queryKey)).forEach(({ state }) => settleServed(outbox, state.data));
+
 export function createOutboxDurability(params: {
   readonly outbox: StoreApi<OutboxState>;
   readonly records: DeviceRecords;
@@ -168,11 +231,14 @@ export function createOutboxDurability(params: {
    * IndexedDB survit à la session. Défaut : la garde unique du régime.
    */
   readonly mayPersist?: (conversationId: string) => boolean;
+  /** Le cache des fils : un envoi que le serveur y redit quitte la file. */
+  readonly threads?: QueryClient;
 }): OutboxDurability {
-  const { outbox, records, activeViewer, mayPersist = mayPersistConversationContent } = params;
+  const { outbox, records, activeViewer, threads, mayPersist = mayPersistConversationContent } = params;
   let restoredFor: string | null = null;
   let writing: Promise<void> = Promise.resolve();
   let replaying: Promise<void> | null = null;
+  let following: (() => void) | null = null;
 
   const write = (work: () => Promise<void>): void => {
     writing = writing.then(work).catch(() => undefined);
@@ -203,6 +269,7 @@ export function createOutboxDurability(params: {
   };
 
   const start = async (): Promise<void> => {
+    if (threads !== undefined) following ??= followServedThreads(outbox, threads);
     const viewer = activeViewer();
     if (viewer === null || viewer === restoredFor) return flush();
     restoredFor = null;
@@ -210,6 +277,7 @@ export function createOutboxDurability(params: {
     if (activeViewer() !== viewer) return;
     restoredFor = viewer;
     if (isStoredOutbox(stored)) outbox.setState((state) => ({ entries: merged(state, stored) }));
+    if (threads !== undefined) settleCached(outbox, threads);
     return flush();
   };
 

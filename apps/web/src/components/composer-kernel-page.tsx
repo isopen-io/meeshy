@@ -15,7 +15,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 import { KernelFolderDoor } from './kernel/kernel-gate';
 import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit } from './kernel/kernel-home';
 import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
-import { CARD, INK_2, problemText, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
+import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
 
@@ -108,13 +108,13 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
 function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
-  useFocusWhenLost(root);
   const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
   const { library, readable } = useStore(vault.store);
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
+  useFocusWhenLost(root, `${isClosed}:${chosen.length === 0}`);
   const { entries, isListing, problem: unread } = shelfOf(vault, library, tab);
 
   const press = (entry: KernelEntry): void => {
@@ -135,7 +135,7 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
   const { shown: windowed, more } = useKernelWindow(entries, tab);
   const Cell = isGrid(tab) ? GridCell : RowCell;
   return (
-    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className="grid content-start gap-3 outline-none">
+    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className={`grid content-start gap-3 ${QUIET_FOCUS}`}>
       <KernelTabs tab={tab} onTab={change} />
       <KernelLeftoverNotice session={session} />
       {problem === null ? null : (

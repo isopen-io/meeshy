@@ -13,7 +13,7 @@ export function KernelLeftoverNotice({ session, onResume = resumeInSheet }: { re
   if (count === 0) return null;
   return (
     <div role="status" data-kernel-leftover={count} className="flex flex-wrap items-center gap-x-2 rounded-card px-4 py-2" style={CARD}>
-      <span className="min-w-0 flex-1 text-body" style={INK}>
+      <span className="basis-full text-body" style={INK}>
         {text.count('kernel.web.keep.missing', count)}
       </span>
       <TextButton data="leftover-retry" onClick={() => void onResume()}>

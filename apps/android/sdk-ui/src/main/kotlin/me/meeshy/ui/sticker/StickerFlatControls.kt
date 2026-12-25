@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -112,7 +108,7 @@ internal fun StickerCategoryMenu(categories: List<MeeIntent>, current: MeeIntent
 @Composable
 internal fun StickerShopRow(accent: Color, onOpen: () -> Unit) {
     TextButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Icon(Icons.Filled.Storefront, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        Icon(MeeshyIcons.Storefront, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Text(
             text = stringResource(R.string.sticker_flat_shop_more),
             color = accent,
@@ -153,7 +149,7 @@ internal fun StickerSearchField(query: String, onQueryChange: (String) -> Unit, 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
     ) {
-        Icon(Icons.Filled.Search, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(18.dp))
+        Icon(MeeshyIcons.Search, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(18.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
@@ -168,7 +164,7 @@ internal fun StickerSearchField(query: String, onQueryChange: (String) -> Unit, 
         )
         if (query.isNotEmpty()) {
             IconButton(onClick = { onQueryChange("") }) {
-                Icon(Icons.Filled.Close, contentDescription = clear, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(18.dp))
+                Icon(MeeshyIcons.Close, contentDescription = clear, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(18.dp))
             }
         }
     }
