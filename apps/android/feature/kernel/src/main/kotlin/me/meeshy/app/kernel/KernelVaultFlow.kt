@@ -80,6 +80,7 @@ internal fun KernelVaultFlow(
             creationUnconfirmed = state.creationUnconfirmed,
             onUnlock = actions.unlock,
             onCancel = actions.leave,
+            door = state.door,
             padModifier = padModifier,
             hint = hint,
         )

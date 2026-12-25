@@ -180,6 +180,7 @@ private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: Kern
         isWorking = state.isWorking,
         statusReads = state.statusReads,
         discardable = KernelCategory.entries.filterTo(HashSet()) { vault.library.discardable(it).isNotEmpty() },
+        door = state.door,
     )
 }
 

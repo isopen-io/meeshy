@@ -131,6 +131,9 @@
     <string name="kernel_unlock_category">Enter the code for the %1$s folder</string>
     <string name="kernel_unlock_prompt">Enter your Kernel code</string>
     <string name="kernel_unlock_wrong">Incorrect code.</string>
+    <string name="kernel_vault_a11y_checking">Vault closed, checking your code</string>
+    <string name="kernel_vault_a11y_closed">Vault closed</string>
+    <string name="kernel_vault_a11y_opening">Code accepted, the vault is opening</string>
     <string name="kernel_viewer_error">Can\'t open this file</string>
     <string name="kernel_viewer_noPreview">Preview unavailable for this file type</string>
 </resources>

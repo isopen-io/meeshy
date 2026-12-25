@@ -134,6 +134,9 @@
     <string name="kernel_unlock_category">Saisis le code du dossier %1$s</string>
     <string name="kernel_unlock_prompt">Saisis ton code Kernel</string>
     <string name="kernel_unlock_wrong">Code incorrect.</string>
+    <string name="kernel_vault_a11y_checking">Coffre fermé, code en vérification</string>
+    <string name="kernel_vault_a11y_closed">Coffre fermé</string>
+    <string name="kernel_vault_a11y_opening">Code accepté, le coffre s\'ouvre</string>
     <string name="kernel_viewer_error">Impossible d\'ouvrir ce fichier</string>
     <string name="kernel_viewer_noPreview">Aperçu indisponible pour ce type de fichier</string>
 </resources>

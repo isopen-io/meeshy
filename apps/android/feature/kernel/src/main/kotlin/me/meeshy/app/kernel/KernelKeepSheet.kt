@@ -154,6 +154,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             creationUnconfirmed = state.creationUnconfirmed,
             onUnlock = { code -> viewModel.unlock(code, stage.category) },
             onCancel = leave,
+            door = state.door,
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
             hint = hint,

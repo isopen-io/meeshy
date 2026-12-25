@@ -97,6 +97,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var altersWrappedKeys = false
     var knowsTrials = true
     var onCodeTrial: suspend () -> Unit = {}
+    var onItems: suspend (KernelCategory) -> Unit = {}
     val proofs = mutableListOf<KernelCodeProof?>()
 
     private fun trial(record: String, wrapped: String): KernelCodeTrial? {
@@ -188,6 +189,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     }
 
     override suspend fun items(category: KernelCategory, cursor: String?, session: String): KernelService.ItemPage {
+        onItems(category)
         val all = items.filter { it.category == category }.sortedByDescending { it.createdAt }
         val from = cursor?.toInt() ?: 0
         val page = all.drop(from).take(pageSize)

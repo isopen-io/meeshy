@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelLibraryState
@@ -57,6 +58,7 @@ internal data class KernelHomeFacts(
     val statusReads: Int,
     /** Les dossiers dont des ajouts illisibles peuvent se retirer (#25158). */
     val discardable: Set<KernelCategory> = emptySet(),
+    val door: KernelDoorState = KernelDoorState(),
 )
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
@@ -236,6 +238,7 @@ private fun CategoryContent(
             creationUnconfirmed = false,
             onUnlock = { code -> actions.unlockCategory(code, category) },
             onCancel = onBack,
+            door = facts.door,
             category = category,
         )
     }

@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -88,13 +89,21 @@ public class KernelLibrary internal constructor(
      * Une fois le code saisi, tout ce qu'il ouvre se déchiffre : chaque dossier lisible dont la liste manque ou dont
      * le compte servi a changé, TOUS EN MÊME TEMPS. Rien de déchiffré n'est écrit sur le disque.
      */
-    public suspend fun decodeEverything(firstPagesOnly: Boolean = false) {
+    public suspend fun decodeEverything(firstPagesOnly: Boolean = false, onFolderRead: (done: Int, total: Int) -> Unit = { _, _ -> }) {
         val listing = state.value.listing
         val folders = KernelCategory.entries.filter {
             vault.isReadable(it) && it !in listing && KernelFeed.needsListing(listed(it), vault.servedCount(it))
         }
         val pageLimit = if (firstPagesOnly) 1 else Int.MAX_VALUE
-        coroutineScope { folders.map { async { loadEntries(it, pageLimit) } }.awaitAll() }
+        val done = AtomicInteger()
+        coroutineScope {
+            folders.map {
+                async {
+                    loadEntries(it, pageLimit)
+                    onFolderRead(done.incrementAndGet(), folders.size)
+                }
+            }.awaitAll()
+        }
     }
 
     /** Récents : les photos et vidéos des dossiers lisibles qui héritent du code du Kernel, du plus récent au plus ancien. */

@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -45,10 +47,13 @@ import me.meeshy.core.kernel.screen.KernelDuration
 import me.meeshy.core.kernel.screen.KernelRemaining
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.screen.KernelUnlockWarning
+import me.meeshy.core.kernel.screen.KernelVaultDoorLayout
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
+import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.auth.MeeshyPasswordField
 import me.meeshy.ui.component.auth.MeeshyPasswordRole
@@ -82,6 +87,7 @@ internal fun KernelUnlockGate(
     creationUnconfirmed: Boolean,
     onUnlock: suspend (String) -> KernelUnlockOutcome?,
     onCancel: () -> Unit,
+    door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
     hint: String? = null,
@@ -103,28 +109,45 @@ internal fun KernelUnlockGate(
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
         ?: hint
         ?: RESERVED_LINE
-    KernelPinPad(
-        title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
-        subtitle = subtitle,
-        warning = warning?.let { warningLine(it) },
-        isWorking = submitting || isWorking,
-        rejection = rejection,
-        modifier = padModifier,
-        onSubmit = { code ->
-            submitting = true
-            scope.launch {
-                try {
-                    val outcome = onUnlock(code) ?: return@launch
-                    if (outcome == KernelUnlockOutcome.Opened) return@launch
-                    KernelUnlockLaw.warning(outcome)?.let { warning = it }
-                    KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
-                    rejection += 1
-                } finally {
-                    submitting = false
-                }
+    // Une porte laissée ouverte par l'ouverture précédente ne se montre pas au-dessus d'un nouveau code à saisir.
+    var hasSubmitted by remember { mutableStateOf(false) }
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints {
+        val side = KernelVaultDoorLayout.side(maxHeight.value, fontScale)?.dp
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (side != null) {
+                KernelVaultDoorView(
+                    door = if (hasSubmitted) door.above(category) else KernelVaultDoor.Closed,
+                    side = side,
+                    rejection = rejection,
+                    modifier = Modifier.padding(top = side * KernelVaultDoorLayout.OVERHANG),
+                )
             }
-        },
-    )
+            KernelPinPad(
+                title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
+                subtitle = subtitle,
+                warning = warning?.let { warningLine(it) },
+                isWorking = submitting || isWorking,
+                rejection = rejection,
+                modifier = padModifier,
+                onSubmit = { code ->
+                    submitting = true
+                    hasSubmitted = true
+                    scope.launch {
+                        try {
+                            val outcome = onUnlock(code) ?: return@launch
+                            if (outcome == KernelUnlockOutcome.Opened) return@launch
+                            KernelUnlockLaw.warning(outcome)?.let { warning = it }
+                            KernelUnlockLaw.failure(outcome)?.let { lastFailure = it }
+                            rejection += 1
+                        } finally {
+                            submitting = false
+                        }
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable

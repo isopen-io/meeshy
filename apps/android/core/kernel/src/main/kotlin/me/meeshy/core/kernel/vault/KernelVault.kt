@@ -46,6 +46,7 @@ public data class KernelVaultState(
     val createdWhileLeaving: Boolean = false,
     val creationUnconfirmed: Boolean = false,
     val epoch: Int = 0,
+    val door: KernelDoorState = KernelDoorState(),
 )
 
 /**
@@ -212,6 +213,8 @@ public class KernelVault(
             val startedAt = epoch
             val session = if (category == null) null else ring.session(clock())
             var granted: String? = null
+            var opened = false
+            moveDoor(KernelVaultDoor.Checking, category)
             try {
                 val login = opaque.startLogin(code)
                 val started = service.unlockStart(target, login.request, session)
@@ -223,10 +226,14 @@ public class KernelVault(
                 val exportKey = KernelBase64Url.decode(done.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
                 if (!exportKey.use { open(startedAt, grant, it, category, announces = !warmsRecents) }) return@working refused(granted)
                 granted = null
+                publishIfInside(startedAt) { moveDoor(KernelVaultDoor.Ajar, category) }
                 if (warmsRecents) {
-                    library.decodeEverything(firstPagesOnly = true)
+                    library.decodeEverything(firstPagesOnly = true) { done, total ->
+                        publishIfInside(startedAt) { advanceDoor(done, total, category) }
+                    }
                     if (epoch != startedAt) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
                 }
+                opened = publishIfInside(startedAt) { moveDoor(KernelVaultDoor.reading(1, 1), category) }
                 refresh()
                 if (ring.isOpen() && state.value.phase is KernelPhase.Locked) mutable.update { it.copy(phase = KernelPhase.Open) }
                 deposits.convertAfterOpening(startedAt, isPanel)
@@ -240,8 +247,18 @@ public class KernelVault(
             } catch (error: Exception) {
                 granted?.let(::revoke)
                 KernelUnlockOutcome.Failed(KernelPhases.problem(error))
+            } finally {
+                if (!opened) moveDoor(KernelVaultDoor.Closed, category)
             }
         }
+    }
+
+    private fun moveDoor(door: KernelVaultDoor, category: KernelCategory?) = mutable.update { it.copy(door = KernelDoorState(door, category)) }
+
+    /** Les dossiers finissent ensemble, dans un ordre quelconque : la porte ne recule jamais. */
+    private fun advanceDoor(done: Int, total: Int, category: KernelCategory?) {
+        val next = KernelVaultDoor.reading(done, total)
+        mutable.update { if (next.openness > it.door.above(category).openness) it.copy(door = KernelDoorState(next, category)) else it }
     }
 
     /** Une ouverture doublée par une sortie : la session accordée (si elle est neuve) est révoquée, rien n'est adopté. */
@@ -399,6 +416,7 @@ public class KernelVault(
             it.copy(
                 epoch = ring.epoch,
                 openedCategories = emptySet(),
+                door = KernelDoorState(),
                 phase = if (it.phase == KernelPhase.Open) KernelPhase.Loading else it.phase,
             )
         }

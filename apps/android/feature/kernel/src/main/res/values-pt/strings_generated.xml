@@ -134,6 +134,9 @@
     <string name="kernel_unlock_category">Digite o código da pasta %1$s</string>
     <string name="kernel_unlock_prompt">Digite seu código Kernel</string>
     <string name="kernel_unlock_wrong">Código incorreto.</string>
+    <string name="kernel_vault_a11y_checking">Cofre fechado, código em verificação</string>
+    <string name="kernel_vault_a11y_closed">Cofre fechado</string>
+    <string name="kernel_vault_a11y_opening">Código aceito, o cofre está se abrindo</string>
     <string name="kernel_viewer_error">Não foi possível abrir este arquivo</string>
     <string name="kernel_viewer_noPreview">Visualização não disponível para este tipo de arquivo</string>
 </resources>

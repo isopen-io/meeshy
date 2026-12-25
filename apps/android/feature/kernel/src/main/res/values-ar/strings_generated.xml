@@ -143,6 +143,9 @@
     <string name="kernel_unlock_category">أدخل رمز المجلد %1$s</string>
     <string name="kernel_unlock_prompt">أدخل رمز الـ Kernel الخاص بك</string>
     <string name="kernel_unlock_wrong">رمز غير صحيح.</string>
+    <string name="kernel_vault_a11y_checking">الخزنة مغلقة، جارٍ التحقق من الرمز</string>
+    <string name="kernel_vault_a11y_closed">الخزنة مغلقة</string>
+    <string name="kernel_vault_a11y_opening">الرمز صحيح، الخزنة تُفتح</string>
     <string name="kernel_viewer_error">تعذّر فتح هذا الملف</string>
     <string name="kernel_viewer_noPreview">المعاينة غير متاحة لهذا النوع من الملفات</string>
 </resources>

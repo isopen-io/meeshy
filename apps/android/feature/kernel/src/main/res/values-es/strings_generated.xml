@@ -134,6 +134,9 @@
     <string name="kernel_unlock_category">Introduce el código de la carpeta %1$s</string>
     <string name="kernel_unlock_prompt">Introduce tu código Kernel</string>
     <string name="kernel_unlock_wrong">Código incorrecto.</string>
+    <string name="kernel_vault_a11y_checking">Caja fuerte cerrada, comprobando el código</string>
+    <string name="kernel_vault_a11y_closed">Caja fuerte cerrada</string>
+    <string name="kernel_vault_a11y_opening">Código aceptado, la caja fuerte se abre</string>
     <string name="kernel_viewer_error">No se puede abrir este archivo</string>
     <string name="kernel_viewer_noPreview">Vista previa no disponible para este tipo de archivo</string>
 </resources>
