@@ -5,6 +5,7 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
@@ -308,6 +309,42 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(incoming.itemKey()).not.toBeNull();
     await act(async () => s.session.leftover.clear());
     expect(incoming.itemKey()).toBeNull();
+  });
+
+  test('l’envoi au code échoue, la feuille se ferme : l’élément que le reliquat tient garde sa clé, et la suite ne le double pas (#25160)', async () => {
+    const incoming = photo();
+    incoming.provenance.startsWithDeposit({ folder: 'IMAGE' } as never);
+    let reads = 0;
+    const item: KernelKeepItem = { id: 'm1', name: 'plage.jpg', category: 'IMAGE', read: async () => ((reads += 1), photo()) };
+    const s = await sheet(async () => incoming);
+    await act(async () => s.session.leftover.put([{ ...item, held: { incoming, item }, read: async () => incoming }]));
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-action="keep-retry"]');
+    await mounter.unmountAll();
+    expect(incoming.itemKey()).not.toBeNull();
+    expect(left(s)).toEqual(['m1']);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', action: { label: 'Réessayer' } });
+    s.bench.gateway.restore();
+    const { vault, exit } = s.session.enter();
+    await act(async () => void (await vault.unlock(CODE)));
+    const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: s.session.leftover.store.getState(), onEnd: () => undefined });
+    await act(async () => run.allow(true));
+    await s.until('gardé', () => left(s).length === 0);
+    expect([reads, s.bench.gateway.items.size]).toEqual([0, 1]);
+    run.detach();
+    exit();
+  });
+
+  test('« Écarter » arrête aussi une reprise au code partie sans sa feuille (#25160)', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    await act(async () => s.session.leftover.put(late.items));
+    await act(async () => s.session.leftover.clear());
+    late.arrive();
+    await act(() => settle(50));
+    expect([s.bench.gateway.items.size, late.incoming.itemKey(), left(s)]).toEqual([1, null, []]);
+    expect(s.seen.ends.map(({ reason, rest }) => [reason, rest])).toEqual([['kept', []]]);
   });
 
   test('le nombre de médias gardés s’accorde en arabe', async () => {

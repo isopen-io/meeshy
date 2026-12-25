@@ -16,16 +16,40 @@ const begun = (): KernelIncoming => {
 };
 
 describe('ce qu’un lot arrêté laisse à reprendre (#25160)', () => {
-  test('l’élément dont l’envoi sans code a commencé reste tenu ; les autres se reliront', () => {
+  test('l’élément dont l’envoi a commencé, avec ou sans code, reste tenu ; les autres se reliront', () => {
     const leftover = createKernelLeftover();
     const [sent, unsent, typed, released] = [begun(), secretFile(), secretFile(), begun()];
     typed.provenance.startsWithCode();
     released.release();
     leftover.put([holding('a', sent), holding('b', unsent), holding('c', typed), holding('d', released), plain('e')]);
-    expect(leftover.store.getState().map(({ id, held }) => [id, held?.incoming === sent])).toEqual([['a', true], ['b', false], ['c', false], ['d', false], ['e', false]]);
+    expect(leftover.store.getState().map(({ id, held }) => [id, held?.incoming])).toEqual([['a', sent], ['b', undefined], ['c', typed], ['d', undefined], ['e', undefined]]);
     expect([leftover.holds(sent), leftover.holds(unsent)]).toEqual([true, false]);
     leftover.put([holding('a', sent)]);
     expect(sent.itemKey()).not.toBeNull();
+  });
+
+  test('un média en route ne se prend pas deux fois ; rendu, il se reprend, et l’élément tenu passe avant un neuf', () => {
+    const leftover = createKernelLeftover();
+    const sent = begun();
+    leftover.put([holding('a', sent)]);
+    const first = leftover.claim([plain('a'), plain('b')]);
+    expect(first.items.map(({ id, held }) => [id, held?.incoming])).toEqual([['a', sent], ['b', undefined]]);
+    expect(leftover.claim([plain('a'), plain('b'), plain('c')]).items.map(({ id }) => id)).toEqual(['c']);
+    first.end(['b']);
+    expect(leftover.claim([plain('a'), plain('b')]).items.map(({ id }) => id)).toEqual(['b']);
+  });
+
+  test('écarter n’arrête que ce que le reliquat tient ; changer de compte arrête tout', () => {
+    const leftover = createKernelLeftover();
+    leftover.put([plain('a')]);
+    const [resumed, other] = [leftover.claim([plain('a')]), leftover.claim([plain('b')])];
+    leftover.clear();
+    expect([resumed.signal('a').aborted, other.signal('b').aborted]).toEqual([true, false]);
+    const again = leftover.claim([plain('a')]);
+    resumed.end();
+    expect(leftover.claim([plain('a')]).items).toEqual([]);
+    leftover.forget();
+    expect([again.signal('a').aborted, other.signal('b').aborted, leftover.underWay.getState().size]).toEqual([true, true, 0]);
   });
 
   const gone: readonly (readonly [string, (leftover: ReturnType<typeof createKernelLeftover>) => void])[] = [

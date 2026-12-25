@@ -152,32 +152,32 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     }
   };
 
-  const sendParts = async (params: { readonly incoming: KernelIncoming; readonly dek: Bytes; readonly itemId: string; readonly session: string; readonly startedAt: number; readonly progress: KernelProgress }) => {
-    const { incoming, dek, itemId, session, startedAt, progress } = params;
+  const sendParts = async (params: { readonly incoming: KernelIncoming; readonly dek: Bytes; readonly itemId: string; readonly session: string; readonly check: () => void; readonly progress: KernelProgress }) => {
+    const { incoming, dek, itemId, session, check, progress } = params;
     const total = partCount(incoming.source.size);
     for (let index = 0; index < total; index += 1) {
-      stillInside(startedAt);
+      check();
       const part = await sealPart(incoming.source, index, dek);
-      stillInside(startedAt);
+      check();
       await service.uploadPart(itemId, index, part, session);
       progress((index + 1) / total);
     }
-    stillInside(startedAt);
+    check();
     await service.commitItem(itemId, session);
   };
 
-  const store = async (incoming: KernelIncoming, dek: Bytes, startedAt: number, progress: KernelProgress): Promise<void> => {
+  const store = async (incoming: KernelIncoming, dek: Bytes, check: () => void, progress: KernelProgress): Promise<void> => {
     const { source, category, clientItemId, provenance } = incoming;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     const session = host.session();
     const encryptedManifest = await sealManifest(manifestOf(incoming, host.now()), dek);
-    stillInside(startedAt);
+    check();
     const wrappedDek = await withKey(host.categoryKey(category), (key) => wrapItemKey(dek, key, clientItemId));
-    stillInside(startedAt);
+    check();
     // Commencé avec le code, il ne se dépose plus : la passerelle garde sa ligne sous cette enveloppe-ci.
     provenance.startsWithCode();
     const created = await service.createItem({ clientItemId, category, encryptedManifest, wrappedDek, cipherSize: cipherSize(source.size), partCount: partCount(source.size) }, session);
-    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, startedAt, progress });
+    if (!created.kept) await sendParts({ incoming, dek, itemId: created.id, session, check, progress });
   };
 
   const readContent = async (entry: KernelEntry, startedAt: number, progress: KernelProgress, signal?: AbortSignal): Promise<Blob> => {
@@ -224,15 +224,19 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
     /**
      * « Garder ces octets » : chiffre ici, envoie les parts scellées une à une, valide. Un échec laisse `incoming` intact,
-     * et le reprendre ne crée pas de second élément.
+     * et le reprendre ne crée pas de second élément. `signal` l'arrête avant sa validation, comme quitter le Kernel.
      */
-    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined): Promise<KernelAddOutcome> =>
+    add: (incoming: KernelIncoming, progress: KernelProgress = () => undefined, signal?: AbortSignal): Promise<KernelAddOutcome> =>
       host.working(async () => {
         const startedAt = host.epoch();
+        const check = (): void => {
+          stillInside(startedAt);
+          if (signal?.aborted === true) throw new KernelLeftDuringOperation();
+        };
         const dek = incoming.itemKey();
         if (dek === null) return { kept: false, problem: 'generic' };
         try {
-          await withKey(dek, (key) => store(incoming, key, startedAt, progress));
+          await withKey(dek, (key) => store(incoming, key, check, progress));
         } catch (error) {
           return { kept: false, problem: host.epoch() === startedAt ? host.handle(error) : 'locked' };
         }

@@ -16,11 +16,11 @@ export type KernelSessionDeps = {
 
 export type KernelHold = { readonly vault: KernelVault; readonly exit: () => void };
 /** `adding` : ce que CETTE garde range, dans le coffre qu'elle tient. */
-export type KernelKeepHold = KernelHold & { readonly adding: KernelAddingQueue };
+export type KernelKeepHold = KernelHold & { readonly adding: KernelAddingQueue; /** Après un ajout : un écran ouvert le montre, même rangé par un autre coffre. */ readonly refreshOpen: () => Promise<void> };
 
 export type KernelSession = {
   readonly adding: KernelAddingQueue;
-  /** Ce que le dernier lot arrêté n'a pas gardé, à reprendre. */
+  /** Ce qui est en route vers le Kernel, et ce qu'un lot arrêté n'a pas gardé, à reprendre. */
   readonly leftover: KernelLeftover;
   /** Le compte connecté maintenant : à relever au geste, et à remettre avec ce qu'on garde (`adding.add`). */
   account(): string | null;
@@ -30,6 +30,8 @@ export type KernelSession = {
   enter(): KernelHold;
   /** Un lot à garder entre : il n'affiche rien du coffre, et sa sortie ne referme pas celui d'un écran. Le code exigé à chaque ajout, il a son propre coffre, fermé. */
   keep(): KernelKeepHold;
+  /** Un ajout sans code vient d'aboutir : le Kernel ouvert à l'écran le relit. */
+  refreshOpen(): Promise<void>;
 };
 
 /**
@@ -58,7 +60,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
       own.adding.clear();
     });
     apart.clear();
-    leftover.clear();
+    leftover.forget();
     [...listeners].forEach((listener) => listener(account));
   };
   const queueOf = (vault: () => KernelVault | null): KernelAddingQueue =>
@@ -78,6 +80,13 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
 
   let screens = 0;
   let keeps = 0;
+  /** Le statut D'ABORD : un dossier ne se relit que si son compte servi a changé. */
+  const refreshOpen = async (): Promise<void> => {
+    const shown = current;
+    if (shown === null || screens === 0 || shown.store.getState().phase.kind !== 'open') return;
+    await shown.refresh();
+    await shown.library.loadReadable();
+  };
   const hold = (vault: KernelVault, queue: KernelAddingQueue, release: () => void): KernelKeepHold => {
     const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());
     const pageHidden = (): void => vault.hidden();
@@ -93,6 +102,8 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     return {
       vault,
       adding: queue,
+      // Rangé par ce coffre-ci, il s'y est déjà relu.
+      refreshOpen: () => (vault === current ? Promise.resolve() : refreshOpen()),
       exit() {
         if (!isHeld) return;
         isHeld = false;
@@ -120,6 +131,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   return {
     adding,
     leftover,
+    refreshOpen,
     account: deps.identity,
     watchAccount(listener) {
       listeners.add(listener);

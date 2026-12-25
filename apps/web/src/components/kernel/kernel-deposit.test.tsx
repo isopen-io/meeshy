@@ -5,6 +5,7 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
+import type { KernelResponse } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
@@ -42,14 +43,15 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
   const leftover = createKernelLeftover();
-  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelCategory[])[] };
+  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelCategory[])[], busy: 0, refreshed: 0 };
   const keep = (items: readonly KernelKeepItem[], choose: KernelDepositLot['choose'] = null): Promise<boolean> =>
     keepWithoutCode({
-      session: { leftover, account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
+      session: { leftover, refreshOpen: async () => void (seen.refreshed += 1), account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
       depositor: browser.depositor,
       owner: LEA,
       items,
       choose,
+      onBusy: () => void (seen.busy += 1),
       onEnd: (end) => void seen.ends.push(end),
       onCode: (rest, kept) => void (seen.code.push(rest), seen.keptBefore.push(kept)),
     });
@@ -58,14 +60,14 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
     watchers.forEach((listener) => listener(next));
   };
   /** La passerelle valide le prochain élément, et l'onglet n'en sait rien. */
-  const loseTheCommit = (): void => {
+  const loseTheCommit = (answer: () => Promise<KernelResponse> | KernelResponse = () => Promise.reject(new KernelRefused({ kind: 'unreachable' }))): void => {
     const { gateway } = bench;
     gateway.answer('/api/v1/me/kernel/deposits', () => {
       const created = gateway.respond(gateway.seen.at(-1)!);
       const id = [...gateway.items.keys()].at(-1);
       gateway.answer(`/api/v1/me/kernel/deposits/${id}/commit`, () => {
         gateway.respond(gateway.seen.at(-1)!);
-        return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+        return answer();
       });
       return created;
     });
@@ -120,16 +122,19 @@ describe('garder sans code (#25160)', () => {
 
   test('sans réseau : ce qui manque se dit, et « Réessayer » reprend le même élément', async () => {
     const d = await door();
+    let reads = 0;
     const path = '/api/v1/me/kernel/deposits';
     d.bench.gateway.answer(path, () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));
-    await d.keep([itemOf(async () => photo())]);
+    await d.keep([itemOf(async () => ((reads += 1), photo()))]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect(d.seen.ends[0]?.reason).toBe('offline');
     expect(d.leftover.store.getState().map(({ id }) => id)).toEqual(['m1']);
     d.bench.gateway.restore();
-    expect(await d.keep(d.seen.ends[0]!.rest)).toBe(true);
+    expect(await d.keep(d.leftover.among(d.seen.ends[0]!.rest.map(({ id }) => id)))).toBe(true);
     await until('gardé', () => d.seen.ends.length === 2);
     expect([d.seen.ends[1]?.reason, d.bench.gateway.items.size, d.leftover.store.getState()]).toEqual(['kept', 1, []]);
+    const sent = d.bench.gateway.seen.filter((request) => request.method === 'POST' && request.path === path).map(({ json }) => [json?.clientItemId, json?.depositSeal]);
+    expect([reads, sent.length, new Set(sent.map(String)).size]).toEqual([1, 2, 1]);
   });
 
   test('la validation appliquée, sa réponse perdue : repris par le reliquat, l’élément n’est pas gardé deux fois', async () => {
@@ -144,6 +149,75 @@ describe('garder sans code (#25160)', () => {
     await d.keep(d.leftover.store.getState());
     await until('gardé', () => d.seen.ends.length === 2);
     expect([d.seen.ends[1]?.reason, gateway.items.size, reads, d.leftover.store.getState()]).toEqual(['kept', 1, 1, []]);
+  });
+
+  test('deux gestes sur le même média, pendant que le premier part : un seul élément', async () => {
+    const d = await door();
+    const twice = await Promise.all([d.keep([itemOf(async () => photo())]), d.keep([itemOf(async () => photo())])]);
+    await until('gardé', () => d.seen.ends.length === 1);
+    await settle(50);
+    expect([twice, d.seen.busy, d.bench.gateway.items.size, d.seen.ends.length]).toEqual([[true, true], 1, 1, 1]);
+  });
+
+  test('« Réessayer » deux fois sur le reliquat : chaque média une fois', async () => {
+    const d = await door();
+    d.leftover.put([itemOf(async () => photo()), itemOf(async () => photo('soir.jpg'), 'm2')]);
+    await Promise.all([d.keep(d.leftover.store.getState()), d.keep(d.leftover.store.getState())]);
+    await until('gardés', () => d.seen.ends.length === 1);
+    await settle(50);
+    expect([d.bench.gateway.items.size, d.seen.ends.length, d.leftover.store.getState()]).toEqual([2, 1, []]);
+  });
+
+  test('un média déjà gardé, et dit gardé, se garde de nouveau si on le redemande', async () => {
+    const d = await door();
+    for (const times of [1, 2]) {
+      await d.keep([itemOf(async () => photo())]);
+      await until('gardé', () => d.seen.ends.length === times);
+    }
+    expect([d.bench.gateway.items.size, d.seen.busy]).toEqual([2, 0]);
+  });
+
+  test('le geste refait sur le média reprend l’élément que le reliquat tient', async () => {
+    const d = await door();
+    d.loseTheCommit();
+    await d.keep([itemOf(async () => photo())]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    let reads = 0;
+    await d.keep([itemOf(async () => ((reads += 1), photo()))]);
+    await until('gardé', () => d.seen.ends.length === 2);
+    expect([d.bench.gateway.items.size, reads, d.leftover.store.getState()]).toEqual([1, 0, []]);
+  });
+
+  test('validé, puis un 502 : le code est demandé, le reliquat tient l’élément, et le geste suivant ne le double pas', async () => {
+    const d = await door();
+    d.loseTheCommit(() => d.bench.gateway.refuse(502, ''));
+    await d.keep([itemOf(async () => photo())]);
+    await until('le code', () => d.seen.code.length === 1);
+    expect(d.leftover.store.getState().map(({ id }) => id)).toEqual(['m1']);
+    d.bench.gateway.restore();
+    await d.keep([itemOf(async () => photo())]);
+    await until('gardé', () => d.seen.ends.length === 1);
+    expect(d.bench.gateway.items.size).toBe(1);
+  });
+
+  test('« Écarter » pendant la reprise l’arrête : rien de plus n’est gardé, ni dit', async () => {
+    const d = await door();
+    const first = photo();
+    d.leftover.put([itemOf(async () => first), itemOf(async () => photo('soir.jpg'), 'm2')]);
+    await d.keep(d.leftover.store.getState());
+    d.leftover.clear();
+    await settle(300);
+    expect([[...d.bench.gateway.items.values()].filter(({ state }) => state === 'DEPOSITED').length, d.seen.ends, d.leftover.store.getState(), first.itemKey()]).toEqual([0, [], [], null]);
+    await d.keep([itemOf(async () => photo())]);
+    await until('un geste neuf', () => d.seen.ends.length === 1);
+    expect(d.seen.ends[0]?.reason).toBe('kept');
+  });
+
+  test('ce qui vient d’être gardé se relit dans le Kernel ouvert', async () => {
+    const d = await door();
+    await d.keep([itemOf(async () => photo())]);
+    await until('relu', () => d.seen.refreshed === 1);
   });
 
   test('le compte sort pendant la lecture : tout s’arrête sans un mot, et l’élément s’efface', async () => {

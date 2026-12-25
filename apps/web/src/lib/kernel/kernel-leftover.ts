@@ -3,37 +3,110 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { isHeld, type KernelIncoming } from './kernel-incoming';
 import type { KernelKeepItem } from './kernel-keep-run';
 
+/** Les médias qu'un lot a pris : personne d'autre ne les envoie tant qu'il ne les a pas rendus. */
+export type KernelKeepClaim = {
+  /** Sans ceux qu'un autre lot envoie déjà ; et, à la place d'un média neuf, l'élément que le reliquat en tient. */
+  readonly items: readonly KernelKeepItem[];
+  /** S'éteint quand ce média est écarté, ou que le compte change. */
+  signal(id: string): AbortSignal;
+  /** Rend ces médias, ou tous : les redemander est alors un geste neuf. */
+  end(ids?: readonly string[]): void;
+  /** Arrête tout ce que ce lot tient encore. */
+  stop(): void;
+};
+
 export type KernelLeftover = {
   readonly store: StoreApi<readonly KernelKeepItem[]>;
+  /** Les identifiants des médias en route. */
+  readonly underWay: StoreApi<ReadonlySet<string>>;
+  claim(items: readonly KernelKeepItem[]): KernelKeepClaim;
   put(items: readonly KernelKeepItem[]): void;
+  /** Ce qui reste à reprendre de ces médias-là. */
+  among(ids: readonly string[]): readonly KernelKeepItem[];
   /** Tenu ici : qui s'en sert ne le relâche pas. */
   holds(incoming: KernelIncoming): boolean;
   settle(id: string): void;
+  /** Écarté : ce qui était en train d'être repris s'arrête. */
   clear(): void;
+  /** Le compte change : tout s'arrête et s'oublie. */
+  forget(): void;
 };
 
-/** L'envoi sans code est parti : la passerelle l'a peut-être gardé sans que la réponse arrive. Relu, il serait un autre élément, gardé deux fois. */
-const hasBegun = ({ held }: KernelKeepItem): boolean => held !== undefined && held.incoming.provenance.current().kind === 'deposit' && isHeld(held.incoming);
+/** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */
+export const holding = (item: KernelKeepItem, incoming: KernelIncoming): KernelKeepItem => ({
+  ...item,
+  category: incoming.category,
+  held: { incoming, item: item.held?.item ?? item },
+  read: (signal) => (isHeld(incoming) ? Promise.resolve(incoming) : item.read(signal)),
+});
+
+/** L'envoi est parti : la passerelle l'a peut-être gardé sans que la réponse arrive. Relu, il serait un autre élément, gardé deux fois. */
+const hasBegun = ({ held }: KernelKeepItem): boolean => held !== undefined && held.incoming.provenance.current().kind !== 'none' && isHeld(held.incoming);
 
 /**
- * Ce qu'un lot arrêté n'a pas gardé (#24422) : de quoi le reprendre — identifiant, nom, lecteur. Un seul élément garde son
- * contenu et sa clé, celui dont l'envoi sans code a commencé (#25160). En mémoire de l'onglet, jusqu'à ce qu'on le garde,
- * qu'on l'écarte ou qu'un autre compte prenne la place : sa clé s'efface alors.
+ * Le seul endroit qui sait, pour le compte de l'onglet et par identifiant de média, ce qui est EN ROUTE vers le Kernel et ce
+ * qu'un lot arrêté n'a pas gardé (#24422, #25160). Un média n'est donc jamais envoyé deux fois à la fois, et le reprendre —
+ * par « Réessayer » ou en refaisant le geste — repart du même élément. Le reliquat garde de quoi relire un média ; seul
+ * l'élément dont l'envoi a commencé garde son contenu et sa clé. En mémoire de l'onglet, jusqu'à ce qu'on le garde, qu'on
+ * l'écarte ou qu'un autre compte prenne la place : sa clé s'efface alors.
  */
 export function createKernelLeftover(): KernelLeftover {
   const store = createStore<readonly KernelKeepItem[]>(() => []);
+  const underWay = createStore<ReadonlySet<string>>(() => new Set());
+  const lots = new Map<string, AbortController>();
   const without = (gone: readonly string[]): readonly KernelKeepItem[] => store.getState().filter(({ id }) => !gone.includes(id));
+  const among = (ids: readonly string[]): readonly KernelKeepItem[] => store.getState().filter(({ id }) => ids.includes(id));
   const holds = (incoming: KernelIncoming): boolean => store.getState().some(({ held }) => held?.incoming === incoming);
   const become = (items: readonly KernelKeepItem[]): void => {
     const before = store.getState().flatMap(({ held }) => (held === undefined ? [] : [held.incoming]));
     store.setState(items, true);
     before.filter((incoming) => !holds(incoming)).forEach((incoming) => incoming.release());
   };
+  const tell = (): void => underWay.setState(new Set(lots.keys()), true);
+  const halt = (ids: readonly string[]): void => {
+    const stopped = ids.flatMap((id) => lots.get(id) ?? []);
+    ids.forEach((id) => lots.delete(id));
+    tell();
+    stopped.forEach((lot) => lot.abort());
+  };
+
   return {
     store,
+    underWay,
+    among,
     holds,
+    claim(asked) {
+      const mine = new Map<string, AbortController>();
+      const items = asked.flatMap((item) => {
+        if (lots.has(item.id)) return [];
+        const lot = new AbortController();
+        mine.set(item.id, lot);
+        lots.set(item.id, lot);
+        const [held] = among([item.id]).filter(hasBegun);
+        return [held ?? item];
+      });
+      const stillMine = (ids: readonly string[]): readonly string[] => ids.filter((id) => mine.has(id) && lots.get(id) === mine.get(id));
+      tell();
+      return {
+        items,
+        signal: (id) => mine.get(id)?.signal ?? AbortSignal.abort(),
+        end(ids = [...mine.keys()]) {
+          stillMine(ids).forEach((id) => lots.delete(id));
+          tell();
+        },
+        stop: () => halt(stillMine([...mine.keys()])),
+      };
+    },
     put: (items) => become([...without(items.map(({ id }) => id)), ...items.map((item) => (hasBegun(item) ? item : (item.held?.item ?? item)))]),
     settle: (id) => become(without([id])),
-    clear: () => become([]),
+    clear() {
+      const ids = store.getState().map(({ id }) => id);
+      become([]);
+      halt(ids);
+    },
+    forget() {
+      become([]);
+      halt([...lots.keys()]);
+    },
   };
 }

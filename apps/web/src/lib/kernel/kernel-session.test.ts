@@ -134,6 +134,29 @@ describe('« Demander le code à chaque ajout » (#25160)', () => {
     expect([isOpen(first.vault), isOpen(second.vault)]).toEqual([true, false]);
   });
 
+  test('un ajout sans code, ou d’une garde à part, paraît dans l’écran ouvert', async () => {
+    const { gateway, browser, now, advance } = await kernelDepositBench();
+    const page = browser();
+    const bench = await session({ gateway, now, advance, vault: page.open(), another: page.open });
+    const { vault } = bench.kernel.enter();
+    await vault.create(CODE, 'alphanumeric');
+    await settled(vault);
+    await vault.library.loadReadable();
+    const shown = (): number => vault.store.getState().library.entries.DOCUMENT?.length ?? 0;
+    const decision = await page.depositor.decide(['DOCUMENT']);
+    if (decision.kind !== 'deposit') throw new Error(decision.reason);
+    await page.depositor.deposit(secretFile(), decision.pin, new AbortController().signal);
+    await bench.kernel.refreshOpen();
+    expect(shown()).toBe(1);
+    expect(await vault.setCodeOnAdd(true)).toBeNull();
+    const own = bench.kernel.keep();
+    await own.vault.unlock(CODE);
+    own.adding.add([secretFile()], 'u:lea');
+    await until('rangé', () => own.adding.store.getState().length === 0);
+    await own.refreshOpen();
+    expect(shown()).toBe(2);
+  });
+
   test('une garde pendant une autre demande son propre code, sans arrêter la première', async () => {
     const bench = await asking();
     const first = bench.kernel.keep();

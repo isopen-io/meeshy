@@ -38,7 +38,8 @@ export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => v
   const last = end.kept.at(-1);
   if (end.reason === 'kept' && last !== undefined) return { id, kind: 'success', message: total > 1 ? text.count('kernel.web.keep.doneMany', total) : text.say('kernel.keep.done', text.say(TAB_NAMES[last])) };
   const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
-  const message = [why, text.say('kernel.keep.partial', end.kept.length, total)].filter((part) => part !== null).join(' ');
+  const count = end.kept.length === 0 && why === null ? text.count('kernel.web.keep.missing', total) : text.say('kernel.keep.partial', end.kept.length, total);
+  const message = [why, count].filter((part) => part !== null).join(' ');
   return { id, kind: 'warning', message, action: { label: text.say('kernel.retry'), run: again } };
 }
 
@@ -66,13 +67,24 @@ export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.lef
 async function openSheet(items: readonly KernelKeepItem[], owner: string | null, { shown, keptBefore }: { readonly shown?: number | undefined; readonly keptBefore?: readonly KernelCategory[] } = {}): Promise<void> {
   const language = currentInterfaceLanguage();
   await loadKernelCatalog(language);
-  if (owner === null || kernelSession.account() !== owner) return;
+  if (owner === null || kernelSession.account() !== owner || items.length === 0) return;
   const text = kernelTextOf(language);
   const ended = (end: KernelKeepEnd): void =>
     whenSeen(() => {
-      if (kernelSession.account() === owner) showFeedbackPill(keepEndPill(end, text, () => void openSheet(end.rest, owner)));
+      if (kernelSession.account() === owner) showFeedbackPill(keepEndPill(end, text, () => void openSheet(kernelSession.leftover.among(end.rest.map(({ id }) => id)), owner)));
     });
-  const isTaken = keptBefore === undefined && (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, choose: shown === undefined || items.length < 2 ? null : () => chooseWhatToKeep(items, shown, text), onEnd: ended, onCode: (rest, kept) => void openSheet(rest, owner, { keptBefore: kept }) }));
+  const busy = (): void => showFeedbackPill({ id: `kernel-keep:${crypto.randomUUID()}`, kind: 'warning', message: text.say('kernel.web.sending') });
+  const touched = shown === undefined || items.length < 2 ? undefined : items[shown];
+  /** Le média touché part déjà avec un autre lot : la question ne se pose plus. */
+  const choose = async (offered: readonly KernelKeepItem[]): Promise<readonly KernelKeepItem[] | null> => {
+    const at = offered.findIndex(({ id }) => id === touched?.id);
+    if (at >= 0) return offered.length === 1 ? offered : chooseWhatToKeep(offered, at, text);
+    busy();
+    return null;
+  };
+  const isTaken =
+    keptBefore === undefined &&
+    (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, choose: touched === undefined ? null : choose, onEnd: ended, onBusy: busy, onCode: (rest, kept) => void openSheet(rest, owner, { keptBefore: kept }) }));
   if (isTaken || kernelSession.account() !== owner) return;
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);

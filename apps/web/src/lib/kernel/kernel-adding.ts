@@ -21,12 +21,19 @@ export type KernelAdding = {
 export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null) {
   const store: StoreApi<readonly KernelAdding[]> = createStore<readonly KernelAdding[]>(() => []);
   let running = false;
+  let sending: { readonly id: string; readonly stop: AbortController } | null = null;
 
   const update = (id: string, state: KernelAdding['state']): void =>
     store.setState((list) => list.map((adding) => (adding.incoming.clientItemId === id ? { ...adding, state } : adding)), true);
-  const drop = (keep: (adding: KernelAdding) => boolean): void => {
+  /** Ce qui sort de la file cesse de partir. `isKept` : quelqu'un d'autre tient l'élément, sa clé reste. */
+  const drop = (keep: (adding: KernelAdding) => boolean, isKept: (incoming: KernelIncoming) => boolean = () => false): void => {
     const list = store.getState();
-    list.filter((adding) => !keep(adding)).forEach(({ incoming }) => incoming.release());
+    list
+      .filter((adding) => !keep(adding))
+      .forEach(({ incoming }) => {
+        if (sending?.id === incoming.clientItemId) sending.stop.abort();
+        if (!isKept(incoming)) incoming.release();
+      });
     store.setState(list.filter(keep), true);
   };
 
@@ -42,7 +49,10 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
         if (next === undefined) return;
         const id = next.incoming.clientItemId;
         update(id, { kind: 'sending', fraction: 0 });
-        const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }));
+        const stop = new AbortController();
+        sending = { id, stop };
+        const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal);
+        sending = null;
         if (outcome.kept) drop(({ incoming }) => incoming.clientItemId !== id);
         else update(id, outcome.problem === 'locked' || outcome.problem === 'category-closed' ? { kind: 'waiting' } : { kind: 'failed', problem: outcome.problem });
       }
@@ -64,7 +74,7 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
       update(id, { kind: 'waiting' });
       void run();
     },
-    discard: (id: string): void => drop(({ incoming }) => incoming.clientItemId !== id),
+    discard: (id: string, isKept?: (incoming: KernelIncoming) => boolean): void => drop(({ incoming }) => incoming.clientItemId !== id, isKept),
     clear: (): void => drop(() => false),
   };
 }
