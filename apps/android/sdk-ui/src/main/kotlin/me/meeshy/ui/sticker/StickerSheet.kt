@@ -94,6 +94,8 @@ public fun StickerSheet(
         shelf = shelf,
         favorites = favorites.filter(capabilities::knows),
         recents = recents.filter(capabilities::knows),
+        searchedFavorites = favorites,
+        searchedRecents = recents,
         smileys = !embedded && capabilities.emojiCategories.isNotEmpty(),
         actions = actions,
         accent = accent,
@@ -116,6 +118,9 @@ internal class StickerFlatView(
     val shelf: StickerFlatShelf,
     val favorites: List<StickerUsageEntry>,
     val recents: List<StickerUsageEntry>,
+    /** Ce que la recherche parcourt : elle dessine elle-même ce qu'elle trouve, sans [StickerCapabilities.entryContent] (iOS `usedStickers`). */
+    val searchedFavorites: List<StickerUsageEntry>,
+    val searchedRecents: List<StickerUsageEntry>,
     val smileys: Boolean,
     val actions: StickerCellActions,
     val accent: Color,

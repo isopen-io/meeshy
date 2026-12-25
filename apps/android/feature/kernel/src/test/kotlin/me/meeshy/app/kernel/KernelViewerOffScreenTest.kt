@@ -57,7 +57,11 @@ class KernelViewerOffScreenTest {
             screen.goes(Lifecycle.Event.ON_START)
         }
 
-        compose.waitUntil(5_000) { reads.size == 2 }
+        // L'état écrit hors composition n'atteint le recomposeur qu'au repos du fil principal : `waitUntil` seul ne l'y laisse jamais.
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            reads.size == 2
+        }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("bonjour").fetchSemanticsNodes().isNotEmpty() }
         assertThat(reads.last().decodeToString()).isEqualTo("bonjour")
     }

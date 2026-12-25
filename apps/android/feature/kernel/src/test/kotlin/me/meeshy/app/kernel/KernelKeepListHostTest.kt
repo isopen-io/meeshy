@@ -240,9 +240,9 @@ class KernelKeepListHostTest {
             override val size = 32L
             override fun read(offset: Long, length: Int) = ByteArray(length).also { reads.incrementAndGet() }
         }
-        sheet(KernelIncoming(source, "notes.pdf", "application/pdf", KernelCategory.DOCUMENT))
+        sheet(KernelIncoming(source, "notes.zip", "application/zip", KernelCategory.DOCUMENT))
 
-        row("notes.pdf").performTouchInput { longClick() }
+        row("notes.zip").performTouchInput { longClick() }
 
         settle { shows("Preview unavailable for this file type") }
         assertThat(reads.get()).isEqualTo(0)
