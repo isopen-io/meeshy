@@ -57,7 +57,7 @@ struct KernelAlertPositionSection: View {
         if let served = model.status?.alertPosition {
             Section {
                 Toggle(String(localized: "kernel.settings.alertPosition", defaultValue: "Position dans les alertes"),
-                       isOn: Binding(get: { pending ?? served }, set: choose))
+                       isOn: Binding(get: { pending ?? served }, set: { choose($0) }))
                     .disabled(pending != nil)
                     .accessibilityIdentifier("kernel.settings.alertPosition")
             } footer: {
