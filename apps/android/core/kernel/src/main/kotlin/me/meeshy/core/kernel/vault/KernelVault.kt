@@ -24,6 +24,7 @@ import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -72,6 +73,8 @@ public class KernelVault(
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
     /** Un temps qui ne recule jamais, même quand l'heure de l'appareil est changée : la minute de grâce se juge dessus (#24595). */
     private val elapsed: () -> Long = { System.nanoTime() / NANOS_PER_MS },
+    /** La dernière position connue de l'appareil, sans attendre ni demander ; lue seulement si l'alerte la porte (#22777). */
+    private val lastPosition: () -> KernelAlertPosition? = { null },
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -236,11 +239,12 @@ public class KernelVault(
             var opened = false
             moveDoor(KernelVaultDoor.Checking, category)
             try {
+                val position = alertPosition()
                 val login = opaque.startLogin(code)
                 val started = service.unlockStart(target, login.request, session)
                 val done = opaque.finishLogin(code, login.state, started.loginResponse)
-                    ?: return@working outcome(service.unlockAbort(started.loginId))
-                val grant = service.unlockFinish(started.loginId, done.finishRequest, session)
+                    ?: return@working outcome(service.unlockAbort(started.loginId, position))
+                val grant = service.unlockFinish(started.loginId, done.finishRequest, session, position)
                 granted = grant.sessionToken.takeIf { it != session }
                 if (epoch != startedAt || isAway) return@working refused(granted)
                 val exportKey = KernelBase64Url.decode(done.exportKey) ?: return@working refused(granted, KernelProblem.GENERIC)
@@ -271,6 +275,12 @@ public class KernelVault(
                 if (!opened) moveDoor(KernelVaultDoor.Closed, category)
             }
         }
+    }
+
+    /** Ce que l'alerte de cet essai portera : rien sans l'accord du propriétaire, et une position illisible n'arrête jamais un essai. */
+    private suspend fun alertPosition(): KernelAlertPosition? {
+        if (state.value.status?.alertPosition != true) return null
+        return withContext(crypto) { runCatching(lastPosition).getOrNull() }
     }
 
     private fun moveDoor(door: KernelVaultDoor, category: KernelCategory?) = mutable.update { it.copy(door = KernelDoorState(door, category)) }
@@ -623,6 +633,22 @@ public class KernelVault(
         val wrapped = KernelCrypto.wrapCategoryKey(key, masterKey, category.name)
         val trial = service.codeTrial(category.name, KernelCategoryMode.INHERITED, registrationRecord = "", wrapped, startLoginRequest = "", token)
         return wrapped to trial?.proveReturned(category, key, masterKey)
+    }
+
+    /** « Position dans les alertes » (#22777), coffre ouvert. */
+    public suspend fun setAlertPosition(enabled: Boolean): Boolean = toTheEnd {
+        working {
+            try {
+                service.setAlertPosition(enabled, session())
+                refresh()
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                handle(error)
+                false
+            }
+        }
     }
 
     /** Les codes propres choisis à la création, appliqués un par un ; rend ceux qui ne l'ont PAS été. */

@@ -91,6 +91,25 @@ class KernelServiceTest {
     }
 
     @Test
+    fun `la position part avec l'essai, et rien ne part sans elle`() = runTest {
+        suspend fun sent(call: suspend (KernelService) -> Unit): KernelRequest {
+            val transport = FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE","sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""") }
+            call(KernelService(transport))
+            return transport.requests.single()
+        }
+        fun position(request: KernelRequest) = Json.parseToJsonElement(request.json!!).jsonObject["position"]?.toString()
+        val here = KernelAlertPosition(48.1, 2.3, 12.0)
+
+        assertThat(position(sent { it.unlockFinish("l", "f", null, here) })).isEqualTo("""{"latitude":48.1,"longitude":2.3,"accuracy":12.0}""")
+        assertThat(position(sent { it.unlockAbort("l", here) })).isEqualTo("""{"latitude":48.1,"longitude":2.3,"accuracy":12.0}""")
+        assertThat(position(sent { it.unlockAbort("l") })).isNull()
+        assertThat(here.toString()).doesNotContain("48")
+
+        val setting = sent { it.setAlertPosition(true, "ks") }
+        assertThat(listOf(setting.method, setting.path, setting.session, setting.json)).containsExactly("PUT", "me/kernel/alert-position", "ks", """{"enabled":true}""").inOrder()
+    }
+
+    @Test
     fun `une passerelle sans essai laisse poser le code, une panne passagere non`() = runTest {
         suspend fun trial(response: KernelResponse) = KernelService(FakeTransport { response }).codeTrial("VAULT", KernelCategoryMode.INHERITED, "rec", "w", "q", "ks")
 

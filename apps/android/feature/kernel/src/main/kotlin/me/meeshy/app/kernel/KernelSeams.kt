@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -7,11 +8,14 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.vault.KernelStateEvent
+import me.meeshy.sdk.location.recentKnownLocation
 import me.meeshy.sdk.socket.MessageSocketManager
 
 /** `kernel:state` venu d'un appareil de mon compte, lu sans rien savoir du socket. */
@@ -56,6 +60,16 @@ class SystemKernelClock @Inject constructor() : KernelClock {
     override fun now(): Long = System.currentTimeMillis()
 }
 
+/** La dernière position connue de l'appareil, pour l'alerte d'un essai de code (#22777) : lue sans attendre ni demander. */
+fun interface KernelPositionSource {
+    fun lastKnown(): KernelAlertPosition?
+}
+
+class DeviceKernelPositionSource @Inject constructor(@ApplicationContext private val context: Context) : KernelPositionSource {
+    override fun lastKnown(): KernelAlertPosition? =
+        context.recentKnownLocation()?.let { KernelAlertPosition(it.latitude, it.longitude, it.accuracy) }
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface KernelSeamsModule {
@@ -64,6 +78,9 @@ internal interface KernelSeamsModule {
 
     @Binds
     fun bindForeground(impl: ProcessKernelForeground): KernelForeground
+
+    @Binds
+    fun bindPosition(impl: DeviceKernelPositionSource): KernelPositionSource
 
     @Binds
     fun bindClock(impl: SystemKernelClock): KernelClock

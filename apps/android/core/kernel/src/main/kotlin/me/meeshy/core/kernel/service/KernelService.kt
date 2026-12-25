@@ -28,8 +28,10 @@ public interface KernelServiceProviding {
     /** `proof` : le code a ouvert une fois ; `null` face à une passerelle qui ne sait pas l'essayer. */
     public suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant
     public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
-    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant
-    public suspend fun unlockAbort(loginId: String): KernelServiceError
+    /** `position` : pour l'alerte, quand le propriétaire l'a accepté (#22777). */
+    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition? = null): KernelSessionGrant
+    public suspend fun unlockAbort(loginId: String, position: KernelAlertPosition? = null): KernelServiceError
+    public suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus
     public suspend fun lock(session: String)
     public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
     /** `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `null` pour un dossier. */
@@ -93,22 +95,25 @@ public class KernelService(
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
         data(KernelUnlockStarted.serializer(), send("POST", KernelRoute.UNLOCK_START.path(), json = obj("target" to target, "startLoginRequest" to startLoginRequest), session = session))
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant {
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
         // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
-        if (session != null) return finishUnlock(UnlockFinishBody(loginId, finishLoginRequest), session)
-        return openings.opening(account()) { first -> finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, firstSinceLaunch = true.takeIf { first }), session = null) }
+        if (session != null) return finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position), session)
+        return openings.opening(account()) { first -> finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position, firstSinceLaunch = true.takeIf { first }), session = null) }
     }
 
     private suspend fun finishUnlock(body: UnlockFinishBody, session: String?): KernelSessionGrant =
         data(KernelSessionGrant.serializer(), send("POST", KernelRoute.UNLOCK_FINISH.path(), json = json.encodeToString(UnlockFinishBody.serializer(), body), session = session))
 
     /** Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée. */
-    override suspend fun unlockAbort(loginId: String): KernelServiceError = try {
-        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = obj("loginId" to loginId))
+    override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = try {
+        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = json.encodeToString(UnlockAbortBody.serializer(), UnlockAbortBody(loginId, position)))
         KernelServiceError.Server(200)
     } catch (error: KernelServiceError) {
         error
     }
+
+    override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus =
+        data(KernelStatus.serializer(), send("PUT", KernelRoute.ALERT_POSITION.path(), json = json.encodeToString(AlertPositionBody.serializer(), AlertPositionBody(enabled)), session = session))
 
     override suspend fun lock(session: String) {
         try {
@@ -355,7 +360,12 @@ public class KernelService(
     private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
 
     @Serializable
-    private data class UnlockFinishBody(val loginId: String, val finishLoginRequest: String, val firstSinceLaunch: Boolean? = null)
+    private data class UnlockAbortBody(val loginId: String, val position: KernelAlertPosition?)
+
+    @Serializable private data class AlertPositionBody(val enabled: Boolean)
+
+    @Serializable
+    private data class UnlockFinishBody(val loginId: String, val finishLoginRequest: String, val position: KernelAlertPosition?, val firstSinceLaunch: Boolean? = null)
 
     @Serializable
     private data class SetupTrialBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?, val startLoginRequest: String)

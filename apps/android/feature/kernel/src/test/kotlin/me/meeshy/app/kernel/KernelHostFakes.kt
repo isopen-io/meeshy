@@ -11,6 +11,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
 import me.meeshy.core.kernel.opaque.KernelOpaqueRegistered
 import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -125,9 +126,11 @@ internal class HostGateway : KernelServiceProviding {
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
         KernelUnlockStarted(loginId = "login", loginResponse = record.orEmpty(), expiresAt = "2999-01-01T00:00:00Z")
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?) = grant()
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) = grant()
 
-    override suspend fun unlockAbort(loginId: String): KernelServiceError = KernelServiceError.SessionRequired
+    override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = KernelServiceError.SessionRequired
+
+    override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus = status()
 
     override suspend fun lock(session: String) {
         revoked += session

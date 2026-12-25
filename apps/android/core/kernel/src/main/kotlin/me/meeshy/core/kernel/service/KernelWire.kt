@@ -49,6 +49,8 @@ public data class KernelStatus(
     val deposit: KernelDepositStatus? = null,
     /** La forme du code du COFFRE (#22929) ; `null` : personne ne l'a dite, ou cette version ne la connaît pas. */
     val codeKind: KernelCodeKind? = null,
+    /** Le propriétaire a accepté que sa position entre dans les alertes (#22777) ; `null` : la passerelle ne sait pas le faire. */
+    val alertPosition: Boolean? = null,
 ) {
     /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
     @Serializable
@@ -190,4 +192,10 @@ public sealed class KernelServiceError : Exception() {
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()
+}
+
+/** La position jointe à un essai de code (#22777), en degrés et en mètres : pour l'alerte seulement, ni gardée ni journalisée. */
+@Serializable
+public data class KernelAlertPosition(val latitude: Double, val longitude: Double, val accuracy: Double? = null) {
+    override fun toString(): String = "KernelAlertPosition(…)"
 }

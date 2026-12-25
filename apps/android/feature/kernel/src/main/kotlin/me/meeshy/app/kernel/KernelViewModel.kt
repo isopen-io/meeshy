@@ -49,6 +49,7 @@ class KernelViewModel @Inject constructor(
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
+    private val position: KernelPositionSource = KernelPositionSource { null },
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -62,7 +63,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -103,6 +104,8 @@ class KernelViewModel @Inject constructor(
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
 
     suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
+
+    suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
 
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 

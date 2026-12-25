@@ -4,6 +4,7 @@
     <string name="kernel_add_name_document">Documento</string>
     <string name="kernel_add_name_photo">Foto</string>
     <string name="kernel_add_name_video">Video</string>
+    <string name="kernel_alertPosition_denied">Posizione non autorizzata</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documenti</string>
     <string name="kernel_category_empty">Niente qui per ora</string>

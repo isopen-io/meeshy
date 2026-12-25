@@ -303,6 +303,8 @@ class SensitiveBodyLoggingGuardTest {
             "/me/kernel",
             "/me/kernel/unlock/start",
             "/me/kernel/unlock/finish",
+            "/me/kernel/unlock/abort",
+            "/me/kernel/alert-position",
             "/me/kernel/setup/finish",
             "/me/kernel/setup/trial",
             "/me/kernel/code/trial",

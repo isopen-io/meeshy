@@ -15,4 +15,5 @@
     <string name="kernel_error_interrupted">انقطعت عملية فتح. أعد المحاولة بعد قليل.</string>
     <string name="kernel_error_in_progress">هناك عملية فتح أخرى جارية بالفعل. أعد المحاولة بعد قليل.</string>
     <string name="kernel_error_full">الـ Kernel ممتلئ. أزل بعض العناصر قبل إضافة غيرها.</string>
+    <string name="kernel_settings_alertPosition">الموقع في التنبيهات</string>
 </resources>

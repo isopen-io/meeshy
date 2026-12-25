@@ -6,8 +6,9 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelPlainSource
-import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
+import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.service.KernelCodeProof
@@ -220,5 +221,50 @@ class KernelVaultSettingsTest {
         KernelCategory.entries.forEach { assertThat(vault.isReadable(it)).isFalse() }
         assertThat(vault.library.state.value.entries).isEmpty()
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Intro)
+    }
+
+    @Test
+    fun `la position n'accompagne un essai qu'avec l'accord du proprietaire`() = runTest {
+        val gateway = FakeGateway()
+        var reads = 0
+        val here = KernelAlertPosition(48.1, 2.3, 12.0)
+        val vault = KernelVault(gateway, FakeOpaque(), scope = this, crypto = UnconfinedTestDispatcher(testScheduler),
+            lastPosition = { reads += 1; here })
+        vault.create("246813")
+        vault.leave().join()
+        vault.unlock("246813")
+        assertThat(gateway.positions).containsExactly(null)
+        assertThat(reads).isEqualTo(0)
+
+        assertThat(vault.setAlertPosition(true)).isTrue()
+        assertThat(vault.state.value.status?.alertPosition).isTrue()
+        vault.leave().join()
+        vault.unlock("000000")
+        vault.unlock("246813")
+
+        assertThat(gateway.positions).containsExactly(null, here, here).inOrder()
+    }
+
+    @Test
+    fun `une position illisible n'arrete pas un essai`() = runTest {
+        val gateway = FakeGateway().apply { alertPosition = true }
+        val vault = KernelVault(gateway, FakeOpaque(), scope = this, crypto = UnconfinedTestDispatcher(testScheduler),
+            lastPosition = { throw SecurityException("retiree") })
+        vault.create("246813")
+        vault.leave().join()
+
+        assertThat(vault.unlock("246813")).isEqualTo(KernelUnlockOutcome.Opened)
+        assertThat(gateway.positions).containsExactly(null)
+    }
+
+    @Test
+    fun `coffre ferme, la position dans les alertes ne se regle pas`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.leave().join()
+
+        assertThat(vault.setAlertPosition(true)).isFalse()
+        assertThat(gateway.alertPosition).isFalse()
     }
 }

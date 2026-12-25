@@ -41,6 +41,7 @@ class KernelKeepViewModel @Inject constructor(
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
+    private val position: KernelPositionSource = KernelPositionSource { null },
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -88,7 +89,7 @@ class KernelKeepViewModel @Inject constructor(
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
         if (isLeaving) return
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false, lastPosition = position::lastKnown)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },

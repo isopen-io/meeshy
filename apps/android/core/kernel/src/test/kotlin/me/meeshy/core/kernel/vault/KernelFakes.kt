@@ -7,6 +7,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
 import me.meeshy.core.kernel.opaque.KernelOpaqueRegistered
 import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
 import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -87,7 +88,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = "USER_REQUEST") }
             ?: KernelStatus(state = KernelStatus.State.NO_VAULT)
         else KernelStatus(
-            state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,
+            state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, alertPosition = alertPosition,
             lockedUntil = lockedUntil, attemptsBeforeNextConsequence = 3 - failures % 3,
             categories = KernelCategory.entries.map { c ->
                 KernelStatus.Category(c, categories[c]?.first ?: KernelCategoryMode.INHERITED, items.count { it.category == c })
@@ -100,6 +101,10 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var onCodeTrial: suspend () -> Unit = {}
     var onItems: suspend (KernelCategory) -> Unit = {}
     val proofs = mutableListOf<KernelCodeProof?>()
+
+    /** Le réglage servi (`null` : une passerelle d'avant #22777) et la position jointe à chaque essai. */
+    var alertPosition: Boolean? = false
+    val positions = mutableListOf<KernelAlertPosition?>()
 
     /** La forme déclarée avec chaque code posé (#22929), dans l'ordre. */
     val codeKinds = mutableListOf<Pair<String, KernelCodeKind?>>()
@@ -146,7 +151,8 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         return KernelUnlockStarted(loginId = id, loginResponse = records.getValue(target), expiresAt = "2999-01-01T00:00:00Z")
     }
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant {
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
+        positions += position
         onUnlockFinish()
         failures = 0
         val target = logins.getValue(loginId)
@@ -155,10 +161,16 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         return grant(target, keys().filter { it.category == category }, null)
     }
 
-    override suspend fun unlockAbort(loginId: String): KernelServiceError {
+    override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError {
         aborted += loginId
+        positions += position
         failures += 1
         return KernelServiceError.WrongCode(KernelUnlockFailure(failures, null, false, 3 - failures % 3, false))
+    }
+
+    override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus {
+        alertPosition = enabled
+        return currentStatus()
     }
 
     override suspend fun lock(session: String) { revoked += session }
