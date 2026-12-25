@@ -26,6 +26,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelCodeProof
 import me.meeshy.core.kernel.service.KernelDepositServiceProviding
 import me.meeshy.core.kernel.service.KernelKeptServiceProviding
 import me.meeshy.core.kernel.service.KernelServiceError
