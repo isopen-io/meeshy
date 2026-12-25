@@ -135,14 +135,19 @@ const addInMemory = (owner: object, key: string, weight: number, now: number): n
 
 type WeightedRedis = {
   incrby(key: string, increment: number): Promise<number>;
-  pexpire(key: string, milliseconds: number): Promise<number>;
+  pexpire(key: string, milliseconds: number, mode: 'NX'): Promise<number>;
 };
 
-/** Rend la valeur AVANT l'ajout ; une panne de Redis refuse tout (fail-closed). */
+/**
+ * Rend la valeur AVANT l'ajout ; une panne de Redis refuse tout (fail-closed).
+ *
+ * L'échéance se pose à CHAQUE ajout, `NX` la laissant intacte si elle existe : posée au seul
+ * premier événement, une pose ratée faisait un compteur sans fin (#26475).
+ */
 const addInRedis = async (redis: WeightedRedis, key: string, weight: number): Promise<number> => {
   try {
     const after = await redis.incrby(key, weight);
-    if (after === weight) await redis.pexpire(key, WINDOW_MS).catch(() => 0);
+    await redis.pexpire(key, WINDOW_MS, 'NX').catch(() => 0);
     return after - weight;
   } catch {
     return Number.POSITIVE_INFINITY;
