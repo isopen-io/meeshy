@@ -10,12 +10,15 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logError, logWarn } from '../utils/logger';
+import { enhancedLogger } from '../utils/logger-enhanced';
 import {
   errorResponseSchema
 } from '@meeshy/shared/types/api-schemas';
 import { UnifiedAuthRequest } from '../middleware/auth';
 import { currentSessionOf } from '../services/auth/current-session';
 import { sendSuccess, sendUnauthorized, sendNotFound, sendBadRequest, sendInternalError } from '../utils/response.js';
+
+const logger = enhancedLogger.child({ module: 'PushTokens' });
 
 // ============================================
 // VALIDATION SCHEMAS
@@ -198,8 +201,6 @@ export async function pushTokenRoutes(fastify: FastifyInstance) {
         ? (body.apnsEnvironment ?? 'production')
         : null;
 
-      fastify.log.info(`[PUSH_TOKEN] Registering ${tokenType} token for user ${userId} on ${body.platform} (apnsEnv=${apnsEnvironment ?? 'n/a'})`);
-
       const registeredAt = new Date();
 
       // The token lives and dies with the session that registers it (#9616): ending that session
@@ -281,7 +282,7 @@ export async function pushTokenRoutes(fastify: FastifyInstance) {
       // Determine if this was a new registration or update
       const isNew = pushToken.createdAt.getTime() === pushToken.updatedAt.getTime();
 
-      fastify.log.info(`[PUSH_TOKEN] ${isNew ? 'Registered new' : 'Updated'} ${body.type} token for user ${userId}`);
+      logger.info(isNew ? 'push token registered' : 'push token refreshed', { userId, type: tokenType, platform: body.platform, apnsEnvironment });
 
       return sendSuccess(reply, {
         id: pushToken.id,
@@ -356,8 +357,6 @@ export async function pushTokenRoutes(fastify: FastifyInstance) {
       const userId = authContext.userId;
       const body = unregisterDeviceTokenSchema.parse(request.body || {});
 
-      fastify.log.info(`[PUSH_TOKEN] Unregistering tokens for user ${userId}`);
-
       // Build the where clause based on provided parameters
       const whereClause: any = { userId };
 
@@ -374,7 +373,7 @@ export async function pushTokenRoutes(fastify: FastifyInstance) {
         where: whereClause
       });
 
-      fastify.log.info(`[PUSH_TOKEN] Deleted ${result.count} token(s) for user ${userId}`);
+      logger.info('push tokens deleted', { userId, count: result.count });
 
       return sendSuccess(reply, {
         deletedCount: result.count,
@@ -522,7 +521,7 @@ export async function pushTokenRoutes(fastify: FastifyInstance) {
         return sendNotFound(reply, 'Device not found or not owned by user');
       }
 
-      fastify.log.info(`[PUSH_TOKEN] Deleted device ${deviceId} for user ${userId}`);
+      logger.info('push device deleted', { userId, deviceId });
 
       return sendSuccess(reply, {
         message: 'Device removed successfully'

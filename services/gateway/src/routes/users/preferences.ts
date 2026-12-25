@@ -173,7 +173,6 @@ export async function getDashboardStats(fastify: FastifyInstance) {
       }
 
       const userId = authContext.userId;
-      fastify.log.info(`[DASHBOARD] Getting stats for user ${userId}`);
 
       const now = Date.now();
       const [today, thisWeek] = [new Date(now - DAY_MS), new Date(now - 7 * DAY_MS)];
