@@ -13,6 +13,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { ConversationMessageStatsService } from '../../../services/ConversationMessageStatsService';
 import { ORPHANED_SENDER_PRISMA_MESSAGE } from '../../helpers/orphaned-sender-db';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { applyUpdateCommand } from '../../helpers/mongo-update-pipeline';
 
 const CONVERSATION = '6a26ce7a0000000000000001';
 const START = Date.parse('2026-12-20T00:00:00.000Z');
@@ -54,6 +55,11 @@ function world(stored: readonly Line[], onRead: (nth: number, add: (row: Line) =
         onRead(reads.length, (row) => { messages.push(row); });
         return page;
       },
+    },
+    $runCommandRaw: async (command: unknown) => {
+      const { reply, row } = applyUpdateCommand(command, rows.get(CONVERSATION));
+      if (row) rows.set(CONVERSATION, row);
+      return reply;
     },
   };
   return { prisma: prisma as unknown as PrismaClient, reads, stored: () => rows.get(CONVERSATION) };
