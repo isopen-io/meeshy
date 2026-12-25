@@ -177,7 +177,8 @@ class AudioHandler:
             }
             logger.debug(f"[TRANSLATOR] Profil vocal reconstruit: {len(voice_profile_bytes)} bytes")
 
-        task_id = str(uuid.uuid4())
+        # #26330 — la passerelle solde sa requête par ce numéro : en inventer un la laissait échouer 15 min plus tard.
+        task_id = request_data.get('taskId') or str(uuid.uuid4())
         start_time = time.time()
 
         if not _retry_audio_pipeline_import():
