@@ -507,11 +507,11 @@ enum KernelKeepCopy {
     }
 
     static func keptToast(in category: KernelCategory) -> FeedbackToast {
-        FeedbackToast(message: kept(in: category), type: .success, actionLabel: open)
+        FeedbackToast(message: kept(in: category), type: .success, actionLabel: open, placement: .aboveBar)
     }
 
     static func keptToast(count: Int) -> FeedbackToast {
-        FeedbackToast(message: kept(count: count), type: .success, actionLabel: open)
+        FeedbackToast(message: kept(count: count), type: .success, actionLabel: open, placement: .aboveBar)
     }
 
     static func filedIn(_ category: KernelCategory) -> String {

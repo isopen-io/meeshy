@@ -27,7 +27,7 @@ extension KernelKeepToasts {
 
 extension KernelKeepCopy {
     static func offeringToDelete(_ count: Int, after toast: FeedbackToast) -> FeedbackToast {
-        FeedbackToast(message: toast.message, type: .success, actionLabel: deleteOriginals(count))
+        FeedbackToast(message: toast.message, type: .success, actionLabel: deleteOriginals(count), placement: toast.placement)
     }
 
     static func deleteOriginals(_ count: Int) -> String {
