@@ -133,8 +133,9 @@ final class KernelExportTests: XCTestCase {
     func test_viewer_aZip_showsItsNames_andWritesNothing() throws {
         let before = try files()
         let unreadable = String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier")
+        let foldersOnly = Self.zip((0..<6_000).map { "\($0)/" })
         for (data, said) in [(Self.zip(["photos/plage.jpg", "contrat.pdf"]), "contrat.pdf"), (Self.zip([]), KernelViewerCopy.emptyZip),
-                             (Data("abîmé".utf8), unreadable)] {
+                             (Data("abîmé".utf8), unreadable), (foldersOnly, unreadable)] {
             let manifest = KernelManifest(name: "voyage.zip", mimeType: "application/zip", plainSize: data.count)
             let screen = RenderedScreen(KernelContentView(data: data, manifest: manifest))
             defer { screen.dismount() }

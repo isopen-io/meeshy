@@ -135,7 +135,7 @@ struct KernelContentView: View {
             KernelMemoryPlayer(data: data, mimeType: mime)
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
-        } else if KernelZipListing.mimeTypes.contains(mime), let listing = KernelZipListing(data) {
+        } else if KernelZipListing.mimeTypes.contains(mime), let listing = KernelZipListing(data), !listing.names.isEmpty || !listing.isCut {
             KernelZipContent(listing: listing)
         } else {
             MeeshyStateBlock(kind: .empty, title: String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier"),
@@ -148,7 +148,7 @@ private struct KernelZipContent: View {
     let listing: KernelZipListing
 
     var body: some View {
-        if listing.names.isEmpty, !listing.isCut {
+        if listing.names.isEmpty {
             MeeshyStateBlock(kind: .empty, title: KernelViewerCopy.emptyZip, art: .none, size: .compact)
         } else {
             List {
