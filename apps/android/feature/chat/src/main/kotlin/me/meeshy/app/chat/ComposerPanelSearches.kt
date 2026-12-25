@@ -107,6 +107,7 @@ internal fun ComposerPanelSearches.fields(
         ComposerDrawerTab.Emoji to stringResource(UiR.string.emoji_search),
         ComposerDrawerTab.Location to stringResource(R.string.location_search_placeholder),
         ComposerDrawerTab.Kernel to stringResource(R.string.kernel_search),
+        ComposerDrawerTab.Gallery to stringResource(R.string.composer_gallery_search_placeholder),
     )
     return prompts.filterKeys { it in pages }.mapValues { (tab, prompt) -> field(tab, prompt) } +
         listOfNotNull(contact?.let { ComposerDrawerTab.Contact to it }, files?.let { ComposerDrawerTab.Meeshy to it })

@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">صورة</string>
     <string name="kernel_add_name_video">فيديو</string>
     <string name="kernel_alertPosition_denied">الموقع غير مسموح به</string>
+    <string name="kernel_attempt_failed">فاشلة</string>
+    <string name="kernel_attempt_interrupted">فتح متقطع</string>
+    <string name="kernel_attempt_succeeded">ناجحة</string>
     <string name="kernel_category_audio">الصوتيات</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
@@ -52,9 +55,11 @@
     <string name="kernel_intro_defense_body">عند كل مرحلة من الأخطاء يتوقف مؤقتًا. بعد %1$d أخطاء متتالية، يُمحى كل شيء.</string>
     <string name="kernel_intro_defense_body_mail">عند كل مرحلة من الأخطاء يتوقف مؤقتًا وتصلك رسالة تنبيه بالبريد. بعد %1$d أخطاء متتالية، يُمحى كل شيء.</string>
     <string name="kernel_intro_defense_title">يتلف نفسه إذا حاول أحد اقتحامه</string>
+    <string name="kernel_intro_done">فهمت</string>
     <string name="kernel_intro_page">الصفحة %1$d من %2$d</string>
     <string name="kernel_intro_privacy_body">كل شيء مشفّر على هاتفك. لا يتلقى Meeshy رمزك ولا يمكنه استعادته.</string>
     <string name="kernel_intro_privacy_title">رمزك يبقى لك</string>
+    <string name="kernel_intro_replay">إعادة مشاهدة التقديم</string>
     <string name="kernel_intro_skip">تخطّي</string>
     <string name="kernel_item_addedWithoutCode">أُضيف بدون رمز</string>
     <string name="kernel_item_unreadableDeposit">إضافة غير مقروءة</string>
@@ -64,6 +69,7 @@
     <string name="kernel_journal_erasedByOwner">تم محو الـ Kernel بطلب منك</string>
     <string name="kernel_journal_erasureBlocked">تم رفض المحو</string>
     <string name="kernel_journal_folderCodeChanged">تغيير رمز أحد المجلدات</string>
+    <string name="kernel_journal_loading">جارٍ التحميل…</string>
     <string name="kernel_journal_openFailed">رمز غير صحيح</string>
     <string name="kernel_journal_opened">فتح</string>
     <string name="kernel_journal_other">حدث آخر</string>
@@ -73,6 +79,7 @@
     <string name="kernel_keep_done">حُفظ في %1$s</string>
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>
+    <string name="kernel_keep_from">من %1$s · %2$s</string>
     <string name="kernel_keep_interrupted">توقف الحفظ: لقد خرجت من الـ Kernel.</string>
     <string name="kernel_keep_maybeKept">ربما حُفظ هذا الوسيط بالفعل. المس «إعادة المحاولة»: لن يُحفظ مرتين.</string>
     <string name="kernel_keep_mediaCount">%1$d وسائط</string>
@@ -102,6 +109,7 @@
     <string name="kernel_pin_submit">تأكيد</string>
     <string name="kernel_pin_tooShort">الرمز قصير جدًا</string>
     <string name="kernel_pin_useAlphanumeric">رمز أبجدي رقمي</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">استخدام رمز أبجدي رقمي (موصى به)</string>
     <string name="kernel_pin_useDigits">رمز رقمي</string>
     <string name="kernel_pin_working">جارٍ التحقق من الرمز</string>
     <string name="kernel_retry">إعادة المحاولة</string>
@@ -219,4 +227,5 @@
     <string name="kernel_vault_a11y_opening">الرمز صحيح، الخزنة تُفتح</string>
     <string name="kernel_viewer_error">تعذّر فتح هذا الملف</string>
     <string name="kernel_viewer_noPreview">المعاينة غير متاحة لهذا النوع من الملفات</string>
+    <string name="kernel_viewer_seek">التقدّم أو الرجوع</string>
 </resources>

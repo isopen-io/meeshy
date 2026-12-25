@@ -133,18 +133,22 @@ class KernelKeepToasts @Inject constructor(
      * Trop lourd (pour le Kernel, ou pour la mémoire libre de ce téléphone) ou introuvable se disent sans geste ; une
      * coupure réseau se réessaie d'un toucher.
      */
-    override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) {
+    override fun refused(reason: KernelKeepRefusal, name: String?, forget: () -> Unit, retry: () -> Unit) {
         fun said(message: String) = KernelKeepCopy.named(listOfNotNull(name), message)
-        when (reason) {
-            KernelKeepRefusal.TOO_LARGE -> toasts.show(said(context.getString(R.string.kernel_keep_tooLarge)), FeedbackToastKind.ERROR)
-            KernelKeepRefusal.DEVICE_MEMORY -> toasts.show(said(context.getString(R.string.kernel_keep_device_memory)), FeedbackToastKind.ERROR)
-            KernelKeepRefusal.UNREADABLE -> toasts.show(said(context.getString(R.string.kernel_keep_unreadable)), FeedbackToastKind.ERROR)
-            KernelKeepRefusal.UNREACHABLE -> toasts.show(
-                said(KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry))),
-                FeedbackToastKind.ERROR,
-                onTap = retry,
-            )
+        if (reason == KernelKeepRefusal.UNREACHABLE) {
+            val message = said(KernelKeepCopy.withAction(context.getString(R.string.kernel_keep_offline), context.getString(R.string.kernel_retry)))
+            val before = toasts.current.value?.id
+            toasts.show(message, FeedbackToastKind.ERROR, onTap = retry, onEnd = { forget() })
+            if (toasts.current.value?.id.let { it == null || it == before }) forget()
+            return
         }
+        val why = when (reason) {
+            KernelKeepRefusal.TOO_LARGE -> R.string.kernel_keep_tooLarge
+            KernelKeepRefusal.DEVICE_MEMORY -> R.string.kernel_keep_device_memory
+            else -> R.string.kernel_keep_unreadable
+        }
+        toasts.show(said(context.getString(why)), FeedbackToastKind.ERROR)
+        forget()
     }
 }
 

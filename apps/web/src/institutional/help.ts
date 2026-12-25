@@ -137,7 +137,7 @@ export const PAGE_HELP: ContentPage = {
           cards: [
             {
               title: 'Chiffrement de bout en bout',
-              body: 'Il s’active conversation par conversation et ne se défait pas. Meeshy ne peut alors plus lire vos messages : ils se traduisent sur votre appareil. Ailleurs, les traductions sont calculées sur nos serveurs, jamais envoyées à un service tiers.',
+              body: 'Il se choisit par conversation, définitivement. Traduction sur nos serveurs ou votre appareil, jamais chez un tiers.',
             },
             {
               title: 'Message éphémère',

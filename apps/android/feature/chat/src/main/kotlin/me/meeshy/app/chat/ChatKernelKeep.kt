@@ -5,6 +5,7 @@ import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.MessageMenuEntries
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.piece.PieceClearAddress
@@ -27,7 +28,7 @@ internal fun BubbleContent.onlyKernelKeepRequest(conversationIsEndToEnd: Boolean
     val request = images.singleOrNull()?.let(::imageRequest)
         ?: files.singleOrNull()?.let(::fileRequest)
         ?: audios.singleOrNull()?.let(::audioRequest)
-    return request?.takeIf { clearAddress(it.url, openedHere) != null }
+    return request?.takeIf { clearAddress(it.url, openedHere) != null }?.from(KeepProvenance.of(senderName, createdAtIso))
 }
 
 /**
@@ -106,8 +107,12 @@ internal fun ApiMessage.fullscreenKernelKeepRequest(
         width = piece.width,
         height = piece.height,
         durationMs = piece.duration?.takeIf { it > 0 }?.toLong(),
+        provenance = kernelProvenance,
     )
 }
+
+/** De qui vient le message, et de quand (#24654) : ce que le bulletin de garde dit sous le nom de la pièce. */
+internal val ApiMessage.kernelProvenance: KeepProvenance? get() = KeepProvenance.of(sender?.name, createdAt)
 
 /** Une pièce ouverte ici se lit au fournisseur privé de Meeshy ; toute autre, sur le réseau. Jamais l'une pour l'autre. */
 private fun clearAddress(url: String, openedHere: Boolean): String? =

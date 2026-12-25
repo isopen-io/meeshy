@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -63,7 +65,13 @@ private val ROOMY_HEIGHT = 480.dp
 
 /** N0 — la présentation en quatre pages qu'on balaie, miroir de `KernelIntroView` d'iOS : une scène, un titre, une phrase. */
 @Composable
-internal fun KernelIntroView(page: KernelIntroPage, alertsByMail: Boolean, onSelect: (KernelIntroPage) -> Unit, onContinue: () -> Unit) {
+internal fun KernelIntroView(
+    page: KernelIntroPage,
+    alertsByMail: Boolean,
+    onSelect: (KernelIntroPage) -> Unit,
+    @StringRes finalLabel: Int = R.string.kernel_setup_createMine,
+    onContinue: () -> Unit,
+) {
     val reduce = LocalReduceMotion.current
     val pager = rememberPagerState(initialPage = page.ordinal) { KernelIntroPage.entries.size }
     var turns by remember { mutableIntStateOf(0) }
@@ -88,11 +96,21 @@ internal fun KernelIntroView(page: KernelIntroPage, alertsByMail: Boolean, onSel
         }
         IntroDots(page)
         MeeshyButton(
-            title = stringResource(if (page.next == null) R.string.kernel_setup_createMine else R.string.kernel_setup_continue),
+            title = stringResource(if (page.next == null) finalLabel else R.string.kernel_setup_continue),
             onClick = onContinue,
             width = MeeshyButtonWidth.Fill,
             modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
         )
+    }
+}
+
+/** « Revoir la présentation » (#23872, iOS `KernelIntroReplaySheet`) : la dernière page la referme, rien ne se crée. */
+@Composable
+internal fun KernelIntroReplay(onDone: () -> Unit) {
+    var page by remember { mutableStateOf(KernelIntroPage.PURPOSE) }
+    val alertsByMail = kernelSetupOwner().alertAddress != null
+    KernelIntroView(page, alertsByMail, onSelect = { page = it }, finalLabel = R.string.kernel_intro_done) {
+        page.next?.let { page = it } ?: onDone()
     }
 }
 

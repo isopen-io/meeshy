@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -40,6 +41,13 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.scenes.SceneMedia
+import me.meeshy.core.kernel.scenes.SceneMediaCache
+import me.meeshy.core.kernel.scenes.ScenePage
+import me.meeshy.core.kernel.scenes.SceneSource
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.ComposerFileCopy
@@ -53,6 +61,8 @@ import me.meeshy.sdk.model.mediahub.ConversationMediaKind
 import me.meeshy.ui.R as UiR
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.composer.LocalComposerFiles
+import me.meeshy.ui.component.composer.LocalComposerScenes
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -131,10 +141,35 @@ class ComposerFilesPageComposeTest {
         compose.waitForIdle()
     }
 
+    private var scenes: (() -> SceneSource)? = null
+    private var keptInKernel = emptyList<KernelKeepRequest>()
+    private val keeping = object : KernelKeeping {
+        override val isAvailable: StateFlow<Boolean> = MutableStateFlow(true)
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false)
+        override fun keep(requests: List<KernelKeepRequest>) { keptInKernel = keptInKernel + requests }
+    }
+
+    private fun scene(id: String, index: Int, copy: Boolean? = null) = SceneMedia(
+        id = id, mimeType = "image/jpeg", fileUrl = "https://gate.test/f/$id.jpg", originalName = "$id.jpg",
+        origin = SceneMedia.Origin("p1", "STORY", "2026-12-02T12:00:00.000Z", index, 2, copy, "Balade"),
+    )
+
+    private fun openStories(copy: Boolean? = null) {
+        val page = ScenePage(listOf(scene("un", 0), scene("deux", 1, copy)), null)
+        scenes = { SceneSource({ _, _, _ -> page }, SceneMediaCache(), owner = { "moi" }) }
+        openMeeshy()
+        chip(R.string.composer_files_filter_stories).performScrollTo().performClick()
+        waitFor { tiles() == 2 }
+    }
+
+    private fun tiles() = compose.onAllNodes(hasContentDescription("Balade · ", substring = true)).fetchSemanticsNodes().size
+    private fun tile(position: Int) =
+        compose.onNode(hasContentDescription(string(R.string.composer_scenes_position, position, 2), substring = true))
+
     private fun openMeeshy(served: ComposerFilesSource? = source) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
-                CompositionLocalProvider(LocalReduceMotion provides true, LocalActivityResultRegistryOwner provides registry, LocalComposerFiles provides served) {
+                CompositionLocalProvider(LocalReduceMotion provides true, LocalActivityResultRegistryOwner provides registry, LocalComposerFiles provides served, LocalComposerScenes provides scenes, LocalKernelKeep provides keeping) {
                     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
                         ChatComposer(
                             draft = "", draftRevision = 0, canSend = false, isEditing = false,
@@ -184,6 +219,43 @@ class ComposerFilesPageComposeTest {
         compose.onNode(hasStateDescription(string(R.string.composer_panel_joined_rank, 2))).assertDoesNotExist()
         assertThat(joined).hasSize(1)
         handle().assertIsDisplayed()
+    }
+
+    @Test
+    fun `une story de l'espace Meeshy se montre sous sa publication et se joint d'un toucher`() {
+        openStories()
+        tile(1).performClick()
+        waitFor { joined.isNotEmpty() }
+        assertThat(joined).containsExactly("un.jpg image/jpeg")
+        compose.onNode(hasStateDescription(string(R.string.composer_panel_joined_rank, 2))).assertExists()
+    }
+
+    @Test
+    fun `un appui long garde la publication entière ou ce média`() {
+        openStories()
+        tile(2).performTouchInput { longClick() }
+        compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).performClick()
+        compose.onNodeWithText(string(UiR.string.kernel_keep_choice_shown, 2, 2)).performClick()
+        waitFor { keptInKernel.isNotEmpty() }
+        assertThat(keptInKernel.map { it.url }).containsExactly("https://gate.test/f/deux.jpg")
+        assertThat(joined).isEmpty()
+    }
+
+    @Test
+    fun `un appui long sur un fichier offre de l'ajouter au Kernel`() {
+        openMeeshy()
+        waitFor { rows("Contrat.pdf") == 1 }
+        row("Contrat.pdf").performTouchInput { longClick() }
+        compose.onNodeWithText(string(R.string.chat_action_keep_in_kernel)).assertExists()
+        assertThat(joined).isEmpty()
+    }
+
+    @Test
+    fun `la copie de la story d'un autre se joint et ne se garde pas`() {
+        openStories(copy = true)
+        tile(1).performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.viewer_keep_in_kernel)).assertDoesNotExist()
     }
 
     @Test

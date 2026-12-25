@@ -268,6 +268,8 @@ data class StoryDraftAnnotations(
     val allowSoundExtraction: Boolean? = null,
     /** The author closed the comments of what they are composing (#16541) ; absent from an older blob = open. */
     val commentsDisabled: Boolean = false,
+    /** The author lets others keep the render of this work in their Kernel (#22821) ; absent from an older blob = refused. */
+    val allowKeeping: Boolean = false,
 ) {
     /** The annotations that still describe [present] media: a description never outlives its media. */
     fun keepingMedia(present: Collection<String>): StoryDraftAnnotations = copy(

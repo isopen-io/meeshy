@@ -98,7 +98,7 @@ internal class RetrofitKernelTransport(private val routes: KernelHttpRoutes) : K
             else -> throw IllegalArgumentException("verbe non pris en charge : ${request.method}")
         }
         val bytes = if (response.isSuccessful) response.body()?.use { it.bytes() } else response.errorBody()?.use { it.bytes() }
-        return KernelResponse(response.code(), bytes ?: ByteArray(0))
+        return KernelResponse(response.code(), bytes ?: ByteArray(0), response.headers()["Date"])
     }
 
     private fun body(request: KernelRequest): RequestBody {

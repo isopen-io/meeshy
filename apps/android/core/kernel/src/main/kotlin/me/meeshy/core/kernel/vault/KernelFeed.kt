@@ -8,6 +8,7 @@ import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.service.KernelItemRow
+import me.meeshy.sdk.model.KeepProvenance
 
 /** Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu. */
 public data class KernelEntry(val id: String, val row: KernelItemRow, val manifest: KernelManifest) {
@@ -32,6 +33,8 @@ public class KernelIncoming(
     public val durationMs: Long? = null,
     thumbnail: ByteArray? = null,
     public val origin: String? = null,
+    /** De qui vient l'élément, et de quand : dit avant de garder (#24654). Ne part ni en clair ni scellé. */
+    public val cameFrom: KeepProvenance? = null,
 ) {
     /** Ce que l'élément porte en clair : son contenu et sa vignette. Une garde en cours tient SA référence jusqu'à sa fin. */
     internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?) {

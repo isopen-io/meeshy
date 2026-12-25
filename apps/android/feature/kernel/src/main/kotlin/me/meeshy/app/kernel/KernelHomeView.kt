@@ -80,6 +80,7 @@ internal class KernelHomeActions(
     val openSettings: () -> Unit,
     val exit: () -> Unit,
     val discardUnreadable: (KernelCategory) -> Unit = {},
+    val codePadShown: suspend () -> Unit = {},
 )
 
 /**
@@ -340,6 +341,7 @@ private fun CategoryContent(
             onCancel = onBack,
             door = facts.door,
             category = category,
+            onShown = actions.codePadShown,
         )
     }
     val unreadable = facts.library.unreadable[category].orEmpty().size

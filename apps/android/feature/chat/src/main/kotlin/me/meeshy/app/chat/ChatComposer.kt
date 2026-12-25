@@ -188,8 +188,10 @@ internal fun ChatComposer(
         if (uris.isEmpty()) return@receive
         if (onPickUris != null) return@receive onPickUris(uris)
         ioScope.launch {
-            val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uris.first()) } ?: return@launch
-            onPickFile(picked.file, picked.fileName, picked.mimeType)
+            uris.forEach { uri ->
+                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) } ?: return@forEach
+                onPickFile(picked.file, picked.fileName, picked.mimeType)
+            }
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), receivePicked)
@@ -630,10 +632,13 @@ internal fun ChatComposer(
                 val recentStrip: @Composable () -> Unit = {
                     ComposerRecentMedia(
                         canCapture = canCapture,
+                        search = panelSearches.rememberPageSearch(ComposerDrawerTab.Gallery, accentColor),
                         accentColor = accentColor,
                         selectDoor = selectDoor,
                         onPickFile = onPickFile,
                         onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
+                        onOpenLibrary = openPhotos,
+                        onEnterSelection = { ioScope.launch { panelSize.growToLarge(panelSpring) } },
                         onEdit = { picked ->
                             dock.closePanels()
                             ioScope.launch {
@@ -655,6 +660,7 @@ internal fun ChatComposer(
                     interact()
                     if (guestAllowance.isRestricted) guestSheetOpen = true else filePicker.launch("*/*")
                 }
+                val keepFile = rememberFilesKernelKeep(panelFiles, ioScope)
                 val filesPage: @Composable (Boolean) -> Unit = { current ->
                     ComposerFilesPage(
                         current = current,
@@ -666,6 +672,7 @@ internal fun ChatComposer(
                             ioScope.launch { panelFiles.toggle(file, joinedPieces, onPickFile, context) }
                         },
                         onBrowse = browseFiles,
+                        onKeep = keepFile,
                     )
                 }
                 CompositionLocalProvider(LocalFocusManager provides focusManager) {
@@ -710,6 +717,7 @@ internal fun ChatComposer(
                             files = panelFiles.search(),
                             pages = setOfNotNull(
                                 ComposerDrawerTab.Emoji,
+                                ComposerDrawerTab.Gallery.takeIf { canCapture },
                                 ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
                                 ComposerDrawerTab.Location.takeIf { placePage != null },
                                 ComposerDrawerTab.Kernel.takeIf(panelSearches::isSearchable),

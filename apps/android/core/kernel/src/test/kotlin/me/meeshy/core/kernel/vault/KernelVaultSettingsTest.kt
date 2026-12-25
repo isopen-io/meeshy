@@ -267,4 +267,20 @@ class KernelVaultSettingsTest {
         assertThat(vault.setAlertPosition(true)).isFalse()
         assertThat(gateway.alertPosition).isFalse()
     }
+
+    @Test
+    fun `le pave qui parait releve la position, avec l'accord du proprietaire seulement`() = runTest {
+        val gateway = FakeGateway()
+        var prepared = 0
+        val vault = KernelVault(gateway, FakeOpaque(), scope = this, crypto = UnconfinedTestDispatcher(testScheduler),
+            preparePosition = { prepared += 1; if (prepared == 2) throw SecurityException("retiree") })
+        vault.create("246813")
+        vault.codePadShown()
+        assertThat(prepared).isEqualTo(0)
+
+        vault.setAlertPosition(true)
+        vault.codePadShown()
+        vault.codePadShown()
+        assertThat(prepared).isEqualTo(2)
+    }
 }

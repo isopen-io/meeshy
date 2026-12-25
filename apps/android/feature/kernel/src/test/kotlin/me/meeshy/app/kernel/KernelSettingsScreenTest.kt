@@ -234,12 +234,32 @@ class KernelSettingsScreenTest {
     }
 
     @Test
-    fun `the settings show the four N12 entries`() {
+    fun `the presentation is seen again from the settings, and its last page only closes it`() {
+        val pages = mutableListOf<KernelSettingsPage?>()
+        show(KernelSettingsPage.Intro, actions(), pages)
+
+        repeat(3) { compose.onNodeWithText("Continue").performClick(); compose.waitForIdle() }
+        assertThat(pages).isEmpty()
+        compose.onNodeWithText("Got it").performClick()
+        compose.waitForIdle()
+
+        assertThat(pages).containsExactly(KernelSettingsPage.Main)
+    }
+
+    @Test
+    fun `choosing a new code says letters are recommended`() {
+        show(KernelSettingsPage.ChangeCode, actions())
+
+        assertThat(compose.onAllNodesWithText("Use an alphanumeric code (recommended)").fetchSemanticsNodes()).hasSize(1)
+    }
+
+    @Test
+    fun `the settings show the five N12 entries`() {
         compose.setContent {
             MeeshyTheme { KernelSettings(KernelSettingsPage.Main, facts(), actions(), onPage = {}) }
         }
 
-        listOf("Change the Kernel code", "Own code per category", "Attempt log", "Destroy my Kernel and everything in it").forEach {
+        listOf("Change the Kernel code", "Own code per category", "Attempt log", "Watch the introduction again", "Destroy my Kernel and everything in it").forEach {
             assertThat(compose.onAllNodesWithText(it, ignoreCase = true).fetchSemanticsNodes()).isNotEmpty()
         }
     }

@@ -75,6 +75,8 @@ public class KernelVault(
     private val elapsed: () -> Long = { System.nanoTime() / NANOS_PER_MS },
     /** La dernière position connue de l'appareil, sans attendre ni demander ; lue seulement si l'alerte la porte (#22777). */
     private val lastPosition: () -> KernelAlertPosition? = { null },
+    /** Relève la position à l'affichage du pavé, sans demander l'autorisation ; appelé seulement si l'alerte la porte. */
+    private val preparePosition: suspend () -> Unit = {},
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -127,13 +129,22 @@ public class KernelVault(
     // État
 
     public suspend fun refresh() {
-        if (opaque == null) return mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+        reread()
+    }
+
+    /** `true` : l'état a été relu. */
+    private suspend fun reread(): Boolean {
+        if (opaque == null) {
+            mutable.update { it.copy(phase = KernelPhase.Unavailable) }
+            return false
+        }
         try {
             val status = service.status()
             deposits.statusRead(status)
             mutable.update {
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }
+            return true
         } catch (error: KernelServiceError.Unavailable) {
             mutable.update { it.copy(phase = KernelPhase.Unavailable) }
         } catch (cancelled: CancellationException) {
@@ -141,6 +152,7 @@ public class KernelVault(
         } catch (error: Exception) {
             mutable.update { if (it.phase == KernelPhase.Loading) it.copy(phase = KernelPhase.Failed(KernelPhases.problem(error))) else it }
         }
+        return false
     }
 
     /**
@@ -283,6 +295,18 @@ public class KernelVault(
         return withContext(crypto) { runCatching(lastPosition).getOrNull() }
     }
 
+    /** Le pavé paraît : le relevé part à côté, l'essai ne l'attend jamais. Sans l'accord du propriétaire, rien n'est relevé. */
+    public suspend fun codePadShown() {
+        if (state.value.status?.alertPosition != true) return
+        try {
+            preparePosition()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Sans relevé, l'essai part avec la dernière position récente, ou sans position.
+        }
+    }
+
     private fun moveDoor(door: KernelVaultDoor, category: KernelCategory?) = mutable.update { it.copy(door = KernelDoorState(door, category)) }
 
     /** Les dossiers finissent ensemble, dans un ordre quelconque : la porte ne recule jamais. */
@@ -298,8 +322,9 @@ public class KernelVault(
         return KernelUnlockOutcome.Failed(problem)
     }
 
+    /** La pause qu'un refus vient de servir se montre même si la relecture de l'état échoue (#24587). */
     private suspend fun outcome(error: KernelServiceError): KernelUnlockOutcome {
-        refresh()
+        if (!reread()) KernelPhases.servedPause(error, clock())?.let { paused -> mutable.update { it.copy(phase = paused) } }
         return when (error) {
             is KernelServiceError.WrongCode -> {
                 val failure = error.failure
@@ -441,6 +466,12 @@ public class KernelVault(
 
     /** Efface toute clé et tout manifeste déchiffré de la mémoire ; rend le jeton à révoquer. */
     public fun forgetKeys(): String? {
+        setup.pageLeft()
+        return forgetOpened()
+    }
+
+    /** Ce que l'ouverture a donné, sans toucher à l'assistant : une recréation de l'activité le retrouve à son étape. */
+    private fun forgetOpened(): String? {
         val token = synchronized(ring) { ring.forget().also { library.forget(); kept.forget() } }
         grace.reset()
         mutable.update {
@@ -467,12 +498,12 @@ public class KernelVault(
 
     /**
      * L'écran quitte la composition sans la croix (recréation de l'activité : thème, langue, taille de texte) : le
-     * coffre se referme et RELIT son état, pour rendre la porte au retour plutôt qu'un chargement sans fin.
+     * coffre se referme et RELIT son état, l'assistant garde son étape, pour rendre la porte au retour plutôt qu'un chargement sans fin.
      */
     public fun screenLeft(): Job {
-        val revocation = leave()
+        val revocation = forgetOpened()?.let(::revoke)
         return scope.launch {
-            revocation.join()
+            revocation?.join()
             refresh()
         }
     }

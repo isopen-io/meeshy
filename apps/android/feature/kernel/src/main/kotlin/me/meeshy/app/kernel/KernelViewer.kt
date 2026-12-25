@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import java.text.NumberFormat
@@ -10,7 +11,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,20 +29,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.core.kernel.screen.KernelViewerKind
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyButton
@@ -47,29 +59,29 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 
 private const val MAX_VIEWER_EDGE = 2_048
+private val TOP_BAR = 48.dp
 
-/** Les types dont la visionneuse montre le contenu ; les autres disent qu'ils n'ont pas d'aperçu. */
-internal fun kernelShowsPicture(mimeType: String): Boolean = mimeType.startsWith("image/")
-
-/** Un texte se lit dans la visionneuse (#26192) : un lien ou une note reçus d'une autre app y reviennent en clair. */
-internal fun kernelShowsText(mimeType: String): Boolean = mimeType.startsWith("text/")
+/** Ce qui se dessine en vignette : une image, et elle seule. */
+internal fun kernelShowsPicture(mimeType: String): Boolean = KernelViewerKind.of(mimeType) == KernelViewerKind.PICTURE
 
 /** Ce qu'un texte montre au plus : au-delà, une seule vue ne tiendrait pas la mise en page. */
 private const val MAX_TEXT_BYTES = 256 * 1_024
 
-/** Ce que la visionneuse montre : la lecture en cours, une image, un texte, un type sans aperçu, ou un échec. */
+/** Ce que la visionneuse montre : la lecture en cours, le contenu, un type sans aperçu, ou un échec qui se rejoue. */
 private sealed interface Viewing {
     data class Reading(val fraction: Double) : Viewing
     class Picture(val image: ImageBitmap) : Viewing
     class Words(val text: String) : Viewing
+    class Media(val plain: ByteArray, val isVideo: Boolean) : Viewing
+    class Pages(val document: KernelMemoryDocument) : Viewing
     data object NoPreview : Viewing
     data object Failed : Viewing
 }
 
 /**
- * La visionneuse du Kernel (N10), miroir resserré de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN
- * MÉMOIRE, sa progression s'affiche, puis une image ou un texte se montre ; les autres types ne se lisent pas et disent qu'ils n'ont pas d'aperçu
- * (la lecture vidéo, audio et document suit, #23850). Le clair s'efface dès que la visionneuse se ferme.
+ * La visionneuse du Kernel (N10), miroir de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN MÉMOIRE sous
+ * son nom, sa progression s'affiche, puis une image, un texte, une vidéo, un son ou un PDF s'ouvre (#23873) ; un échec se
+ * rejoue, un autre type dit qu'il n'a pas d'aperçu. Le clair s'efface dès que la visionneuse se ferme.
  */
 @Composable
 internal fun KernelViewer(
@@ -101,7 +113,8 @@ internal fun KernelViewer(
     BackHandler(onBack = onClose)
     val holder = remember(id) { KernelPlainHolder() }
     DisposableEffect(id) { onDispose { holder.wipe() } }
-    val viewing by rememberViewing(id, mimeType, holder, keepsPlain = onSend != null, read)
+    var attempt by remember(id) { mutableIntStateOf(0) }
+    val viewing by rememberViewing(id, attempt, mimeType, holder, keepsPlain = onSend != null, read)
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when (val shown = viewing) {
             is Viewing.Reading -> Column(
@@ -122,52 +135,96 @@ internal fun KernelViewer(
                 text = shown.text,
                 color = Color.White,
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(MeeshySpacing.xxl),
+                modifier = Modifier.fillMaxSize().statusBarsPadding().padding(top = TOP_BAR).verticalScroll(rememberScrollState()).padding(MeeshySpacing.xxl),
             )
+            is Viewing.Media -> KernelMemoryMedia(shown.plain, shown.isVideo)
+            is Viewing.Pages -> KernelDocumentPages(shown.document)
             Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
-            Viewing.Failed -> ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier.align(Alignment.Center))
+            Viewing.Failed -> ViewerFailure(Modifier.align(Alignment.Center)) { attempt += 1 }
         }
         ViewerFoot(addedWithoutCode, onSend?.let { send -> { send(holder.take()) } }, Modifier.align(Alignment.BottomCenter))
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MeeshySpacing.sm)) {
+        ViewerTop(name, onClose, Modifier.align(Alignment.TopCenter))
+    }
+}
+
+/** Le nom du fichier et sa fermeture, au-dessus de tout contenu. */
+@Composable
+private fun ViewerTop(name: String, onClose: () -> Unit, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .statusBarsPadding()
+            .padding(start = MeeshySpacing.lg, end = MeeshySpacing.xs),
+    ) {
+        Text(
+            text = name,
+            color = Color.White,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        IconButton(onClick = onClose) {
             Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = Color.White)
         }
     }
 }
 
-/** Le contenu lu, puis montré. [keepsPlain] : le clair reste jusqu'à la fermeture, parce qu'un envoi peut le reprendre. */
+@Composable
+private fun ViewerFailure(modifier: Modifier, onRetry: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+        ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier)
+        MeeshyButton(title = stringResource(R.string.kernel_retry), onClick = onRetry, tint = LocalKernelHostTint.current)
+    }
+}
+
+/**
+ * Le contenu lu, puis montré ; [attempt] le relit. [keepsPlain] : le clair reste jusqu'à la fermeture, parce qu'un envoi
+ * peut le reprendre ; une vidéo, un son et un document le gardent aussi, ils s'y lisent.
+ */
 @Composable
 private fun rememberViewing(
     id: String,
+    attempt: Int,
     mimeType: String,
     holder: KernelPlainHolder,
     keepsPlain: Boolean,
     read: suspend ((Double) -> Unit) -> ByteArray?,
 ): State<Viewing> {
-    val readable = kernelShowsPicture(mimeType) || kernelShowsText(mimeType)
-    return produceState<Viewing>(if (readable) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
-        if (!readable) return@produceState
+    val context = LocalContext.current
+    val kind = KernelViewerKind.of(mimeType)
+    return produceState<Viewing>(if (kind == KernelViewerKind.NONE) Viewing.NoPreview else Viewing.Reading(0.0), id, attempt) {
+        if (kind == KernelViewerKind.NONE) return@produceState
+        value = Viewing.Reading(0.0)
         value = try {
             val plain = read { value = Viewing.Reading(it) }
-            when {
-                plain == null -> Viewing.Failed
-                !holder.keep(plain) -> Viewing.Failed
-                kernelShowsText(mimeType) -> {
-                    val text = plain.decodeToString(0, minOf(plain.size, MAX_TEXT_BYTES))
-                    if (!keepsPlain) holder.wipePlain()
-                    Viewing.Words(text)
-                }
-                else -> {
-                    val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
-                    if (!keepsPlain) holder.wipePlain()
-                    if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
-                }
-            }
+            if (plain == null || !holder.keep(plain)) Viewing.Failed else open(context, kind, plain, holder, keepsPlain)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             Viewing.Failed
         }
     }
+}
+
+private suspend fun open(context: Context, kind: KernelViewerKind, plain: ByteArray, holder: KernelPlainHolder, keepsPlain: Boolean): Viewing = when (kind) {
+    KernelViewerKind.PICTURE -> {
+        val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
+        if (!keepsPlain) holder.wipePlain()
+        if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
+    }
+    KernelViewerKind.TEXT -> {
+        val text = plain.decodeToString(0, minOf(plain.size, MAX_TEXT_BYTES))
+        if (!keepsPlain) holder.wipePlain()
+        Viewing.Words(text)
+    }
+    KernelViewerKind.VIDEO, KernelViewerKind.SOUND -> Viewing.Media(plain, isVideo = kind == KernelViewerKind.VIDEO)
+    // Le document se confie au tenant AVANT de revenir : une visionneuse fermée entre-temps le libère quand même.
+    KernelViewerKind.DOCUMENT -> withContext(Dispatchers.IO) { KernelMemoryDocument.open(context, plain)?.takeIf { holder.keep(it) } }
+        ?.let { Viewing.Pages(it) } ?: Viewing.NoPreview
+    KernelViewerKind.NONE -> Viewing.NoPreview
 }
 
 /** Au pied de la visionneuse : ce que l'ajout sans code doit dire, et « Envoyer » quand on choisit. */
@@ -193,7 +250,7 @@ private fun ViewerFoot(addedWithoutCode: Boolean, onSend: (() -> Unit)?, modifie
 }
 
 @Composable
-private fun ViewerMessage(text: String, modifier: Modifier) {
+internal fun ViewerMessage(text: String, modifier: Modifier) {
     Text(text = text, color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge, modifier = modifier.padding(MeeshySpacing.xxl))
 }
 
@@ -204,6 +261,7 @@ private fun ViewerMessage(text: String, modifier: Modifier) {
 internal class KernelPlainHolder {
     private var plain: ByteArray? = null
     private var image: Bitmap? = null
+    private var document: AutoCloseable? = null
     private var closed = false
 
     @Synchronized
@@ -215,6 +273,12 @@ internal class KernelPlainHolder {
     @Synchronized
     fun keep(bitmap: Bitmap): Boolean {
         if (closed) bitmap.eraseIfMutable() else image = bitmap
+        return !closed
+    }
+
+    @Synchronized
+    fun keep(opened: AutoCloseable): Boolean {
+        if (closed) opened.close() else document = opened
         return !closed
     }
 
@@ -231,6 +295,8 @@ internal class KernelPlainHolder {
     @Synchronized
     fun wipe() {
         closed = true
+        document?.close()
+        document = null
         wipePlain()
         image?.eraseIfMutable()
         image = null

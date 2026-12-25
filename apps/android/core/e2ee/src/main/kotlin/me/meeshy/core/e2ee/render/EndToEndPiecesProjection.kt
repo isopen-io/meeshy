@@ -23,8 +23,9 @@ public fun interface EndToEndPieceAddresses {
  * blob que personne ne décrit ne se rend pas, une affiche n'est jamais une pièce de plus.
  *
  * Une seule pièce illisible ici (schéma ultérieur, clé hors format) rend le texte de REPLI, qui dit de mettre à jour :
- * jamais une bulle de fichier sans nom. Rien de ce que la ligne servie dit de la nature d'une pièce n'est repris ; sa
- * protection est l'union de celle du contenu scellé et de celle de la ligne servie (#26446).
+ * jamais une bulle de fichier sans nom. Rien de ce que la ligne servie dit de la nature d'une pièce (nom, type, taille,
+ * dimensions, durée) n'est repris ; sa protection est l'union de celle du contenu scellé et de celle de la ligne servie
+ * (#26446).
  */
 internal data class EndToEndPiecesProjection(
     val text: String?,

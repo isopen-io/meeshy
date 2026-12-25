@@ -309,6 +309,9 @@
     <string name="identity_role_admin">Admin</string>
     <string name="identity_role_creator">Ersteller</string>
     <string name="identity_role_moderator">Moderator</string>
+    <string name="kernel_keep_choice_shown">Dieses Medium · %1$d von %2$d</string>
+    <string name="kernel_keep_choice_title">Was zum Kernel hinzufügen?</string>
+    <string name="kernel_keep_choice_whole">Den Beitrag · seine %1$d Medien</string>
     <string name="kit_anchored_sheet_close">Schließen</string>
     <string name="kit_anchored_sheet_height">Höhe des Blatts</string>
     <string name="kit_anchored_sheet_height_expanded">vergrößert</string>
@@ -441,6 +444,8 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="publication_keeping_allow">Behalten im Kernel erlauben</string>
+    <string name="publication_keeping_error">Diese Erlaubnis lässt sich nicht ändern</string>
     <string name="pull_refresh_armed">Loslassen zum Aktualisieren</string>
     <string name="pull_refresh_done">Aktualisiert</string>
     <string name="pull_refresh_refreshing">Wird aktualisiert</string>

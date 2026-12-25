@@ -56,6 +56,9 @@ importers:
       '@meeshy/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@serenity-kit/opaque':
+        specifier: 1.1.0
+        version: 1.1.0
       '@tanstack/react-query':
         specifier: 5.108.7
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)

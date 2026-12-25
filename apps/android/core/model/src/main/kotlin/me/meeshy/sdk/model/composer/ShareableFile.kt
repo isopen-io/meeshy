@@ -37,6 +37,9 @@ data class ShareableFile(
     /** Ce qui le reconnaît dans la zone des pièces jointes, pour le numéroter et le retirer. */
     val sourceKey: String get() = "attachment:$attachmentId"
 
+    /** Un média d'une de mes publications (#24446) : il n'est passé par aucune conversation, son adresse est publique et le reste. */
+    val isPublished: Boolean get() = conversationId.isEmpty()
+
     val isPdf: Boolean get() = mimeType.equals(PDF_MIME, ignoreCase = true) || extension == "pdf"
 
     val isArchive: Boolean get() = mimeType.lowercase(Locale.ROOT) in ARCHIVE_MIMES || extension in ARCHIVE_EXTENSIONS
@@ -121,10 +124,15 @@ data class ShareableFile(
 
 /**
  * Les puces de fichier de l'onglet Meeshy. Récents, PDF et Archives se lisent sur l'appareil ; les autres cherchent dans toutes
- * mes conversations par le serveur (#23090), [family] étant la famille qu'il filtre.
+ * mes conversations par le serveur (#23090), [family] étant la famille qu'il filtre. [scenes] : les genres de MES publications
+ * que la puce lit (#24446) ; elles ne passent par aucune conversation, et leur page est la leur.
  */
-enum class ComposerFilesFilter(val isServed: Boolean = false, val family: String? = null) {
+enum class ComposerFilesFilter(val isServed: Boolean = false, val family: String? = null, val scenes: Set<String> = emptySet()) {
     RECENTS,
+    SCENES(scenes = setOf("story", "reel", "post")),
+    STORIES(scenes = setOf("story")),
+    REELS(scenes = setOf("reel")),
+    POSTS(scenes = setOf("post")),
     CONVERSATIONS(isServed = true),
     MEDIA(isServed = true, family = "media"),
     AUDIOS(isServed = true, family = "audio"),
@@ -136,6 +144,7 @@ enum class ComposerFilesFilter(val isServed: Boolean = false, val family: String
     /** Une passerelle d'avant les familles sert tout : la page se filtre encore ici. */
     fun admits(file: ShareableFile): Boolean = when (this) {
         RECENTS, CONVERSATIONS -> true
+        SCENES, STORIES, REELS, POSTS -> false
         MEDIA -> file.kind == ConversationMediaKind.VISUAL
         AUDIOS -> file.kind == ConversationMediaKind.AUDIO
         DOCUMENTS -> file.kind != ConversationMediaKind.VISUAL && file.kind != ConversationMediaKind.AUDIO
