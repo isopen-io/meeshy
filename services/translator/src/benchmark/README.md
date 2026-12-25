@@ -77,3 +77,5 @@ python -m benchmark quality --outputs /tmp/meeshy.jsonl /tmp/web.jsonl --reading
 - Une machine compte ce qui manque : élément perdu, mauvaise langue, coupé, allongé, sans réponse. **Le sens se lit** :
   `--readings` porte l'avis d'un lecteur, une ligne par phrase jugée (`wrong_sense`, `awkward`), et une ligne `read` pour
   dire qu'une direction a été lue. Une direction non lue affiche « — », jamais zéro.
+
+Rapports datés : `reports/`. Le premier est du 25 décembre 2026.
