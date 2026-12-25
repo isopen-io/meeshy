@@ -59,10 +59,10 @@ const ASYMETRIES: readonly {
   readonly events: readonly string[];
 }[] = [
   {
-    absents: ['ios', 'android'],
+    absents: ['android'],
     raison:
-      'chantier en cours (#26314, #26310) : le serveur annonce la fin d\'une demande de traduction et le web '
-      + "l'écoute ; iOS et Android portent déjà les lois partagées, et leur lecteur arrive avec leur feuille.",
+      'chantier en cours (#26314, #26310) : le serveur annonce la fin d\'une demande de traduction, le web et iOS '
+      + "l'écoutent ; Android porte déjà les lois partagées, et son lecteur arrive avec sa feuille.",
     events: ['translation:request-updated'],
   },
   /*
