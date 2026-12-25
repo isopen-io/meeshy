@@ -609,6 +609,51 @@ final class ConversationMessageSearchServiceTests: XCTestCase {
         XCTAssertEqual(results.map(\.content), ["à demain"])
         XCTAssertEqual(results.first?.conversationId, "conv-1")
     }
+
+    /// Le même message, servi par une passerelle d'avant la route de recherche : le repli par conversation lit le
+    /// réglage et la langue d'interface que le volet local lit.
+    private func legacyResults(accountDisplay: String?) async throws -> [GlobalSearchMessageResult] {
+        let api = MockAPIClientForApp()
+        let conversations: APIResponse<[APIConversation]> = JSONStub.decode("""
+        {"success":true,"data":[{"id":"conv-old","type":"group","title":"Ancienne","createdAt":"2026-01-01T00:00:00Z"}]}
+        """)
+        api.stub("/conversations/search", result: conversations)
+        let messages: MessagesAPIResponse = JSONStub.decode("""
+        {"success":true,"data":[
+            {"id":"msg-old","conversationId":"conv-old","senderId":"user-002","content":"see you tomorrow",
+             "originalLanguage":"en","createdAt":"2026-01-01T00:04:00.000Z",
+             "translations":[{"id":"t-fr","messageId":"msg-old","sourceLanguage":"en","targetLanguage":"fr","translatedContent":"à demain"}]}
+        ],"pagination":null,"cursorPagination":null,"hasNewer":null}
+        """)
+        api.stub("/conversations/conv-old/messages/search", result: messages)
+        let displays = TranslationDisplayStore(suiteName: "meeshy.tests.message-search.\(UUID().uuidString)")
+        displays.adoptAccount(accountDisplay)
+        let index = try DatabaseQueue()
+        let service = ConversationMessageSearchService(
+            api: api,
+            searchService: MessageSearchService(reader: index),
+            cachedConversations: { [] },
+            displays: displays,
+            interfaceLanguage: { "fr" }
+        )
+        let leg = await service.remoteMessages(
+            query: "tomorrow",
+            reader: MeeshyUser(id: "user-001", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
+        )
+        return leg.items
+    }
+
+    func test_remoteMessages_legacyFallback_byDefault_servesTheOriginal() async throws {
+        let results = try await legacyResults(accountDisplay: nil)
+
+        XCTAssertEqual(results.map(\.content), ["see you tomorrow"])
+    }
+
+    func test_remoteMessages_legacyFallback_translatingAutomatically_servesTheTranslationOfTheReader() async throws {
+        let results = try await legacyResults(accountDisplay: "translated")
+
+        XCTAssertEqual(results.map(\.content), ["à demain"])
+    }
 }
 
 @MainActor
