@@ -12,12 +12,12 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
 const mockRecordView = jest.fn<any>().mockResolvedValue(true);
-const mockGetPostById = jest.fn<any>().mockResolvedValue(null);
+const mockViewedPost = jest.fn<any>().mockResolvedValue(null);
 
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
-    recordView: (...a: any[]) => mockRecordView(...a),
-    getPostById: (...a: any[]) => mockGetPostById(...a),
+    // Le vrai `recordView` dit à l'appelant ce qu'il vient d'admettre ; la diffusion relit le compteur.
+    recordView: async (...a: any[]) => { const post = await mockViewedPost(); if (post) a[3]?.onAdmitted?.(post); return mockRecordView(...a); },
     recordMediaDownloads: jest.fn<any>().mockResolvedValue({ recorded: 1 }),
     recordEngagementBatch: jest.fn<any>().mockResolvedValue(1),
   })),
@@ -47,6 +47,7 @@ function makePrisma(privacy: Record<string, boolean> | null, options: { preferen
           ? rows.map((row: object) => ({ ...row, deletedAt: null, repostOfId: null, originalRepostOfId: null, repostOf: null, author: { isActive: true, deletedAt: null, deactivatedAt: null } }))
           : rows);
       }),
+      findFirst: () => mockViewedPost(),
       update: ok({ repostOfId: null, originalRepostOfId: null }),
       updateMany: ok({ count: 1 }),
     },
@@ -94,7 +95,7 @@ describe('story:viewed — le mode fantôme ne s’annonce pas (#25120)', () => 
     jest.clearAllMocks();
     clearPrivacyPreferencesCache();
     mockRecordView.mockResolvedValue(true);
-    mockGetPostById.mockResolvedValue({ id: STORY_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 3 });
+    mockViewedPost.mockResolvedValue({ id: STORY_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 3 });
   });
 
   it('par défaut, la vue est annoncée à l’auteur (rétrocompatible)', async () => {

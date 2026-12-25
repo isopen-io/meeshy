@@ -47,7 +47,6 @@ export async function reachHarness(
   const postService = {
     recordView: async (postId: string, userId: string, durationMs?: number, context: Parameters<typeof recordView>[4] = {}) =>
       recordView({ prisma: fake.prisma as never, visibilityFilter: async () => ({}) }, postId, userId, durationMs, context),
-    getPostById: async () => null,
     recordMediaDownloads: async () => null,
     recordEngagementBatch: async () => 0,
   } as unknown as SocialEventsDeps['postService'];

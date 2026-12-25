@@ -26,14 +26,12 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
 const mockRecordView = jest.fn<any>().mockResolvedValue(true);
-const mockGetPostById = jest.fn<any>().mockResolvedValue(null);
 const mockRecordMediaDownloads = jest.fn<any>().mockResolvedValue({ recorded: 2 });
 const mockRecordEngagementBatch = jest.fn<any>().mockResolvedValue(1);
 
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     recordView: (...a: any[]) => mockRecordView(...a),
-    getPostById: (...a: any[]) => mockGetPostById(...a),
     recordMediaDownloads: (...a: any[]) => mockRecordMediaDownloads(...a),
     recordEngagementBatch: (...a: any[]) => mockRecordEngagementBatch(...a),
     likePost: jest.fn<any>(), unlikePost: jest.fn<any>(), bookmarkPost: jest.fn<any>(),
@@ -177,7 +175,6 @@ const SIX_PORTES = [
 beforeEach(() => {
   jest.clearAllMocks();
   mockRecordView.mockResolvedValue(true);
-  mockGetPostById.mockResolvedValue(null);
   mockRecordMediaDownloads.mockResolvedValue({ recorded: 2 });
   mockRecordEngagementBatch.mockResolvedValue(1);
 });

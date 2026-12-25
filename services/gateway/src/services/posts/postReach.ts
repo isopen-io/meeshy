@@ -124,6 +124,15 @@ export type EngagementSessionInput = {
   actions?: unknown[]; watchSamples?: unknown[];
 };
 
+/** Ce qu'un appelant dit d'une vue, et ce qu'il veut en apprendre. */
+export type RecordViewContext = ViewContext & {
+  readonly impliesImpression?: boolean;
+  /** L'audience du lecteur, quand l'appelant la lit UNE fois pour tout un lot de vues (#26475). */
+  readonly audience?: () => Promise<Prisma.PostWhereInput>;
+  /** Appelé dès que le lecteur est admis sur le post, avec ce que la vue en a déjà lu. */
+  readonly onAdmitted?: (post: { readonly type: string; readonly authorId: string }) => void;
+};
+
 /**
  * Enregistre une vue — CHAQUE vue monte `viewCount`, la première monte aussi
  * `uniqueViewCount` (#10483, `creditPostView`). Retourne `true` UNIQUEMENT lors de la première vue
@@ -162,14 +171,15 @@ export async function recordView(
   postId: string,
   userId: string,
   duration?: number,
-  context: ViewContext & { readonly impliesImpression?: boolean } = {},
+  options: RecordViewContext = {},
 ): Promise<boolean> {
+  const { impliesImpression, audience, onAdmitted, ...context } = options;
   try {
     // Enforce visibility before recording — without this, any authenticated
     // user could increment viewCount on any private story by ID, and have
     // their userId surface in the author's `/posts/:id/views` response
     // (information disclosure + view inflation).
-    const visibilityFilter = await deps.visibilityFilter(userId);
+    const visibilityFilter = await (audience?.() ?? deps.visibilityFilter(userId));
     const VIEW_SELECT = {
       id: true, authorId: true, repostOfId: true, originalRepostOfId: true,
       type: true, expiresAt: true,
@@ -200,6 +210,7 @@ export async function recordView(
 
     // Ni membre de l'audience, ni référencé : rien à enregistrer.
     if (!post && access !== 'granted') return false;
+    onAdmitted?.({ type: target.type, authorId: target.authorId });
     if (access === 'consumed') return false;
 
     // La vue DÉCLARÉE est le seul acte qui dépense le droit. Une lecture ne
@@ -230,7 +241,7 @@ export async function recordView(
     creditStoryViewed(deps.prisma, { viewerId: userId, story: target, isNewView, durationMs: safeDuration });
     // Les cercles (#13932) : une NOUVELLE vue du contenu de l'autre compte pour la paire.
     if (isNewView) notePairInteraction(deps.prisma, { actorId: userId, otherId: target.authorId, nature: 'postView', at: now });
-    if (context.impliesImpression && target.authorId !== userId) {
+    if (impliesImpression && target.authorId !== userId) {
       await impressionImpliedByView(deps.prisma, { postId, userId, surface: context.surface }).catch((error: unknown) =>
         log.warn('recordView: impression implied by the view not written', {
           postId,

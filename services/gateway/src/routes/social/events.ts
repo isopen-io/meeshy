@@ -12,6 +12,8 @@ import {
   type ServableMap,
 } from '../../services/posts/anonymousReach';
 import { creditOpens } from '../../services/posts/contentOpens';
+import { NOT_DELETED } from '../../services/posts/postIncludes';
+import { buildViewerVisibilityFilter } from '../../services/posts/viewerAudience';
 import {
   admitAnonymousEvents,
   anonymousReaderKeyOf,
@@ -170,11 +172,20 @@ export type SocialEventsDeps = {
   readonly prisma: PrismaClient;
   readonly postService: Pick<
     PostService,
-    'recordView' | 'getPostById' | 'recordMediaDownloads' | 'recordEngagementBatch'
+    'recordView' | 'recordMediaDownloads' | 'recordEngagementBatch'
   >;
 };
 
 type ViewEvent = Extract<SocialEvent, { type: 'view' }>;
+
+/** L'audience du lecteur, lue à la première vue du lot et gardée pour les suivantes ; un échec ne se garde pas. */
+const audienceOfLot = (prisma: PrismaClient, userId: string) => {
+  let pending: ReturnType<typeof buildViewerVisibilityFilter> | undefined;
+  return () => (pending ??= buildViewerVisibilityFilter(prisma, userId).catch((error: unknown) => {
+    pending = undefined;
+    throw error;
+  }));
+};
 
 /**
  * Les VUES admises, avec leurs DEUX effets de bord.
@@ -199,7 +210,7 @@ async function applyViews(
      concurrentes s'émettent dans l'ordre inverse de leurs écritures — le
      dernier arrivé gagnant, l'auteur garderait un compte que la base
      contredit. (Cette fenêtre PRÉEXISTE et ce lot ne la ferme pas :
-     `viewCount` est lu par `getPostById` APRÈS `recordView`. Et elle ne se
+     `viewCount` est relu APRÈS `recordView`. Et elle ne se
      ferme PAS davantage en lisant avant : la doctrine est tranchée — aucun
      ordre de livraison n'est promis à une charge ABSOLUE, ce qui rattrape
      l'écart est une relecture autoritative (décision du 2026-11-27, #20414).)
@@ -208,7 +219,7 @@ async function applyViews(
      porte AUCUNE story paie quand même ses deux lectures, le type d'un post
      n'étant pas connu avant son écriture. Résoudre paresseusement au premier
      `type === 'STORY'` les économiserait — mais ce verdict vient de
-     `getPostById`, donc APRÈS `recordView`, ce qui est exactement l'`await`
+     `recordView`, donc APRÈS l'écriture, ce qui est exactement l'`await`
      supplémentaire que le paragraphe ci-dessus refuse. C'est un arbitrage
      entre deux lectures par lot et la propriété d'ordre, pas une domination
      (audit adversarial du lot, constat C4).
@@ -224,9 +235,12 @@ async function applyViews(
      même. Résolu ici, avant la première écriture, pour la même raison d'ordre
      que la séparation ; fermé sur l'échec. La vue reste enregistrée et comptée.
      Le Sang n'est pas un fantôme (#25217) : un viewer qui tait ses vues
-     s'annonce quand même à l'auteur de son Sang, jugé après `getPostById`. */
+     s'annonce quand même à l'auteur de son Sang, jugé après la vue. */
   const announcesStoryView = await partySharesTrace(deps.prisma, { userId: actor.userId }, 'storyView');
 
+  const audience = audienceOfLot(deps.prisma, actor.userId);
+  // L'auteur de chaque story d'AUTRUI que la vue vient d'admettre : la seule vue qui s'annonce.
+  const storyAuthors = new Map<string, string>();
   let recorded = 0;
   for (const event of events) {
     // Une vue qui échoue n'arrête pas les suivantes : `lot` dira au client de la renvoyer (#26475).
@@ -235,6 +249,10 @@ async function applyViews(
       provenance: event.provenance,
       origin: event.origin,
       impliesImpression: !event.impression && !alreadyShown.has(event.postId),
+      audience,
+      onAdmitted: ({ type, authorId }) => {
+        if (type === 'STORY' && authorId !== actor.userId) storyAuthors.set(event.postId, authorId);
+      },
     }).then((isNewView) => ({ isNewView }), (error: unknown) => lot.failed(error));
     if (!written) continue;
     recorded += 1;
@@ -251,7 +269,8 @@ async function applyViews(
           enhancedLogger.warn('[POST /social/events]: mark post notifications as read failed', { err }));
     }
 
-    await broadcastStoryViewed(deps, event.postId, actor, { separated, announces: announcesStoryView });
+    const authorId = storyAuthors.get(event.postId);
+    if (authorId) await broadcastStoryViewed(deps, { storyId: event.postId, authorId }, actor, { separated, announces: announcesStoryView });
   }
   return recorded;
 }
@@ -259,15 +278,17 @@ async function applyViews(
 /**
  * Diffuse `story:viewed` à l'auteur — l'enrichissement OPTIONNEL de la vue.
  *
- * Sous `try/catch` : `getPostById` est la lecture LOURDE du détail (réactions,
- * favoris, comptage de reposts, résolution de référence), appelée ici pour
- * TROIS champs. La vue vient d'être enregistrée DURABLEMENT — un échec de cet
+ * L'audience est celle de la vue : `recordView` vient d'admettre ce lecteur sur
+ * cette story, et a rendu son auteur. Il ne reste à lire que le compteur, APRÈS
+ * l'écriture — jamais le détail complet du post (#26475).
+ *
+ * Sous `try/catch` : la vue vient d'être enregistrée DURABLEMENT — un échec de cet
  * enrichissement ne doit jamais faire échouer la réponse, sans quoi le client
  * verrait un 500 permanent pour une vue pourtant déjà comptée.
  */
 async function broadcastStoryViewed(
   deps: SocialEventsDeps,
-  targetId: string,
+  { storyId, authorId }: { readonly storyId: string; readonly authorId: string },
   actor: Extract<SocialEventsActor, { kind: 'user' }>,
   audience: { readonly separated: readonly string[] | null; readonly announces: boolean },
 ): Promise<void> {
@@ -280,15 +301,11 @@ async function broadcastStoryViewed(
   if (separated === null) return;
 
   try {
-    // Le viewer est PASSÉ : sans lui, `getPostById` applique le filtre
-    // PUBLIC-seul et rend `null` pour une story FRIENDS (le cas courant) — la
-    // diffusion ne partait alors jamais alors que la vue, elle, était bien
-    // enregistrée. Ces deux-là ne peuvent plus diverger.
-    const post = await deps.postService.getPostById(targetId, actor.userId);
-    if (!post || post.type !== 'STORY' || post.authorId === actor.userId) return;
+    const story = await deps.prisma.post.findFirst({ where: { id: storyId, deletedAt: NOT_DELETED }, select: { viewCount: true } });
+    if (!story) return;
     if (!audience.announces) {
-      const reached = await subjectTraceReaches(deps.prisma, actor.userId, [post.authorId], 'storyView');
-      if (!reached.has(post.authorId)) return;
+      const reached = await subjectTraceReaches(deps.prisma, actor.userId, [authorId], 'storyView');
+      if (!reached.has(authorId)) return;
     }
 
     /* #20443 — LA CHARGE NE NOMME PERSONNE. Ce site posait `actor.userId` et
@@ -301,20 +318,18 @@ async function broadcastStoryViewed(
        trois clients ne lit ces deux champs (mesuré, cf. le doc-comment de
        `StoryViewedEventData`), et les servir sous une loi de cercles aurait
        coûté une lecture `pairAccess` par auteur distinct du lot pour alimenter
-       un champ que personne n'affiche. C'est un coût de DÉBIT, et pas un
-       élargissement notable de la fenêtre de #20414 : cette fenêtre préexiste
-       et le `getPostById` ci-dessus — la lecture LOURDE — y est déjà.
+       un champ que personne n'affiche.
        Les deux clés restent présentes, à la chaîne vide : les décodeurs iOS
        ET Android déployés exigent leur PRÉSENCE (`String` non optionnel d'un
        côté, `String` sans défaut de l'autre), et les omettre emporterait
        `viewCount` — le seul champ lu. Leur retrait est #20453. */
     safeBroadcast('story:viewed', () => {
       socialEvents.broadcastStoryViewed({
-        storyId: targetId,
+        storyId,
         viewerId: '',
         viewerUsername: '',
-        viewCount: post.viewCount,
-      }, post.authorId, separated);
+        viewCount: story.viewCount,
+      }, authorId, separated);
     });
   } catch (err) {
     enhancedLogger.warn(
