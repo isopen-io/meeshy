@@ -94,6 +94,7 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
   test('sans Kernel servi, pas d’onglet ; servi, il s’ouvre et en sortir rend Meeshy', async () => {
     expect((await panel()).host.querySelector('[data-own-tab]')).toBeNull();
     const s = await panel({ hasKernel: true });
+    expect([...s.host.querySelectorAll('[data-own-tab]')].map((tab) => tab.textContent?.trim())).toEqual(['Meeshy', 'Kernel']);
     await s.press('[data-own-tab="kernel"]');
     expect(s.host.querySelector('[data-scene-kind]')).toBeNull();
     await s.press('[data-page]');

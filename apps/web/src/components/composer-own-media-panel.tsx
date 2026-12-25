@@ -190,7 +190,7 @@ type Tab = 'meeshy' | 'kernel';
 /** Deux noms de marque : les mêmes dans toutes les langues. */
 const TABS: readonly { readonly id: Tab; readonly title: string; readonly marker: { readonly name: 'data-own-tab'; readonly value: string } }[] = [
   { id: 'meeshy', title: 'Meeshy', marker: { name: 'data-own-tab', value: 'meeshy' } },
-  { id: 'kernel', title: 'My Kernel', marker: { name: 'data-own-tab', value: 'kernel' } },
+  { id: 'kernel', title: 'Kernel', marker: { name: 'data-own-tab', value: 'kernel' } },
 ];
 
 /** La source qu'on peut ouvrir : une passerelle sans Scènes mène droit au Kernel, et sans l'un ni l'autre le panneau se replie. */
