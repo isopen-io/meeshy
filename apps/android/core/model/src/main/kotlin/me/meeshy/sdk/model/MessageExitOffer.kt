@@ -91,23 +91,29 @@ data class MessageExitOffer(
         fun selectionOffersForward(offers: List<MessageExitOffer>): Boolean =
             offers.isEmpty() || offers.any { it.offers(MessageExit.FORWARD) }
 
-        /** Les pièces qu'une visionneuse peut laisser sortir : seules celles d'un message qui offre l'enregistrement. */
+        /** Les pièces qu'une visionneuse peut laisser sortir : seules celles qu'aucune copie du message ne retient (#26446). */
         fun savablePieceIds(messages: List<Pair<MessageExitOffer, List<String>>>): Set<String> =
-            messages.filter { it.first.offers(MessageExit.SAVE) }.flatMap { it.second }.toSet()
+            piecesNoCopyRefuses(messages) { it.offers(MessageExit.SAVE) }
 
         /**
          * Les pièces qu'une visionneuse rend dans la couche sécurisée : toutes, SAUF celles d'un
-         * message que la règle « annoncé OU noir » laisse en clair. Une pièce inconnue est protégée.
+         * message que la règle « annoncé OU noir » laisse en clair. Une pièce inconnue est protégée,
+         * comme celle dont une seule copie du message porte la protection.
          */
         fun captureShieldScope(
             messages: List<Pair<MessageExitOffer, List<String>>>,
             surfaceAnnounces: Boolean = false,
         ): CaptureShieldScope = CaptureShieldScope.allExcept(
-            messages
-                .filter { !it.first.capture.shieldsCapture(surfaceAnnounces) }
-                .flatMap { it.second }
-                .toSet(),
+            piecesNoCopyRefuses(messages) { !it.capture.shieldsCapture(surfaceAnnounces) },
         )
+
+        private fun piecesNoCopyRefuses(
+            messages: List<Pair<MessageExitOffer, List<String>>>,
+            allows: (MessageExitOffer) -> Boolean,
+        ): Set<String> {
+            val (free, held) = messages.partition { allows(it.first) }
+            return free.flatMap { it.second }.toSet() - held.flatMap { it.second }.toSet()
+        }
     }
 }
 

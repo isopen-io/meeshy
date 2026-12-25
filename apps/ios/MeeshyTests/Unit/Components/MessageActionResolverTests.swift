@@ -929,6 +929,16 @@ final class MessageExitOfferTests: XCTestCase {
         }
     }
 
+    func test_captureScope_aPieceCarriedTwice_staysShieldedWhenOneCopyIsProtected() {
+        let open = message(of: .ordinary, id: "a", attachments: [photo("jumelle"), photo("propre")])
+        let protected = message(of: .viewOnce, id: "a", attachments: [photo("jumelle")])
+        for carriers in [[open, protected], [protected, open]] {
+            let scope = MessageExitOffer.captureShieldScope(for: carriers, surfaceAnnounces: true)
+            XCTAssertTrue(scope.shields("jumelle"))
+            XCTAssertFalse(scope.shields("propre"))
+        }
+    }
+
     func test_viewerGate_letsOutOnlyThePiecesOfAMessageThatSaves() {
         let gate = MessageExitOffer.mediaExitGate(for: [
             message(of: .ordinary, id: "a", attachments: [photo("ordinaire")]),

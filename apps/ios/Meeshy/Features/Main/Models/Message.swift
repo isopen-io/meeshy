@@ -123,10 +123,15 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
     /// #9617) : toutes, SAUF celles d'un message que la règle « annoncé OU
     /// noir » laisse en clair — une flamme seulement si la visionneuse
     /// ANNONCE sa capture (`surfaceAnnounces`, fermé par défaut). Une pièce
-    /// dont le porteur est inconnu est protégée.
+    /// dont le porteur est inconnu est protégée, comme celle dont UNE copie du
+    /// message porte la protection (`mediaExitGate`, #26446).
     static func captureShieldScope(for messages: [Message], surfaceAnnounces: Bool = false) -> CaptureShieldScope {
-        .allExcept(Set(messages.filter { !ContentCaptureVisibility.renderedVerdict(for: $0).shieldsCapture(surfaceAnnounces: surfaceAnnounces) }
-            .flatMap { $0.attachments.map(\.id) }))
+        let judged = messages.map {
+            (shields: ContentCaptureVisibility.renderedVerdict(for: $0).shieldsCapture(surfaceAnnounces: surfaceAnnounces),
+             pieces: $0.attachments.map(\.id))
+        }
+        let shielded = Set(judged.filter(\.shields).flatMap(\.pieces))
+        return .allExcept(Set(judged.filter { !$0.shields }.flatMap(\.pieces)).subtracting(shielded))
     }
 }
 
