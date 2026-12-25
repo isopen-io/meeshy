@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -10,7 +10,7 @@ import type { KernelText } from '@/lib/i18n-kernel';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
-import { clockOf, isGrid, KERNEL_TABS, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import { clockOf, isGrid, KERNEL_TABS, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
@@ -20,6 +20,7 @@ import { KernelFolderDoor } from './kernel-gate';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
 import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, RankBadge, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
+import { KernelVaultReveal } from './kernel-vault-door';
 import { KernelViewer } from './kernel-viewer';
 
 export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
@@ -151,12 +152,16 @@ export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
   }, [vault, tab]);
 }
 
+type Shelf = { readonly entries: readonly KernelEntry[]; readonly isListing: boolean; readonly problem: KernelProblem | null; /** Où en est la porte du coffre : grande ouverte (1) dès qu'il y a quelque chose à montrer. */ readonly opened: number };
+
 /** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
-export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): { readonly entries: readonly KernelEntry[]; readonly isListing: boolean; readonly problem: KernelProblem | null } {
+export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): Shelf {
   const inherits = (category: KernelCategory): boolean => vault.mode(category) === 'INHERITED';
   const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
-  if (tab === 'RECENTS') return { entries: recentsOf(library.entries, inherits), isListing: library.listing.length > 0, problem };
-  return { entries: library.entries[tab] ?? [], isListing: library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null), problem };
+  const read = readPart(library, tab === 'RECENTS' || inherits(tab) ? vault.store.getState().readable.filter(inherits) : [tab]);
+  const entries = tab === 'RECENTS' ? recentsOf(library.entries, inherits) : library.entries[tab] ?? [];
+  const isListing = tab === 'RECENTS' ? library.listing.length > 0 || read < 1 : library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null);
+  return { entries, isListing, problem, opened: entries.length === 0 && isListing ? read : 1 };
 }
 
 /** Au-dessus de ce qui a pu se lire : un dossier en panne n'est pas un dossier vide. */
@@ -165,8 +170,30 @@ export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; 
   return problem === null ? null : <LoadProblem message={problemText(text, problem)} onRetry={() => void vault.library.loadReadable()} />;
 }
 
+/** Rien à montrer : encore en route, ou vide pour de bon. */
+function EmptyShelf({ tab, isListing, onAdd }: { readonly tab: KernelTab; readonly isListing: boolean; readonly onAdd: () => void }) {
+  const text = useKernelText();
+  return (
+    <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
+      {isListing ? (
+        <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />
+      ) : (
+        <>
+          <p className="text-body" style={INK_2}>
+            {text.say('kernel.category.empty')}
+          </p>
+          <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** Où montrer ce qu'on vient de choisir : Récents ne tient que des images et des vidéos. */
 export type KernelLanding = { readonly tab: KernelTab };
+
+/** Sous les puces, et la bascule du type de code dessous : ce qui reste au code d'un dossier. */
+const BELOW_TABS = { '--kernel-room': 'calc(100dvh - 64px - 8rem - var(--safe-top) - var(--safe-bottom))' } as CSSProperties;
 
 export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly session: KernelSession; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
   const text = useKernelText();
@@ -180,7 +207,7 @@ export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewin
   useFolderVisit(vault, tab);
 
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  const { entries, isListing, problem } = shelfOf(vault, library, tab);
+  const { entries, isListing, problem, opened } = shelfOf(vault, library, tab);
   const shown = entries.find(({ id }) => id === shownId);
 
   const close = useCallback(() => setShownId(null), []);
@@ -236,50 +263,43 @@ export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewin
   }
 
   return (
-    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} className={`mx-auto grid w-full max-w-5xl gap-4 py-2 ${QUIET_FOCUS}`} data-kernel-home={tab}>
+    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} className={`mx-auto grid w-full max-w-5xl gap-4 py-2 ${QUIET_FOCUS}`} style={BELOW_TABS} data-kernel-home={tab}>
       <KernelTabs tab={tab} onTab={change} />
       <KernelLeftoverNotice session={session} />
       <AddingList adding={session.adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} />
-      ) : entries.length === 0 && problem !== null && !isListing ? (
-        <ShelfProblem vault={vault} problem={problem} />
-      ) : entries.length === 0 ? (
-        <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
-          {isListing ? (
-            <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--color-ios-brand)' }} />
+      ) : (
+        <KernelVaultReveal part={opened} className="grid gap-4">
+          {entries.length === 0 && problem !== null && !isListing ? (
+            <ShelfProblem vault={vault} problem={problem} />
+          ) : entries.length === 0 ? (
+            <EmptyShelf tab={tab} isListing={isListing} onAdd={onAdd} />
           ) : (
             <>
-              <p className="text-body" style={INK_2}>
-                {text.say('kernel.category.empty')}
-              </p>
-              <TextButton onClick={onAdd}>{text.say('kernel.web.add')}</TextButton>
+              <ShelfProblem vault={vault} problem={problem} />
+              <div className="flex min-h-11 items-center justify-end gap-2">
+                {selection === null ? (
+                  <TextButton data="select" onClick={() => setSelection(new Set())}>
+                    {text.say('kernel.selection.select')}
+                  </TextButton>
+                ) : (
+                  <>
+                    <span className="me-auto text-body" style={INK} aria-live="polite">
+                      {text.count('kernel.selection.count', selection.size)}
+                    </span>
+                    <TextButton danger data="delete-selected" disabled={selection.size === 0} onClick={() => setDeleting(entries.filter(({ id }) => selection.has(id)))}>
+                      {text.say('kernel.delete')}
+                    </TextButton>
+                    <TextButton onClick={() => setSelection(null)}>{text.say('kernel.selection.cancel')}</TextButton>
+                  </>
+                )}
+              </div>
+              <div className={isGrid(tab) ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6' : 'grid gap-2'}>{cells}</div>
+              {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
             </>
           )}
-        </div>
-      ) : (
-        <>
-          <ShelfProblem vault={vault} problem={problem} />
-          <div className="flex min-h-11 items-center justify-end gap-2">
-            {selection === null ? (
-              <TextButton data="select" onClick={() => setSelection(new Set())}>
-                {text.say('kernel.selection.select')}
-              </TextButton>
-            ) : (
-              <>
-                <span className="me-auto text-body" style={INK} aria-live="polite">
-                  {text.count('kernel.selection.count', selection.size)}
-                </span>
-                <TextButton danger data="delete-selected" disabled={selection.size === 0} onClick={() => setDeleting(entries.filter(({ id }) => selection.has(id)))}>
-                  {text.say('kernel.delete')}
-                </TextButton>
-                <TextButton onClick={() => setSelection(null)}>{text.say('kernel.selection.cancel')}</TextButton>
-              </>
-            )}
-          </div>
-          <div className={isGrid(tab) ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6' : 'grid gap-2'}>{cells}</div>
-          {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
-        </>
+        </KernelVaultReveal>
       )}
       {confirmation}
     </div>

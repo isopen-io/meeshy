@@ -80,6 +80,16 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(s.host.textContent).not.toMatch(/plage|mer\.jpg|\b[23]\b/);
   });
 
+  test('le coffre, fermé au-dessus du code, s’ouvre sur ce qu’on choisit sans rien retenir (#26437)', async () => {
+    const s = await page();
+    const door = (): string | undefined => s.host.querySelector<HTMLElement>('[data-kernel-vault]')?.dataset.kernelVault;
+    await s.until('le coffre fermé', () => door() === 'closed');
+    await s.open();
+    await s.until('une pièce', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    expect(door()).toBe('opening');
+    await s.until('la porte s’est effacée', () => door() === undefined);
+  });
+
   test('on choisit, l’avertissement précède « Joindre », et chaque pièce porte sa source et son interdit de disque', async () => {
     const s = await page();
     await s.open();

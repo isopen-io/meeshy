@@ -12,6 +12,7 @@ import { KernelDestroyed, KernelLocked, KernelPaused } from './kernel-gate';
 import { KernelNoticeView, problemText, useKernelText } from './kernel-parts';
 import { KernelDestroyForm } from './kernel-settings';
 import { KernelSetupView } from './kernel-setup';
+import { KernelVaultNews } from './kernel-vault-door';
 
 /** Les échéances — session, pause, minute d'un dossier — se relisent chaque seconde tant qu'il y en a une. */
 function useDeadlines(vault: KernelVault): void {
@@ -75,7 +76,17 @@ export type KernelThresholdProps = {
   readonly children: () => ReactNode;
 };
 
-export function KernelThreshold({ state, waiting, names, sendPasswordLink, onLeave, children }: KernelThresholdProps) {
+export function KernelThreshold(props: KernelThresholdProps) {
+  const accepted = useStore(props.state.vault.store, ({ codesAccepted }) => codesAccepted);
+  return (
+    <>
+      <KernelVaultNews accepted={accepted} />
+      <Stage {...props} />
+    </>
+  );
+}
+
+function Stage({ state, waiting, names, sendPasswordLink, onLeave, children }: KernelThresholdProps) {
   const text = useKernelText();
   const { vault, phase, setup, dispatch, aside, setAside, isCreating } = state;
   const failures = useStore(vault.store, ({ status }) => status?.consecutiveFailures ?? 0);

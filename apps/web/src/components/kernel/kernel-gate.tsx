@@ -2,7 +2,6 @@ import { kernelOffersDestroy } from '@meeshy/shared/utils/kernel-attempt-policy'
 import { useEffect, useId, useState } from 'react';
 import { useStore } from 'zustand/react';
 
-import { Glyph } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelText } from '@/lib/i18n-kernel';
@@ -14,6 +13,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 
 import { CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
 import { INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, useKernelText } from './kernel-parts';
+import { KernelVaultDoor } from './kernel-vault-door';
 
 const remainingText = (text: KernelText, info: KernelLockInfo): string | null => {
   const remaining = remainingOf(info);
@@ -79,9 +79,7 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
   const kind = status?.codeKind ?? null;
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
-      <span aria-hidden="true" className="kernel-gate-mark" style={{ color: 'var(--color-ios-brand)' }}>
-        <Glyph name="lock" size={32} />
-      </span>
+      <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
       <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt.outcome, shown)} alertId={alertId} />
       <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={send} />
     </section>
@@ -99,6 +97,7 @@ export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVa
   const title = text.say('kernel.unlock.category', text.say(TAB_NAMES[category]));
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
+      <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />
       <CodeTitle title={title} alert={outcomeText(text, attempt.outcome, attempt.info)} alertId={alertId} />
       <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={send} />
     </section>

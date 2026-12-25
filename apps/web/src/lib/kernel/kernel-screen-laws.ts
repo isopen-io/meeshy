@@ -1,4 +1,5 @@
 import type { KernelLockInfo } from './kernel-laws';
+import type { KernelLibraryState } from './kernel-library';
 import { KERNEL_FOLDER_ORDER, type KernelCategory } from './kernel-wire';
 
 export type KernelRemaining = { readonly kind: 'destroy'; readonly attempts: number } | { readonly kind: 'pause'; readonly attempts: number; readonly pauseMs: number };
@@ -15,6 +16,10 @@ export const KERNEL_TABS: readonly KernelTab[] = ['RECENTS', ...KERNEL_FOLDER_OR
 
 /** Images et vidéos se reconnaissent à l'œil ; documents et sons, à leur nom. */
 export const isGrid = (tab: KernelTab): boolean => tab !== 'DOCUMENT' && tab !== 'AUDIO';
+
+/** La part des dossiers dont la lecture est finie, aboutie ou non : la porte du coffre la suit. */
+export const readPart = ({ entries, failed }: KernelLibraryState, folders: readonly KernelCategory[]): number =>
+  folders.length === 0 ? 1 : folders.filter((category) => entries[category] !== undefined || failed[category] !== undefined).length / folders.length;
 
 const two = (value: number): string => String(value).padStart(2, '0');
 

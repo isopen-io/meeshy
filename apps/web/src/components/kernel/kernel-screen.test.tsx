@@ -220,6 +220,103 @@ describe('ouvrir', () => {
   });
 });
 
+describe('le coffre au-dessus du code (#26437)', () => {
+  const ITEMS = '/api/v1/me/kernel/items';
+  const vaultOf = (s: Awaited<ReturnType<typeof screen>>) => {
+    const door = s.find('[data-kernel-vault]');
+    return door === null ? null : { stage: door.dataset.kernelVault, openness: Number(door.style.getPropertyValue('--openness')) };
+  };
+  const held = () => {
+    let release = (): void => undefined;
+    const until = new Promise<void>((resolve) => (release = resolve));
+    return { until, release: () => act(async () => release()) };
+  };
+  /** Chaque dossier rend sa liste quand on le libère, avec la vraie réponse. */
+  const holdFolders = (bench: Bench) => {
+    const folders = { IMAGE: held(), VIDEO: held(), DOCUMENT: held(), AUDIO: held() };
+    bench.gateway.answer(ITEMS, async () => {
+      const request = bench.gateway.seen.at(-1);
+      if (request === undefined) throw new Error('attendu');
+      const category = new URL(request.path, 'https://kernel.test').searchParams.get('category') as keyof typeof folders;
+      await folders[category].until;
+      return bench.gateway.respond(request);
+    });
+    return folders;
+  };
+
+  test('il reste fermé tant que le serveur n’a pas répondu, et un code faux le secoue sans l’ouvrir', async () => {
+    const s = await screen(await created());
+    await s.shows('[data-kernel-code-form]');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    expect(s.host.textContent).toContain('Coffre fermé');
+    expect(s.find('[data-kernel-vault]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(s.find('.kernel-refused')).toBeNull();
+    await s.typeCode('faux-code-3');
+    await s.says('Code incorrect.');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    expect(s.find('[data-kernel-vault]')?.closest('.kernel-refused')).not.toBeNull();
+
+    const answer = held();
+    s.bench.gateway.answer('/api/v1/me/kernel/unlock/finish', async () => {
+      const request = s.bench.gateway.seen.at(-1);
+      await answer.until;
+      if (request === undefined) throw new Error('attendu');
+      return s.bench.gateway.respond(request);
+    });
+    await s.typeCode(CODE);
+    await s.says('Coffre fermé, code en vérification');
+    expect(vaultOf(s)).toEqual({ stage: 'checking', openness: 0 });
+    await answer.release();
+    await s.shows('[data-kernel-home]');
+  });
+
+  test('accepté, l’accueil est déjà là et la porte s’ouvre au rythme des dossiers lus, sans rien retenir', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' }));
+    await owner.leave();
+    const folders = holdFolders(bench);
+    const s = await opened(bench);
+    expect(vaultOf(s)).toEqual({ stage: 'opening', openness: 0.18 });
+    expect(s.find('[data-kernel-tab="DOCUMENT"]')).not.toBeNull();
+    await s.until('l’ouverture se dit', () => [...s.host.querySelectorAll('[role="status"]')].some(({ textContent }) => textContent === 'Code accepté, le coffre s’ouvre'));
+    await folders.VIDEO.release();
+    await s.until('un dossier sur quatre', () => vaultOf(s)?.openness === 0.18 + 0.82 / 4);
+    await folders.IMAGE.release();
+    await s.shows('[data-kernel-entry]');
+    expect(vaultOf(s)).toEqual({ stage: 'opening', openness: 1 });
+    expect(s.find('[data-kernel-vault]')?.closest('[data-leaving]')).not.toBeNull();
+    await s.until('la porte s’est effacée', () => vaultOf(s) === null);
+    await s.until('et ne se redit pas', () => !(s.host.textContent ?? '').includes('Code accepté'));
+    await s.press('[data-kernel-action="settings"]');
+    await s.press('[data-kernel-action="back"]');
+    await s.shows('[data-kernel-home]');
+    expect(vaultOf(s)).toBeNull();
+  });
+
+  test('un dossier à code propre montre le coffre fermé, puis l’ouvre sur son contenu', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.library.add(secretFile());
+    await owner.setOwnCode(FOLDER_CODE, 'DOCUMENT');
+    await owner.leave();
+    const s = await opened(bench);
+    await s.until('le coffre du Kernel s’est effacé', () => vaultOf(s) === null);
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-action="code-kind"]');
+    expect(vaultOf(s)).toEqual({ stage: 'closed', openness: 0 });
+    const folders = holdFolders(bench);
+    await s.typeCode(FOLDER_CODE);
+    await s.until('la porte entrouverte', () => vaultOf(s)?.stage === 'opening');
+    expect(vaultOf(s)?.openness).toBe(0.18);
+    await folders.DOCUMENT.release();
+    await s.says(SECRET_NAME);
+    expect(vaultOf(s)?.openness).toBe(1);
+  });
+});
+
 describe('dedans', () => {
   test('après le code, le focus vient à l’accueil ; après une visionneuse ou le code d’un dossier aussi', async () => {
     const bench = await created();

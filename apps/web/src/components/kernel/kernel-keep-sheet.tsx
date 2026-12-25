@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GLYPHS } from '@/components/glyphs';
@@ -15,6 +15,7 @@ import { KernelFolderDoor } from './kernel-gate';
 import { KernelKeepList } from './kernel-keep-list';
 import { INK_2, KernelNoticeView, KernelTextProvider, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
+import { KernelVaultAjar } from './kernel-vault-door';
 
 export type KernelKeepSheetProps = {
   readonly session: KernelSession;
@@ -118,7 +119,7 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
   useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   if (left.length === 0) return last === undefined ? null : <Kept total={total} name={items[0]?.name} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
-    <div className="kernel-keep px-4 pb-2">
+    <div className="kernel-keep px-4 pb-2" style={{ '--lines': left.length } as CSSProperties}>
       <div className="kernel-keep-stage">
         <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
           {() => {
@@ -132,7 +133,8 @@ function Keeping({ run, items, summaryId, names, sendPasswordLink, onClose, onOp
               );
             if (incoming !== null && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
             return (
-              <div className="grid justify-items-center gap-3 py-12">
+              <div className="grid justify-items-center gap-5 py-6">
+                <KernelVaultAjar />
                 <MeeshyProgressRing label={text.say('kernel.web.sending')} diameter={48} tint={{ solid: 'var(--color-ios-brand)' }} />
                 <span className="text-body" style={INK_2}>
                   {text.say('kernel.web.sending')}

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
@@ -44,7 +44,7 @@ export function KernelKeepList({ items, incoming, kept, summaryId }: { readonly 
   const total = kept + items.length;
   const isMany = total > 1;
   return (
-    <section className="kernel-keep-list" style={{ '--lines': items.length } as CSSProperties}>
+    <section className="kernel-keep-list">
       {isMany ? (
         <p id={summaryId} role="status" className="text-caption font-semibold" style={INK_2}>
           {kept === 0 ? text.count('kernel.keep.mediaCount', total) : text.say('kernel.keep.partial', kept, total)}

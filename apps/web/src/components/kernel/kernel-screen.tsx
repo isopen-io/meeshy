@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { GLYPHS } from '@/components/glyphs';
@@ -27,6 +27,9 @@ export type KernelScreenProps = {
   readonly onLeave: () => void;
   readonly readFile?: (file: File) => Promise<KernelIncoming>;
 };
+
+/** Ce que l'en-tête laisse au code. */
+const ROOM = { '--kernel-room': 'calc(100dvh - 64px - var(--safe-top) - var(--safe-bottom))' } as CSSProperties;
 
 export const KernelScreen = (props: KernelScreenProps) => <AccountKernel key={props.account} {...props} />;
 
@@ -106,7 +109,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
           ) : null}
         </header>
       )}
-      <main id="contenu" ref={main} className="flex-1 overflow-y-auto px-4 pb-safe">
+      <main id="contenu" ref={main} className="flex-1 overflow-y-auto px-4 pb-safe" style={ROOM}>
         {notice === null || !isHome ? null : (
           <p role="alert" className="mx-auto max-w-5xl py-2 text-body" style={{ color: 'var(--color-error)' }}>
             {notice}

@@ -7,7 +7,7 @@
 }
 
 .kernel-keys {
-  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - 236px) / 4.6), 88px);
+  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - var(--kernel-chrome, 236px) - var(--kernel-vault, 0px)) / 4.6), 88px);
   display: grid;
   grid-template-columns: repeat(3, var(--key));
   gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3);
@@ -56,16 +56,29 @@
   object-fit: cover;
 }
 
+/* Le coffre (#26437) prend ce que des touches confortables lui laissent, entre 44 et 120 px ; en dessous il disparaît, jamais
+   le pavé. `--kernel-chrome` : tout ce qui n'est ni touche ni coffre ; il grandit avec le texte. */
 .kernel-gate {
+  --spare: calc(var(--kernel-room, 100dvh) - var(--kernel-chrome, max(236px, 14.75rem)) - var(--kernel-key-kept, 60px) * 4.6);
+  --kernel-vault: max(0px, min(120px, var(--spare), (var(--spare) - 44px) * 999));
   padding-block: var(--kernel-gate-air, 1.5rem);
+}
+
+/* Une surface étroite : moins d'air, et des touches qui descendent à leur cible tactile avant que le coffre ne disparaisse. */
+.kernel-keep .kernel-gate,
+[data-kernel-page] .kernel-gate {
+  --kernel-chrome: 10.25rem;
+  --kernel-key-kept: 44px;
+  --kernel-gate-air: 0.25rem 0.5rem;
 }
 
 /* « Ajouter au Kernel » (#26100) : le code d'abord, ce qu'on ajoute dessous. La liste cède sa place la première et défile
    seule ; sa dernière ligne, coupée, dit qu'il en reste. */
 .kernel-keep {
-  --kernel-room: calc(min(90dvh, 100dvh - 2rem) - 9.5rem);
-  --kernel-gate-air: 0.25rem 0.5rem;
+  --line: 3rem;
   --shown: 1.6;
+  --list: calc(min(var(--lines), var(--shown)) * var(--line) + 1.25rem);
+  --kernel-room: calc(min(90dvh, 100dvh - 2rem) - 4.75rem - var(--list));
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -84,11 +97,10 @@
 }
 
 .kernel-keep-list {
-  --line: 3rem;
   display: flex;
   flex: 0 1000 auto;
   flex-direction: column;
-  min-height: calc(min(var(--lines), var(--shown)) * var(--line) + 1.25rem);
+  min-height: calc(min(var(--lines), 1.1) * var(--line) + 1.25rem);
 }
 
 .kernel-keep-lines {
@@ -107,10 +119,6 @@
 @media (max-height: 40em) {
   .kernel-keep {
     --shown: 1.2;
-  }
-
-  .kernel-keep .kernel-gate-mark {
-    display: none;
   }
 }
 

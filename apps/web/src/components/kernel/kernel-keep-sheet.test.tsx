@@ -105,6 +105,21 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(s.seen.opened).toBe(1);
   });
 
+  test('le coffre est fermé au-dessus du code, et entrouvert pendant l’ajout (#26437)', async () => {
+    let read = (): void => undefined;
+    const arrived = new Promise<void>((resolve) => (read = resolve));
+    const s = await sheet(async () => arrived.then(photo));
+    const door = (): HTMLElement | null => s.host.querySelector('[data-kernel-vault]');
+    await s.shows('[data-kernel-code-form]');
+    expect(door()?.dataset.kernelVault).toBe('closed');
+    await s.typeCode(CODE);
+    await s.until('la porte entrouverte', () => door()?.dataset.kernelVault === 'opening');
+    expect(door()?.style.getPropertyValue('--openness')).toBe('0.18');
+    read();
+    await s.says('Gardé dans Images');
+    expect(door()).toBeNull();
+  });
+
   test('un média illisible le dit, « Réessayer » le relit', async () => {
     let turn = 0;
     const s = await sheet(async () => (turn++ === 0 ? 'offline' : photo()));

@@ -35,6 +35,8 @@ export type KernelVaultState = {
   readonly expiresAt: number | null;
   readonly library: KernelLibraryState;
   readonly isWorking: boolean;
+  /** Avance à chaque code que la passerelle accepte, du coffre ou d'un dossier. */
+  readonly codesAccepted: number;
   readonly createdWhileLeaving: boolean;
   readonly creationUnconfirmed: boolean;
 };
@@ -93,6 +95,7 @@ const INITIAL: KernelVaultState = {
   expiresAt: null,
   library: EMPTY_LIBRARY,
   isWorking: false,
+  codesAccepted: 0,
   createdWhileLeaving: false,
   creationUnconfirmed: false,
 };
@@ -381,7 +384,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
         orphan = grant.sessionToken === held ? null : grant.sessionToken;
         return !hasLeft() && (await openWith(startedAt, grant, exportKey, category));
       });
-      if (opened) orphan = null;
+      if (opened) {
+        orphan = null;
+        store.setState(({ codesAccepted }) => ({ codesAccepted: codesAccepted + 1 }));
+      }
       if (!hasLeft()) await refresh();
       if (opened) convertDeposits();
       return opened ? { kind: 'opened' } : left;

@@ -18,6 +18,7 @@ import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
 import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
+import { KernelVaultReveal } from './kernel/kernel-vault-door';
 
 export type KernelPageProps = {
   readonly session: KernelSession;
@@ -33,7 +34,7 @@ export type KernelPageProps = {
 };
 
 /** La teinte de la conversation et la hauteur que le panneau laisse : le pavé s'y accorde. */
-const HOST = { '--kernel-tint': 'var(--accent)', '--kernel-room': 'calc(min(56dvh, 520px) - 64px)' } as CSSProperties;
+const HOST = { '--kernel-tint': 'var(--accent)', '--kernel-room': 'calc(min(56dvh, 520px) - 76px)' } as CSSProperties;
 
 const keyOf = ({ id }: KernelEntry): string => `kernel:${id}`;
 
@@ -115,7 +116,7 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
   useFolderVisit(vault, tab);
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
   useFocusWhenLost(root, `${isClosed}:${chosen.length === 0}`);
-  const { entries, isListing, problem: unread } = shelfOf(vault, library, tab);
+  const { entries, isListing, problem: unread, opened } = shelfOf(vault, library, tab);
 
   const press = (entry: KernelEntry): void => {
     if (preparing !== null) return;
@@ -145,22 +146,26 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
       )}
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} />
-      ) : entries.length === 0 && unread !== null && !isListing ? (
-        <ShelfProblem vault={vault} problem={unread} />
-      ) : entries.length === 0 ? (
-        <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
-          {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
-        </div>
       ) : (
-        <>
-          <ShelfProblem vault={vault} problem={unread} />
-          <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-            {windowed.map((entry) => (
-              <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
-            ))}
-          </div>
-          {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
-        </>
+        <KernelVaultReveal part={opened} className="grid gap-3">
+          {entries.length === 0 && unread !== null && !isListing ? (
+            <ShelfProblem vault={vault} problem={unread} />
+          ) : entries.length === 0 ? (
+            <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
+              {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
+            </div>
+          ) : (
+            <>
+              <ShelfProblem vault={vault} problem={unread} />
+              <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
+                {windowed.map((entry) => (
+                  <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
+                ))}
+              </div>
+              {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
+            </>
+          )}
+        </KernelVaultReveal>
       )}
       {chosen.length === 0 ? null : <ExportBar zone={zone} chosen={chosen} preparing={preparing} onSend={() => void send()} />}
     </div>
