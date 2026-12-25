@@ -40,7 +40,7 @@ jest.mock('../../../../services/MessageReadStatusService', () => ({
 }));
 
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
-import { matchesNegation } from '../../../helpers/mongo-where';
+import { findManyIn, matchesNegation, type MongoDocument } from '../../../helpers/mongo-where';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -95,7 +95,7 @@ const prismaFor = () => ({
     findFirst: jest.fn(async () => null),
     count: jest.fn(async (args: { where?: Where }) => WORLD.filter((row) => matches(row, args.where)).length),
   },
-  participant: { findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null), count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
+  participant: { findMany: jest.fn(findManyIn(WORLD.flatMap((row) => row.participants as MongoDocument[])).findMany), findFirst: jest.fn(async () => null), count: jest.fn(async () => 0), groupBy: jest.fn(async () => []) },
   conversationReadCursor: { findMany: jest.fn(async () => []) },
   message: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
   user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ birthDate: null })) },

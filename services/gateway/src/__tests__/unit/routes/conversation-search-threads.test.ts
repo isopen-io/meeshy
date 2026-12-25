@@ -345,19 +345,16 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
   it('builds two-condition OR filter when matching users are found', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([{ id: VALID_USER_ID }]);
+    prisma.participant.findMany.mockResolvedValue([{ conversationId: VALID_CONV_ID }]);
     prisma.conversation.findMany.mockResolvedValue([]);
 
     await route.handler(makeSearchRequest('alice'), reply);
 
-    const convCall = prisma.conversation.findMany.mock.calls[0][0] as any;
-    const orFilter = convCall.where.AND[0].OR;
-    expect(orFilter).toHaveLength(2);
-    // First condition: title contains
-    expect(orFilter[0]).toMatchObject({ title: { contains: 'alice' } });
-    // Second condition: participants.some
-    expect(orFilter[1]).toMatchObject({
-      participants: { some: { userId: { in: [VALID_USER_ID] }, isActive: true } },
-    });
+    const convCall = prisma.conversation.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.orderBy) as any;
+    // A title match, or a conversation where a matching person sits, found by their participations
+    expect(convCall.where.AND[0].OR).toEqual([{ title: { contains: 'alice', mode: 'insensitive' } }, { id: { in: [VALID_CONV_ID] } }]);
+    const participationReads = prisma.participant.findMany.mock.calls.map(([args]: any[]) => args.where);
+    expect(participationReads).toContainEqual(expect.objectContaining({ userId: { in: [VALID_USER_ID] }, isActive: true }));
   });
 
   // ── Participant match filter — matchingUserIds.length === 0 ─────────────
@@ -1536,7 +1533,8 @@ describe('registerSearchRoutes — plancher d’historique de l’aperçu', () =
     const { prisma, route, reply } = setupBounded({ role: 'admin', joinedAt: JOINED }, null);
     await route.handler(makeSearchRequest('My'), reply);
 
-    expect(prisma.participant.findMany.mock.calls[0][0].select).toMatchObject({
+    const own = prisma.participant.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.where.conversationId?.in && args.where.role === undefined);
+    expect(own.select).toMatchObject({
       conversationId: true, role: true, joinedAt: true, shareLinkId: true, historyVisibleFrom: true, permissions: true,
     });
   });

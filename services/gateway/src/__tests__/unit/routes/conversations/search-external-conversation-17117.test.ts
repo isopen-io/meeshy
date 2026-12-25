@@ -28,6 +28,7 @@ const satisfies = (value: unknown, filter: unknown): boolean => {
   if (filter === null || typeof filter !== 'object') return value === filter;
   return Object.entries(filter as Record<string, unknown>).every(([operator, operand]) => {
     if (operator === 'isSet') return (value !== undefined) === operand;
+    if (operator === 'in') return (operand as unknown[]).includes(value);
     if (operator === 'notIn') return !(operand as unknown[]).includes(value);
     if (operator === 'not') return value !== operand;
     if (operator === 'contains' || operator === 'mode') return true;

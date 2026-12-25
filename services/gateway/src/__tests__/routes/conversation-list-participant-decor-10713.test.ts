@@ -176,9 +176,10 @@ describe('#10713 — GET /conversations sert le contour des participants', () =>
 /**
  * Les lectures de la route sur cette fixture, toutes tables confondues : le
  * contour vient de la jointure de l'aperçu, il n'en ajoute aucune — une
- * lecture de plus, conditionnelle ou non, fait tomber ce compte.
+ * lecture de plus, conditionnelle ou non, fait tomber ce compte. Six, dont les
+ * participations du lecteur, lues d'abord (#26456).
  */
-const LIST_QUERIES = 5;
+const LIST_QUERIES = 6;
 
 describe('#10945 — GET /conversations sert le contour du dernier expéditeur', () => {
   beforeEach(() => {

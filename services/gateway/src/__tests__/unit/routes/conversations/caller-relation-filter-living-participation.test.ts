@@ -31,10 +31,10 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
+import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { PARTICIPATION_VIVANTE } from '../../../../routes/conversations/utils/access-control';
 import { resolveListCursor } from '../../../../routes/conversations/list-cursor';
-import { conversationListScope } from '../../../../routes/conversations/utils/list-viewer-scope';
+import { listedParticipation, listParticipations, resolveSearchScope } from '../../../../routes/conversations/utils/list-viewer-scope';
 
 const USER = '507f1f77bcf86cd799439011';
 const BANNED_AT = new Date('2026-11-01T00:00:00Z');
@@ -83,11 +83,14 @@ const verdict = (where: MongoDocument, row: MongoDocument): boolean => matchesMo
 
 /**
  * #20209 — la clause de la LISTE vient désormais de la PRODUCTION, pas d'une
- * copie : `conversationListScope` a été extraite de `core-list.ts` par ce lot
+ * copie : `listedParticipation` a été extraite de `core-list.ts` par ce lot
  * (le budget de taille l'exigeait, et c'est la meilleure chose qui soit arrivée
  * à ce fichier). Les verdicts ci-dessous portent donc sur le site lui-même.
+ *
+ * #26456 — la route lit cette clause sur `Participant`, puis nomme les
+ * conversations trouvées. « Une participation y répond » se juge ici par `some`.
  */
-const CLAUSE_LISTE = conversationListScope(USER) as unknown as MongoDocument;
+const CLAUSE_LISTE = { isActive: true, participants: { some: listedParticipation(USER) } } as unknown as MongoDocument;
 
 const CLAUSE_CURSEUR = {
   id: 'conv-banni',
@@ -207,6 +210,14 @@ describe('#20209 — la RECHERCHE (`GET /conversations/search`)', () => {
     expect(verdict(CLAUSE_RECHERCHE, VIVANTE)).toBe(true);
   });
 
+  it('et le périmètre de la PRODUCTION rend les deux mêmes verdicts', async () => {
+    const rows = [VIVANTE, BANNI].flatMap((row) => (row.participants as MongoDocument[]).map((held) => ({ ...held, conversationId: row.id })));
+    const prisma = { participant: findManyIn(rows), conversation: findManyIn([VIVANTE, BANNI].map((row) => ({ ...row, firstMessageSentAt: BANNED_AT }))) };
+    const { reachable } = await resolveSearchScope(prisma as never, { userId: USER, matchingUserIds: [], ownIds: [] });
+
+    expect([VIVANTE, BANNI].map((row) => verdict({ OR: reachable } as MongoDocument, row))).toEqual([true, false]);
+  });
+
   it('et une conversation PUBLIQUE reste trouvable sans aucune participation — la branche voisine est intacte', () => {
     const publique: MongoDocument = { id: 'pub', isActive: true, type: 'public', participants: [] };
     expect(verdict(CLAUSE_RECHERCHE, publique)).toBe(true);
@@ -245,7 +256,8 @@ describe('#20209 — les quatre sites épellent la loi par sa CONSTANTE', () => 
     // `CLAUSE_LISTE` la CAPTURE : cette garde devient une seconde ceinture.
     { file: 'routes/conversations/utils/list-viewer-scope.ts', motif: /AND:\s*\[PARTICIPATION_VIVANTE\]/ },
     { file: 'routes/conversations/list-cursor.ts', motif: /participants:\s*\{\s*some:\s*\{\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}\s*\}/ },
-    { file: 'routes/conversations/search.ts', motif: /participants:\s*\{\s*some:\s*\{\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}\s*\}/ },
+    // #26456 — la recherche lit ses conversations par les participations du lecteur, dans le même module.
+    { file: 'routes/conversations/utils/list-viewer-scope.ts', motif: /conversationIdsWith\(prisma,\s*\{\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}\)/ },
     { file: 'routes/communities/core.ts', motif: /some:\s*\{\s*userId:\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}/ },
   ] as const;
 
@@ -265,7 +277,7 @@ describe('#20209 — les quatre sites épellent la loi par sa CONSTANTE', () => 
  *
  * | ce qui reste large | la raison |
  * |---|---|
- * | `core-list.ts` branche `withUserId` (deux `some`, et un `every`) | la recherche d'un TÊTE-À-TÊTE entre deux comptes nommés : le `every` est une contrainte de COMPOSITION de la paire, pas une porte, et sa polarité s'inverse au resserrement |
+ * | `list-viewer-scope.ts` branche `withUserId` (les deux participations de la paire) | la recherche d'un TÊTE-À-TÊTE entre deux comptes nommés : le `every` est une contrainte de COMPOSITION de la paire, pas une porte, et sa polarité s'inverse au resserrement |
  * | `callGroupConversation.ts` et `callHistoryList.ts` en `none:` | une EXCLUSION se construit sur le SUR-ENSEMBLE (loi #16690) : resserrer un `none` RETIRE du refus, donc élargit |
  * | `search.ts` `userId: { in: matchingUserIds }` | nomme un ENSEMBLE de comptes appariés, pas l'appelant |
  * | `directPair.ts`, `InitService.ts`, `call-invite-lifecycle.ts` | recherches de PAIRE par égalité : resserrer un seul côté les fait DIVERGER, et c'est le net-négatif mesuré par #20093 |
@@ -280,9 +292,10 @@ describe('#20209 — les filtres délibérément LARGES le restent', () => {
   const SRC = path.resolve(__dirname, '..', '..', '..', '..');
 
   it('la branche `withUserId` de la liste garde ses deux `some` nus — paire nommée, pas porte', () => {
-    const src = fs.readFileSync(path.join(SRC, 'routes/conversations/core-list.ts'), 'utf8');
-    expect(/\{ participants: \{ some: \{ userId: userId, isActive: true \} \} \}/.test(src)).toBe(true);
-    expect(/\{ participants: \{ some: \{ userId: withUserId, isActive: true \} \} \}/.test(src)).toBe(true);
+    expect(listParticipations({ userId: USER, withUserId: 'autre' })).toEqual({
+      own: { userId: USER, isActive: true },
+      others: [{ userId: 'autre', isActive: true }],
+    });
   });
 
   it('les `none:` des appels restent larges — une exclusion se construit sur le sur-ensemble', () => {

@@ -222,7 +222,8 @@ describe('GET /conversations — sticker, texte alternatif et vue unique ouverte
   it('charge alt et la protection de la pièce dans le select de la liste', async () => {
     const prisma = listPrisma(stickerMessage());
     await servedLastMessage(prisma);
-    const [[args]] = prisma.conversation.findMany.mock.calls as unknown as [[{ select: { messages: { select: { attachments: { select: Row } } } } }]];
+    const calls = prisma.conversation.findMany.mock.calls as unknown as ReadonlyArray<[{ select: { messages: { select: { attachments: { select: Row } } } } }]>;
+    const [args] = calls.find(([call]) => call.select.messages !== undefined)!;
     expect(args.select.messages.select.attachments.select).toMatchObject({ alt: true, isViewOnce: true, isBlurred: true, effectFlags: true });
   });
 

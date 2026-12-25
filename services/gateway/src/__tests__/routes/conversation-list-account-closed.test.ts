@@ -236,6 +236,7 @@ describe('#15717 — GET /conversations sert accountClosed', () => {
     };
     expect(query.select.participants.select.user.select.isActive).toBe(true);
     expect(prisma.conversation.findMany).toHaveBeenCalledTimes(2);
-    expect(prisma.participant.findMany.mock.calls.length).toBeLessThanOrEqual(1);
+    // Les participations du lecteur (son périmètre), puis son rang quand la page ne le montre pas.
+    expect(prisma.participant.findMany.mock.calls.length).toBeLessThanOrEqual(2);
   });
 });

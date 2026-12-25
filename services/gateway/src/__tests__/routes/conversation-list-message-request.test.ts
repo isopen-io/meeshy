@@ -182,9 +182,8 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const prisma = makePrisma([]);
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/conversations?requests=exclude', headers: { authorization: 'Bearer x' } });
-    const where = JSON.stringify(prisma.conversation.findMany.mock.calls[0][0].where);
-    expect(where).toContain('"messageRequestAt":null');
-    expect(where).toContain(`"userId":"${USER_ID}"`);
+    const asked = prisma.participant.findMany.mock.calls.map(([args]: any) => args.where).filter((where: any) => 'messageRequestAt' in JSON.parse(JSON.stringify(where.OR?.[0] ?? {})));
+    expect(asked).toEqual([{ userId: USER_ID, isActive: true, OR: [{ messageRequestAt: null }, { messageRequestAt: { isSet: false } }] }]);
     await app.close();
   });
 
@@ -193,6 +192,7 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
     expect(JSON.stringify(prisma.conversation.findMany.mock.calls[0][0].where)).not.toContain('messageRequest');
+    expect(JSON.stringify(prisma.participant.findMany.mock.calls.map(([args]: any) => args.where))).not.toContain('messageRequest');
     await app.close();
   });
 

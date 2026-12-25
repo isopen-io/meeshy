@@ -163,6 +163,7 @@ import type { PresenceViewer } from '../../../services/PresenceVisibilityService
 // seuil passe au vert le jour où le vrai bouge.
 import { CONVERSATION_TOMBSTONE_LIMIT } from '../../../routes/conversations/utils/delta-tombstones';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
+import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -372,6 +373,7 @@ const makeViewerRequest = (viewer: { role: string } | 'anonymous', overrides: an
 
 describe('registerCoreRoutes', () => {
   let prisma: ReturnType<typeof makePrisma>;
+  let routePrisma: ReturnType<typeof makePrisma>;
   let fastify: ReturnType<typeof createMockFastify>;
   const optionalAuth = jest.fn();
   const requiredAuth = jest.fn();
@@ -396,7 +398,8 @@ describe('registerCoreRoutes', () => {
       participantIds: [OTHER_USER_ID],
     });
 
-    registerCoreRoutes(fastify, prisma, optionalAuth, requiredAuth);
+    routePrisma = prisma;
+    registerCoreRoutes(fastify, routePrisma, optionalAuth, requiredAuth);
   });
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -698,6 +701,7 @@ describe('registerCoreRoutes', () => {
     // CONVERSATION n'était consulté sur AUCUN site d'effectif.
     it('sert l\'effectif ENTIER, sans plafond, à l\'admin du GROUPE', async () => {
       for (const role of ['creator', 'admin']) {
+        prisma.participant.findMany.mockResolvedValue([{ conversationId: CONV_ID, role }]);
         prisma.conversation.findMany.mockResolvedValue([
           makeConversation({
             _count: { participants: 250 },
@@ -752,10 +756,10 @@ describe('registerCoreRoutes', () => {
       }
     });
 
-    // Le rôle du lecteur vient de `currentUserRoleMap`, qui retombe sur une
-    // requête batchée quand il n'est pas dans les 5 participants chargés —
-    // c'est-à-dire dans EXACTEMENT le cas qui plafonne (grand groupe).
-    it('lit le rôle du lecteur via le repli batché quand il n\'est pas dans le top-5', async () => {
+    // Le rôle du lecteur vient de SA participation, lue pour nommer sa liste,
+    // jamais des 5 participants chargés : il n'y figure pas dans EXACTEMENT le
+    // cas qui plafonne (grand groupe).
+    it('lit le rôle du lecteur dans sa participation quand il n\'est pas dans le top-5', async () => {
       prisma.conversation.findMany.mockResolvedValue([
         makeConversation({ _count: { participants: 250 }, participants: [] }),
       ]);
@@ -938,81 +942,43 @@ describe('registerCoreRoutes', () => {
       );
     });
 
-    it('excludes an empty direct DM — and, since #14644, an empty group — from a non-creator participant list', async () => {
-      prisma.conversation.findMany.mockResolvedValue([]);
-      const req = makeRequest({ query: {} });
-      const reply = makeReply();
+    // Prisme 2026-08-04, #14644 — un tête-à-tête ou un groupe où rien n'a été dit ne
+    // se montre qu'à qui l'a créé. Jugé sur des documents, donc sur les trois états
+    // de `firstMessageSentAt` que MongoDB distingue : ABSENT (d'avant la migration,
+    // jamais rattrapé) ⇒ visible, nul ⇒ silencieux, daté ⇒ visible.
+    describe('la conversation silencieuse', () => {
+      const SPOKEN = new Date('2026-08-01T00:00:00Z');
+      const seat = (conversationId: string, userId: string, role: string) => ({ conversationId, userId, role, isActive: true });
+      const silentWorld = (type: string) => {
+        const conversations: MongoDocument[] = [
+          { id: 'silencieuse-d-un-autre', firstMessageSentAt: null },
+          { id: 'silencieuse-de-moi', firstMessageSentAt: null },
+          { id: 'silencieuse-sans-createur', firstMessageSentAt: null },
+          { id: 'heritee' },
+          { id: 'demarree', firstMessageSentAt: SPOKEN },
+        ].map((row) => ({ ...row, type, isActive: true }));
+        const participants = conversations.flatMap(({ id }) => [
+          seat(String(id), USER_ID, id === 'silencieuse-de-moi' ? 'creator' : 'member'),
+          seat(String(id), OTHER_USER_ID, id === 'silencieuse-de-moi' || id === 'silencieuse-sans-createur' ? 'member' : 'creator'),
+        ]);
+        prisma.participant.findMany.mockImplementation(findManyIn(participants).findMany);
+        prisma.conversation.findMany.mockImplementation(async (args: any) =>
+          args.where.firstMessageSentAt === null ? findManyIn(conversations).findMany(args) : []);
+        return conversations;
+      };
+      const VISIBLE = ['silencieuse-de-moi', 'silencieuse-sans-createur', 'heritee', 'demarree'];
 
-      await getListHandler(fastify)(req, reply);
+      it.each([
+        ['direct', {}], ['group', {}],
+        ['direct', { withUserId: OTHER_USER_ID }], ['group', { withUserId: OTHER_USER_ID }],
+      ])('ne se montre qu\'à son créateur (%s, %j)', async (type, query) => {
+        const conversations = silentWorld(type);
 
-      expect(prisma.conversation.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            OR: expect.arrayContaining([
-              { type: { notIn: ['direct', 'group'] } },
-              {
-                OR: [
-                  { NOT: { firstMessageSentAt: null } },
-                  { firstMessageSentAt: { isSet: false } },
-                ],
-              },
-              { participants: { some: { userId: USER_ID, role: 'creator' } } },
-              { participants: { none: { role: 'creator' } } },
-            ]),
-          }),
-        })
-      );
-    });
+        await getListHandler(fastify)(makeRequest({ query }), makeReply());
 
-    // Regression — Prisma-Mongo absent-vs-null (corrigé en revue pré-merge,
-    // 2026-08-10). Un `NOT: { firstMessageSentAt: null }` nu exclut aussi les
-    // documents où le champ est ABSENT (legacy, jamais backfillé) sur le
-    // connecteur MongoDB de Prisma — il faut l'OR explicite avec
-    // `isSet: false`. Un client Prisma mocké ne peut pas rejouer la sémantique
-    // Mongo (present-et-null vs absent), donc on vérifie la FORME du where
-    // (même technique que le `deletedForMe` isSet:false plus haut dans ce
-    // fichier / `PostFeedService.test.ts` deletedAt isSet:false) : elle seule
-    // prouve que les trois états (absent / null explicite / Date posée) sont
-    // couverts par la requête envoyée à Mongo.
-    it('builds the firstMessageSentAt visibility branch as an OR of set-or-absent, never a bare NOT', async () => {
-      prisma.conversation.findMany.mockResolvedValue([]);
-      const req = makeRequest({ query: {} });
-      const reply = makeReply();
-
-      await getListHandler(fastify)(req, reply);
-
-      const where = prisma.conversation.findMany.mock.calls[0][0].where;
-      const firstMessageBranch = where.OR.find(
-        (branch: any) => branch.OR && branch.OR.some((inner: any) => 'firstMessageSentAt' in inner || inner.NOT?.firstMessageSentAt !== undefined)
-      );
-      expect(firstMessageBranch).toEqual({
-        OR: [
-          { NOT: { firstMessageSentAt: null } }, // present-et-non-null (message envoyé) ⇒ visible
-          { firstMessageSentAt: { isSet: false } }, // absent (legacy, avant migration) ⇒ visible
-        ],
+        const page = prisma.conversation.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.orderBy);
+        expect(conversations.filter((row) => matchesMongoWhere(row, page.where)).map(({ id }) => id)).toEqual(VISIBLE);
       });
-      // Jamais une forme qui exclurait les documents absents.
-      expect(where.OR).not.toContainEqual({ NOT: { firstMessageSentAt: null } });
-      expect(where.OR).not.toContainEqual({ firstMessageSentAt: null });
-    });
-
-    it('applies the same empty-DM visibility gate when withUserId is provided', async () => {
-      prisma.conversation.findMany.mockResolvedValue([]);
-      const req = makeRequest({ query: { withUserId: OTHER_USER_ID } });
-      const reply = makeReply();
-
-      await getListHandler(fastify)(req, reply);
-
-      expect(prisma.conversation.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({
-            AND: expect.any(Array), // bloc withUserId existant, inchangé
-            OR: expect.arrayContaining([
-              { participants: { some: { userId: USER_ID, role: 'creator' } } },
-            ]),
-          }),
-        })
-      );
     });
 
     it('handles beforeCursor with valid lastMessageAt', async () => {
@@ -1152,8 +1118,9 @@ describe('registerCoreRoutes', () => {
     // totalement absent sinon.
     const tombstoneCalls = (p: ReturnType<typeof makePrisma>) => ({
       closed: p.conversation.findMany.mock.calls.filter((c: any) => c[0]?.where?.closedAt),
+      // Une tombale demande une borne de date ; le périmètre de la liste, lui, ne lit que `deletedForMe` nul ou absent.
       participant: p.participant.findMany.mock.calls.filter(
-        (c: any) => c[0]?.where?.deletedForMe || c[0]?.where?.OR
+        (c: any) => c[0]?.where?.deletedForMe || JSON.stringify(c[0]?.where?.OR ?? []).includes('"gt')
       ),
     });
 
@@ -2384,7 +2351,7 @@ describe('registerCoreRoutes', () => {
       await getCreateHandler(fastify)(req, reply);
 
       expect(mockEnsureUniqueConversationIdentifier).toHaveBeenCalledWith(
-        prisma,
+        routePrisma,
         'mshy_myconv'
       );
     });
@@ -3735,7 +3702,8 @@ describe('registerCoreRoutes', () => {
       const reply = makeReply();
       await getListHandler(fastify)(req, reply);
       // userId is null, so if(userId) block is skipped
-      expect(prisma.participant.findMany).not.toHaveBeenCalled();
+      const batchCalls = prisma.participant.findMany.mock.calls.filter(([args]: any[]) => args.where.conversationId?.in);
+      expect(batchCalls).toEqual([]);
     });
   });
 

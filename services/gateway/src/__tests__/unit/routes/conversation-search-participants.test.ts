@@ -97,7 +97,9 @@ function makePrisma(opts: { conversations?: unknown[]; memberships?: unknown[] }
 function membershipCalls(prisma: ReturnType<typeof makePrisma>): any[] {
   return (prisma.participant.findMany as any).mock.calls
     .map(([args]: any[]) => args)
-    .filter((args: any) => args?.where?.userId !== undefined || args?.where?.id !== undefined);
+    // Le périmètre de la recherche lit aussi les participations du lecteur, sans nommer de conversation (#26456).
+    .filter((args: any) => args?.where?.conversationId?.in !== undefined && args.where.role === undefined)
+    .filter((args: any) => args.where.userId !== undefined || args.where.id !== undefined);
 }
 
 async function buildApp(

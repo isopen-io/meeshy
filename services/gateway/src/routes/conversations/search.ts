@@ -29,7 +29,7 @@ import {
 import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-message-nature';
 import { servedListPreviewAttachment } from './utils/list-last-message-body';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
-import { emptyDirectVisibility, externalVisibilityClauses } from './utils/list-viewer-scope';
+import { externalVisibilityClauses, resolveSearchScope } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
 
@@ -129,36 +129,21 @@ export function registerSearchRoutes(
       });
       const matchingUserIds = matchingUsers.map(u => u.id);
 
-      // Step 2: Find conversations matching by participant userId OR by title
-      const participantMatchFilter = matchingUserIds.length > 0
-        ? [
-            { title: { contains: q, mode: 'insensitive' as const } },
-            { participants: { some: { userId: { in: matchingUserIds }, isActive: true } } },
-          ]
-        : [{ title: { contains: q, mode: 'insensitive' as const } }];
-
+      // Step 2: Find conversations matching by participant userId OR by title, among those THIS viewer may find
       const clocks = await loadOwnClocks(prisma, userId);
+      const scope = await resolveSearchScope(prisma, { userId, matchingUserIds, ownIds: [...clocks.keys()] });
       const conversations = await readPageWithOwnClocks({
         clocks,
         take: 50,
         where: {
           isActive: true,
           AND: [
-            { OR: participantMatchFilter },
-            {
-              OR: [
-                { type: 'public' },
-                { type: 'global' },
-                // #20209 — la PARTICIPATION VIVANTE : sans elle, un membre
-                // EXCLU retrouvait par la recherche la conversation dont il
-                // est banni, et son contenu indexé avec.
-                { participants: { some: { userId, ...PARTICIPATION_VIVANTE } } },
-              ],
-            },
+            { OR: [{ title: { contains: q, mode: 'insensitive' as const } }, ...scope.matchedByMember] },
+            { OR: scope.reachable },
             // #17117 — un ancien client ne trouve pas de conversation externe (`utils/list-viewer-scope.ts`).
             ...externalVisibilityClauses(servesExternal),
             // #26042 — une conversation silencieuse ne se trouve que chez qui l'a créée, comme dans la liste.
-            { OR: emptyDirectVisibility(userId, [...clocks.keys()]) },
+            { OR: scope.visible },
           ],
         },
         read: (where, { take }) => prisma.conversation.findMany({
@@ -205,7 +190,8 @@ export function registerSearchRoutes(
         // #9026) remonterait une conversation où l'on vient de réagir au-dessus de
         // celle où le mot cherché a été écrit le plus récemment. La question ne se
         // repose pas sans une décision produit qui dise l'inverse.
-        orderBy: { lastMessageAt: 'desc' },
+        // À date égale, la plus ancienne d'abord : l'ordre que MongoDB rendait déjà, sans le garantir.
+        orderBy: [{ lastMessageAt: 'desc' }, { id: 'asc' }],
         take,
         }),
         compare: (a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime(),

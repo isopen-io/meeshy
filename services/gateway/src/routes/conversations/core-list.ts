@@ -58,7 +58,7 @@ import type { ConversationType } from '@meeshy/shared/types/conversation';
 import { loadViewerBirthDate, servedListRowRestriction } from './viewerWriteRestriction';
 import { loadListViewerCapabilities } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode, type ServedMessageRequest } from '../../services/messaging/messageRequests';
-import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
+import { externalVisibilityClauses, resolveListScope } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
@@ -183,39 +183,17 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir (#20209) — vit dans
-      // `utils/list-viewer-scope.ts`, avec ses raisons.
-      const whereClause: Prisma.ConversationWhereInput = conversationListScope(userId);
-
-      // Add type filter if specified
-      if (typeFilter) {
-        whereClause.type = typeFilter;
-      }
-
-      // Add withUserId filter - find conversations where BOTH users are members
-      if (withUserId) {
-        whereClause.participants = {
-          every: {
-            OR: [
-              { userId: userId, isActive: true },
-              { userId: withUserId, isActive: true }
-            ]
-          }
-        };
-        // Override to use AND with both conditions
-        whereClause.AND = [
-          { participants: { some: { userId: userId, isActive: true } } },
-          { participants: { some: { userId: withUserId, isActive: true } } }
-        ];
-        delete whereClause.participants;
-      }
-
-      // Visibilité DM vide (Prisme 2026-08-04) et boîte de demandes (#14107) : `utils/list-viewer-scope.ts`.
+      // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
+      // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
+      // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
       const ownClocks = await loadOwnClocks(prisma, userId);
-      whereClause.OR = emptyDirectVisibility(userId, [...ownClocks.keys()]);
-      if (request.query.requests) whereClause.AND = withViewerRequests(whereClause.AND, userId, request.query.requests);
-      // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
-      whereClause.AND = withExternalVisibility(whereClause.AND, announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations));
+      const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
+      const whereClause: Prisma.ConversationWhereInput = {
+        ...scope.where,
+        ...(typeFilter ? { type: typeFilter } : {}),
+        // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
+        AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
+      };
       appendVary(reply, CLIENT_CAPABILITIES_HEADER);
 
       // Pagination par curseur — résolue DANS LE SCOPE DU LECTEUR (#6991).

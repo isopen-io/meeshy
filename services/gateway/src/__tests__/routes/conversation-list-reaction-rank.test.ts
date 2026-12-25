@@ -128,7 +128,7 @@ function makePrisma(rows: Row[]) {
       findFirst: jest.fn(async (args: { where: Where }) => table.find((row) => row.id === args.where.id) ?? null),
       count: jest.fn(async () => table.length),
     },
-    participant: { findMany: jest.fn(async () => []) },
+    participant: { findMany: jest.fn(async () => rows.map((row) => ({ conversationId: row.id, role: 'member' }))) },
     reaction: { findMany: jest.fn(async () => []) },
     callSession: { findMany: jest.fn(async () => []) },
     conversationReadCursor: { findMany: jest.fn(async () => []) },
