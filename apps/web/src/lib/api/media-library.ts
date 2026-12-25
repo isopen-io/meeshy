@@ -82,10 +82,32 @@ export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, sig
   return { items: rows.map(sceneMediaOf).filter((media) => media !== null), nextCursor: typeof nextCursor === 'string' ? nextCursor : null };
 }
 
-/** « Mes Scènes » du panneau d'ajout, par genre : la même page revient aussitôt quand on rouvre le panneau. */
-export const mediaLibraryQueryOptions = (deps: Deps, kind: SceneKind) => ({
-  queryKey: ['me', 'media-library', kind] as const,
-  queryFn: ({ pageParam, signal }: { readonly pageParam: string | null; readonly signal?: AbortSignal }): Promise<SceneMediaPage> => fetchMediaLibrary(deps, { kind, cursor: pageParam, ...(signal === undefined ? {} : { signal }) }),
-  initialPageParam: null as string | null,
-  getNextPageParam: ({ nextCursor }: SceneMediaPage): string | undefined => nextCursor ?? undefined,
+/** Les genres qui ont encore une suite, chacun avec son curseur ; `null` : sa première page. */
+export type SceneCursors = Readonly<Partial<Record<SceneKind, string | null>>>;
+export type ScenesPage = { readonly items: readonly SceneMedia[]; readonly next: SceneCursors };
+
+/** Un genre en panne ne retire pas les autres et se redemande avec la suite ; tous en panne, la panne se dit. */
+async function fetchScenes(deps: Deps, cursors: SceneCursors, signal?: AbortSignal): Promise<ScenesPage> {
+  const asked = Object.entries(cursors) as readonly (readonly [SceneKind, string | null])[];
+  const answers = await Promise.allSettled(asked.map(([kind, cursor]) => fetchMediaLibrary(deps, { kind, cursor, ...(signal === undefined ? {} : { signal }) })));
+  const failure = answers.every(({ status }) => status === 'rejected') ? answers[0] : undefined;
+  if (failure?.status === 'rejected') throw failure.reason;
+  return {
+    items: answers.flatMap((answer) => (answer.status === 'fulfilled' ? answer.value.items : [])).toSorted((a, b) => b.postedAt - a.postedAt),
+    next: Object.fromEntries(
+      asked.flatMap(([kind, cursor], index) => {
+        const answer = answers[index];
+        if (answer?.status !== 'fulfilled') return [[kind, cursor]];
+        return answer.value.nextCursor === null ? [] : [[kind, answer.value.nextCursor]];
+      }),
+    ),
+  };
+}
+
+/** « Mes Scènes » du panneau d'ajout, d'un genre ou de tous : la même page revient aussitôt quand on rouvre le panneau. */
+export const mediaLibraryQueryOptions = (deps: Deps, kinds: readonly SceneKind[]) => ({
+  queryKey: ['me', 'scenes', kinds.join()] as const,
+  queryFn: ({ pageParam, signal }: { readonly pageParam: SceneCursors; readonly signal?: AbortSignal }): Promise<ScenesPage> => fetchScenes(deps, pageParam, signal),
+  initialPageParam: Object.fromEntries(kinds.map((kind) => [kind, null])) as SceneCursors,
+  getNextPageParam: ({ next }: ScenesPage): SceneCursors | undefined => (Object.keys(next).length === 0 ? undefined : next),
 });

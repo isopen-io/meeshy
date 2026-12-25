@@ -5,12 +5,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
 import { settle } from '@/test-support/kernel-bench';
 
+import type { OwnLinks } from './composer-own-conversations';
 import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
 
 const mounter = createActMounter();
@@ -29,28 +30,32 @@ afterAll(() => releaseHappyDomIfRegistered());
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType: 'image/jpeg', fileUrl: `/uploads/${id}.jpg`, thumbnailUrl: null, originalName: `${id}.jpg`, origin: { createdAt: '2026-12-02T10:00:00.000Z' }, ...over });
 
-async function panel(options: { readonly hasKernel?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown> } = {}) {
+/** Les Scènes se demandent par genre : seules les stories en ont, ici. */
+const stories = (answer: (path: string) => ApiResult<unknown>) => (path: string): ApiResult<unknown> => (/kind=(reel|post)/.test(path) ? ({ ok: true, data: [] } as ApiResult<unknown>) : answer(path));
+const storyDemands = (asked: readonly string[]): number => asked.filter((path) => path.includes('kind=story')).length;
+
+async function panel(options: { readonly hasKernel?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean } = {}) {
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
   const seen = { backs: 0 };
-  const kept: KernelKeepLot[] = [];
+  const kept: (KernelKeepLot & { readonly source: KernelKeepSource })[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     transport: {
       request: async <T,>(request: HttpRequest) => {
         asked.push(request.path);
         const page = request.path.includes('cursor=') ? { data: [row('m3')] } : { data: [row('m1'), row('m2')], pagination: { nextCursor: 'c2' } };
-        return (options.answer?.(request.path) ?? { ok: true, ...page }) as ApiResult<T>;
+        return (options.answer ?? stories(() => ({ ok: true, ...page }) as ApiResult<unknown>))(request.path) as ApiResult<T>;
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
-    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, keep: async (lot) => void kept.push(lot), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
+    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, keep: async (lot, source) => void kept.push({ ...lot, source }), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
   };
   deps.client.mount();
   mounted.push(deps.client);
   const host = await mounter.mount(
-    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} links={options.links ?? null} canBrowse={options.canBrowse ?? true} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
   );
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));
@@ -62,6 +67,8 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
   };
   return { host, asked, joined, left, kept, seen, until, press };
 }
+
+const filtersOf = (host: ParentNode): readonly (string | null)[] => [...host.querySelectorAll('[data-space-filter]')].map((chip) => chip.getAttribute('data-space-filter'));
 
 describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
   test('toucher un média le joint sous sa source, à la date de sa publication', async () => {
@@ -86,9 +93,9 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     const s = await panel();
     await s.press('[data-kernel-action="scene-more"]');
     await s.until('la page suivante', () => s.host.querySelector('[data-scene-media="m3"]') !== null);
-    await s.press('[data-scene-kind="reel"]');
+    await s.press('[data-space-filter="reel"]');
     await s.until('les réels', () => s.asked.some((path) => path.includes('kind=reel')));
-    expect(s.asked[1]).toContain('cursor=c2');
+    expect(s.asked.filter((path) => path.includes('cursor=')).map((path) => /kind=story.*cursor=c2/.test(path))).toEqual([true]);
   });
 
   test('sans Kernel servi, pas d’onglet ; servi, il s’ouvre et en sortir rend Meeshy', async () => {
@@ -96,14 +103,14 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     const s = await panel({ hasKernel: true });
     expect([...s.host.querySelectorAll('[data-own-tab]')].map((tab) => tab.textContent?.trim())).toEqual(['Meeshy', 'Kernel']);
     await s.press('[data-own-tab="kernel"]');
-    expect(s.host.querySelector('[data-scene-kind]')).toBeNull();
+    expect(s.host.querySelector('[data-space-filter]')).toBeNull();
     await s.press('[data-page]');
-    expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-scene-kind]') === null]).toEqual([null, false]);
+    expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-space-filter]') === null]).toEqual([null, false]);
   });
 
   test('l’appui long garde la publication dans le Kernel ; jamais la story d’un autre, ni sans Kernel (#24422)', async () => {
     const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', mediaCount: 2, copiesEphemeralSource: false };
-    const answer = () => ({ ok: true, data: [row('b', { origin: { ...mine, mediaIndex: 1 } }), row('a', { origin: { ...mine, mediaIndex: 0 } }), row('copie', { origin: { ...mine, postId: 'p2', mediaCount: 1, copiesEphemeralSource: true } })] }) as ApiResult<unknown>;
+    const answer = stories(() => ({ ok: true, data: [row('b', { origin: { ...mine, mediaIndex: 1 } }), row('a', { origin: { ...mine, mediaIndex: 0 } }), row('copie', { origin: { ...mine, postId: 'p2', mediaCount: 1, copiesEphemeralSource: true } })] }) as ApiResult<unknown>);
     const hold = async (s: Awaited<ReturnType<typeof panel>>, id: string): Promise<void> => {
       await s.until(id, () => s.host.querySelector(`[data-scene-media="${id}"]`) !== null);
       await act(async () => void s.host.querySelector(`[data-scene-media="${id}"]`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
@@ -111,7 +118,7 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     const s = await panel({ hasKernel: true, answer });
     await hold(s, 'b');
     await hold(s, 'copie');
-    expect(s.kept.map(({ medias, shown }) => [medias.map(({ id }) => id), shown])).toEqual([[['a', 'b'], 1]]);
+    expect(s.kept.map(({ medias, shown, source }) => [medias.map(({ id }) => id), shown, source])).toEqual([[['a', 'b'], 1, 'publication']]);
     expect(s.joined).toEqual([]);
     const without = await panel({ answer });
     await hold(without, 'b');
@@ -126,7 +133,7 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     const broken = await panel({ answer: () => ({ ok: false, status: 500, error: 'x' }) as never });
     await broken.until('la panne', () => broken.host.textContent?.includes('Impossible de charger tes médias') === true);
     await broken.press('[data-kernel-action="scene-retry"]');
-    await broken.until('une seconde demande', () => broken.asked.length === 2);
+    await broken.until('une seconde demande', () => storyDemands(broken.asked) === 2);
   });
 
   test('une suite en échec se dit et ne se redemande qu’au geste, même quand sa fin reste à l’écran', async () => {
@@ -138,12 +145,12 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
       disconnect(): void { reached.delete(this.reach); }
     });
     try {
-      const s = await panel({ answer: (path) => (path.includes('cursor=') ? { ok: false, status: 502, error: 'x' } : { ok: true, data: [row('m1')], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown> });
+      const s = await panel({ answer: stories((path) => (path.includes('cursor=') ? { ok: false, status: 502, error: 'x' } : { ok: true, data: [row('m1')], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown>) });
       await s.until('l’échec', () => s.host.querySelector('[role="alert"]') !== null);
       await act(() => settle(60));
-      expect([s.asked.length, reached.size, s.host.querySelector('[role="alert"]')?.textContent]).toEqual([2, 0, 'Impossible de charger tes médias']);
+      expect([storyDemands(s.asked), reached.size, s.host.querySelector('[role="alert"]')?.textContent]).toEqual([2, 0, 'Impossible de charger tes médias']);
       await s.press('[data-kernel-action="scene-more"]');
-      await s.until('une nouvelle demande', () => s.asked.length === 3);
+      await s.until('une nouvelle demande', () => storyDemands(s.asked) === 3);
     } finally {
       rendre();
     }
@@ -177,17 +184,14 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     }
   });
 
-  test('une passerelle sans Scènes ouvre droit sur le Kernel ; sans l’un ni l’autre, le panneau se replie', async () => {
-    const answer = (): ApiResult<unknown> => ({ ok: false, status: 404, error: 'x' }) as ApiResult<unknown>;
-    const s = await panel({ hasKernel: true, answer });
-    await s.until('le Kernel', () => s.host.querySelector('[data-page]') !== null);
-    expect([s.host.querySelector('[data-own-tab]'), s.seen.backs]).toEqual([null, 0]);
-    await s.press('[data-page]');
-    expect(s.seen.backs).toBe(1);
-    mediaLibraryAvailability.learnServed();
-    const none = await panel({ answer });
-    await none.until('le repli', () => none.seen.backs === 1);
-    expect(none.host.textContent).not.toContain('Aucun média');
+  test('une passerelle sans Scènes perd leurs puces et ouvre mes conversations, avec ou sans Kernel (#23089)', async () => {
+    const answer = (path: string): ApiResult<unknown> => (path.includes('media-library') ? { ok: false, status: 404, error: 'x' } : { ok: true, data: { attachments: [] } }) as ApiResult<unknown>;
+    for (const hasKernel of [true, false]) {
+      mediaLibraryAvailability.learnServed();
+      const s = await panel({ hasKernel, answer });
+      await s.until('les conversations', () => s.host.querySelector('[data-own-search]') !== null);
+      expect([filtersOf(s.host), s.host.querySelector('[data-page]')]).toEqual([['conversation', 'media', 'audio', 'document'], null]);
+    }
   });
 
   test('le panneau est l’écran de son onglet, et reprend le focus que la tuile a emporté', async () => {
@@ -199,10 +203,74 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
   });
 
   test('une page sans tuile qui a une suite charge encore : « Aucun média » ne se dit qu’au bout', async () => {
-    const s = await panel({ answer: (path) => (path.includes('cursor=') ? { ok: true, data: [] } : { ok: true, data: [], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown> });
+    const s = await panel({ answer: stories((path) => (path.includes('cursor=') ? { ok: true, data: [] } : { ok: true, data: [], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown>) });
     await s.until('la suite', () => s.host.querySelector('[data-kernel-action="scene-more"]') !== null);
     expect(s.host.textContent).not.toContain('Aucun média');
     await s.press('[data-kernel-action="scene-more"]');
     await s.until('le vide', () => s.host.textContent?.includes('Aucun média dans tes Scènes') === true);
+  });
+});
+
+const attachment = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType: 'application/pdf', fileUrl: `2026/12/u/${id}`, thumbnailUrl: null, originalName: `${id}.pdf`, createdAt: '2026-12-02T10:00:00.000Z', senderName: 'Nour', conversationTitle: 'Vacances', ...over });
+
+describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
+  const answer = (path: string): ApiResult<unknown> => ({ ok: true, data: path.includes('/attachments/search') ? { attachments: path.includes('family=media') ? [] : [attachment('bail')] } : [] }) as ApiResult<unknown>;
+
+  test('les puces suivent l’ordre des apps ; sans conversation ouverte, aucune puce Liens', async () => {
+    expect(filtersOf((await panel()).host)).toEqual(['scene', 'story', 'reel', 'post', 'conversation', 'media', 'audio', 'document']);
+  });
+
+  test('un document se joint d’un toucher, sous sa source et lu par son identifiant ; joint, il se retire', async () => {
+    const read: string[] = [];
+    const s = await panel({ answer, fetchPiece: async (media) => (read.push(media.fileUrl), { status: 'ready', blob: new Blob(['x']), fileName: media.originalName }) });
+    await s.press('[data-space-filter="document"]');
+    await s.until('sa ligne', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
+    expect(s.host.querySelector('[data-own-attachment="bail"]')?.textContent).toContain('Nour · Vacances');
+    await s.press('[data-own-attachment="bail"]');
+    await s.until('la pièce jointe', () => s.joined.length === 1);
+    expect([read, s.joined[0]?.key, s.joined[0]?.files[0]?.name]).toEqual([['/api/v1/attachments/bail'], 'attachment:bail', 'bail.pdf']);
+    const joined = await panel({ answer, attached: ['attachment:bail'] });
+    await joined.press('[data-space-filter="document"]');
+    await joined.press('[data-own-attachment="bail"]');
+    expect([joined.left, joined.joined]).toEqual([['attachment:bail'], []]);
+  });
+
+  test('« Conversations » attend un nom, puis cherche dans toutes les familles', async () => {
+    const s = await panel({ answer });
+    await s.press('[data-space-filter="conversation"]');
+    await s.until('l’invite', () => s.host.textContent?.includes('Cherche par nom') === true);
+    expect(s.asked.some((path) => path.includes('/attachments/search'))).toBe(false);
+    mounter.type(s.host, '[data-own-search]', 'bail');
+    await s.until('le résultat', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
+    expect(s.asked.filter((path) => path.includes('/attachments/search'))).toEqual(['/api/v1/attachments/search?limit=30&q=bail']);
+  });
+
+  test('l’appui long garde dans le Kernel un média d’une conversation ; rien à montrer se dit', async () => {
+    const s = await panel({ answer, hasKernel: true });
+    await s.press('[data-space-filter="document"]');
+    await s.until('sa ligne', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
+    await act(async () => void s.host.querySelector('[data-own-attachment="bail"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect(s.kept.map(({ medias, source }) => [medias.map(({ id }) => id), source])).toEqual([[['bail'], 'conversation']]);
+    await s.press('[data-space-filter="media"]');
+    await s.until('le vide', () => s.host.textContent?.includes('Rien de ce genre dans tes conversations') === true);
+  });
+
+  test('un lien de la conversation ouverte s’écrit dans le message', async () => {
+    const written: string[] = [];
+    const transport = { request: async () => ({ ok: true, data: [{ id: 'msg', content: 'regarde https://meeshy.me/x', messageType: 'text', sender: { id: 'p1', type: 'user' }, createdAt: '2026-12-02T10:00:00.000Z', conversationId: 'c1' }] }) };
+    const s = await panel({ answer, links: { conversationId: 'c1', deps: { source: 'gateway', transport } as never, onLink: (href) => void written.push(href) } });
+    await s.press('[data-space-filter="link"]');
+    await s.press('[data-own-link]');
+    expect(written).toEqual(['https://meeshy.me/x']);
+  });
+
+  test('« Parcourir les fichiers » joint ce qu’on choisit sur l’appareil ; absent quand rien ne peut partir', async () => {
+    const s = await panel();
+    const field = s.host.querySelector<HTMLInputElement>('[data-own-browse] input[type="file"]');
+    expect([s.host.querySelector('[data-own-browse]')?.textContent, field?.multiple]).toEqual(['Parcourir les fichiers', true]);
+    Object.defineProperty(field, 'files', { configurable: true, value: [new File(['x'], 'note.txt')] });
+    await act(async () => void field?.dispatchEvent(new Event('change', { bubbles: true })));
+    expect(s.joined.map(({ files, key }) => [files[0]?.name, key])).toEqual([['note.txt', undefined]]);
+    expect((await panel({ canBrowse: false })).host.querySelector('[data-own-browse]')).toBeNull();
   });
 });

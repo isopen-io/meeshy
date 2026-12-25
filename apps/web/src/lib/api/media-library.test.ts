@@ -54,8 +54,40 @@ describe('mes Scènes, une à une (#21489)', () => {
   test('un refus est une erreur, et la page suivante suit le curseur', async () => {
     const { transport } = answering({ ok: false, status: 500, error: 'x' } as never);
     expect(await fetchMediaLibrary({ transport }, { kind: 'post', cursor: null }).then(() => 'lue', () => 'refusée')).toBe('refusée');
-    const { getNextPageParam } = mediaLibraryQueryOptions({ transport }, 'post');
-    expect([getNextPageParam({ items: [], nextCursor: 'c3' }), getNextPageParam({ items: [], nextCursor: null })]).toEqual(['c3', undefined]);
+    const { getNextPageParam } = mediaLibraryQueryOptions({ transport }, ['post']);
+    expect([getNextPageParam({ items: [], next: { post: 'c3' } }), getNextPageParam({ items: [], next: {} })]).toEqual([{ post: 'c3' }, undefined]);
+  });
+
+  describe('toutes les Scènes ensemble (#23089)', () => {
+    const at = (day: string) => ({ origin: { ...row().origin, createdAt: `2026-12-${day}T10:00:00.000Z` } });
+    const byKind = (answers: Readonly<Record<string, ApiResult<unknown>>>) => {
+      const asked: string[] = [];
+      const transport = {
+        request: async <T>({ path }: HttpRequest) => {
+          const query = new URL(path, 'https://x.test').searchParams;
+          asked.push(`${query.get('kind')}@${query.get('cursor') ?? 'début'}`);
+          return (answers[query.get('kind') ?? ''] ?? { ok: false, status: 500, error: 'x' }) as ApiResult<T>;
+        },
+      };
+      return { asked, options: mediaLibraryQueryOptions({ transport }, ['story', 'reel', 'post']) };
+    };
+
+    test('les trois genres se lisent d’un coup, le plus récent d’abord ; seul un genre qui a une suite se redemande', async () => {
+      const { asked, options } = byKind({
+        story: { ok: true, data: [row({ id: 's', ...at('02') })], pagination: { nextCursor: 'c2' } as never },
+        reel: { ok: true, data: [row({ id: 'r', ...at('09') })] },
+        post: { ok: true, data: [row({ id: 'p', ...at('05') })] },
+      });
+      const page = await options.queryFn({ pageParam: options.initialPageParam });
+      expect([asked, page.items.map(({ id }) => id), page.next]).toEqual([['story@début', 'reel@début', 'post@début'], ['r', 'p', 's'], { story: 'c2' }]);
+    });
+
+    test('un genre en panne laisse voir les autres et se redemande ; tous en panne, la panne se dit', async () => {
+      const { options } = byKind({ story: { ok: true, data: [row()] }, post: { ok: true, data: [] } });
+      const page = await options.queryFn({ pageParam: options.initialPageParam });
+      expect([page.items.length, page.next]).toEqual([1, { reel: null }]);
+      expect(await options.queryFn({ pageParam: page.next }).then(() => 'lue', () => 'refusée')).toBe('refusée');
+    });
   });
 });
 

@@ -217,6 +217,16 @@ const ptKernel = {
   'kernel.export.warning': 'A cópia sai do Kernel: não está mais protegida.',
   'kernel.web.exportReadable': 'O servidor do Meeshy poderá lê-la.',
   'kernel.web.space.joinFailed': 'Não foi possível anexar este arquivo',
+  'kernel.web.conversations': 'Conversas',
+  'kernel.web.space.scene': 'Cenas',
+  'kernel.web.space.media': 'Mídias',
+  'kernel.web.space.link': 'Links',
+  'kernel.web.space.browse': 'Procurar arquivos',
+  'kernel.web.space.search': 'Buscar nas minhas mídias',
+  'kernel.web.space.searchLinks': 'Pesquisar nos links',
+  'kernel.web.space.addLink': 'Adicionar o link à mensagem',
+  'kernel.web.space.none': 'Nada desse tipo nas suas conversas',
+  'kernel.web.space.hint': 'Busque pelo nome',
 } as const satisfies KernelCatalog;
 
 export default ptKernel;

@@ -34,7 +34,7 @@ export type KernelPageProps = {
 };
 
 /** La teinte de la conversation et la hauteur que le panneau laisse : le pavé s'y accorde. */
-const HOST = { '--kernel-tint': 'var(--accent)', '--kernel-room': 'calc(min(56dvh, 520px) - 76px)' } as CSSProperties;
+const HOST = { '--kernel-tint': 'var(--accent)', '--kernel-room': 'calc(min((100dvh - var(--keyboard-inset, 0px)) * 0.56, 520px) - 76px)' } as CSSProperties;
 
 const keyOf = ({ id }: KernelEntry): string => `kernel:${id}`;
 

@@ -217,6 +217,16 @@ const enKernel = {
   'kernel.export.warning': 'The copy leaves the Kernel: it is no longer protected.',
   'kernel.web.exportReadable': 'The Meeshy server will be able to read it.',
   'kernel.web.space.joinFailed': 'Couldn’t attach this file',
+  'kernel.web.conversations': 'Conversations',
+  'kernel.web.space.scene': 'Scenes',
+  'kernel.web.space.media': 'Media',
+  'kernel.web.space.link': 'Links',
+  'kernel.web.space.browse': 'Browse files',
+  'kernel.web.space.search': 'Search my media',
+  'kernel.web.space.searchLinks': 'Search links',
+  'kernel.web.space.addLink': 'Add the link to the message',
+  'kernel.web.space.none': 'Nothing of this kind in your conversations',
+  'kernel.web.space.hint': 'Search by name',
 } as const satisfies KernelCatalog;
 
 export default enKernel;

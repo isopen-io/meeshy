@@ -215,6 +215,16 @@ const frKernel = {
   'kernel.export.warning': 'La copie sort du Kernel : elle n’est plus protégée.',
   'kernel.web.exportReadable': 'Le serveur Meeshy pourra la lire.',
   'kernel.web.space.joinFailed': 'Impossible de joindre ce fichier',
+  'kernel.web.conversations': 'Conversations',
+  'kernel.web.space.scene': 'Scènes',
+  'kernel.web.space.media': 'Médias',
+  'kernel.web.space.link': 'Liens',
+  'kernel.web.space.browse': 'Parcourir les fichiers',
+  'kernel.web.space.search': 'Chercher dans mes médias',
+  'kernel.web.space.searchLinks': 'Chercher dans les liens',
+  'kernel.web.space.addLink': 'Ajouter le lien au message',
+  'kernel.web.space.none': 'Rien de ce genre dans tes conversations',
+  'kernel.web.space.hint': 'Cherche par nom',
 } as const;
 
 export default frKernel;

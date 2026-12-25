@@ -50,8 +50,14 @@
   "hashtags/:tag": {
    "named": "@tanstack#InfiniteData<HashtagPage, number>"
   },
+  "me/conversation-attachments/:family": {
+   "named": "@tanstack#InfiniteData<ConversationMediaPage, string | null>"
+  },
   "me/profile": {
    "named": "src/lib/api/profile.ts#MyProfile"
+  },
+  "me/scenes/:kinds": {
+   "named": "@tanstack#InfiniteData<ScenesPage, Readonly<Partial<Record<SceneKind, string | null>>>>"
   },
   "notifications/:category": {
    "named": "@tanstack#InfiniteData<NotificationsPage, NotificationsPageParam>"
@@ -159,6 +165,33 @@
      "type": {
       "array": {
        "named": "src/lib/api/community-members.ts#CommunityMemberPage"
+      }
+     }
+    }
+   }
+  },
+  "@tanstack#InfiniteData<ConversationMediaPage, string | null>": {
+   "object": {
+    "pageParams": {
+     "optional": false,
+     "type": {
+      "array": {
+       "union": [
+        {
+         "primitive": "null"
+        },
+        {
+         "primitive": "string"
+        }
+       ]
+      }
+     }
+    },
+    "pages": {
+     "optional": false,
+     "type": {
+      "array": {
+       "named": "src/lib/api/conversation-attachments.ts#ConversationMediaPage"
       }
      }
     }
@@ -341,6 +374,26 @@
      "type": {
       "array": {
        "named": "src/lib/api/notifications.ts#NotificationsPage"
+      }
+     }
+    }
+   }
+  },
+  "@tanstack#InfiniteData<ScenesPage, Readonly<Partial<Record<SceneKind, string | null>>>>": {
+   "object": {
+    "pageParams": {
+     "optional": false,
+     "type": {
+      "array": {
+       "named": "lib.es5.d.ts#Readonly<Partial<Record<SceneKind, string | null>>>"
+      }
+     }
+    },
+    "pages": {
+     "optional": false,
+     "type": {
+      "array": {
+       "named": "src/lib/api/media-library.ts#ScenesPage"
       }
      }
     }
@@ -847,6 +900,34 @@
     }
    }
   },
+  "lib.es5.d.ts#Pick<Attachment, \"id\" | \"fileUrl\" | \"mimeType\" | \"originalName\">": {
+   "object": {
+    "fileUrl": {
+     "optional": false,
+     "type": {
+      "primitive": "string"
+     }
+    },
+    "id": {
+     "optional": false,
+     "type": {
+      "primitive": "string"
+     }
+    },
+    "mimeType": {
+     "optional": false,
+     "type": {
+      "primitive": "string"
+     }
+    },
+    "originalName": {
+     "optional": false,
+     "type": {
+      "primitive": "string"
+     }
+    }
+   }
+  },
   "lib.es5.d.ts#Pick<NotificationActor, \"id\" | \"username\">": {
    "object": {
     "id": {
@@ -859,6 +940,58 @@
      "optional": false,
      "type": {
       "primitive": "string"
+     }
+    }
+   }
+  },
+  "lib.es5.d.ts#Readonly<Partial<Record<SceneKind, string | null>>>": {
+   "object": {
+    "post": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "reel": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "story": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     }
    }
@@ -1214,6 +1347,117 @@
        },
        {
         "primitive": "number"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "src/lib/api/conversation-attachments.ts#ConversationMediaPage": {
+   "object": {
+    "items": {
+     "optional": false,
+     "type": {
+      "array": {
+       "intersection": [
+        {
+         "named": "lib.es5.d.ts#Pick<Attachment, \"id\" | \"fileUrl\" | \"mimeType\" | \"originalName\">"
+        },
+        {
+         "object": {
+          "conversationTitle": {
+           "optional": false,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             }
+            ]
+           }
+          },
+          "postedAt": {
+           "optional": false,
+           "type": {
+            "primitive": "number"
+           }
+          },
+          "senderName": {
+           "optional": false,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             }
+            ]
+           }
+          },
+          "thumbnailUrl": {
+           "optional": false,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             }
+            ]
+           }
+          }
+         }
+        },
+        {
+         "object": {
+          "fileSize": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
+          "thumbnailUrl": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    },
+    "nextCursor": {
+     "optional": false,
+     "type": {
+      "union": [
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "string"
        }
       ]
      }
@@ -2850,6 +3094,128 @@
       "array": {
        "named": "src/lib/api/feed-pages.ts#FeedPost"
       }
+     }
+    }
+   }
+  },
+  "src/lib/api/media-library.ts#ScenesPage": {
+   "object": {
+    "items": {
+     "optional": false,
+     "type": {
+      "array": {
+       "intersection": [
+        {
+         "named": "lib.es5.d.ts#Pick<Attachment, \"id\" | \"fileUrl\" | \"mimeType\" | \"originalName\">"
+        },
+        {
+         "object": {
+          "durationMs": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
+          "isCopy": {
+           "optional": false,
+           "type": {
+            "union": [
+             {
+              "primitive": "false"
+             },
+             {
+              "primitive": "true"
+             }
+            ]
+           }
+          },
+          "mediaCount": {
+           "optional": false,
+           "type": {
+            "primitive": "number"
+           }
+          },
+          "mediaIndex": {
+           "optional": false,
+           "type": {
+            "primitive": "number"
+           }
+          },
+          "postedAt": {
+           "optional": false,
+           "type": {
+            "primitive": "number"
+           }
+          },
+          "postId": {
+           "optional": false,
+           "type": {
+            "primitive": "string"
+           }
+          },
+          "thumbnailUrl": {
+           "optional": false,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             }
+            ]
+           }
+          }
+         }
+        },
+        {
+         "object": {
+          "fileSize": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "number"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          },
+          "thumbnailUrl": {
+           "optional": true,
+           "type": {
+            "union": [
+             {
+              "primitive": "null"
+             },
+             {
+              "primitive": "string"
+             },
+             {
+              "primitive": "undefined"
+             }
+            ]
+           }
+          }
+         }
+        }
+       ]
+      }
+     }
+    },
+    "next": {
+     "optional": false,
+     "type": {
+      "named": "lib.es5.d.ts#Readonly<Partial<Record<SceneKind, string | null>>>"
      }
     }
    }

@@ -238,6 +238,16 @@ const arKernel = {
   'kernel.export.warning': 'تخرج النسخة من الـ Kernel: لم تعد محمية.',
   'kernel.web.exportReadable': 'سيتمكن خادم Meeshy من قراءتها.',
   'kernel.web.space.joinFailed': 'تعذّر إرفاق هذا الملف',
+  'kernel.web.conversations': 'المحادثات',
+  'kernel.web.space.scene': 'المشاهد',
+  'kernel.web.space.media': 'الوسائط',
+  'kernel.web.space.link': 'الروابط',
+  'kernel.web.space.browse': 'تصفّح الملفات',
+  'kernel.web.space.search': 'البحث في وسائطي',
+  'kernel.web.space.searchLinks': 'البحث في الروابط',
+  'kernel.web.space.addLink': 'إضافة الرابط إلى الرسالة',
+  'kernel.web.space.none': 'لا شيء من هذا النوع في محادثاتك',
+  'kernel.web.space.hint': 'ابحث بالاسم',
 } as const satisfies KernelCatalog;
 
 export default arKernel;

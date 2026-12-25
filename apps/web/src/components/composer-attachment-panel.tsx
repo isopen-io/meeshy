@@ -218,7 +218,8 @@ export type ComposerAttachmentPanelProps = {
    * un fil où un sondage peut partir (jamais en bout en bout), libellés du
    * catalogue du sondage déjà chargés (`composer-poll.tsx`). */
   readonly poll?: { readonly label: string; readonly action: string; readonly onRequest: () => void };
-  /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) — ABSENT ⇒ PAS DE TUILE : un invité n'a ni Scènes ni Kernel. */
+  /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) — ABSENT ⇒ PAS DE TUILE : un invité n'a ni Scènes ni Kernel. Présent, il porte
+   * « Parcourir les fichiers » et la tuile « Fichier » s'efface (#23089). */
   readonly ownMedia?: { readonly onRequest: () => void };
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
    * l'hôte le mesure une fois (`locationSupported`) et le sert, motif de
@@ -343,7 +344,7 @@ export function ComposerAttachmentPanel({
           </FileSource>
         ) : null}
 
-        {canFiles ? (
+        {canFiles && ownMedia === undefined ? (
           <FileSource
             id="file"
             label={translate(language, 'composer.attach.file')}

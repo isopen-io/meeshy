@@ -217,6 +217,16 @@ const deKernel = {
   'kernel.export.warning': 'Die Kopie verlässt den Kernel: Sie ist nicht mehr geschützt.',
   'kernel.web.exportReadable': 'Der Meeshy-Server kann sie lesen.',
   'kernel.web.space.joinFailed': 'Diese Datei konnte nicht angehängt werden',
+  'kernel.web.conversations': 'Unterhaltungen',
+  'kernel.web.space.scene': 'Szenen',
+  'kernel.web.space.media': 'Medien',
+  'kernel.web.space.link': 'Links',
+  'kernel.web.space.browse': 'Dateien durchsuchen',
+  'kernel.web.space.search': 'In meinen Medien suchen',
+  'kernel.web.space.searchLinks': 'Links durchsuchen',
+  'kernel.web.space.addLink': 'Link zur Nachricht hinzufügen',
+  'kernel.web.space.none': 'Nichts dieser Art in deinen Unterhaltungen',
+  'kernel.web.space.hint': 'Nach Namen suchen',
 } as const satisfies KernelCatalog;
 
 export default deKernel;
