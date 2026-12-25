@@ -2079,7 +2079,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('falls back to en+fr when no conversation languages', async () => {
-      prisma.conversation.findUnique.mockResolvedValue({ autoTranslateEnabled: false });
+      prisma.conversation.findUnique.mockResolvedValue({ autoTranslateEnabled: true });
 
       await svc.processAudioAttachment({
         messageId: 'msg-fallback',
@@ -2095,7 +2095,7 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       expect(call?.targetLanguages).toEqual(expect.arrayContaining(['en', 'fr']));
     });
 
-    it('sends empty targetLanguages when canGenerateTranslatedAudio=false', async () => {
+    it('asks for the transcription only when canGenerateTranslatedAudio=false', async () => {
       const { ConsentValidationService } = require('../../../services/ConsentValidationService');
       (ConsentValidationService as jest.Mock<any>).mockImplementationOnce(() => ({
         getConsentStatus: jest.fn().mockResolvedValue({
@@ -2122,8 +2122,8 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
         audioDurationMs: 2000
       });
 
-      const call = mockZmqClient.sendAudioProcessRequest.mock.calls[0]?.[0] as any;
-      expect(call?.targetLanguages).toEqual([]);
+      expect(mockZmqClient.sendAudioProcessRequest).not.toHaveBeenCalled();
+      expect(mockZmqClient.sendTranscriptionOnlyRequest).toHaveBeenCalledWith(expect.objectContaining({ attachmentId: 'att-no-audio' }));
     });
 
     it('returns null when canTranscribeAudio=false', async () => {
@@ -2502,13 +2502,13 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
     });
 
     it('falls back to en+fr when no conversation languages', async () => {
-      prisma.conversation.findUnique.mockResolvedValue({ autoTranslateEnabled: false });
+      prisma.conversation.findUnique.mockResolvedValue({ autoTranslateEnabled: true });
       prisma.participant.findMany.mockResolvedValue([]);
 
       await svc.translateAttachment('att-tl', {});
 
       const call = mockZmqClient.sendAudioProcessRequest.mock.calls[0]?.[0] as any;
-      // processAudioAttachment falls back to ['en', 'fr'] when _extractConversationLanguages returns []
+      // processAudioAttachment falls back to ['en', 'fr'] when the conversation translates and knows no language
       expect(call?.targetLanguages).toEqual(expect.arrayContaining(['en', 'fr']));
     });
 

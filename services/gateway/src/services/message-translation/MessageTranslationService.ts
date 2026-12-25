@@ -38,7 +38,6 @@ import { resolveServerTargetLanguages } from './serverTargetLanguages';
 import { translateTextDirectly } from './directTextTranslation';
 import { saveTranslationPathMessage, CONVERSATION_OBSOLETED_STATUS } from './saveTranslationPathMessage';
 import { attachmentAudioRichView, type AttachmentAudioRichView } from '../audio/attachmentAudioRichView';
-import { diffTranslationTargets } from '../../utils/translation-targets';
 import { applyPreset, mergeVoiceCloneParams, type ChatterboxTTSParams, type VoiceCloneParameters } from '../../types/translation.types';
 import { isEmojiOnly } from '../../utils/emoji-only';
 import { guardedInterval } from '../../utils/guarded-timer';
@@ -2208,6 +2207,22 @@ export class MessageTranslationService extends EventEmitter {
         hasVoiceProfileConsent = false;
       }
 
+      // 1. Les langues cibles : aucune quand la conversation a coupé la traduction, ou l'auteur les voix traduites.
+      const targetLanguages = canGenerateTranslatedAudio
+        ? await this.conversationLanguages.forVoiceMessage(params.conversationId, params.targetLanguages)
+        : [];
+      logger.info(`🌍 Target languages: [${targetLanguages.join(', ')}]`);
+
+      // Le traducteur lit une liste vide comme « non fournie » et traduit en anglais : sans langue, on ne demande que le texte.
+      if (targetLanguages.length === 0) {
+        const { messageId, attachmentId, audioPath, mobileTranscription } = params;
+        const taskId = await this.zmqClient.sendTranscriptionOnlyRequest({
+          messageId, attachmentId, audioPath, mobileTranscription, ...(params.atRest ? { atRest: true } : {})
+        });
+        this.stats.incrementRequestsSent();
+        return taskId;
+      }
+
       // #26323 — la voix d'un vocal transféré est celle de son AUTEUR : son accord, son profil, ses réglages.
       const voiceOwner = await voiceOwnerOfAttachment(this.prisma, params.attachmentId);
       const voiceOwnerId = voiceOwner.forwarded ? voiceOwner.userId : params.senderId;
@@ -2221,31 +2236,6 @@ export class MessageTranslationService extends EventEmitter {
       if (!shouldGenerateVoiceClone && (params.generateVoiceClone ?? true)) {
         logger.info(`   ℹ️ Clonage vocal désactivé (pas de consentement)`);
       }
-
-      // 1. Récupérer les langues cibles: explicites (appelant) ou dérivées de la conversation.
-      //    Les cibles explicites arrivent VERBATIM ('fr-FR', 'EN') et rien ne les
-      //    canonicalise en aval du dispatch audio — `diffTranslationTargets` (SSOT
-      //    des jumeaux) les canonicalise + déduplique ici ; la branche dérivée l'est déjà.
-      let targetLanguages = params.targetLanguages && params.targetLanguages.length > 0
-        ? diffTranslationTargets(params.targetLanguages, []).missing
-        : await this._extractConversationLanguages(params.conversationId);
-
-      if (targetLanguages.length === 0) {
-        logger.warn(`[TranslationService] Aucune langue cible pour la conversation ${params.conversationId}`);
-        // Fallback: utiliser en + fr
-        targetLanguages.push('en', 'fr');
-      }
-
-      logger.info(`🌍 Target languages (extracted): [${targetLanguages.join(', ')}]`);
-
-      // Si l'utilisateur n'a pas le consentement pour générer des audios traduits,
-      // on vide le tableau targetLanguages pour que seule la transcription soit faite
-      if (!canGenerateTranslatedAudio) {
-        logger.warn(`⚠️ Génération d'audios traduits désactivée (pas de consentement) - transcription uniquement`);
-        targetLanguages = [];
-      }
-
-      logger.info(`🌍 Target languages (final): [${targetLanguages.join(', ')}]`);
 
       // 2. Récupérer le profil vocal existant de l'utilisateur (si disponible)
       let existingVoiceProfile: any = null;
