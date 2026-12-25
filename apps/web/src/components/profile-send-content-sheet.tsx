@@ -81,6 +81,14 @@ export function ProfileSendContentSheet({
   const [kind, setKind] = useState<SendContentKind>('publication');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /* La frappe est bornée par la vie de la feuille : fermée pendant l'attente,
+     l'envoi ne part pas — la file durable ne reçoit que les gestes achevés. */
+  const alive = useRef(true);
+  useEffect(() => {
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const scroller = useRef<HTMLDivElement | null>(null);
   const store = useMemo(() => createFeedAutoplayStore(), []);
   const { registerScene } = useFeedAutoplayRoot(scroller, store);
@@ -116,11 +124,12 @@ export function ProfileSendContentSheet({
       return;
     }
     setSending(true);
-    /* Frappe au geste d'envoi seulement, publication/réel uniquement ; `null`
-       (échec, hors ligne, fixtures) garde l'adresse canonique du plan d'abord. */
-    const url = mintsTrackedLink(selected.type)
+    /* Frappe au geste d'envoi seulement : publication, réel, ou story PUBLIQUE ;
+       `null` (échec, hors ligne, fixtures) garde l'adresse canonique du plan d'abord. */
+    const url = mintsTrackedLink(selected.type, selected.visibility ?? undefined)
       ? await (mintTrackedLink ?? defaultMintTrackedLink)(selected.id).catch(() => null)
       : undefined;
+    if (!alive.current) return;
     const planned = url === undefined || url === null || url === '' ? preliminary : planSendContent({ post: selected, person, viewerId, url });
     if (!planned.ok) {
       setSending(false);
@@ -182,6 +191,7 @@ export function ProfileSendContentSheet({
               store={store}
               registerScene={registerScene}
               onSelect={setSelectedId}
+              scrollContainer={scroller}
             />
           ) : listing === 'loading' ? (
             <div data-send-content-loading="" className="grid grid-cols-3 gap-2" aria-busy="true">

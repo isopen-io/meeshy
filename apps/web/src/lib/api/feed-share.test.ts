@@ -107,4 +107,24 @@ describe('mintTrackedShareLink — le lien SUIVI frappé à l’envoi (#20245)',
     expect(await mintTrackedShareLink({ postId: 'p1', deps: { source: 'fixtures', transport, queryClient: new QueryClient() } })).toBeNull();
     expect(requests).toHaveLength(0);
   });
+
+  test('un `shortUrl` hors forme ou hors hôte Meeshy rend `null` : jamais de chaîne servie telle quelle', async () => {
+    const cases = [
+      'https://evil.example/l/abc123',
+      'javascript:alert(1)',
+      '/l/abc123',
+      'https://meeshy.me/post/p1',
+      'https://meeshy.me/l/abc123?x=1',
+      'https://meeshy.me/l/',
+      'https://meeshy.me/l/abc-123',
+    ];
+    for (const shortUrl of cases) {
+      const { transport } = answering(async () => ({ ok: true, data: { shortUrl } }));
+      expect(await mintTrackedShareLink({ postId: 'p1', deps: { source: 'gateway', transport, queryClient: new QueryClient() } })).toBeNull();
+    }
+    const staging = answering(async () => ({ ok: true, data: { shortUrl: 'https://staging.meeshy.me/l/abc123' } }));
+    expect(await mintTrackedShareLink({ postId: 'p1', deps: { source: 'gateway', transport: staging.transport, queryClient: new QueryClient() } })).toBe(
+      'https://staging.meeshy.me/l/abc123',
+    );
+  });
 });
