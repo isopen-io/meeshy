@@ -3,7 +3,6 @@ import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelLink } from '@/lib/kernel/kernel-incoming';
-import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingMark } from '@/lib/send/attachments';
 import { installHapticsDriver } from '@/lib/view/haptics';
@@ -12,7 +11,8 @@ import { createActMounter } from '@/test-support/act-mount';
 import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
-import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
+import { CODE, FOLDER_CODE, kernelBench, secretFile, settle, type KernelBench } from '@/test-support/kernel-bench';
+import { keepMessage } from '@/test-support/kernel-kept-bench';
 
 import KernelPage from './composer-kernel-page';
 import { CodeEntry } from './kernel/kernel-code-entry';
@@ -27,14 +27,14 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null, kept: KernelLinkTarget | null = null) {
+async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null, keep: ((bench: Pick<KernelBench, 'gateway' | 'vault'>) => Promise<unknown>) | null = null) {
   const bench = await kernelBench();
   const maker = bench.another();
   await maker.create(CODE, 'alphanumeric');
   await maker.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' }));
   await maker.library.add(secretFile({ name: 'mer.jpg', mimeType: 'image/jpeg', text: 'vague' }));
   await maker.library.add(secretFile({ name: 'page.html', mimeType: 'text/html', text: '<script>' }));
-  if (kept !== null) await maker.library.add(kernelLink(kept, 'titre gardé'));
+  await keep?.({ gateway: bench.gateway, vault: maker });
   if (folderCode !== undefined) await maker.setOwnCode(folderCode, 'DOCUMENT');
   await maker.leave();
   let heard = (): void => undefined;
@@ -127,7 +127,7 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     const { FakeIntersectionObserver, emitAll } = createFakeIntersectionObservers();
     const restore = stubGlobal(globalThis, 'IntersectionObserver', FakeIntersectionObserver);
     try {
-      const s = await page([], undefined, null, { kind: 'post', id: 'p1', type: 'POST' });
+      const s = await page([], undefined, null, ({ vault }) => vault.library.add(kernelLink({ kind: 'post', id: 'p1', type: 'POST' }, 'titre gardé')));
       await s.open();
       await s.press('[data-kernel-tab="PUBLICATIONS"]');
       await s.until('sa carte', () => s.host.querySelector('[data-kernel-link]') !== null);
@@ -140,6 +140,23 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     } finally {
       restore();
     }
+  });
+
+  test('un message gardé se lit ici sans se joindre ni se supprimer, et on revient au choix en cours (#26081)', async () => {
+    const s = await page([], undefined, null, async (kernel) => {
+      await keepMessage(kernel, { text: { content: 'Hello', language: 'en', translations: [] } });
+      await keepMessage(kernel, {}, [], 9);
+    });
+    await s.open();
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.until('les deux lignes', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    expect([...s.host.querySelectorAll('[data-kernel-entry]')].map(({ tagName }) => tagName)).toEqual(['BUTTON', 'DIV']);
+    await s.press('[data-kernel-entry]');
+    await s.until('le message', () => s.host.querySelector('[data-kernel-kept-text]')?.textContent === 'Hello');
+    expect(s.host.querySelector('[data-kernel-action="delete-shown"], [data-kernel-export]')).toBeNull();
+    await s.press('[data-kernel-action="close-viewer"]');
+    await s.until('la liste', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
   });
 
   test('le pavé ne compte que ses propres frappes, et prend le focus en paraissant', async () => {

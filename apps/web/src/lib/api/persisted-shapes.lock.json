@@ -3123,6 +3123,12 @@
             ]
            }
           },
+          "excerpt": {
+           "optional": false,
+           "type": {
+            "primitive": "string"
+           }
+          },
           "isCopy": {
            "optional": false,
            "type": {
@@ -3136,18 +3142,6 @@
             ]
            }
           },
-          "mediaCount": {
-           "optional": false,
-           "type": {
-            "primitive": "number"
-           }
-          },
-          "mediaIndex": {
-           "optional": false,
-           "type": {
-            "primitive": "number"
-           }
-          },
           "postedAt": {
            "optional": false,
            "type": {
@@ -3155,6 +3149,12 @@
            }
           },
           "postId": {
+           "optional": false,
+           "type": {
+            "primitive": "string"
+           }
+          },
+          "postType": {
            "optional": false,
            "type": {
             "primitive": "string"

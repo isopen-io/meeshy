@@ -16,9 +16,6 @@ export type KernelTab = 'RECENTS' | KernelShelf | KernelCategory;
 
 export const isShelf = (tab: KernelTab): tab is KernelShelf => KERNEL_SHELVES.some((shelf) => shelf === tab);
 
-/** Les étages que ce client sait montrer (#26059) ; ce qu'il ne lit pas encore n'a pas de puce. */
-const SHOWN_SHELVES: readonly KernelShelf[] = ['PUBLICATIONS', 'COMMUNITIES'];
-
 /** Où un élément se range à l'écran : son dossier de médias, ou l'étage de ce qu'on a gardé. */
 export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | KernelShelf => (category !== 'KEPT' ? category : kept === undefined ? 'CONVERSATIONS' : keptShelfOf(kept));
 
@@ -26,7 +23,7 @@ export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | 
 export const keptOn = ({ entries }: KernelLibraryState, shelf: KernelShelf): readonly KernelEntry[] => (entries.KEPT ?? []).filter((entry) => placeOfEntry(entry) === shelf);
 
 /** Les puces : Récents, puis les étages qui tiennent quelque chose, puis les quatre dossiers. Une puce vide ne paraît pas. */
-export const kernelTabs = (library: KernelLibraryState): readonly KernelTab[] => ['RECENTS', ...SHOWN_SHELVES.filter((shelf) => keptOn(library, shelf).length > 0), ...KERNEL_FOLDER_ORDER];
+export const kernelTabs = (library: KernelLibraryState): readonly KernelTab[] => ['RECENTS', ...KERNEL_SHELVES.filter((shelf) => keptOn(library, shelf).length > 0), ...KERNEL_FOLDER_ORDER];
 
 /** Images et vidéos se reconnaissent à l'œil ; le reste, à son nom. */
 export const isGrid = (tab: KernelTab): boolean => tab === 'RECENTS' || tab === 'IMAGE' || tab === 'VIDEO';

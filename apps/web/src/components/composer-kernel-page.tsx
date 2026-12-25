@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
@@ -6,17 +6,21 @@ import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { linkOf } from '@/lib/kernel/kernel-kept';
+import { messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelEntry } from '@/lib/kernel/kernel-library';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { isGrid, isShelf, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { PendingMark } from '@/lib/send/attachments';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { BookmarkCell, useLiveLinks } from './kernel/kernel-bookmarks';
 import { KernelFolderDoor } from './kernel/kernel-gate';
 import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
+import { keptLine, KeptGroups } from './kernel/kernel-kept-list';
+import { KernelKeptReader } from './kernel/kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
 import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
@@ -114,14 +118,18 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
+  const [readId, setReadId] = useState<string | null>(null);
+  const languages = useDisplayLanguages();
   const { library, readable } = useStore(vault.store);
   const { tab, tabs, setTab } = useKernelTab(library);
   const links = useLiveLinks(linkReader);
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
   const closed = tab === 'RECENTS' || isShelf(tab) || readable.includes(tab) ? null : tab;
-  useFocusWhenLost(root, `${closed !== null}:${chosen.length === 0}`);
   const { entries, isListing, problem: unread, opened } = shelfOf(vault, library, tab);
+  const read = entries.find(({ id }) => id === readId);
+  const message = read === undefined ? null : messageOf(read);
+  useFocusWhenLost(root, `${closed !== null}:${chosen.length === 0}:${message === null}`);
 
   const press = (entry: KernelEntry): void => {
     if (preparing !== null) return;
@@ -139,7 +147,15 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
   /** Le rang dans l'envoi : les pièces déjà jointes, puis celles qu'on choisit. */
   const rankOf = (entry: KernelEntry): number => [...attached, ...chosen.map(keyOf)].indexOf(keyOf(entry)) + 1;
   const { shown: windowed, more } = useKernelWindow(entries, tab);
-  const Cell = isGrid(tab) ? GridCell : RowCell;
+  /** Un lien ou un message se lit ici ; il ne se joint pas, et ouvrir un lien quitterait la conversation. */
+  const cellOf = (entry: KernelEntry): ReactNode => {
+    const link = entry.kept === undefined ? null : linkOf(entry.kept);
+    if (link !== null) return <BookmarkCell key={entry.id} entry={entry} link={link} links={links} rank={null} />;
+    if (entry.kept !== undefined) return <RowCell key={entry.id} entry={entry} rank={null} onPress={() => setReadId(entry.id)} line={keptLine(text, entry, languages)} />;
+    const Cell = isGrid(tab) ? GridCell : RowCell;
+    return <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />;
+  };
+  if (read !== undefined && message !== null) return <KernelKeptReader key={read.id} library={vault.library} entry={read} message={message} onClose={() => setReadId(null)} />;
   return (
     <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className={`grid content-start gap-3 ${QUIET_FOCUS}`}>
       <KernelTabs tab={tab} tabs={tabs} onTab={change} />
@@ -162,13 +178,7 @@ function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkRe
           ) : (
             <>
               <ShelfProblem vault={vault} problem={unread} />
-              <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-                {windowed.map((entry) => {
-                  // Un lien se lit ici ; il ne se joint pas, et l'ouvrir quitterait la conversation.
-                  const link = entry.kept === undefined ? null : linkOf(entry.kept);
-                  return link === null ? <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} /> : <BookmarkCell key={entry.id} entry={entry} link={link} links={links} rank={null} />;
-                })}
-              </div>
+              {tab === 'CONVERSATIONS' ? <KeptGroups entries={windowed} cellOf={cellOf} /> : <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>{windowed.map(cellOf)}</div>}
               {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
             </>
           )}

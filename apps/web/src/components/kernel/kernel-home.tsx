@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { GlyphSvg } from '@/components/glyph';
+import { GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { KernelText } from '@/lib/i18n-kernel';
@@ -10,15 +10,19 @@ import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { linkOf, type KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { clockOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { BookmarkCell, useLiveLinks } from './kernel-bookmarks';
 import { KernelFolderDoor } from './kernel-gate';
+import { keptLine, KeptGroups } from './kernel-kept-list';
+import { KernelKeptReader } from './kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';
 import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, LoadProblem, problemText, QUIET_FOCUS, rankSaid, SelectionMark, TAB_NAMES, TextButton, useFocusWhenLost, useKernelText, useThumbnailUrl } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
@@ -71,29 +75,35 @@ export function GridCell(cell: CellProps) {
   );
 }
 
-export function RowCell(cell: CellProps) {
-  const { entry, rank } = cell;
-  const press = usePress(cell);
+export type RowLine = { readonly glyph: GlyphShape; readonly title: string; readonly detail: string; /** Faux, toucher ne fait rien hors d'une sélection : la ligne n'est pas un bouton. */ readonly opens: boolean };
+
+const fileLine = (text: KernelText, entry: KernelEntry): RowLine => ({ glyph: CATEGORY_GLYPHS[placeOfEntry(entry)], title: entry.manifest.name, detail: facts(entry, text.language), opens: true });
+
+export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { readonly line?: RowLine }) {
   const text = useKernelText();
+  const { glyph, title, detail, opens } = line ?? fileLine(text, entry);
+  const isPressable = opens || rank !== null;
+  const press = useHoldOrTap<HTMLElement>({ onTap: () => isPressable && onPress(), onHold: onHold ?? null });
+  const Row = isPressable ? 'button' : 'div';
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
+    <Row {...(isPressable ? { type: 'button' as const, 'aria-pressed': rank === null ? undefined : rank > 0 } : {})} data-kernel-entry={entry.id} {...press} className={`${isPressable ? 'btn-press-fade ' : ''}flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
       {rank === null ? (
-        <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-          <GlyphSvg glyph={CATEGORY_GLYPHS[placeOfEntry(entry)]} size={22} />
+        <span aria-hidden="true" style={{ color: opens ? 'var(--color-ios-brand)' : 'var(--color-ios-ink-2)' }}>
+          <GlyphSvg glyph={glyph} size={22} />
         </span>
       ) : (
         <SelectionMark rank={rank} />
       )}
       <span className="grid min-w-0 flex-1">
         <span dir="auto" className="truncate text-body font-medium" style={INK}>
-          {entry.manifest.name}
+          {title}
         </span>
-        <span className="text-caption" style={INK_2}>
-          {facts(entry, text.language)}
+        <span dir="auto" className="truncate text-caption" style={INK_2}>
+          {detail}
         </span>
         {rankSaid(text, rank) === null ? null : <span className="sr-only">{rankSaid(text, rank)}</span>}
       </span>
-    </button>
+    </Row>
   );
 }
 
@@ -155,7 +165,7 @@ type Shelf = { readonly entries: readonly KernelEntry[]; readonly isListing: boo
 
 /** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
 export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): Shelf {
-  if (isShelf(tab)) return { entries: keptOn(library, tab), isListing: false, problem: listingProblem(library, ['KEPT']), opened: 1 };
+  if (isShelf(tab)) return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing: false, problem: listingProblem(library, ['KEPT']), opened: 1 };
   const inherits = (folder: KernelFolder): boolean => folder === 'KEPT' || vault.mode(folder) === 'INHERITED';
   // Un étage qui n'a pas pu se lire n'a pas de puce : Récents le dit.
   const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO', 'KEPT'] as const).filter(inherits) : [tab]);
@@ -198,9 +208,68 @@ const BELOW_TABS = { '--kernel-room': 'calc(100dvh - 64px - 8rem - var(--safe-to
 
 /** Retirer un lien ne touche pas ce qu'il désigne : la question le dit. */
 function deleteQuestion(text: KernelText, gone: readonly KernelEntry[]): string {
-  const link = gone.length === 1 && gone[0]?.kept !== undefined ? linkOf(gone[0].kept) : null;
-  if (link === null) return text.count('kernel.selection.deleteForever', gone.length);
+  const kept = gone.length === 1 ? gone[0]?.kept : undefined;
+  if (kept === undefined) return text.count('kernel.selection.deleteForever', gone.length);
+  const link = linkOf(kept);
+  if (link === null) return text.say('kernel.kept.delete.question');
   return text.say(link.kind === 'post' ? 'kernel.bookmark.delete.question' : 'kernel.bookmark.community.delete.question');
+}
+
+/** Ce qu'on a coché, dans l'ordre ; `null` hors sélection. */
+function useSelection() {
+  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  const toggle = ({ id }: KernelEntry): void => setSelection((all) => (all === null ? null : new Set(all.has(id) ? [...all].filter((one) => one !== id) : [...all, id])));
+  const hold = ({ id }: KernelEntry): void => setSelection((all) => new Set([...(all ?? []), id]));
+  const rankOf = ({ id }: KernelEntry): number | null => (selection === null ? null : [...selection].indexOf(id) + 1);
+  return { selection, toggle, hold, rankOf, start: () => setSelection(new Set()), clear: () => setSelection(null) };
+}
+
+function SelectionBar({ selection, onStart, onDelete, onCancel }: { readonly selection: ReadonlySet<string> | null; readonly onStart: () => void; readonly onDelete: () => void; readonly onCancel: () => void }) {
+  const text = useKernelText();
+  return (
+    <div className="flex min-h-11 items-center justify-end gap-2">
+      {selection === null ? (
+        <TextButton data="select" onClick={onStart}>
+          {text.say('kernel.selection.select')}
+        </TextButton>
+      ) : (
+        <>
+          <span className="me-auto text-body" style={INK} aria-live="polite">
+            {text.count('kernel.selection.count', selection.size)}
+          </span>
+          <TextButton danger data="delete-selected" disabled={selection.size === 0} onClick={onDelete}>
+            {text.say('kernel.delete')}
+          </TextButton>
+          <TextButton onClick={onCancel}>{text.say('kernel.selection.cancel')}</TextButton>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** La question avant de retirer, puis le retrait un à un, arrêté au premier refus. */
+function useDeletion(vault: KernelVault, { onProblem, onStart, onDone }: { readonly onProblem: (problem: string) => void; readonly onStart: () => void; readonly onDone: () => void }) {
+  const text = useKernelText();
+  const [gone, setGone] = useState<readonly KernelEntry[] | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const erase = async (entries: readonly KernelEntry[]): Promise<void> => {
+    setIsDeleting(true);
+    onStart();
+    for (const entry of entries) {
+      const problem = await vault.library.remove(entry);
+      if (problem === null) continue;
+      onProblem(problemText(text, problem));
+      break;
+    }
+    setIsDeleting(false);
+    setGone(null);
+    onDone();
+  };
+  const question =
+    gone === null ? null : (
+      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, gone)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.delete')} tone="destructive" busy={isDeleting} onConfirm={() => void erase(gone)} onCancel={() => setGone(null)} />
+    );
+  return { ask: setGone, question };
 }
 
 export type KernelHomeProps = {
@@ -217,22 +286,21 @@ export type KernelHomeProps = {
 export function KernelHome({ vault, session, landing, linkReader, onAdd, onProblem, onViewing, onOpenLink }: KernelHomeProps) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
+  const { selection, rankOf, toggle, hold, start, clear } = useSelection();
   const [shownId, setShownId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<readonly KernelEntry[] | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const { library, readable } = useStore(vault.store);
   const { tab, tabs, setTab } = useKernelTab(library, landing?.tab);
   const links = useLiveLinks(linkReader);
+  const languages = useDisplayLanguages();
+  const close = useCallback(() => setShownId(null), []);
+  const { ask, question } = useDeletion(vault, { onProblem, onStart: close, onDone: clear });
   useFolderVisit(vault, tab);
 
   const closed = tab === 'RECENTS' || isShelf(tab) || readable.includes(tab) ? null : tab;
   const { entries, isListing, problem, opened } = shelfOf(vault, library, tab);
   const shown = entries.find(({ id }) => id === shownId);
-
-  const close = useCallback(() => setShownId(null), []);
   const change = (next: KernelTab): void => {
-    setSelection(null);
+    clear();
     setTab(next);
   };
   useEffect(() => {
@@ -244,45 +312,23 @@ export function KernelHome({ vault, session, landing, linkReader, onAdd, onProbl
     onViewing(isViewing);
     return () => onViewing(false);
   }, [isViewing, onViewing]);
-  const press = (entry: KernelEntry): void => {
-    if (selection === null) return setShownId(entry.id);
-    toggle(entry);
-  };
-  const toggle = (entry: KernelEntry): void => {
-    if (selection !== null) setSelection(new Set(selection.has(entry.id) ? [...selection].filter((id) => id !== entry.id) : [...selection, entry.id]));
-  };
-  const erase = async (gone: readonly KernelEntry[]): Promise<void> => {
-    setIsDeleting(true);
-    setShownId(null);
-    for (const entry of gone) {
-      const problem = await vault.library.remove(entry);
-      if (problem === null) continue;
-      onProblem(problemText(text, problem));
-      break;
-    }
-    setIsDeleting(false);
-    setDeleting(null);
-    setSelection(null);
-  };
 
-  const hold = (entry: KernelEntry): void => setSelection(new Set([...(selection ?? []), entry.id]));
   const { shown: windowed, more } = useKernelWindow(entries, tab);
-  const cells = windowed.map((entry) => {
+  const cellOf = (entry: KernelEntry): ReactNode => {
     const link = entry.kept === undefined ? null : linkOf(entry.kept);
-    const cell = { entry, rank: selection === null ? null : [...selection].indexOf(entry.id) + 1, onPress: () => press(entry), onHold: () => hold(entry) };
+    const cell = { entry, rank: rankOf(entry), onPress: () => (selection === null ? setShownId(entry.id) : toggle(entry)), onHold: () => hold(entry) };
     if (link !== null) return <BookmarkCell key={entry.id} {...cell} link={link} links={links} onPress={() => toggle(entry)} onOpen={() => onOpenLink(link)} />;
+    if (entry.kept !== undefined) return <RowCell key={entry.id} {...cell} line={keptLine(text, entry, languages)} />;
     return isGrid(tab) ? <GridCell key={entry.id} {...cell} /> : <RowCell key={entry.id} {...cell} />;
-  });
+  };
 
-  const confirmation =
-    deleting === null ? null : (
-      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, deleting)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.delete')} tone="destructive" busy={isDeleting} onConfirm={() => void erase(deleting)} onCancel={() => setDeleting(null)} />
-    );
   if (shown !== undefined) {
+    const viewing = { library: vault.library, entry: shown, onDelete: () => ask([shown]), onClose: close };
+    const message = messageOf(shown);
     return (
       <>
-        <KernelViewer key={shown.id} library={vault.library} entry={shown} onDelete={() => setDeleting([shown])} onClose={close} />
-        {confirmation}
+        {message === null ? <KernelViewer key={shown.id} {...viewing} /> : <KernelKeptReader key={shown.id} {...viewing} message={message} />}
+        {question}
       </>
     );
   }
@@ -303,30 +349,14 @@ export function KernelHome({ vault, session, landing, linkReader, onAdd, onProbl
           ) : (
             <>
               <ShelfProblem vault={vault} problem={problem} />
-              <div className="flex min-h-11 items-center justify-end gap-2">
-                {selection === null ? (
-                  <TextButton data="select" onClick={() => setSelection(new Set())}>
-                    {text.say('kernel.selection.select')}
-                  </TextButton>
-                ) : (
-                  <>
-                    <span className="me-auto text-body" style={INK} aria-live="polite">
-                      {text.count('kernel.selection.count', selection.size)}
-                    </span>
-                    <TextButton danger data="delete-selected" disabled={selection.size === 0} onClick={() => setDeleting(entries.filter(({ id }) => selection.has(id)))}>
-                      {text.say('kernel.delete')}
-                    </TextButton>
-                    <TextButton onClick={() => setSelection(null)}>{text.say('kernel.selection.cancel')}</TextButton>
-                  </>
-                )}
-              </div>
-              <div className={isGrid(tab) ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6' : 'grid gap-2'}>{cells}</div>
+              <SelectionBar selection={selection} onStart={start} onDelete={() => ask(entries.filter(({ id }) => selection?.has(id)))} onCancel={clear} />
+              {tab === 'CONVERSATIONS' ? <KeptGroups entries={windowed} cellOf={cellOf} /> : <div className={isGrid(tab) ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6' : 'grid gap-2'}>{windowed.map(cellOf)}</div>}
               {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
             </>
           )}
         </KernelVaultReveal>
       )}
-      {confirmation}
+      {question}
     </div>
   );
 }

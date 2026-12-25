@@ -1,3 +1,4 @@
+import type { KernelKeptMessageBody } from '@meeshy/shared/types/kernel-kept';
 import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act, useState } from 'react';
@@ -13,6 +14,7 @@ import { stubGlobal } from '@/test-support/global-patch';
 import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
+import { keepMessage, type KeptBytes } from '@/test-support/kernel-kept-bench';
 
 import { KernelScreen } from './kernel-screen';
 
@@ -402,6 +404,122 @@ describe('les liens gardés (#26059)', () => {
     const s = await opened(await keeping(COMMUNITY), reading({ c1: [{ state: 'unavailable' }] }));
     await enter(s, 'COMMUNITIES');
     await s.says('Communauté indisponible');
+  });
+});
+
+describe('les messages gardés (#26081)', () => {
+  type Kept = readonly [body: Partial<KernelKeptMessageBody>, files?: readonly KeptBytes[], version?: number];
+  const keeping = async (...messages: readonly Kept[]): Promise<Bench> => {
+    const bench = await created();
+    const vault = bench.another();
+    await vault.unlock(CODE);
+    for (const message of messages) await keepMessage({ gateway: bench.gateway, vault }, ...message);
+    await vault.leave();
+    return bench;
+  };
+  const inside = async (...messages: readonly Kept[]) => {
+    const s = await opened(await keeping(...messages));
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.shows('[data-kernel-entry]');
+    return s;
+  };
+  const HELLO = { content: 'Hello', language: 'en', translations: [{ language: 'fr', text: 'Bonjour' }] } as const;
+  const text = { ...HELLO, translations: [...HELLO.translations] };
+  const from = (conversationId: string, conversationTitle?: string) => ({ conversationId, messageId: 'm', wasE2EE: false, ...(conversationTitle === undefined ? {} : { conversationTitle }) });
+
+  test('la puce Conversations vient juste après Récents, et seulement s’il y a un message gardé', async () => {
+    const s = await opened(await keeping([{ text }]));
+    await s.shows('[data-kernel-tab="CONVERSATIONS"]');
+    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'CONVERSATIONS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+  });
+
+  test('rangés par conversation d’origine : qui, et ce qui est dit ; ce qui ne se lit pas le dit et ne s’ouvre pas', async () => {
+    const s = await inside([{ text }], [{ ref: from('c-2', 'Famille'), author: { displayName: 'Moussa' }, messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'x' }]], [{}, [], 9]);
+    const groups = [...s.host.querySelectorAll('[data-kernel-group]')].map((group) => group.textContent);
+    expect(groups).toHaveLength(3);
+    expect(groups[0]).toMatch(/^FamilleMoussa.*· Photo$/);
+    expect(groups[1]).toMatch(/^ConversationAwa.*· Hello$/);
+    expect(groups[2]).toMatch(/^AutresMets Meeshy à jour pour le lire/);
+    expect([...s.host.querySelectorAll('[data-kernel-entry]')].map(({ tagName }) => tagName)).toEqual(['BUTTON', 'BUTTON', 'DIV']);
+  });
+
+  test('un message s’ouvre en entier, sans rien demander d’autre que ses pièces', async () => {
+    const s = await inside([{ text, editedAt: '2026-12-20T08:31:00.000Z', quote: { kind: 'message', author: 'Moussa', text: 'Tu viens ?' }, forward: { author: 'Inès' } }]);
+    const asked = s.bench.gateway.seen.length;
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-viewer]');
+    const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+    for (const said of ['Awa', 'Hello', 'Moussa', 'Tu viens ?', 'Transféré de Inès', 'Envoyé le 20 déc. 2026', 'Modifié le 20 déc. 2026', 'Copie gardée le 23 déc. 2026']) expect(read).toContain(said);
+    expect(s.bench.gateway.seen.slice(asked).filter(({ path }) => path.includes('/parts/'))).toEqual([]);
+    await s.press('[data-kernel-action="close-viewer"]');
+    await s.shows('[data-kernel-home="CONVERSATIONS"]');
+  });
+
+  test('l’original d’abord ; la traduction gardée est à un geste, et l’original aussi', async () => {
+    const s = await inside([{ text }]);
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-kept-text]');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+    await s.button('Voir en français');
+    expect([s.find('[data-kernel-kept-text]')?.textContent, s.find('[data-kernel-kept-text]')?.getAttribute('lang')]).toEqual(['Bonjour', 'fr']);
+    await s.button('Voir l’original');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+  });
+
+  test('ses pièces se lisent sur place ; un genre inconnu se télécharge', async () => {
+    const s = await inside([{ messageType: 'image' }, [{ mimeType: 'image/jpeg', bytes: 'photo', name: 'plage.jpg', caption: { text: 'Hier' } }, { mimeType: 'audio/mp4', bytes: 'voix', transcript: { text: 'On se voit demain' } }, { role: 'hologram', mimeType: 'image/png', bytes: '3d', name: 'scene.holo' }]]);
+    await s.press('[data-kernel-entry]');
+    await s.shows('[data-kernel-shown="image"]');
+    await s.shows('[data-kernel-shown="audio"]');
+    const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+    for (const said of ['Hier', 'On se voit demain', 'scene.holo']) expect(read).toContain(said);
+    expect([...s.host.querySelectorAll('[data-kernel-piece]')].map((piece) => piece.querySelector('[data-kernel-shown]') !== null)).toEqual([true, true, false]);
+    expect(s.find('[data-kernel-action="download"]')?.getAttribute('download')).toBe('scene.holo');
+  });
+
+  test('une pièce qui ne vient pas : le message se lit quand même, et « Réessayer » la redemande', async () => {
+    const s = await inside([{ text }, [{ mimeType: 'image/jpeg', bytes: 'photo' }]]);
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${[...s.bench.gateway.items.keys()][0]}/parts/0`, () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await s.press('[data-kernel-entry]');
+    await s.says('Impossible d’ouvrir ce fichier');
+    expect(s.find('[data-kernel-kept-text]')?.textContent).toBe('Hello');
+    s.bench.gateway.restore();
+    await s.button('Réessayer');
+    await s.shows('[data-kernel-shown="image"]');
+  });
+
+  test('un sondage, un lieu, un sticker et une réponse à une humeur se lisent', async () => {
+    const poll = { question: 'On part quand ?', options: [{ text: 'Samedi', votes: 3, mine: true }, { text: 'Dimanche', mine: false }], closedAt: '2026-12-21T08:30:00.000Z' };
+    const place = { latitude: 48.8584, longitude: 2.2945, name: 'Tour Eiffel', address: 'Paris' };
+    const s = await inside([{ messageType: 'poll', poll }], [{ messageType: 'location', place }], [{ messageType: 'sticker', sticker: { emoji: '👋' } }], [{ text, quote: { kind: 'mood', author: 'Moussa', emoji: '🎉' } }]);
+    const expected = [['Réponse à une humeur', 'Moussa', '🎉', 'Hello'], ['👋'], ['Tour Eiffel', 'Paris'], ['On part quand ?', 'Sondage terminé', 'Samedi', '3', 'Ton choix', 'Dimanche']];
+    for (const [rank, phrases] of expected.entries()) {
+      await s.shows('[data-kernel-entry]');
+      await mounter.click([...s.host.querySelectorAll<HTMLElement>('[data-kernel-entry]')][rank] ?? null);
+      await s.shows('[data-kernel-viewer]');
+      const read = s.find('[data-kernel-viewer]')?.textContent ?? '';
+      for (const said of phrases) expect(read).toContain(said);
+      await s.press('[data-kernel-action="close-viewer"]');
+    }
+  });
+
+  test('supprimé depuis sa lecture : la question le dit, et la puce vidée s’en va', async () => {
+    const s = await inside([{ text }]);
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="delete-shown"]');
+    await s.until('la question', () => (document.body.textContent ?? '').includes('Supprimer définitivement ce message du Kernel ?'));
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('la puce s’en va', () => s.find('[data-kernel-tab]') !== null && s.find('[data-kernel-tab="CONVERSATIONS"]') === null);
+    expect(s.bench.gateway.items.size).toBe(0);
+  });
+
+  test('illisible, il se retire quand même par la sélection', async () => {
+    const s = await inside([{}, [], 9]);
+    await s.press('[data-kernel-action="select"]');
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="delete-selected"]');
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('retiré', () => s.bench.gateway.items.size === 0);
   });
 });
 

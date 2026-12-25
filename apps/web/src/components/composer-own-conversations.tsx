@@ -20,7 +20,7 @@ import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, RankBadge, useKernelText } fr
 export type OwnLinks = { readonly conversationId: string; readonly deps: ConversationsDeps; readonly onLink: (href: string) => void };
 
 const TYPING_REST_MS = 300;
-const ROW = `btn-press flex min-h-11 w-full items-center gap-3 rounded-field px-1 text-start ${FOCUS}`;
+const ROW = `flex min-h-11 w-full items-center gap-3 rounded-field px-1 text-start ${FOCUS}`;
 
 const keyOf = ({ id }: ConversationMedia): string => `attachment:${id}`;
 
@@ -59,7 +59,7 @@ function MediaRow({ media, rank, isComing, onPress, onKeep }: { readonly media: 
   const name = media.originalName === '' ? text.say('kernel.web.space.tile', day) : media.originalName;
   const detail = [media.senderName, media.conversationTitle, day].filter((part) => part !== null).join(' · ');
   return (
-    <button type="button" data-own-attachment={media.id} aria-pressed={rank > 0} aria-busy={isComing} {...(rank > 0 ? { 'aria-label': `${name}, ${detail}, ${text.say('kernel.web.space.attached', rank)}` } : {})} {...press} {...(onKeep === null ? {} : { 'aria-keyshortcuts': 'Shift+F10', 'aria-description': text.say('kernel.keep.action') })} className={ROW} style={{ outlineColor: 'var(--accent)', WebkitTouchCallout: 'none' }}>
+    <button type="button" data-own-attachment={media.id} aria-pressed={rank > 0} aria-busy={isComing} {...(rank > 0 ? { 'aria-label': `${name}, ${detail}, ${text.say('kernel.web.space.attached', rank)}` } : {})} {...press} {...(onKeep === null ? {} : { 'aria-keyshortcuts': 'Shift+F10', 'aria-description': text.say('kernel.keep.action') })} className={`btn-press ${ROW}`} style={{ outlineColor: 'var(--accent)', WebkitTouchCallout: 'none' }}>
       <Thumb media={media} />
       <span className="grid min-w-0 flex-1">
         <span dir="auto" className="truncate text-body" style={INK}>
@@ -121,7 +121,7 @@ export function ConversationLinksPage({ links, client }: { readonly links: OwnLi
         <ul className="grid gap-1">
           {found.map(({ key, host, href }) => (
             <li key={key}>
-              <button type="button" data-own-link={href} aria-label={`${text.say('kernel.web.space.addLink')}, ${href}`} onClick={() => links.onLink(href)} className={ROW} style={{ outlineColor: 'var(--accent)' }}>
+              <button type="button" data-own-link={href} aria-label={`${text.say('kernel.web.space.addLink')}, ${href}`} onClick={() => links.onLink(href)} className={`btn-press ${ROW}`} style={{ outlineColor: 'var(--accent)' }}>
                 <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-field" style={{ ...CARD, ...INK_2 }}>
                   <GlyphSvg glyph={GLYPHS.linkSimple} size={20} />
                 </span>
