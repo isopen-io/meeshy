@@ -30,7 +30,8 @@ import {
 import { readSocialEventsBody, type EventClock } from './eventsEnvelope';
 import type { ParsedSocialEventsContext } from './eventsV2Schemas';
 import { acceptedEventTypes, socialEventsV2Settings } from '../../services/social/contentEvents';
-import { claimCountingReceipts, releaseCountingReceipts, type CountingReceipts } from '../../services/social/countingReplays';
+import { claimCountingReceipts, type CountingReceipts } from '../../services/social/countingReplays';
+import { countLot, type CountingLot } from '../../services/social/countingLot';
 import { readAnalyticsStanding, type AnalyticsStanding } from '../../services/social/eventPrivacy';
 import { impressionRowOf, insertKeyedImpressions, removeKeyedImpressions } from '../../services/social/impressionRows';
 import { ingestSocialEventsV2 } from '../../services/social/socialEventsV2';
@@ -173,6 +174,8 @@ export type SocialEventsDeps = {
   >;
 };
 
+type ViewEvent = Extract<SocialEvent, { type: 'view' }>;
+
 /**
  * Les VUES admises, avec leurs DEUX effets de bord.
  *
@@ -182,10 +185,10 @@ export type SocialEventsDeps = {
  */
 async function applyViews(
   deps: SocialEventsDeps,
-  events: readonly Extract<SocialEvent, { type: 'view' }>[],
+  events: readonly ViewEvent[],
   actor: Extract<SocialEventsActor, { kind: 'user' }>,
-  counted: (events: readonly SocialEvent[]) => void = () => undefined,
-  alreadyShown: ReadonlySet<string> = new Set(),
+  lot: CountingLot<SocialEvent>,
+  alreadyShown: ReadonlySet<string>,
 ): Promise<number> {
   if (events.length === 0) return 0;
 
@@ -226,20 +229,22 @@ async function applyViews(
 
   let recorded = 0;
   for (const event of events) {
-    const isNewView = await deps.postService.recordView(event.postId, actor.userId, event.durationMs, {
+    // Une vue qui échoue n'arrête pas les suivantes : `lot` dira au client de la renvoyer (#26475).
+    const written = await deps.postService.recordView(event.postId, actor.userId, event.durationMs, {
       surface: event.surface,
       provenance: event.provenance,
       origin: event.origin,
       impliesImpression: !event.impression && !alreadyShown.has(event.postId),
-    });
+    }).then((isNewView) => ({ isNewView }), (error: unknown) => lot.failed(error));
+    if (!written) continue;
     recorded += 1;
-    counted([event]);
+    lot.counted([event]);
 
     // Contenu consommé (première vue réelle) → les notifications liées à ce
     // post ne doivent plus apparaître comme non lues. Borné à la PREMIÈRE vue
     // pour ne pas rejouer la requête à chaque impression répétée du feed.
     // Fire-and-forget : ne bloque pas la réponse, émet `notification:counts`.
-    if (isNewView) {
+    if (written.isNewView) {
       deps.fastify.notificationService
         ?.markPostNotificationsAsRead(actor.userId, event.postId)
         .catch((err: unknown) =>
@@ -514,16 +519,20 @@ export async function ingestSocialEvents(
     : 'not_granted');
   const situated = { ...options, standing };
 
-  return orReleaseReceipts(deps, recus, async (counted) => {
+  return countLot(deps.prisma, recus, async (lot) => {
     // #10732 — une vue implique son impression : sous sa clé si elle la porte
     // (écrite avec les impressions ci-dessous), déduite par `recordView` sinon —
     // jamais pour un post dont le lot porte déjà l'impression.
     const montres = new Set(parType('impression').map((event) => event.postId));
-    const vues = await applyViews(deps, parType('view'), actor, counted, montres);
+    // Celle d'une vue REJOUÉE s'écrit aussi : son lot a pu être redemandé avant
+    // d'atteindre les impressions (#26475). Sa clé est unique, rien ne recompte.
+    const portees = impressionsCarriedByViews(audiences.filter((event): event is ViewEvent => event.type === 'view'));
+    const vues = await applyViews(deps, parType('view'), actor, lot, montres);
+    lot.askForReplay();
 
     const [ouvertures, impressions, telechargements, sessions] = await Promise.all([
-      applyOpens(deps, parType('open'), actor.userId).then((n) => { counted(parType('open')); return n; }),
-      applyImpressions(deps, [...parType('impression'), ...impressionsCarriedByViews(parType('view'))], actor.userId, situated, ownPostIds),
+      applyOpens(deps, parType('open'), actor.userId).then((n) => { lot.counted(parType('open')); return n; }),
+      applyImpressions(deps, [...parType('impression'), ...portees], actor.userId, situated, ownPostIds),
       applyDownloads(deps, parType('download'), actor.userId),
       applyDwell(deps, [...parType('dwell'), ...parType('dwell-start')], actor.userId, standing),
     ]);
@@ -534,27 +543,6 @@ export async function ingestSocialEvents(
       legacy: { mediaRecorded: telechargements.media, anonymousCounted: false },
     };
   });
-}
-
-/**
- * Le comptage ne perd rien (#10553) : si un effet échoue après l'écriture des
- * reçus, ils sont RENDUS avant que l'erreur ne remonte — le renvoi du client,
- * au même `eventId`, comptera. Seuls les reçus des événements dont l'effet
- * n'est PAS parti sont rendus : ce qui a compté ne recompte pas.
- */
-async function orReleaseReceipts<T>(
-  deps: SocialEventsDeps,
-  recus: CountingReceipts<SocialEvent>,
-  effects: (counted: (events: readonly SocialEvent[]) => void) => Promise<T>,
-): Promise<T> {
-  const settled = new Set<SocialEvent>();
-  try {
-    return await effects((events) => events.forEach((event) => settled.add(event)));
-  } catch (error) {
-    const lost = [...recus.claimed].flatMap(([event, key]) => (settled.has(event) ? [] : [key]));
-    await releaseCountingReceipts(deps.prisma, lost);
-    throw error;
-  }
 }
 
 /**
@@ -608,31 +596,25 @@ async function ingestAnonymous(
 
   const ofType = (type: SocialEvent['type']) => admis.filter((event) => event.type === type);
 
-  return orReleaseReceipts(deps, recus, async (counted) => {
+  return countLot(deps.prisma, recus, async (lot) => {
   const vues = await creditAnonymousViews(deps.prisma, {
     readerKey: actor.readerKey,
-    views: admis.flatMap((event) => event.type === 'view'
-      ? [{
-        postId: event.postId,
-        durationMs: event.durationMs,
-        surface: event.surface,
-        provenance: event.provenance,
-        origin: event.origin,
-      }]
-      : []),
+    views: admis.filter((event): event is ViewEvent => event.type === 'view'),
     servable,
+    onCounted: (event) => lot.counted([event]),
+    onFailed: lot.failed,
   });
-  counted(ofType('view'));
+  lot.askForReplay();
   const ouvertures = await creditAnonymousOpens(deps.prisma, {
     opens: admis.flatMap((event) => event.type === 'open' ? [{ postId: event.postId, origin: event.origin }] : []),
     servable,
   });
-  counted(ofType('open'));
+  lot.counted(ofType('open'));
   const impressions = await creditAnonymousImpressions(deps.prisma, {
     postIds: admis.flatMap((event) => event.type === 'impression' ? [event.postId] : []),
     servable,
   });
-  counted(ofType('impression'));
+  lot.counted(ofType('impression'));
 
   return {
     recorded: vues + ouvertures + impressions + rejoues.size,

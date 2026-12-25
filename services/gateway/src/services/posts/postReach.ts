@@ -238,18 +238,9 @@ export async function recordView(
         }));
     }
 
-    const rootId = target.originalRepostOfId ?? target.repostOfId;
-    if (rootId && rootId !== postId) {
-      // Même filtre de visibilité que le post affiché — pas de requête
-      // supplémentaire hors périmètre, le filtre est déjà résolu ci-dessus.
-      const root = await deps.prisma.post.findFirst({
-        where: { id: rootId, deletedAt: NOT_DELETED, ...visibilityFilter },
-        select: { id: true, authorId: true },
-      });
-      if (root && root.authorId !== userId) {
-        await creditPostView(deps.prisma, { postId: rootId, userId, durationMs: safeDuration, ...context, surface: undefined });
-      }
-    }
+    await creditRoot(deps.prisma, {
+      postId, rootId: target.originalRepostOfId ?? target.repostOfId, userId, durationMs: safeDuration, visibilityFilter, context,
+    });
 
     return isNewView;
   } catch (error) {
@@ -260,16 +251,41 @@ export async function recordView(
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
       return false;
     }
-    // Toute AUTRE erreur (Mongo injoignable, validation) était avalée en
-    // silence par l'ancien `catch {}` — loggée désormais pour ne pas
-    // masquer une vraie panne sur ce chemin (initiative 6cd1a3c47).
+    // Toute AUTRE erreur (Mongo injoignable, bassin saturé) REMONTE (#26475) :
+    // l'avaler faisait répondre « enregistré » et gardait le reçu qui fait
+    // passer le renvoi pour un rejeu — la vue était perdue pour toujours.
     log.warn('recordView failed', {
       postId,
       error: errorIdentity(error),
     });
-    return false;
+    throw error;
   }
+}
 
+/**
+ * Le crédit de la RACINE d'un repost — sous le MÊME filtre que le post affiché.
+ * Il ne fait jamais échouer la vue qui l'amène : elle a déjà compté, et la
+ * renvoyer la compterait deux fois.
+ */
+async function creditRoot(
+  prisma: PrismaClient,
+  params: {
+    readonly postId: string; readonly rootId: string | null; readonly userId: string; readonly durationMs?: number;
+    readonly visibilityFilter: Prisma.PostWhereInput; readonly context: ViewContext;
+  },
+): Promise<void> {
+  const { postId, rootId, userId, durationMs, visibilityFilter, context } = params;
+  if (!rootId || rootId === postId) return;
+  try {
+    const root = await prisma.post.findFirst({
+      where: { id: rootId, deletedAt: NOT_DELETED, ...visibilityFilter },
+      select: { id: true, authorId: true },
+    });
+    if (!root || root.authorId === userId) return;
+    await creditPostView(prisma, { postId: rootId, userId, durationMs, ...context, surface: undefined });
+  } catch (error) {
+    log.warn('recordView: root view not credited', { postId, error: errorIdentity(error) });
+  }
 }
 
 /**
