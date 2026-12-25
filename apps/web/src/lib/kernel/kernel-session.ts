@@ -68,7 +68,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
       followAccount();
       const held = vault();
       return held?.store.getState().phase.kind === 'open' ? held : null;
-    }, deps.identity);
+    }, deps.identity, leftover.landed);
   const adding = queueOf(() => current);
   deps.watchIdentity(followAccount);
 

@@ -89,7 +89,7 @@ const NONE: readonly KernelCategory[] = [];
 
 /** Le lot vit hors de la feuille : la fermer le laisse finir tant que le coffre est ouvert. */
 function KeepingAll(props: KernelKeepSheetProps) {
-  const { session, owner, items, keptBefore = NONE, onEnd, onClose } = props;
+  const { session, owner, items, keptBefore = NONE, onEnd } = props;
   const [run, setRun] = useState<KernelKeepRun | null>(null);
   const told = useRef(onEnd);
   told.current = onEnd;
@@ -98,9 +98,6 @@ function KeepingAll(props: KernelKeepSheetProps) {
     setRun(started);
     return started.detach;
   }, [session, owner, items, keptBefore]);
-  // Un autre lot envoie déjà tout ceci : rien à montrer deux fois.
-  const isEmpty = run !== null && run.left().length + run.store.getState().kept.length === 0;
-  useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   return run === null ? null : <Keeping {...props} run={run} />;
 }
 
@@ -114,6 +111,9 @@ function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }:
   const [item] = run.left();
   const total = kept.length + run.left().length;
   const last = kept.at(-1);
+  // Un autre lot envoie déjà tout ceci, ou l'a gardé : rien à montrer deux fois.
+  const isEmpty = item === undefined && last === undefined;
+  useEffect(() => (isEmpty ? onClose() : undefined), [isEmpty, onClose]);
   if (item === undefined) return last === undefined ? null : <Kept total={total} name={items[0]?.name} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
     <div className="grid gap-2 overflow-y-auto px-4 pb-4">

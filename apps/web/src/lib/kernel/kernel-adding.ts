@@ -17,8 +17,9 @@ export type KernelAdding = {
  * fichier masque l'onglet, donc referme le coffre — et ne tient que des références à des fichiers de l'appareil, jamais un
  * contenu sorti du Kernel. Un échec garde l'élément : le reprendre repart de la MÊME instance, donc sans doublon.
  * Chaque élément porte son compte, et ne se range que sous lui.
+ * `onKept` : dit chaque élément gardé, même sorti de la file avant que la réponse arrive.
  */
-export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null) {
+export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null, onKept: (incoming: KernelIncoming) => void = () => undefined) {
   const store: StoreApi<readonly KernelAdding[]> = createStore<readonly KernelAdding[]>(() => []);
   let running = false;
   let sending: { readonly id: string; readonly stop: AbortController } | null = null;
@@ -53,8 +54,10 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
         sending = { id, stop };
         const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal);
         sending = null;
-        if (outcome.kept) drop(({ incoming }) => incoming.clientItemId !== id);
-        else update(id, outcome.problem === 'locked' || outcome.problem === 'category-closed' ? { kind: 'waiting' } : { kind: 'failed', problem: outcome.problem });
+        if (outcome.kept) {
+          drop(({ incoming }) => incoming.clientItemId !== id);
+          onKept(next.incoming);
+        } else update(id, outcome.problem === 'locked' || outcome.problem === 'category-closed' ? { kind: 'waiting' } : { kind: 'failed', problem: outcome.problem });
       }
     } finally {
       running = false;

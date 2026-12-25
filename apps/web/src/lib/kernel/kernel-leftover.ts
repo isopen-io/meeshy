@@ -26,6 +26,8 @@ export type KernelLeftover = {
   /** Tenu ici : qui s'en sert ne le relâche pas. */
   holds(incoming: KernelIncoming): boolean;
   settle(id: string): void;
+  /** La validation a fini par aboutir après la fin de son lot : il n'y a plus rien à reprendre, et la reprise en cours s'arrête. */
+  landed(incoming: KernelIncoming): void;
   /** Écarté : ce qui était en train d'être repris s'arrête. */
   clear(): void;
   /** Le compte change : tout s'arrête et s'oublie. */
@@ -99,6 +101,12 @@ export function createKernelLeftover(): KernelLeftover {
     },
     put: (items) => become([...without(items.map(({ id }) => id)), ...items.map((item) => (hasBegun(item) ? item : (item.held?.item ?? item)))]),
     settle: (id) => become(without([id])),
+    landed(incoming) {
+      const ids = store.getState().flatMap(({ id, held }) => (held?.incoming === incoming ? [id] : []));
+      if (ids.length === 0) return;
+      become(without(ids));
+      halt(ids);
+    },
     clear() {
       const ids = store.getState().map(({ id }) => id);
       become([]);

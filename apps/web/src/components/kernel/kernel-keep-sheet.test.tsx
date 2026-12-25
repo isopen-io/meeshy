@@ -336,6 +336,35 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     exit();
   });
 
+  test('verrouillé pendant la validation, qui aboutit ensuite : rien ne reste à reprendre, et la reprise ne garde pas le média une seconde fois (#25160)', async () => {
+    let reads = 0;
+    const s = await sheet(async () => ((reads += 1), photo()));
+    const { gateway } = s.bench;
+    let answer = (): void => undefined;
+    gateway.answer('/api/v1/me/kernel/items', () => {
+      const created = gateway.respond(gateway.seen.at(-1)!);
+      gateway.answer(`/api/v1/me/kernel/items/${[...gateway.items.keys()].at(-1)}/commit`, () => {
+        const committed = gateway.respond(gateway.seen.at(-1)!);
+        return new Promise((done) => (answer = () => done(committed)));
+      });
+      return created;
+    });
+    await s.typeCode(CODE);
+    await s.until('la validation partie', () => [...gateway.items.values()].some(({ state }) => state === 'COMMITTED'));
+    await mounter.unmountAll();
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.ends.map(({ reason }) => reason)).toEqual(['locked']);
+    expect(left(s)).toEqual(['m1']);
+    const { vault, exit } = s.session.enter();
+    await act(async () => void (await vault.unlock(CODE)));
+    const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: s.session.leftover.store.getState(), onEnd: () => undefined });
+    await act(async () => (answer(), settle(20)));
+    await act(async () => (run.allow(true), settle(50)));
+    expect([gateway.items.size, reads, left(s), run.left(), s.session.leftover.underWay.getState().size]).toEqual([1, 1, [], [], 0]);
+    run.detach();
+    exit();
+  });
+
   test('« Écarter » arrête aussi une reprise au code partie sans sa feuille (#25160)', async () => {
     const late = heldBack();
     const s = await begun(late);
