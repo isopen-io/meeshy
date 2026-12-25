@@ -1,13 +1,11 @@
 package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.kept.KernelKeptSource
-import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelServesKept
 
 /**
  * Le message [messageId] se garde-t-il ENTIER au Kernel (#26055) ? Seulement si ce serveur garde des messages
@@ -17,7 +15,7 @@ import me.meeshy.ui.component.kernel.LocalKernelKeep
 @Composable
 internal fun keepsWholeMessage(messageId: String?, kernelOffered: Boolean, state: ChatUiState): Boolean {
     val thread = LocalChatKernelKeep.current
-    val servesKept by LocalKernelKeep.current.servesKept.collectAsState()
+    val servesKept = kernelServesKept()
     return remember(messageId, thread, kernelOffered, servesKept, state.messages) {
         messageId != null && kernelOffered && servesKept && thread?.source(messageId) != null
     }

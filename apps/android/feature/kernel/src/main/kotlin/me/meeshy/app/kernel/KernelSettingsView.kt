@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +52,7 @@ import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackButton
+import me.meeshy.ui.component.kernel.kernelServesKept
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.kit.MeeshySectionHeader
 import me.meeshy.ui.component.kit.MeeshySectionHeaderForm
@@ -272,6 +274,7 @@ private fun SettingsMain(
                 }
             }
             if (failed) SettingProblem(facts.problem)
+            if (kernelServesKept()) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
         }
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(
@@ -380,11 +383,11 @@ private fun SettingSwitch(
 private fun SettingProblem(problem: KernelProblem?) = SettingLine(problemLine(problem ?: KernelProblem.GENERIC))
 
 @Composable
-private fun SettingLine(text: String) {
+private fun SettingLine(text: String, color: Color = MeeshyPalette.Error) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
-        color = MeeshyPalette.Error,
+        color = color,
         modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
     )
 }

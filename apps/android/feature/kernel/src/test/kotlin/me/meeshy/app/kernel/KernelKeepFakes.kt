@@ -12,6 +12,7 @@ import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
+import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.service.KernelCategory
@@ -288,6 +289,11 @@ internal object NoDeposits : KernelDepositingServiceProviding {
     override suspend fun uploadDepositPart(itemId: String, index: Int, bytes: ByteArray, token: String) = error("aucun ajout sans code ici")
     override suspend fun commitDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
     override suspend fun abandonDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
+}
+
+/** Une passerelle qui garde, ou non, des messages et des liens. */
+internal class KeptServing(served: Boolean) : KernelKeeping by KernelKeeping.Absent {
+    override val servesKept = MutableStateFlow(served)
 }
 
 /** « Réessayer » du compte des témoins. */

@@ -23,6 +23,7 @@ import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +107,23 @@ class KernelSettingsScreenTest {
 
         assertThat(removed).containsExactly(KernelCategory.VIDEO)
         assertThat(pages).isEmpty()
+    }
+
+    @Test
+    fun `folder codes say what a message opens with, only when the server keeps messages`() {
+        val line = "Kept in a message, photos and files open with the Kernel code."
+        val keeping = KeptServing(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalKernelKeep provides keeping) {
+                MeeshyTheme { KernelSettings(KernelSettingsPage.Main, facts(), actions(), onPage = {}) }
+            }
+        }
+        compose.onNodeWithText(line).assertDoesNotExist()
+
+        keeping.servesKept.value = true
+        compose.waitForIdle()
+
+        compose.onNodeWithText(line).assertExists()
     }
 
     @Test

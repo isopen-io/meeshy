@@ -2,8 +2,6 @@ package me.meeshy.ui.component.kernel
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import me.meeshy.sdk.model.KernelLinkMark
 
@@ -16,6 +14,6 @@ import me.meeshy.sdk.model.KernelLinkMark
 public fun rememberKernelLinkKeep(mark: KernelLinkMark?): (() -> Unit)? {
     val keeping = LocalKernelKeep.current
     LaunchedEffect(keeping) { keeping.refresh() }
-    val servesKept by keeping.servesKept.collectAsState()
+    val servesKept = kernelServesKept()
     return remember(keeping, mark, servesKept) { mark?.takeIf { servesKept }?.let { { keeping.keep(it) } } }
 }
