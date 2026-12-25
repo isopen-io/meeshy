@@ -57,6 +57,7 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
     val refusedNames = CopyOnWriteArrayList<String?>()
     val retries = CopyOnWriteArrayList<() -> Unit>()
+    val forgets = CopyOnWriteArrayList<() -> Unit>()
 
     override fun kept(items: List<KernelIncoming>) {
         kept += items
@@ -74,10 +75,11 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         unconfirmed.incrementAndGet()
     }
 
-    override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) {
+    override fun refused(reason: KernelKeepRefusal, name: String?, forget: () -> Unit, retry: () -> Unit) {
         refusals += reason
         refusedNames += name
         retries += retry
+        if (reason == KernelKeepRefusal.UNREACHABLE) forgets += forget else forget()
     }
 
     val withdrawals = AtomicInteger(0)

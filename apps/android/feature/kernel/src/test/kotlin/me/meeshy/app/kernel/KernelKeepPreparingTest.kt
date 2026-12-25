@@ -265,9 +265,65 @@ class KernelKeepPreparingTest {
         assertThat(source.read(0, source.size.toInt())).isEqualTo(bytes(300))
     }
 
+    private fun lent(onRelease: () -> Unit) =
+        KernelKeepRequest(url = "content://me.meeshy.app.fileprovider/scene_exports/a.mp4", source = KernelKeepSource.PUBLICATION, release = onRelease)
+
+    /** #22821 : « Réessayer » relisait un fichier de rendu que le refus venait d'effacer. */
+    @Test
+    fun `a lent file lives as long as its new try is offered, then is given back once`() = runBlocking {
+        var released = 0
+        val fetcher = SequenceFetcher(listOf(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE), KernelKeepFetch.Read(bytes(8))))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.keep(listOf(lent { released++ }))
+        withTimeout(2_000) { while (parts.announcer.refusals.isEmpty()) delay(5) }
+        preparingEnds(parts)
+        assertThat(released).isEqualTo(0)
+
+        parts.announcer.retries.single().invoke()
+        withTimeout(2_000) { parts.navigator.navigation.filterNotNull().first() }
+        preparingEnds(parts)
+        parts.announcer.forgets.single().invoke()
+
+        assertThat(fetcher.urls).hasSize(2)
+        assertThat(released).isEqualTo(1)
+    }
+
+    @Test
+    fun `a new try nobody asks for, or an account that leaves, gives the lent file back`() = runBlocking {
+        for (leaves in listOf(false, true)) {
+            var released = 0
+            val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))))
+            assertThat(available(parts)).isTrue()
+            parts.coordinator.keep(listOf(lent { released++ }))
+            withTimeout(2_000) { while (parts.announcer.forgets.isEmpty()) delay(5) }
+            preparingEnds(parts)
+
+            if (leaves) parts.account.state.value = "elle" else parts.announcer.forgets.single().invoke()
+
+            withTimeout(2_000) { while (released == 0) delay(5) }
+            parts.announcer.retries.single().invoke()
+            assertThat(released).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a rendering asked by an account that left is given back, never kept by the next one`() = runBlocking {
+        var released = 0
+        val fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8))))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        val rendered = parts.coordinator.gesture()
+
+        parts.account.state.value = "elle"
+        rendered(listOf(lent { released++ }))
+
+        assertThat(released).isEqualTo(1)
+        assertThat(fetcher.urls).isEmpty()
+    }
+
     @Test
     fun `the work file a host lends is given back once read, kept or refused, and at once when nothing starts`() = runBlocking {
-        fun lent(onRelease: () -> Unit) = KernelKeepRequest(url = "content://me.meeshy.app.fileprovider/scene_exports/a.mp4", source = KernelKeepSource.PUBLICATION, release = onRelease)
         for (answer in listOf(KernelKeepFetch.Read(bytes(8)), KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))) {
             var released = 0
             val fetcher = GatedFetcher(answer)

@@ -151,6 +151,12 @@ class KernelKeepCoordinator @Inject constructor(
     /** Les médias que la feuille à l'écran tient, jusqu'à ce qu'elle les remette à la garde. */
     private var shown: List<KernelIncoming> = emptyList()
 
+    /** Les lots refusés dont un nouvel essai se propose : leurs fichiers de travail vivent jusqu'à lui, ou jusqu'à l'abandon (#22821). */
+    private val refusedLots = mutableSetOf<RefusedLot>()
+
+    /** Comparé par IDENTITÉ : le même média refusé deux fois fait deux lots, chacun avec son nouvel essai. */
+    private class RefusedLot(val requests: List<KernelKeepRequest>)
+
     override val isAvailable: StateFlow<Boolean> =
         combine(account.owners, served, hasClient) { owner, verdict, client -> KernelKeepOffer.isAvailable(verdict, client, owner != null) }
             .stateIn(appScope, SharingStarted.Eagerly, false)
@@ -175,6 +181,7 @@ class KernelKeepCoordinator @Inject constructor(
                 if (owner != known) {
                     preparation?.cancel()
                     drop()
+                    synchronized(lock) { refusedLots.toList().also { refusedLots.clear() } }.forEach { release(it.requests) }
                 }
                 known = owner
                 if (owner != null) probe(owner)
@@ -223,8 +230,32 @@ class KernelKeepCoordinator @Inject constructor(
      * un second appui pendant ce temps est sans effet (comme iOS, `guard !isProcessing`), et l'indicateur le montre.
      */
     override fun keep(requests: List<KernelKeepRequest>) {
-        if (!prepare(requests, fetcher::fetch)) requests.forEach { it.release() }
+        if (!prepare(requests, fetcher::fetch)) release(requests)
     }
+
+    override fun gesture(): (List<KernelKeepRequest>) -> Unit {
+        val owner = account.current()
+        return { requests -> if (owner != null && account.current() == owner) keep(requests) else release(requests) }
+    }
+
+    private fun release(requests: List<KernelKeepRequest>) = requests.forEach { it.release() }
+
+    /** Un refus garde les fichiers du lot tant qu'un nouvel essai est offert ; le premier des deux gestes les prend, une fois. */
+    private fun refuse(
+        refused: KernelKeepPreparation.Outcome.Refused,
+        requests: List<KernelKeepRequest>,
+        owner: String?,
+        fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
+    ) {
+        val lot = RefusedLot(requests)
+        synchronized(lock) { refusedLots += lot }
+        announcer.refused(refused.reason, refused.name, forget = { if (settle(lot)) release(requests) }) {
+            if (settle(lot) && !(account.current() == owner && prepare(requests, fetch))) release(requests)
+        }
+        if (account.current() != owner && settle(lot)) release(requests)
+    }
+
+    private fun settle(lot: RefusedLot): Boolean = synchronized(lock) { refusedLots.remove(lot) }
 
     /**
      * Ce qu'une autre app partage vers Meeshy (#26192) : ses fichiers déjà copiés, puis son texte ou son lien en document.
@@ -239,18 +270,22 @@ class KernelKeepCoordinator @Inject constructor(
         if (requests.isEmpty() || !isAvailable.value) return false
         if (!preparing.compareAndSet(expect = false, update = true)) return false
         val owner = account.current()
+        val refused = AtomicBoolean(false)
         val job = appScope.launch {
             val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
                 prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items, owner))
                 account.current() != owner -> Unit
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason, prepared.name) { if (account.current() == owner) prepare(requests, fetch) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> {
+                    refused.set(true)
+                    refuse(prepared, requests, owner, fetch)
+                }
             }
         }
         preparation = job
         if (account.current() != owner) job.cancel()
         job.invokeOnCompletion {
-            requests.forEach { it.release() }
+            if (!refused.get()) release(requests)
             preparing.value = false
         }
         return true

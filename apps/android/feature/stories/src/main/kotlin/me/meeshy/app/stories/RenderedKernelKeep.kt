@@ -14,19 +14,23 @@ import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
 
 /**
  * **Garder le rendu** (#22821, miroir de `KernelRenderedKeep` d'iOS) : le fichier que l'export vient d'écrire part au Kernel
- * par l'adresse du `FileProvider`, est lu, puis effacé — gardé, refusé ou abandonné. `null` : l'export a échoué ou s'est
- * arrêté, et l'a déjà dit.
+ * par l'adresse du `FileProvider`, est lu, puis effacé — gardé, refusé, abandonné, ou le compte du geste sorti. L'appeler,
+ * c'est faire le geste ; ce qu'elle rend reçoit le fichier. `null` : l'export a échoué ou s'est arrêté, et l'a déjà dit.
  */
 @Composable
-fun rememberRenderedKernelKeep(): (File?) -> Unit {
+fun rememberRenderedKernelKeep(): () -> (File?) -> Unit {
     val context = LocalContext.current
     val keeper by rememberUpdatedState(rememberPublicationKernelKeeper())
     return remember(context) {
-        { file ->
-            if (file != null) {
-                val address = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                keeper.keepRendered(address.toString(), SceneExportPlan.mimeType(file.path)) { file.delete() }
+        {
+            val keep = keeper.rendering()
+            val receive: (File?) -> Unit = { file ->
+                if (file != null) {
+                    val address = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    keep(address.toString(), SceneExportPlan.mimeType(file.path)) { file.delete() }
+                }
             }
+            receive
         }
     }
 }
@@ -40,7 +44,7 @@ fun rememberSceneKernelKeep(key: String): (scenes: List<StoryItem>, accentHex: S
     return remember(projector, keep) {
         { items, accentHex ->
             val accent = accentHex ?: EXPORT_FALLBACK_ACCENT
-            export.renderWhole(items.map { it to projector.slideOf(it, accentHex = accent) }, keep)
+            export.renderWhole(items.map { it to projector.slideOf(it, accentHex = accent) }, keep())
         }
     }
 }

@@ -105,6 +105,12 @@ public interface KernelKeeping {
 
     public fun keep(requests: List<KernelKeepRequest>)
 
+    /**
+     * Un geste dont le média se PRÉPARE encore (le rendu d'une scène, #22821) : ce qu'il rend ne se garde que chez le compte
+     * qui l'a demandé ; un autre compte arrivé entre-temps rend le fichier de travail à son hôte, sans un mot.
+     */
+    public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
+
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}
 

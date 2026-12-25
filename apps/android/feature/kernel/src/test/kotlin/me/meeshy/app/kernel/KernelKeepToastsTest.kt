@@ -27,7 +27,7 @@ class KernelKeepToastsTest {
 
     @Test
     fun `a file this phone cannot hold right now is said short of memory, never too large for the Kernel`() {
-        toasts.refused(KernelKeepRefusal.DEVICE_MEMORY, name = null) {}
+        toasts.refused(KernelKeepRefusal.DEVICE_MEMORY, name = null, forget = {}) {}
 
         val said = center.current.value?.message
         assertThat(said).isEqualTo(context.getString(R.string.kernel_keep_device_memory))
@@ -51,7 +51,7 @@ class KernelKeepToastsTest {
         toasts.stopped(null, kept = 0, total = 5, failed = listOf("a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg")) {}
         assertThat(center.current.value!!.message.lines()[0]).isEqualTo("a.jpg · b.jpg · c.jpg · +2")
 
-        toasts.refused(KernelKeepRefusal.TOO_LARGE, name = long) {}
+        toasts.refused(KernelKeepRefusal.TOO_LARGE, name = long, forget = {}) {}
         val (name, reason) = center.current.value!!.message.lines()
         assertThat(name.length).isLessThan(40)
         assertThat(name).endsWith(".pdf")
@@ -63,7 +63,7 @@ class KernelKeepToastsTest {
         var tries = 0
         fun refuse() {
             tries++
-            toasts.refused(KernelKeepRefusal.UNREACHABLE, name = null) { refuse() }
+            toasts.refused(KernelKeepRefusal.UNREACHABLE, name = null, forget = {}) { refuse() }
         }
         refuse()
         val first = center.current.value!!
@@ -121,5 +121,22 @@ class KernelKeepToastsTest {
         assertThat(center.current.value!!.message.lines()).containsExactly(
             "b.jpg", context.getString(R.string.kernel_keep_maybeKept), context.getString(R.string.kernel_keep_partial, 1, 3),
         ).inOrder()
+    }
+
+    /** #22821 : ce que l'hôte a prêté attend la fin du nouvel essai offert, jamais plus longtemps que son toast. */
+    @Test
+    fun `un refus oublie ce qu'il tenait des que personne ne peut plus le reessayer`() {
+        var forgotten = 0
+        toasts.refused(KernelKeepRefusal.TOO_LARGE, name = "a.mp4", forget = { forgotten++ }) {}
+        assertThat(forgotten).isEqualTo(1)
+
+        toasts.refused(KernelKeepRefusal.UNREACHABLE, name = "b.mp4", forget = { forgotten++ }) {}
+        assertThat(forgotten).isEqualTo(1)
+        center.dismiss(checkNotNull(center.current.value).id)
+        assertThat(forgotten).isEqualTo(2)
+
+        toasts.refused(KernelKeepRefusal.UNREACHABLE, name = "c.mp4", forget = { forgotten++ }) {}
+        center.tap(checkNotNull(center.current.value).id)
+        assertThat(forgotten).isEqualTo(2)
     }
 }

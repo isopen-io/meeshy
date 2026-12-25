@@ -149,7 +149,7 @@ private fun ReelMenuButton(
                         }
                         ReelMenu.Action.KEEP_IN_KERNEL -> {
                             haptics.light()
-                            if (keepsFiles) reel.kernelKeep?.let(keeper::tap) else export.renderWhole(onRendered = keepRender)
+                            if (keepsFiles) reel.kernelKeep?.let(keeper::tap) else export.renderWhole(onRendered = keepRender())
                         }
                         ReelMenu.Action.PIN -> {
                             haptics.light()

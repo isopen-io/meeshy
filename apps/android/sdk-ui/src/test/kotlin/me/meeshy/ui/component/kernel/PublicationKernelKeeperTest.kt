@@ -84,6 +84,21 @@ class PublicationKernelKeeperTest {
         assertThat(keeping.kept.single()).hasSize(3)
     }
 
+    /** #22821 : le geste choisit le compte, et un rendu que rien ne garde s'efface. */
+    @Test
+    fun `a rendering is kept from a Meeshy address, and erased when nothing keeps it`() {
+        val keeping = RecordingKeep()
+        var erased = 0
+        PublicationKernelKeeper(keeping, isAvailable = true).rendering()("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
+        assertThat(keeping.kept).containsExactly(listOf("content://me.meeshy.app.fileprovider/a.mp4"))
+        assertThat(erased).isEqualTo(0)
+
+        PublicationKernelKeeper(keeping, isAvailable = true).rendering()("https://cdn.test/a.mp4", "video/mp4") { erased++ }
+        PublicationKernelKeeper(keeping, isAvailable = false).rendering()("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
+        assertThat(erased).isEqualTo(2)
+        assertThat(keeping.kept).hasSize(1)
+    }
+
     @Test
     fun `without the Kernel, or with one unreadable address, the verb does not exist`() {
         assertThat(PublicationKernelKeeper(RecordingKeep(), isAvailable = false).offers(three)).isFalse()

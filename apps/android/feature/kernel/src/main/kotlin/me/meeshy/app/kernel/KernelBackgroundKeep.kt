@@ -50,8 +50,11 @@ interface KernelKeepAnnouncing {
     /** On renonce à ce qui est peut-être gardé : seul le Kernel, ouvert, le dira. */
     fun unconfirmed()
 
-    /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. [name] : celui du média refusé, s'il en a un. */
-    fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit)
+    /**
+     * [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. [forget] : rien ne le relancera —
+     * aucun nouvel essai offert, ou celui offert s'en est allé. L'un OU l'autre, une fois. [name] : celui du média refusé.
+     */
+    fun refused(reason: KernelKeepRefusal, name: String?, forget: () -> Unit, retry: () -> Unit)
 
     /** Ce qui restait à garder est oublié : le toast qui proposait de réessayer s'en va. */
     fun retryWithdrawn()
