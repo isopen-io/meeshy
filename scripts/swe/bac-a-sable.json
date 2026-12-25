@@ -1,7 +1,0 @@
-{
-  "extends": ["default"],
-  "meta": { "name": "meeshy-swe", "description": "Le modèle local écrit et teste ; il ne lit ni secret, ni clé SSH, ni jeton GitHub (#26358)" },
-  "groups": { "include": ["node_runtime", "bun_runtime"] },
-  "network": { "block": false },
-  "workdir": { "access": "readwrite" }
-}

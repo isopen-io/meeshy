@@ -16,14 +16,19 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     case music
     /// Les messages gardés (#26055) : un dossier à part, sans code propre.
     case messages
+    /// Les liens des publications gardées (#26059), dans le même dossier que les messages.
+    case publications
+    /// Les liens des communautés gardées (#26059).
+    case communities
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
-    /// « Conversations » n'est là que si ce serveur sait en garder. Quand on choisit une pièce à envoyer, elle se lit seulement.
-    /// Elle suit « Récents » : au bout de la rangée, elle resterait hors de l'écran à l'ouverture.
+    /// « Conversations », « Publications » et « Communautés » ne sont là que si ce serveur sait en garder. Quand on choisit une pièce à
+    /// envoyer, elles se lisent seulement. Elles suivent « Récents » : au bout de la rangée, elles resteraient hors de
+    /// l'écran à l'ouverture.
     static func scrolling(servesMessages: Bool) -> [KernelHomeChip] {
-        servesMessages ? [.recents, .messages] + scrolling.dropFirst() : scrolling
+        servesMessages ? [.recents, .messages, .publications, .communities] + scrolling.dropFirst() : scrolling
     }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
@@ -33,6 +38,9 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
 
+    /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part, sans recherche.
+    var isKept: Bool { [.messages, .publications, .communities].contains(self) }
+
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
     var folder: KernelCategory? {
         switch self {
@@ -40,7 +48,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
         case .videos: return .video
         case .documents: return .document
         case .music: return .audio
-        case .recents, .messages, .settings: return nil
+        case .recents, .messages, .publications, .communities, .settings: return nil
         }
     }
 }
