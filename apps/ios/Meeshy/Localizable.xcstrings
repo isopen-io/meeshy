@@ -122330,7 +122330,7 @@
             "value": "Questo messaggio sembra essere in %@."
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Esta mensagem parece estar em %@."
@@ -122377,7 +122377,7 @@
             "value": "Questo testo sembra essere in %@."
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Este texto parece estar em %@."
@@ -122424,7 +122424,7 @@
             "value": "Chiudi senza inviare"
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Fechar sem enviar"
@@ -122471,7 +122471,7 @@
             "value": "Mantieni in %@"
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Manter em %@"
@@ -122518,7 +122518,7 @@
             "value": "Mantieni in %@"
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Manter em %@"
@@ -122565,7 +122565,7 @@
             "value": "Pubblica in %@"
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Publicar em %@"
@@ -122612,7 +122612,7 @@
             "value": "Invia in %@"
           }
         },
-        "pt": {
+        "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "Enviar em %@"
