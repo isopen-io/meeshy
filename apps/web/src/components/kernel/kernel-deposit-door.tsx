@@ -22,8 +22,8 @@ export type KernelDepositLot = {
   /** Un média touché dans une publication : on demande d'abord quoi garder. `null` rendu : renoncé. */
   readonly choose: (() => Promise<readonly KernelKeepItem[] | null>) | null;
   readonly onEnd: (end: KernelKeepEnd) => void;
-  /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur. */
-  readonly onCode: (rest: readonly KernelKeepItem[]) => void;
+  /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur ; elle sait ce qui est déjà gardé. */
+  readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelCategory[]) => void;
 };
 
 /** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */
@@ -59,19 +59,23 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
     session.leftover.put(rest);
     onEnd({ reason, kept, rest });
   };
+  const askCode = (rest: readonly KernelKeepItem[]): void => {
+    if (kept.length > 0) session.leftover.put(rest);
+    onCode(rest, kept);
+  };
   try {
     for (const [at, item] of items.entries()) {
       const read = await item.read(life.signal).catch(() => 'generic' as const);
       if (life.signal.aborted) return typeof read === 'string' ? undefined : read.release();
       if (typeof read === 'string') return finish(read, items.slice(at));
       const rest = [holding(item, read), ...items.slice(at + 1)];
-      if (pin.keys[read.category] === undefined) return onCode(rest);
+      if (pin.keys[read.category] === undefined) return askCode(rest);
       try {
         await depositor.deposit(read, pin, life.signal);
       } catch (error) {
         if (life.signal.aborted) return read.release();
         const obstacle = depositObstacleOf(error);
-        return obstacle === 'needs-code' || obstacle === 'code-required' ? onCode(rest) : finish(problemOf(error), rest);
+        return obstacle === 'needs-code' || obstacle === 'code-required' ? askCode(rest) : finish(problemOf(error), rest);
       }
       if (life.signal.aborted) return;
       session.leftover.settle(item.id);

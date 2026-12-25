@@ -8,6 +8,7 @@ import { kernelCategoryOf, type KernelIncoming } from '@/lib/kernel/kernel-incom
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
+import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
@@ -55,14 +56,14 @@ const whenSeen = (say: () => void): void => {
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
 export function openKernelKeep({ lot, source, owner }: { readonly lot: KernelKeepLot; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
   const items = lot.medias.map((media): KernelKeepItem => ({ id: media.id, name: media.originalName, category: kernelCategoryOf(media.mimeType), read: (signal) => readMedia(media, source, signal) }));
-  return openSheet(items, owner, lot.shown);
+  return openSheet(items, owner, { shown: lot.shown });
 }
 
 /** Reprend, coffre ouvert, ce qu'un lot arrêté n'a pas gardé (#24422). */
 export const resumeKernelKeep = (): Promise<void> => openSheet(kernelSession.leftover.store.getState(), kernelSession.account());
 
-/** `asksCode` : l'ajout sans code vient d'être refusé, on ne le retente pas. */
-async function openSheet(items: readonly KernelKeepItem[], owner: string | null, shown?: number, asksCode = false): Promise<void> {
+/** `keptBefore` : l'ajout sans code vient d'être refusé, on ne le retente pas ; et ce qu'il avait déjà gardé. */
+async function openSheet(items: readonly KernelKeepItem[], owner: string | null, { shown, keptBefore }: { readonly shown?: number | undefined; readonly keptBefore?: readonly KernelCategory[] } = {}): Promise<void> {
   const language = currentInterfaceLanguage();
   await loadKernelCatalog(language);
   if (owner === null || kernelSession.account() !== owner) return;
@@ -71,7 +72,7 @@ async function openSheet(items: readonly KernelKeepItem[], owner: string | null,
     whenSeen(() => {
       if (kernelSession.account() === owner) showFeedbackPill(keepEndPill(end, text, () => void openSheet(end.rest, owner)));
     });
-  const isTaken = !asksCode && (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, choose: shown === undefined || items.length < 2 ? null : () => chooseWhatToKeep(items, shown, text), onEnd: ended, onCode: (rest) => void openSheet(rest, owner, undefined, true) }));
+  const isTaken = keptBefore === undefined && (await keepWithoutCode({ session: kernelSession, depositor: kernelDepositorOf(owner), owner, items, choose: shown === undefined || items.length < 2 ? null : () => chooseWhatToKeep(items, shown, text), onEnd: ended, onCode: (rest, kept) => void openSheet(rest, owner, { keptBefore: kept }) }));
   if (isTaken || kernelSession.account() !== owner) return;
   const container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
@@ -89,5 +90,5 @@ async function openSheet(items: readonly KernelKeepItem[], owner: string | null,
     close();
     navigate(href('kernel'));
   };
-  root.render(<AccountKeep session={kernelSession} owner={owner} items={items} {...(shown === undefined ? {} : { shown })} text={text} onEnd={ended} onClose={close} onOpenKernel={openKernel} />);
+  root.render(<AccountKeep session={kernelSession} owner={owner} items={items} {...(shown === undefined ? {} : { shown })} {...(keptBefore === undefined ? {} : { keptBefore })} text={text} onEnd={ended} onClose={close} onOpenKernel={openKernel} />);
 }

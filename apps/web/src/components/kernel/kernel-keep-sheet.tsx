@@ -6,9 +6,9 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { Sheet } from '@/components/sheet';
 import type { KernelText } from '@/lib/i18n-kernel';
-import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem, type KernelKeepRun } from '@/lib/kernel/kernel-keep-run';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
+import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
@@ -23,6 +23,8 @@ export type KernelKeepSheetProps = {
   readonly items: readonly KernelKeepItem[];
   /** Le média touché, quand il y en a plusieurs : on demande d'abord « la publication ou ce média ». */
   readonly shown?: number;
+  /** Ce que ce lot a déjà gardé sans code, avant que le code soit demandé (#25160). */
+  readonly keptBefore?: readonly KernelCategory[];
   readonly text: KernelText;
   readonly names: readonly string[];
   readonly sendPasswordLink: () => Promise<boolean>;
@@ -66,12 +68,12 @@ export function Choice({ items, touched, onChoose }: { readonly items: readonly 
   );
 }
 
-function Kept({ items, category, onClose, onOpenKernel }: Pick<KernelKeepSheetProps, 'items' | 'onClose' | 'onOpenKernel'> & { readonly category: KernelIncoming['category'] }) {
+function Kept({ total, name, category, onClose, onOpenKernel }: Pick<KernelKeepSheetProps, 'onClose' | 'onOpenKernel'> & { readonly total: number; readonly name: string | undefined; readonly category: KernelCategory }) {
   const text = useKernelText();
-  const isMany = items.length > 1;
+  const isMany = total > 1;
   return (
     <div role="status" className="px-4 pb-4">
-      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={isMany ? text.count('kernel.web.keep.doneMany', items.length) : text.say('kernel.keep.done', text.say(TAB_NAMES[category]))} body={isMany ? undefined : items[0]?.name}>
+      <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={isMany ? text.count('kernel.web.keep.doneMany', total) : text.say('kernel.keep.done', text.say(TAB_NAMES[category]))} body={isMany ? undefined : name}>
         <ActionButton onClick={onClose} data={{ 'data-kernel-action': 'keep-close' }}>
           {text.say('kernel.close')}
         </ActionButton>
@@ -83,35 +85,38 @@ function Kept({ items, category, onClose, onOpenKernel }: Pick<KernelKeepSheetPr
   );
 }
 
+const NONE: readonly KernelCategory[] = [];
+
 /** Le lot vit hors de la feuille : la fermer le laisse finir tant que le coffre est ouvert. */
 function KeepingAll(props: KernelKeepSheetProps) {
-  const { session, owner, items, onEnd } = props;
+  const { session, owner, items, keptBefore = NONE, onEnd } = props;
   const [run, setRun] = useState<KernelKeepRun | null>(null);
   const told = useRef(onEnd);
   told.current = onEnd;
   useEffect(() => {
-    const started = createKernelKeepRun({ session, owner, items, onEnd: (end) => told.current(end) });
+    const started = createKernelKeepRun({ session, owner, items, keptBefore, onEnd: (end) => told.current(end) });
     setRun(started);
     return started.detach;
-  }, [session, owner, items]);
+  }, [session, owner, items, keptBefore]);
   return run === null ? null : <Keeping {...props} run={run} />;
 }
 
-function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }: KernelKeepSheetProps & { readonly run: KernelKeepRun }) {
+function Keeping({ run, items, keptBefore = NONE, names, sendPasswordLink, onClose, onOpenKernel }: KernelKeepSheetProps & { readonly run: KernelKeepRun }) {
   const text = useKernelText();
   const { vault } = run;
   const threshold = useKernelThreshold(vault);
   const { kept, incoming, problem } = useStore(run.store);
   const isReadable = useStore(vault.store, ({ readable }) => incoming !== null && readable.includes(incoming.category));
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
-  const item = items[kept.length];
+  const item = items[kept.length - keptBefore.length];
+  const total = keptBefore.length + items.length;
   const last = kept.at(-1);
-  if (item === undefined) return last === undefined ? null : <Kept items={items} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
+  if (item === undefined) return last === undefined ? null : <Kept total={total} name={items[0]?.name} category={last} onClose={onClose} onOpenKernel={onOpenKernel} />;
   return (
     <div className="grid gap-2 overflow-y-auto px-4 pb-4">
       {kept.length === 0 ? null : (
         <p role="status" className="text-center text-caption" style={INK_2}>
-          {text.say('kernel.keep.partial', kept.length, items.length)}
+          {text.say('kernel.keep.partial', kept.length, total)}
         </p>
       )}
       <p className="truncate text-center text-body font-medium" style={INK}>

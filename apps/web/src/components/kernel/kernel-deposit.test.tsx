@@ -7,7 +7,7 @@ import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelItemRow } from '@/lib/kernel/kernel-wire';
+import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
@@ -42,7 +42,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
   const leftover = createKernelLeftover();
-  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[] };
+  const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[], keptBefore: [] as (readonly KernelCategory[])[] };
   const keep = (items: readonly KernelKeepItem[], choose: KernelDepositLot['choose'] = null): Promise<boolean> =>
     keepWithoutCode({
       session: { leftover, account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
@@ -51,7 +51,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
       items,
       choose,
       onEnd: (end) => void seen.ends.push(end),
-      onCode: (rest) => void seen.code.push(rest),
+      onCode: (rest, kept) => void (seen.code.push(rest), seen.keptBefore.push(kept)),
     });
   const become = (next: string | null): void => {
     who = next;
@@ -103,6 +103,19 @@ describe('garder sans code (#25160)', () => {
     expect(await rest?.[0]?.read(new AbortController().signal)).toBe(first);
     first.release();
     expect(await rest?.[0]?.read(new AbortController().signal)).toBe(first);
+  });
+
+  test('un lot entamé puis refusé : la feuille sait ce qui est gardé, et le reste se reprend même sans elle', async () => {
+    const d = await door();
+    const path = '/api/v1/me/kernel/deposits';
+    const refuseNext = async (): Promise<KernelIncoming> => {
+      d.bench.gateway.answer(path, () => d.bench.gateway.refuse(409, 'KERNEL_DEPOSIT_INBOX_FULL'));
+      return photo('soir.jpg');
+    };
+    await d.keep([itemOf(async () => photo()), itemOf(refuseNext, 'm2'), itemOf(async () => photo(), 'm3')]);
+    await until('le code', () => d.seen.code.length === 1);
+    expect([d.bench.gateway.items.size, d.seen.keptBefore]).toEqual([1, [['IMAGE']]]);
+    expect(d.leftover.store.getState().map(({ id }) => id)).toEqual(['m2', 'm3']);
   });
 
   test('sans réseau : ce qui manque se dit, et « Réessayer » reprend le même élément', async () => {

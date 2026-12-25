@@ -6,6 +6,7 @@ import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
+import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
@@ -30,7 +31,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
-}, initially = 'u:lea', more: readonly KernelKeepItem[] = []) {
+}, initially = 'u:lea', more: readonly KernelKeepItem[] = [], keptBefore: readonly KernelCategory[] = []) {
   const bench = await kernelBench();
   await prepare(bench);
   let who = initially;
@@ -55,6 +56,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
       items={items}
       onEnd={(end) => void seen.ends.push(end)}
       {...(more.length === 0 ? {} : { shown: 0 })}
+      keptBefore={keptBefore}
       text={kernelTextOf('fr')}
       names={['lea']}
       sendPasswordLink={async () => true}
@@ -278,6 +280,34 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(left(s)).toEqual([]);
     run.detach();
     exit();
+  });
+
+  test('un lot déjà entamé sans code (#25160) : la feuille le compte, et la fermer dit ce qui manque', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], ['VIDEO', 'IMAGE']);
+    await s.says('2 sur 3 déjà gardés');
+    await mounter.unmountAll();
+    expect(s.seen.ends.map(({ kept, rest }) => [kept, rest.map(({ id }) => id)])).toEqual([[['VIDEO', 'IMAGE'], ['m1']]]);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', message: expect.stringContaining('2 sur 3 déjà gardés') });
+    expect(left(s)).toEqual(['m1']);
+  });
+
+  test('un lot déjà entamé sans code se finit avec le code, et se dit entier', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', [], ['VIDEO']);
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  test('fermer la feuille n’efface pas l’élément que le reliquat tient (#25160)', async () => {
+    const incoming = photo();
+    incoming.provenance.startsWithDeposit({ folder: 'IMAGE' } as never);
+    const s = await sheet(async () => incoming);
+    await act(async () => settle(10));
+    await act(async () => s.session.leftover.put([{ id: 'm1', name: 'plage.jpg', category: 'IMAGE', held: { incoming, item: { id: 'm1', name: 'plage.jpg', category: 'IMAGE', read: async () => photo() } }, read: async () => incoming }]));
+    await mounter.unmountAll();
+    expect(incoming.itemKey()).not.toBeNull();
+    await act(async () => s.session.leftover.clear());
+    expect(incoming.itemKey()).toBeNull();
   });
 
   test('le nombre de médias gardés s’accorde en arabe', async () => {
