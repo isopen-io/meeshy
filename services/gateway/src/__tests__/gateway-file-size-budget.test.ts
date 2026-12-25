@@ -220,7 +220,9 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // présence ont chacun leur fichier (`offlineReplay.ts`,
   // `presenceSnapshotEntries.ts`), et leurs lignes sont rendues au dépôt.
   'socketio/MeeshySocketIOManager.ts': 3083,
-  'services/message-translation/MessageTranslationService.ts': 3303,
+  // #26467 — 3303 → 2662 : ranger une traduction vit dans `MessageTranslationStore.ts`,
+  // retenir les pistes déjà livrées dans `DeliveredTracks.ts`.
+  'services/message-translation/MessageTranslationService.ts': 2662,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2114,

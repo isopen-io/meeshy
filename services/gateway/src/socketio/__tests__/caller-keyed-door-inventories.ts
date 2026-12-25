@@ -255,7 +255,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/e2ee/signal-conversation-admission.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['services/external-conversation/open-external-conversation.ts#clause:userId, isActive: true', 'clause-par-utilisateur-sans-conversation'],
   ['services/message-translation/MessageTranslationService.ts#clause:id: attachment.message.senderId', 'clause-par-cle-primaire'],
-  ['services/message-translation/MessageTranslationService.ts#clause:id: message.senderId', 'clause-par-cle-primaire'],
+  ['services/message-translation/MessageTranslationStore.ts#clause:id: senderId', 'clause-par-cle-primaire'],
   ['services/messaging/MessageProcessor.ts#clause:id: senderId', 'clause-par-cle-primaire'],
   ['services/messaging/MessageProcessor.ts#clause:id: senderParticipantId', 'clause-par-cle-primaire'],
   ['services/messaging/MessagingService.ts#clause:id: participantId', 'clause-par-cle-primaire'],
