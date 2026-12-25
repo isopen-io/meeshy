@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import SwiftUI
+import MeeshySDK
 @testable import MeeshyUI
 
 /// K51 — la marque de traduction lue comme des VALEURS : le mode déduit, la bascule
