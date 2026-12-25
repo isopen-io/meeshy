@@ -1,5 +1,7 @@
 import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import type { TranslationFailureCode, TranslationRequest } from '@meeshy/shared/types/translation-request';
 
@@ -10,6 +12,8 @@ import { translationEntryKey, translationRequestStore, type TranslationPlace } f
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { translationHostOf, WithTranslation, type TranslationGesture } from '@/test-support/message-translation';
+
+import { IOS_ALIAS_PATH, loadIosSchemes, resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contrast.mjs';
 
 import { Bubble } from './bubble';
 import { FocalRow } from './focal-row';
@@ -88,6 +92,43 @@ describe('une rangée ne se rend à nouveau que pour ses propres demandes (#2642
     expect(seen.length).toBe(rendered + 1);
     expect(seen.at(-1)?.action).toEqual({ action: 'translate', language: 'fr', state: 'pending' });
   });
+});
+
+describe('sur une bulle à soi, ce qui arrive à la traduction se lit à l’encre entière (#26426)', () => {
+  const sheet = readFileSync(fileURLToPath(new URL('../styles/message-translation.css', import.meta.url)), 'utf8');
+  const aliases = Object.fromEntries([...readFileSync(IOS_ALIAS_PATH, 'utf8').matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]));
+  type Rgba = ReturnType<typeof resolveColor>;
+  const over = (top: Rgba, bottom: Rgba): Rgba => ({ r: top.r * top.a + bottom.r * (1 - top.a), g: top.g * top.a + bottom.g * (1 - top.a), b: top.b * top.a + bottom.b * (1 - top.a), a: 1 });
+  const inkOnOwnBubble = (property: string): string => {
+    const declared = new RegExp(`\\.translation-on-own-bubble\\s*\\{[^}]*?${property}:\\s*([^;]+);`).exec(sheet);
+    if (declared?.[1] === undefined) throw new Error(`${property} n’est pas remise sur une bulle à soi`);
+    return declared[1].trim();
+  };
+  const markUnder = async (message: Message) => {
+    const node = SKINS.bulle?.(placeOf(message), { languages: NOTHING_SERVED });
+    const host = await mounter.mount(<WithTranslation host={translationHostOf()}>{node}</WithTranslation>);
+    return host.querySelector('[data-kit-translation-mark]');
+  };
+
+  test('la bulle à soi pose sa marque sous l’encre de la marque, la bulle reçue non', async () => {
+    const mine = await markUnder(messageOf({ senderId: 'u-me' }));
+    expect(mine).not.toBeNull();
+    expect(mine?.closest('.translation-on-own-bubble')).not.toBeNull();
+    await mounter.unmountAll();
+    const received = await markUnder(messageOf());
+    expect(received).not.toBeNull();
+    expect(received?.closest('.translation-on-own-bubble')).toBeNull();
+  });
+
+  for (const [scheme, tokens] of Object.entries(loadIosSchemes()))
+    test(`${scheme} : en cours, en attente, à retenter, indisponible y tiennent le contraste de l’encre posée sur la marque, plus que celle du pied`, () => {
+      const vars = { ...aliases, ...tokens };
+      const bubble = resolveColor('var(--color-bubble-mine)', vars);
+      const against = (ink: Rgba): number => wcagContrastRatio(over(ink, bubble), bubble);
+      const full = against(resolveColor('var(--color-ios-on-brand)', vars));
+      expect(full).toBeGreaterThan(against(resolveColor('var(--color-meta-mine)', vars)));
+      for (const property of ['--kit-translation-status-ink', '--kit-translation-error-ink']) expect(against(resolveColor(inkOnOwnBubble(property), vars))).toBe(full);
+    });
 });
 
 for (const [skin, row] of Object.entries(SKINS))
