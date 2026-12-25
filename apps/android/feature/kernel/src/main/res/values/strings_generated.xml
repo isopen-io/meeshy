@@ -214,4 +214,5 @@
     <string name="kernel_vault_a11y_opening">Code accepted, the vault is opening</string>
     <string name="kernel_viewer_error">Can\'t open this file</string>
     <string name="kernel_viewer_noPreview">Preview unavailable for this file type</string>
+    <string name="kernel_viewer_seek">Skip forward or back</string>
 </resources>

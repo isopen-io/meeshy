@@ -226,4 +226,5 @@
     <string name="kernel_vault_a11y_opening">الرمز صحيح، الخزنة تُفتح</string>
     <string name="kernel_viewer_error">تعذّر فتح هذا الملف</string>
     <string name="kernel_viewer_noPreview">المعاينة غير متاحة لهذا النوع من الملفات</string>
+    <string name="kernel_viewer_seek">التقدّم أو الرجوع</string>
 </resources>

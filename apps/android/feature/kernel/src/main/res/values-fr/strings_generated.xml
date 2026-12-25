@@ -217,4 +217,5 @@
     <string name="kernel_vault_a11y_opening">Code accepté, le coffre s\'ouvre</string>
     <string name="kernel_viewer_error">Impossible d\'ouvrir ce fichier</string>
     <string name="kernel_viewer_noPreview">Aperçu indisponible pour ce type de fichier</string>
+    <string name="kernel_viewer_seek">Avancer ou reculer</string>
 </resources>
