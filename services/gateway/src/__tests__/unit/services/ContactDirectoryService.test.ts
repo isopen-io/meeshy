@@ -4,6 +4,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -74,7 +75,7 @@ function makePrisma(options: {
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       // Le double DISTINGUE les deux requêtes : « qui m'a bloqué ? »
       // (`blockedUserIds: { has }`) et les CANDIDATS du carnet. Un double qui
       // rend les mêmes lignes aux deux ferait passer tout candidat pour un
@@ -83,7 +84,7 @@ function makePrisma(options: {
         args?.where?.blockedUserIds ? bloqueurs.map((id: string) => ({ id })) : users
       ),
       findUnique: jest.fn<any>().mockResolvedValue(owner),
-    },
+    }),
     userContact: {
       upsert: jest.fn<any>().mockImplementation(async (args: any) => args),
       findMany: jest.fn<any>().mockResolvedValue(existing),

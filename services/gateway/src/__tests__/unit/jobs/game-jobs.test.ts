@@ -113,6 +113,17 @@ describe('GameNightlyJob', () => {
 
     expect(await job.runIfDue(new Date('2026-10-06T03:30:00Z'))).toBe(true);
   });
+
+  it('règle une fois par nuit les saisons laissées sans récompense ; leur échec ne fait pas refaire les deux balayages (#26477)', async () => {
+    const service = rarity();
+    const settleForgotten = jest.fn<(now?: Date) => Promise<number>>().mockRejectedValue(new Error('down'));
+    const job = new GameNightlyJob({} as never, service as never, claims(), { settleForgotten });
+
+    expect(await job.runIfDue(new Date('2026-10-06T03:00:00Z'))).toBe(true);
+    expect(await job.runIfDue(new Date('2026-10-06T03:30:00Z'))).toBe(false);
+
+    expect(settleForgotten).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('GameNightlyJob — une fois par jour pour TOUTE la passerelle (#9691)', () => {

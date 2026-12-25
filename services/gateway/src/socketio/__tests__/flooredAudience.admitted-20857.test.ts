@@ -148,7 +148,7 @@ describe('#20857 — les deux canaux « room directe » adressent l’audience A
     const audience = await flooredAudience(prismaOf(participants()) as never, CONV, MSG, undefined, { protection: NU });
     if (audience.kind !== 'ok') throw new Error('audience irrésolue');
     const retirees: string[] = [];
-    const cible = { emit: jest.fn(), except: (room: string) => { retirees.push(room); return cible; } };
+    const cible = { emit: jest.fn(), except: (room: string | string[]) => { retirees.push(...[room].flat()); return cible; } };
 
     const servie = targetWithout(cible, audience.exceptRooms);
 

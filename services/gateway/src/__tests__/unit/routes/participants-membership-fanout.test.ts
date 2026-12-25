@@ -78,7 +78,7 @@ function createRecordingIO(emitted: EmittedEvent[]) {
     },
   });
   return {
-    to: (room: string) => chain([room], []),
+    to: (room: string | string[]) => chain([room].flat(), []),
     in: jest.fn<any>().mockReturnValue({
       fetchSockets: jest.fn<any>().mockResolvedValue([{ leave: jest.fn() }]),
     }),

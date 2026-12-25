@@ -106,7 +106,7 @@ const GUEST = { userId: GUEST_ID, participantId: GUEST_ID, type: 'anonymous' as 
 const conversationRow = () => ({
   id: CONV_MINE, identifier: 'id-mine', type: 'group', title: 'T', description: null,
   avatar: null, banner: null, communityId: null, isActive: true, closedAt: null,
-  memberCount: 42, lastMessageAt: new Date('2026-07-02T10:00:00Z'), defaultWriteRole: 'everyone',
+  memberCount: 0, lastMessageAt: new Date('2026-07-02T10:00:00Z'), defaultWriteRole: 'everyone',
   isAnnouncementChannel: false, slowModeSeconds: 0, encryptionMode: null,
   encryptionProtocol: null, autoTranslateEnabled: true,
   createdAt: new Date('2026-07-02T00:00:00Z'), updatedAt: new Date('2026-07-02T10:00:00Z'),
@@ -130,9 +130,12 @@ const guestParticipantStore = () => jest.fn<any>().mockImplementation((args: any
   return Promise.resolve([{ id: GUEST_ID, conversationId: CONV_MINE }]);
 });
 
+/** L'effectif se compte dans `Participant` ; la colonne de la ligne vaut 0, comme en base. */
+const activeMembers = jest.fn<any>().mockResolvedValue([{ conversationId: CONV_MINE, _count: { _all: 42 } }]);
+
 const syncAs = async (collection: string, authContext: Record<string, unknown>) => {
   const prisma = makePrisma({
-    participant: { findMany: guestParticipantStore() },
+    participant: { findMany: guestParticipantStore(), groupBy: activeMembers },
     conversation: { findMany: jest.fn<any>().mockResolvedValue([conversationRow()]) },
   });
   const app = await buildApp(prisma, authContext as never);

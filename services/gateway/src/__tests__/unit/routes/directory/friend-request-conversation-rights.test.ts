@@ -94,6 +94,7 @@ function prismaDouble() {
       updateMany: jest.fn<any>(async () => ({ count: 1 })),
     },
     pairInteractionDay: { findMany: jest.fn<any>(async () => []) },
+    participant: { findMany: jest.fn<any>(async () => []) },
     conversation: {
       // Aucune conversation directe préexistante : l'acceptation en CRÉE une,
       // et c'est cette création qui porte la table de droits.

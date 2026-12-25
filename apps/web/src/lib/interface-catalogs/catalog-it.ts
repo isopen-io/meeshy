@@ -988,6 +988,7 @@ const it = {
   'send.failure.offline': 'rete non disponibile',
   'send.failure.timeout': 'il server non ha risposto',
   'send.failure.uploadPartial': 'impossibile caricare un allegato',
+  'send.failure.pieceMissing': 'l’allegato non è più su questo dispositivo: scarta l’invio e allegalo di nuovo',
   'send.failure.cancelled': 'invio annullato',
   'transfer.upload.cancel': 'Annulla l’invio',
   'transfer.download.label': 'Salvataggio in corso',

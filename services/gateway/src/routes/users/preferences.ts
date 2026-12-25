@@ -4,10 +4,9 @@ import { issueSearchId } from '../../services/social/searchFingerprint';
 import { logError } from '../../utils/logger';
 import { buildPaginationMeta } from '../../utils/pagination';
 import { sendSuccess, sendPaginatedSuccess, sendUnauthorized, sendNotFound, sendInternalError } from '../../utils/response.js';
-import {
-  CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY,
-  resolveDashboardPreviews,
-} from './dashboardRecentPreview';
+import { resolveDashboardPreviews } from './dashboardRecentPreview';
+import { readDashboardCommunities, readDashboardConversations } from './dashboardReads';
+import { authoredMessageCounter } from '../../services/messaging/authoredMessages';
 import {
   userMinimalSchema,
   errorResponseSchema,
@@ -32,12 +31,12 @@ import { profileFiguresOpen } from '../../services/relations/profileFigures';
 import { contentCountReaderFor } from '../../services/posts/authorContentCounts';
 import { keepDiscoverable } from '../../services/profile-discoverability';
 import { AVATAR_RING_COLUMN, servedPerson } from '../../services/appearance/authorProfileDecor';
-import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS } from '../communities/serialization';
 import { targetHasBlockedViewer } from './profile-block-gate';
 import { admitProfileIdentity } from './profile-identity-budget';
 import { ownerIsActive } from '../../services/profile-addresses/address-link-gate';
 import { computeETag, ifNoneMatchMatches } from '../../utils/etag';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Get dashboard statistics for authenticated user
@@ -176,133 +175,21 @@ export async function getDashboardStats(fastify: FastifyInstance) {
       const userId = authContext.userId;
       fastify.log.info(`[DASHBOARD] Getting stats for user ${userId}`);
 
+      const now = Date.now();
+      const [today, thisWeek] = [new Date(now - DAY_MS), new Date(now - 7 * DAY_MS)];
+      const countAuthored = await authoredMessageCounter(fastify.prisma, userId);
       const [
-        totalConversations,
-        activeConversations,
-        recentConversations,
-        totalCommunities,
-        recentCommunities,
+        { totalConversations, activeConversations, recentConversations },
+        { totalCommunities, recentCommunities },
         messagesThisWeek,
         totalLinks,
         translationsToday
       ] = await Promise.all([
-        fastify.prisma.participant.count({
-          where: {
-            userId,
-            isActive: true
-          }
-        }),
-        fastify.prisma.participant.count({
-          where: {
-            userId,
-            isActive: true,
-            conversation: {
-              messages: {
-                some: {
-                  createdAt: {
-                    gte: new Date(Date.now() - 24 * 60 * 60 * 1000)
-                  },
-                  deletedAt: null
-                }
-              }
-            }
-          }
-        }),
-        fastify.prisma.conversation.findMany({
-          where: {
-            participants: {
-              some: {
-                userId,
-                isActive: true
-              }
-            }
-          },
-          select: {
-            id: true,
-            identifier: true,
-            title: true,
-            type: true,
-            avatar: true,
-            updatedAt: true,
-            // #16590 — l'aperçu est LU par le bloc PARTAGÉ de la ligne de
-            // liste, jamais par une projection de quatre champs écrite ici :
-            // c'était la troisième copie, et elle avait perdu le bloc de
-            // protection, l'exclusion des avis de capture et le Prisme.
-            messages: CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY,
-            participants: {
-              where: { isActive: true },
-              take: 5,
-              select: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatar: true
-                  }
-                }
-              }
-            }
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 5
-        }),
-        fastify.prisma.communityMember.count({
-          where: activeMembershipOf(userId)
-        }),
-        fastify.prisma.community.findMany({
-          where: {
-            members: { some: activeMembershipOf(userId) }
-          },
-          select: {
-            id: true,
-            name: true,
-            description: true,
-            avatar: true,
-            isPrivate: true,
-            updatedAt: true,
-            _count: { select: COMMUNITY_ACTIVE_COUNTS },
-            members: {
-              where: { isActive: true },
-              take: 5,
-              select: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatar: true
-                  }
-                }
-              }
-            }
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 5
-        }),
-        fastify.prisma.message.count({
-          where: {
-            sender: { userId },
-            deletedAt: null,
-            createdAt: {
-              gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000)
-            }
-          }
-        }),
-        fastify.prisma.conversationShareLink.count({
-          where: {
-            createdBy: userId
-          }
-        }),
-        fastify.prisma.message.count({
-          where: {
-            sender: { userId },
-            deletedAt: null,
-            createdAt: {
-              gte: new Date(Date.now() - 24 * 60 * 60 * 1000)
-            }
-          }
-        })
+        readDashboardConversations(fastify.prisma, userId, today),
+        readDashboardCommunities(fastify.prisma, userId),
+        countAuthored({ deletedAt: null, createdAt: { gte: thisWeek } }),
+        fastify.prisma.conversationShareLink.count({ where: { createdBy: userId } }),
+        countAuthored({ deletedAt: null, createdAt: { gte: today } })
       ]);
 
       const stats = {
@@ -321,14 +208,14 @@ export async function getDashboardStats(fastify: FastifyInstance) {
       // MÊME unité. Trois lectures bornées par la page de cinq.
       const dashboardPreviews = await resolveDashboardPreviews(fastify.prisma, {
         userId,
-        conversations: recentConversations as unknown as Parameters<typeof resolveDashboardPreviews>[1]['conversations'],
+        conversations: recentConversations,
       });
 
       const transformedConversations = recentConversations.map(conv => {
         let displayTitle = conv.title;
         if (!displayTitle || displayTitle.trim() === '') {
           if (conv.type === 'direct' && conv.participants && conv.participants.length > 0) {
-            const otherMember = conv.participants.find((m: any) => m.user?.id !== userId);
+            const otherMember = conv.participants.find((m) => m.user?.id !== userId);
             if (otherMember?.user) {
               displayTitle = otherMember.user.displayName ||
                             `${otherMember.user.username || ''}`.trim() ||
@@ -342,7 +229,7 @@ export async function getDashboardStats(fastify: FastifyInstance) {
         }
 
         const otherUser = conv.type === 'direct'
-          ? conv.participants.find((m: any) => m.user?.id !== userId)?.user
+          ? conv.participants.find((m) => m.user?.id !== userId)?.user
           : null;
 
         return {
@@ -354,21 +241,13 @@ export async function getDashboardStats(fastify: FastifyInstance) {
           // #16590 — l'aperçu SERVI, celui que la résolution par lecteur a
           // retenu : jamais la ligne brute de la requête, qui ignore le
           // plancher et le masquage.
-          lastMessage: dashboardPreviews.get(conv.id) ?? null,
-          members: conv.participants.map((member: any) => member.user)
+          lastMessage: dashboardPreviews.get(conv.id) ?? null
         };
       });
 
-      const transformedCommunities = recentCommunities.map((community: any) => communityTextAsWritten({
-        id: community.id,
-        name: community.name,
-        description: community.description,
-        avatar: community.avatar,
-        isPrivate: community.isPrivate,
-        updatedAt: community.updatedAt,
-        members: community.members.map((member: any) => member.user),
-        memberCount: community._count?.members || community.members.length,
-        conversationCount: community._count?.Conversation ?? 0,
+      const transformedCommunities = recentCommunities.map(({ _count, ...community }) => communityTextAsWritten({
+        ...community,
+        memberCount: _count.members,
       }));
 
       return sendSuccess(reply, {

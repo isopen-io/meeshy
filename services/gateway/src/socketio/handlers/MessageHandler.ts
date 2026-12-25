@@ -98,7 +98,6 @@ import { buildMessageNewPayload } from '../messageNewPayload';
 import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
-import { conversationStatsService } from '../../services/ConversationStatsService';
 import { resolveMentionedUsers, resolveUsernamesToIds } from '../../services/MentionService';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
@@ -1275,20 +1274,7 @@ export class MessageHandler {
         (where) => this.prisma.conversation.findUnique({ where, select: { id: true, identifier: true } })
       );
 
-      // Fire stats update as true fire-and-forget: it is a non-critical
-      // DB side-effect (cache warm-up for `conversation:stats`) and must
-      // not block the emit. Previously awaited via Promise.allSettled which
-      // added the full stats write latency (~10–50ms) to every broadcast.
-      if (maskedReadersOf(message).size === 0) conversationStatsService.updateOnNewMessage(
-        this.prisma,
-        conversationId,
-        message.originalLanguage || 'fr',
-        () => Array.from(this.connectedUsers.values()).map((u) => u.id)
-      ).catch(error => handlerLogger.warn('stats update error', { error }));
-
-      // Translations are part of the payload — await them separately so
-      // the stats write no longer gates the emit (fast path when
-      // message.translations is already on the object; DB fallback otherwise).
+      // Fast path when message.translations is already on the object; DB fallback otherwise.
       const messageTranslations = await this._getMessageTranslations(message).catch(() => []);
 
       const basePayload = this._buildMessagePayload(

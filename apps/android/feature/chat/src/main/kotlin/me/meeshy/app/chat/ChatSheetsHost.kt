@@ -243,7 +243,12 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         actions.onHubFileOpen(carrier.id, attachment)
     }
     val contactGate = LocalChatContactCardScope.current
-    FileViewerHost(fileViewer, accentColor, host.navigation.onOpenConversation) { fileViewer = null }
+    FileViewerHost(
+        request = fileViewer,
+        accent = accentColor,
+        onOpenConversation = host.navigation.onOpenConversation,
+        onKeepInKernel = rememberDocumentKernelKeep(fileViewer, state) { fileViewer = null },
+    ) { fileViewer = null }
     FileAttachmentDownloadOverlay(
         download = state.fileDownload,
         onOpenInApp = { fileViewer = it.copy(contactScope = state.messages.contactScopeOf(it.attachmentId, contactGate, hubContactSeeds)).guardedBy(state.messages) },

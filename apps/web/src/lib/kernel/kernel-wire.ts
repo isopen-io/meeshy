@@ -1,0 +1,239 @@
+import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus, KernelUnconvertedDeposit } from '@meeshy/shared/types/kernel-deposit';
+import { isKernelCategory, type KernelCategory } from '@meeshy/shared/types/kernel-kept';
+
+export type { KernelCategory };
+
+/** L'ordre des dossiers à l'écran, le même que sur les apps. */
+export const KERNEL_FOLDER_ORDER: readonly KernelCategory[] = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'];
+
+export type KernelCategoryMode = 'INHERITED' | 'OWN_CODE';
+export type KernelCodeKind = 'digits' | 'alphanumeric';
+export type KernelTarget = 'VAULT' | KernelCategory;
+
+export type KernelStatus = {
+  readonly state: 'NONE' | 'ACTIVE' | 'DESTROYED';
+  readonly ready: boolean;
+  readonly consecutiveFailures: number;
+  readonly lockedUntil: number | null;
+  /** La fin d'une pause due à des ouvertures interrompues (#26124), jamais à des codes faux. */
+  readonly unlockRetryAt: number | null;
+  readonly attemptsBeforeNextConsequence: number;
+  readonly nextConsequence: 'pause' | 'destroy';
+  readonly nextPauseMs: number;
+  readonly nextFailureDestroys: boolean;
+  readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly itemCount: number }[];
+  readonly destroyedAt: number | null;
+  readonly destroyedByFailures: boolean;
+  /** Absente d'une passerelle plus ancienne ou d'un coffre d'avant #22929 : le pavé garde sa bascule. */
+  readonly codeKind: KernelCodeKind | null;
+  /** Le coffre servi et son époque ; `null` d'une passerelle plus ancienne. */
+  readonly vault: { readonly vaultId: string; readonly epoch: number } | null;
+  /** L'ajout sans code (#25160) ; `null` : la passerelle ne l'annonce pas. */
+  readonly deposit: KernelDepositStatus | null;
+};
+
+export type KernelWrappedCategory = { readonly category: KernelCategory; readonly wrappedKey: string };
+
+export type KernelGrant = {
+  readonly sessionToken: string;
+  readonly expiresAt: number;
+  readonly wrappedMasterKey: string | null;
+  readonly categories: readonly { readonly category: KernelCategory; readonly mode: KernelCategoryMode; readonly wrappedKey: string | null }[];
+  readonly epoch: number | null;
+  readonly deposit: KernelDepositGrant | null;
+};
+
+/** L'ouverture d'essai d'un code proposé (#26067) ; les clés sont celles que la passerelle a REÇUES. */
+export type KernelCodeTrial = {
+  readonly wrappedKey: string;
+  readonly loginResponse: string;
+  readonly trialToken: string;
+  readonly categories: readonly KernelWrappedCategory[];
+};
+
+export type KernelCodeProof = { readonly trialToken: string; readonly finishLoginRequest: string };
+
+/** Identique à l'essai et à la fin, sinon la passerelle refuse. */
+export type KernelSetupProposal = {
+  readonly registrationRecord: string;
+  readonly wrappedMasterKey: string;
+  readonly categories: readonly KernelWrappedCategory[];
+  readonly epoch: number | null;
+  readonly codeKind: KernelCodeKind;
+};
+
+export type KernelItemRow = {
+  readonly id: string;
+  readonly clientItemId: string;
+  readonly category: KernelCategory;
+  readonly encryptedManifest: string;
+  /** Vide : un ajout sans code qu'aucune ouverture n'a encore remis sous la clé du dossier. */
+  readonly wrappedDek: string;
+  readonly createdAt: number;
+  /** Ajouté sans code. L'AAD le porte : une ligne qui ment sur ce point ne s'ouvre pas. */
+  readonly isDeposit: boolean;
+  readonly depositSeal: string | null;
+  readonly depositKeyId: string | null;
+  /** Un appareil l'a déjà dit illisible. */
+  readonly unreadable: boolean;
+};
+
+export type KernelAttemptRow = {
+  readonly outcome: 'success' | 'failure' | 'interrupted';
+  readonly at: number;
+  readonly device: string | null;
+  readonly location: string | null;
+  readonly ip: string | null;
+};
+
+type Fields = Readonly<Record<string, unknown>>;
+
+/** Une réponse que ce client ne sait pas lire : jamais citée, elle porte des clés scellées. */
+export class KernelUnreadable extends Error {
+  constructor() {
+    super('kernel reply unreadable');
+  }
+}
+
+const unreadable = (): never => {
+  throw new KernelUnreadable();
+};
+
+export const fieldsOf = (value: unknown): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Fields) : unreadable());
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : unreadable());
+export const textOf = (value: unknown): string => (typeof value === 'string' && value !== '' ? value : unreadable());
+const optionalText = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+export const countOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
+
+/** Une date ISO servie, en millisecondes ; illisible ou absente : `null`. */
+export const dateOf = (value: unknown): number | null => {
+  const at = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(at) ? null : at;
+};
+
+const modeOf = (value: unknown): KernelCategoryMode => (value === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED');
+const kindOf = (value: unknown): KernelCodeKind | null => (value === 'digits' || value === 'alphanumeric' ? value : null);
+const categoryOf = (value: unknown): KernelCategory => (isKernelCategory(value) ? value : unreadable());
+/** Un dossier d'une version plus récente ne rend pas la réponse illisible. */
+const knownRows = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.category)) : []);
+
+const epochOf = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 ? value : null);
+
+const servedVaultOf = (s: Fields): KernelStatus['vault'] => {
+  const epoch = epochOf(s.epoch);
+  return typeof s.vaultId === 'string' && epoch !== null ? { vaultId: s.vaultId, epoch } : null;
+};
+
+/** Un dossier que le web ne montre pas (les messages gardés) ne s'y dépose pas non plus. */
+const knownFolders = (value: unknown): readonly Fields[] => (Array.isArray(value) ? value.map(fieldsOf).filter((row) => isKernelCategory(row.folder)) : []);
+
+const depositPairOf = (row: Fields): KernelDepositPair => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId), publicKey: textOf(row.publicKey), sealedPrivateKey: textOf(row.sealedPrivateKey) });
+
+export const decodeDepositPair = (value: unknown): KernelDepositPair => depositPairOf(fieldsOf(value));
+
+/** Un réglage qu'on ne sait pas lire exige le code. */
+export const decodeDepositSetting = (value: unknown): KernelDepositSettingReply => {
+  const s = fieldsOf(value);
+  return { requiresCode: s.requiresCode !== false, settingSeal: optionalText(s.settingSeal), settingVersion: countOf(s.settingVersion) };
+};
+
+/** Un bloc `deposit` illisible vaut un bloc absent : il ne fait jamais échouer un état ni une ouverture. */
+const whenReadable = <T>(value: unknown, read: (fields: Fields) => T): T | null => {
+  if (value === undefined || value === null) return null;
+  try {
+    return read(fieldsOf(value));
+  } catch {
+    return null;
+  }
+};
+
+const depositStatusOf = (value: unknown): KernelDepositStatus | null =>
+  whenReadable(value, (d) => ({
+    available: d.available === true,
+    requiresCode: d.requiresCode !== false,
+    settingVersion: countOf(d.settingVersion),
+    unconverted: countOf(d.unconverted),
+    folders: knownFolders(d.folders).map((row) => ({ folder: categoryOf(row.folder), keyId: textOf(row.keyId) })),
+  }));
+
+const depositGrantOf = (value: unknown): KernelDepositGrant | null =>
+  whenReadable(value, (d) => ({ ...decodeDepositSetting(d), vaultId: textOf(d.vaultId), epoch: epochOf(d.epoch) ?? unreadable(), keys: knownFolders(d.keys).map(depositPairOf) }));
+
+export const decodeUnconverted = (value: unknown): readonly KernelUnconvertedDeposit[] =>
+  listOf(value).map((entry) => {
+    const row = fieldsOf(entry);
+    return { id: textOf(row.id), folder: textOf(row.folder) as KernelCategory, clientItemId: textOf(row.clientItemId), depositSeal: textOf(row.depositSeal), depositKeyId: textOf(row.depositKeyId), unreadable: row.unreadable === true };
+  });
+
+export function decodeStatus(value: unknown): KernelStatus {
+  const s = fieldsOf(value);
+  const state = s.state === 'NONE' || s.state === 'ACTIVE' || s.state === 'DESTROYED' ? s.state : unreadable();
+  return {
+    state,
+    ready: s.ready === true,
+    consecutiveFailures: countOf(s.consecutiveFailures),
+    lockedUntil: dateOf(s.lockedUntil),
+    unlockRetryAt: dateOf(s.unlockRetryAt),
+    attemptsBeforeNextConsequence: countOf(s.attemptsBeforeNextConsequence),
+    nextConsequence: s.nextConsequence === 'destroy' ? 'destroy' : 'pause',
+    nextPauseMs: countOf(s.nextPauseMs),
+    nextFailureDestroys: s.nextFailureDestroys === true,
+    categories: knownRows(s.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), itemCount: countOf(row.itemCount) })),
+    destroyedAt: dateOf(s.destroyedAt),
+    destroyedByFailures: s.reason === 'FAILURES',
+    codeKind: kindOf(s.codeKind),
+    vault: servedVaultOf(s),
+    deposit: depositStatusOf(s.deposit),
+  };
+}
+
+export function decodeGrant(value: unknown): KernelGrant {
+  const g = fieldsOf(value);
+  return {
+    sessionToken: textOf(g.sessionToken),
+    expiresAt: dateOf(g.expiresAt) ?? unreadable(),
+    wrappedMasterKey: optionalText(g.wrappedMasterKey),
+    categories: knownRows(g.categories).map((row) => ({ category: categoryOf(row.category), mode: modeOf(row.mode), wrappedKey: optionalText(row.wrappedKey) })),
+    epoch: epochOf(g.epoch),
+    deposit: depositGrantOf(g.deposit),
+  };
+}
+
+export function decodeTrial(value: unknown): KernelCodeTrial {
+  const t = fieldsOf(value);
+  return {
+    wrappedKey: textOf(t.wrappedKey),
+    loginResponse: typeof t.loginResponse === 'string' ? t.loginResponse : '',
+    trialToken: textOf(t.trialToken),
+    categories: knownRows(t.categories).map((row) => ({ category: categoryOf(row.category), wrappedKey: textOf(row.wrappedKey) })),
+  };
+}
+
+export const decodeItems = (value: unknown): readonly KernelItemRow[] =>
+  listOf(value).map((entry) => {
+    const row = fieldsOf(entry);
+    return {
+      id: textOf(row.id),
+      clientItemId: textOf(row.clientItemId),
+      category: categoryOf(row.category),
+      encryptedManifest: textOf(row.encryptedManifest),
+      wrappedDek: optionalText(row.wrappedDek) ?? '',
+      createdAt: dateOf(row.createdAt) ?? 0,
+      isDeposit: row.origin === 'deposit',
+      depositSeal: optionalText(row.depositSeal),
+      depositKeyId: optionalText(row.depositKeyId),
+      unreadable: row.unreadable === true,
+    };
+  });
+
+export const decodeAttempts = (value: unknown): readonly KernelAttemptRow[] =>
+  listOf(value).map((entry) => {
+    const row = fieldsOf(entry);
+    return {
+      outcome: row.kind === 'KERNEL_UNLOCK_INTERRUPTED' ? 'interrupted' : row.success === true ? 'success' : 'failure',
+      at: dateOf(row.at) ?? 0,
+      device: optionalText(row.device),
+      location: optionalText(row.location),
+      ip: optionalText(row.ip),
+    };
+  });

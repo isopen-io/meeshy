@@ -12,6 +12,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { identityVersion } from '@meeshy/shared/utils/person-identity';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 const CONV_ID = '507f1f77bcf86cd799439c11';
 const VIEWER_ID = '507f1f77bcf86cd799439c22';
@@ -121,7 +122,7 @@ const handlerBody = async (options: { headers?: Record<string, string>; peerLoca
     agentAnalysisSnapshot: { findMany: jest.fn<any>().mockResolvedValue([]) },
     $transaction: jest.fn((ops: any) => Promise.all(ops)),
   };
-  registerConversationListRoute(fastify as never, prisma, jest.fn());
+  registerConversationListRoute(fastify as never, servingRowRelations(prisma), jest.fn());
   const headers: Record<string, string> = {};
   const reply: any = { body: undefined, statusCode: 200 };
   reply.status = (code: number) => { reply.statusCode = code; return reply; };

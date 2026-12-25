@@ -479,12 +479,11 @@
    ]
   },
   {
-   "status": "a-porter",
-   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "status": "hors-perimetre-mobile",
+   "reason": "Relais de GIF déprécié (#22999, #23011) : Android appelle KLIPY lui-même (KlipyClient) avec la clé que GET /integrations lui sert (#22993).",
    "routes": [
     "GET /api/v1/gifs/search",
-    "GET /api/v1/gifs/trending",
-    "GET /api/v1/integrations"
+    "GET /api/v1/gifs/trending"
    ]
   },
   {
@@ -557,6 +556,15 @@
     "POST /api/v1/me/kernel/deposits/convert",
     "GET /api/v1/me/kernel/deposits/unconverted",
     "POST /api/v1/me/kernel/deposits/discard"
+   ]
+  },
+  {
+   "status": "implementee-par-transport",
+   "reason": "Position dans les alertes (#22777) et essai du code avant l'export_key (création et changement de code) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/code/trial",
+    "POST /api/v1/me/kernel/setup/trial",
+    "PUT /api/v1/me/kernel/alert-position"
    ]
   },
   {

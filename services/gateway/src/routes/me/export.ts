@@ -478,7 +478,8 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
               description:
                 'Rows to skip per list-type section, for the NEXT page of the same `types` list (default 0). ' +
                 'Each section reports its own `<type>Count` (total matching) and `<type>HasMore` — call again with ' +
-                '`offset += limit` while any requested section still has `hasMore: true`.',
+                '`offset += limit` while any requested section still has `hasMore: true`. ' +
+                'messages ignores `limit` (10000 per page): request `types=messages` with `offset=messagesNextOffset` until it is null.',
             },
           },
         },
@@ -504,6 +505,8 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
                     nullable: true,
                   },
                   messagesCount: { type: 'integer', nullable: true },
+                  messagesHasMore: { type: 'boolean', nullable: true },
+                  messagesNextOffset: { type: 'integer', nullable: true },
                   contacts: {
                     type: 'array',
                     items: { type: 'object', additionalProperties: true },
@@ -611,6 +614,7 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
       const query = request.query as { format?: string; types?: string; limit?: string; offset?: string };
       const format = (query.format || 'json') as ExportFormat;
       const requestedTypes = parseTypes(query.types);
+      const page = resolveExportPage(query);
 
       try {
         const exportData: Record<string, unknown> = {
@@ -712,10 +716,11 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
           // #20163 — la section OUVRE le sceau au repos (`exportMessages`) : elle
           // servait un `content` vide pour tout message d'une conversation
           // `server`/`hybrid`, avec un compte juste.
-          const messages = await exportMessages(fastify.prisma, pIds, gatewayKeyring(fastify.prisma));
-
-          exportData.messages = messages;
-          exportData.messagesCount = messages.length;
+          const section = await exportMessages(fastify.prisma, pIds, gatewayKeyring(fastify.prisma), page.offset);
+          exportData.messages = section.items;
+          exportData.messagesCount = section.total;
+          exportData.messagesHasMore = section.hasMore;
+          exportData.messagesNextOffset = section.nextOffset;
         }
 
         if (requestedTypes.includes('contacts')) {
@@ -762,8 +767,6 @@ export async function dataExportRoutes(fastify: FastifyInstance) {
           exportData.contacts = contacts;
           exportData.contactsCount = contacts.length;
         }
-
-        const page = resolveExportPage(query);
 
         if (requestedTypes.includes('posts')) {
           const section = await exportPosts(fastify.prisma, userId, page);

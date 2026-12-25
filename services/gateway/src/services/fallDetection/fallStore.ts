@@ -12,6 +12,8 @@ import { FALL_DETECTION_CONFIG } from '@meeshy/shared/types/fall-detection';
 import { fallExpiresAt, fallTombstoneExpiresAt, type FallRecord, type FallTombstone } from '@meeshy/shared/utils/fall-detection';
 import { openSecret, sealedPseudonym, sealSecret } from '../../utils/secret-at-rest';
 import { ReachabilityBusyError, withCacheLock, type ReachabilityCache } from '../phoneReachability/phoneReachabilityStore';
+import { parseOwed, type OwedAlert } from '../relations/alertResend';
+import { sealedRegister } from '../relations/sealedRegister';
 
 export type FallCache = ReachabilityCache;
 
@@ -20,7 +22,14 @@ export type StoredFall = FallRecord & {
   readonly servedTo: readonly string[];
   /** Ceux parmi `servedTo` à qui l'alerte a VRAIMENT été émise : eux seuls reçoivent « a répondu ». */
   readonly deliveredTo: readonly string[];
+  /** L'alerte de cet épisode perce-t-elle ? Un renvoi ne perce jamais plus qu'elle. */
+  readonly urgent: boolean;
+  /** Les Sangs prévenus à l'ouverture à qui l'alerte reste due : aucun de leurs appareils ne l'a reçue. */
+  readonly owed: readonly OwedAlert[];
 };
+
+/** Les comptes dont une alerte de chute reste due à quelqu'un : ce que le balayage relit. */
+export const owedFalls = sealedRegister({ setKey: 'fall:owed', whoPrefix: 'fall:owed-who:', whoContext: 'FallDetection.owed', purpose: 'fall.owed' });
 
 const id = (userId: string): string => userId.toLowerCase();
 const nameOf = (userId: string): string => sealedPseudonym('fall.key', userId);
@@ -46,7 +55,8 @@ function parse(raw: string): StoredFall | null {
   const detectedAt = text(value.detectedAt);
   const openedAt = text(value.openedAt);
   if (detectedAt === null || openedAt === null) return null;
-  return { detectedAt, openedAt, servedTo: ids(value.servedTo), deliveredTo: ids(value.deliveredTo) };
+  const owed = Array.isArray(value.owed) ? value.owed.map(parseOwed).filter((entry): entry is OwedAlert => entry !== null) : [];
+  return { detectedAt, openedAt, servedTo: ids(value.servedTo), deliveredTo: ids(value.deliveredTo), urgent: value.urgent === true, owed };
 }
 
 const ttlSeconds = (record: FallRecord, now: number): number =>
@@ -70,6 +80,7 @@ export async function readFall(cache: FallCache, userId: string): Promise<Stored
 
 export async function clearFall(cache: FallCache, userId: string): Promise<void> {
   await cache.del(stateKey(userId));
+  await owedFalls.remove(cache, userId).catch(() => undefined);
 }
 
 async function readSealed(cache: FallCache, key: string, context: string): Promise<unknown> {

@@ -58,7 +58,7 @@ import { EngagementGameHooks, applyTailwind, quarterPoints } from '../game/Engag
 import { SPARKS_USER_SELECT, levelSparksOf, sparksOf } from '../game/SparksFacts';
 import type { MessageSignalInput } from '../game/MessageGameSignals';
 import { levelForUnlocks } from '@meeshy/shared/utils/game/levels';
-import { withRetry } from '../MessageMediaConsumptionService';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { creditEngagementCounter, raiseEngagementCounterCount } from './EngagementCounterWrites';
 import { engraveBadgesSilently, historyCountFor } from './engagementAxisHistory';
 import { writeEngagementScore, type ScoreWritten } from './EngagementScoreWrite';

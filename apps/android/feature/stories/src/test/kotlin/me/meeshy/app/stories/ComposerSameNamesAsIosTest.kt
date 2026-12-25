@@ -72,6 +72,7 @@ class ComposerSameNamesAsIosTest {
         ComposerMoreEntry.CAPTION to "composer.more.legend",
         ComposerMoreEntry.HASHTAGS to "composer.rail.hashtag",
         ComposerMoreEntry.SHARE to "composer.more.share",
+        ComposerMoreEntry.ALLOW_KEEPING to "publication.keeping.allow",
         ComposerMoreEntry.CLEAR_ALL to "composer.overflow.clearAll",
     ).map { (entry, key) -> "⋯ $entry" to entry.labelRes() to key }
 

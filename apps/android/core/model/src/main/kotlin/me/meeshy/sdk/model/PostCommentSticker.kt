@@ -8,7 +8,7 @@ data class CommentStickerPart(val spec: BubbleStickerSpec, val pictureMediaId: S
 
 /**
  * La loi des bulles ([BubbleStickerSpec.resolve]) appliquée à un commentaire : sa recette, et sa première image jointe comme
- * image de repli. [resolveUrl] rend absolue l'adresse servie.
+ * image de repli. Un média de fournisseur garde son titre pour ligne : un commentaire ne le dessine pas encore (#22993). [resolveUrl] rend absolue l'adresse servie.
  */
 fun ApiPostComment.stickerPart(resolveUrl: (String) -> String = { it }): CommentStickerPart? =
     commentStickerPart(sticker, media.orEmpty(), resolveUrl)
@@ -22,7 +22,7 @@ private fun commentStickerPart(sticker: MessageSticker?, media: List<ApiPostMedi
     val picture = image?.fileUrl?.takeIf { it.isNotBlank() }?.let {
         StickerPicture(fileUrl = resolveUrl(it), thumbnailUrl = image.thumbnailUrl?.takeIf(String::isNotBlank)?.let(resolveUrl), thumbHash = image.thumbHash)
     }
-    val spec = BubbleStickerSpec.resolve(sticker, picture) ?: return null
+    val spec = BubbleStickerSpec.resolve(sticker, picture)?.takeUnless { it.source is StickerRenderSource.Provider } ?: return null
     return CommentStickerPart(spec, image?.id?.takeIf { spec.picture != null })
 }
 

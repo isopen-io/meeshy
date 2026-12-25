@@ -28,9 +28,18 @@ nonisolated struct PostSearchService: PostSearchProviding {
     static let searchedKinds: [PostType] = [.post, .reel, .story]
 
     private let api: APIClientProviding
+    /// Ce que la personne a réglé, et la langue de son interface (#26454).
+    private let displays: TranslationDisplayStore
+    private let interfaceLanguage: @Sendable () -> String?
 
-    init(api: APIClientProviding) {
+    init(
+        api: APIClientProviding,
+        displays: TranslationDisplayStore = .shared,
+        interfaceLanguage: @escaping @Sendable () -> String? = { AppGroupInterfaceLanguageStore().publishedCode }
+    ) {
         self.api = api
+        self.displays = displays
+        self.interfaceLanguage = interfaceLanguage
     }
 
     func searchPosts(query: String, reader: MeeshyUser?) async -> GlobalSearchLeg<GlobalSearchPostResult> {
@@ -43,7 +52,7 @@ nonisolated struct PostSearchService: PostSearchProviding {
                     URLQueryItem(name: "limit", value: "30"),
                 ]
             )
-            let preferred = ReaderPrism.displayed(for: reader, as: .post)
+            let preferred = ReaderPrism.displayed(for: reader, as: .post, store: displays, interfaceLanguage: interfaceLanguage())
             return .served(page.data.compactMap { Self.result(from: $0, preferredLanguages: preferred) })
         } catch {
             return .failed(String(localized: "common.error.generic"))

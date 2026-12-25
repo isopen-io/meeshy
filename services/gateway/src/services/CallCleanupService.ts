@@ -16,10 +16,10 @@
  */
 
 import { PrismaClient, CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
-import type { ServerEmitIOWithRooms } from '../socketio/serverEmit';
+import { emptyCallRoom, type CallRoomLeaveIO } from '../socketio/call-room-sockets';
+import type { ServerEmitIO } from '../socketio/serverEmit';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { CALL_HEARTBEAT_TIMEOUT_MS, CALL_RING_GC_MS } from '@meeshy/shared/types/call-rules';
-import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { resolveCallEndedRooms } from '../utils/callEndedFanout';
 import { logger } from '../utils/logger';
 import type { CallService } from './CallService';
@@ -43,7 +43,7 @@ export class CallCleanupService {
   // socket layer is ready. Without it the cleanup still runs but the
   // affected clients won't receive the `call:ended` broadcast and would
   // stay in `.ringing(true)` until their own client-side timeout fires.
-  private io: ServerEmitIOWithRooms | null = null;
+  private io: (ServerEmitIO & CallRoomLeaveIO) | null = null;
 
   // P3 — set via `setPostSummaryCallback()` once the socket layer's
   // CallEventsHandler is ready. Without it, calls force-ended by GC (a
@@ -109,7 +109,7 @@ export class CallCleanupService {
     private readonly bootedAt: Date = new Date()
   ) {}
 
-  attachSocketServer(io: ServerEmitIOWithRooms): void {
+  attachSocketServer(io: ServerEmitIO & CallRoomLeaveIO): void {
     this.io = io;
     logger.info('[CallCleanupService] Socket.IO server attached — force-end events will be broadcast');
   }
@@ -282,69 +282,19 @@ export class CallCleanupService {
       });
 
       for (const call of activeCalls) {
-        const hasInMemory = this.callService.hasHeartbeatData(call.id);
-
-        if (hasInMemory) {
-          // Fast path: in-memory data is authoritative during the current process lifetime
-          const staleParticipants = this.callService.getStaleHeartbeats(call.id, this.HEARTBEAT_TIMEOUT_MS);
-          if (staleParticipants.length > 0 && staleParticipants.length >= call.participants.length) {
-            try {
-              const ended = await this.forceEndCall(
-                call.id, now, call.answeredAt,
-                [CallStatus.active, CallStatus.reconnecting], CallStatus.ended, CallEndReason.heartbeatTimeout
-              );
-              if (ended) {
-                logger.warn('[CallCleanupService] Heartbeat timeout', { callId: call.id, staleParticipants });
-                cleaned++;
-              }
-            } catch (error) {
-              logger.error('[CallCleanupService] Heartbeat cleanup failed', { callId: call.id, error });
-              errors++;
-            }
-          }
-        } else {
-          // Post-restart fallback: in-memory map is empty; check DB lastHeartbeatAt
-          // timestamps. A participant with no `lastHeartbeatAt` yet is NOT
-          // automatically stale — `lastHeartbeatAt` is only flushed 30s after the
-          // first heartbeat (HEARTBEAT_DB_DEBOUNCE_MS in CallService), so a call
-          // that is younger than the heartbeat timeout when the gateway restarts
-          // would otherwise have every participant read back as "stale" (null
-          // lastHeartbeatAt) and get force-ended seconds after a routine deploy.
-          // Fall back to `joinedAt` as the last-known-liveness signal instead.
-          //
-          // CALL-RESILIENCE (item H) — `bootedAt` is an additional liveness
-          // floor: while the gateway was down, clients could not record any
-          // heartbeat, so after an outage longer than HEARTBEAT_TIMEOUT_MS
-          // every DB timestamp reads stale even though the P2P media is alive
-          // and the clients are about to re-join. Reaping is therefore only
-          // possible once a full heartbeat window has elapsed SINCE BOOT with
-          // still no resumption.
-          const staleThresholdMs = now.getTime() - this.HEARTBEAT_TIMEOUT_MS;
-          const bootFloorMs = this.bootedAt.getTime();
-          const dbStaleParticipants = call.participants.filter(
-            (p: { lastHeartbeatAt: Date | null; joinedAt: Date }) => {
-              const lastKnownMs = (p.lastHeartbeatAt ?? p.joinedAt).getTime();
-              return Math.max(lastKnownMs, bootFloorMs) < staleThresholdMs;
-            }
+        if (call.participants.length === 0 || this.hasFreshLiveness(call, now)) continue;
+        try {
+          const ended = await this.forceEndCall(
+            call.id, now, call.answeredAt,
+            [CallStatus.active, CallStatus.reconnecting], CallStatus.ended, CallEndReason.heartbeatTimeout
           );
-          if (dbStaleParticipants.length > 0 && dbStaleParticipants.length >= call.participants.length) {
-            try {
-              const ended = await this.forceEndCall(
-                call.id, now, call.answeredAt,
-                [CallStatus.active, CallStatus.reconnecting], CallStatus.ended, CallEndReason.heartbeatTimeout
-              );
-              if (ended) {
-                logger.warn('[CallCleanupService] Heartbeat timeout (DB fallback, post-restart)', {
-                  callId: call.id,
-                  staleCount: dbStaleParticipants.length
-                });
-                cleaned++;
-              }
-            } catch (error) {
-              logger.error('[CallCleanupService] Heartbeat cleanup failed (DB fallback)', { callId: call.id, error });
-              errors++;
-            }
+          if (ended) {
+            logger.warn('[CallCleanupService] Heartbeat timeout', { callId: call.id, participants: call.participants.length });
+            cleaned++;
           }
+        } catch (error) {
+          logger.error('[CallCleanupService] Heartbeat cleanup failed', { callId: call.id, error });
+          errors++;
         }
       }
     }
@@ -357,32 +307,36 @@ export class CallCleanupService {
   }
 
   /**
-   * Tier-3 liveness guard — mirrors the heartbeat tier's staleness semantics
-   * exactly (a call is live iff at least one live participant beat within
-   * HEARTBEAT_TIMEOUT_MS): in-memory heartbeats when available, else the DB
-   * `lastHeartbeatAt ?? joinedAt` fallback with the same post-restart
-   * boot-time floor. Returns `false` (reap) for orphans with zero live
-   * participants and when no CallService is attached (heartbeat data
-   * unavailable → the 2h wall-clock cap stays the last-resort safety net).
+   * Un appel vit tant qu'UNE de ses lignes donne signe de vie depuis moins de
+   * HEARTBEAT_TIMEOUT_MS : la règle unique des paliers 2 et 4, jugée ligne par
+   * ligne (#26465). Une ligne vit par son battement en mémoire (un appareil en
+   * arrière-plan garde son délai plus long), ou par ce que la base sait d'elle :
+   * son dernier battement écrit, sinon l'instant où elle a rejoint. Une ligne qui
+   * n'a jamais battu n'est donc ni vivante pour toujours, ni morte à l'arrivée.
+   *
+   * `bootedAt` est un plancher : passerelle arrêtée, personne n'a pu battre, et
+   * un appel dont le média a survécu a droit à une fenêtre entière pour reprendre.
+   *
+   * Aucune ligne vivante, ou pas de CallService : `false`, et le plafond de deux
+   * heures reste le dernier filet.
    */
   private hasFreshLiveness(
-    call: { id: string; participants?: Array<{ lastHeartbeatAt: Date | null; joinedAt: Date }> },
+    call: { id: string; participants?: Array<{ participantId: string; lastHeartbeatAt: Date | null; joinedAt: Date }> },
     now: Date
   ): boolean {
-    if (!this.callService) return false;
-    const participants = call.participants ?? [];
-    if (participants.length === 0) return false;
+    const { callService } = this;
+    if (!callService) return false;
+    const lines = call.participants ?? [];
+    if (lines.length === 0) return false;
 
-    if (this.callService.hasHeartbeatData(call.id)) {
-      const stale = this.callService.getStaleHeartbeats(call.id, this.HEARTBEAT_TIMEOUT_MS);
-      return stale.length < participants.length;
-    }
+    const oldestSignOfLifeMs = now.getTime() - this.HEARTBEAT_TIMEOUT_MS;
+    if (this.bootedAt.getTime() >= oldestSignOfLifeMs) return true;
+    if (lines.some((line) => (line.lastHeartbeatAt ?? line.joinedAt).getTime() >= oldestSignOfLifeMs)) return true;
 
-    const staleThresholdMs = now.getTime() - this.HEARTBEAT_TIMEOUT_MS;
-    const bootFloorMs = this.bootedAt.getTime();
-    return participants.some(
-      (p) => Math.max((p.lastHeartbeatAt ?? p.joinedAt).getTime(), bootFloorMs) >= staleThresholdMs
-    );
+    const beating = lines.filter((line) => callService.hasBeaten(call.id, line.participantId));
+    if (beating.length === 0) return false;
+    const silent = new Set(callService.getStaleHeartbeats(call.id, this.HEARTBEAT_TIMEOUT_MS));
+    return beating.some((line) => !silent.has(line.participantId));
   }
 
   /**
@@ -539,8 +493,7 @@ export class CallCleanupService {
       // never did, leaving still-connected sockets permanently joined to a
       // dead call room until they disconnect. Mirrors CallEventsHandler's
       // call:end room cleanup exactly.
-      const socketsInCallRoom = await this.io.in(ROOMS.call(callId)).fetchSockets();
-      await Promise.all(socketsInCallRoom.map((s) => s.leave(ROOMS.call(callId))));
+      emptyCallRoom(this.io, callId);
     } else {
       logger.warn('[CallCleanupService] No Socket.IO server attached — clients will not receive call:ended', { callId });
     }

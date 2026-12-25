@@ -147,22 +147,6 @@ describe('runMessagePostSaveEffects — les trois effets', () => {
     });
   });
 
-  it('comptabilise le message dans les statistiques de langue de la conversation', async () => {
-    runMessagePostSaveEffects({
-      prisma: makePrisma(),
-      translationService: makeTranslationService(),
-      message: makeMessage(),
-      originalLanguage: 'de',
-    });
-    await flush();
-
-    expect(mockUpdateOnNewMessage).toHaveBeenCalledWith(
-      expect.anything(),
-      CONV_ID,
-      'de',
-      expect.any(Function)
-    );
-  });
 });
 
 /**
@@ -827,26 +811,6 @@ describe('runMessagePostSaveEffects — isolation des pannes', () => {
     expect(onError).not.toHaveBeenCalledWith('translation', expect.anything());
   });
 
-  it('signale la panne de statistiques sans toucher aux deux autres effets', async () => {
-    mockUpdateOnNewMessage.mockRejectedValueOnce(new Error('stats down'));
-    const prisma = makePrisma();
-    const translationService = makeTranslationService();
-    const onError = jest.fn();
-
-    runMessagePostSaveEffects({
-      prisma,
-      translationService,
-      message: makeMessage(),
-      originalLanguage: 'fr',
-      onError,
-    });
-    await flush();
-
-    expect(prisma.conversation.update).toHaveBeenCalled();
-    expect(translationService.handleNewMessage).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith('stats', expect.any(Error));
-  });
-
   it('bumpe et traduit quand même si le flip firstMessageSentAt échoue', async () => {
     const prisma = {
       conversation: {
@@ -871,7 +835,7 @@ describe('runMessagePostSaveEffects — isolation des pannes', () => {
     expect(onError).toHaveBeenCalledWith('firstMessageSentAt', expect.any(Error));
   });
 
-  it('signale la panne du comptage sans toucher aux trois autres effets', async () => {
+  it('signale la panne du comptage sans toucher aux autres effets', async () => {
     mockOnNewMessage.mockRejectedValueOnce(new Error('counters down'));
     const prisma = makePrisma();
     const translationService = makeTranslationService();
@@ -888,7 +852,6 @@ describe('runMessagePostSaveEffects — isolation des pannes', () => {
 
     expect(prisma.conversation.update).toHaveBeenCalled();
     expect(translationService.handleNewMessage).toHaveBeenCalled();
-    expect(mockUpdateOnNewMessage).toHaveBeenCalled();
     expect(onError).toHaveBeenCalledWith('messageStats', expect.any(Error));
   });
 });

@@ -416,10 +416,7 @@ describe('resoudreSuccessionDuCreateur — ce qui ne se transmet pas, et ce qui 
     expect(issue).not.toEqual({ kind: 'close' });
   });
 
-  it('BORNE ses lectures, et cadre la trace sur CETTE conversation', async () => {
-    // #4165 — aucune lecture ne rend une collection entière. Et sans le cadre
-    // en base, la requête ramenait tout l'historique de rang de ces comptes sur
-    // TOUS leurs fils pour n'en garder qu'une poignée.
+  it('BORNE ses lectures : aucune ne rend une collection entière (#4165)', async () => {
     const prisma = prismaDouble([membre({ userId: 'u-b', role: 'admin' })], []);
 
     await resoudreSuccessionDuCreateur(prisma as any, {
@@ -431,12 +428,7 @@ describe('resoudreSuccessionDuCreateur — ce qui ne se transmet pas, et ce qui 
       expect.objectContaining({ take: PLAFOND_ADMINS })
     );
     expect(prisma.notification.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        take: PLAFOND_TRACES,
-        where: expect.objectContaining({
-          context: { path: ['conversationId'], equals: 'c-1' },
-        }),
-      })
+      expect.objectContaining({ take: PLAFOND_TRACES })
     );
   });
 

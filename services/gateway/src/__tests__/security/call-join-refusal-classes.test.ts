@@ -99,7 +99,7 @@ const APPELS_POST_ECRITURE_DECLARES: Readonly<Record<string, { readonly verdict:
   'socket.leave': { verdict: 'levee-non-classee', raison: "erreur d'adaptateur Socket.IO : son message n'est le préfixe d'aucun code connu" },
   evictStaleSameUserSockets: { verdict: 'levee-non-classee', raison: 'aucun `throw` dans `socketio/call-room-eviction.ts` (mesuré) ; un échec de `fetchSockets` porte un message d\'adaptateur' },
   resolveParticipantAvatar: { verdict: 'aucune-levee', raison: 'projection pure du participant vers son avatar' },
-  'this.isTransientWriteConflict': { verdict: 'aucune-levee', raison: 'prédicat pur sur le code Prisma `P2034`' },
+  isTransientWriteConflict: { verdict: 'aucune-levee', raison: 'prédicat pur sur le code Prisma `P2034`' },
   'this.joinCallAttempt': {
     verdict: 'preuve-admise',
     raison: "la RÉCURSION de la seconde tentative : elle peut lever `CALL_STATE_CONFLICT`, et c'est juste — la tentative en conflit a jeté depuis sa transaction, donc aucune ligne ne subsiste",

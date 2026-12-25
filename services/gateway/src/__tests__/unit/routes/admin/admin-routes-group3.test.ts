@@ -76,6 +76,7 @@ const mockPrisma: any = {
     findUnique: jest.fn<any>(),
     create: jest.fn<any>(),
     update: jest.fn<any>(),
+    updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
     delete: jest.fn<any>(),
     count: jest.fn<any>(),
   },
@@ -589,9 +590,9 @@ describe('broadcastRoutes', () => {
         fakeBroadcast({ targeting, status: 'DRAFT' })
       );
       mockPrisma.user.count.mockResolvedValue(10);
-      mockPrisma.user.findMany.mockResolvedValue([]); // #5161 variantes + #5334 rapport de langue (findMany paginé)
-      mockPrisma.user.groupBy
-        .mockResolvedValueOnce([{ registrationCountry: 'US', _count: 10 }]); // #5334: seul le groupBy PAYS reste
+      mockPrisma.user.findMany.mockResolvedValue([]); // #5334 : rapport de langue, paginé
+      mockPrisma.user.groupBy.mockImplementation(async (args: any) => // #5161 : écritures d'une langue ; sinon, pays
+        (args.by.includes('systemLanguage') ? [] : [{ registrationCountry: 'US', _count: 10 }]));
       mockTranslateContent.mockResolvedValue({ subjects: { fr: 'Bonjour' }, bodies: { fr: 'Corps' } });
       mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
     }
@@ -757,18 +758,17 @@ describe('broadcastRoutes', () => {
 
     it.each(['READY', 'SENT'])('returns 200, stamps inAppSentAt, audits and fires the job for a %s broadcast', async (status) => {
       mockPrisma.adminBroadcast.findUnique.mockResolvedValue(fakeBroadcast({ status }));
-      mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status }));
       mockPrisma.adminAuditLog.create.mockResolvedValue({});
       mockInAppJobExecute.mockResolvedValue(undefined);
 
       const res = await app.inject({ method: 'POST', url: `/${VALID_ID}/send-inapp` });
       expect(res.statusCode).toBe(200);
       expect(JSON.parse(res.body).success).toBe(true);
-      expect(mockPrisma.adminBroadcast.update).toHaveBeenCalledWith(expect.objectContaining({
-        where: { id: VALID_ID },
+      expect(mockPrisma.adminBroadcast.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ id: VALID_ID, status: { in: ['READY', 'SENT'] } }),
         data: expect.objectContaining({ inAppSentAt: expect.any(Date), inAppSentById: VALID_ADMIN_ID }),
       }));
-      expect(mockPrisma.adminBroadcast.update.mock.calls[0][0].data).not.toHaveProperty('status');
+      expect(mockPrisma.adminBroadcast.updateMany.mock.calls[0][0].data).not.toHaveProperty('status');
       expect(mockPrisma.adminAuditLog.create).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({ action: 'SEND_BROADCAST_INAPP', entityId: VALID_ID }),
       }));
@@ -777,7 +777,7 @@ describe('broadcastRoutes', () => {
 
     it('returns 500 when the update throws', async () => {
       mockPrisma.adminBroadcast.findUnique.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
-      mockPrisma.adminBroadcast.update.mockRejectedValue(new Error('db'));
+      mockPrisma.adminBroadcast.updateMany.mockRejectedValueOnce(new Error('db'));
 
       const res = await app.inject({ method: 'POST', url: `/${VALID_ID}/send-inapp` });
       expect(res.statusCode).toBe(500);
@@ -825,7 +825,6 @@ describe('broadcastRoutes', () => {
 
     it('returns 200 and fires BroadcastSenderJob for READY broadcast', async () => {
       mockPrisma.adminBroadcast.findUnique.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
-      mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status: 'SENDING' }));
       mockPrisma.adminAuditLog.create.mockResolvedValue({});
       mockJobExecute.mockResolvedValue(undefined);
 
@@ -833,8 +832,9 @@ describe('broadcastRoutes', () => {
       expect(res.statusCode).toBe(200);
       const body = JSON.parse(res.body);
       expect(body.success).toBe(true);
-      expect(mockPrisma.adminBroadcast.update).toHaveBeenCalledWith(
+      expect(mockPrisma.adminBroadcast.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: { id: VALID_ID, status: 'READY' },
           data: expect.objectContaining({ status: 'SENDING' }),
         })
       );
@@ -843,7 +843,6 @@ describe('broadcastRoutes', () => {
 
     it('does not fail if BroadcastSenderJob.execute rejects (fire-and-forget)', async () => {
       mockPrisma.adminBroadcast.findUnique.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
-      mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status: 'SENDING' }));
       mockPrisma.adminAuditLog.create.mockResolvedValue({});
       mockJobExecute.mockRejectedValue(new Error('Job failed'));
 

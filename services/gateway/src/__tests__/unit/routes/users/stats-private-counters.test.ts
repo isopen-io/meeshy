@@ -22,6 +22,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 
@@ -49,7 +50,7 @@ const PUBLICS = ['postsCount', 'reelsCount', 'storiesCount', 'memberDays', 'achi
 
 function buildApp() {
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async () => []),
       // `hasBlocked` interroge `findFirst` avec `blockedUserIds` : personne n'est bloqué ici.
       findFirst: jest.fn<any>(async (args: any) => args?.where?.blockedUserIds ? null : ({
@@ -61,7 +62,7 @@ function buildApp() {
       // La route la résout d'abord par `findFirst` (id OU pseudo), puis
       // délègue le calcul : deux lectures, deux méthodes.
       findUnique: jest.fn<any>(async () => ({ createdAt: new Date('2026-01-01T00:00:00Z') })),
-    },
+    }),
     message: {
       count: jest.fn<any>(async () => 69),
       groupBy: jest.fn<any>(async () => []),
@@ -150,7 +151,7 @@ describe('Un PROCHE reçoit « En chiffres » (#19371)', () => {
   const HIGH = PROPRIETAIRE < TIERS ? TIERS : PROPRIETAIRE;
   const avecLien = (niveau: string, privacy?: Record<string, boolean>) => ({
     ...buildApp(),
-    user: {
+    user: withBlockRawRead({
       ...buildApp().user,
       findMany: jest.fn<any>(async (args: any) =>
         (args?.where?.blockedUserIds ? [] : args?.where?.id?.in ?? []).map((id: string) => ({
@@ -158,7 +159,7 @@ describe('Un PROCHE reçoit « En chiffres » (#19371)', () => {
         })),
       ),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [], createdAt: new Date('2026-01-01T00:00:00Z') })),
-    },
+    }),
     userRelation: {
       findUnique: jest.fn<any>(async () => ({ id: 'r1', userLowId: LOW, userHighId: HIGH, grantedByLow: niveau, grantedByHigh: niveau, transitions: [] })),
       findMany: jest.fn<any>(async () => []),

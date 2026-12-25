@@ -72,6 +72,7 @@ private fun StorySlide.draft(current: StoryComposerUiState, floor: StoryBackgrou
     mediaCaption = current.draft.mediaCaption,
     allowSoundExtraction = current.draft.allowSoundExtraction,
     commentsDisabled = current.draft.commentsDisabled,
+    allowKeeping = current.draft.allowKeeping,
     audio = audio,
     frame = frame,
     places = places,

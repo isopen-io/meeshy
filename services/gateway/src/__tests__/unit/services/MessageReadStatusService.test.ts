@@ -3433,6 +3433,11 @@ describe('MessageReadStatusService', () => {
       return error;
     };
 
+    const ATTEMPTS = 5;
+    const refuseEveryAttempt = () => {
+      for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) mockPrisma.$transaction.mockRejectedValueOnce(createDeadlockError());
+    };
+
     // Helper to create a non-P2034 Prisma error
     const createNonDeadlockError = (code: string = 'P2025') => {
       const error = new Error('Record not found');
@@ -3484,19 +3489,14 @@ describe('MessageReadStatusService', () => {
         expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
       });
 
-      it('should throw P2034 error after exhausting all 3 retry attempts', async () => {
-        // All 3 attempts fail with P2034
-        mockPrisma.$transaction
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError());
+      it('should throw P2034 error after exhausting every retry attempt', async () => {
+        refuseEveryAttempt();
 
         await expect(
           service.markAudioAsListened(testParticipantId, testAttachmentId)
         ).rejects.toMatchObject({ code: 'P2034' });
 
-        // $transaction should have been called 3 times (all failures)
-        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(ATTEMPTS);
       });
 
       it('should throw non-P2034 error immediately without retry', async () => {
@@ -3539,16 +3539,13 @@ describe('MessageReadStatusService', () => {
       });
 
       it('should throw P2034 error after exhausting retries', async () => {
-        mockPrisma.$transaction
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError());
+        refuseEveryAttempt();
 
         await expect(
           service.markVideoAsWatched(testParticipantId, testAttachmentId)
         ).rejects.toMatchObject({ code: 'P2034' });
 
-        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(ATTEMPTS);
       });
 
       it('should throw non-P2034 error immediately', async () => {
@@ -3589,16 +3586,13 @@ describe('MessageReadStatusService', () => {
       });
 
       it('should throw P2034 error after exhausting retries', async () => {
-        mockPrisma.$transaction
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError());
+        refuseEveryAttempt();
 
         await expect(
           service.markImageAsViewed(testParticipantId, testAttachmentId)
         ).rejects.toMatchObject({ code: 'P2034' });
 
-        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(ATTEMPTS);
       });
 
       it('should throw non-P2034 error immediately', async () => {
@@ -3652,16 +3646,13 @@ describe('MessageReadStatusService', () => {
       });
 
       it('should throw P2034 error after exhausting retries', async () => {
-        mockPrisma.$transaction
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError())
-          .mockRejectedValueOnce(createDeadlockError());
+        refuseEveryAttempt();
 
         await expect(
           service.markAttachmentAsDownloaded(testParticipantId, testAttachmentId)
         ).rejects.toMatchObject({ code: 'P2034' });
 
-        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(3);
+        expect(mockPrisma.$transaction).toHaveBeenCalledTimes(ATTEMPTS);
       });
 
       it('should throw non-P2034 error immediately without retry', async () => {
@@ -4793,7 +4784,7 @@ describe('MessageReadStatusService', () => {
   describe('markMessagesAsRead — notification sync error swallowed', () => {
     it('completes normally when participant.findUnique throws during notification sync', async () => {
       // participant.findUnique throws inside the notification-sync try block
-      mockPrisma.participant.findUnique.mockRejectedValue(new Error('participant lookup fail'));
+      mockPrisma.participant.findUnique.mockRejectedValueOnce(new Error('participant lookup fail'));
 
       // L'intention est « ne jette pas » : la panne de synchronisation des
       // notifications est avalée. La méthode rend désormais le nombre d'entrées

@@ -40,6 +40,8 @@ struct ConversationDependencies {
     var endToEndClear = EndToEndThreadClear()
     /// Lecture ou regard (#18721) : une conversation tirée depuis la bannière ne se marque lue qu'au premier acte.
     var readGate = ConversationReadGate()
+    /// La langue de l'interface, telle que l'app la publie : le fil la lit ici, jamais sur le poste (#26454).
+    var interfaceLanguages: any InterfaceLanguageProviding & Sendable = AppGroupInterfaceLanguageStore()
 
     @MainActor
     static var live: ConversationDependencies {

@@ -18,6 +18,7 @@ const USER_ID = 'aaaaaaaaaaaaaaaaaaaa0123';
 
 const createSocket = (auth: Record<string, unknown>): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: { auth, headers: {} },
   emit: jest.fn(),
   join: jest.fn(),

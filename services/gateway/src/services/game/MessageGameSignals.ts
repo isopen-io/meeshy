@@ -115,6 +115,7 @@ export class MessageGameSignals {
           conversationId: input.conversationId,
           originalLanguage: input.originalLanguage,
           now,
+          readable: true,
         });
       });
     }

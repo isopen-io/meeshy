@@ -15,6 +15,7 @@ import {
   declareUnwell,
   reconcileUnwellOfAccount,
   refreshUnwellBetween,
+  sweepOwedUnwells,
   unwellSnapshotFor,
   withdrawUnwellConsent,
   type UnwellPush,
@@ -79,6 +80,8 @@ function monde(options: Options = {}) {
   const cache = batteryCacheInMemory();
   const clock = { now: T0 };
   const verrou = { pris: false, prisApresLePush: false };
+  const nonLivres = new Set<string>();
+  const pendantLePush: Array<() => Promise<unknown>> = [];
   const deps: UnwellRelayDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as PrismaClient,
     cache: { ...cache, setnx: (key: string, value: string, ttl?: number) => (verrou.pris ? Promise.resolve(false) : cache.setnx(key, value, ttl)) },
@@ -87,8 +90,9 @@ function monde(options: Options = {}) {
     inConversation: async ({ readerIds }) => new Set(readerIds.filter((id) => conversing.has(id))),
     push: async (push) => {
       pushes.push(push);
+      await pendantLePush.shift()?.();
       if (verrou.prisApresLePush) verrou.pris = true;
-      return true;
+      return !nonLivres.has(push.readerId);
     },
   };
   const user = (id: string) => world.users.rows.find((r) => r.id === id) as Record<string, unknown>;
@@ -105,6 +109,16 @@ function monde(options: Options = {}) {
       verrou.pris = false;
       verrou.prisApresLePush = false;
     },
+    nonLivreA: (id: string) => {
+      nonLivres.add(id);
+    },
+    livreA: (id: string) => {
+      nonLivres.delete(id);
+    },
+    auProchainPush: (run: () => Promise<unknown>) => {
+      pendantLePush.push(run);
+    },
+    bloquer: (id: string) => Object.assign(user(id), { blockedUserIds: [PERSONNE] }),
     allerMieux: () => clearUnwell(deps, PERSONNE),
     avancer: (ms: number) => {
       clock.now += ms;
@@ -293,5 +307,125 @@ describe('le rattrapage', () => {
     m.avancer(12 * 60 * MIN + MIN);
     expect((await m.declarer()).kind).toBe('recorded');
     expect(m.poussesA(SANG)).toEqual(['declared', 'declared']);
+  });
+});
+
+const SEC = 1000;
+const declarationsA = (m: ReturnType<typeof monde>, id: string): number => m.poussesA(id).filter((kind) => kind === 'declared').length;
+
+/** Fait passer `duree` au rythme du balayage (15 s) ; rend l'âge de la déclaration à chaque nouveau push vers `id`. */
+async function balayerPendant(m: ReturnType<typeof monde>, duree: number, id: string): Promise<readonly number[]> {
+  const ages: number[] = [];
+  for (let age = 15 * SEC; age <= duree; age += 15 * SEC) {
+    m.avancer(15 * SEC);
+    const avant = declarationsA(m, id);
+    await sweepOwedUnwells(m.deps);
+    if (declarationsA(m, id) > avant) ages.push(age / SEC);
+  }
+  return ages;
+}
+
+describe('un push de déclaration qu\'aucun appareil n\'a reçu repart (#26472)', () => {
+  it('vers le lecteur manqué seulement, par push seul, puis plus rien une fois reçu ; « ça va mieux » lève sa bannière', async () => {
+    const m = monde();
+    m.nonLivreA(SANG_2);
+    await m.declarer();
+    const evenements = m.vers(SANG_2).length;
+    m.livreA(SANG_2);
+    expect(await balayerPendant(m, 5 * MIN, SANG_2)).toEqual([30]);
+    expect(m.vers(SANG_2)).toHaveLength(evenements);
+    expect(m.poussesA(SANG)).toEqual(['declared']);
+    await m.allerMieux();
+    expect(m.poussesA(SANG_2)).toEqual(['declared', 'declared', 'lifted']);
+    expect(await m.cache.members('unwell:owed')).toHaveLength(0);
+  });
+
+  it('les renvois s\'espacent de plus en plus', async () => {
+    const m = monde();
+    m.nonLivreA(SANG_2);
+    await m.declarer();
+    expect(await balayerPendant(m, 60 * MIN, SANG_2)).toEqual([30, 60, 120, 240, 480, 960, 1920]);
+  });
+
+  it('la déclaration répétée ne relance rien elle-même', async () => {
+    const m = monde();
+    m.nonLivreA(SANG_2);
+    await m.declarer();
+    expect(await m.declarer()).toMatchObject({ kind: 'deduplicated' });
+    expect(m.poussesA(SANG_2)).toEqual(['declared']);
+  });
+
+  it('au-delà du plafond quotidien, où rien n\'est poussé, rien n\'est renvoyé', async () => {
+    const m = monde();
+    for (let i = 0; i < 3; i += 1) {
+      await m.declarer();
+      await m.allerMieux();
+      m.avancer(MIN);
+    }
+    m.pushes.length = 0;
+    await m.declarer();
+    expect(await balayerPendant(m, 30 * MIN, SANG)).toEqual([]);
+    expect(m.pushes).toEqual([]);
+  });
+
+  it.each([
+    ['la personne va mieux', (m: ReturnType<typeof monde>) => m.allerMieux()],
+    ['elle retire son accord', (m: ReturnType<typeof monde>) => m.retirerAccord()],
+    ['elle exclut ce lecteur', async (m: ReturnType<typeof monde>) => m.exclure(SANG_2)],
+    ['ce lecteur la bloque', async (m: ReturnType<typeof monde>) => m.bloquer(SANG_2)],
+  ])('%s : aucun push de plus', async (_cas, geste) => {
+    const m = monde();
+    m.nonLivreA(SANG_2);
+    await m.declarer();
+    m.livreA(SANG_2);
+    await geste(m);
+    await balayerPendant(m, 5 * MIN, SANG_2);
+    expect(m.poussesA(SANG_2)).toEqual(['declared']);
+    expect(m.vers(SANG_2).at(-1)).toMatchObject({ event: SERVER_EVENTS.UNWELL_CLEARED });
+  });
+
+  it('la personne va mieux pendant le renvoi : la levée le suit', async () => {
+    const m = monde();
+    m.nonLivreA(SANG_2);
+    await m.declarer();
+    m.livreA(SANG_2);
+    m.avancer(30 * SEC);
+    m.auProchainPush(() => m.allerMieux());
+    await sweepOwedUnwells(m.deps);
+    expect(m.poussesA(SANG_2)).toEqual(['declared', 'declared', 'lifted']);
+  });
+
+  it('un premier push de 45 s : le balayage sert l\'autre lecteur, et l\'éventail qui reprend ne le sonne pas une seconde fois', async () => {
+    const m = monde();
+    m.auProchainPush(async () => {
+      m.avancer(45 * SEC);
+      await sweepOwedUnwells(m.deps);
+    });
+    await m.declarer();
+    const lent = m.pushes[0]!.readerId;
+    expect(m.poussesA(lent === SANG ? SANG_2 : SANG)).toEqual(['declared']);
+  });
+
+  it('livrée mais inscrite nulle part (verrou resté pris), elle ne repart pas ; deux passerelles ne la doublent pas', async () => {
+    const marquee = monde();
+    marquee.verrouPrisApresLePush();
+    await marquee.declarer();
+    marquee.libererVerrou();
+    expect(await balayerPendant(marquee, 5 * MIN, SANG)).toEqual([]);
+
+    const double = monde();
+    double.nonLivreA(SANG_2);
+    await double.declarer();
+    double.livreA(SANG_2);
+    double.avancer(30 * SEC);
+    await Promise.all([sweepOwedUnwells(double.deps), sweepOwedUnwells(double.deps)]);
+    expect(double.poussesA(SANG_2)).toEqual(['declared', 'declared']);
+  });
+
+  it('le registre du balayage indisponible ne fait pas échouer la déclaration', async () => {
+    const m = monde();
+    const deps = { ...m.deps, cache: { ...m.deps.cache, addMember: () => Promise.reject(new Error('Redis indisponible')) } };
+    expect(await declareUnwell(deps, { userId: PERSONNE })).toMatchObject({ kind: 'recorded', servedCount: 2 });
+    expect(m.poussesA(SANG)).toEqual(['declared']);
   });
 });

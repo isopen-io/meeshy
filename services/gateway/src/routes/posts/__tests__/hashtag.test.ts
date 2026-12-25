@@ -4,6 +4,7 @@
  * Design : docs/superpowers/specs/2026-08-03-post-hashtags-and-rich-content-design.md §3
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerHashtagRoutes } from '../hashtag';
@@ -37,7 +38,7 @@ function basePrisma(overrides: Record<string, unknown> = {}) {
       findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
     },
     // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) }),
     communityMember: {
       findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
     },

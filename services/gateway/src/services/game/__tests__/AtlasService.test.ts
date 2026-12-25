@@ -6,7 +6,7 @@
  * @jest-environment node
  */
 
-import { describe, it, expect } from '@jest/globals';
+import { describe, it, expect, jest } from '@jest/globals';
 import { AtlasService, ATLAS_RECEIVER_CAP } from '../AtlasService';
 import { fakeGameDb, seedUser, USER, OTHER } from './fakeGameDb';
 
@@ -68,6 +68,38 @@ describe('AtlasService.recordMessage', () => {
     db.conversation.rows.push({ id: CONV, encryptionEnabledAt: new Date('2026-10-01T00:00:00Z') });
     expect(await service.recordMessage({ senderUserId: USER, conversationId: CONV, originalLanguage: 'ja' })).toEqual([]);
     expect(db.atlasStamp.rows).toHaveLength(0);
+  });
+
+  it.each(['server', 'hybrid'])('le chiffrement au repos (« %s »), que le serveur lit, nourrit les tampons', async (encryptionMode) => {
+    const { db, service } = setup();
+    db.conversation.rows.push({ id: CONV, encryptionMode, encryptionEnabledAt: new Date('2026-11-02T00:00:00Z') });
+    await service.recordMessage({ senderUserId: USER, conversationId: CONV, originalLanguage: 'ja' });
+    expect(db.atlasStamp.rows).toHaveLength(2);
+  });
+
+  it.each(['e2ee', 'E2EE', 'inconnu'])('un mode que le serveur ne lit pas (« %s ») ne nourrit rien', async (encryptionMode) => {
+    const { db, service } = setup();
+    db.conversation.rows.push({ id: CONV, encryptionMode, encryptionEnabledAt: null });
+    await service.recordMessage({ senderUserId: USER, conversationId: CONV, originalLanguage: 'ja' });
+    expect(db.atlasStamp.rows).toHaveLength(0);
+  });
+
+  it('un groupe déjà tamponné ne coûte qu’une lecture des tampons par message', async () => {
+    const { db, service } = setup();
+    for (let i = 1; i < ATLAS_RECEIVER_CAP; i += 1) {
+      db.participant.rows.push({ id: `g${i}`, conversationId: CONV, userId: `68c0000000000000000000${String(i).padStart(2, '0')}`, isActive: true });
+    }
+    const message = { senderUserId: USER, conversationId: CONV, originalLanguage: 'de' };
+    await service.recordMessage(message);
+    const stamps = db.atlasStamp.rows.length;
+    const one = jest.spyOn(db.atlasStamp, 'findUnique');
+    const page = jest.spyOn(db.atlasStamp, 'findMany');
+
+    await service.recordMessage(message);
+
+    expect(stamps).toBe(ATLAS_RECEIVER_CAP + 1);
+    expect(db.atlasStamp.rows).toHaveLength(stamps);
+    expect([one.mock.calls.length, page.mock.calls.length]).toEqual([0, 1]);
   });
 
   it('un état de chiffrement illisible ferme (fail-closed)', async () => {

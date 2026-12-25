@@ -988,6 +988,7 @@ const es = {
   'send.failure.offline': 'red no disponible',
   'send.failure.timeout': 'el servidor no respondió',
   'send.failure.uploadPartial': 'no se pudo subir un archivo adjunto',
+  'send.failure.pieceMissing': 'el archivo ya no está en este dispositivo: descarta el envío y vuelve a adjuntarlo',
   'send.failure.cancelled': 'envío cancelado',
   'transfer.upload.cancel': 'Cancelar el envío',
   'transfer.download.label': 'Guardando',

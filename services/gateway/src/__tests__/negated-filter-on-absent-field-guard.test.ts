@@ -60,7 +60,6 @@ const AGENT_SRC = join(__dirname, '../../../agent/src');
 
 const SITES_JUSTIFIES: Readonly<Record<string, string>> = {
   'routes/conversations/messages-search.ts#content': 'Message.content est requis ; seul Post.content est optionnel.',
-  'routes/conversations/messages-list-views.ts#content': 'Message.content est requis ; seul Post.content est optionnel.',
   'services/packs/PackPublishers.ts#userId':
     "PartnerProfile.userId est requis (@unique, relation owner) : aucun profil d'éditeur n'en est privé, la négation n'écarte rien (#16274).",
   'services/packs/PublisherNames.ts#userId':
@@ -109,11 +108,6 @@ type ListNegationRuling = {
 };
 
 const NEGATIONS_DE_LISTE: Readonly<Record<string, ListNegationRuling>> = {
-  'services/calls/callHistoryList.ts#invitedUserIds': {
-    verdict: 'voulue',
-    raison:
-      "Une session SANS la liste est un appel en DUO, et la branche `conversation.type != 'direct'` du même `OR` la sert déjà — `isDuoCall` lit d'ailleurs `(call.invitedUserIds ?? []).length === 0`, si bien que le code et le `where` disent enfin la même chose. C'est à ce site que l'absence a été MESURÉE : 796 des 1 214 sessions n'ont pas la clé (#22268). La forme positive `isEmpty: false` est INTERDITE ici — elle devient un `$size` que MongoDB refuse sur ces 796 lignes, et le journal des appels rendait une erreur au lieu du journal.",
-  },
   'services/calls/callRecordingRepository.ts#consentedUserIds': {
     verdict: 'voulue',
     raison:

@@ -101,6 +101,9 @@ describe('conversationDetailInclude (F1 participants cap + F8 strict select)', (
       'firstName',
       'id',
       'isActive',
+      // #26479 — l'activité d'un inscrit vit sur son compte ; retirée du compte imbriqué avant le fil.
+      'isOnline',
+      'lastActiveAt',
       'lastName',
       'username'
     ]);

@@ -349,17 +349,17 @@ describe('read-status:updated — comment l\'événement nomme un acteur sans co
   // d'`emitToConversationParticipants`. Capturer la chaîne entière (et pas le
   // dernier `.to()`) est ce qui rend la clé de room observable.
   const chain = (rooms: readonly string[], excepts: readonly string[] = []): any => ({
-    to: (room: string) => chain([...rooms, room], excepts),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excepts),
     // L'exclusion est RETENUE, pas avalee : c'est elle qui garantit que
     // l'acteur ne recoit pas DEUX copies d'un evenement dont une seule porte
     // ses champs prives.
-    except: (room: string) => chain(rooms, [...excepts, room]),
+    except: (room: string | string[]) => chain(rooms, [...excepts, ...[room].flat()]),
     emit: (event: string, payload: unknown) => {
       emits.push({ rooms, excepts, event, payload });
       return true;
     }
   });
-  const io = { to: (room: string) => chain([room]) };
+  const io = { to: (room: string | string[]) => chain([room].flat()) };
 
   const payloadOf = (event: string) => emits.find((e) => e.event === event)?.payload;
   const roomsOf = (event: string) => emits.find((e) => e.event === event)?.rooms ?? [];

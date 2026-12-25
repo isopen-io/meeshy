@@ -36,13 +36,13 @@ type Emission = { readonly rooms: readonly string[]; readonly event: string; rea
 const recordingSocket = () => {
   const emissions: Emission[] = [];
   const target = (rooms: readonly string[]) => ({
-    to: (room: string) => target([...rooms, room]),
+    to: (room: string | string[]) => target([...rooms, ...[room].flat()]),
     emit: (event: string, payload: CallTranslatedSegmentEvent) => {
       emissions.push({ rooms, event, payload });
       return true;
     },
   });
-  return { socket: { to: (room: string) => target([room]) } as unknown as MeeshySocket, emissions };
+  return { socket: { to: (room: string | string[]) => target([room].flat()) } as unknown as MeeshySocket, emissions };
 };
 
 type ControlledZmq = EventEmitter & {

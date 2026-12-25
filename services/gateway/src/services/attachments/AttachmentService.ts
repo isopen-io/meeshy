@@ -22,6 +22,7 @@ import {
 import {
   UploadProcessor,
   type FileToUpload,
+  type UploadBatch,
   type UploadResult,
   type EncryptedUploadResult,
   type AttachmentValidationVerdict,
@@ -101,7 +102,7 @@ export class AttachmentService {
     isAnonymous: boolean = false,
     messageId?: string,
     metadataMap?: Map<number, any>
-  ): Promise<UploadResult[]> {
+  ): Promise<UploadBatch> {
     return this.uploadProcessor.uploadMultiple(files, userId, isAnonymous, messageId, metadataMap);
   }
 

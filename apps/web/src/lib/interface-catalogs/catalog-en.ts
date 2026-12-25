@@ -988,6 +988,7 @@ const en = {
   'send.failure.offline': 'network unavailable',
   'send.failure.timeout': 'the server did not respond',
   'send.failure.uploadPartial': 'an attachment could not be uploaded',
+  'send.failure.pieceMissing': 'the attachment is no longer on this device: discard this, then attach it again',
   'send.failure.cancelled': 'sending cancelled',
   'transfer.upload.cancel': 'Cancel sending',
   'transfer.download.label': 'Saving',

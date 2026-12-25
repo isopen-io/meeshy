@@ -74,6 +74,23 @@ object BlurRevealLifecycle {
         if (stage == ViewOnceStage.Revealed) Closure(ViewOnceStage.Opened, consume = true)
         else Closure(stage, consume = false)
 
+    /**
+     * Quitter le fil ou l'app (iOS `closeAllRevealedViewOnce`) : un texte révélé se consomme, sauf si l'hôte l'épargne
+     * parce qu'il est de moi, auquel cas il se revoile sans rien compter (#26446).
+     */
+    fun leave(stage: ViewOnceStage, consumed: () -> Boolean): ViewOnceStage = when {
+        stage != ViewOnceStage.Revealed -> stage
+        consumed() -> ViewOnceStage.Opened
+        else -> ViewOnceStage.Sealed
+    }
+
+    /**
+     * L'étape qu'un état sauvegardé retient : la lecture en cours ne traverse que la recréation de l'activité. Rendue au
+     * défilement ou au retour d'un processus tué, elle rouvrirait un texte déjà consommé (#26446).
+     */
+    fun stageToKeep(stage: ViewOnceStage, isRecreating: Boolean): ViewOnceStage =
+        if (stage == ViewOnceStage.Revealed && !isRecreating) ViewOnceStage.Sealed else stage
+
     /** A view-once text is read until closed; only a plain blurred message re-conceals on a timer. */
     fun reconcealsOnTimeout(isViewOnce: Boolean): Boolean = !isViewOnce
 

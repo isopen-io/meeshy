@@ -87,7 +87,7 @@ final class ShareExtensionLocalizationTests: XCTestCase {
     func test_theShareScreenWords_speakTheLanguagePublishedByTheApp_notTheDevice() {
         let french = Bundle.shareCatalog(
             in: .main,
-            store: ShareLanguageStoreStub(publishedCode: "fr"),
+            store: PinnedInterfaceLanguage("fr"),
             devicePreferred: ["en-US"]
         )
         XCTAssertEqual(
@@ -97,7 +97,7 @@ final class ShareExtensionLocalizationTests: XCTestCase {
 
         let german = Bundle.shareCatalog(
             in: .main,
-            store: ShareLanguageStoreStub(publishedCode: "de"),
+            store: PinnedInterfaceLanguage("de"),
             devicePreferred: ["fr-FR"]
         )
         XCTAssertEqual(
@@ -109,7 +109,7 @@ final class ShareExtensionLocalizationTests: XCTestCase {
     func test_withoutAPublishedLanguage_theShareScreenFollowsTheDevice() {
         let catalog = Bundle.shareCatalog(
             in: .main,
-            store: ShareLanguageStoreStub(publishedCode: nil),
+            store: PinnedInterfaceLanguage(nil),
             devicePreferred: ["es-ES"]
         )
         XCTAssertEqual(
@@ -153,7 +153,7 @@ final class ShareExtensionLocalizationTests: XCTestCase {
     func test_theTooHeavySentence_saysTheCeilingsOfShareLimits() {
         let french = Bundle.shareCatalog(
             in: .main,
-            store: ShareLanguageStoreStub(publishedCode: "fr"),
+            store: PinnedInterfaceLanguage("fr"),
             devicePreferred: ["en-US"]
         )
         let locale = Locale.shareCatalog(french)
@@ -235,9 +235,4 @@ final class ShareExtensionLocalizationTests: XCTestCase {
             + "never offers Meeshy for any content type."
         )
     }
-}
-
-private struct ShareLanguageStoreStub: InterfaceLanguageProviding {
-    let publishedCode: String?
-    func publish(_ code: String?) {}
 }

@@ -8,6 +8,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { computeUserStats } from '../../../routes/user-stats';
@@ -97,7 +98,7 @@ function buildPrisma(overrides: StatsPrismaOverrides = {}): PrismaClient {
         }
       }),
     },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async () => []),
       findUnique: jest.fn(() =>
         Promise.resolve(createdAt ? { createdAt } : null)
@@ -105,7 +106,7 @@ function buildPrisma(overrides: StatsPrismaOverrides = {}): PrismaClient {
       findFirst: jest.fn(() =>
         Promise.resolve(resolvedId ? { id: resolvedId } : null)
       ),
-    },
+    }),
   };
 
   return prisma as unknown as PrismaClient;

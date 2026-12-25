@@ -765,7 +765,7 @@ final class PieceDownloadLawTests: XCTestCase {
     }
 
     func test_downloadAndWait_withNothingToDownload_rendersNil() async {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let outcome = await center.downloadAndWait(urlString: "", cacheStore: .document)
         XCTAssertNil(outcome)
     }

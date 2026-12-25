@@ -54,6 +54,7 @@ jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
 
 import { registerCreateConversationRoute } from '../../../../routes/conversations/core-lifecycle';
 import * as rateLimiter from '../../../../utils/rate-limiter';
+import { sharedParticipations } from '../../../helpers/direct-pair-world';
 import {
   COMMUNITY_ADDITION_BUDGET,
   COMMUNITY_ADDITION_BUDGET_CODE,
@@ -98,6 +99,7 @@ function prismaDouble(monde: Monde) {
     },
     conversation: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
+      findMany: jest.fn<any>().mockResolvedValue([]),
       create: jest.fn<any>(async () => ({ id: CONV_ID, type: 'group', title: 'Salon', createdAt: new Date(), participants: [] })),
       update: jest.fn<any>().mockResolvedValue({ id: CONV_ID }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
@@ -317,6 +319,8 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     const moi = acteur(10);
     const cible = personne(10);
     b.prisma.conversation.findFirst.mockResolvedValue({ id: CONV_ID, type: 'direct', title: null, participants: [] } as never);
+    b.prisma.conversation.findMany.mockResolvedValue([{ id: CONV_ID }]);
+    b.prisma.participant.findMany.mockImplementation(sharedParticipations(CONV_ID));
     for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay + 1; i += 1) {
       expect((await b.creer(moi, [cible], 'direct').catch(() => ({ status: 500 }))).status).not.toBe(429);
     }

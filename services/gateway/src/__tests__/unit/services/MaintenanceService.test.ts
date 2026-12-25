@@ -539,7 +539,7 @@ describe('cleanupExpiredData', () => {
     // #10440 — la suppression relit l'échéance : un lien prolongé entre la
     // lecture et la suppression reste.
     expect(prisma.conversationShareLink.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: ['link-expired'] }, expiresAt: { lt: expect.any(Date) } },
+      where: { id: { in: ['link-expired'] }, expiresAt: { not: null, lt: expect.any(Date) } },
     });
   });
 

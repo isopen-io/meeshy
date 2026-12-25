@@ -86,7 +86,7 @@ export type MessageMenuPiece = {
 type ListItem = MessageMenuItem | PieceMenuItem;
 
 /** Le libellé d'une entrée — celles d'une pièce vivent dans leur propre catalogue (`i18n-message-pieces-catalog`). */
-const PIECE_ACTION_IDS: ReadonlySet<string> = new Set<PieceActionId>(['pieceReply', 'pieceSave', 'pieceForward', 'pieceDelete', 'wholeMessage']);
+const PIECE_ACTION_IDS: ReadonlySet<string> = new Set<PieceActionId>(['pieceReply', 'pieceSave', 'pieceKeep', 'pieceForward', 'pieceDelete', 'wholeMessage']);
 const isPieceItem = (item: ListItem): item is PieceMenuItem => PIECE_ACTION_IDS.has(item.id);
 const labelOf = (language: InterfaceLanguage, item: ListItem): string => {
   if (isPieceItem(item)) return translateMessagePieces(language, item.labelKey);

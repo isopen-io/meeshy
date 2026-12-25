@@ -39,6 +39,7 @@ import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.session.AccountFence
+import me.meeshy.sdk.session.SessionEndingHooks
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.session.SessionTeardown
 import me.meeshy.sdk.sync.SyncSeqTracker
@@ -61,6 +62,7 @@ class AuthRepository @Inject constructor(
     private val serverLogout: ServerLogout? = null,
     private val linkDevice: LinkDeviceBindingProviding = NoLinkDeviceBinding,
     private val kernelPins: KernelDepositPins? = null,
+    private val sessionEnding: SessionEndingHooks? = null,
 ) {
     val isAuthenticated: Boolean get() = tokenStore.isAuthenticated
 
@@ -499,11 +501,18 @@ class AuthRepository @Inject constructor(
      * alors la session à la place de l'autre. La purge locale passe d'abord et ne
      * dépend de rien : hors ligne, en erreur ou après [SERVER_LOGOUT_TIMEOUT_MILLIS],
      * l'appareil est propre de toute façon, et la session passerelle expirera d'elle-même.
+     *
+     * Ce qui se défait sous cette session (les Kernel ouverts, #24619) passe AVANT la purge, borné par [SessionEndingHooks].
      */
     suspend fun logout() {
+        sessionEnding?.runAll()
         val frozenJwt = tokenStore.jwt
         val frozenSessionToken = tokenStore.sessionToken
-        purgeLocalSession()
+        try {
+            purgeLocalSession()
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
         // Trois essais en arrière-plan puis reprise WorkManager : la déconnexion ne les attend jamais.
         serverLogout?.closeInBackground(frozenJwt, frozenSessionToken)
             ?: closeServerSession(frozenJwt, frozenSessionToken)
@@ -538,7 +547,12 @@ class AuthRepository @Inject constructor(
      */
     suspend fun suspendActiveSession(keepsSession: Boolean) {
         if (!keepsSession) return logout()
-        purgeLocalSession(keepTokens = true)
+        sessionEnding?.runAll()
+        try {
+            purgeLocalSession(keepTokens = true)
+        } finally {
+            sessionEnding?.credentialsLeft()
+        }
     }
 
     /** Rend [userId] actif sur la session qu'il garde ; `false` quand il n'en garde aucune (le mot de passe est requis). */

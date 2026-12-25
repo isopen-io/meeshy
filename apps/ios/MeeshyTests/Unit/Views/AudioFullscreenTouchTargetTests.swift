@@ -95,12 +95,22 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
         )
     }
 
+    /// #26315 — the translate disc and its language menu gave way to the kit's translation mark (K51), the
+    /// one every content carries: its `.action` recipe holds the 44 pt target, overflowing its text line.
     func test_translateControl_reachesTheFortyFourPointFloor() throws {
         let source = try strippedSource()
         XCTAssertTrue(
-            source.contains("FullscreenChromeDisc(systemImage: \"translate\""),
-            "The translate control is the shared chrome disc (36 pt visible, 44 pt target)."
+            source.contains("SocialTranslationMark(content: voiceContent"),
+            "The translate control is the shared translation mark of the voice."
         )
+        XCTAssertFalse(
+            source.contains("FullscreenChromeDisc(systemImage: \"translate\""),
+            "No screen-specific translate control comes back next to the mark."
+        )
+        let recipe = MeeshyTranslationMarkRecipe.resolve(
+            density: .action, mode: .original, hasToggle: true, isPressed: false, isPending: false, width: 390, reduceMotion: false
+        )
+        XCTAssertGreaterThanOrEqual(recipe.tapTarget, 44, "The mark exposes a 44 pt hit region.")
     }
 
     // MARK: - The visuals must not have grown instead
@@ -150,15 +160,20 @@ final class AudioFullscreenTouchTargetTests: XCTestCase {
     }
 
     func test_everyRaisedControlKeepsItsAccessibilityLabel() throws {
-        // The motor pass must not cost the screen-reader pass: all three controls are
-        // icon-only, so each needs a name.
+        // The motor pass must not cost the screen-reader pass: an icon-only control
+        // needs a name. The translate control is no longer one (#26315): the mark
+        // says its verb (« Voir en français »), which the kit also gives VoiceOver.
         let source = try strippedSource()
-        for key in ["media.download", "audio.fullscreen.language.choose"] {
+        for key in ["media.download", "audio.fullscreen.airplay"] {
             XCTAssertTrue(
                 source.contains(key),
                 "\(key) must still name its icon-only control after the touch-target change."
             )
         }
+        XCTAssertFalse(
+            source.contains("audio.fullscreen.language.choose"),
+            "K58 is the only translation sheet: the screen's own language menu does not come back."
+        )
     }
 
     // MARK: - Lecture / pause : l'atome du kit, pourcentage non interactif (#21831)

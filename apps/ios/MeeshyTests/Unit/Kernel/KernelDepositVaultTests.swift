@@ -180,7 +180,7 @@ final class KernelDepositVaultTests: XCTestCase {
         let exits: [(String, @MainActor (KernelVaultModel) -> Void, [String])] = [
             ("fermer un dossier", { $0.closeCategories([.image]) }, ["VIDEO"]),
             ("réduire", { $0.narrowKeys(to: [.image]) }, ["IMAGE"]),
-            ("sortir", { $0.forgetKeys() }, []),
+            ("sortir", { $0.forgetKeys(.left) }, []),
         ]
         for (name, leave, left) in exits {
             let bench = KernelDepositBench()
@@ -259,6 +259,34 @@ final class KernelDepositVaultTests: XCTestCase {
         let deleted = await bench.service.deleted
         XCTAssertEqual(deleted, ["abimee"])
         XCTAssertNil(model.lastError)
+    }
+
+    /// Une liste partie avant le retrait rapporte encore l'ajout illisible : elle ne le ramène pas (#24586).
+    func test_unreadableDeposits_removedDuringAListing_neverComeBack() async throws {
+        let bench = KernelDepositBench()
+        let image = try bench.pair(.image), stranger = try bench.pair(.image)
+        let model = try await bench.open(keys: [image.pair])
+        await bench.settled()
+        let readable = try bench.row("lisible", .image, .waiting(image.key))
+        await bench.service.serve(rows: [readable, try bench.row("e1", .image, .waiting(stranger.key))])
+        await bench.service.hold(.items)
+
+        let removing = Task { await model.removeUnreadableDeposits(in: .image) }
+        await bench.service.untilWaiting(at: .items)
+        let listing = Task { await model.loadEntries(.image) }
+        await bench.until({ await bench.service.waiting(at: .items) == 2 }, "la liste en vol")
+        await bench.service.releaseOne(.items)
+        await bench.until({ await bench.gateway.calls.contains(.discard(["e1"])) }, "le retrait")
+        await bench.until({ await bench.service.waiting(at: .items) == 2 }, "la relecture après le retrait")
+        await bench.service.releaseOne(.items)
+        await listing.value
+
+        XCTAssertEqual(model.unreadableDeposits[.image], [])
+        XCTAssertEqual(model.entries[.image]?.map(\.id), ["lisible"])
+        await bench.service.serve(rows: [readable])
+        await bench.service.release(.items)
+        await removing.value
+        XCTAssertEqual(model.unreadableDeposits[.image], [])
     }
 
     /// Sans clé de dépôt pour le dossier, l'appareil ne sait pas : l'ajout se dit, il ne se retire pas d'ici.

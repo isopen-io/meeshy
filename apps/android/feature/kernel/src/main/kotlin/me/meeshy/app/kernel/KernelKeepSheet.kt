@@ -23,7 +23,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,7 +61,8 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
         return
     }
     var closed by remember { mutableStateOf(false) }
-    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
     val close = {
         if (!closed) {
             closed = true
@@ -123,7 +123,7 @@ private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelInco
 @Composable
 private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, viewModel: KernelKeepViewModel, onKept: () -> Unit, createPassword: () -> Unit, leave: () -> Unit) {
     val state by vault.state.collectAsStateWithLifecycle()
-    var settingUp by rememberSaveable { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(vault.setup.inProgress) }
     val stage = KernelKeepStage.resolve(state.phase == KernelPhase.Open, settingUp, items.map { it.category }) { it in state.openedCategories }
     LaunchedEffect(stage) {
         if (!KernelKeepStage.handsOff(stage, viewModel.isHandedOff)) return@LaunchedEffect
@@ -154,9 +154,11 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             creationUnconfirmed = state.creationUnconfirmed,
             onUnlock = { code -> viewModel.unlock(code, stage.category) },
             onCancel = leave,
+            door = state.door,
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
             hint = hint,
+            onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))
     }

@@ -59,7 +59,6 @@ const TOLERATED: readonly string[] = [
   'services/gateway/src/services/game/MissionHabits.ts',
   'services/gateway/src/services/onboarding/OnboardingService.ts',
   'services/gateway/src/routes/admin/invitations.ts',
-  'services/gateway/src/routes/admin/system-rankings.ts',
   'services/gateway/src/routes/admin/user-member-stats.ts',
 ];
 

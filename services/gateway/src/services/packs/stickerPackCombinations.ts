@@ -64,8 +64,8 @@ const ITEM_COLUMNS = {
   filmLoopFrom: true,
 } as const;
 
-/** Un pack qui déclare des combinaisons porte la colonne ; l'idiome Mongo d'un champ nullable qui peut aussi être absent. */
-const DECLARES_COMBINATIONS = [{ combinations: { isSet: true } }, { combinations: { not: null } }];
+/** Écarte la colonne nulle ET la colonne absente ; Prisma refuse `isSet` sur une colonne `Json` (#26491). */
+const DECLARES_COMBINATIONS = { combinations: { not: null } };
 
 const declaredBy = (pack: DeclaringPack): readonly StickerCombination[] =>
   publishedStickerPackCombinations(pack.slug, storedStickerPackCombinations(pack.combinations));
@@ -76,7 +76,7 @@ export async function publishedStickerCombinations(prisma: PrismaClient, limits:
   const maxPacks = limits.maxPacks ?? STICKER_COMBINATIONS_LIMITS.maxPacks;
   const maxCombinations = limits.maxCombinations ?? STICKER_COMBINATIONS_LIMITS.maxCombinations;
   const declaring: readonly DeclaringPack[] = await prisma.stickerPack.findMany({
-    where: { status: 'approved', AND: DECLARES_COMBINATIONS },
+    where: { status: 'approved', ...DECLARES_COMBINATIONS },
     select: { id: true, slug: true, combinations: true },
     orderBy: [{ reviewedAt: 'asc' }, { id: 'asc' }],
     take: maxPacks,

@@ -8,8 +8,6 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
-import me.meeshy.sdk.model.BUILTIN_STICKER_PACK_SLUGS
-import me.meeshy.sdk.model.StickerPackInfo
 import me.meeshy.sdk.model.pack.InstallablePack
 
 /** Un sticker d'un pack installé (genre : `static`, `cinematic`, `instant`, ou un genre plus récent). */
@@ -52,8 +50,6 @@ data class StickerPackSummary(
 
     /** Un pack intégré est inclus : le serveur refuse de le retirer. */
     val isRemovable: Boolean get() = removable ?: !(builtin || slug in BUILTIN_STICKER_PACK_SLUGS_SET)
-
-    fun toInfo(): StickerPackInfo = StickerPackInfo(slug, title, sendableItems.size)
 }
 
 private val BUILTIN_STICKER_PACK_SLUGS_SET = BUILTIN_STICKER_PACK_SLUGS.toSet()

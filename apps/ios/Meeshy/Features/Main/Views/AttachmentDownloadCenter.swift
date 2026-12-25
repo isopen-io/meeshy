@@ -46,34 +46,13 @@ final class AttachmentDownloadCenter {
         case audio, image, video, document
     }
 
-    /// Les retours haptiques qu'un téléchargement MANUEL produit. Injectés
-    /// pour qu'un témoin puisse prouver qu'un téléchargement automatique n'en
-    /// produit aucun (#7625, #8573) — le défaut en ligne de `HapticFeedback`
-    /// ne se mesure pas.
-    enum Haptic: Equatable, Sendable {
-        case light, success, error
-    }
-
-    private let haptics: @MainActor (Haptic) -> Void
-    /// L'origine de chaque téléchargement en cours : seule une clé `manual`
-    /// vibre à sa fin ou à son échec.
+    /// L'origine de chaque téléchargement en cours : un préchargement retiré
+    /// n'annule jamais une clé `manual`, que l'utilisateur a demandée.
     private var origins: [String: MediaDownloadOrigin] = [:]
     /// Le profil le plus fort demandé pour chaque clé en vol (#11283) : un
     /// préchargement lointain rejoint par une lecture ou un tap ne garde pas
     /// ses restrictions.
     private var requestedProfiles: [String: MediaTransferProfile] = [:]
-
-    init(haptics: @escaping @MainActor (Haptic) -> Void = { AttachmentDownloadCenter.playHaptic($0) }) {
-        self.haptics = haptics
-    }
-
-    static func playHaptic(_ haptic: Haptic) {
-        switch haptic {
-        case .light: HapticFeedback.light()
-        case .success: HapticFeedback.success()
-        case .error: HapticFeedback.error()
-        }
-    }
 
     struct DownloadProgress: Equatable, Sendable {
         let downloadedBytes: Int64
@@ -181,13 +160,12 @@ final class AttachmentDownloadCenter {
     }
 
     /// Lance le téléchargement de `urlString` dans le cache typé — ou rejoint
-    /// celui qui tourne déjà pour la même clé. Seule l'origine `manual` vibre,
-    /// au départ, à la fin et à l'échec (#8573).
+    /// celui qui tourne déjà pour la même clé. Aucun téléchargement ne vibre, demandé
+    /// ou automatique (#26511) : la tuile montre sa progression.
     func start(urlString: String, expectedSize: Int64, cacheStore: CacheStoreKind, origin: MediaDownloadOrigin) {
         let key = Self.key(for: urlString)
         guard launch(urlString: urlString, expectedSize: expectedSize, cacheStore: cacheStore) else { return }
         origins[key] = origin
-        if origin == .manual { haptics(.light) }
     }
 
     /// **Précharge `urlString` en SILENCE** (#7625) — le média que l'écran
@@ -249,7 +227,6 @@ final class AttachmentDownloadCenter {
         tasks[key]?.cancel()
         origins[key] = nil
         publish(.cancelled, for: key)
-        haptics(.light)
     }
 
     /// **Annule EN SILENCE un préchargement devenu inutile** (#9702) — le réel
@@ -266,16 +243,14 @@ final class AttachmentDownloadCenter {
 
     private func finish(key: String, size: Int64) {
         guard tasks[key] != nil else { return }
-        let origin = origins.removeValue(forKey: key)
+        origins[key] = nil
         publish(.finished(totalBytes: size), for: key)
-        if origin == .manual { haptics(.success) }
     }
 
     private func fail(key: String) {
         guard tasks[key] != nil else { return }
-        let origin = origins.removeValue(forKey: key)
+        origins[key] = nil
         publish(.failed, for: key)
-        if origin == .manual { haptics(.error) }
     }
 
     private func report(key: String, downloaded: Int64? = nil, total: Int64? = nil) {

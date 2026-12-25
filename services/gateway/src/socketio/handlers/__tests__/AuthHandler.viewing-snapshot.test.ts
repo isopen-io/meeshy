@@ -16,6 +16,7 @@ import jwt from 'jsonwebtoken';
 
 const createSocket = (auth: Record<string, string>): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: { auth, headers: {} },
   emit: jest.fn(),
   join: jest.fn(),

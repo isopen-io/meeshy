@@ -35,7 +35,7 @@ final class ConversationViewModelDeviceTranslationTests: XCTestCase {
         )
     }
 
-    private func makeRig(user: MeeshyUser? = nil) throws -> ConversationRig {
+    private func makeRig(user: MeeshyUser? = nil, interfaceLanguage: String? = nil) throws -> ConversationRig {
         translateAutomatically()
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
@@ -51,7 +51,7 @@ final class ConversationViewModelDeviceTranslationTests: XCTestCase {
             reportService: MockReportService(),
             messageSocket: socket,
             dependencies: ConversationDependencies(
-                persistence: MessagePersistenceActor(dbWriter: pool)
+                persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: PinnedInterfaceLanguage(interfaceLanguage)
             )
         )
         return ConversationRig(sut: sut, socket: socket, auth: auth)
@@ -330,6 +330,12 @@ final class ConversationViewModelDeviceTranslationTests: XCTestCase {
         rig.auth.simulateLoggedIn(user: makeUser(systemLanguage: "es", deviceLocale: "es"))
 
         XCTAssertEqual(source(of: rig).deviceTranslationReaderLanguages, ["es"])
+    }
+
+    func test_deviceTranslationReaderLanguages_putTheInterfaceLanguageBeforeTheProfile() throws {
+        let rig = try makeRig(interfaceLanguage: "es")
+
+        XCTAssertEqual(source(of: rig).deviceTranslationReaderLanguages, ["es", "fr"])
     }
 
     func test_deviceTranslatedLanguages_forATranslatedMessage_listsTheServedLanguages() throws {

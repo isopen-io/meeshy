@@ -6,6 +6,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { EMOJI_USAGE_KEY, readEmojiUsage } from '@/lib/emoji-usage';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { closeSendSheet, sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { NO_MEDIA_OFFERS, type MediaPageOffers, type MediaViewerPage } from '@/lib/view/viewer-page-offers';
 
@@ -152,6 +154,23 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
     expect(dialog().querySelector('[data-viewer-action="compose"]')?.getAttribute('aria-label')).toBe('Créer avec ce média');
     expect(dialog().querySelector('[data-viewer-bottom-bar] [data-viewer-reply]')).toBeNull();
     expect(topMenu()).toBeNull();
+  });
+
+  test('« Ajouter au Kernel » (#22603) : sous « Enregistrer », et jamais sur une pièce qui ne s’enregistre pas', async () => {
+    const { isOffered } = kernelOffer;
+    kernelOffer.isOffered = () => true;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const items = photos(['a']);
+      const rerender = mount({ items, startIndex: 0, actionsAt: () => pageOf(items[0]!, ALL, () => {}) });
+      await settle();
+      expect(railOf()).toEqual(['react', 'reply', 'compose', 'save', 'keep']);
+      expect(dialog().querySelector('[data-viewer-action="keep"]')?.getAttribute('aria-label')).toBe('Ajouter au Kernel');
+      rerender({ actionsAt: () => pageOf(items[0]!, { ...ALL, save: false }, () => {}) });
+      expect(railOf()).not.toContain('keep');
+    } finally {
+      kernelOffer.isOffered = isOffered;
+    }
   });
 
   test('« Transférer » d’une pièce de message n’est dit qu’une fois, dans le rail, et ouvre la feuille d’envoi de l’hôte (#12424, #21530)', async () => {

@@ -76,7 +76,7 @@ import me.meeshy.ui.theme.hexColor
  * celle qu'on montre, pas une voisine montée d'avance. Quitter un onglet rend le clavier que tenait un de ses champs.
  * [tabFilters] et [search] : les puces et la recherche qu'un onglet pose en haut du panneau (#26246) ; [searchRoom] dit quand
  * le panneau a dépassé sa hauteur d'ouverture. [request] : l'onglet demandé d'ailleurs que de la rangée (#26281) ; un onglet
- * retenu doit alors figurer dans [tabs].
+ * retenu doit alors figurer dans [tabs]. [kernel] : la page de My Kernel ; son `onLeave` rend l'onglet d'avant (#24444).
  *
  * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
@@ -89,7 +89,7 @@ public fun ComposerAttachmentTray(
     tint: Color = MeeshyPalette.Indigo500,
     recentMedia: (@Composable () -> Unit)? = null,
     emoji: (@Composable () -> Unit)? = null,
-    kernel: (@Composable () -> Unit)? = null,
+    kernel: (@Composable (current: Boolean, onLeave: () -> Unit) -> Unit)? = null,
     cover: () -> Float = { 0f },
     galleryAction: (@Composable () -> Unit)? = null,
     pages: Map<ComposerDrawerTab, @Composable (current: Boolean) -> Unit> = emptyMap(),
@@ -101,6 +101,8 @@ public fun ComposerAttachmentTray(
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf(request?.tab) }
+    var before by remember { mutableStateOf<ComposerDrawerTab?>(null) }
+    var goingBack by remember(request) { mutableStateOf<MeeshyAddPanelRequest<ComposerDrawerTab>?>(null) }
     val galleryDoor = ComposerDrawerTabs.galleryDoor(offer)
     val cameraChip = stringResource(R.string.composer_attach_camera_tile)
     val filtersLabel = stringResource(R.string.composer_recent_filter_label)
@@ -135,11 +137,12 @@ public fun ComposerAttachmentTray(
         onSelectionChange = {
             if (it != shown && focusedTab != null) focus.clearFocus()
             focusedTab = null
+            before = shown
             remembered = it
         },
         search = searches,
         searchRoom = searchRoom,
-        request = request,
+        request = goingBack ?: request,
         header = handle?.let { grip -> { field, served -> shown?.let { grip(it, shownTitle, field, served) } } },
     ) { tab ->
         when (tab) {
@@ -151,7 +154,11 @@ public fun ComposerAttachmentTray(
                     galleryDoor?.let { door -> ComposerDrawerDoorPage(tab, door, tint, titled = handle == null) { latestOnDoor(door) } }
                 }
             ComposerDrawerTab.Emoji -> emoji?.invoke()
-            ComposerDrawerTab.Kernel -> kernel?.invoke()
+            ComposerDrawerTab.Kernel -> kernel?.let { page ->
+                Box(Modifier.fillMaxSize().onFocusChanged { holdFocus(tab, it.hasFocus) }) {
+                    page(tab == shown) { goingBack = MeeshyAddPanelRequest(ComposerDrawerTabs.leftFor(tab, before, tabs)) }
+                }
+            }
             ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll, ComposerDrawerTab.Location,
             ComposerDrawerTab.Contact,
             -> pages[tab]?.let { page ->
@@ -225,7 +232,7 @@ private fun ComposerDrawerTab.icon(): ImageVector = when (this) {
     ComposerDrawerTab.Location -> MeeshyIcons.LocationFilled
     ComposerDrawerTab.Contact -> MeeshyIcons.AccountFilled
     ComposerDrawerTab.Emoji -> MeeshyIcons.Emoji
-    ComposerDrawerTab.Kernel -> MeeshyIcons.Lock
+    ComposerDrawerTab.Kernel -> MeeshyIcons.Shield
 }
 
 /** Le verbe de la porte (iOS `ComposerDrawerTab.doorAction`). */

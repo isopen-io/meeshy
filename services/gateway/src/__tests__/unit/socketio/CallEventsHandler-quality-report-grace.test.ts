@@ -43,6 +43,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CallService } from '../../../services/CallService';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const USER_ID = 'user-quality-grace';
@@ -89,7 +90,7 @@ function setup(sessions: ReadonlyArray<ReadonlyArray<Row>>) {
     to: jest.fn((_room: string) => ({ emit: roomEmit })),
   };
   const io = { to: jest.fn(() => ({ emit: jest.fn() })) };
-  const handler = new CallEventsHandler({} as PrismaClient, callService);
+  const handler = new CallEventsHandler(...withCallRoster({} as PrismaClient, callService));
   handler.setupCallEvents(socket as never, io as never, () => USER_ID);
   const report = (payload: unknown) => {
     const listener = listeners.get(CALL_EVENTS.QUALITY_REPORT);

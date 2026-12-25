@@ -42,7 +42,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     // Elle RELIT avant de supprimer — l'ensemble annoncé aux appareils est
     // exactement l'ensemble supprimé (cf. retractMentionNotifications).
     notification: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      findRaw: jest.fn<any>().mockResolvedValue([]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
     // Par défaut, TOUS les `userId` déclarés désignent un compte vivant : le
@@ -630,7 +630,7 @@ describe('reconcilePostMentions — rétractation', () => {
         deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
       notification: {
-        findMany: jest.fn<any>().mockResolvedValue([{ id: 'n-1', userId: 'u-bob' }]),
+        findRaw: jest.fn<any>().mockResolvedValue([{ _id: { $oid: 'n-1' }, userId: { $oid: 'u-bob' } }]),
         deleteMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
     });

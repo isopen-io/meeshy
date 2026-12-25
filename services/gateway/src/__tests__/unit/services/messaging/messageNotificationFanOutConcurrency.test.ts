@@ -116,6 +116,31 @@ describe('notifyMessageRecipients — un éventail BORNÉ (#10819)', () => {
     expect(summaries).toEqual([{ mentions: 0, regular: 370, reply: false }]);
   });
 
+  // #26453 — la conversation et ce qu'on sait de chacun se lisaient une fois PAR
+  // destinataire : 1 180 lectures identiques ou groupables pour 300 membres.
+  it('remet à chaque création la conversation déjà lue et le contexte lu en lot', async () => {
+    const members = memberIds(370);
+    const { service } = trackingService(async (id) => ({ id }));
+    const users = jest.fn<any>(async ({ where }: { where: { id: { in: string[] } } }) =>
+      where.id.in.map((id) => ({ id, systemLanguage: 'es', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null })));
+    const base = makePrisma(members);
+
+    await notifyMessageRecipients({
+      prisma: { ...base, user: { ...base.user, findMany: users }, userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) } } as any,
+      notificationService: service,
+      message,
+      senderParticipantId: SENDER_PART_ID,
+      conversationId: CONV_ID,
+      processedContent: 'bonjour à tous',
+    });
+
+    const received = service.createMessageNotification.mock.calls.map(([params]) => params as any);
+    expect(received).toHaveLength(370);
+    expect(received.every((params) => params.conversation.title === 'Meeshy Global')).toBe(true);
+    expect(received.every((params) => params.recipientContext.prism.lang === 'es')).toBe(true);
+    expect(users.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+
   it('un destinataire qui échoue ne retient ni ses voisins ni le compte rendu', async () => {
     const members = memberIds(40);
     const { state, service } = trackingService(async (id) => {

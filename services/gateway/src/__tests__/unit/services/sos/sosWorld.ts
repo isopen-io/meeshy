@@ -89,6 +89,7 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
   let now = T0;
   const cache = cacheQuiExpire(() => now);
   const nonLivres = new Set<string>();
+  const enSuspens = new Map<string, Promise<void>>();
   const pendantLePush: Array<(push: SosPush) => Promise<void>> = [];
   const deps: SosRelayDeps = {
     prisma: world.prisma as unknown as PrismaClient,
@@ -99,6 +100,7 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
       pushes.push(push);
       const hook = pendantLePush.shift();
       if (hook) await hook(push);
+      await enSuspens.get(push.toUserId);
       return !nonLivres.has(push.toUserId);
     },
   };
@@ -133,6 +135,24 @@ export function monde(options: { readonly role?: string; readonly sansSang?: boo
     },
     nonLivreA: (userId: string) => {
       nonLivres.add(userId);
+    },
+    livreA: (userId: string) => {
+      nonLivres.delete(userId);
+    },
+    /** Le fournisseur de push ne répond plus pour `userId`, jusqu'à l'appel de la fonction rendue. */
+    suspendre: (userId: string): (() => void) => {
+      let reprendre: () => void = () => undefined;
+      enSuspens.set(userId, new Promise<void>((resolve) => {
+        reprendre = resolve;
+      }));
+      return () => {
+        enSuspens.delete(userId);
+        reprendre();
+      };
+    },
+    /** Les pushs suspendus ne répondront jamais (la passerelle s'est arrêtée) ; les suivants repartent normalement. */
+    oublierLesSuspens: () => {
+      enSuspens.clear();
     },
     bloquer: (blockerId: string) => {
       ligne(blockerId).blockedUserIds = [PERSONNE];
