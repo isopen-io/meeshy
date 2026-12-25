@@ -25,16 +25,21 @@ export type SendOutcome = { success: boolean; error?: string };
 
 const byNewest = (a: DigestRow, b: DigestRow): number => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1);
 
-export const digestStore = (entries = new Map<string, string>()) => ({
-  entries,
-  setnxStrict: jest.fn(async (key: string, value: string, _ttl: number) => {
-    if (entries.has(key)) return false;
-    entries.set(key, value);
-    return true;
-  }),
-  set: jest.fn(async (key: string, value: string, _ttl?: number) => void entries.set(key, value)),
-  del: jest.fn(async (key: string) => void entries.delete(key)),
-});
+/** Le magasin partagé : une clé s'éteint à la fin de sa durée de vie, comme dans Redis. */
+export const digestStore = () => {
+  const entries = new Map<string, { readonly value: string; readonly expiresAt: number }>();
+  const write = (key: string, value: string, ttl = Number.POSITIVE_INFINITY): void => void entries.set(key, { value, expiresAt: Date.now() + ttl * 1_000 });
+  return {
+    entries,
+    setnxStrict: jest.fn(async (key: string, value: string, ttl: number) => {
+      if ((entries.get(key)?.expiresAt ?? 0) > Date.now()) return false;
+      write(key, value, ttl);
+      return true;
+    }),
+    set: jest.fn(async (key: string, value: string, ttl?: number) => write(key, value, ttl)),
+    del: jest.fn(async (key: string) => void entries.delete(key)),
+  };
+};
 
 export type DigestStore = ReturnType<typeof digestStore>;
 

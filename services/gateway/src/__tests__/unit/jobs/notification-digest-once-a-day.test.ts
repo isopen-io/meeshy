@@ -149,6 +149,11 @@ describe('le jour se fait une fois, même après un redémarrage', () => {
     const world = digestWorld({ accounts: ['ana', 'bob'] });
     world.notify('ana');
     world.notify('bob');
+    const account = world.prisma.user.findUnique.getMockImplementation()!;
+    world.prisma.user.findUnique.mockImplementation(async (args) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      return account(args);
+    });
     const jobs = [world.job(), world.job()];
 
     jobs.forEach((job) => job.start());
@@ -213,12 +218,29 @@ describe('le jour se fait une fois, même après un redémarrage', () => {
     const job = world.job();
 
     job.start();
-    await jest.advanceTimersByTimeAsync(3 * MINUTE);
+    await jest.advanceTimersByTimeAsync(6 * MINUTE);
+    expect(world.store.setnxStrict).toHaveBeenCalledTimes(1);
     expect(world.sent).toEqual([]);
-    await jest.advanceTimersByTimeAsync(10 * MINUTE);
+    await jest.advanceTimersByTimeAsync(7 * MINUTE);
     job.stop();
 
     expect(world.sentTo()).toEqual(['ana']);
+  });
+
+  it('un résumé plus long que sa réservation la garde : l’autre passerelle ne le commence pas', async () => {
+    jest.setSystemTime(new Date('2026-12-25T18:00:00Z'));
+    const accounts = Array.from({ length: 30 }, (_, n) => `compte${String(n).padStart(2, '0')}`);
+    const world = digestWorld({ accounts });
+    accounts.forEach((id) => world.notify(id));
+    world.hooks.send = () => new Promise((resolve) => setTimeout(() => resolve({ success: true }), MINUTE));
+
+    const first = world.job().runIfDue();
+    await jest.advanceTimersByTimeAsync(20 * MINUTE);
+    expect(await world.job().runIfDue()).toBe(false);
+    await jest.advanceTimersByTimeAsync(20 * MINUTE);
+
+    expect(await first).toBe(true);
+    expect(world.sentTo()).toEqual(accounts);
   });
 
   it('une base illisible ne fait pas perdre le jour : la réservation est rendue', async () => {
