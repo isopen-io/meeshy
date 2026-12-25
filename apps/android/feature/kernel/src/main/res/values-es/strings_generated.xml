@@ -102,6 +102,8 @@
         <item quantity="other">¿Eliminar %1$d elementos del Kernel?</item>
     </plurals>
     <string name="kernel_selection_empty">Toca los elementos que quieres elegir</string>
+    <string name="kernel_selection_send">Enviar (%1$d)</string>
+    <string name="kernel_send">Enviar</string>
     <string name="kernel_settings">Ajustes del Kernel</string>
     <string name="kernel_settings_categoryCode">Código de %1$s</string>
     <string name="kernel_settings_changeCode">Cambiar el código del Kernel</string>

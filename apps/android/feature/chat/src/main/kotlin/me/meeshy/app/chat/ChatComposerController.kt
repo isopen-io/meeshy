@@ -445,6 +445,7 @@ internal class ChatComposerController(
         if (!gate.allowed) return
         if (place != null && !ComposerSendGate.evaluate(ComposerSendKind.LOCATION, state.value.composerAffordances, state.value.slowModeState(sentAtMillis)).allowed) return
         if (!stagedKindsAllowed(tray, sentAtMillis)) return
+        if (tray?.heldMayLeave() == false) return
         val user = sessionRepository.currentUser.value ?: return
         val replyToId = state.value.replyingToMessageId
         val effects = state.value.pendingEffects
@@ -526,6 +527,7 @@ internal class ChatComposerController(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                batch?.let { tray?.wipeHeld(it) }
                 if (endToEndPeer != null) restoreEndToEndSend(text, replyToId) else state.update { it.copy(errorMessage = e.message) }
                 SendPlaceTileLaw.restoration(place, sent = false, current = _pendingPlace.value)?.let { _pendingPlace.value = it }
             }
@@ -706,15 +708,17 @@ internal class ChatComposerController(
         }
         val attachments = pieces.map { piece ->
             val name = piece.upload.fileName
-            pendingPreviews.keepSharp(piece.cmid, piece.upload, effects)
+            // Une pièce du Kernel n'écrit aucun aperçu en clair : sa bulle montre la version servie à l'accusé (#24444).
+            val previews = pendingPreviews.takeIf { piece.item.held == null }
+            previews?.keepSharp(piece.cmid, piece.upload, effects)
             ApiMessageAttachment(
                 id = piece.cmid,
                 fileName = name,
                 originalName = name,
                 mimeType = piece.upload.mimeType,
                 fileSize = piece.upload.sizeBytes.toInt(),
-                fileUrl = pendingPreviews.keepPlayable(piece.cmid, piece.upload, effects),
-                thumbnailUrl = pendingPreviews.keep(piece.cmid, piece.item.thumbnailPath, effects),
+                fileUrl = previews?.keepPlayable(piece.cmid, piece.upload, effects),
+                thumbnailUrl = previews?.keep(piece.cmid, piece.item.thumbnailPath, effects),
                 width = piece.item.width,
                 height = piece.item.height,
                 duration = piece.item.durationMs?.toInt(),

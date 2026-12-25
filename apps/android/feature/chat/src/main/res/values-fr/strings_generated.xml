@@ -587,6 +587,8 @@
     <string name="guest_attach_refused_size">%1$s est trop lourd : %2$s au plus.</string>
     <string name="guest_attach_title">Partager dans %1$s</string>
     <string name="imager_more">Plus d\'options</string>
+    <string name="kernel_piece_onlineOnly">Une pièce de ton Kernel ne part qu\'avec du réseau : elle n\'attend jamais sur l\'appareil. Réessaie une fois connecté.</string>
+    <string name="kernel_search">Chercher dans le Kernel</string>
     <string name="location_geocoding">Recherche de l\'adresse…</string>
     <string name="location_move_prompt">Déplacez la carte pour choisir</string>
     <string name="location_precision_badge_around">~100 m</string>

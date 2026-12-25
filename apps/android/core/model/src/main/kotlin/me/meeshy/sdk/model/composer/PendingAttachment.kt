@@ -59,6 +59,8 @@ data class PendingAttachment(
     /** L'appel qu'une messagerie suit (#21180) ; `null` pour toute autre pièce. */
     val voicemailCallId: String? = null,
     val phase: PendingAttachmentPhase = PendingAttachmentPhase.Preparing,
+    /** Une pièce du Kernel tient son contenu en mémoire, jamais dans un fichier (#24444) ; `null` pour toute autre pièce. */
+    val held: HeldContent? = null,
 ) {
     val isReady: Boolean get() = phase is PendingAttachmentPhase.Ready
 

@@ -99,6 +99,8 @@
         <item quantity="other">Delete %1$d items from the Kernel?</item>
     </plurals>
     <string name="kernel_selection_empty">Tap the items to choose</string>
+    <string name="kernel_selection_send">Send (%1$d)</string>
+    <string name="kernel_send">Send</string>
     <string name="kernel_settings">Kernel settings</string>
     <string name="kernel_settings_categoryCode">%1$s code</string>
     <string name="kernel_settings_changeCode">Change the Kernel code</string>

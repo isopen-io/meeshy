@@ -587,6 +587,8 @@
     <string name="guest_attach_refused_size">%1$s es demasiado grande: %2$s como máximo.</string>
     <string name="guest_attach_title">Compartir en %1$s</string>
     <string name="imager_more">Más opciones</string>
+    <string name="kernel_piece_onlineOnly">Un archivo de tu Kernel solo sale con conexión: nunca espera en el dispositivo. Vuelve a intentarlo cuando tengas conexión.</string>
+    <string name="kernel_search">Buscar en el Kernel</string>
     <string name="location_geocoding">Buscando la dirección…</string>
     <string name="location_move_prompt">Mueve el mapa para elegir</string>
     <string name="location_precision_badge_around">~100 m</string>

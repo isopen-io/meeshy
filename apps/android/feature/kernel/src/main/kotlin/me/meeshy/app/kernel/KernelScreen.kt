@@ -91,7 +91,13 @@ fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: K
 }
 
 @Composable
-private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit, createPassword: () -> Unit) {
+internal fun KernelVaultContent(
+    vault: KernelVault,
+    viewModel: KernelViewModel,
+    leave: () -> Unit,
+    createPassword: () -> Unit,
+    pick: KernelPick? = null,
+) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
     var settingUp by remember { mutableStateOf(false) }
@@ -151,7 +157,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             if (page == null) {
-                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
+                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions, pick) }
             } else {
                 KernelSettings(
                     page = page,

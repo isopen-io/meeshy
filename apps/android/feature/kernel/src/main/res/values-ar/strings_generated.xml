@@ -111,6 +111,8 @@
         <item quantity="other">حذف %1$d عنصر من Kernel؟</item>
     </plurals>
     <string name="kernel_selection_empty">المس العناصر لاختيارها</string>
+    <string name="kernel_selection_send">إرسال (%1$d)</string>
+    <string name="kernel_send">إرسال</string>
     <string name="kernel_settings">إعدادات الـ Kernel</string>
     <string name="kernel_settings_categoryCode">رمز %1$s</string>
     <string name="kernel_settings_changeCode">تغيير رمز الـ Kernel</string>

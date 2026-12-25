@@ -608,6 +608,8 @@
     <string name="guest_attach_refused_size">%1$s كبير جدًا: %2$s كحد أقصى.</string>
     <string name="guest_attach_title">مشاركة في %1$s</string>
     <string name="imager_more">خيارات أخرى</string>
+    <string name="kernel_piece_onlineOnly">لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال.</string>
+    <string name="kernel_search">البحث في Kernel</string>
     <string name="location_geocoding">جارٍ البحث عن العنوان…</string>
     <string name="location_move_prompt">حرّك الخريطة للاختيار</string>
     <string name="location_precision_badge_around">~100 م</string>

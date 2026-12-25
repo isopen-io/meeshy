@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -237,7 +238,7 @@ internal fun KernelEntryGrid(
         modifier = Modifier.fillMaxSize(),
     ) {
         items(entries, key = { it.id }) { entry ->
-            KernelTile(entry, entry.id in selection, selection.isActive, thumbnails, onTouch, onHold)
+            KernelTile(entry, selection, thumbnails, onTouch, onHold)
         }
     }
 }
@@ -246,13 +247,14 @@ internal fun KernelEntryGrid(
 @Composable
 private fun KernelTile(
     entry: KernelEntry,
-    selected: Boolean,
-    selecting: Boolean,
+    selection: KernelSelection,
     thumbnails: KernelThumbnails,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
 ) {
     val image = rememberThumbnail(entry, thumbnails)
+    val selected = entry.id in selection
+    val selecting = selection.isActive
     val duration = entry.manifest.durationMs?.takeIf { entry.row.category == KernelCategory.VIDEO }
     val label = entry.manifest.name
     Box(
@@ -273,7 +275,7 @@ private fun KernelTile(
             Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.align(Alignment.Center))
         }
         if (duration != null) VideoDuration(duration, Modifier.align(Alignment.BottomStart).padding(MeeshySpacing.xs))
-        if (selecting) SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs))
+        if (selecting) SelectionMark(selection, entry.id, Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs))
     }
 }
 
@@ -303,7 +305,7 @@ internal fun KernelEntryList(
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(MeeshySpacing.md)) {
         items(entries, key = { it.id }) { entry ->
             SweptToDelete(onDelete = { onDelete(entry) }) {
-                KernelEntryRow(entry, entry.id in selection, selection.isActive, onTouch, onHold, onDelete)
+                KernelEntryRow(entry, selection, onTouch, onHold, onDelete)
             }
         }
     }
@@ -340,13 +342,14 @@ private fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit)
 @Composable
 private fun KernelEntryRow(
     entry: KernelEntry,
-    selected: Boolean,
-    selecting: Boolean,
+    selection: KernelSelection,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
     onDelete: (KernelEntry) -> Unit,
 ) {
     val deleteLabel = stringResource(R.string.kernel_delete)
+    val selected = entry.id in selection
+    val selecting = selection.isActive
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
@@ -374,17 +377,25 @@ private fun KernelEntryRow(
                 color = MeeshyTheme.tokens.textSecondary,
             )
         }
-        if (selecting) SelectionMark(selected)
+        if (selecting) SelectionMark(selection, entry.id)
     }
 }
 
+/** La coche ; quand on choisit pour envoyer, le rang de l'élément dans l'ordre d'envoi. */
 @Composable
-private fun SelectionMark(selected: Boolean, modifier: Modifier = Modifier) {
+private fun SelectionMark(selection: KernelSelection, id: String, modifier: Modifier = Modifier) {
+    val rank = selection.number(id)
+    val tint = LocalKernelHostTint.current ?: MeeshyPalette.Indigo500
+    if (rank != null && selection.cap != null) {
+        return Box(modifier.size(22.dp).background(tint, CircleShape), contentAlignment = Alignment.Center) {
+            Text(text = "$rank", style = MaterialTheme.typography.labelSmall, color = Color.White)
+        }
+    }
     Icon(
-        if (selected) MeeshyIcons.CheckCircleFilled else MeeshyIcons.CheckCircle,
+        if (rank != null) MeeshyIcons.CheckCircleFilled else MeeshyIcons.CheckCircle,
         contentDescription = null,
-        tint = if (selected) MeeshyPalette.Indigo500 else Color.White,
-        modifier = modifier.size(22.dp).background(Color.Black.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+        tint = if (rank != null) tint else Color.White,
+        modifier = modifier.size(22.dp).background(Color.Black.copy(alpha = 0.25f), CircleShape),
     )
 }
 

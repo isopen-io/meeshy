@@ -19,6 +19,8 @@ import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
 import me.meeshy.sdk.model.composer.PendingAttachmentType
+import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -74,9 +76,9 @@ class ComposerTrayControllerTest {
 
     private class Rig(val tray: ComposerTrayController, val ingestor: FakeIngestor, val host: Host)
 
-    private fun TestScope.rig(): Rig {
+    private fun TestScope.rig(online: Boolean = true): Rig {
         val ingestor = FakeIngestor()
-        val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor)
+        val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor, InMemoryNetworkMonitor(online))
         var next = 0
         tray.idFactory = { "id${next++}" }
         val host = Host(this)
@@ -364,5 +366,99 @@ class ComposerTrayControllerTest {
         advanceUntilIdle()
 
         assertThat(r.tray.state.value.items.map { it.sourceKey }).containsExactly("attachment:contrat")
+    }
+
+    private fun Rig.startKernelPiece(id: String = "k1") = tray.receive(KernelPickEvent.Started(id, "photo.jpg", "image/jpeg", byteArrayOf(9)))
+
+    private fun Rig.deliverKernelPiece(bytes: ByteArray, id: String = "k1") =
+        tray.receive(KernelPickEvent.Delivered(id, bytes, "photo.jpg", "image/jpeg", byteArrayOf(9)))
+
+    @Test
+    fun `a Kernel piece holds its place at once, then its content stays in memory and never in a working file`() = runTest {
+        val r = rig()
+
+        r.startKernelPiece()
+        assertThat(r.tray.state.value.hasPreparing).isTrue()
+        assertThat(r.tray.takeForSend()).isNull()
+
+        r.deliverKernelPiece(byteArrayOf(1, 2, 3))
+        advanceUntilIdle()
+
+        val item = r.tray.state.value.items.single()
+        assertThat(item.phase).isEqualTo(PendingAttachmentPhase.Ready)
+        assertThat(item.sizeBytes).isEqualTo(3L)
+        assertThat(item.localPath).isNull()
+        assertThat(item.thumbnailPath).isNull()
+        assertThat(r.ingestor.ingested).isEmpty()
+        assertThat(item.toString()).doesNotContain("[1, 2, 3]")
+    }
+
+    @Test
+    fun `a Kernel piece sent leaves from memory, and its bytes are wiped once sealed`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.startKernelPiece()
+        r.deliverKernelPiece(plain)
+
+        val batch = requireNotNull(r.tray.takeForSend())
+        val upload = requireNotNull(r.tray.uploadItem(batch.items.single(), "photo.jpg", "image/jpeg"))
+        assertThat(upload.sizeBytes).isEqualTo(3L)
+        assertThat(plain).isEqualTo(byteArrayOf(1, 2, 3))
+
+        r.tray.release(batch)
+        assertThat(plain).isEqualTo(ByteArray(3))
+    }
+
+    @Test
+    fun `a Kernel piece removed while it arrives never comes back, and what arrives is wiped`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.startKernelPiece()
+
+        r.tray.remove("k1")
+        r.deliverKernelPiece(plain)
+
+        assertThat(r.tray.state.value.items).isEmpty()
+        assertThat(plain).isEqualTo(ByteArray(3))
+    }
+
+    @Test
+    fun `a Kernel reading that stops removes its tile`() = runTest {
+        val r = rig()
+        r.startKernelPiece()
+
+        r.tray.receive(KernelPickEvent.Failed("k1"))
+
+        assertThat(r.tray.state.value.items).isEmpty()
+    }
+
+    @Test
+    fun `leaving the conversation wipes the Kernel pieces and keeps the others`() = runTest {
+        val r = rig()
+        val plain = byteArrayOf(1, 2, 3)
+        r.tray.stageBytes(byteArrayOf(4), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+        r.startKernelPiece()
+        r.deliverKernelPiece(plain)
+
+        r.tray.detach()
+
+        assertThat(plain).isEqualTo(ByteArray(3))
+        assertThat(r.tray.state.value.items.map { it.fileName }).containsExactly("a.jpg")
+    }
+
+    @Test
+    fun `offline, a Kernel piece refuses to leave, says so and stays in the tray`() = runTest {
+        val r = rig(online = false)
+        r.tray.stageBytes(byteArrayOf(4), "a.jpg", "image/jpeg")
+        advanceUntilIdle()
+        assertThat(r.tray.heldMayLeave()).isTrue()
+
+        r.startKernelPiece()
+        r.deliverKernelPiece(byteArrayOf(1))
+
+        assertThat(r.tray.heldMayLeave()).isFalse()
+        assertThat(r.host.errors.single()).contains("Kernel")
+        assertThat(r.tray.state.value.items).hasSize(2)
     }
 }

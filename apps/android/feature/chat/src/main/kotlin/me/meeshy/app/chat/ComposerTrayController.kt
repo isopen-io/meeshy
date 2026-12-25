@@ -25,9 +25,12 @@ import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.model.media.withAudioKindFor
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
+import me.meeshy.sdk.model.composer.HeldContent
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
 import me.meeshy.sdk.model.composer.PendingAttachmentType
+import me.meeshy.sdk.network.InMemoryNetworkMonitor
+import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.model.composer.PendingAttachmentsOutcome
 import me.meeshy.sdk.model.composer.PendingAttachmentsReducer
 import me.meeshy.sdk.model.composer.PendingAttachmentsReduction
@@ -46,6 +49,7 @@ class StagedBatch(val items: List<PendingAttachment>, val filesToDelete: List<St
 class ComposerTrayController @Inject constructor(
     @ApplicationContext private val context: Context,
     private val ingestor: AttachmentIngesting,
+    private val network: NetworkMonitor = InMemoryNetworkMonitor(),
 ) : ChatController {
 
     private val _state = MutableStateFlow(PendingAttachmentsState())
@@ -71,6 +75,7 @@ class ComposerTrayController @Inject constructor(
     }
 
     override fun detach() {
+        _state.value.items.filter { it.held != null }.forEach { remove(it.id) }
         host = null
     }
 
@@ -120,15 +125,21 @@ class ComposerTrayController @Inject constructor(
     }
 
     /** Une source trop lourde est refusée avant sa copie, avec un message qui le dit. */
-    private fun admitSource(info: AttachmentSourceInfo, provenance: UploadProvenance, sourceKey: String? = null): PendingAttachment? {
+    private fun admitSource(
+        info: AttachmentSourceInfo,
+        provenance: UploadProvenance,
+        sourceKey: String? = null,
+        id: String? = null,
+        held: HeldContent? = null,
+    ): PendingAttachment? {
         if (!ComposerAttachmentLimits.admitsUpload(info.sizeBytes)) {
             reportTooLarge(info.fileName)
             return null
         }
         if (refusedForGuest(info.fileName, info.sizeBytes)) return null
         val declared = provenance.withAudioKindFor(info.mimeType)
-        return placeholderFor(info)
-            .copy(origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
+        return placeholderFor(info, id ?: idFactory())
+            .copy(held = held, origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId, sourceKey = sourceKey)
             .takeIf(::admit)
     }
 
@@ -160,6 +171,28 @@ class ComposerTrayController @Inject constructor(
         }
     }
 
+    /**
+     * Annonce une pièce dont le contenu arrive en mémoire (#24444) : elle occupe sa place tout de suite et retient l'envoi.
+     * Elle n'a jamais de fichier de travail ; quitter la conversation, la retirer ou l'envoyer efface ses octets.
+     */
+    fun beginHeld(id: String, fileName: String, declaredMimeType: String, thumbnail: ByteArray?) {
+        if (host == null) return
+        val info = AttachmentSourceInfo(fileName, MimeTypeResolver.resolve(declaredMimeType, fileName), 0L)
+        admitSource(info, UploadProvenance(ContentOrigin.IMPORTED), id = id, held = HeldContent(thumbnail))
+    }
+
+    /** Le contenu de la pièce [id] est là. Une pièce retirée entre-temps n'entre plus, et [bytes] s'efface. */
+    fun completeHeld(id: String, bytes: ByteArray) {
+        val item = _state.value.items.firstOrNull { it.id == id }
+        val held = item?.held ?: return bytes.fill(0)
+        if (!held.fill(bytes)) return
+        if (!ComposerAttachmentLimits.admitsUpload(bytes.size.toLong())) {
+            remove(id)
+            return reportTooLarge(item.fileName)
+        }
+        reduce { state -> PendingAttachmentsReducer.update(state, id) { it.copy(sizeBytes = bytes.size.toLong(), phase = PendingAttachmentPhase.Ready) } }
+    }
+
     /** Retire une pièce : son fichier et sa vignette partent, et elle ne revient jamais. */
     fun remove(id: String) {
         reduce { PendingAttachmentsReducer.remove(it, id) }
@@ -168,7 +201,7 @@ class ComposerTrayController @Inject constructor(
     /** Remplace la pièce [id] par une version retouchée, à la même position. */
     fun replace(id: String, bytes: ByteArray, fileName: String?, declaredMimeType: String?) {
         val scope = host?.scope ?: return
-        if (_state.value.items.none { it.id == id }) return
+        if (_state.value.items.none { it.id == id && it.held == null }) return
         val mime = MimeTypeResolver.resolve(declaredMimeType, fileName.orEmpty())
         scope.launch {
             val file = runCatching { ingestor.ingestBytes(bytes, "$id-${idFactory()}", fileName, mime) }.getOrNull()
@@ -188,7 +221,7 @@ class ComposerTrayController @Inject constructor(
      */
     fun replaceFile(id: String, file: File, declaredMimeType: String?) {
         val scope = host?.scope
-        if (scope == null || _state.value.items.none { it.id == id }) {
+        if (scope == null || _state.value.items.none { it.id == id && it.held == null }) {
             file.delete()
             return
         }
@@ -225,14 +258,33 @@ class ComposerTrayController @Inject constructor(
 
     suspend fun readBytes(item: PendingAttachment): ByteArray? = item.localPath?.let { ingestor.readBytes(it) }
 
-    /** Le fichier de travail d'une pièce prête, tel qu'il part à la file d'envoi (jamais relu en mémoire) ; `null` s'il a disparu. */
-    suspend fun uploadItem(item: PendingAttachment, fileName: String, mimeType: String): MediaUploadItem? =
-        item.localPath?.let { ingestor.uploadItem(it, fileName, mimeType) }
+    /**
+     * Le fichier de travail d'une pièce prête, tel qu'il part à la file d'envoi (jamais relu en mémoire) ; `null` s'il a
+     * disparu. Une pièce tenue en mémoire part de là : la file la scelle avant de l'écrire.
+     */
+    suspend fun uploadItem(item: PendingAttachment, fileName: String, mimeType: String): MediaUploadItem? {
+        item.held?.let { held -> return held.bytes?.let { MediaUploadItem(it, fileName, mimeType) } }
+        return item.localPath?.let { ingestor.uploadItem(it, fileName, mimeType) }
+    }
 
     /** Supprime les fichiers de travail d'un lot une fois ses octets remis à la file d'envoi. */
     fun release(batch: StagedBatch) {
         deleteFiles(batch.filesToDelete)
+        wipeHeld(batch)
     }
+
+    /**
+     * Une pièce du Kernel ne part qu'avec du réseau (#24444, iOS `kernel.piece.onlineOnly`) : hors ligne, l'envoi est refusé
+     * en le disant et le plateau ne bouge pas. `true` = rien ne s'y oppose.
+     */
+    fun heldMayLeave(): Boolean {
+        if (network.isOnline.value || _state.value.items.none { it.held != null }) return true
+        announce(context.getString(R.string.kernel_piece_onlineOnly))
+        return false
+    }
+
+    /** Efface ce qu'un lot tient en mémoire ; un envoi manqué n'en garde rien non plus. */
+    fun wipeHeld(batch: StagedBatch) = batch.items.forEach { it.held?.wipe() }
 
     private suspend fun prepare(placeholder: PendingAttachment, name: String?, ingest: suspend () -> IngestedFile?) {
         val file = try {
@@ -281,8 +333,8 @@ class ComposerTrayController @Inject constructor(
         return reduction.applied
     }
 
-    private fun placeholderFor(info: AttachmentSourceInfo) = PendingAttachment(
-        id = idFactory(),
+    private fun placeholderFor(info: AttachmentSourceInfo, id: String = idFactory()) = PendingAttachment(
+        id = id,
         type = PendingAttachmentType.forMime(info.mimeType),
         fileName = info.fileName,
         mimeType = info.mimeType,
@@ -327,6 +379,7 @@ class ComposerTrayController @Inject constructor(
             val (drained, purge) = PendingAttachmentsReducer.drainPurge(reduction.state)
             if (_state.compareAndSet(current, drained)) {
                 if (purge.isNotEmpty()) deleteFiles(purge)
+                current.items.mapNotNull { it.held }.filterNot { gone -> drained.items.any { it.held === gone } }.forEach(HeldContent::wipe)
                 return reduction
             }
         }
