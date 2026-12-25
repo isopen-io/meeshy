@@ -132,14 +132,6 @@ export async function translateTextDirectly(
 
     logger.error(`❌ [REST] Erreur traduction directe: ${error}`);
     deps.stats.incrementErrors();
-    return {
-      messageId: `fallback_${Date.now()}`,
-      translatedText: `[${targetLanguage.toUpperCase()}] ${text}`,
-      sourceLanguage,
-      targetLanguage,
-      confidenceScore: 0.1,
-      processingTime: 0.001,
-      modelType: 'fallback'
-    };
+    return { ...untranslatedResult(text, sourceLanguage), messageId: `fallback_${Date.now()}`, confidenceScore: 0.1, modelType: 'fallback' };
   }
 }
