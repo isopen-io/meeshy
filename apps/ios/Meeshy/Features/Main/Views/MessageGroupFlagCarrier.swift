@@ -8,7 +8,8 @@ import MeeshySDK
 enum MessageGroupFlagCarrier {
 
     /// Le porteur est le DERNIER membre traduisible du groupe, lu sur la fenêtre AFFICHÉE (même source que
-    /// `isLastInGroup`). Un membre est traduisible quand il a une action de traduction à proposer (#26314).
+    /// `isLastInGroup`). Un membre est traduisible quand il a une action de traduction à proposer (#26314), jugée
+    /// sur ce que sa cellule lit : le clair de cet appareil pour un message chiffré de bout en bout (#26424).
     static func carries(
         localId: String,
         prep: MessageListSnapshotPrep?,
@@ -20,7 +21,8 @@ enum MessageGroupFlagCarrier {
         guard let index = window.index else { return true }
         return MessageGroupRules.carriesGroupLanguageFlags(at: index, in: window.records) { record in
             guard record.deletedAt == nil, let viewModel,
-                  let message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return false }
+                  var message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return false }
+            ThreadVisitState.applyDeviceClear(to: &message, from: viewModel)
             return viewModel.translationAction(for: message) != .none
         }
     }
