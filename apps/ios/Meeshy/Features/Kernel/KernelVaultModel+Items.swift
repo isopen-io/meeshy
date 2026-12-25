@@ -52,10 +52,14 @@ nonisolated struct KernelIncoming: Identifiable {
     /// La pièce d'un partage venu d'une autre app, dont une copie attend sur le disque que celle-ci soit gardée.
     var sharedPiece: KernelSharedPiece?
 
-    /// Une vidéo reçoit son affiche ici, tirée du clair en mémoire (#23119) : toutes les entrées passent par là.
+    /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, tirées du clair en mémoire (#23119, #23820) :
+    /// toutes les entrées passent par là.
     func manifest() async -> KernelManifest {
-        KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width, height: height, durationMs: durationMs,
-                       thumbnail: await KernelThumbnail.make(from: data, mimeType: mimeType, existing: thumbnail), source: source)
+        let video = await KernelVideoPoster.read(from: data, mimeType: mimeType, withPoster: thumbnail == nil)
+        var vignette = thumbnail ?? video?.poster
+        if vignette == nil, video == nil { vignette = await KernelThumbnail.make(from: data, mimeType: mimeType, existing: nil) }
+        return KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width ?? video?.width,
+                              height: height ?? video?.height, durationMs: durationMs ?? video?.durationMs, thumbnail: vignette, source: source)
     }
 }
 

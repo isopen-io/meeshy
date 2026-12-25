@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import Meeshy
+import MeeshySDK
 
 /// L'affiche d'une vidéo du Kernel (#23119) : tirée du clair EN MÉMOIRE, jamais écrite, scellée ensuite avec le
 /// manifeste comme la vignette d'une image.
@@ -28,6 +29,34 @@ final class KernelVideoPosterTests: XCTestCase {
         let kept = Data([1, 2, 3])
         let already = await KernelThumbnail.make(from: movie, mimeType: "video/mp4", existing: kept)
         XCTAssertEqual(already, kept, "une vignette déjà faite ne se refait pas")
+    }
+
+    /// #23820 — une vidéo ajoutée depuis l'iPhone porte sa durée et ses dimensions dans son manifeste : la tuile les lit là.
+    func test_manifest_ofAVideo_carriesItsDurationAndItsSize() async throws {
+        var incoming = KernelIncoming(data: try await Self.tinyMovie(), name: "plage.mp4", mimeType: "video/mp4", category: .video, source: "gallery")
+
+        let manifest = await incoming.manifest()
+
+        let duration = try XCTUnwrap(manifest.durationMs, "la durée paraît sur la vignette")
+        XCTAssertEqual(Double(duration), 1_000, accuracy: 150)
+        XCTAssertEqual([manifest.width, manifest.height], [32, 32])
+        XCTAssertNotNil(manifest.thumbnail)
+
+        incoming.thumbnail = Data([1, 2, 3])
+        incoming.durationMs = 42_000
+        let known = await incoming.manifest()
+        XCTAssertEqual(known.thumbnail, Data([1, 2, 3]))
+        XCTAssertEqual(known.durationMs, 42_000, "ce que l'appelant sait déjà ne se relit pas")
+        XCTAssertEqual(known.width, 32, "une vignette déjà faite ne prive pas des dimensions")
+    }
+
+    func test_manifest_ofAnUnreadableVideo_orAnImage_carriesNoDuration() async {
+        for mimeType in ["video/mp4", "image/jpeg"] {
+            let manifest = await KernelIncoming(data: Data(repeating: 7, count: 512), name: "x", mimeType: mimeType, category: .image,
+                                                source: nil).manifest()
+            XCTAssertNil(manifest.durationMs, mimeType)
+            XCTAssertNil(manifest.width, mimeType)
+        }
     }
 
     /// L'affiche ne lit qu'une partie de la vidéo (#25159) : l'en-tête, l'index et la première image. Le chargeur
