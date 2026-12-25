@@ -240,6 +240,7 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['services/attachments/attachmentUseAdmission.ts#clause:conversationId, userId, isActive: true', 'clause-d-appartenance'],
   ['services/attachments/uploaderIdentity.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['services/attachments/uploaderIdentity.ts#clause:id: uploadedBy', 'clause-par-cle-primaire'],
+  ['services/calls/callHistoryList.ts#clause:conversationId: call.conversationId, userId, isActive: true', 'clause-d-appel'],
   ['services/calls/callHistoryList.ts#clause:userId, isActive: true', 'clause-d-appel'],
   ['services/calls/callInvitation.ts#clause:conversationId: call.conversationId, userId: input.userId [0]', 'clause-d-appel'],
   ['services/calls/callInvitation.ts#clause:conversationId: call.conversationId, userId: input.userId [1]', 'clause-d-appel'],

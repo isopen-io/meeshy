@@ -31,10 +31,12 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { callJournalWorld } from '../../../helpers/call-journal-world';
 import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { PARTICIPATION_VIVANTE } from '../../../../routes/conversations/utils/access-control';
 import { resolveListCursor } from '../../../../routes/conversations/list-cursor';
 import { conversationListScope } from '../../../../routes/conversations/utils/list-viewer-scope';
+import { listCallHistory } from '../../../../services/calls/callHistoryList';
 
 const USER = '507f1f77bcf86cd799439011';
 const BANNED_AT = new Date('2026-11-01T00:00:00Z');
@@ -266,7 +268,7 @@ describe('#20209 — les quatre sites épellent la loi par sa CONSTANTE', () => 
  * | ce qui reste large | la raison |
  * |---|---|
  * | `core-list.ts` branche `withUserId` (deux `some`, et un `every`) | la recherche d'un TÊTE-À-TÊTE entre deux comptes nommés : le `every` est une contrainte de COMPOSITION de la paire, pas une porte, et sa polarité s'inverse au resserrement |
- * | `callGroupConversation.ts` et `callHistoryList.ts` en `none:` | une EXCLUSION se construit sur le SUR-ENSEMBLE (loi #16690) : resserrer un `none` RETIRE du refus, donc élargit |
+ * | `callGroupConversation.ts` en `none:`, `callHistoryList.ts` par `id: { notIn }` (#26465) | une EXCLUSION se construit sur le SUR-ENSEMBLE (loi #16690) : resserrer un `none` RETIRE du refus, donc élargit |
  * | `search.ts` `userId: { in: matchingUserIds }` | nomme un ENSEMBLE de comptes appariés, pas l'appelant |
  * | `directPair.ts`, `InitService.ts`, `call-invite-lifecycle.ts` | recherches de PAIRE par égalité : resserrer un seul côté les fait DIVERGER, et c'est le net-négatif mesuré par #20093 |
  * | `list-viewer-scope.ts` `{ userId, role: 'creator' }` | la visibilité d'un tête-à-tête VIDE, qui ne porte même pas `isActive` — une question de produit, pas une clause à aligner |
@@ -286,10 +288,29 @@ describe('#20209 — les filtres délibérément LARGES le restent', () => {
   });
 
   it('les `none:` des appels restent larges — une exclusion se construit sur le sur-ensemble', () => {
-    for (const file of ['services/calls/callGroupConversation.ts', 'services/calls/callHistoryList.ts']) {
-      const src = fs.readFileSync(path.join(SRC, file), 'utf8');
-      expect(/participants:\s*\{\s*none:/.test(src)).toBe(true);
-      expect(/none:\s*\{[^}]*PARTICIPATION_VIVANTE/.test(src)).toBe(false);
-    }
+    const src = fs.readFileSync(path.join(SRC, 'services/calls/callGroupConversation.ts'), 'utf8');
+    expect(/participants:\s*\{\s*none:/.test(src)).toBe(true);
+    expect(/none:\s*\{[^}]*PARTICIPATION_VIVANTE/.test(src)).toBe(false);
+  });
+
+  it('l’onglet « Manqués » exclut ce qu’on a rejoint depuis TOUS ses sièges, inactifs compris (#26465)', async () => {
+    const reader = 'u-reader';
+    const joined = (id: string, seats: readonly MongoDocument[]): MongoDocument => ({
+      id,
+      conversationId: `c-${id}`,
+      status: 'ended',
+      initiatorId: 'u-host',
+      startedAt: new Date(Date.now() - 60_000),
+      answeredAt: new Date(Date.now() - 60_000),
+      metadata: null,
+      invitedUserIds: [],
+      conversation: { type: 'group', title: null, avatar: null, participants: [{ userId: 'u-host' }, ...seats] },
+      participants: [{ participant: { userId: reader } }],
+    });
+    const { prisma } = callJournalWorld([joined('guest', []), joined('left', [{ userId: reader, isActive: false }])]);
+    const read = async (filter: 'all' | 'missed') =>
+      (await listCallHistory(prisma, reader, { limit: 30, filter, viewer: null })).items.map((item) => item.callId).sort();
+    expect(await read('all')).toEqual(['guest', 'left']);
+    expect(await read('missed')).toEqual([]);
   });
 });
