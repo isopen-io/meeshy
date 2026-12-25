@@ -354,6 +354,10 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/search/globalMessageSearch.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistoryList.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistorySearch.ts#0': 'apercu-de-membres-servi',
+  // #26505 — l'échantillon de langues cibles d'une traduction automatique
+  // (resolveAudienceTargetLanguages) : aucune livraison de contenu, un
+  // banni-mais-actif n'ajoute qu'une langue cible possible à l'ensemble calculé.
+  'services/PostService.ts#0': 'apercu-de-membres-servi',
   'utils/conversation-partners.ts#0': 'audience-a-instruire',
   'utils/conversation-partners.ts#1': 'audience-a-instruire',
   'services/posts/feedContacts.ts#0': 'audience-de-publication-a-instruire',
