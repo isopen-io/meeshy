@@ -85,6 +85,9 @@ export function useDraftPieces(params: {
   pendingNow.current = params.pending;
   const binding = port?.binding;
 
+  /* Le composeur part : une pièce du Kernel n'est rangée nulle part, son contenu en clair s'oublie avec lui. */
+  useEffect(() => () => pendingNow.current.filter(isMemoryOnly).forEach((piece) => releasePreviewUrl(piece.localId)), []);
+
   useEffect(() => {
     if (boundTo.current !== null && boundTo.current !== binding) {
       pendingNow.current.forEach((piece) => releasePreviewUrl(piece.localId));

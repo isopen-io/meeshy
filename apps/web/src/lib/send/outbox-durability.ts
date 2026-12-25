@@ -1,9 +1,12 @@
 import type { StoreApi } from 'zustand/vanilla';
 
+import { attachmentDefaults } from '@/lib/api/fixtures-base';
+import type { ApiFailure } from '@/lib/api/http';
 import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
 import type { DeviceRecords } from './device-records';
+import { undetailedPreview } from './memory-only-preview';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 import { SEND_CANCELLED } from './send-cancel';
@@ -113,14 +116,24 @@ const revived = (entry: OutboxEntry): OutboxEntry => ({
   message: entry.upload === undefined ? entry.message : { ...entry.message, attachments: entry.upload.files.map(attachmentPreviewOf) },
 });
 
-/** Un envoi qui porte une pièce du Kernel ne s'écrit pas sur l'appareil (#24421) : il part tant que l'onglet vit. */
-const staysInMemory = (entry: OutboxEntry): boolean => entry.upload?.files.some(isMemoryOnly) === true;
+const PIECES_GONE: ApiFailure = { ok: false, status: 0, error: 'Pièces jointes introuvables pour cet envoi', code: UPLOAD_PARTIAL };
+
+/**
+ * Une pièce du Kernel ne s'écrit pas sur l'appareil (#24421) : l'envoi part tant que l'onglet vit. Fermé avant, il revient
+ * NON ENVOYÉ avec son texte et la place de ses pièces, sans rien d'elles, et ne part jamais amputé.
+ */
+const storable = (entry: OutboxEntry): OutboxEntry => {
+  if (entry.upload?.files.some(isMemoryOnly) !== true) return withoutLocalPreviews(entry);
+  const { upload: _files, ...rest } = entry;
+  const attachments = (entry.message.attachments ?? []).map((preview) => ({ ...attachmentDefaults, ...undetailedPreview(preview) }));
+  return { ...rest, delivery: 'failed', lastError: PIECES_GONE, message: { ...entry.message, attachments } };
+};
 
 const storedOf = (state: OutboxState, mayPersist: (conversationId: string) => boolean): StoredOutbox | undefined => {
   const rows = Object.fromEntries(
     Object.entries(state.entries)
       .filter(([conversationId]) => mayPersist(conversationId))
-      .map(([conversationId, entries]) => [conversationId, entries.filter((entry) => !staysInMemory(entry)).map(withoutLocalPreviews)] as const)
+      .map(([conversationId, entries]) => [conversationId, entries.map(storable)] as const)
       .filter(([, entries]) => entries.length > 0),
   );
   return Object.keys(rows).length === 0 ? undefined : rows;

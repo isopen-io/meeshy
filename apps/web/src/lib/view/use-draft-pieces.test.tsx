@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 
 import { act, useState } from 'react';
 
+import { previewUrlCacheSizeForTests, previewUrlFor, releaseAllPreviewUrls, resetPreviewUrlCacheForTests } from '@/lib/send/attachment-preview-url';
 import { pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
 import { NO_PROTECTION } from '@/lib/send/compose-protection';
 import { createActMounter } from '@/test-support/act-mount';
@@ -56,4 +57,21 @@ test('un lecteur parti sans que le suivant ait de conversation : ses pièces qui
   expect(shown.at(-1)).toEqual(['passeport.pdf']);
   await act(async () => bind(undefined));
   expect(shown.at(-1)).toEqual([]);
+});
+
+test('le composeur démonté oublie le contenu en clair des pièces du Kernel, pas celui des autres', async () => {
+  resetPreviewUrlCacheForTests();
+  const kernel = pendingAttachmentOf(new File(['b'], 'passeport.jpg', { type: 'image/jpeg' }), { memoryOnly: true });
+  const photo = pendingAttachmentOf(new File(['a'], 'plage.jpg', { type: 'image/jpeg' }));
+  [kernel, photo].forEach((piece) => previewUrlFor(piece.localId, piece.file));
+  const pending = [kernel, photo];
+  const Host = () => {
+    useDraftPieces({ port: undefined, pending, setPending: () => undefined, protection: NO_PROTECTION, onNotKept: () => undefined });
+    return null;
+  };
+  await mounter.mount(<Host />);
+  await mounter.unmountAll();
+  expect(previewUrlCacheSizeForTests()).toBe(1);
+  releaseAllPreviewUrls();
+  expect(previewUrlCacheSizeForTests()).toBe(0);
 });

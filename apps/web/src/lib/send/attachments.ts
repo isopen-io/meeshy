@@ -19,6 +19,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { geometryOf } from '@/lib/media/pending-geometry';
 
 import { previewUrlFor } from './attachment-preview-url';
+import { MEMORY_ONLY_PREVIEW } from './memory-only-preview';
 import type { GuestAttachmentKind } from '@meeshy/shared/types/guest-attachment-kind-rules';
 import { guestAttachmentVerdict, guestRefusalText } from './guest-attachment-policy';
 
@@ -333,6 +334,7 @@ export function attachmentPreviewOf(pending: PendingAttachment): Attachment {
     // pour que le type soit habité, jamais pour être affichés.
     uploadedBy: '',
     createdAt: new Date().toISOString(),
+    ...(isMemoryOnly(pending) ? MEMORY_ONLY_PREVIEW : {}),
     ...(pending.durationMs === undefined ? {} : { duration: pending.durationMs }),
     ...(shape === undefined ? {} : { width: shape.width, height: shape.height }),
     ...(shape?.thumbHash === undefined ? {} : { thumbHash: shape.thumbHash }),
