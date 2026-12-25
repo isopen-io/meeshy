@@ -710,12 +710,13 @@ struct AudioFullscreenPage: View, Equatable {
             FullscreenActionButton(
                 systemImage: action.symbol,
                 label: action.label,
-                hint: String(localized: "kernel.keep.audio.hint",
+                hint: kernelKeep.source == .publication ? KernelBookmarkCopy.linkOnly
+                    : String(localized: "kernel.keep.audio.hint",
                              defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
                 saveCoordinator.exitGate = exitGate
-                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
+                Task { await kernelKeep.keep(AudioFullscreenKernelKeep.request(for: attachment), through: saveCoordinator) }
             }
         case .forward, .imager, .save:
             EmptyView()

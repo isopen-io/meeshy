@@ -217,7 +217,7 @@ final class KernelBackgroundKeep {
     /// `saysDoubts` : ce qui était peut-être gardé se dit avant de s'oublier, sauf à un autre compte.
     private func forgetWaiting(saysDoubts: Bool) {
         let doubted = Array(doubts.values)
-        let lost = Set(doubted.map { $0.parcel == nil ? KernelKeepCopy.unconfirmed : KernelKeptCopy.unconfirmed })
+        let lost = Set(doubted.map { $0.parcel.map { KernelKeptCopy.unconfirmed($0.subject) } ?? KernelKeepCopy.unconfirmed })
         doubts = [:]
         doubted.forEach { $0.forget() }
         if let held = waiting {
@@ -246,7 +246,7 @@ final class KernelBackgroundKeep {
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
     func giveBack(_ parcel: KernelKeptParcel) {
         guard parcel.draft.mayBeKept else { return }
-        offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
+        offerAgain(parcel, saying: KernelKeptCopy.maybeKept(parcel.subject))
     }
 
     func giveBack(_ items: [KernelIncoming]) {
@@ -273,8 +273,8 @@ final class KernelBackgroundKeep {
     }
 
     /// L'issue d'un brouillon jeté : seul le doute se dit.
-    func gaveUp(_ outcome: KernelKeptOutcome) {
-        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed) }
+    func gaveUp(_ outcome: KernelKeptOutcome, on parcel: KernelKeptParcel) {
+        if outcome == .unconfirmed { announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject)) }
     }
 
     private func offerAgain(_ parcel: KernelKeptParcel, saying message: String) {
@@ -305,11 +305,11 @@ final class KernelBackgroundKeep {
 
     func announce(_ parcel: KernelKeptParcel, outcome: KernelKeptOutcome?, reason: String) {
         switch outcome {
-        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept, type: .success, actionLabel: KernelKeepCopy.open))
+        case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept(parcel.subject), type: .success, actionLabel: KernelKeepCopy.open))
         case .refused(let refusal): announcer.refused(KernelKeptCopy.refusal(refusal))
-        case .abandoned: announcer.refused(KernelKeptCopy.notKept)
-        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed)
-        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept : reason)
+        case .abandoned: announcer.refused(KernelKeptCopy.notKept(parcel.subject))
+        case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject))
+        case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept(parcel.subject) : reason)
         }
     }
 

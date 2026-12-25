@@ -235,7 +235,7 @@ public final class KernelService: KernelServiceProviding {
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
     /// le disque. Même délégué, donc même épinglage de certificat.
-    private static func uncached(_ session: URLSession) -> URLSession {
+    static func uncached(_ session: URLSession) -> URLSession {
         let configuration = session.configuration
         configuration.urlCache = nil
         return URLSession(configuration: configuration, delegate: session.delegate, delegateQueue: nil)

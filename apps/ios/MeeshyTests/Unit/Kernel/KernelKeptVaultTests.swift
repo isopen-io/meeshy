@@ -711,6 +711,21 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertFalse(KernelKeptShelf(entries: [], hasFailed: true).isKnownEmpty, "la lecture a échoué")
     }
 
+    /// #26081 : les publications d'un côté, tout le reste de l'autre ; une puce sans ligne ne se dit vide qu'une fois tout lu.
+    func test_shelf_splitsThePublicationsFromTheRest() {
+        func link(_ id: String, _ target: KernelKeptLink.Target) -> KernelKeptEntry {
+            KernelKeptEntry(id: id, createdAt: Date(), summary: .link(KernelKeptLink(target, keptAt: "")), clientItemId: "c-\(id)")
+        }
+        let shelf = KernelKeptShelf(entries: [link("1", .post(id: "p", type: "REEL")), link("2", .community(id: "x")),
+                                              KernelKeptEntry(id: "3", createdAt: Date(), summary: .newer, clientItemId: "c-3")])
+        XCTAssertEqual(shelf.entries(of: .publications)?.map(\.id), ["1"])
+        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["2", "3"])
+
+        let started = KernelKeptShelf(entries: [link("2", .community(id: "x"))], cursor: "60")
+        XCTAssertFalse(started.isKnownEmpty(.publications), "une page suit")
+        XCTAssertTrue(KernelKeptShelf(entries: started.entries, cursor: nil).isKnownEmpty(.publications))
+    }
+
     func test_rowDay_saysTheYear_onlyWhenItIsNotOurs() {
         let now = Date(timeIntervalSince1970: 1_766_400_000)
         let sameYear = KernelKeptRowView.shortDay(now, now: now)
@@ -724,7 +739,7 @@ final class KernelKeptVaultTests: XCTestCase {
 
     func test_homeChips_showMessagesOnlyWhenServed() {
         XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: false).contains(.messages))
-        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .images, .videos, .documents, .music],
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .images, .videos, .documents, .music],
                        "au bout de la rangée, la puce n'était pas à l'écran à l'ouverture")
         XCTAssertNil(KernelHomeChip.messages.folder)
     }
