@@ -302,7 +302,7 @@ final class KernelBackgroundKeep {
     }
 
     private func finish(_ key: ObjectIdentifier, announce: (KernelBackgroundKeep) -> Void) {
-        guard let run = runs.removeValue(forKey: key), !run.silenced, owner() == run.owner else { return }
+        guard let run = runs.removeValue(forKey: key), !run.silenced, !revocations.isLeavingAll, owner() == run.owner else { return }
         announce(self)
     }
 

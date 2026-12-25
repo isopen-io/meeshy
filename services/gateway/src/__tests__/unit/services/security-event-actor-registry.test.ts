@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   SECURITY_EVENT_ACTORS,
-  forAccountHolder,
+  forAccountHolder, forVaultJournal,
   forAdministration,
 } from '../../../services/auth/security-event-view';
 
@@ -120,4 +120,14 @@ describe('coffre My Kernel — l’acteur, jamais le sujet', () => {
       expect(forAdministration(event(type))).toMatchObject({ ipAddress: '198.51.100.9' });
     },
   );
+});
+
+describe('le journal du Kernel (#21621)', () => {
+  const line = (eventType: string) => ({ eventType, ipAddress: '203.0.113.7', userAgent: 'x', geoLocation: 'Lyon, France' });
+
+  it('montre au propriétaire la trace d\'une tentative, jamais celle d\'un type non classé', () => {
+    expect(forVaultJournal(line('KERNEL_UNLOCK_FAILED')).geoLocation).toBe('Lyon, France');
+    expect(forAccountHolder(line('KERNEL_UNLOCK_FAILED')).geoLocation).toBeNull();
+    expect(forVaultJournal(line('TYPE_INCONNU'))).toMatchObject({ geoLocation: null, userAgent: null, ipAddress: null });
+  });
 });

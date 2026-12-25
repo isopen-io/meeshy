@@ -255,7 +255,7 @@ struct KernelLockoutView: View {
 /// N6 — Kernel détruit.
 struct KernelDestroyedView: View {
     let at: Date?
-    let byFailures: Bool
+    let cause: KernelErasureCause
     let onRecreate: () -> Void
 
     var body: some View {
@@ -264,14 +264,22 @@ struct KernelDestroyedView: View {
                 .accessibilityHidden(true)
             Text(String(localized: "kernel.destroyed.title", defaultValue: "Ton Kernel a été détruit")).font(.title3.weight(.semibold))
             if let at {
-                Text(byFailures
-                     ? String(localized: "kernel.destroyed.failures", defaultValue: "Le \(at.formatted(date: .long, time: .shortened)), après \(KernelAttemptPolicy.destroyAt) échecs consécutifs.")
-                     : String(localized: "kernel.destroyed.request", defaultValue: "Le \(at.formatted(date: .long, time: .shortened)), à ta demande."))
+                Text(Self.sentence(at: at, cause: cause))
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             MeeshyButton(String(localized: "kernel.destroyed.recreate", defaultValue: "Recréer un Kernel"), width: .fill, action: onRecreate)
         }
         .padding(MeeshySpacing.xxl)
+    }
+
+    static func sentence(at: Date, cause: KernelErasureCause) -> String {
+        let when = at.formatted(date: .long, time: .shortened)
+        return switch cause {
+        case .failures:
+            String(localized: "kernel.destroyed.failures", defaultValue: "Le \(when), après \(KernelAttemptPolicy.destroyAt) échecs consécutifs.")
+        case .request: String(localized: "kernel.destroyed.request", defaultValue: "Le \(when), à ta demande.")
+        case .unknown: String(localized: "kernel.destroyed.unknown", defaultValue: "Le \(when).")
+        }
     }
 }
 

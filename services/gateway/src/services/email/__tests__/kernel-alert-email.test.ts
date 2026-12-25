@@ -57,4 +57,11 @@ describe('composeKernelAlertEmail', () => {
     expect(subject).toContain('destroyed');
     expect(text).toContain('after 10 consecutive failures');
   });
+
+  it('un effacement ne se dit demandé que s’il l’a été', () => {
+    const told = (byOwner?: boolean) => composeKernelAlertEmail({ ...base, kind: 'destroyed', consecutiveFailures: 0, lockedUntil: null, byOwner }, shell).text;
+    expect(told(true)).toContain('à ta demande');
+    expect(told(false)).toContain('Ton Kernel a été détruit. ');
+    expect(told()).not.toContain('demande');
+  });
 });

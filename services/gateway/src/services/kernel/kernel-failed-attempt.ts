@@ -9,7 +9,7 @@ export type KernelCountedFailure = { readonly failures: number; readonly outcome
 const ROUNDS = 6;
 
 /**
- * L'écriture qui libère la place de l'essai pose aussi la pause et referme les sessions, ou commence la destruction :
+ * L'écriture qui libère la place de l'essai pose aussi la pause, qui referme les sessions, ou commence la destruction :
  * entre deux écritures, un essai de plus passait, et un arrêt de la passerelle perdait la conséquence. Le compteur lu
  * est dans la condition : changé entre-temps, on relit. `null` : cet essai est déjà réglé.
  */
@@ -30,10 +30,13 @@ export async function countFailedAttempt(
       });
       if (counted.count !== 1) return counted;
       if (outcome.destroy) await closeVault(tx, { vaultId, epoch, erasedAt: now, reason: 'FAILURES' });
-      if (lockedUntil) await tx.kernelSession.deleteMany({ where: { vaultId } });
       return counted;
     });
-    if (count === 1) return { failures, outcome, lockedUntil };
+    if (count !== 1) continue;
+    // Hors de la transaction : une session qui sert écrit sans cesse sa ligne, et ce conflit ferait perdre l'échec
+    // lui-même. La pause ferme déjà ces sessions (`requireSession`), et dure plus qu'elles : ceci ne fait que ranger.
+    if (lockedUntil) await prisma.kernelSession.deleteMany({ where: { vaultId } });
+    return { failures, outcome, lockedUntil };
   }
   throw new Error('kernel attempt ledger never settled');
 }

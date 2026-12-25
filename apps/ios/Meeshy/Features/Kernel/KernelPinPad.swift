@@ -18,7 +18,8 @@ struct KernelPinPad: View {
     var recommendsAlphanumeric = false
     /// L'assistant a déjà fait choisir le type (N1a) : pas de bascule ici.
     var allowsAlphanumeric = true
-    /// La forme du code, quand le serveur la dit (#22929) : le pavé s'ouvre dedans, sans bascule. Elle peut arriver après lui.
+    /// La forme du code, quand le serveur la dit (#22929) : le pavé s'ouvre dedans, et la bascule reste offerte, car elle peut
+    /// être périmée. Elle peut arriver après lui.
     var kind: KernelCodeKind?
     var isWorking: Bool = false
     /// Incrémenté par l'hôte à chaque refus : déclenche secousse et haptique.
@@ -32,7 +33,7 @@ struct KernelPinPad: View {
     let onSubmit: (String, KernelCodeKind) -> Void
 
     @State private var entry = KernelPinEntry()
-    @State private var chosen: KernelCodeKind = .digits
+    @State private var chosen: KernelCodeKind?
     @State private var shake: CGFloat = 0
     /// Le battement du dernier point (#23671) : rempli et grossi avant que le code parte. Sa tâche s'annule si le
     /// pavé disparaît ou si l'app quitte l'avant-plan : un code ne part jamais d'un pavé qu'on a quitté.
@@ -53,7 +54,7 @@ struct KernelPinPad: View {
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
     private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
 
-    private var shownKind: KernelCodeKind { KernelPinKindLaw.shown(served: kind, chosen: chosen, typed: entry.code) }
+    private var shownKind: KernelCodeKind { KernelPinKindLaw.shown(served: kind, chosen: chosen) }
     private var alphanumeric: Bool { shownKind == .alphanumeric }
     /// Le champ servi prend le clavier ; pas depuis une page que le panneau monte d'avance.
     private var opensKeyboard: Bool { kind == .alphanumeric && alphanumeric && isCurrentPage }
@@ -78,7 +79,7 @@ struct KernelPinPad: View {
             if alphanumeric { alphanumericField } else { dots }
             warningLine
             if alphanumeric { submitButton } else { pad }
-            if allowsAlphanumeric, KernelPinKindLaw.offersSwitch(served: kind, shown: shownKind) { typeSwitch }
+            if allowsAlphanumeric { typeSwitch }
         }
         .padding(.horizontal, KernelPinPadLook.horizontalInset)
         .padding(.vertical, MeeshySpacing.lg)
@@ -249,20 +250,11 @@ struct KernelPinPad: View {
     }
 }
 
-/// **Quelle forme le pavé montre** (#22929) : celle que le serveur dit, sinon celle qu'on a choisie à la bascule. Une forme
-/// servie en cours de saisie ne perd rien : des chiffres passent au champ, et un code commencé au champ y finit s'il ne
-/// tient pas sur les touches ; la bascule reste alors, pour en sortir.
+/// **Quelle forme le pavé montre** (#22929) : celle qu'on a choisie à la bascule, sinon celle que le serveur dit, sinon les
+/// chiffres. La forme servie ne choisit que le DÉPART : une passerelle plus ancienne a pu changer le code sans la mettre à
+/// jour, et un code juste doit toujours pouvoir se saisir. Servie en cours de saisie, elle ne reprend donc rien à la main.
 nonisolated enum KernelPinKindLaw {
-    static func shown(served: KernelCodeKind?, chosen: KernelCodeKind, typed: String) -> KernelCodeKind {
-        guard let served else { return chosen }
-        return served == .digits && chosen == .alphanumeric && !fitsTheKeys(typed) ? .alphanumeric : served
-    }
-
-    static func offersSwitch(served: KernelCodeKind?, shown: KernelCodeKind) -> Bool { served != shown }
-
-    private static func fitsTheKeys(_ typed: String) -> Bool {
-        typed.count < KernelPinEntry.pinLength && typed.allSatisfy { "0123456789".contains($0) }
-    }
+    static func shown(served: KernelCodeKind?, chosen: KernelCodeKind?) -> KernelCodeKind { chosen ?? served ?? .digits }
 }
 
 /// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point

@@ -103,30 +103,6 @@ struct KernelNewCodeSheet: View {
     }
 }
 
-/// N13 — journal des tentatives : succès, échecs, appareil, ville, IP partielle.
-struct KernelAttemptsView: View {
-    @ObservedObject var model: KernelVaultModel
-    @State private var rows: [KernelAttemptRow] = []
-
-    var body: some View {
-        List(rows) { row in
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Image(systemName: row.success ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .foregroundStyle(row.success ? MeeshyColors.success : MeeshyColors.error)
-                        .accessibilityHidden(true)
-                    Text(row.at.formatted(date: .abbreviated, time: .shortened))
-                }
-                Text([row.location, row.ip, row.device].compactMap { $0 }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            .accessibilityElement(children: .combine)
-        }
-        .navigationTitle(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives"))
-        .task { rows = await model.attempts() }
-    }
-}
-
 /// N14 — destruction volontaire : le mot « SUPPRIMER », puis le mot de passe du compte.
 /// Ce que l'effacement a rendu.
 nonisolated enum KernelEraseOutcome: Equatable, Sendable {

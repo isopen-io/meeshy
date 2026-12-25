@@ -108,6 +108,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           language,
           kind: request.email,
           consecutiveFailures: request.consecutiveFailures,
+          byOwner: request.byOwner,
           destroyAt: request.destroyAt,
           when: fmt(request.at),
           lockedUntil: request.lockedUntil ? fmt(request.lockedUntil) : null,

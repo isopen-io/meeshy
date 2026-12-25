@@ -5031,6 +5031,10 @@ model Post {
   /// fail-closed : désactivé bloque TOUT commentaire, auteur compris, comme
   /// la fermeture de discussion des plateformes de référence.
   commentsDisabled Boolean @default(false)
+  /// Permission de sortie de l'AUTEUR (#22821) : un autre peut garder dans son
+  /// Kernel le RENDU de cette publication, jamais ses fichiers source. Absente
+  /// (publications d'avant, anciens clients) ⇒ refus. Jamais sur une republication.
+  allowKeeping     Boolean?
 
   // ============================================
   // STATUS/MOOD-SPECIFIC

@@ -312,6 +312,8 @@ export const CreatePostSchema = z.object({
   // vers la bibliothèque de sons (Sound crédité à l'auteur). Ne gouverne que
   // le démuxage vidéo — les pistes audio suivent `feedsSoundLibrary`.
   allowSoundExtraction: z.boolean().optional(),
+  // Permission de sortie (#22821) : garder le RENDU dans son Kernel. Absent = refus à la création, inchangé à l'édition.
+  allowKeeping: z.boolean().optional(),
   // Réglage AUTEUR posé à la publication (#3959) — désactive TOUT commentaire
   // sur ce post (`POST /posts/:postId/comments`, création et réponses).
   commentsDisabled: z.boolean().optional(),
@@ -473,6 +475,8 @@ export const UpdatePostSchema = z.object({
   // Opt-in extraction bande-son vidéo — même contrat que CreatePostSchema.
   // Basculer à false libère l'usage vidéo à la prochaine passe de capture.
   allowSoundExtraction: z.boolean().optional(),
+  // Permission de sortie (#22821) : garder le RENDU dans son Kernel. Absent = refus à la création, inchangé à l'édition.
+  allowKeeping: z.boolean().optional(),
   // #16541 — l'auteur ferme / rouvre les commentaires depuis l'édition. Absent =
   // inchangé. Un tiers modérateur passe par `PATCH /posts/:postId/comment-settings`.
   commentsDisabled: z.boolean().optional(),

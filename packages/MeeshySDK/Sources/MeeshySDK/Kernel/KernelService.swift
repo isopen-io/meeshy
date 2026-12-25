@@ -161,8 +161,9 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
-    public var id: String { "\(kind)-\(at.timeIntervalSince1970)" }
-    public let kind: String
+    public var id: String { "\(kind ?? "")-\(at.timeIntervalSince1970)" }
+    /// Le type de l'événement, tel que la passerelle le nomme. Absent : une passerelle plus ancienne.
+    public let kind: String?
     public let success: Bool
     public let at: Date
     public let device: String?
@@ -261,6 +262,8 @@ public final class KernelService: KernelServiceProviding {
     let network: URLSession
     private let capabilities: GatewayCapabilityMemory
     private let openings: KernelOpenings
+    /// Le compte de l'app : chacun a sa première ouverture (#22782).
+    private let account: @Sendable () async -> String?
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
@@ -269,11 +272,13 @@ public final class KernelService: KernelServiceProviding {
         self.init(api: api, capabilities: capabilities, openings: .shared)
     }
 
-    init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings) {
+    init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings,
+         account: @escaping @Sendable () async -> String? = { await AuthManager.shared.activeAccountId }) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
         self.openings = openings
+        self.account = account
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -445,7 +450,7 @@ public final class KernelService: KernelServiceProviding {
                                    categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof,
                                    codeKind: proposal.codeKind)
         // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
-        return try await openings.opening { _ in
+        return try await openings.opening(for: await account()) { _ in
             try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body))
         }
     }
@@ -466,7 +471,7 @@ public final class KernelService: KernelServiceProviding {
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
         // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
         guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session) }
-        return try await openings.opening { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil) }
+        return try await openings.opening(for: await account()) { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil) }
     }
 
     private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?) async throws -> KernelSessionGrant {
@@ -597,8 +602,12 @@ public final class KernelService: KernelServiceProviding {
         _ = try await send(MeEndpoint.kernelItemsById(id: itemId), method: "DELETE", session: session)
     }
 
+    /// Cette app nomme chaque événement (#24492) : elle demande donc tout le journal, effacements et ouvertures interrompues
+    /// compris (#21623). Une passerelle plus ancienne ignore la demande.
+    static let wholeJournal = [URLQueryItem(name: "all", value: "1")]
+
     public func attempts(session: String) async throws -> [KernelAttemptRow] {
-        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", session: session))
+        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", query: Self.wholeJournal, session: session))
     }
 
     // MARK: Destruction
