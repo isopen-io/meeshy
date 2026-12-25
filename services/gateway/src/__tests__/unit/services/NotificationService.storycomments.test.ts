@@ -265,16 +265,16 @@ describe('NotificationService — Phase 1D: story comment fan-out', () => {
       );
     });
 
-    // Le `take` vaut 501 : 500 destinataires + une ligne témoin, jamais notifiée.
+    // Le `take` vaut 1001 : les 1 000 derniers gestes + une ligne témoin (#26460).
     // Détail dans « le plafond se dénonce » plus bas.
-    it('caps postComment query at the fan-out row cap plus its witness row', async () => {
+    it('caps postComment query at the engagement window plus its witness row', async () => {
       prisma.postComment.findMany.mockResolvedValue([]);
       friendships([]);
 
       await service.getStoryNotificationRecipients(POST_ID, AUTHOR_ID, COMMENTER_ID);
 
       expect(prisma.postComment.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 501 })
+        expect.objectContaining({ take: 1001 })
       );
     });
 
@@ -355,7 +355,7 @@ describe('NotificationService — Phase 1D: story comment fan-out', () => {
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ postId: POST_ID }),
-          take: 501,
+          take: 1001,
         })
       );
     });
@@ -1113,13 +1113,13 @@ describe('NotificationService — Phase 1D: story comment fan-out', () => {
       await service.getStoryNotificationRecipients(POST_ID, AUTHOR_ID, COMMENTER_ID);
 
       expect(prisma.postComment.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 501 })
+        expect.objectContaining({ take: 1001 })
       );
       expect(prisma.friendRequest.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: 1001 })
       );
       expect(prisma.postReaction.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ take: 501 })
+        expect.objectContaining({ take: 1001 })
       );
     });
 

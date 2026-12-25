@@ -10,7 +10,7 @@ import { notificationLogger } from '../../../utils/logger-enhanced';
 import { filterPostConsumers } from '../../posts/postAudience';
 import { NOT_DELETED } from '../../posts/softDelete';
 import { commentContentSynthesis } from '../content-synthesis';
-import { FANOUT_ROW_CAP } from './row-cap';
+import { FANOUT_ENGAGEMENT_WINDOW, FANOUT_ROW_CAP } from './row-cap';
 import { getBlockedUserIdsAmong } from '../../../utils/blocking';
 import type { FanoutDependencies } from './dependencies';
 import { livingAmong, mentionReceivers, resolveEntourage, thirdPartyEntourage, type Entourage } from './entourage';
@@ -51,7 +51,7 @@ export async function getStoryNotificationRecipients(
   authorId: string,
   commenterId: string
 ): Promise<StoryNotificationRecipients> {
-  // Cap at FANOUT_ROW_CAP rows to bound fan-out cost on viral posts.
+  // Read at most FANOUT_ENGAGEMENT_WINDOW gestures to bound fan-out cost on viral posts.
   // Future: large posts should use a background queue for fan-out.
   //
   // Les IDs qui ne seront JAMAIS notifiés sortent PAR LA REQUÊTE, pas par un
@@ -82,9 +82,8 @@ export async function getStoryNotificationRecipients(
         deletedAt: NOT_DELETED,
         authorId: { notIn: excludedEngagerIds },
       },
-      distinct: ['authorId'],
       select: { authorId: true },
-      take: FANOUT_ROW_CAP + 1,
+      take: FANOUT_ENGAGEMENT_WINDOW + 1,
       orderBy: { createdAt: 'desc' },
     }),
     commentEntourage(prisma, authorId, commenterId),
@@ -94,9 +93,8 @@ export async function getStoryNotificationRecipients(
         postId,
         userId: { notIn: excludedEngagerIds },
       },
-      distinct: ['userId'],
       select: { userId: true },
-      take: FANOUT_ROW_CAP + 1,
+      take: FANOUT_ENGAGEMENT_WINDOW + 1,
       orderBy: { createdAt: 'desc' },
     }),
   ]);
@@ -107,16 +105,18 @@ export async function getStoryNotificationRecipients(
   // que l'appelant puisse en tenir compte — et consignée ici, pour qu'elle
   // soit observable ailleurs que dans le silence d'un utilisateur.
   //
-  // Le verdict se lit sur la LIGNE TÉMOIN (`take` = borne + 1), pas sur
+  // Le verdict se lit sur la LIGNE TÉMOIN (une de plus que la borne), pas sur
   // « autant de lignes que la borne » : un seau qui compte exactement
   // `FANOUT_ROW_CAP` engagés est COMPLET, et le déclarer tronqué ferait crier
   // au loup à chaque publication d'un auteur à exactement 500 amis. C'est ce
   // que la note ci-dessus demande — distinguer « complet » de « s'arrête à la
   // borne » — et `>=` échouait précisément au point où les deux se touchent.
+  const commenters = engagedAccounts(previousComments.map((comment) => comment.authorId));
+  const engagedReactors = engagedAccounts(reactors.map((reaction) => reaction.userId));
   const truncatedBuckets = [
-    previousComments.length > FANOUT_ROW_CAP ? 'previousComments' as const : null,
+    commenters.truncated ? 'previousComments' as const : null,
     entourage.truncated ? 'entourage' as const : null,
-    reactors.length > FANOUT_ROW_CAP ? 'reactors' as const : null,
+    engagedReactors.truncated ? 'reactors' as const : null,
   ].filter((bucket): bucket is FanoutBucket => bucket !== null);
 
   if (truncatedBuckets.length > 0) {
@@ -136,17 +136,11 @@ export async function getStoryNotificationRecipients(
   const isNotifiableEngager = (id: string): boolean =>
     id !== authorId && id !== commenterId;
 
-  const rawPreviousCommenterIds = previousComments
-    .slice(0, FANOUT_ROW_CAP)
-    .map((c: { authorId: string }) => c.authorId)
-    .filter(isNotifiableEngager);
+  const rawPreviousCommenterIds = commenters.ids.filter(isNotifiableEngager);
 
   // Merge reactor user IDs into the "thread engagement" bucket.
   // Reactors who also commented are deduplicated via Set — they still appear only once.
-  const reactorIds = reactors
-    .slice(0, FANOUT_ROW_CAP)
-    .map((r: { userId: string }) => r.userId)
-    .filter(isNotifiableEngager);
+  const reactorIds = engagedReactors.ids.filter(isNotifiableEngager);
 
   const previousCommenterIds = Array.from(
     new Set([...rawPreviousCommenterIds, ...reactorIds])
@@ -159,6 +153,15 @@ export async function getStoryNotificationRecipients(
   );
 
   return { authorId, friendIds, previousCommenterIds, truncatedBuckets };
+}
+
+/** Qui a fait ces gestes (du plus récent au plus ancien), une fois chacun, et si la liste s'arrête à une borne. */
+function engagedAccounts(gestures: readonly string[]): Entourage {
+  const accounts = [...new Set(gestures.slice(0, FANOUT_ENGAGEMENT_WINDOW))];
+  return {
+    ids: accounts.slice(0, FANOUT_ROW_CAP),
+    truncated: gestures.length > FANOUT_ENGAGEMENT_WINDOW || accounts.length > FANOUT_ROW_CAP,
+  };
 }
 
 /**
