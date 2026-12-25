@@ -8,6 +8,7 @@ import { installHapticsDriver } from '@/lib/view/haptics';
 import { openModalLayer } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
 import KernelPage from './composer-kernel-page';
@@ -247,6 +248,49 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await s.press('[data-kernel-action="export"]');
     await s.until('l’alerte', () => s.host.querySelector('[role="alert"]') !== null);
     expect(s.joined).toEqual([]);
+  });
+
+  test('une liste qui ne se charge pas se dit et se reprend : jamais un coffre vide, ni un anneau sans fin', async () => {
+    const s = await page();
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await s.open();
+    await s.until('la panne', () => s.host.querySelector('[data-load-problem]') !== null);
+    expect(s.host.textContent).not.toContain('Rien ici');
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.until('la panne du dossier', () => s.host.querySelector('[data-load-problem]') !== null);
+    expect(s.host.querySelector('[role="progressbar"]')).toBeNull();
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="load-retry"]');
+    await s.until('le document', () => s.host.querySelector('[data-kernel-entry]') !== null);
+    expect(s.host.querySelector('[data-load-problem]')).toBeNull();
+  });
+
+  test('démonté, l’onglet ne laisse aucune adresse de contenu, zone d’envoi comprise', async () => {
+    const live = new Set<string>();
+    const { createObjectURL, revokeObjectURL } = URL;
+    const rendreCreation = stubGlobal(URL, 'createObjectURL', (source: Blob) => {
+      const url = createObjectURL.call(URL, source);
+      live.add(url);
+      return url;
+    });
+    const rendreRetrait = stubGlobal(URL, 'revokeObjectURL', (url: string) => {
+      live.delete(url);
+      revokeObjectURL.call(URL, url);
+    });
+    const zone = document.body.appendChild(document.createElement('div'));
+    try {
+      const s = await page([], undefined, zone);
+      await s.open();
+      await s.press(tile('plage.jpg'));
+      await s.until('la vignette mise en scène', () => zone.querySelector('[data-kernel-staged] img') !== null);
+      expect(live.size).toBeGreaterThanOrEqual(2);
+      await mounter.unmountAll();
+      expect([live.size, zone.innerHTML]).toEqual([0, '']);
+    } finally {
+      zone.remove();
+      rendreRetrait();
+      rendreCreation();
+    }
   });
 
   test('un autre compte sort de l’onglet', async () => {

@@ -222,6 +222,19 @@ describe('dedans', () => {
     expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual([undefined, '1']);
   });
 
+  test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit ; jamais lu, il ne se dit pas vide', async () => {
+    const s = await opened();
+    await act(async () => s.session.adding.add([secretFile()], 'u:lea'));
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.shows('[data-kernel-entry]');
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await act(() => s.bench.vault.library.loadEntries('DOCUMENT'));
+    expect([s.find('[data-kernel-entry]') === null, s.find('[data-load-problem]') === null]).toEqual([false, false]);
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="load-retry"]');
+    await s.until('la panne levée', () => s.find('[data-load-problem]') === null);
+  });
+
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {
     const live = new Set<string>();
     const { createObjectURL, revokeObjectURL } = URL;

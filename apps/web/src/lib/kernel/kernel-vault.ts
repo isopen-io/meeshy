@@ -434,10 +434,11 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const closeCategories = (categories: readonly KernelCategory[]): void => {
     ring.close(categories);
-    store.setState(({ library: { entries, listing } }) => ({
+    store.setState(({ library: { entries, listing, failed } }) => ({
       library: {
         entries: Object.fromEntries(Object.entries(entries).filter(([category]) => !categories.some((closed) => closed === category))),
         listing: listing.filter((category) => !categories.includes(category)),
+        failed: Object.fromEntries(Object.entries(failed).filter(([category]) => !categories.some((closed) => closed === category))),
       },
     }));
     publishKeys();

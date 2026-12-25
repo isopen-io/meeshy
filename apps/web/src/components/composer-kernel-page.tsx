@@ -5,7 +5,7 @@ import { useStore } from 'zustand/react';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
-import { recentsOf, type KernelEntry } from '@/lib/kernel/kernel-library';
+import type { KernelEntry } from '@/lib/kernel/kernel-library';
 import { isGrid, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
@@ -13,7 +13,7 @@ import type { PendingMark } from '@/lib/send/attachments';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, Thumbnail, useFolderVisit } from './kernel/kernel-home';
+import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit } from './kernel/kernel-home';
 import { CARD, INK_2, problemText, TAB_NAMES, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
@@ -112,8 +112,7 @@ function Pick({ vault, attached, zone = null, onJoin, onLeave }: Pick<KernelPage
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  const entries = tab === 'RECENTS' ? recentsOf(library.entries, (category) => vault.mode(category) === 'INHERITED') : (library.entries[tab] ?? []);
-  const isListing = tab === 'RECENTS' ? library.listing.length > 0 : library.entries[tab] === undefined || library.listing.includes(tab);
+  const { entries, isListing, problem: unread } = shelfOf(vault, library, tab);
 
   const press = (entry: KernelEntry): void => {
     if (preparing !== null) return;
@@ -142,18 +141,21 @@ function Pick({ vault, attached, zone = null, onJoin, onLeave }: Pick<KernelPage
       )}
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+      ) : entries.length === 0 && unread !== null && !isListing ? (
+        <ShelfProblem vault={vault} problem={unread} />
       ) : entries.length === 0 ? (
         <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
           {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
         </div>
       ) : (
         <>
+          <ShelfProblem vault={vault} problem={unread} />
           <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-          {windowed.map((entry) => (
-            <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
-          ))}
-        </div>
-        {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
+            {windowed.map((entry) => (
+              <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
+            ))}
+          </div>
+          {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
         </>
       )}
       {chosen.length === 0 ? null : <ExportBar zone={zone} chosen={chosen} preparing={preparing} onSend={() => void send()} />}

@@ -8,14 +8,15 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
-import { recentsOf, type KernelEntry } from '@/lib/kernel/kernel-library';
+import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { clockOf, isGrid, KERNEL_TABS, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { CARD, FOCUS, INK, INK_2, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
@@ -140,6 +141,20 @@ export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
   }, [vault, tab]);
 }
 
+/** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
+export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): { readonly entries: readonly KernelEntry[]; readonly isListing: boolean; readonly problem: KernelProblem | null } {
+  const inherits = (category: KernelCategory): boolean => vault.mode(category) === 'INHERITED';
+  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
+  if (tab === 'RECENTS') return { entries: recentsOf(library.entries, inherits), isListing: library.listing.length > 0, problem };
+  return { entries: library.entries[tab] ?? [], isListing: library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null), problem };
+}
+
+/** Au-dessus de ce qui a pu se lire : un dossier en panne n'est pas un dossier vide. */
+export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; readonly problem: KernelProblem | null }) {
+  const text = useKernelText();
+  return problem === null ? null : <LoadProblem message={problemText(text, problem)} onRetry={() => void vault.library.loadReadable()} />;
+}
+
 /** Où montrer ce qu'on vient de choisir : Récents ne tient que des images et des vidéos. */
 export type KernelLanding = { readonly tab: KernelTab };
 
@@ -154,8 +169,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   useFolderVisit(vault, tab);
 
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  const entries = tab === 'RECENTS' ? recentsOf(library.entries, (category) => vault.mode(category) === 'INHERITED') : (library.entries[tab] ?? []);
-  const isListing = tab === 'RECENTS' ? library.listing.length > 0 : library.entries[tab] === undefined || library.listing.includes(tab);
+  const { entries, isListing, problem } = shelfOf(vault, library, tab);
   const shown = entries.find(({ id }) => id === shownId);
 
   const close = useCallback(() => setShownId(null), []);
@@ -215,6 +229,8 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
       <AddingList adding={adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+      ) : entries.length === 0 && problem !== null && !isListing ? (
+        <ShelfProblem vault={vault} problem={problem} />
       ) : entries.length === 0 ? (
         <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
           {isListing ? (
@@ -230,6 +246,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
         </div>
       ) : (
         <>
+          <ShelfProblem vault={vault} problem={problem} />
           <div className="flex min-h-11 items-center justify-end gap-2">
             {selection === null ? (
               <TextButton data="select" onClick={() => setSelection(new Set())}>

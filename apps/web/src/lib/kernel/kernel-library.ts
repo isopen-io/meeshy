@@ -11,9 +11,14 @@ import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelItemRow } from './
 export type KernelEntry = { readonly id: string; readonly category: KernelCategory; readonly createdAt: number; readonly row: KernelItemRow; readonly manifest: KernelManifest };
 
 export type KernelEntries = Readonly<Partial<Record<KernelCategory, readonly KernelEntry[]>>>;
-export type KernelLibraryState = { readonly entries: KernelEntries; readonly listing: readonly KernelCategory[] };
+export type KernelLibraryState = {
+  readonly entries: KernelEntries;
+  readonly listing: readonly KernelCategory[];
+  /** Les dossiers dont la dernière lecture a échoué : ni vides, ni en route. */
+  readonly failed: Readonly<Partial<Record<KernelCategory, KernelProblem>>>;
+};
 
-export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [] };
+export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {} };
 
 export type KernelContent = { readonly blob: Blob } | { readonly problem: KernelProblem };
 export type KernelAddOutcome = { readonly kept: true } | { readonly kept: false; readonly problem: KernelProblem };
@@ -67,6 +72,10 @@ export const recentsOf = (entries: KernelEntries, inherits: (category: KernelCat
     .flatMap((category) => entries[category] ?? [])
     .toSorted((a, b) => b.createdAt - a.createdAt);
 
+/** Ce qui empêche de tout montrer dans ce qu'on regarde : Récents réunit deux dossiers, l'un peut manquer sans l'autre. */
+export const listingProblem = ({ failed }: KernelLibraryState, shown: readonly KernelCategory[]): KernelProblem | null =>
+  shown.map((category) => failed[category]).find((problem) => problem !== undefined) ?? null;
+
 /**
  * Les éléments du coffre : lister, ranger, lire, retirer. Toute opération retient l'époque du coffre à son départ :
  * quitter le Kernel pendant qu'elle tourne la rend vaine, et rien de ce qu'elle a lu n'est remis.
@@ -83,6 +92,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     host.publish((state) => ({ ...state, listing: [...state.listing.filter((listed) => listed !== category), ...(on ? [category] : [])] }));
   const setEntries = (category: KernelCategory, list: readonly KernelEntry[], gone: readonly string[]): void =>
     host.publish((state) => ({ ...state, entries: { ...state.entries, [category]: list.filter(({ id }) => !gone.includes(id)) } }));
+
+  const setFailed = (category: KernelCategory, problem: KernelProblem | null): void =>
+    host.publish(({ failed: { [category]: _before, ...failed }, ...state }) => ({ ...state, failed: problem === null ? failed : { ...failed, [category]: problem } }));
 
   const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<KernelEntry | null> => {
     try {
@@ -115,10 +127,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const loadEntries = async (category: KernelCategory): Promise<void> => {
     const startedAt = host.epoch();
     setListing(category, true);
+    setFailed(category, null);
     try {
       await readPages(category, startedAt);
     } catch (error) {
-      if (host.epoch() === startedAt) host.handle(error);
+      const problem = host.epoch() === startedAt ? host.handle(error) : null;
+      if (problem !== null && inside(startedAt, category)) setFailed(category, problem);
     } finally {
       if (host.epoch() === startedAt) setListing(category, false);
     }
@@ -178,12 +192,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
-      const { entries, listing } = host.state();
+      const { entries, listing, failed } = host.state();
       const stale = KERNEL_FOLDER_ORDER.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;
         const listed = entries[category]?.length;
         const served = host.servedCount(category);
-        return listed === undefined || (served !== null && served !== listed);
+        return listed === undefined || failed[category] !== undefined || (served !== null && served !== listed);
       });
       await Promise.all(stale.map(loadEntries));
     },
