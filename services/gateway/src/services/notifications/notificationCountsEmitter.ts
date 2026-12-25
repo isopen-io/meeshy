@@ -37,7 +37,7 @@ export class NotificationCountsEmitter {
 
   private async emitThenWait(userId: string): Promise<void> {
     this.askedAgain.set(userId, false);
-    await this.emit(userId);
+    await this.countAndSend(userId);
     guardedTimeout({
       name: 'notification-counts-window',
       run: () => this.closeWindow(userId),
@@ -51,7 +51,7 @@ export class NotificationCountsEmitter {
     this.askedAgain.delete(userId);
   }
 
-  private async emit(userId: string): Promise<void> {
+  private async countAndSend(userId: string): Promise<void> {
     const { prisma, io } = this.deps();
     try {
       // `isRead: false` — même prédicat (indexé [userId, isRead, expiresAt])
