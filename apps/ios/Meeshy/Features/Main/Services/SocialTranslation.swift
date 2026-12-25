@@ -73,6 +73,11 @@ final class SocialTranslation: ObservableObject {
         content.adding(arrived).action(chosen: chosen, offer: offer(for: content))
     }
 
+    /// La marque a quelque chose à proposer sous ce contenu ; `nil` : rien à traduire ici.
+    func offersMark(for content: TranslatableContent?) -> Bool {
+        content.map { action(for: $0) != .none } ?? false
+    }
+
     /// La feuille a quelque chose à dire de ce contenu.
     func offersSheet(for content: TranslatableContent) -> Bool {
         content.hasText && (mayRequest(content) || !content.adding(arrived).translations.isEmpty)

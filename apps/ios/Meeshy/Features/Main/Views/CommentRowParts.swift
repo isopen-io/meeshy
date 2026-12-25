@@ -3,9 +3,9 @@ import MeeshySDK
 import MeeshyUI
 
 /// **The author tier of a comment row** (#24936) — the avatar, then the name
-/// with « … » at the trailing edge of the same line, and the meta line (time ·
-/// « Voir en français ») under the name. One layout for the post sheet, the post
-/// detail and the story viewer; only the look follows the surface.
+/// with « … » at the trailing edge of the same line, and the time under the
+/// name. One layout for the post sheet, the post detail and the story viewer;
+/// only the look follows the surface.
 struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
     let spacing: CGFloat
     @ViewBuilder let avatar: () -> Avatar
@@ -31,35 +31,6 @@ struct CommentIdentityLine<Avatar: View, Slot: View, Meta: View>: View {
 enum CommentLine {
     nonisolated static func trim(forHitSide hitSide: CGFloat) -> CGFloat {
         max(0, (hitSide - 20) / 2)
-    }
-}
-
-/// **The meta line of a comment** (#24936) — the time, then « Voir en français »
-/// or « Voir l'original » (#26315) when there is something to say about it. A
-/// long press opens the translation sheet.
-struct CommentMetaLine<Time: View>: View {
-    let content: TranslatableContent?
-    @ObservedObject var translation: SocialTranslation
-    let separatorFont: Font
-    let separatorColor: Color
-    var tint: Color? = nil
-    let time: Time
-
-    private var showsTranslation: Bool {
-        content.map { translation.action(for: $0) != .none } ?? false
-    }
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            ForEach(CommentRowAnatomy.metaLine(showsTranslation: showsTranslation), id: \.self) { slot in
-                switch slot {
-                case .time: time
-                case .dot: MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
-                case .translate: content.map { SocialTranslationMark(content: $0, translation: translation, tint: tint) }
-                default: EmptyView()
-                }
-            }
-        }
     }
 }
 
@@ -164,6 +135,11 @@ struct CommentReactionBar: View {
     /// Ce que la rangée d'actions rend au-dessus et au-dessous d'elle : ses
     /// contrôles gardent leurs 44 pt de toucher, la ligne n'en occupe que 28.
     static let rowTrim: CGFloat = MeeshySpacing.sm
+
+    /// Ce que l'étage posé juste au-dessus des réactions garde sous lui, en plus
+    /// de l'écart entre étages : leur zone de toucher déborde de `rowTrim` vers le
+    /// haut, et ne doit pas mordre sur le verbe de la marque de traduction (#26425).
+    static let clearanceAbove: CGFloat = rowTrim - MeeshySpacing.xs
 
     let reactions: CommentReactionTally
     let look: Look
