@@ -88,7 +88,7 @@ const harness = (
     schedule: clock.schedule,
     creditWindowMs: 2_000,
   });
-  return { broadcast, emitted, clock, build, revision };
+  return { io, broadcast, emitted, clock, build, revision };
 };
 
 describe('GameStateBroadcast — game:updated (#10900)', () => {
@@ -256,11 +256,15 @@ describe('GameStateBroadcast — personne à l’écoute, rien à calculer (#264
     expect(emitted.map((e) => e.payload.reason)).toEqual(['credit']);
   });
 
-  it('plusieurs passerelles : les salles locales ne disent rien des autres, le bloc part donc toujours', async () => {
-    const { broadcast, emitted } = harness({ rooms: new Map(), clustered: true });
+  it.each([
+    ['ne répond pas', () => new Promise<never>(() => undefined)],
+    ['échoue', () => Promise.reject(new Error('Redis muet'))],
+  ])('plusieurs passerelles : la lecture de la salle %s, rien n’est prouvé, le bloc part', async (_cas, fetchSockets) => {
+    const { io, broadcast, emitted } = harness({ rooms: new Map(), clustered: true });
+    Object.assign(io, { in: () => ({ fetchSockets }) });
 
     broadcast.announce(USER, 'mint');
-    await flush();
+    for (let i = 0; i < 150 && broadcast.pendingUsers() > 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
 
     expect(emitted).toHaveLength(1);
   });
