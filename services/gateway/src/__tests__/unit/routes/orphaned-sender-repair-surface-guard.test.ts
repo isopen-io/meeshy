@@ -163,17 +163,11 @@ const ROUTE_SURFACES: Record<string, Classification> = {
 /** `socketio/` — même règle, racine différente. */
 const SOCKETIO_SURFACES: Record<string, Classification> = {
   // Les deux `findFirst` d'édition/suppression (admission) chargent `sender`
-  // et sont réparés. Les deux restants ne le sont pas, pour deux raisons
-  // DISTINCTES :
-  //  - le lookup du message TRANSFÉRÉ (forward, best-effort) est déjà
-  //    enveloppé dans un `.catch(() => [null, null])` : une erreur — celle-ci
-  //    y compris — omet simplement l'aperçu de transfert, jamais la
-  //    diffusion du message lui-même. L'envelopper de plus réparerait la
-  //    conversation source, mais rien ne le SERT ici : le bénéfice
-  //    reviendrait à un AUTRE lecteur (#6516 le couvre déjà sur ses propres
-  //    surfaces).
-  //  - le dernier `findUnique` ne sélectionne pas `sender`.
-  'handlers/MessageHandler.ts': { kind: 'applies', reads: 4, applications: 2 },
+  // et sont réparés. Le `findUnique` restant ne sélectionne pas `sender`.
+  'handlers/MessageHandler.ts': { kind: 'applies', reads: 3, applications: 2 },
+  // Le message TRANSFÉRÉ, lu pour les deux chemins d'envoi (#26466) : une erreur — celle-ci comprise — omet l'aperçu
+  // du transfert, jamais la diffusion du message. Réparer la conversation source ne servirait ici personne.
+  'newMessage/buildNewMessagePayload.ts': { kind: 'exempt', reads: 1, why: 'Lecture rattrapée sur place : sans elle, le message part sans l\'aperçu de son transfert.' },
   'emitConversationPreviewUpdate.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #26098 — la citation d'une modification charge l'auteur cité ; portée connue, la conversation de la réponse.
   'editedQuote.ts': { kind: 'applies', reads: 1, applications: 1 },
