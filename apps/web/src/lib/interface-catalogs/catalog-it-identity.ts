@@ -17,6 +17,8 @@ const itIdentity = {
   'avatar.menu.view_profile': 'Vedi il profilo',
   'userProfile.peek.openPage': 'Apri il profilo completo',
   'avatar.menu.view_story': 'Vedi la storia',
+  'avatar.menu.view_photo': 'Vedi la foto del profilo',
+  'avatar.menu.write': 'Scrivi',
   'avatar.menu.conversation_details': 'Dettagli della conversazione',
   'conversation.details.title': 'Dettagli della conversazione',
   'conversation.details.type.direct': 'Chat privata',

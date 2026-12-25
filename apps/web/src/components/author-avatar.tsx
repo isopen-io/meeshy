@@ -26,6 +26,11 @@ export function AuthorAvatar({
   authorId,
   participant,
   sender,
+  isDirect = false,
+  isSelf = false,
+  isAnonymous = false,
+  onWrite,
+  onOpenPhoto,
   ...props
 }: ComponentProps<typeof Avatar> & {
   /** L'auteur tel que le MESSAGE le sert (`message.sender`) : son contour
@@ -39,6 +44,16 @@ export function AuthorAvatar({
    * nomme le geste, y compris pour un anonyme dont l'avatar ne porte pas de
    * nom. */
   readonly participant?: { readonly id: string; readonly name: string } | undefined;
+  /** Conversation directe avec l'auteur : pas de cercle, pas d'« écrire ». */
+  readonly isDirect?: boolean;
+  /** L'auteur est le lecteur : jamais le cercle de soi, jamais « écrire ». */
+  readonly isSelf?: boolean;
+  /** Participant anonyme : jamais de cercle. */
+  readonly isAnonymous?: boolean;
+  /** Porte « écrire » de l'hôte : sans elle, l'entrée n'existe pas (loi 4). */
+  readonly onWrite?: (() => void) | undefined;
+  /** Porte « photo » de l'hôte : sans elle, l'entrée n'existe pas (loi 4). */
+  readonly onOpenPhoto?: (() => void) | undefined;
 }) {
   const here = useAuthorHere(authorId);
   const active = useAuthorActive(authorId);
@@ -53,7 +68,10 @@ export function AuthorAvatar({
      et des dizaines à l'écran. */
   const ring = useAuthorRing(authorId, sender);
   const still = {
-    ...(wears.circle === undefined ? {} : { circle: wears.circle }),
+    /* LE CERCLE NE SE PORTE QUE DANS UNE CONVERSATION À PLUSIEURS, POUR
+       AUTRUI IDENTIFIÉ (#24836) : jamais en directe, jamais soi, jamais
+       anonyme. */
+    ...(wears.circle === undefined || isDirect || isSelf || isAnonymous ? {} : { circle: wears.circle }),
     ...(wears.battery === undefined ? {} : { battery: wears.battery }),
     ...(wears.unreachable === undefined ? {} : { unreachable: wears.unreachable }),
     ...(mood === undefined ? {} : { mood, moodStill: true, ...(moodPostId === undefined ? {} : { moodPostId }) }),
@@ -66,7 +84,11 @@ export function AuthorAvatar({
   const entries = avatarMenuEntries({
     username: props.profileUsername,
     storyRing: props.storyRing,
+    hasPhoto: onOpenPhoto !== undefined && typeof props.src === 'string' && props.src !== '',
     details: openDetails !== null,
+    /* Sans porte « écrire » de l'hôte, l'entrée se tait comme en directe. */
+    isDirect: isDirect || onWrite === undefined,
+    isSelf,
   });
   /* Sans identité (participant anonyme, message sans pseudo), l'avatar ne
      mène nulle part : il ne prend pas non plus l'appui long, qui revient au
@@ -94,7 +116,7 @@ export function AuthorAvatar({
   if (worldCard !== null && participant !== undefined && participant.id !== '') {
     const { profileUsername: _profile, storyRing: _ring, name: _name, ...visual } = props;
     return (
-      <AvatarMenuTrigger entries={identified ? entries : []} name={participant.name} onOpenDetails={openDetails ?? undefined}>
+      <AvatarMenuTrigger entries={identified ? entries : []} name={participant.name} onOpenDetails={openDetails ?? undefined} onOpenPhoto={onOpenPhoto} onWrite={onWrite}>
         <button
           type="button"
           data-world-card-trigger="avatar"
@@ -119,6 +141,8 @@ export function AuthorAvatar({
       entries={identified ? entries : []}
       name={props.name ?? props.profileUsername ?? ''}
       onOpenDetails={openDetails ?? undefined}
+      onOpenPhoto={onOpenPhoto}
+      onWrite={onWrite}
     >
       {/* … ET ELLE SE TOUCHE (#10528) : ici l'avatar n'est dans aucun bouton,
           la cible de l'humeur peut se poser à côté de son lien de profil. */}
