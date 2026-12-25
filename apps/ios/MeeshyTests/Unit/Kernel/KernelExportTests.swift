@@ -1,0 +1,107 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import XCTest
+@testable import Meeshy
+import MeeshySDK
+
+/// #22774 — exporter depuis le Kernel sans rien écrire en clair, et dire d'un document ou d'un son ce qu'il est.
+@MainActor
+final class KernelExportTests: XCTestCase {
+
+    private func kept(_ data: Data, name: String, mimeType: String, category: KernelCategory) async throws -> (KernelPhone, KernelVaultModel, KernelEntry) {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        _ = await model.add(KernelIncoming(data: data, name: name, mimeType: mimeType, category: category, source: nil))
+        return (phone, model, try XCTUnwrap(model.entries[category]?.first))
+    }
+
+    private func load(_ provider: NSItemProvider, _ type: UTType) async -> Data? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in continuation.resume(returning: data) }
+        }
+    }
+
+    private func files() throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: FileManager.default.temporaryDirectory.path))
+    }
+
+    func test_export_givesTheClearContent_onDemand_withoutWritingAnyFile() async throws {
+        let plain = Data("le contrat".utf8)
+        let (_, model, entry) = try await kept(plain, name: "contrat.txt", mimeType: "text/plain", category: .document)
+        let before = try files()
+
+        let provider = try XCTUnwrap(KernelExport([entry], from: model).providers.first)
+
+        XCTAssertEqual(provider.suggestedName, "contrat.txt")
+        XCTAssertEqual(provider.registeredTypeIdentifiers, [UTType.plainText.identifier])
+        let read = await load(provider, .plainText)
+        XCTAssertEqual(read, plain)
+        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("contrat") }, [], "aucun clair sur le disque")
+    }
+
+    /// Une feuille restée ouverte après la sortie ne livre plus rien.
+    func test_onceTheKernelIsLeft_theExportGivesNothing() async throws {
+        let (_, model, entry) = try await kept(Data("secret".utf8), name: "s.txt", mimeType: "text/plain", category: .document)
+        let provider = try XCTUnwrap(KernelExport([entry], from: model).providers.first)
+        await model.leave().value
+        let read = await load(provider, .plainText)
+        XCTAssertNil(read)
+    }
+
+    func test_aLine_saysTheTypeTheDurationAndTheSize() {
+        let pdf = KernelManifest(name: "Contrat.pdf", mimeType: "application/pdf", plainSize: 2_048)
+        XCTAssertEqual(KernelEntryDetail.text(pdf), "PDF · \(MediaFormat.bytes(2_048))")
+        let unnamed = KernelManifest(name: "Contrat", mimeType: "application/pdf", plainSize: 2_048)
+        XCTAssertEqual(KernelEntryDetail.type(of: unnamed), "PDF")
+        let song = KernelManifest(name: "refrain.m4a", mimeType: "audio/mp4", plainSize: 2_048, durationMs: 65_000)
+        XCTAssertEqual(KernelEntryDetail.text(song), "M4A · \(MediaFormat.duration(Double(65))) · \(MediaFormat.bytes(2_048))")
+    }
+
+    // MARK: - La durée d'un son
+
+    func test_aSoundEntersWithItsDuration() async throws {
+        let manifest = await KernelIncoming(data: Self.oneSecondOfSound(), name: "note.wav", mimeType: "audio/wav", category: .audio, source: nil).manifest()
+        XCTAssertEqual(Double(try XCTUnwrap(manifest.durationMs)), 1_000, accuracy: 100)
+        let notASound = await KernelVideoPoster.soundDurationMs(from: Self.oneSecondOfSound(), mimeType: "application/pdf")
+        XCTAssertNil(notASound)
+    }
+
+    func test_openingAnOldSound_readsItsDuration_inMemoryOnly() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let row = KernelItemRow(id: "ancien", clientItemId: "c", category: .audio, cipherSize: 1, partCount: 1, encryptedManifest: "", wrappedDek: "",
+                                createdAt: Date())
+        let entry = KernelEntry(id: "ancien", row: row, manifest: KernelManifest(name: "note.wav", mimeType: "audio/wav", plainSize: 1))
+        model.setEntries([entry], for: .audio)
+        phone.gateway.forgetTape()
+
+        await model.readMissingDuration(of: entry, from: Self.oneSecondOfSound())
+
+        XCTAssertNotNil(model.entries[.audio]?.first?.manifest.durationMs)
+        XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+    }
+
+    // MARK: - La barre de la sélection
+
+    func test_selectionBar_managing_offersToExport_sendingDoesNot() {
+        for sends in [false, true] {
+            let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: sends, onCancel: {}, onSend: {}, onDelete: {}, onExport: {}),
+                                        size: CGSize(width: 402, height: 200))
+            XCTAssertEqual(screen.frame(labeled: KernelExportCopy.export) != nil, !sends)
+            screen.dismount()
+        }
+    }
+
+    /// Un WAV d'une seconde : 8 000 échantillons de 8 bits, un canal.
+    private static func oneSecondOfSound() -> Data {
+        func little(_ value: Int, _ bytes: Int) -> [UInt8] { (0..<bytes).map { UInt8((value >> ($0 * 8)) & 0xFF) } }
+        var wav = Data("RIFF".utf8)
+        wav.append(contentsOf: little(36 + 8_000, 4))
+        wav.append(contentsOf: Data("WAVEfmt ".utf8))
+        for (value, bytes) in [(16, 4), (1, 2), (1, 2), (8_000, 4), (8_000, 4), (1, 2), (8, 2)] { wav.append(contentsOf: little(value, bytes)) }
+        wav.append(contentsOf: Data("data".utf8))
+        wav.append(contentsOf: little(8_000, 4))
+        wav.append(Data(repeating: 128, count: 8_000))
+        return wav
+    }
+}

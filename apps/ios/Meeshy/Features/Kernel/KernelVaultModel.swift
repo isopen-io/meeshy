@@ -43,7 +43,7 @@ struct KernelCategoryClosed: Error, Equatable {
 }
 
 /// Le Kernel a été quitté pendant l'opération : ce qu'elle rapporte est jeté.
-struct KernelLeftDuringOperation: Error, Equatable {}
+nonisolated struct KernelLeftDuringOperation: Error, Equatable {}
 
 /// L'issue d'une création (N1). Quitter pendant la création laisse un coffre
 /// qui EXISTE côté serveur : on le dit, on ne le présente pas comme un refus.

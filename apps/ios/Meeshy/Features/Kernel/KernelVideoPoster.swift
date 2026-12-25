@@ -48,6 +48,15 @@ nonisolated enum KernelVideoPoster {
         return reading
     }
 
+    /// La durée d'un son (#22774), lue en mémoire comme celle d'une vidéo. `nil` : ce n'est pas un son, ou il ne se lit pas.
+    @concurrent static func soundDurationMs(from data: Data, mimeType: String) async -> Int? {
+        guard mimeType.hasPrefix("audio/"), !data.isEmpty else { return nil }
+        let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType, label: "me.meeshy.kernel.sound")
+        guard let asset = loader.asset(scheme: "meeshy-memory") else { return nil }
+        let duration = try? await asset.load(.duration)
+        return withExtendedLifetime(loader) { duration.flatMap(milliseconds) }
+    }
+
     private static func firstImage(of asset: AVURLAsset) async -> Data? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
@@ -90,9 +99,24 @@ extension KernelVaultModel {
         let drawn = KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.drawn(with: reading, poster: poster))
         setEntries(listed.map { $0.id == entry.id ? drawn : $0 }, for: entry.row.category)
     }
+
+    /// La durée d'un son gardé avant qu'on sache la lire (#22774) : même règle, en mémoire seulement.
+    func readMissingDuration(of entry: KernelEntry, from data: Data) async {
+        guard entry.manifest.durationMs == nil else { return }
+        let startedAt = epoch
+        guard let duration = await KernelVideoPoster.soundDurationMs(from: data, mimeType: entry.manifest.mimeType),
+              epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
+        let timed = KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.lasting(duration))
+        setEntries(listed.map { $0.id == entry.id ? timed : $0 }, for: entry.row.category)
+    }
 }
 
 private extension KernelManifest {
+    func lasting(_ milliseconds: Int) -> KernelManifest {
+        KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width, height: height, durationMs: milliseconds,
+                       thumbnail: thumbnail, addedAt: addedAt, source: source)
+    }
+
     func drawn(with reading: KernelVideoPoster.Reading, poster: Data) -> KernelManifest {
         KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width ?? reading.width, height: height ?? reading.height,
                        durationMs: durationMs ?? reading.durationMs, thumbnail: poster, addedAt: addedAt, source: source)
