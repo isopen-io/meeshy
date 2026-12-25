@@ -5,7 +5,7 @@ import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
-import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
+import { captureDeviceStateBefore, refreshDeviceStateAfter } from '../../services/deviceState/deviceStateRelays';
 import { captureSharedLocationBefore, forgetSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
 import { capturePresenceBefore, livePresenceOf, refreshPresenceAfter } from '../../services/relations/presenceAfterDrop';
@@ -65,7 +65,7 @@ export function registerRelationLower(fastify: FastifyInstance): void {
       const ecoute = { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error: unknown) => logError(fastify.log, 'Now playing not refreshed after drop:', error) };
       const ecouteAvant = await captureNowPlayingBefore(ecoute, { userA: viewerId, userB: otherId });
       const batterie = { ...ecoute, report: (error: unknown) => logError(fastify.log, 'Battery not refreshed after drop:', error) };
-      const batterieAvant = await captureBatteryBefore(batterie, { userA: viewerId, userB: otherId });
+      const batterieAvant = await captureDeviceStateBefore(batterie, { userA: viewerId, userB: otherId });
       const position = { ...ecoute, report: (error: unknown) => logError(fastify.log, 'Shared location not refreshed after drop:', error) };
       const positionAvant = await captureSharedLocationBefore(position, { userA: viewerId, userB: otherId });
       const presence = { ...ecoute, isPresent: livePresenceOf(fastify), report: (error: unknown) => logError(fastify.log, 'Presence not withdrawn after drop:', error) };
@@ -85,7 +85,7 @@ export function registerRelationLower(fastify: FastifyInstance): void {
       await withdrawSharesAfterDrop(fastify.prisma, { actorId: viewerId, otherId, level: link.effectiveLevel, at: now });
       await refreshNowPlayingAfter(ecoute, { userA: viewerId, userB: otherId, before: ecouteAvant });
       // #14147 — sous Proche, la batterie s'efface chez qui la voyait.
-      await refreshBatteryAfter(batterie, { userA: viewerId, userB: otherId, before: batterieAvant });
+      await refreshDeviceStateAfter(batterie, { userA: viewerId, userB: otherId, before: batterieAvant });
       // #24979 — ce que chacun connaissait de la position de l'autre s'oublie d'abord.
       if (outcome === 'lowered') await forgetSharedLocationBefore(position, { actorId: viewerId, otherId });
       // #16980 — sous Ami, la position partagée s'efface chez qui la voyait.

@@ -411,7 +411,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #6601 — la garde de citation : `{ select: { id: true, conversationId: true, deletedAt: true } }`,
   // jamais `sender`. Elle lie le message cité à la conversation de l'envoi ;
   // un expéditeur disparu n'entre dans aucune de ses branches.
-  'messaging/attachmentReplySnapshot.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  'messaging/attachmentReplyAdmission.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #8064 — le rattachement d'un enregistrement d'appel retrouve la bulle par
   // `select: { id: true }` ; la relecture qui la rediffuse passe par
   // `findUniqueOrThrow` avec `CALL_SUMMARY_MESSAGE_INCLUDE`, la même forme que

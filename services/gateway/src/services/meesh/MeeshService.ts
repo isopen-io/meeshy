@@ -43,7 +43,7 @@ import { type MeeshEdition } from '@meeshy/shared/utils/game/mint';
 import { previewSparksMint, sparkCount, sparksOf, type SparksFacts, type SparksMintPreview } from '@meeshy/shared/utils/game/sparks';
 import type { TreasuryLock } from '@meeshy/shared/utils/game/treasury';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { withRetry } from '../MessageMediaConsumptionService';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { GloryService, gloryTotalFromLedger } from '../game/GloryService';
 import { GamePhotoService } from '../game/GamePhotoService';
 import { MythicSeatService } from '../game/MythicSeatService';
