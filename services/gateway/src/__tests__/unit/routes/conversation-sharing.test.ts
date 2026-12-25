@@ -181,10 +181,8 @@ function createMockFastify() {
       create: participantCreate,
       update: jest.fn<any>(),
       // Les membres que le témoin donne à la conversation SONT ses lignes : la porte de l'inviteur n'en lit qu'une (#26473).
-      findFirst: jest.fn<any>(async ({ where }: any) => {
-        const seated = await conversationFindUnique.getMockImplementation()?.();
-        return seated?.participants?.find((row: any) => row.userId === where.userId) ?? null;
-      }),
+      findFirst: jest.fn<any>(async ({ where }: any) =>
+        (await conversationFindUnique.getMockImplementation()?.())?.participants?.find((row: any) => row.userId === where.userId) ?? null),
       findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>(async () => participantCreate.mock.results.at(-1)?.value ?? null),
     },
