@@ -77,6 +77,7 @@ private struct CommentAttachmentTile: View {
     let onRemove: () -> Void
 
     @State private var thumbnail: UIImage?
+    @Environment(\.kernelPieceKeep) private var pieceKeep
 
     var body: some View {
         ComposerAttachmentTile(
@@ -92,6 +93,7 @@ private struct CommentAttachmentTile: View {
             onRemove: onRemove
         )
         .contextMenu {
+            KernelKeepMenuButton(action: pieceKeep.action(for: attachment.kernelFile))
             Button(role: .destructive, action: onRemove) {
                 Label(
                     String(localized: "conversation.view.composer.delete_attachment", defaultValue: "Supprimer \(attachment.name)", bundle: .main),

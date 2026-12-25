@@ -28,6 +28,8 @@ export interface KernelAlertEmailData {
   readonly location: string | null;
   readonly device: string | null;
   readonly ip: string | null;
+  /** La position GPS, seulement avec le consentement du propriétaire (#22777). */
+  readonly position?: string | null;
   readonly destroyUrl: string | null;
 }
 
@@ -42,7 +44,7 @@ type Copy = {
   advice: string;
   button: string;
   notYou: string;
-  rows: { when: string; where: string; device: string; ip: string };
+  rows: { when: string; where: string; position: string; device: string; ip: string };
   recreate: string;
 };
 
@@ -70,7 +72,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     advice: "Si ce n'était pas toi, quelqu'un connaît peut-être ton téléphone ou ton compte. Nous te conseillons de tout supprimer maintenant, puis de changer le mot de passe de ton compte.",
     button: 'Tout supprimer maintenant',
     notYou: "Le lien te demandera de te connecter et de saisir le mot de passe de ton compte : à lui seul, il ne supprime rien.",
-    rows: { when: 'Heure', where: 'Lieu (approximatif)', device: 'Appareil', ip: 'Adresse IP' },
+    rows: { when: 'Heure', where: 'Lieu (approximatif)', position: 'Position GPS', device: 'Appareil', ip: 'Adresse IP' },
     recreate: "Tu peux recréer un Kernel vide depuis l'application.",
   },
   en: {
@@ -96,7 +98,7 @@ const COPY: Record<'fr' | 'en', Copy> = {
     advice: "If this wasn't you, someone may have access to your phone or account. We recommend erasing everything now, then changing your account password.",
     button: 'Erase everything now',
     notYou: 'The link will ask you to sign in and enter your account password: on its own, it erases nothing.',
-    rows: { when: 'Time', where: 'Location (approximate)', device: 'Device', ip: 'IP address' },
+    rows: { when: 'Time', where: 'Location (approximate)', position: 'GPS position', device: 'Device', ip: 'IP address' },
     recreate: 'You can create a new empty Kernel from the app.',
   },
 };
@@ -115,6 +117,7 @@ export function composeKernelAlertEmail(
   const rows: Array<[string, string | null]> = [
     [c.rows.when, data.when],
     [c.rows.where, data.location],
+    [c.rows.position, data.position ?? null],
     [c.rows.device, data.device],
     [c.rows.ip, data.ip],
   ];

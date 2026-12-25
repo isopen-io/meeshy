@@ -141,6 +141,23 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
     public let depositKeyId: String?
     /// Un appareil n'a pas su l'ouvrir, et l'a dit à la passerelle.
     public let unreadable: Bool?
+
+    /// Un élément que cet appareil vient de ranger avec le code (#24641) : montré sans attendre que la passerelle le relise.
+    public init(id: String, clientItemId: String, category: KernelCategory, cipherSize: Int, partCount: Int,
+                encryptedManifest: String, wrappedDek: String, createdAt: Date) {
+        self.id = id
+        self.clientItemId = clientItemId
+        self.category = category
+        self.cipherSize = cipherSize
+        self.partCount = partCount
+        self.encryptedManifest = encryptedManifest
+        self.wrappedDek = wrappedDek
+        self.createdAt = createdAt
+        origin = nil
+        depositSeal = nil
+        depositKeyId = nil
+        unreadable = nil
+    }
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {

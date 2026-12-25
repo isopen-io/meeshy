@@ -152,13 +152,14 @@ final class KernelBackgroundKeep {
         let task = Task { [weak self] in
             let done = await KernelKeepRun.resume(items, from: kept) { item in
                 guard !Task.isCancelled else { return false }
-                guard await model.add(item) else { return false }
+                guard await model.add(item, relists: false) else { return false }
                 self?.released(item)
                 return true
             }
             var rest = Array(items.dropFirst(done))
             if let cut = rest.first, model.uncertain.contains(cut.id) { rest[0].mayBeKept = true }
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
+            await model.relist(Set(items[kept..<done].map(\.category)))
             await model.deposits.settle()
             model.leave()
             self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }

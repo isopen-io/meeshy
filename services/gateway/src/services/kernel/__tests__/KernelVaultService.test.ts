@@ -8,7 +8,7 @@
  * - la destruction efface d'abord les clés, puis les blobs, et se signale.
  */
 import * as opaque from '@serenity-kit/opaque';
-import { KernelVaultService, KERNEL_CATEGORIES, KernelServiceError, type KernelAlertRequest, type KernelSideEffects } from '../KernelVaultService';
+import { KernelVaultService, KERNEL_CATEGORIES, KernelServiceError, type KernelAlertRequest, type KernelAttemptContext, type KernelSideEffects } from '../KernelVaultService';
 import type { KernelOpener } from '../kernel-session';
 import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../KernelOpaqueServer';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
@@ -59,19 +59,64 @@ function harness() {
   }
 
   /** Un essai complet : le client finit localement ; s'il échoue, il déclare l'abandon. */
-  async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null, opener: KernelOpener | null = null) {
+  async function attempt(code: string, target: 'VAULT' | 'IMAGE' = 'VAULT', session: string | null = null, opener: KernelOpener | null = null, context: KernelAttemptContext | null = null) {
     const start = opaque.client.startLogin({ password: code });
     const { loginId, loginResponse } = await service.startUnlock(USER, target, start.startLoginRequest, session);
     const done = opaque.client.finishLogin({
       password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained',
     });
-    if (!done) return { ok: false as const, failure: await service.abortUnlock(USER, loginId, null) };
+    if (!done) return { ok: false as const, failure: await service.abortUnlock(USER, loginId, context) };
     const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, session, opener);
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
   return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
 }
+
+describe('la position GPS dans les alertes (#22777)', () => {
+  const position = { latitude: 48.8566, longitude: 2.3522, accuracy: 12 };
+  const context: KernelAttemptContext = { ip: null, userAgent: null, deviceFingerprint: null, location: 'Paris, France', deviceLabel: null, timezone: null, position };
+  const alerted = async (h: ReturnType<typeof harness>) => {
+    for (let n = 0; n < 3; n++) await h.attempt('000000', 'VAULT', null, null, context);
+    return h.alerts.map((a) => a.position);
+  };
+
+  it('désactivée par défaut : une position jointe est ignorée', async () => {
+    const h = harness();
+    await h.create('483920');
+    expect(await h.service.status(USER)).toMatchObject({ alertPosition: false });
+    expect(await alerted(h)).toEqual([null]);
+  });
+
+  it("permise, elle part dans l'alerte ; retirée, plus jamais", async () => {
+    const h = harness();
+    const { grant } = await h.create('483920');
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    expect(await h.service.status(USER)).toMatchObject({ alertPosition: true });
+    expect(await alerted(h)).toEqual([position]);
+
+    const other = harness();
+    const token = (await other.create('483920')).grant.sessionToken;
+    await other.service.allowAlertPosition(USER, token, true);
+    await other.service.allowAlertPosition(USER, token, false);
+    expect(await alerted(other)).toEqual([null]);
+  });
+
+  it('se règle coffre ouvert seulement', async () => {
+    const h = harness();
+    await h.create('483920');
+    await expect(h.service.allowAlertPosition(USER, null, true)).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+  });
+
+  it('ne survit pas à un effacement', async () => {
+    const h = harness();
+    const { grant } = await h.create('483920');
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    await h.service.destroy(USER, 'USER_REQUEST', null);
+    await h.create('112233');
+    expect(await h.service.status(USER)).toMatchObject({ state: 'ACTIVE', alertPosition: false });
+  });
+});
 
 describe('les sessions laissées par une app tuée (#22782)', () => {
   const PHONE = '65f000000000000000000001';

@@ -67,6 +67,7 @@ import { announceErasedOrLater } from './kernel-erasure-notice';
 import { KERNEL_SESSION_TTL_MS, openKernelSession, type KernelOpener, type KernelSession } from './kernel-session';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
+import { consentedPosition, type KernelAlertPosition } from './kernel-alert-position';
 import { countFailedAttempt, isDoomed } from './kernel-failed-attempt';
 import type { KernelEventType } from './kernel-journal';
 import { KERNEL_VAULT_QUOTA } from './kernel-quota';
@@ -120,6 +121,8 @@ export interface KernelAttemptContext {
   readonly location: string | null;
   readonly deviceLabel: string | null;
   readonly timezone: string | null;
+  /** Ce que l'appareil joint, sans préjuger du consentement ; jamais journalisé (#22777). */
+  readonly position?: KernelAlertPosition | null;
 }
 
 export interface KernelAlertRequest {
@@ -130,6 +133,8 @@ export interface KernelAlertRequest {
   readonly lockedUntil: Date | null;
   readonly destroyAt: number;
   readonly context: KernelAttemptContext | null;
+  /** La position GPS, seulement si le propriétaire y a consenti. */
+  readonly position?: KernelAlertPosition | null;
   /** Lien « Tout supprimer maintenant » (jeton en clair, jamais stocké en clair). */
   readonly destroyToken: string | null;
   readonly at: Date;
@@ -189,6 +194,7 @@ type KernelVaultStatus =
       readonly ready: boolean;
       /** La forme du code (#22929) ; absente si l'appareil qui l'a posé ne l'a pas dite. */
       readonly codeKind?: KernelCodeKind;
+      readonly alertPosition: boolean;
       readonly consecutiveFailures: number;
       readonly lockedUntil: string | null;
       /** La fin d'une pause due à des ouvertures interrompues (#26124), jamais à des codes faux. */
@@ -291,6 +297,7 @@ export class KernelVaultService {
       epoch: fresh.epoch,
       ready,
       ...servedCodeKind(fresh.codeKind),
+      alertPosition: Boolean(fresh.alertPositionSince),
       consecutiveFailures: ledger.consecutiveFailures,
       lockedUntil: lockedUntil?.toISOString() ?? null,
       unlockRetryAt: interruptionRetryAt(ledger, now)?.toISOString() ?? null,
@@ -332,7 +339,7 @@ export class KernelVaultService {
       // Conditionnelle : un autre appareil a pu recréer le coffre depuis la lecture, et ses clés ne s'effacent pas ici.
       await conditionalWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
         where: { id: destroyed.id, state: 'DESTROYED', epoch: destroyed.epoch },
-        data: { state: 'ACTIVE', epoch: destroyed.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null, codeKind: null, ...NO_DEPOSIT_SETTING },
+        data: { state: 'ACTIVE', epoch: destroyed.epoch + 1, destroyedAt: null, destroyedReason: null, opaqueRecord: null, wrappedMasterKey: null, codeKind: null, alertPositionSince: null, ...NO_DEPOSIT_SETTING },
       }));
       vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
       if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('VAULT_DESTROYED');
@@ -681,6 +688,7 @@ export class KernelVaultService {
         : null;
       await this.effects.sendAlert({
         userId, vaultId, email: outcome.email, consecutiveFailures: failures, lockedUntil, destroyAt: this.destroyAt, context, destroyToken, at: now,
+        position: await consentedPosition(this.prisma, vaultId, context?.position),
       });
     }
     return this.failureView({ consecutiveFailures: failures, lockedUntil }, false);
@@ -721,6 +729,12 @@ export class KernelVaultService {
   async lock(userId: string, sessionToken: string | null): Promise<void> {
     if (!sessionToken) return;
     await this.prisma.kernelSession.deleteMany({ where: { tokenHash: hashKernelToken(sessionToken), userId } });
+  }
+
+  /** Permet ou retire la position GPS dans les courriels d'alerte ; la date garde la trace du consentement (#22777). */
+  async allowAlertPosition(userId: string, sessionToken: string | null, enabled: boolean): Promise<void> {
+    const { vaultId, epoch } = await this.requireSession(userId, sessionToken);
+    await this.prisma.kernelVault.updateMany({ where: { id: vaultId, epoch, state: 'ACTIVE' }, data: { alertPositionSince: enabled ? this.now() : null } });
   }
 
   /** Une catégorie à code propre exige que la session l'ait ouverte. */

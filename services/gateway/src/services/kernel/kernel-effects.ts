@@ -15,6 +15,7 @@ import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { emailSecretLink } from '../../utils/email-secret-link';
+import { alertPositionText } from './kernel-alert-position';
 import { removeKernelFiles } from './kernel-refused-files';
 import type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './KernelVaultService';
 
@@ -113,6 +114,7 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           location: request.context?.location ?? null,
           device: request.context?.deviceLabel ?? null,
           ip: request.context?.ip ?? null,
+          position: request.position ? alertPositionText(request.position) : null,
           // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
           destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
         });

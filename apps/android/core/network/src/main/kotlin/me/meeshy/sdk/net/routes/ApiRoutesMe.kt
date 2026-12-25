@@ -76,6 +76,7 @@ public object ApiRoutesMe {
     public const val HEALTH_UNWELL: String = "me/health/unwell"
     public const val HEALTH_UNWELL_SETTINGS: String = "me/health/unwell/settings"
     public const val KERNEL: String = "me/kernel"
+    public const val KERNEL_ALERT_POSITION: String = "me/kernel/alert-position"
     public const val KERNEL_ATTEMPTS: String = "me/kernel/attempts"
     public const val KERNEL_CODE_FINISH: String = "me/kernel/code/finish"
     public const val KERNEL_CODE_START: String = "me/kernel/code/start"

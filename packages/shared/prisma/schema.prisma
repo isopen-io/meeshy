@@ -7797,6 +7797,8 @@ model KernelVault {
   /// "digits" | "alphanumeric" (#22929) : la forme du code, que l'appareil déclare en le posant, pour ouvrir le bon pavé.
   /// Absent : un code posé par un client qui ne la dit pas.
   codeKind         String?
+  /// Date du consentement à joindre la position GPS aux courriels d'alerte (#22777). Absent : jamais jointe.
+  alertPositionSince DateTime?
   destroyedAt      DateTime?
   /// "FAILURES" | "USER_REQUEST" | "EMAIL_LINK"
   destroyedReason  String?
