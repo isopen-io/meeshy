@@ -659,11 +659,11 @@ describe('MeeshySocketIOManager', () => {
   function recordEmitChains(state: ReturnType<typeof getIoState>) {
     const sent: Array<{ rooms: string[]; event: string; payload: any }> = [];
     const chain = (rooms: string[]): any => ({
-      to: (room: string) => chain([...rooms, room]),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
       except: () => chain(rooms),
       emit: (event: string, payload: unknown) => { sent.push({ rooms, event, payload }); },
     });
-    state.to.mockImplementation(((room: string) => chain([room])) as never);
+    state.to.mockImplementation(((room: string | string[]) => chain([room].flat())) as never);
     return {
       roomsFor: (event: string) => sent.filter((s) => s.event === event).flatMap((s) => s.rooms),
       // Le payload est capturé PAR room : `conversation:updated` en construit un
@@ -7265,9 +7265,9 @@ describe('MeeshySocketIOManager', () => {
       expect(readStatusSvc.markMessagesAsReceived).toHaveBeenCalledWith('part-recipient', convId, 'msg-away', { messageIds: ['msg-away'] });
       // The emit must target the conversation room AND both participants' user
       // rooms — otherwise the away sender never sees "delivered".
-      expect(ioState.to).toHaveBeenCalledWith(`conversation:${convId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`user:${senderId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`user:${userId}`);
+      expect(ioState.to.mock.calls.flat(2)).toEqual(
+        expect.arrayContaining([`conversation:${convId}`, `user:${senderId}`, `user:${userId}`]),
+      );
       expect(ioState.toEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.READ_STATUS_UPDATED,
         expect.objectContaining({ conversationId: convId, userId, type: 'received' })
@@ -7297,9 +7297,9 @@ describe('MeeshySocketIOManager', () => {
         { messageId: 'msg-anon', conversationId: convId, payload: {}, enqueuedAt: 1 },
       ], false);
 
-      expect(ioState.to).toHaveBeenCalledWith('user:part-anon-sender');
-      expect(ioState.to).toHaveBeenCalledWith(`user:${userId}`);
-      expect(ioState.to).toHaveBeenCalledWith(`conversation:${convId}`);
+      expect(ioState.to.mock.calls.flat(2)).toEqual(
+        expect.arrayContaining(['user:part-anon-sender', `user:${userId}`, `conversation:${convId}`]),
+      );
     });
 
     it('keeps only the latest messageId when same conversationId appears multiple times', async () => {
@@ -7881,12 +7881,12 @@ describe('MeeshySocketIOManager', () => {
   function recordEmitPayloads(state: ReturnType<typeof getIoState>) {
     const sent: Array<{ rooms: string[]; excepted: string[]; event: string; payload: any }> = [];
     const chain = (rooms: string[], excepted: string[]): any => ({
-      to: (room: string) => chain([...rooms, room], excepted),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excepted),
       except: (arg: string | string[]) =>
         chain(rooms, [...excepted, ...(Array.isArray(arg) ? arg : [arg])]),
       emit: (event: string, payload: any) => { sent.push({ rooms, excepted, event, payload }); },
     });
-    state.to.mockImplementation(((room: string) => chain([room], [])) as never);
+    state.to.mockImplementation(((room: string | string[]) => chain([room].flat(), [])) as never);
     return {
       forEvent: (event: string) => sent.filter((s) => s.event === event),
       restore: () => { state.to.mockImplementation((() => state.toChain) as never); },

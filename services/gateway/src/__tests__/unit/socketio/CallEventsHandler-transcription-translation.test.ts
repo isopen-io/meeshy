@@ -184,9 +184,9 @@ function makeRoomAwareSocket() {
   const toSpy = jest.fn<any>();
   function broadcastOperator(rooms: string[]) {
     return {
-      to: (room: string) => {
-        toSpy(room);
-        return broadcastOperator([...rooms, room]);
+      to: (room: string | string[]) => {
+        [room].flat().forEach((one) => toSpy(one));
+        return broadcastOperator([...rooms, ...[room].flat()]);
       },
       emit: (event: string, payload: unknown) => {
         emissions.push({ rooms, event, payload });
@@ -199,9 +199,9 @@ function makeRoomAwareSocket() {
       handlers[event] = fn;
     }),
     emit: jest.fn(),
-    to: jest.fn((room: string) => {
-      toSpy(room);
-      return broadcastOperator([room]);
+    to: jest.fn((room: string | string[]) => {
+      [room].flat().forEach((one) => toSpy(one));
+      return broadcastOperator([room].flat());
     }),
     data: {},
   };

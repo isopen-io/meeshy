@@ -876,10 +876,7 @@ export async function broadcastReadStatus(
       // du seul événement où elles diffèrent.
       const emitToRooms = (rooms: readonly string[], payload: ReadStatusUpdatedEventData) => {
         if (rooms.length === 0) return;
-        const [firstRoom, ...otherRooms] = rooms;
-        otherRooms
-          .reduce((chain, room) => chain.to(room), io.to(firstRoom))
-          .emit(SERVER_EVENTS.READ_STATUS_UPDATED, payload);
+        io.to([...rooms]).emit(SERVER_EVENTS.READ_STATUS_UPDATED, payload);
       };
       const masked = { ...peerPayload, summary: withoutReadCounters(summary) };
 

@@ -35,13 +35,13 @@ const attachment = {
 function deps(message: Record<string, unknown> | null, options: { audienceFails?: boolean } = {}) {
   const emitted: Array<{ rooms: string[]; event: string; payload: { attachment: { fileUrl: string; translations: { en: { url: string } } } } }> = [];
   const operator = (rooms: string[]) => ({
-    to: (room: string) => operator([...rooms, room]),
+    to: (room: string | string[]) => operator([...rooms, ...[room].flat()]),
     emit: (event: string, payload: never) => emitted.push({ rooms, event, payload }),
   });
   return {
     emitted,
     deps: {
-      io: { to: (room: string) => operator([room]) } as never,
+      io: { to: (room: string | string[]) => operator([room].flat()) } as never,
       prisma: {
         userMessageDeletion: { findMany: async () => [] },
         participant: {

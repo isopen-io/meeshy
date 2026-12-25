@@ -344,7 +344,7 @@ describe('ensureGlobalConversationMembership', () => {
 
     await ensureGlobalConversationMembership({ prisma: h.prisma as never, resolveSocketManager }, baseInput);
 
-    const rooms = [...io.to.mock.calls, ...broadcast.to.mock.calls].map((call) => call[0]);
+    const rooms = [...io.to.mock.calls, ...broadcast.to.mock.calls].flat(2);
     expect(rooms).toEqual(expect.arrayContaining(['user:user-member', 'user:p-guest']));
     expect(rooms).not.toContain(`user:${USER_ID}`);
   });

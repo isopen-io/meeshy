@@ -53,7 +53,7 @@ function fabriquerSocket() {
   const ordre: string[] = [];
 
   const chaine = (rooms: string[]) => ({
-    to: (room: string) => chaine([...rooms, room]), except: () => chaine(rooms),
+    to: (room: string | string[]) => chaine([...rooms, ...[room].flat()]), except: () => chaine(rooms),
     emit: (event: string, payload: unknown) => {
       emissions.push({ rooms, event, payload });
       ordre.push(`emit:${event}`);
@@ -61,7 +61,7 @@ function fabriquerSocket() {
   });
 
   const io = {
-    to: (room: string) => chaine([room]),
+    to: (room: string | string[]) => chaine([room].flat()),
     in: () => ({ fetchSockets: async () => [] }),
   };
 
@@ -353,8 +353,12 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
       const trouvee = lignes.find((candidate) => satisfait(candidate, where));
       return trouvee ? projetee({ ...trouvee, conversation }, select) : null;
     });
+    // L'autre tête-à-tête a ses deux membres : c'est par leurs participations que la paire se cherche.
+    const autreFil = autreChiffreId
+      ? [ACTEUR_ID, CIBLE_USER_ID].map((userId) => ({ ...ligne(`autre-${userId}`, userId, null), conversationId: autreChiffreId }))
+      : [];
     prisma.participant.findMany = jest.fn<any>(async ({ where, select }: { where: Ligne; select?: Select }) =>
-      lignes.filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
+      [...lignes, ...autreFil].filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
     prisma.participant.update = jest.fn<any>(async ({ where, data }: { where: { id: string }; data: Ligne }) =>
       Object.assign(lignes.find((candidate) => candidate.id === where.id)!, data));
     return prisma;

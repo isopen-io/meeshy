@@ -108,14 +108,14 @@ function harness(reads: Reads) {
   const handlers: Record<string, (...args: any[]) => any> = {};
   const emissions: Array<{ rooms: string[]; event: string; payload: any }> = [];
   const operator = (rooms: string[]): any => ({
-    to: (room: string) => operator([...rooms, room]),
+    to: (room: string | string[]) => operator([...rooms, ...[room].flat()]),
     emit: (event: string, payload: unknown) => { emissions.push({ rooms, event, payload }); },
   });
   const socket = {
     id: 'socket-speaker',
     on: jest.fn((event: string, fn: (...args: any[]) => any) => { handlers[event] = fn; }),
     emit: jest.fn(),
-    to: jest.fn((room: string) => operator([room])),
+    to: jest.fn((room: string | string[]) => operator([room].flat())),
     data: {},
   };
 
