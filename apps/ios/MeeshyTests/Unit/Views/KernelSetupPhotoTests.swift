@@ -107,6 +107,21 @@ final class KernelSetupPhotoTests: XCTestCase {
         }
     }
 
+    /// Un serveur qui garde aussi messages, publications et communautés (#26060, #26081).
+    func test_photo_intro_withEverythingTheServerKeeps() throws {
+        for page in [KernelIntroPage.purpose, .adding] {
+            let prefix = "presentation-\(page.rawValue + 1)-\(page)-tout"
+            for (index, beat) in beats(of: page).enumerated() {
+                try photograph(intro(page).environment(\.kernelSceneBeat, beat).environment(\.kernelHoldsKept, true),
+                               named: "\(prefix)-instant\(index + 1)", style: index == 1 ? .dark : .light)
+            }
+            let still = { try self.intro(page).environment(\.meeshyForceReduceMotion, true).environment(\.kernelHoldsKept, true) }
+            try photograph(still(), named: "\(prefix)-petit", size: Self.small)
+            try photograph(still().environment(\.layoutDirection, .rightToLeft), named: "\(prefix)-droiteAGauche")
+            try photographTightly(still(), named: prefix, panel: Self.panel)
+        }
+    }
+
     // MARK: - Quel type de code ?
 
     func test_photo_codeKind() throws {

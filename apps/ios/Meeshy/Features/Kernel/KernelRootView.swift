@@ -34,6 +34,7 @@ struct KernelRootView: View {
             }
             .sheet(isPresented: $destroying) { KernelDestroyConfirmView(model: model) }
             .modifier(KernelPrivacyShield())
+            .environment(\.kernelHoldsKept, model.servesMessages)
     }
 
     @ViewBuilder private var content: some View {

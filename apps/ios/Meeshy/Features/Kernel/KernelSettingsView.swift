@@ -28,6 +28,12 @@ struct KernelSettingsView: View {
                 ForEach(KernelCategory.allCases) { category in
                     Toggle(KernelCategoryLabel.title(category), isOn: ownCodeBinding(category))
                 }
+                // Sans second code possible : la ligne dit lequel les ouvre.
+                if model.servesMessages {
+                    ForEach(KernelKeptShelf.Folder.allCases, id: \.self) { folder in
+                        LabeledContent(KernelKeptLabel.title(folder), value: KernelSetupCopy.kernelCode)
+                    }
+                }
             } header: {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {

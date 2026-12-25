@@ -246,9 +246,10 @@ struct KernelKeepSheet: View {
                         KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { close() })
                     case .keep:
                         // Le code est accepté et la garde commence : la feuille se ferme sur le coffre entrouvert, sans attendre.
-                        KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest, holdsConversations: model.servesMessages)
+                        KernelVaultDoorView(door: .ajar, side: KernelVaultDoorLayout.largest)
                     }
                 }
+                .environment(\.kernelHoldsKept, model.servesMessages)
                 .environment(\.kernelUnlockIsForKeeping, true)
                 .environment(\.kernelUnlockIsAbandoned) { isClosing }
                 .environment(\.kernelUnlockChromeMeasured) { padChrome = $0 }

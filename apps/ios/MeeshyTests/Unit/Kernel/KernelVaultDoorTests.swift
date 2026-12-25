@@ -305,6 +305,29 @@ final class KernelVaultDoorTests: XCTestCase {
         }
     }
 
+    /// #26081 — le coffre ouvert porte une pastille par sorte gardée, dans sa couleur ; un coffre vide n'en montre aucune.
+    func test_vaultArt_showsWhatIsKept_onlyWhenServed_andNeverEmpty() throws {
+        for (served, filled) in [(true, 4), (false, 4), (true, 0)] {
+            let screen = RenderedScreen(KernelVaultArt(side: 200, filled: filled, isClosed: false).environment(\.kernelHoldsKept, served)
+                .frame(width: 400, height: 400).background(Color.white), size: CGSize(width: 400, height: 400), hostSafeArea: false)
+            defer { screen.dismount() }
+            for folder in KernelKeptShelf.Folder.allCases {
+                let place = KernelKeptDisc.offset(folder, side: 200)
+                let image = try pixels(screen, in: CGRect(x: 200 + place.width - 30, y: 170, width: 60, height: 60))
+                XCTAssertEqual(Self.count(of: KernelKeptLabel.tint(folder), in: image) > 60, served && filled > 0, "\(folder) \(served) \(filled)")
+            }
+        }
+    }
+
+    private static func count(of color: Color, in image: [UInt8]) -> Int {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: nil)
+        let wanted = [red, green, blue].map { Int(($0 * 255).rounded()) }
+        return stride(from: 0, to: image.count, by: 4).count { start in
+            (0..<3).allSatisfy { abs(Int(image[start + $0]) - wanted[$0]) <= tolerance }
+        }
+    }
+
     @MainActor
     private final class DoorBench: ObservableObject {
         nonisolated deinit {}

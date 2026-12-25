@@ -87,8 +87,7 @@ struct KernelUnlockView: View {
 
     @ViewBuilder private func vault(in available: CGSize) -> some View {
         if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
-            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
-                                holdsConversations: model.servesMessages)
+            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
         }
     }
@@ -376,6 +375,33 @@ enum KernelCategoryLabel {
         case .video: return "video.fill"
         case .document: return "doc.fill"
         case .audio: return "music.note"
+        }
+    }
+}
+
+/// Ce qui se garde entier ou par son lien, nommé comme sa puce.
+enum KernelKeptLabel {
+    static func title(_ folder: KernelKeptShelf.Folder) -> String {
+        switch folder {
+        case .conversations: return KernelKeptCopy.folder
+        case .publications: return KernelBookmarkCopy.folder
+        case .communities: return KernelBookmarkCopy.communities
+        }
+    }
+
+    static func tint(_ folder: KernelKeptShelf.Folder) -> Color {
+        switch folder {
+        case .conversations: return MeeshyColors.tileSaffron
+        case .publications: return MeeshyColors.tileCoral
+        case .communities: return MeeshyColors.tileTeal
+        }
+    }
+
+    static func icon(_ folder: KernelKeptShelf.Folder) -> String {
+        switch folder {
+        case .conversations: return "bubble.left.fill"
+        case .publications: return "square.text.square.fill"
+        case .communities: return "person.3.fill"
         }
     }
 }

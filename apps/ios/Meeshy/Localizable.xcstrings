@@ -5183,6 +5183,53 @@
         }
       }
     },
+    "kernel.intro.purpose.body.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احتفظ بالصور والفيديوهات والأصوات والمستندات والرسائل والمنشورات والمجتمعات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre Fotos, Videos, Audio, Dokumente, Nachrichten, Beiträge und Communities auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep photos, videos, sounds, documents, messages, posts and communities."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda fotos, vídeos, sonidos, documentos, mensajes, publicaciones y comunidades."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde photos, vidéos, sons, documents, messages, publications et communautés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva foto, video, audio, documenti, messaggi, post e community."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarde fotos, vídeos, sons, documentos, mensagens, publicações e comunidades."
+          }
+        }
+      }
+    },
     "kernel.intro.privacy.body": {
       "extractionState": "manual",
       "localizations": {
@@ -8949,43 +8996,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطوّلًا على رسالة أو وسائط أو ملف، ثم اختر «%@»."
+            "value": "رسالة أو ملف: ضغط مطوّل. منشور أو مجتمع: القائمة. ثم «%@»."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte eine Nachricht, ein Medium oder eine Datei gedrückt und wähle „%@“."
+            "value": "Nachricht oder Datei: gedrückt halten. Beitrag, Community: Menü. Dann „%@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch and hold a message, media or a file, then choose “%@”."
+            "value": "Message or file: touch and hold. Post or community: menu. Then “%@”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado un mensaje, un contenido multimedia o un archivo y elige «%@»."
+            "value": "Mensaje o archivo: mantén pulsado. Publicación, comunidad: menú. Luego «%@»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appui long sur un message, un média ou un fichier, puis « %@ »."
+            "value": "Message ou fichier : appui long. Publication, communauté : menu. Puis « %@ »."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto un messaggio, un contenuto multimediale o un file, poi scegli «%@»."
+            "value": "Messaggio o file: tieni premuto. Post, community: menu. Poi «%@»."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque e segure uma mensagem, uma mídia ou um arquivo e escolha “%@”."
+            "value": "Mensagem ou arquivo: toque e segure. Publicação, comunidade: menu. Depois “%@”."
           }
         }
       }
@@ -19421,7 +19468,6 @@
         }
       }
     },
-
     "Bio (optionnel)": {
       "extractionState": "stale",
       "localizations": {
@@ -36053,7 +36099,6 @@
         }
       }
     },
-
     "Meeshy utilise les bibliotheques open source suivantes.": {
       "extractionState": "stale",
       "localizations": {
@@ -73940,7 +73985,6 @@
         }
       }
     },
-
     "Vos donnees, votre controle": {
       "extractionState": "stale",
       "localizations": {

@@ -82,7 +82,6 @@ struct KernelVaultDoorView: View {
     let side: CGFloat
     /// Incrémenté à chaque refus : le coffre reste fermé et se secoue.
     var rejection = 0
-    var holdsConversations = false
     @State private var shake: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -121,7 +120,7 @@ struct KernelVaultDoorView: View {
     }
 
     private func vault(openness: Double) -> some View {
-        KernelVaultArt(side: side, isClosed: openness == 0, openness: openness, holdsConversations: holdsConversations)
+        KernelVaultArt(side: side, isClosed: openness == 0, openness: openness)
             // Un dessin à sa taille : ses symboles ne grandissent pas avec le texte.
             .dynamicTypeSize(.large)
     }
