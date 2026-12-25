@@ -257,6 +257,109 @@ final class KernelVaultDoorTests: XCTestCase {
         XCTAssertTrue(condition(), what)
     }
 
+    // MARK: - Le mouvement (#26080)
+
+    /// Un code faux sur le vrai écran : le coffre bouge et revient à sa place ; animations réduites, il ne bouge pas.
+    func test_wrongCode_theVaultShakes_unlessMotionIsReduced() async throws {
+        for reduced in [false, true] {
+            let (model, service) = try locked()
+            await service.rejectNextUnlock(with: try Self.failure())
+            let tape = HapticTape()
+            let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+                .environment(\.meeshyForceReduceMotion, reduced), tape: tape)
+            defer { screen.dismount() }
+            let vault = try XCTUnwrap(screen.frame(labeled: KernelVaultDoor.closed.spoken)).insetBy(dx: -12, dy: 0)
+            let rest = try pixels(screen, in: vault)
+
+            try await enter("284917", on: screen)
+            let frames = try await film(screen, in: vault, count: 90)
+
+            XCTAssertEqual(tape.played, [.error], "le refus est arrivé pendant le film")
+            XCTAssertEqual(frames.contains { Self.differs($0, rest) }, !reduced)
+            XCTAssertFalse(Self.differs(try pixels(screen, in: vault), rest), "le coffre revient à sa place")
+        }
+    }
+
+    /// Animations réduites : le coffre ouvert paraît en fondu, sans que la porte pivote. Une porte qui pivote passe
+    /// au-dessus du coffre, là où ni le coffre fermé ni le coffre ouvert ne dessinent rien.
+    func test_accepted_underReducedMotion_theOpenVaultFadesIn_withoutSwinging() async throws {
+        let air = CGRect(x: 0, y: 0, width: 260, height: 68), whole = CGRect(x: 0, y: 0, width: 260, height: 260)
+        for reduced in [false, true] {
+            let bench = DoorBench()
+            let screen = RenderedScreen(BenchedDoor(bench: bench).environment(\.meeshyForceReduceMotion, reduced), size: whole.size, hostSafeArea: false)
+            defer { screen.dismount() }
+            let closed = try (whole: pixels(screen, in: whole), air: pixels(screen, in: air))
+            var passing = 0, swings = 0
+            for _ in 0..<3 {
+                bench.door = .opening(1)
+                let frames = try await film(screen, in: whole, count: 40)
+                let open = try (whole: pixels(screen, in: whole), air: pixels(screen, in: air))
+                passing += frames.filter { Self.differs($0, closed.whole) && Self.differs($0, open.whole) }.count
+                // `air` est le haut de l'image : ses lignes sont les premières.
+                swings += frames.filter { Self.darkens($0, beyond: closed.air, and: open.air) }.count
+                bench.door = .closed
+                _ = try await film(screen, in: air, count: 40)
+            }
+            XCTAssertGreaterThan(passing, 0, "réduites \(reduced) : l'ouverture se voit passer")
+            XCTAssertEqual(swings > 0, !reduced, "réduites \(reduced)")
+        }
+    }
+
+    @MainActor
+    private final class DoorBench: ObservableObject {
+        nonisolated deinit {}
+        @Published var door = KernelVaultDoor.closed
+    }
+
+    private struct BenchedDoor: View {
+        @ObservedObject var bench: DoorBench
+
+        var body: some View {
+            KernelVaultDoorView(door: bench.door, side: 120).frame(width: 260, height: 260).background(Color.white)
+        }
+    }
+
+    private func film(_ screen: RenderedScreen, in area: CGRect, count: Int) async throws -> [[UInt8]] {
+        var frames: [[UInt8]] = []
+        for _ in 0..<count {
+            frames.append(try pixels(screen, in: area))
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return frames
+    }
+
+    /// Ce que l'écran montre à cet instant, animation en cours comprise.
+    private func pixels(_ screen: RenderedScreen, in area: CGRect) throws -> [UInt8] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let view = screen.root
+        let image = UIGraphicsImageRenderer(bounds: area.integral, format: format).image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+        let source = try XCTUnwrap(image.cgImage)
+        let (width, height) = (source.width, source.height)
+        var buffer = [UInt8](repeating: 0, count: width * height * 4)
+        let isDrawn = buffer.withUnsafeMutableBytes { raw -> Bool in
+            guard let context = CGContext(data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return try XCTUnwrap(isDrawn ? buffer : nil)
+    }
+
+    private static let tolerance = 16
+
+    private static func differs(_ image: [UInt8], _ other: [UInt8]) -> Bool {
+        guard image != other else { return false }
+        return image.count != other.count || image.indices.contains { abs(Int(image[$0]) - Int(other[$0])) > tolerance }
+    }
+
+    /// Un point plus sombre que dans les deux états.
+    private static func darkens(_ image: [UInt8], beyond one: [UInt8], and other: [UInt8]) -> Bool {
+        zip(one, other).enumerated().contains { index, ends in Int(image[index]) + tolerance < Int(min(ends.0, ends.1)) }
+    }
+
     // MARK: - La place
 
     func test_side_theVaultShrinksThenLeaves_beforeThePadDoes() {
