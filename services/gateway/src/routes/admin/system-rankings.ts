@@ -125,7 +125,7 @@ async function rankUsers(fastify: FastifyInstance, criterion: string, startDate:
       // SANS `take` : la borne s'applique APRÈS le repli par compte.
       const topSenders = await fastify.prisma.message.groupBy({
         by: ['senderId'],
-        where: { ...msgDateFilter, deletedAt: null, senderId: { not: null } },
+        where: { ...msgDateFilter, deletedAt: null },
         _count: { id: true }
       });
       const participantCounts = new Map<string, number>();
@@ -312,7 +312,6 @@ async function rankUsers(fastify: FastifyInstance, criterion: string, startDate:
         where: {
           ...msgDateFilter,
           deletedAt: null,
-          senderId: { not: null },
           messageType: { in: ['image', 'file', 'video', 'audio'] }
         },
         _count: { id: true }
