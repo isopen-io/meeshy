@@ -51,11 +51,26 @@ export type MessageInteraction = {
 
 type InteractionParticipant = { userId: string | null; messageRequestAt?: Date | null; messageRequestFromId?: string | null };
 
+type InteractionConversation = { type: string; participants: ReadonlyArray<InteractionParticipant> };
+
 type MessageInteractionDb = PairInteractionDb & {
-  readonly conversation: {
-    findUnique(args: unknown): PromiseLike<{ type: string; participants: ReadonlyArray<InteractionParticipant> } | null>;
-  };
+  readonly conversation: { findUnique(args: unknown): PromiseLike<{ type: string } | null> };
+  readonly participant: { findMany(args: unknown): PromiseLike<ReadonlyArray<InteractionParticipant>> };
 };
+
+/**
+ * Les lignes dont ce message a besoin : les deux d'un tête-à-tête, et la SEULE ligne de
+ * l'expéditeur ailleurs — un groupe de 5 000 membres se relisait entier à chaque message (#26473).
+ */
+async function readConversation(db: MessageInteractionDb, conversationId: string, sender: string): Promise<InteractionConversation | null> {
+  const conversation = await db.conversation.findUnique({ where: { id: conversationId }, select: { type: true } });
+  if (!conversation) return null;
+  const participants = await db.participant.findMany({
+    where: { conversationId, isActive: true, type: 'user', userId: conversation.type === 'direct' ? { not: null } : sender },
+    select: { userId: true, messageRequestAt: true, messageRequestFromId: true },
+  });
+  return { type: conversation.type, participants };
+}
 
 /**
  * #14107, #16053 — le destinataire d'une DEMANDE de message qui y répond
@@ -66,7 +81,7 @@ type MessageInteractionDb = PairInteractionDb & {
  * seulement la conversation de la boîte (RG-22). L'expéditeur qui relance
  * n'efface rien (sa ligne ne porte pas de demande).
  */
-const answersOwnRequest = (conversation: { type: string; participants: ReadonlyArray<InteractionParticipant> }, sender: string): boolean =>
+const answersOwnRequest = (conversation: InteractionConversation, sender: string): boolean =>
   conversation.participants.some(
     (p) =>
       p.userId === sender &&
@@ -111,13 +126,7 @@ export function noteMessageInteractions(prisma: MessageInteractionDb | PrismaCli
 
   void Promise.resolve()
     .then(async () => {
-      const conversation = await db.conversation.findUnique({
-        where: { id: interaction.conversationId },
-        select: {
-          type: true,
-          participants: { where: { isActive: true, type: 'user', userId: { not: null } }, select: { userId: true, messageRequestAt: true, messageRequestFromId: true } },
-        },
-      });
+      const conversation = await readConversation(db, interaction.conversationId, sender);
       if (!conversation) return;
       recipients(interaction, conversation, sender).forEach(({ otherId, nature }) =>
         notePairInteraction(db, { actorId: sender, otherId, nature, at }),

@@ -4,11 +4,11 @@
 
 ## relations-communautes-liens-1 · Dans un groupe de 5 000 membres, chaque arrivée, départ, bannissement ou retrait coûte 10 à 13 s de MongoDB, parce que Prisma charge le rôle de tous les membres par un « ou » géant
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (f413558a431) · **Issue** : #26473
 
 **Où** : `src/routes/conversations/memberArrivalFanOut.ts:57`, `src/routes/conversations/leave.ts:234`, `src/routes/conversations/participant-ban-core.ts:270`, `src/routes/conversations/participant-ban-core.ts:566`, `src/routes/conversations/participant-removal.ts:197`, `src/routes/conversations/guest-sessions.ts:163`, `src/services/conversations/communitySalonExit.ts:332`, `src/socketio/revokeShareLinkGuests.ts:333`
 
-**Vérifié dans le code** : services/gateway/src/routes/conversations/memberArrivalFanOut.ts:56-68 charge toujours le rôle de tous les membres par la relation user ; même lecture dans leave.ts:240, participant-ban-core.ts:275 et 571, participant-removal.ts:202, guest-sessions.ts:171, communitySalonExit.ts:334, revokeShareLinkGuests.ts:335 et conversation-settings-sovereign.ts:453.
+**Vérifié dans le code** : L'équipe de la plateforme se lit une fois par son index (socketio/withPlatformTitles.ts). Départ d'un groupe de 5 000 membres : 2 291 ms avant, 86 ms après ; bannissement 2 475 puis 104 ms.
 
 ### Preuve
 
@@ -140,11 +140,11 @@ Très faible. Les suites qui simulent prisma pour cette route doivent déclarer 
 
 ## relations-communautes-liens-5 · Un lien limité en nombre d'invités simultanés finit fermé pour tout le monde : la place d'un invité retiré, banni ou révoqué n'est jamais rendue
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (b5e6f7cdc73) · **Issue** : #26473
 
 **Où** : `src/services/conversations/linkAdmission.ts:239`, `src/routes/conversations/link-admission-guest.ts:58`, `src/routes/conversations/guest-sessions.ts:270`, `src/routes/conversations/participant-removal.ts:163`, `src/routes/conversations/participant-ban-core.ts:252`, `src/socketio/revokeShareLinkGuests.ts:434`
 
-**Vérifié dans le code** : services/gateway/src/services/conversations/linkAdmission.ts:239-244 lit toujours le compteur stocké ; la seule décrémentation reste celle du départ volontaire (guest-sessions.ts:270-271).
+**Vérifié dans le code** : Les places d'un lien limité se recomptent à chaque entrée sur les invités présents ; les liens déjà bloqués se rouvrent seuls (services/conversations/linkAdmission.ts).
 
 ### Preuve
 
@@ -208,11 +208,11 @@ Recompter les participations vivantes sans condition identity.kind === 'guest'. 
 
 ## relations-communautes-liens-6 · Inviter quelqu'un dans un groupe de 5 000 membres lit les 5 000 fiches pour en vérifier une seule, et prend 10 à 13 s
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (99aa2c94922) · **Issue** : #26473
 
 **Où** : `src/routes/conversations/sharing-invite.ts:163`, `src/routes/conversations/sharing-invite.ts:166`, `src/routes/conversations/sharing-invite.ts:208`
 
-**Vérifié dans le code** : services/gateway/src/routes/conversations/sharing-invite.ts:165-202 inclut toujours tous les membres vivants, pour n'en chercher qu'un à la ligne 210.
+**Vérifié dans le code** : Seule la ligne de l'inviteur est lue : 2 919 ms avant, 284 ms après, à 5 000 membres.
 
 ### Preuve
 
@@ -263,11 +263,11 @@ Les suites qui posent l'inviteur dans `conversation.participants` doivent le ren
 
 ## relations-communautes-liens-7 · Chaque message envoyé dans un groupe relit tous ses membres pour n'en utiliser qu'un
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (c817fcb58a6) · **Issue** : #26473
 
 **Où** : `src/services/relations/messageInteractions.ts:112`, `src/services/relations/messageInteractions.ts:118`, `src/services/messaging/MessageProcessor.ts:1005`
 
-**Vérifié dans le code** : services/gateway/src/services/relations/messageInteractions.ts:114-120 : chaque message charge toujours tous les membres actifs de la conversation.
+**Vérifié dans le code** : Hors du tête-à-tête, seule la ligne de l'expéditeur est lue : 81,5 ms et 4 980 lignes avant, 10,8 ms et une ligne après, à chaque message.
 
 ### Preuve
 
@@ -324,11 +324,11 @@ Faible : fonction isolée, erreurs déjà absorbées.
 
 ## relations-communautes-liens-8 · Ouvrir une communauté de 5 000 membres attend 1 à 3,5 s pour le seul chiffre « N en ligne »
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (f45bce0bdeb) · **Issue** : #26473
 
 **Où** : `src/services/community-online-count.ts:51`, `src/services/community-online-count.ts:55`, `src/routes/communities/core.ts:313`
 
-**Vérifié dans le code** : services/gateway/src/services/community-online-count.ts:51-62 : le count et le findMany passent toujours par la jointure user ; routes/communities/core.ts:313 attend encore ce chiffre avant de répondre.
+**Vérifié dans le code** : « N en ligne » : 792 ms avant, 136 ms après, à 5 000 membres ; même réponse sur 150 communautés tirées au sort.
 
 ### Preuve
 
@@ -435,11 +435,11 @@ Les suites qui simulent prisma doivent déclarer `communityMember.findMany`. Un 
 
 ## relations-communautes-liens-11 · La fiche « En commun » parcourt toutes les pièces jointes de la plateforme, deux fois, à chaque page et à chaque filtre
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (ccff349cbf4) · **Issue** : #26473
 
 **Où** : `src/services/relations/sharedMedia.ts:332`, `src/services/relations/sharedMedia.ts:348`, `src/services/relations/sharedMedia.ts:354`, `src/routes/users/in-common.ts:289`
 
-**Vérifié dans le code** : services/gateway/src/services/relations/sharedMedia.ts:332-360 : les deux lectures filtrent toujours les pièces jointes par la relation message, à chaque page et à chaque filtre.
+**Vérifié dans le code** : Les médias « En commun » partent des messages de la portée : 2 207 ms avant, 624 ms après, à 30 000 messages ; 1 964 pages comparées, aucune différence.
 
 ### Preuve
 
