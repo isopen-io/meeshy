@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CODE, FOLDER_CODE, kernelBench, settle } from '@/test-support/kernel-bench';
+import { CODE, FOLDER_CODE, kernelBench, settle, until } from '@/test-support/kernel-bench';
 
 import { opaqueEngine } from './opaque-engine';
 import { createKernelService } from './kernel-service';
@@ -58,7 +58,7 @@ describe('sortir pendant qu’un code se vérifie ne laisse jamais une ouverture
       await started();
       void vault[exit]();
       expect(await opening).toEqual({ kind: 'failed', problem: 'locked' });
-      await settle();
+      await until('la session révoquée', () => sent().at(-1) === 'POST /lock');
       expect(sent()).toEqual(['POST /unlock/start', 'POST /unlock/finish', 'POST /lock']);
       expect([gateway.pendingLogins(), gateway.sessions.size, gateway.failures()]).toEqual([0, 0, 0]);
       expect(vault.store.getState().readable).toEqual([]);
@@ -93,8 +93,7 @@ describe('sortir pendant qu’un code se vérifie ne laisse jamais une ouverture
     await started(2);
     vault.hidden();
     await opening;
-    await settle();
-    expect([gateway.pendingLogins(), gateway.sessions.size]).toEqual([0, 0]);
+    await until('conclu et révoqué', () => gateway.pendingLogins() === 0 && gateway.sessions.size === 0);
   });
 
   test('ce qui conclut part même si la page se ferme', async () => {

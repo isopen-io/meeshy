@@ -39,3 +39,12 @@ export const settle = (ms = 5): Promise<void> => new Promise((resolve) => setTim
 
 /** Ce qu'une promesse lève, ou `null` si elle aboutit. */
 export const failureOf = (promise: Promise<unknown>): Promise<unknown> => promise.then(() => null, (error: unknown) => error);
+
+/** Attend un fait, jamais une durée : la machine est lente un jour sur six. Borné, et la borne dit ce qui n'est pas venu. */
+export async function until(fact: string, holds: () => boolean, withinMs = 5_000): Promise<void> {
+  const deadline = Date.now() + withinMs;
+  while (!holds()) {
+    if (Date.now() > deadline) throw new Error(`jamais vu en ${withinMs} ms : ${fact}`);
+    await settle(2);
+  }
+}

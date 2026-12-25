@@ -12,8 +12,13 @@ export type KernelRequest = {
   /** Le jeton d'ouverture du coffre : il ne remplace jamais la session du compte. */
   readonly session?: string | null;
   readonly signal?: AbortSignal;
-  /** Part même si l'onglet se ferme, et conclut au nom du compte qui l'a commencé : la révocation, et toute l'ouverture. */
+  /** Part même si l'onglet se ferme. Sa réponse se rend toujours à ce coffre : un code commencé doit pouvoir se conclure. */
   readonly keepalive?: boolean;
+  /**
+   * Conclut ce que ce coffre a commencé (finir ou déclarer faux un essai, révoquer) : elle seule peut encore PARTIR après un
+   * changement de compte, sous le crédential d'origine. Une ouverture, elle, ne se commence jamais au nom d'un autre.
+   */
+  readonly concludes?: boolean;
 };
 
 export type KernelResponse = { readonly status: number; readonly body: Uint8Array };
@@ -79,11 +84,12 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
   return async (request) => {
     const asked = options.owner === undefined ? options.identity() : options.owner;
     const isSame = (): boolean => options.identity() === asked;
-    const concludes = request.keepalive === true;
-    const sameAccount = (): void => {
-      if (!isSame() && !concludes) throw new KernelRefused({ kind: 'account-expired' });
+    const concludes = request.concludes === true;
+    const sameAccount = (isAllowed: boolean): void => {
+      if (!isSame() && !isAllowed) throw new KernelRefused({ kind: 'account-expired' });
     };
-    sameAccount();
+    const answers = concludes || request.keepalive === true;
+    sameAccount(concludes);
     // Le compte a changé : seul le crédential qui a ouvert ce coffre peut conclure, jamais celui du compte suivant.
     if (!isSame()) {
       if (opener.identity !== asked) throw new KernelRefused({ kind: 'account-expired' });
@@ -91,18 +97,18 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
     }
     if (!concludes && options.renewal?.isDue() === true) {
       await options.renewal.ensureFresh();
-      sameAccount();
+      sameAccount(false);
     }
     const credential = options.credential();
     opener = { identity: asked, credential };
     const response = await attempt(request, credential);
-    sameAccount();
+    sameAccount(answers);
     if (response.status !== 401 || credential?.kind !== 'registered' || options.renewal === undefined || !isSame()) return response;
     if ((await options.renewal.renewAfterRefusal(credential.token)) !== 'renewed' || !isSame()) return response;
     const renewed = options.credential();
     opener = { identity: asked, credential: renewed };
     const replayed = await attempt(request, renewed);
-    sameAccount();
+    sameAccount(answers);
     return replayed;
   };
 }

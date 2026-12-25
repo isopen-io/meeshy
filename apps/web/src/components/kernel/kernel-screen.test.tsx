@@ -319,6 +319,35 @@ describe('un secret en cours de saisie s’oublie quand l’onglet se masque', (
     expect(typed(s, field)).toBe('');
   });
 
+  test('un code de dossier posé dont ni la réponse ni le statut ne sont revenus : l’écran cesse de le dire « pas posé » dès qu’il le sait', async () => {
+    const s = await screen();
+    const { gateway } = s.bench;
+    await s.press('[data-kernel-action="begin"]');
+    await s.button('Continuer');
+    await s.typeCode(CODE);
+    await s.typeCode(CODE);
+    await s.press('[data-kernel-consent]');
+    await s.button('Continuer');
+    await s.press('[data-kernel-folder="VIDEO"]');
+    await s.press('[data-kernel-action="create"]');
+    gateway.answer('/api/v1/me/kernel/code/finish', () => {
+      const request = gateway.seen.at(-1);
+      if (request === undefined) throw new Error('attendu');
+      gateway.respond(request);
+      gateway.answer('/api/v1/me/kernel', () => gateway.refuse(502, 'BAD_GATEWAY'));
+      return gateway.refuse(502, 'BAD_GATEWAY');
+    });
+    for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
+    await s.shows('[data-kernel-setup="folder-confirm"]');
+    for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
+    await s.says('Vidéos s’ouvrent encore avec le code du Kernel');
+    gateway.restore();
+    await turn('hidden');
+    await turn('visible');
+    await s.shows('[data-kernel-code-form]');
+    expect(s.host.textContent).not.toContain('s’ouvrent encore avec le code du Kernel');
+  });
+
   test('créé puis refermé avant de poser un code de dossier : l’écran nomme le dossier resté sous le code du Kernel', async () => {
     const s = await screen();
     await s.press('[data-kernel-action="begin"]');

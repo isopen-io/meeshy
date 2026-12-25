@@ -232,9 +232,22 @@ function CreatingStep() {
   );
 }
 
+/** Les dossiers encore sous le code du Kernel, d'après la passerelle ; plus aucun, et l'étape se conclut d'elle-même. */
+function useStillUnposed({ step, folderCodes, unposed }: KernelSetup, dispatch: Dispatch<SetupEvent>, vault: KernelVault): readonly KernelCategory[] {
+  const status = useStore(vault.store, (state) => state.status);
+  const named = step === 'pending' ? [...folderCodes.keys()] : step === 'unposed' ? unposed : [];
+  const still = status === null ? named : named.filter((category) => vault.mode(category) !== 'OWN_CODE');
+  const isSettled = named.length > 0 && still.length === 0;
+  useEffect(() => {
+    if (isSettled) dispatch(step === 'pending' ? { type: 'created', remaining: new Map() } : { type: 'done' });
+  }, [isSettled, step, dispatch]);
+  return still;
+}
+
 function OutcomeStep({ setup, dispatch, vault, onLeave }: StepProps & { readonly vault: KernelVault; readonly onLeave: () => void }) {
   const text = useKernelText();
   const isWorking = useStore(vault.store, (state) => state.isWorking);
+  const still = useStillUnposed(setup, dispatch, vault);
   if (setup.step === 'ready') {
     return (
       <KernelNoticeView glyph={KERNEL_GLYPHS.checkCircle} title={text.say('kernel.setup.ready.title')} body={text.say('kernel.setup.ready.body')}>
@@ -247,7 +260,7 @@ function OutcomeStep({ setup, dispatch, vault, onLeave }: StepProps & { readonly
   const listed = (folders: Iterable<KernelCategory>): string => new Intl.ListFormat(text.language, { type: 'conjunction' }).format([...folders].map((category) => text.say(TAB_NAMES[category])));
   if (setup.step === 'unposed') {
     return (
-      <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.setup.pending.title')} body={text.say('kernel.setup.pending.body', listed(setup.unposed))}>
+      <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.setup.pending.title')} body={text.say('kernel.setup.pending.body', listed(still))}>
         <ActionButton onClick={() => dispatch({ type: 'done' })} data={{ 'data-kernel-action': 'unposed-understood' }}>
           {text.say('kernel.setup.continue')}
         </ActionButton>
@@ -255,7 +268,7 @@ function OutcomeStep({ setup, dispatch, vault, onLeave }: StepProps & { readonly
     );
   }
   if (setup.step === 'pending') {
-    const names = listed(setup.folderCodes.keys());
+    const names = listed(still);
     const again = async (): Promise<void> => dispatch({ type: 'created', remaining: await vault.applyOwnCodes(setup.folderCodes) });
     return (
       <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.setup.pending.title')} body={text.say('kernel.setup.pending.body', names)}>

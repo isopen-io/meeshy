@@ -496,7 +496,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       for (const [category, code] of codes) {
         if (ring.isOpen() && (await setOwnCode(code, category)) === null) remaining.delete(category);
       }
-      return remaining;
+      if (remaining.size === 0) return remaining;
+      // Une réponse perdue ne dit pas que le code n'est pas posé : seule la passerelle le sait.
+      await refresh();
+      return new Map([...remaining].filter(([category]) => mode(category) !== 'OWN_CODE'));
     },
     async attempts() {
       try {

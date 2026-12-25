@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
+import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, until } from '@/test-support/kernel-bench';
 
 import { phaseOf } from './kernel-laws';
 import { shownType } from './kernel-library';
@@ -163,8 +163,7 @@ describe('sortir efface et révoque (#24420)', () => {
     advance(15 * 60_000);
     vault.tick();
     expect(vault.store.getState().readable).toEqual([]);
-    await settle();
-    expect(phase(vault)).toBe('locked');
+    await until('verrouillé, session révoquée', () => phase(vault) === 'locked' && gateway.sessions.size === 0);
     expect(gateway.sessions.size).toBe(0);
   });
 
@@ -172,8 +171,7 @@ describe('sortir efface et révoque (#24420)', () => {
     const { vault, gateway } = await opened();
     gateway.sessions.clear();
     expect(await vault.library.add(secretFile())).toEqual({ kept: false, problem: 'locked' });
-    await settle();
-    expect(phase(vault)).toBe('locked');
+    await until('verrouillé', () => phase(vault) === 'locked');
   });
 
   test('un coffre détruit ailleurs ne garde aucune clé ici', async () => {
@@ -193,7 +191,7 @@ describe('`kernel:state`', () => {
     expect(phase(vault)).toBe('open');
     vault.stateChanged({ reason: 'created', origin: String(origin) });
     expect(vault.store.getState().readable).toEqual([]);
-    await settle();
+    await until('verrouillé', () => phase(vault) === 'locked');
     await vault.unlock(CODE);
     vault.stateChanged(null);
     expect(vault.store.getState().readable).toEqual([]);
@@ -247,6 +245,20 @@ describe('les codes', () => {
     gateway.answer('/api/v1/me/kernel/code/finish', () => gateway.refuse(429, 'KERNEL_TOO_MANY_CODE_CHANGES'));
     const remaining = await vault.applyOwnCodes(new Map([['IMAGE', FOLDER_CODE]]));
     expect([...remaining.keys()]).toEqual(['IMAGE']);
+  });
+
+  test('un code de dossier posé dont la réponse s’est perdue ne se dit pas « pas posé »', async () => {
+    const { vault, gateway } = await opened();
+    gateway.answer('/api/v1/me/kernel/code/finish', () => {
+      const request = gateway.seen.at(-1);
+      if (request === undefined) throw new Error('attendu');
+      if (request.json?.target === 'VIDEO') return gateway.refuse(429, 'KERNEL_TOO_MANY_CODE_CHANGES');
+      gateway.respond(request);
+      return gateway.refuse(502, 'BAD_GATEWAY');
+    });
+    const remaining = await vault.applyOwnCodes(new Map([['IMAGE', FOLDER_CODE], ['VIDEO', FOLDER_CODE]]));
+    expect(vault.mode('IMAGE')).toBe('OWN_CODE');
+    expect([...remaining.keys()]).toEqual(['VIDEO']);
   });
 
   test('un essai qui n’ouvre pas garde l’ancien code', async () => {

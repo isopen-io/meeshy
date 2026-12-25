@@ -115,7 +115,8 @@ describe('le coffre d’un compte quitté', () => {
     await send({ method: 'GET', path: '/ouvrir' });
     who = 'u:b';
     expect(await send({ method: 'GET', path: '/lire' }).then(() => 'parti', () => 'refusé')).toBe('refusé');
-    await send({ method: 'POST', path: '/lock', json: {}, keepalive: true });
+    expect(await send({ method: 'POST', path: '/unlock/start', json: {}, keepalive: true }).then(() => 'parti', () => 'refusé')).toBe('refusé');
+    await send({ method: 'POST', path: '/lock', json: {}, keepalive: true, concludes: true });
     expect(spoken).toEqual(['/ouvrir Bearer u:a', '/lock Bearer u:a']);
   });
 

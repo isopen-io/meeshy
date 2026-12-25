@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle, type KernelBench } from '@/test-support/kernel-bench';
+import { CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle, until, type KernelBench } from '@/test-support/kernel-bench';
 
 import { createKernelSession } from './kernel-session';
 import type { KernelStateNews } from './kernel-vault';
@@ -72,8 +72,7 @@ describe('la vie du coffre dans l’onglet', () => {
       act(bench, exit);
       expect(vault.store.getState().readable).toEqual([]);
       expect(vault.store.getState().library.entries).toEqual({});
-      await settle();
-      expect(bench.gateway.sessions.size).toBe(0);
+      await until('la session révoquée', () => bench.gateway.sessions.size === 0);
     });
   }
 
@@ -105,8 +104,7 @@ describe('garder ces octets', () => {
     expect(bench.kernel.adding.store.getState()[0]?.state).toEqual({ kind: 'waiting' });
     bench.turn('visible');
     await vault.unlock(CODE);
-    await settle();
-    expect(bench.kernel.adding.store.getState()).toEqual([]);
+    await until('la file vidée', () => bench.kernel.adding.store.getState().length === 0);
     expect(bench.gateway.items.size).toBe(1);
   });
 
@@ -117,12 +115,11 @@ describe('garder ces octets', () => {
     bench.gateway.answer('/api/v1/me/kernel/items', () => bench.gateway.refuse(409, 'KERNEL_QUOTA_EXCEEDED'));
     const incoming = secretFile();
     bench.kernel.adding.add([incoming], 'u:lea');
-    await settle();
+    await until('l’échec dit', () => bench.kernel.adding.store.getState()[0]?.state.kind === 'failed');
     expect(bench.kernel.adding.store.getState()[0]?.state).toEqual({ kind: 'failed', problem: 'full' });
     bench.gateway.restore();
     bench.kernel.adding.retry(incoming.clientItemId);
-    await settle(30);
-    expect(bench.kernel.adding.store.getState()).toEqual([]);
+    await until('la file vidée', () => bench.kernel.adding.store.getState().length === 0);
     expect(bench.gateway.items.size).toBe(1);
   });
 });
