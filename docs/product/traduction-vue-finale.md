@@ -83,11 +83,11 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
 
 ### Loi 5 · Au deuxième geste, l'offre de traduire la conversation
 
-- **Quand** : une deuxième suite vient d'être traduite à la demande pendant la même visite ; aucun réglage n'est posé sur la conversation ni sur le compte ; l'offre n'a jamais été montrée dans cette conversation ; un moteur a le droit de traduire (dans une conversation chiffrée de bout en bout : l'appareil).
+- **Quand** : une deuxième suite vient d'être traduite à la demande pendant la même visite ; la conversation hérite du réglage général et le compte ne traduit pas déjà (un compte réglé sur l'original n'empêche pas l'offre : c'est une exception pour UNE conversation) ; l'offre n'a jamais été montrée dans cette conversation ; un moteur a le droit de traduire (dans une conversation chiffrée de bout en bout : l'appareil). Un refus du moteur ne la consomme pas : elle paraîtra à l'occasion suivante.
 - **Où** : la bande au-dessus du champ de saisie, « Toujours traduire cette conversation · Activer ». Ordre de la bande : mentions, question de langue, détail d'une protection, offre de traduction, emojis. Elle ne pousse pas le fil et ne couvre aucun message.
-- **Activer** écrit le réglage de la conversation, avec retour immédiat. « Cette conversation est traduite · Annuler » reste quelques secondes ; « Annuler » remet « Comme le réglage général ».
-- **Une fois, sans insister** : elle part si on écrit, si on envoie, si on quitte le fil ou si on la ferme, et ne revient pas. Le réglage reste dans la feuille et dans l'onglet Options.
-- C'est une règle pure dans `packages/shared/utils/`, avec ses vecteurs et ses miroirs. Le seuil de deux suites est dans la règle, pas dans les écrans.
+- **Activer** écrit le réglage de la conversation, avec retour immédiat. « Cette conversation est traduite · Annuler » reste cinq secondes ; « Annuler », pendant ce temps, remet « Comme le réglage général ». Passé ce délai, la confirmation est partie et le réglage reste.
+- **Une fois, sans insister** : elle part si on écrit, si on envoie, si on quitte le fil ou si on la ferme, et ne revient pas. Elle part aussi quand son réglage est tranché ailleurs (la conversation reçoit un réglage, ou le compte se met à traduire). Le réglage reste dans la feuille et dans l'onglet Options.
+- C'est une règle pure, `packages/shared/utils/conversation-translation-offer.ts`, avec ses vecteurs et ses miroirs. Le seuil de deux suites et la durée de la confirmation sont dans la règle, pas dans les écrans ; l'hôte lui remet le compte des suites, la mémoire « déjà montrée » de la conversation et l'instant de chaque geste, et applique ce qu'elle rend.
 
 ### Loi 6 · La feuille porte le réglage
 
