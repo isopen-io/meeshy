@@ -30,6 +30,7 @@ import { attachmentServiceRowSelect } from './attachmentIncludes';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { carrierMessageStillServesWhere } from './carrierMessageLifecycle';
+import { newestPieces } from './newestPieces';
 import { conventionalDerivedPaths, derivedFileCandidates, resolveInsideUploadRoot } from './derivedAttachmentFiles';
 import { eraseMirroredCopy } from '../storage/objects/mirroredErasure';
 import { AttachmentBytesSurvivedError, eraseBytesOnlyThisRowCites } from './eraseBytesBeforeRow';
@@ -42,6 +43,14 @@ import { AttachmentBytesSurvivedError, eraseBytesOnlyThisRowCites } from './eras
 export type DeleteAttachmentOptions = { readonly requireBytesGone?: boolean };
 
 const logger = enhancedLogger.child({ module: 'AttachmentService' });
+
+const lowerBound = (createdAt: Prisma.MessageWhereInput['createdAt']): Date | null =>
+  createdAt && typeof createdAt === 'object' && 'gte' in createdAt && createdAt.gte instanceof Date ? createdAt.gte : null;
+
+const acceptedMimeTypes = async (type: AttachmentType): Promise<readonly string[]> => {
+  const { ACCEPTED_MIME_TYPES } = await import('@meeshy/shared/types/attachment');
+  return ACCEPTED_MIME_TYPES[type.toUpperCase() as keyof typeof ACCEPTED_MIME_TYPES] || [];
+};
 
 /**
  * Service principal de gestion des attachements
@@ -646,10 +655,10 @@ export class AttachmentService {
    * sur la liste et lui avait donné, du même geste, une borne de PLUS : la
    * liste restait en retard sur ce qui s'était aligné sur elle.
    *
-   * L'exclusion entre dans le `where`, jamais dans une boucle après coup —
-   * même forme que l'opt-out d'accusés de lecture (#3907), et pour la même
-   * raison : cette liste PAGINE (`take`/`skip`), et un filtrage post-requête
-   * ferait rétrécir la page sans corriger ce qui la borne.
+   * L'exclusion entre dans le `where`, et `newestPieces` descend jusqu'à une
+   * page pleine : une pièce écartée ne raccourcit pas la page, elle laisse la
+   * place à la suivante. La base ne désigne les candidates qu'à partir des
+   * messages de la conversation, jamais en joignant toutes les pièces (#26474).
    *
    * La forme de requête vient de la SSOT (`carrierMessageStillServesWhere`),
    * pas d'une copie locale : deux écritures d'une seule loi dérivent au premier
@@ -687,23 +696,18 @@ export class AttachmentService {
       ...differsOrUnset('encryptionMode', 'e2ee'),
     };
 
-    if (options.type) {
-      const ACCEPTED_MIME_TYPES_IMPORT = await import('@meeshy/shared/types/attachment');
-      const mimeTypes = ACCEPTED_MIME_TYPES_IMPORT.ACCEPTED_MIME_TYPES[
-        options.type.toUpperCase() as keyof typeof ACCEPTED_MIME_TYPES_IMPORT.ACCEPTED_MIME_TYPES
-      ] || [];
-      where.mimeType = { in: [...mimeTypes] };
-    }
+    const mimeTypes = options.type ? await acceptedMimeTypes(options.type) : null;
+    if (mimeTypes) where.mimeType = { in: [...mimeTypes] };
 
-    const attachments = await this.prisma.messageAttachment.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-      take: options.limit || 50,
-      skip: options.offset || 0,
-      select: attachmentServiceRowSelect,
+    const offset = options.offset || 0;
+    const attachments = await newestPieces(this.prisma, {
+      conversations: [{ conversationId, since: lowerBound(options.messageFilter?.createdAt) }],
+      piece: mimeTypes ? { mimeType: { $in: [...mimeTypes] } } : {},
+      wanted: offset + (options.limit || 50),
+      read: (ids) => this.prisma.messageAttachment.findMany({ where: { ...where, id: { in: ids } }, select: attachmentServiceRowSelect }),
     });
 
-    return attachments.map((att) => this.toAttachment(att));
+    return attachments.slice(offset).map((att) => this.toAttachment(att));
   }
 
   // ==================== CHIFFREMENT ====================
