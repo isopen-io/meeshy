@@ -172,7 +172,8 @@ struct KitAtomsSecondSeriesTests {
         let source = try KitAtomVectors.code("MeeshyTranslationMark.swift")
         let measured = try #require(source.range(of: "MeeshyTranslationMarkWidthKey.self, value:"))
         let before = String(source[..<measured.lowerBound].suffix(400))
-        #expect(before.contains("maxWidth: recipe.showsToggle ? .infinity : nil"),
+        // L'action seule (#26314) ne se replie jamais : elle garde sa largeur propre.
+        #expect(before.contains("maxWidth: recipe.showsToggle && density != .action ? .infinity : nil"),
                 "mesurée sur son contenu, la ligne (≈ 240 pt) passerait toujours sous 320 et replierait sa bascule")
     }
 
