@@ -16,6 +16,7 @@ import type { AttachmentMetadata } from '@meeshy/shared/types/attachment';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { guardedTimeout } from '../../utils/guarded-timer';
 import { mediaKindOf, mediaKindOfPath, timeMediaStage } from '../metrics/mediaStageMetrics';
+import { MEDIA_INPUT_OPTIONS, mediaInput } from './media-input';
 import { videoDisplaySize } from './video-display-size';
 
 // Logger dédié pour MetadataManager
@@ -202,7 +203,7 @@ export class MetadataManager {
         const timeout = setTimeout(() => reject(new Error('ffmpeg thumbnail timeout')), 30000);
 
         const proc = spawn('ffmpeg', [
-          '-i', fullPath,
+          ...mediaInput(fullPath),
           '-ss', '1',
           '-vframes', '1',
           '-vf', 'scale=300:-1',
@@ -246,7 +247,7 @@ export class MetadataManager {
         const timeout = setTimeout(() => reject(new Error('ffmpeg thumbnail timeout')), 30000);
 
         const proc = spawn('ffmpeg', [
-          '-i', tempInput,
+          ...mediaInput(tempInput),
           '-ss', '1',
           '-vframes', '1',
           '-vf', 'scale=300:-1',
@@ -317,7 +318,7 @@ export class MetadataManager {
         resolve(null);
       } });
 
-      ffmpeg.ffprobe(fullPath, (err, metadata) => {
+      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
         clearTimeout(timeout);
 
         if (err) {
@@ -664,7 +665,7 @@ export class MetadataManager {
   private async probeMediaStreamsUntimed(fullPath: string): Promise<{ video: boolean; audio: boolean } | null> {
     return new Promise((resolve) => {
       const timeout = guardedTimeout({ name: 'ffprobe-streams-timeout', afterMs: 10000, logger, run: () => resolve(null) });
-      ffmpeg.ffprobe(fullPath, (err, metadata) => {
+      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
         clearTimeout(timeout);
         if (err) {
           resolve(null);
@@ -688,7 +689,7 @@ export class MetadataManager {
         reject(new Error('ffprobe timeout after 30 seconds'));
       } });
 
-      ffmpeg.ffprobe(fullPath, (err, metadata) => {
+      ffmpeg.ffprobe(fullPath, [...MEDIA_INPUT_OPTIONS], (err, metadata) => {
         clearTimeout(timeout);
 
         if (err) {

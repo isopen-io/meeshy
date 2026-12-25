@@ -9,6 +9,7 @@
  * `+faststart` typically cuts delivery weight 5–20× and makes it progressively
  * streamable — every viewer downloads the lighter file.
  */
+import { mediaInput } from './media-input';
 
 export interface VideoSourceMeta {
   readonly width?: number;
@@ -111,7 +112,7 @@ export function buildVideoTranscodeArgs(
     `scale=trunc(iw/2)*2:trunc(ih/2)*2`;
   const v = plan.targetVideoBitrateKbps;
   return [
-    '-i', inputPath,
+    ...mediaInput(inputPath),
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', String(plan.crf),

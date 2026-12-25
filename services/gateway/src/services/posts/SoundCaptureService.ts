@@ -9,6 +9,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { servableExtension, staticFileUrl } from './soundFormats';
 import { pcm16ToWaveform } from './waveformSamples';
 import { guardedTimeout } from '../../utils/guarded-timer';
+import { mediaInput } from '../attachments/media-input';
 
 const log = enhancedLogger.child({ module: 'SoundCaptureService' });
 
@@ -38,7 +39,7 @@ function spawnFfmpegExtract(inputPath: string, outputPath: string): Promise<void
   return new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', [
       '-y',
-      '-i', inputPath,
+      ...mediaInput(inputPath),
       '-vn',
       '-c:a', 'aac',
       '-b:a', '128k',
@@ -76,7 +77,7 @@ export type WaveformExtractor = (filePath: string) => Promise<number[]>;
 function spawnFfmpegWaveform(inputPath: string): Promise<number[]> {
   return new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', [
-      '-i', inputPath,
+      ...mediaInput(inputPath),
       '-f', 's16le',
       '-ac', '1',
       '-ar', '8000',

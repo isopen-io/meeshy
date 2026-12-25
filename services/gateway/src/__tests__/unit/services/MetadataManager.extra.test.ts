@@ -65,7 +65,7 @@ jest.mock('../../../services/attachments/thumbnail', () => ({
 // ─── fluent-ffmpeg mock ───────────────────────────────────────────────────────
 
 const mockFfprobe = jest.fn() as jest.Mock<any>;
-jest.mock('fluent-ffmpeg', () => ({ ffprobe: (...a: unknown[]) => mockFfprobe(...a) }));
+jest.mock('fluent-ffmpeg', () => ({ ffprobe: (path: unknown, _options: unknown, callback: unknown) => mockFfprobe(path, callback) }));
 
 // ─── music-metadata mock ──────────────────────────────────────────────────────
 

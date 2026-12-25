@@ -70,7 +70,7 @@ jest.mock('sharp', () => mockSharp);
 // pas le jest.mock comme un module CJS. On injecte le mock dans le seam `musicMetadataLoader`
 // (voir beforeEach) qui court-circuite l'import dynamique.
 jest.mock('fluent-ffmpeg', () => ({
-  ffprobe: mockFfprobe,
+  ffprobe: (path: string, _options: readonly string[], callback: Function) => mockFfprobe(path, callback),
 }));
 jest.mock('fs', () => ({
   promises: {

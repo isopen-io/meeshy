@@ -12,7 +12,7 @@ const mockFfprobe = jest.fn() as jest.MockedFunction<any>;
 
 jest.mock('sharp', () => jest.fn());
 jest.mock('fluent-ffmpeg', () => ({
-  ffprobe: mockFfprobe,
+  ffprobe: (path: string, _options: readonly string[], callback: Function) => mockFfprobe(path, callback),
 }));
 jest.mock('pdf-parse', () => ({
   PDFParse: jest.fn(),

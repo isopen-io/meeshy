@@ -89,8 +89,7 @@ describe('buildVideoTranscodeArgs', () => {
 
   it('produces a valid H.264 + AAC + faststart argv', () => {
     const args = buildVideoTranscodeArgs('/in.mov', '/out.mp4', plan);
-    expect(args[0]).toBe('-i');
-    expect(args[1]).toBe('/in.mov');
+    expect(args[args.indexOf('-i') + 1]).toBe('/in.mov');
     expect(args).toContain('libx264');
     expect(args).toContain('-movflags');
     expect(args[args.indexOf('-movflags') + 1]).toBe('+faststart');
