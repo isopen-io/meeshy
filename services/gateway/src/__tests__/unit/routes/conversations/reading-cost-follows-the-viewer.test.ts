@@ -13,6 +13,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
 import { registerSearchRoutes } from '../../../../routes/conversations/search';
+import { directConversationIdsOf, directLookupWheres, firstSharedFound, otherReadableDirectOf } from '../../../../services/conversations/directPair';
 
 jest.setTimeout(180_000);
 
@@ -143,6 +144,23 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     const after = await measured(read);
     expect([...before.result.map((row) => row.id)].sort()).toEqual([...expected].sort());
     expect(after.result).toEqual(before.result);
+    expectSameCost(after.examined, before.examined);
+  });
+
+  const PAIR = { userId: VIEWER, peerId: PEER };
+  it.each([
+    ['par leurs identifiants', () => directConversationIdsOf(prisma as never, PAIR), [DIRECT]],
+    ['quand il s’agit de l’AUTRE lisible', () => otherReadableDirectOf(prisma as never, { conversationId: SALON, pair: PAIR }), DIRECT],
+    ['quand on rouvre une conversation', () => firstSharedFound(prisma as never, PAIR, directLookupWheres(PAIR, { plaintext: false }), (where) =>
+      prisma.conversation.findFirst({ where, select: { id: true } })), { id: DIRECT }],
+  ])('le tête-à-tête d’une paire se trouve sans examiner ceux des autres, ni les membres d’un salon commun, %s', async (label, find: () => Promise<unknown>, expected) => {
+    const round = label === 'par leurs identifiants' ? 7 : label === 'quand on rouvre une conversation' ? 8 : 9;
+    const before = await measured(find);
+    await strangersArrive(round);
+    await prisma.participant.createMany({ data: Array.from({ length: 300 }, (_, n) => membership(100_000 * round + n, SALON, user(100_000 * round + n))) as never });
+    const after = await measured(find);
+    expect(before.result).toEqual(expected);
+    expect(after.result).toEqual(expected);
     expectSameCost(after.examined, before.examined);
   });
 

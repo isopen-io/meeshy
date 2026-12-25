@@ -164,6 +164,7 @@ import type { PresenceViewer } from '../../../services/PresenceVisibilityService
 import { CONVERSATION_TOMBSTONE_LIMIT } from '../../../routes/conversations/utils/delta-tombstones';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
 import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { sharedParticipations } from '../../helpers/direct-pair-world';
 import { relationReadsOf, rowsReadOf, servingRowRelations } from '../../helpers/row-relations-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -175,6 +176,13 @@ const PARTICIPANT_ID = '507f1f77bcf86cd799439044';
 const COMMUNITY_ID = '507f1f77bcf86cd799439055';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
+
+/** Le tête-à-tête que la paire partage déjà : ses participations le nomment, sa lecture le rend. */
+const reopening = (prisma: any, existing: { id: string }): void => {
+  prisma.participant.findMany.mockImplementation(sharedParticipations(existing.id));
+  prisma.conversation.findMany.mockResolvedValue([{ id: existing.id }]);
+  prisma.conversation.findFirst.mockResolvedValue(existing);
+};
 
 const makePrisma = (): any => ({
   conversation: {
@@ -2405,7 +2413,7 @@ describe('registerCoreRoutes', () => {
           { userId: USER_ID, role: 'member' },
         ],
       };
-      prisma.conversation.findFirst.mockResolvedValue(existingDirect);
+      reopening(prisma, existingDirect);
       prisma.conversation.updateMany.mockResolvedValue({ count: 1 });
 
       await getCreateHandler(fastify)(makeRequest({ body: {} }), makeReply());
@@ -2436,7 +2444,7 @@ describe('registerCoreRoutes', () => {
           { userId: OTHER_USER_ID, role: 'member' },
         ],
       };
-      prisma.conversation.findFirst.mockResolvedValue(existingDirect);
+      reopening(prisma, existingDirect);
 
       await getCreateHandler(fastify)(makeRequest({ body: {} }), makeReply());
 
