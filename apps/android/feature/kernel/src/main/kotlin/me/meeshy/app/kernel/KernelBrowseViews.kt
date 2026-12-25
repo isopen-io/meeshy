@@ -84,18 +84,26 @@ private const val BYTES_PER_PIXEL = 4
 /**
  * Les vignettes DÉCHIFFRÉES du Kernel, en mémoire seulement et bornées : elles vivent le temps d'une ouverture
  * ([epoch]) et se jettent avec elle. Aucune n'est écrite sur le disque. Jeter une vignette EFFACE ses pixels : un
- * bitmap relâché garderait l'image en clair dans le tas natif jusqu'à ce que le système le réutilise.
+ * bitmap relâché garderait l'image en clair dans le tas natif jusqu'à ce que le système le réutilise. Celle que le
+ * budget évince pendant qu'une tuile la montre s'efface quand la dernière tuile s'en va ([hidden]), jamais sous les yeux.
  */
-internal class KernelThumbnails {
+internal class KernelThumbnails(budgetBytes: Int = THUMBNAIL_BUDGET_BYTES) {
+    private val lock = Any()
     private val categories = HashMap<String, KernelCategory>()
-    private val cache = object : LruCache<String, Bitmap>(THUMBNAIL_BUDGET_BYTES) {
+    private val onScreen = HashMap<String, Int>()
+    private val overBudget = HashMap<String, Bitmap>()
+    private val cache = object : LruCache<String, Bitmap>(budgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.width * value.height * BYTES_PER_PIXEL
+
+        override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
+            if (evicted) leftBudget(key, oldValue)
+        }
     }
 
-    fun cached(id: String): ImageBitmap? = cache.get(id)?.asImageBitmap()
+    fun cached(id: String): ImageBitmap? = synchronized(lock) { held(id) }?.asImageBitmap()
 
     suspend fun load(entry: KernelEntry): ImageBitmap? {
-        cache.get(entry.id)?.let { return it.asImageBitmap() }
+        cached(entry.id)?.let { return it }
         val bytes = entry.manifest.thumbnail ?: return null
         val options = BitmapFactory.Options().apply { inMutable = true }
         val decoded = AtomicReference<Bitmap?>(null)
@@ -105,29 +113,60 @@ internal class KernelThumbnails {
             decoded.get()?.eraseIfMutable()
             throw cancelled
         } ?: return null
-        synchronized(categories) { categories[entry.id] = entry.row.category }
-        cache.put(entry.id, bitmap)
-        return bitmap.asImageBitmap()
+        return keep(entry, bitmap).asImageBitmap()
+    }
+
+    /** Une tuile montre cette vignette : le budget peut l'évincer, pas l'effacer sous elle. */
+    fun shown(id: String) {
+        synchronized(lock) { onScreen.put(id, (onScreen[id] ?: 0) + 1) }
+    }
+
+    fun hidden(id: String) {
+        synchronized(lock) {
+            val left = (onScreen.remove(id) ?: 0) - 1
+            if (left > 0) onScreen.put(id, left) else overBudget.remove(id)?.let { discard(id, it) }
+        }
     }
 
     /**
      * N'y restent que les vignettes qu'on peut encore montrer ([KernelThumbnailLaw]) : un dossier refermé (sa minute de
      * grâce passée) emporte les siennes, un élément retiré la sienne seulement.
      */
-    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) {
-        val held = synchronized(categories) { categories.toMap() }
-        KernelThumbnailLaw.evicted(held, readable, library).forEach(::erase)
+    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) = synchronized(lock) {
+        KernelThumbnailLaw.evicted(categories.toMap(), readable, library).forEach(::erase)
     }
 
-    fun clear() {
-        val all = synchronized(categories) { categories.keys.toList() }
-        all.forEach(::erase)
-        cache.evictAll()
+    fun clear() = synchronized(lock) { categories.keys.toList().forEach(::erase) }
+
+    private fun held(id: String): Bitmap? = cache.get(id) ?: overBudget[id]
+
+    /** Deux tuiles du même élément décodent parfois ensemble : la première gardée sert aux deux, l'autre s'efface. */
+    private fun keep(entry: KernelEntry, bitmap: Bitmap): Bitmap = synchronized(lock) {
+        val first = held(entry.id)
+        if (first == null) {
+            categories[entry.id] = entry.row.category
+            cache.put(entry.id, bitmap)
+        } else {
+            bitmap.eraseIfMutable()
+        }
+        first ?: bitmap
+    }
+
+    private fun leftBudget(id: String, bitmap: Bitmap) {
+        synchronized(lock) {
+            if (id in onScreen) overBudget.put(id, bitmap) else discard(id, bitmap)
+        }
+    }
+
+    private fun discard(id: String, bitmap: Bitmap) {
+        categories.remove(id)
+        bitmap.eraseIfMutable()
     }
 
     private fun erase(id: String) {
-        synchronized(categories) { categories.remove(id) }
+        categories.remove(id)
         cache.remove(id)?.eraseIfMutable()
+        overBudget.remove(id)?.eraseIfMutable()
     }
 }
 
@@ -149,6 +188,10 @@ internal fun KernelThumbnailRetention(thumbnails: KernelThumbnails, readable: Se
 
 @Composable
 private fun rememberThumbnail(entry: KernelEntry, thumbnails: KernelThumbnails): ImageBitmap? {
+    DisposableEffect(thumbnails, entry.id) {
+        thumbnails.shown(entry.id)
+        onDispose { thumbnails.hidden(entry.id) }
+    }
     val image by produceState(thumbnails.cached(entry.id), entry.id) { value = thumbnails.load(entry) }
     return image
 }

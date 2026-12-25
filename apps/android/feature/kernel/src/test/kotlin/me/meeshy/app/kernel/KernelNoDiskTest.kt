@@ -36,7 +36,6 @@ class KernelNoDiskTest {
      * Une exception qui ne désigne plus aucune ligne est refusée ; une nouvelle se discute ici.
      */
     private val namedExceptions: List<Pair<String, String>> = listOf(
-        "KernelScreen.kt" to "settingUp",
         "KernelScreen.kt" to "homeState",
         "KernelHomeView.kt" to "shown",
         "KernelKeepSheet.kt" to "settingUp",
