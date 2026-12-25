@@ -119,6 +119,19 @@ describe('une diffusion interrompue', () => {
     expect(world.broadcast()).toMatchObject({ status: 'FAILED', sentCount: 59 });
   });
 
+  it('un envoi qui donne signe de vie entre la lecture et la clôture n’est pas clos', async () => {
+    const world = broadcastWorld({ broadcast: broadcastRow({ updatedAt: new Date(Date.now() - 11 * MINUTE), sentCount: 59 }) });
+    const { findMany } = world.prisma.adminBroadcast;
+    world.prisma.adminBroadcast.findMany = async (args) => {
+      const silent = await findMany(args);
+      Object.assign(world.broadcast(), { sentCount: 60, updatedAt: new Date() });
+      return silent;
+    };
+
+    expect(await closeInterruptedBroadcasts(world.prisma as never)).toBe(0);
+    expect(world.broadcast()).toMatchObject({ status: 'SENDING', sentCount: 60 });
+  });
+
   it('une publication dans l’application interrompue se clôt sans toucher au canal e-mail', async () => {
     const world = broadcastWorld({ broadcast: broadcastRow({ status: 'SENT', completedAt: new Date(0), inAppSentAt: new Date(), inAppCompletedAt: null, inAppSentCount: 100, totalRecipients: 300 }) });
 
