@@ -2,6 +2,7 @@
 
 import XCTest
 import GRDB
+import MeeshyE2EE
 @testable import Meeshy
 @testable import MeeshySDK
 
@@ -179,6 +180,39 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
                       "le même toucher rend l'original à toute la suite")
     }
 
+    /// La passerelle écrit la même langue sur toute ligne chiffrée de bout en bout, et le littéral à la place du
+    /// texte : la langue et le clair voyagent dans le chiffré. Le porteur juge donc ce que la cellule lit, le clair
+    /// que cet appareil a posé, sans quoi une conversation chiffrée ne porterait aucune marque.
+    func test_carrier_endToEndRows_judgesTheClearThisDeviceReads_notTheServedLine() async throws {
+        let clear = EndToEndThreadClear()
+        let viewModel = try makeViewModel(endToEndClear: clear)
+        let language = viewModel.translationDesk.interfaceLanguage
+        let foreign = Self.foreignLanguage(for: viewModel)
+        let store = try makeStore(with: [
+            Self.record("l1", sender: "A", at: 0, serverId: "s1", language: language, sealed: true),
+            Self.record("l2", sender: "A", at: 1, serverId: "s2", language: language, sealed: true),
+        ])
+        await store.refreshFromDB()
+        let versions = ["s1", "s2"].map { Self.translation(of: $0, from: foreign, to: language) }
+        for version in versions { viewModel.startupDependencies.encryptedEra.record(version) }
+        viewModel.messageTranslations = Dictionary(grouping: versions, by: \.messageId)
+        let vault = MockEndToEndMessaging()
+        for id in ["s1", "s2"] {
+            let content = E2EEContent(text: "mensaje \(id)", language: foreign, replyTo: nil, conversationId: Self.threadId,
+                                      clientMessageId: nil, sentAt: Self.base)
+            vault.store(.readable(content, senderUserId: "A"), for: id)
+        }
+        var served = store.domainMessages(currentUserId: "user_me")
+        await clear.resolve(&served, from: vault, conversationId: Self.threadId, account: "user_me")
+
+        let carriers = ["l1", "l2"].filter {
+            MessageGroupFlagCarrier.carries(localId: $0, prep: nil, store: store, viewModel: viewModel, currentUserId: "user_me")
+        }
+
+        XCTAssertEqual(served.map(\.originalLanguage), [foreign, foreign], "le coffre rend la langue du clair")
+        XCTAssertEqual(carriers, ["l2"], "le dernier message que le lecteur ne sait pas lire porte la marque de la suite chiffrée")
+    }
+
     /// Une règle testée et jamais montée ne retire aucune marque : le fil remet le porteur et le geste de suite à la
     /// bulle, la bulle ne lit son offre que par la règle du porteur, et son toucher part d'abord vers la suite.
     func test_bubbleOfTheThread_isWiredToTheCarrierAndTheGroupGesture() throws {
@@ -202,7 +236,7 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         return MessageStore(conversationId: "c1", persistence: MessagePersistenceActor(dbWriter: pool))
     }
 
-    private func makeViewModel() throws -> ConversationViewModel {
+    private func makeViewModel(endToEndClear: EndToEndThreadClear? = nil) throws -> ConversationViewModel {
         let auth = MockAuthManager()
         auth.simulateLoggedIn(user: MeeshyUser(id: "user_me", username: "lecteur", systemLanguage: "fr"))
         let pool = try DatabaseQueue()
@@ -210,7 +244,9 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         let viewModel = ConversationViewModel(
             conversationId: Self.threadId, authManager: auth, messageService: MockMessageService(),
             conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
-            messageSocket: MockMessageSocket(), dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool))
+            messageSocket: MockMessageSocket(), dependencies: ConversationDependencies(
+                persistence: MessagePersistenceActor(dbWriter: pool), endToEndClear: endToEndClear ?? EndToEndThreadClear()
+            )
         )
         viewModel.translationRequests = .isolated()
         return viewModel
@@ -251,14 +287,16 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         at seconds: TimeInterval,
         serverId: String? = nil,
         deleted: Bool = false,
-        language: String = "fr"
+        language: String = "fr",
+        sealed: Bool = false
     ) -> MessageRecord {
         let createdAt = base.addingTimeInterval(seconds)
         return MessageRecord(
             localId: localId, serverId: serverId, conversationId: "c1", senderId: sender,
-            content: "message \(localId)", originalLanguage: language, messageType: "text", messageSource: "user",
-            contentType: "text", state: .sent, retryCount: 0, lastError: nil, isEncrypted: false,
-            encryptionMode: nil, encryptedPayload: nil, replyToId: nil, storyReplyToId: nil, forwardedFromId: nil,
+            content: sealed ? E2EEWire.contentPlaceholder : "message \(localId)", originalLanguage: language,
+            messageType: "text", messageSource: "user",
+            contentType: "text", state: .sent, retryCount: 0, lastError: nil, isEncrypted: sealed,
+            encryptionMode: sealed ? E2EEWire.mode : nil, encryptedPayload: nil, replyToId: nil, storyReplyToId: nil, forwardedFromId: nil,
             forwardedFromConversationId: nil, replyToJson: nil, forwardedFromJson: nil, expiresAt: nil,
             effectFlags: 0, maxViewOnceCount: nil, viewOnceCount: 0, isEdited: false, editedAt: nil,
             deletedAt: deleted ? createdAt : nil, pinnedAt: nil, pinnedBy: nil, senderName: nil,
