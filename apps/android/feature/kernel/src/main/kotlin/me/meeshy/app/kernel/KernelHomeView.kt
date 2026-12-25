@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
@@ -88,6 +90,10 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     var viewing by remember { mutableStateOf<KernelEntry?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
     LaunchedEffect(facts.decodeKey) { actions.decodeEverything() }
+    val back = KernelBack.resolve(selecting = selection.isActive, shown = shown)
+    BackHandler(enabled = back != KernelBack.CLOSE) {
+        if (back == KernelBack.END_SELECTION) selection = selection.end() else shown = KernelHomeChip.HOME
+    }
 
     val listed = KernelCategory.entries.flatMap { facts.library.entries[it].orEmpty() }
     val touch: (KernelEntry) -> Unit = { entry ->

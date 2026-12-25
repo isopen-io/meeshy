@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
@@ -62,6 +64,8 @@ internal fun KernelVaultFlow(
         return
     }
     if (KernelRootLaw.showsSetup(state.phase, settingUp)) {
+        val back = KernelBack.resolve(recreating = settingUp && state.phase is KernelPhase.Destroyed)
+        BackHandler(enabled = back == KernelBack.LEAVE_ASSISTANT) { if (!state.isWorking) onSettingUp(false) }
         KernelSetup(
             onCreate = { code -> actions.create(code).also { if (it != KernelCreateOutcome.FAILED) onSettingUp(false) } },
             onClose = actions.leave,
