@@ -3,6 +3,7 @@ import { act, useMemo, useRef } from 'react';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { createFeedAutoplayStore } from '@/lib/feed/use-feed-autoplay';
+import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { simulateLayout } from '@/test-support/simulated-layout';
@@ -23,6 +24,10 @@ let restoreLayout: (() => void) | null = null;
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  /* La grille lit `translateCircles` : comme la feuille (`profile-send-content-sheet.test.tsx`),
+     le catalogue « Mes cercles » se charge avant la première montée — en production,
+     la rangée `ProfileSendContentRow` (`useCirclesCatalog`) le garantit. */
+  await loadCirclesCatalog('fr');
   restoreLayout = simulateLayout({ height: 800, width: 390 });
 });
 
