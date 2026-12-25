@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { stubGlobal } from '@/test-support/global-patch';
 import { kitMount } from '@/test-support/kit-mount';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { IOS_ALIAS_PATH, IOS_TOKENS_PATH, loadIosSchemes, resolveColor, wcagContrastRatio } from '../../../scripts/lib/glass-contrast.mjs';
 
@@ -223,7 +223,7 @@ describe('MeeshyTranslationMark — elle dit ce qui se passe (#26426, loi 4)', (
   });
 
   test('sous « réduire les animations », l’anneau reste fixe', () => {
-    const restore = stubGlobal(window, 'matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    const restore = stubReducedMotion(true);
     try {
       const container = mount(markOf('pending'));
       expect(container.querySelector('[data-kit-progress-ring-sweep]')?.hasAttribute('data-spins')).toBe(false);

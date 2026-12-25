@@ -9,9 +9,10 @@ import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { createActMounter } from '@/test-support/act-mount';
-import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
+import type { RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { stubOnline } from '@/test-support/navigator-online';
 
 import { useThreadTranslation } from './use-thread-translation';
 
@@ -58,7 +59,7 @@ const untranslated = row('m-1', { translations: [] });
 let restoreNetwork: RendreGlobal = () => {};
 const setOnline = (isOnline: boolean): void => {
   restoreNetwork();
-  restoreNetwork = stubGlobal(window.navigator, 'onLine', isOnline);
+  restoreNetwork = stubOnline(isOnline);
   window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
 };
 
