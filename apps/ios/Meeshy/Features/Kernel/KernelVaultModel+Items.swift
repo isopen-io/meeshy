@@ -55,6 +55,12 @@ nonisolated struct KernelIncoming: Identifiable {
     var photoAssetId: String?
     /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
     var provenance: KernelProvenance?
+    /// Le rendu d'une œuvre d'un autre : son auteur le permet-il encore ? `nil` : rien à relire (#22821).
+    var permits: (@MainActor @Sendable () async -> Bool)?
+
+    /// Relu juste avant de sceller : l'attente du code a pu être longue.
+    @MainActor
+    func isStillPermitted() async -> Bool { await permits?() ?? true }
 
     /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
     /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.

@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
@@ -67,6 +68,12 @@ class KernelKeepRetries @Inject constructor(
         if (items.isEmpty() || owner == null || account.current() != owner) return
         if (pins.of(owner).read().setting.requiresCode) return sayDoubts(items.filter { it.mayBeKept }, owner)
         appScope.launch { sayDoubts(depositor.abandon(items), owner) }
+    }
+
+    /** L'auteur a retiré sa permission au moment de garder [items], ou elle ne se relit pas : rien n'est gardé, et ça se dit. */
+    fun refuse(items: List<KernelIncoming>, owner: String?) {
+        discard(items, owner)
+        items.forEach { announcer.refused(KernelKeepRefusal.UNREADABLE, it.name, forget = {}, retry = {}) }
     }
 
     private fun sayDoubts(doubtful: List<KernelIncoming>, owner: String) {
