@@ -52,7 +52,6 @@ internal fun KernelVaultFlow(
     onSettingUp: (Boolean) -> Unit,
     actions: KernelFlowActions,
     padModifier: Modifier = Modifier.fillMaxSize(),
-    hint: String? = null,
     open: @Composable (requestDestroy: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -98,7 +97,6 @@ internal fun KernelVaultFlow(
             onCancel = actions.leave,
             door = state.door,
             padModifier = padModifier,
-            hint = hint,
             codeKind = state.status?.codeKind,
             onShown = vault::codePadShown,
         )

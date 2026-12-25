@@ -79,7 +79,7 @@ private const val RESERVED_LINE = "\u00A0"
 /**
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
- * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
+ * d'état ([KernelUnlockLaw.lockLine]).
  * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
@@ -94,7 +94,6 @@ internal fun KernelUnlockGate(
     door: KernelDoorState = KernelDoorState(),
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
-    hint: String? = null,
     codeKind: KernelCodeKind? = null,
     onShown: suspend () -> Unit = {},
 ) {
@@ -114,7 +113,6 @@ internal fun KernelUnlockGate(
     }
     val subtitle = remainingLine(KernelUnlockLaw.remaining(line))
         ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
-        ?: hint
         ?: RESERVED_LINE
     // Une porte laissée ouverte par l'ouverture précédente ne se montre pas au-dessus d'un nouveau code à saisir.
     var hasSubmitted by remember { mutableStateOf(false) }

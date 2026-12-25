@@ -141,10 +141,8 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             accountHasPassword = viewModel::accountHasPassword,
         )
     }
-    val isLastTime = remember(state.statusReads, state.openedCategories, items) { vault.deposits.asksForTheLastTime(items.mapTo(HashSet()) { it.category.name }) }
-    val hint = if (isLastTime) stringResource(R.string.kernel_keep_codeOnce) else null
     when (stage) {
-        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow, padModifier = Modifier.fillMaxWidth(), hint = hint) {
+        KernelKeepStage.Vault -> KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow, padModifier = Modifier.fillMaxWidth()) {
             KernelLoading(stringResource(R.string.kernel_loading))
         }
         is KernelKeepStage.CategoryCode -> key(stage.category) { KernelUnlockGate(
@@ -158,7 +156,6 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             door = state.door,
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
-            hint = hint,
             onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))

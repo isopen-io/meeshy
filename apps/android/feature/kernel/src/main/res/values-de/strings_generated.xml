@@ -75,7 +75,6 @@
     <string name="kernel_journal_other">Anderes Ereignis</string>
     <string name="kernel_journal_paused">Kernel pausiert</string>
     <string name="kernel_keep_action">Zum Kernel hinzufügen</string>
-    <string name="kernel_keep_codeOnce">Einmal auf diesem Gerät, danach nicht mehr zum Hinzufügen.</string>
     <string name="kernel_keep_done">Behalten in %1$s</string>
     <string name="kernel_keep_done_many">%1$d Medien im Kernel behalten</string>
     <string name="kernel_keep_filedIn">Wird unter %1$s abgelegt.</string>
