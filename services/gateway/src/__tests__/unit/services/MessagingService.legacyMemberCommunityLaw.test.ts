@@ -144,6 +144,7 @@ const communityFindFirst = (scenario: Scenario) => jest.fn(async ({ where }: { w
 });
 
 const buildService = (scenario: Scenario) => {
+  const otherDirects = jest.fn(async () => (scenario.otherEndToEndDirectId ? [{ id: scenario.otherEndToEndDirectId }] : []));
   const prisma = {
     conversation: {
       findUnique: jest.fn(async () => ({
@@ -151,7 +152,7 @@ const buildService = (scenario: Scenario) => {
         encryptionMode: scenario.conversation?.encryptionMode ?? null, communityId: scenario.communityId,
       })),
       findFirst: jest.fn(async () => ({ id: CONVERSATION_ID, identifier: 'salon', type: 'group', communityId: scenario.communityId })),
-      findMany: jest.fn(async () => (scenario.otherEndToEndDirectId ? [{ id: scenario.otherEndToEndDirectId }] : [])),
+      findMany: otherDirects,
       update: jest.fn(async () => ({ id: CONVERSATION_ID, lastMessageAt: new Date() })),
     },
     community: { findFirst: communityFindFirst(scenario) },
@@ -165,11 +166,12 @@ const buildService = (scenario: Scenario) => {
     participant: {
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
-      findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string; userId?: string } } = {}) => {
+      findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string; userId?: unknown } } = {}) => {
         if (where?.isActive === false) return [];
         if (where?.conversationId === CONVERSATION_ID) return (scenario.activeMemberUserIds ?? []).map((userId) => ({ userId }));
-        const isOfThePair = (scenario.activeMemberUserIds ?? []).includes(where?.userId ?? '');
-        return isOfThePair && scenario.otherEndToEndDirectId ? [{ conversationId: scenario.otherEndToEndDirectId }] : [];
+        // La paire tient ses participations dans chaque autre tête-à-tête servi : c'est par elles qu'il se trouve.
+        const heldByPair = where?.conversationId === undefined && typeof where?.userId === 'string';
+        return heldByPair ? (await otherDirects()).map(({ id }) => ({ conversationId: id, role: 'member' })) : [];
       }),
       create: jest.fn(async () => createdParticipant()),
       updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),

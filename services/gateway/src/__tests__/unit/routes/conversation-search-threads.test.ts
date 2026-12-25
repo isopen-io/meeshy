@@ -341,9 +341,13 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 
+  /** The scope of each ordered read: what the search looks for, and where. */
+  const searchedScopes = (prisma: any): any[] =>
+    prisma.conversation.findMany.mock.calls.map(([args]: any[]) => args).filter((args: any) => args.orderBy).map((args: any) => args.where.AND[0]);
+
   // ── Participant match filter — matchingUserIds.length > 0 ────────────────
 
-  it('builds two-condition OR filter when matching users are found', async () => {
+  it('matches a title or a matching person in the viewer\'s conversations', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([{ id: VALID_USER_ID }]);
     prisma.participant.findMany.mockResolvedValue([{ conversationId: VALID_CONV_ID }]);
@@ -351,26 +355,26 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
 
     await route.handler(makeSearchRequest('alice'), reply);
 
-    const convCall = prisma.conversation.findMany.mock.calls.map(([args]: any[]) => args).find((args: any) => args.orderBy) as any;
     // A title match, or a conversation where a matching person sits, found by their participations
-    expect(convCall.where.AND[0].OR).toEqual([{ title: { contains: 'alice', mode: 'insensitive' } }, { id: { in: [VALID_CONV_ID] } }]);
+    expect(searchedScopes(prisma)).toContainEqual(expect.objectContaining({
+      id: { in: [VALID_CONV_ID] },
+      AND: [{ OR: [{ title: { contains: 'alice', mode: 'insensitive' } }, { id: { in: [VALID_CONV_ID] } }] }],
+    }));
     const participationReads = prisma.participant.findMany.mock.calls.map(([args]: any[]) => args.where);
     expect(participationReads).toContainEqual(expect.objectContaining({ userId: { in: [VALID_USER_ID] }, isActive: true }));
   });
 
   // ── Participant match filter — matchingUserIds.length === 0 ─────────────
 
-  it('builds single-condition OR filter when no matching users found', async () => {
+  it('matches a title alone when no matching users found', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([]);
     prisma.conversation.findMany.mockResolvedValue([]);
 
     await route.handler(makeSearchRequest('xyz_not_found'), reply);
 
-    const convCall = prisma.conversation.findMany.mock.calls[0][0] as any;
-    const orFilter = convCall.where.AND[0].OR;
-    expect(orFilter).toHaveLength(1);
-    expect(orFilter[0]).toMatchObject({ title: { contains: 'xyz_not_found' } });
+    // The viewer sits nowhere here: open rooms are searched by their title, and by nothing else
+    expect(searchedScopes(prisma)).toEqual([{ type: { in: ['public', 'global'] }, AND: [{ title: { contains: 'xyz_not_found', mode: 'insensitive' } }] }]);
   });
 
   // ── Unread count — conversationIds.length > 0 ────────────────────────────

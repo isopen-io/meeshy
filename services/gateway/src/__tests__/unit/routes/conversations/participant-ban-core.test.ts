@@ -343,6 +343,8 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
   const prismaE2ee = (lignes: Ligne[], autreChiffreId?: string, regime: Ligne = {}) => {
     const conversation = { communityId: null, type: 'direct', encryptionMode: 'e2ee', encryptionEnabledAt: ACTIVATION, isActive: true, deletedAt: null, ...regime };
     const prisma = fabriquerPrisma();
+    // L'autre tête-à-tête se trouve par les participations actives de la paire, comme en base.
+    const ailleurs = autreChiffreId ? [ACTEUR_ID, CIBLE_USER_ID].map((userId) => ({ ...ligne(`ailleurs-${userId}`, userId, null), conversationId: autreChiffreId })) : [];
     const conversationDouble = (prisma as unknown as { conversation?: Record<string, unknown> }).conversation ?? {};
     (prisma as unknown as { conversation: Record<string, unknown> }).conversation = {
       ...conversationDouble,
@@ -353,12 +355,8 @@ describe('leverBannissementDeParticipant — un tête-à-tête chiffré de bout 
       const trouvee = lignes.find((candidate) => satisfait(candidate, where));
       return trouvee ? projetee({ ...trouvee, conversation }, select) : null;
     });
-    // L'autre tête-à-tête a ses deux membres : c'est par leurs participations que la paire se cherche.
-    const autreFil = autreChiffreId
-      ? [ACTEUR_ID, CIBLE_USER_ID].map((userId) => ({ ...ligne(`autre-${userId}`, userId, null), conversationId: autreChiffreId }))
-      : [];
     prisma.participant.findMany = jest.fn<any>(async ({ where, select }: { where: Ligne; select?: Select }) =>
-      [...lignes, ...autreFil].filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
+      [...lignes, ...ailleurs].filter((candidate) => satisfait(candidate, where)).map((trouvee) => projetee(trouvee, select)));
     prisma.participant.update = jest.fn<any>(async ({ where, data }: { where: { id: string }; data: Ligne }) =>
       Object.assign(lignes.find((candidate) => candidate.id === where.id)!, data));
     return prisma;

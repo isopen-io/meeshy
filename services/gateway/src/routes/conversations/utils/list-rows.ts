@@ -13,6 +13,7 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
+import { idParts } from '../../../services/conversations/memberConversations';
 import { withOrphanedSenderRepair } from '../../../services/messaging/withOrphanedSenderRepair';
 import { conversationListQuerySelect, type ConversationListRow } from '../core-selects';
 
@@ -76,7 +77,7 @@ export async function loadRowRelations<Preview extends Identified, Member extend
   const shownIds = keys.flatMap((key) => key.memberIds);
   const [previews, shown] = await Promise.all([
     withOrphanedSenderRepair({ prisma, conversationIds }, () => preview.read(previewIds)).then(byId),
-    members.read(shownIds).then(byId),
+    Promise.all(idParts(shownIds).map((part) => members.read(part))).then((parts) => byId(parts.flat())),
   ]);
 
   const relations = new Map(keys.map(({ conversationId, previewIds, memberIds, memberCount }) => [conversationId, {

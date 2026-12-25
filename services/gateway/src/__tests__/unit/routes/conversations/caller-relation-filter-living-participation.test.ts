@@ -35,7 +35,7 @@ import { callJournalWorld } from '../../../helpers/call-journal-world';
 import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { PARTICIPATION_VIVANTE } from '../../../../routes/conversations/utils/access-control';
 import { resolveListCursor } from '../../../../routes/conversations/list-cursor';
-import { listedParticipation, listParticipations, resolveSearchScope } from '../../../../routes/conversations/utils/list-viewer-scope';
+import { listedParticipation, listParticipations, resolveSearchParts } from '../../../../routes/conversations/utils/list-viewer-scope';
 import { listCallHistory } from '../../../../services/calls/callHistoryList';
 
 const USER = '507f1f77bcf86cd799439011';
@@ -212,9 +212,9 @@ describe('#20209 — la RECHERCHE (`GET /conversations/search`)', () => {
   it('et le périmètre de la PRODUCTION rend les deux mêmes verdicts', async () => {
     const rows = [VIVANTE, BANNI].flatMap((row) => (row.participants as MongoDocument[]).map((held) => ({ ...held, conversationId: row.id })));
     const prisma = { participant: findManyIn(rows), conversation: findManyIn([VIVANTE, BANNI].map((row) => ({ ...row, firstMessageSentAt: BANNED_AT }))) };
-    const { reachable } = await resolveSearchScope(prisma as never, { userId: USER, matchingUserIds: [], ownIds: [] });
+    const parts = await resolveSearchParts(prisma as never, { userId: USER, text: {}, matchingUserIds: [], ownIds: [] });
 
-    expect([VIVANTE, BANNI].map((row) => verdict({ OR: reachable } as MongoDocument, row))).toEqual([true, false]);
+    expect([VIVANTE, BANNI].map((row) => verdict({ OR: parts } as MongoDocument, row))).toEqual([true, false]);
   });
 
   it('et une conversation PUBLIQUE reste trouvable sans aucune participation — la branche voisine est intacte', () => {
