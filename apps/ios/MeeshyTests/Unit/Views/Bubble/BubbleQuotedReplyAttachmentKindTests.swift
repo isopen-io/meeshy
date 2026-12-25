@@ -632,7 +632,7 @@ final class BubbleQuotedReplyZoneLawTests: XCTestCase {
             ),
             (
                 "Meeshy/Features/Main/Views/ConversationMediaViews.swift",
-                "struct AudioMediaView", 20_000,
+                "struct AudioMediaView", 15_000,
                 "onStoryReplyTap?(ref.messageId)", 1, 1
             )
         ]

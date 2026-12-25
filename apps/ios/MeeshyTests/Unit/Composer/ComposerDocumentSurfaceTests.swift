@@ -2341,9 +2341,9 @@ final class ComposerDocumentSurfaceTests: XCTestCase {
         )
         let meuble = try sourceDuMeuble()
         XCTAssertTrue(
-            meuble.contains("originalLanguage") && meuble.contains("ComposerLanguageFlag"),
+            meuble.contains("originalLanguage") && meuble.contains("ComposerLanguageCapsule(language: documentLanguage)"),
             "Le meuble doit porter un canal de langue déclaré (`originalLanguage`) ET la capsule "
-                + "`ComposerLanguageFlag` qui l'affiche — la SECONDE condition de levée de la porte, "
+                + "`ComposerLanguageCapsule` qui l'affiche — la SECONDE condition de levée de la porte, "
                 + "tombée au lot T2.2."
         )
     }
