@@ -56,9 +56,6 @@ const depositPairs = (keys: readonly KernelCategoryKey[], vault: VaultEpoch) => 
 
 // ── Le réglage, le statut, le grant ──────────────────────────────────────────
 
-/** Le réglage appartient à une époque : la ligne du coffre lui survit, il s'efface avec elle. */
-export const NO_DEPOSIT_SETTING = { depositRequiresCodeAt: null, depositSettingSeal: null, depositSettingVersion: null } as const;
-
 export const depositSetting = (vault: KernelVault): KernelDepositSettingReply => ({
   requiresCode: Boolean(vault.depositRequiresCodeAt),
   settingSeal: vault.depositSettingSeal ?? null,

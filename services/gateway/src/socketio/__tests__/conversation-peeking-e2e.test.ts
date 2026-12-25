@@ -10,6 +10,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../__tests__/helpers/block-raw-read';
 import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { createServer, type Server as HTTPServer } from 'http';
 import type { AddressInfo } from 'net';
@@ -39,11 +40,11 @@ const prismaStub = {
         ? { id: `p-${where.userId}`, displayName: where.userId, nickname: null }
         : null,
   },
-  user: {
+  user: withBlockRawRead({
     findUnique: async ({ where }: { where: { id: string } }) => ({ blockedUserIds: where.id === BOB ? [MALLORY] : [] }),
     findMany: async ({ where }: { where: { blockedUserIds?: { has?: string } } }) =>
       where.blockedUserIds?.has === MALLORY ? [{ id: BOB }] : [],
-  },
+  }),
 } as unknown as PrismaClient;
 
 type Received = { readonly event: string; readonly data: unknown };

@@ -167,16 +167,70 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     func test_keepMark_opensTheSheet_withoutReadingAnyFile() async throws {
         let resolver = FilesByURLResolver()
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        await coordinator.keepInKernel(try XCTUnwrap(KernelPublicationMark(threeMediaPost)), account: { "u1" })
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
+        await coordinator.keepInKernel(try XCTUnwrap(KernelPublicationMark(threeMediaPost)))
         let batch = try XCTUnwrap(coordinator.kernelBatch)
         XCTAssertTrue(batch.items.isEmpty)
         XCTAssertEqual(batch.message?.messageId, "6aa868a7d5f0ce06898b8301")
+        XCTAssertEqual(batch.owner, KernelKeptVaultTests.account, "le lien n'est qu'au compte du geste")
         XCTAssertTrue(resolver.requests.isEmpty)
 
-        let sealed = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver)
-        await sealed.keepInKernel(KernelPublicationMark(postId: "p1", type: "POST", author: "a", excerpt: nil), account: { "u1" })
+        let sealed = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
+        await sealed.keepInKernel(KernelPublicationMark(postId: "p1", type: "POST", author: "a", excerpt: nil))
         XCTAssertNil(sealed.kernelBatch)
+    }
+
+    /// Le compte change pendant que le lien se prépare, ou pendant que la porte répond : rien n'est gardé, ni chez l'un ni chez l'autre.
+    func test_keepMark_theAccountChangesOnTheWay_keepsNothing() async throws {
+        let mark = try XCTUnwrap(KernelPublicationMark(threeMediaPost))
+        for (when, sameAccountReads, doorsAsked) in [("pendant la préparation", 1, 0), ("pendant la porte", 2, 1)] {
+            let session = Session(first: "compte-a", then: "compte-b", after: sameAccountReads)
+            let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver(),
+                                                   keepsWithoutCode: { _ in session.ask() }, account: { session.read() })
+
+            await coordinator.keepInKernel(mark, keeper: KernelPhone(KernelGatewayDouble()).keeper)
+
+            XCTAssertNil(coordinator.kernelBatch, when)
+            XCTAssertEqual(session.asked, doorsAsked, when)
+            XCTAssertFalse(coordinator.isProcessing, when)
+        }
+    }
+
+    /// La garde refuse le lien d'un autre compte : pris pour être oublié, sans pavé ni dépôt.
+    func test_keepMark_ofAnotherAccount_isRefusedByTheKeeper() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        try await phone.openOnce()
+        let before = phone.gateway.depositCalls.count
+        guard case .ready(let parcel) = KernelKeptPreparer.prepare(try XCTUnwrap(KernelPublicationMark(threeMediaPost)), account: "compte-b") else {
+            return XCTFail("un signet se prépare sans rien lire")
+        }
+
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [], message: parcel, owner: "compte-b"))
+        await phone.depositsAreOver()
+
+        XCTAssertTrue(isTaken)
+        XCTAssertTrue(phone.asked.isEmpty)
+        XCTAssertEqual(phone.gateway.depositCalls.count, before)
+        XCTAssertEqual(phone.gateway.items.count, 0)
+    }
+
+    /// Le compte lu `after` fois, puis le suivant.
+    @MainActor
+    private final class Session {
+        nonisolated deinit {}
+        private let first: String, then: String
+        private var left: Int
+        private(set) var asked = 0
+        init(first: String, then: String, after: Int) { (self.first, self.then, self.left) = (first, then, after) }
+        func read() -> String? {
+            left -= 1
+            return left >= 0 ? first : then
+        }
+        /// La porte, qui n'ajoute rien sans code.
+        func ask() -> Bool {
+            asked += 1
+            return false
+        }
     }
 
     func test_line_ofAPublication_saysItIsALink() throws {
@@ -215,7 +269,7 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_keepInKernel_secondTapWhilePreparing_readsNothingMore() async throws {
         let resolver = SlowFilesResolver()
         resolver.files = ["https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let request = PostSaveMedia(kind: .image, url: "https://cdn.meeshy.test/plage.jpg", fileName: "plage.jpg").request
         let first = Task { await coordinator.keepInKernel([request], source: .publication) }
         let second = Task { await coordinator.keepInKernel([request], source: .publication) }
@@ -236,7 +290,7 @@ final class KernelKeepPublicationTests: XCTestCase {
         let second = try sparseFile(size: half, "mp4")
         let resolver = FilesByURLResolver()
         resolver.files = ["https://cdn.meeshy.test/a.mp4": first, "https://cdn.meeshy.test/b.mp4": second]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let requests = ["a.mp4", "b.mp4"].map { (name: String) in
             PostSaveMedia(kind: .video, url: "https://cdn.meeshy.test/" + name, fileName: name).request
         }

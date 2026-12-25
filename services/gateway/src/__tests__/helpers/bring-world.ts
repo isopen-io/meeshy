@@ -45,6 +45,7 @@ export function world() {
       friendRequest: { findFirst: async () => null, findMany: async () => [] },
       relationFeatureSetting: { findUnique: async () => ({ bringBlockedAt: null }) },
       userPreferences: { findUnique: async () => null },
+      participant: { findMany: async () => [] },
       conversation: { findFirst: async () => null },
     } as never,
     cache,

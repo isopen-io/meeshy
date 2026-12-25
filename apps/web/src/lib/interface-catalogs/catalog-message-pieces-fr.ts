@@ -64,6 +64,7 @@ const fr = {
   'message.report.title': 'Signaler ce message',
   'message.menu.retry': 'Réessayer',
   'message.menu.discard': 'Abandonner',
+  'message.menu.keep': 'Ajouter au Kernel',
   'message.send.discarded': 'Envoi abandonné',
   'message.send.discarded.uncertain': 'Envoi abandonné sur cet appareil — il a pu être reçu',
   'message.menu.e2eeAbsent': 'Chiffré de bout en bout : ni réaction ni épingle ici, ni transcription ni analyse',

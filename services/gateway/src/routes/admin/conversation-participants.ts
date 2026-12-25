@@ -20,6 +20,8 @@
  */
 import type { FastifyInstance } from 'fastify';
 import type { UserRoleEnum } from '@meeshy/shared/types';
+import { participantActivity } from '@meeshy/shared/utils/participant-helpers';
+import { withoutAccountActivity } from '../conversations/participants-presence';
 import { permissionsService } from '../../services/admin/permissions.service';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { requireUserViewAccess } from '../../middleware/admin-user-auth.middleware';
@@ -110,7 +112,7 @@ export function registerConversationParticipantsRoute(fastify: FastifyInstance):
             isOnline: true,
             joinedAt: true, leftAt: true, bannedAt: true,
             nickname: true,
-            user: { select: { id: true, username: true, displayName: true, avatar: true } }
+            user: { select: { id: true, username: true, displayName: true, avatar: true, isOnline: true } }
           },
           orderBy: { joinedAt: 'asc' },
           skip: offsetNum,
@@ -122,7 +124,8 @@ export function registerConversationParticipantsRoute(fastify: FastifyInstance):
       const removedByAdmin = await membersRemovedByAdmin(fastify, conversation.id, participants);
       const data = participants.map((p) => ({
         ...p,
-        isOnline: canSeePresence ? p.isOnline : false,
+        user: withoutAccountActivity(p.user),
+        isOnline: canSeePresence ? participantActivity(p).isOnline : false,
         removedByAdmin: p.userId != null && removedByAdmin.has(p.userId),
       }));
 

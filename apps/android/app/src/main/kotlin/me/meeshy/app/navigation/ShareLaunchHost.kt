@@ -44,6 +44,7 @@ import me.meeshy.app.stories.rememberStoryItemExport
 import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.ui.component.composer.LocalUniversalComposer
 import me.meeshy.ui.component.composer.ComposerStickerPage
+import me.meeshy.ui.component.composer.LocalComposerKernelPage
 import me.meeshy.ui.component.composer.LocalComposerStickerPage
 import me.meeshy.app.stories.ConversationStickerPage
 import me.meeshy.app.stories.ConversationStickerPainter
@@ -132,6 +133,7 @@ fun ShareLaunchHost(
         LocalStoryOpener provides openStory,
         LocalUniversalComposer provides universalComposer,
         LocalComposerStickerPage provides composerStickerPage,
+        LocalComposerKernelPage provides rememberComposerKernelPage(navController),
         LocalExportAnnouncer provides exportAnnouncer,
         LocalImagerPresence provides imagerPresence,
     ) {

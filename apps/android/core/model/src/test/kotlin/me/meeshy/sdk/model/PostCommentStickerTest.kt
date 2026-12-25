@@ -82,10 +82,12 @@ class PostCommentStickerTest {
     }
 
     @Test
-    fun `la reference ne voyage pas sur le sticker d'un message, dont la loi reste inchangee`() {
+    fun `la reference d'un sticker de message se garde sans changer ce qu'il dessine`() {
         val sticker = json.decodeFromString(MessageSticker.serializer(), """{"emoji":"🔥","ref":{"kind":"emoji","key":"1f525"}}""")
 
-        assertThat(sticker).isEqualTo(MessageSticker(emoji = "🔥"))
+        assertThat(sticker.copy(ref = null)).isEqualTo(MessageSticker(emoji = "🔥"))
+        assertThat(sticker.ref).isNotNull()
+        assertThat(BubbleStickerSpec.resolve(sticker, null)?.source).isEqualTo(StickerRenderSource.Emoji("🔥"))
     }
 
     @Test
@@ -94,5 +96,16 @@ class PostCommentStickerTest {
 
         assertThat(comment.sticker).isNull()
         assertThat(comment.content).isEqualTo("hi")
+    }
+
+    @Test
+    fun `un GIF de fournisseur garde son titre pour ligne, sans dessin`() {
+        val comment = decode(
+            """{"id":"c1","content":"Chat","sticker":{"ref":{"kind":"provider","provider":"klipy","media":"gif","slug":"chat","title":"Chat","width":4,"height":3}}}""",
+        )
+
+        assertThat(comment.stickerPart()).isNull()
+        assertThat(comment.carriesStickerReference).isTrue()
+        assertThat(comment.content).isEqualTo("Chat")
     }
 }

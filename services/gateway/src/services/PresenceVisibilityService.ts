@@ -9,6 +9,7 @@ import { ACCOUNT_STATE_SELECT, isUsableAccount, lawRoleOf, type AccountState } f
 import { PrivacyPreferencesService } from './PrivacyPreferencesService';
 import { amisAcceptes, niveauEffectif, niveauxParmi } from './friendship';
 import { getBlockedUserIdsAmong, isBlockedBetween } from '../utils/blocking';
+import { readByIds } from '../utils/read-by-ids';
 
 export type PresenceViewer = { readonly userId: string; readonly role: GlobalUserRoleType } | null;
 export type PresenceTarget = { readonly id: string; readonly deactivatedAt?: Date | null };
@@ -106,10 +107,11 @@ export class PresenceVisibilityService {
     }
 
     const team = isPlatformTeam(viewer.role);
-    const targetRows = await this.prisma.user.findMany({
-      where: { id: { in: team ? [...new Set([...uniqueIds, viewer.userId])] : uniqueIds } },
-      select: { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT },
-    });
+    const targetRows = await readByIds(team ? [...new Set([...uniqueIds, viewer.userId])] : uniqueIds, (ids) =>
+      this.prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, role: true, birthDate: true, ...ACCOUNT_STATE_SELECT },
+      }));
     const now = new Date();
     const roles = new Map(targetRows.map((r) => [r.id, lawRoleOf(r)]));
     const ages = new Map(

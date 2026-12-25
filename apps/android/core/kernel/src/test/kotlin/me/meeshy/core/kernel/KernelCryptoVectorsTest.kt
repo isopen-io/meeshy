@@ -1,7 +1,11 @@
 package me.meeshy.core.kernel
 
 import com.google.common.truth.Truth.assertThat
+import java.security.MessageDigest
 import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
@@ -10,6 +14,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -86,6 +91,68 @@ class KernelCryptoVectorsTest {
         val v = obj("singleSegmentPart")
         val opened = KernelCrypto.openParts(listOf(KernelBase64Url.decode(v.text("sealed"))!!), v.text("dekHex").hexBytes())
         assertThat(opened.hex()).isEqualTo(v.text("plainHex"))
+    }
+
+    /** #23871 : ce que le fichier dit d'un contenu de plusieurs segments, recomposé avec ses nonces. */
+    private class Content(val plain: ByteArray, val segments: List<ByteArray>, val parts: List<Pair<Int, String>>, val plainSha256: String) {
+        fun sealedParts(segments: List<ByteArray> = this.segments): List<ByteArray> =
+            segments.chunked(KernelCrypto.SEGMENTS_PER_PART).map { part -> part.reduce { all, next -> all + next } }
+    }
+
+    private val multiSegmentDek = obj("multiSegmentParts").text("dekHex").hexBytes()
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).hex()
+
+    private fun contents(): List<Content> {
+        val v = obj("multiSegmentParts")
+        val period = v.getValue("plainPeriod").jsonPrimitive.int
+        return v.getValue("contents").jsonArray.map { it.jsonObject }.map { content ->
+            val plain = ByteArray(content.getValue("plainSize").jsonPrimitive.int) { (it % period).toByte() }
+            val nonces = content.getValue("nonceHex").jsonArray.map { it.jsonPrimitive.content.hexBytes() }
+            val segments = nonces.mapIndexed { index, nonce ->
+                val start = index * KernelCrypto.SEGMENT_SIZE
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(multiSegmentDek, "AES"), GCMParameterSpec(128, nonce))
+                cipher.updateAAD("seg:$index:${if (index == nonces.lastIndex) 1 else 0}:v1".encodeToByteArray())
+                nonce + cipher.doFinal(plain, start, minOf(KernelCrypto.SEGMENT_SIZE, plain.size - start))
+            }
+            val parts = content.getValue("parts").jsonArray.map { it.jsonObject }
+                .map { it.getValue("sealedSize").jsonPrimitive.int to it.text("sealedSha256Hex") }
+            Content(plain, segments, parts, content.text("plainSha256Hex"))
+        }
+    }
+
+    @Test
+    fun `un contenu de plusieurs segments scelle ailleurs s'ouvre ici, entier et part par part`() {
+        contents().forEach { content ->
+            val parts = content.sealedParts()
+            assertThat(parts.map { it.size to sha256(it) }).isEqualTo(content.parts)
+            assertThat(KernelCrypto.partCount(content.plain.size.toLong())).isEqualTo(content.parts.size)
+
+            assertThat(sha256(KernelCrypto.openParts(parts, multiSegmentDek))).isEqualTo(content.plainSha256)
+            val opened = parts.mapIndexed { rank, part -> KernelCrypto.openPart(part, rank, content.plain.size.toLong(), multiSegmentDek) }
+            assertThat(sha256(opened.reduce { all, next -> all + next })).isEqualTo(content.plainSha256)
+        }
+    }
+
+    @Test
+    fun `un segment tronque, retire ou permute n'ouvre rien`() {
+        contents().forEach { content ->
+            val (first, second) = content.segments
+            val rest = content.segments.drop(2)
+            val altered = listOf(
+                content.segments.dropLast(1) + listOf(content.segments.last().let { it.copyOf(it.size - 1) }),
+                content.segments.dropLast(1),
+                listOf(second, first) + rest,
+            )
+            val size = content.plain.size.toLong()
+            altered.map { content.sealedParts(it) }.forEach { parts ->
+                assertThrows(KernelCryptoException::class.java) { KernelCrypto.openParts(parts, multiSegmentDek) }
+                assertThrows(KernelCryptoException::class.java) {
+                    content.parts.indices.forEach { KernelCrypto.openPart(parts.getOrElse(it) { ByteArray(0) }, it, size, multiSegmentDek) }
+                }
+            }
+        }
     }
 
     /** La passerelle refuse toute autre forme (`isSealedKey`, `isClientItemId`, `kernel-kept-store.ts`). */

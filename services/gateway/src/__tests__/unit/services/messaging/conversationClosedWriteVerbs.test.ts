@@ -181,7 +181,7 @@ function buildReactionPrisma(conversationRow: Record<string, unknown>) {
     },
     reaction: {
       findFirst: jest.fn<any>(async () => null),
-      upsert: jest.fn<any>(async () => ({
+      create: jest.fn<any>(async () => ({
         id: 'reaction-1',
         messageId: MESSAGE_ID,
         participantId: PARTICIPANT_ID,
@@ -196,9 +196,8 @@ function buildReactionPrisma(conversationRow: Record<string, unknown>) {
     participant: { findMany: jest.fn<any>(async () => []) },
   };
 
-  // `updateMessageReactionSummary` recalcule la ventilation DANS une
-  // transaction ; le double la joue avec le même client.
-  prisma.$transaction = jest.fn<any>(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
+  // Les compteurs du message se déplacent par une commande atomique.
+  prisma.$runCommandRaw = jest.fn<any>(async () => ({ ok: 1 }));
 
   return prisma;
 }
@@ -212,7 +211,7 @@ describe('réagir — un fil terminé n\'accepte plus de contenu neuf', () => {
       service.addReaction({ messageId: MESSAGE_ID, participantId: PARTICIPANT_ID, emoji: '👍' })
     ).rejects.toThrow(/closed conversation/i);
 
-    expect(prisma.reaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.reaction.create).not.toHaveBeenCalled();
   });
 
   it('laisse passer un fil VIVANT', async () => {
@@ -226,7 +225,7 @@ describe('réagir — un fil terminé n\'accepte plus de contenu neuf', () => {
     });
 
     expect(result?.unchanged).toBe(false);
-    expect(prisma.reaction.upsert).toHaveBeenCalled();
+    expect(prisma.reaction.create).toHaveBeenCalled();
   });
 
   /**

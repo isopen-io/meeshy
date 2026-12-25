@@ -442,9 +442,22 @@ struct RecentMediaStrip: View {
             onToggleSelect: { toggleSelection(asset) },
             onEditTap: { edit(asset) },
             onKeepInKernel: offersKernel ? { keepInKernel([asset], from: .tile) } : nil,
+            editsLibrary: RecentMediaLibrary.mayEdit(model.status),
+            onDeleteFromPhotos: { deleteFromPhotos(asset.localIdentifier) },
             onCircle: confirmsWithHostVerb ? nil : { tapCircle(asset) },
             inline: RecentMediaDensity.servesVideoControls(columns: columns, isVideo: asset.mediaType == .video) ? inline : nil
         )
+    }
+
+    /// Le système pose la question ; la grille se relit d'elle-même quand la photothèque change (#22961).
+    private func deleteFromPhotos(_ assetId: String) {
+        Task {
+            switch await RecentMediaLibrary.delete([assetId]) {
+            case .done: session.selection.discard([assetId])
+            case .declined: break
+            case .failed: FeedbackToastManager.shared.showError(RecentMediaLibraryCopy.deleteFailed)
+            }
+        }
     }
 
     /// **Le cercle sélectionne, il ne joint rien** (#25154) : il entre en

@@ -88,24 +88,30 @@ nonisolated enum KernelFeed {
 
 /// La sélection multiple (#23821) : un appui long l'ouvre en cochant la vignette
 /// tenue, un toucher coche ou décoche, « Annuler » la referme. L'ordre des
-/// coches est l'ordre d'envoi.
+/// coches est l'ordre d'envoi, et le numéro de chaque pastille (#22931).
 nonisolated struct KernelSelection: Equatable, Sendable {
     private(set) var ids: [String] = []
     private(set) var isActive = false
+    /// Combien le panneau en prend (`ComposerAddPanelSeed.selection`) ; `nil` sans plafond, pour gérer.
+    var cap: Int?
 
     mutating func begin(with id: String) {
         isActive = true
-        if !ids.contains(id) { ids.append(id) }
+        if !ids.contains(id) { toggle(id) }
     }
 
-    mutating func toggle(_ id: String) {
-        guard isActive else { return }
-        if let index = ids.firstIndex(of: id) {
-            ids.remove(at: index)
-        } else {
-            ids.append(id)
-        }
+    /// `false` quand rien ne change : hors sélection, ou plafond atteint. La loi est celle du panneau (K56).
+    @discardableResult
+    mutating func toggle(_ id: String) -> Bool {
+        guard isActive, let next = panel.toggled(id).selection else { return false }
+        ids = next.picked
+        return true
     }
+
+    /// Le rang de l'élément dans l'ordre des coches ; `nil` s'il n'est pas coché.
+    func number(of id: String) -> Int? { panel.number(of: id) }
+
+    private var panel: MeeshyAddPanelSelection<String> { MeeshyAddPanelSelection(picked: ids, cap: cap) }
 
     mutating func end() {
         isActive = false

@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { resolveParticipantAvatar, serializeConversationParticipant } from '@meeshy/shared/utils/participant-helpers';
+import { participantActivity, resolveParticipantAvatar, serializeConversationParticipant } from '@meeshy/shared/utils/participant-helpers';
 import { participantListUserSelect } from './utils/participant-projection';
 import {
   canViewExactMemberCount,
@@ -229,7 +229,7 @@ export function registerParticipantReadRoutes(
         const whereConditions = {
           conversationId,
           isActive: true,
-          ...(onlineOnlyFilter ? onlineOnlyWhere(onlineOnlyFilter) : {}),
+          ...(onlineOnlyFilter ? await onlineOnlyWhere(prisma, conversationId, onlineOnlyFilter) : {}),
           ...(role ? { role: role.toLowerCase() } : {}),
           ...(searchTerm ? { displayName: { contains: searchTerm, mode: 'insensitive' as const } } : {})
         };
@@ -462,7 +462,7 @@ export function registerParticipantReadRoutes(
       // le corps.
       const participant = await prisma.participant.findFirst({
         where: { id: participantId, conversationId },
-        include: { user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true, deactivatedAt: true } } }
+        include: { user: { select: { id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true, deactivatedAt: true, isOnline: true, lastActiveAt: true } } }
       });
 
       if (!participant) {
@@ -593,7 +593,7 @@ export function registerParticipantReadRoutes(
           })
         : presenceFor(presenceViewer, new Map(), null);
       const gatedPresence = applyPresenceVisibilityAsOffline(
-        { isOnline: participant.isOnline ?? null, lastActiveAt: participant.lastActiveAt ?? null },
+        participantActivity(participant),
         participantPresence
       );
 

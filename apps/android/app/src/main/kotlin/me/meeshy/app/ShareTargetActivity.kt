@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import me.meeshy.app.chat.IncomingShareSheetHost
 import me.meeshy.app.composer.inbound.ComposerSeedLaunch
@@ -31,6 +32,7 @@ import me.meeshy.app.share.canEditInStudio
 import me.meeshy.app.share.guestRefusalMessages
 import me.meeshy.app.share.shortfallMessages
 import me.meeshy.app.share.tooLargeMessages
+import me.meeshy.feature.kernel.R as KernelR
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.ui.component.LocalMediaBaseUrl
@@ -108,7 +110,10 @@ class ShareTargetActivity : ComponentActivity() {
         LaunchedEffect(Unit) { kernelKeep.refresh() }
         if (intake.keptInKernel) {
             // Lu en mémoire (ou refusé, l'application le dit) : le code du Kernel se saisit dans Meeshy, et les copies s'effacent.
-            LaunchedEffect(preparing) { if (!preparing) openApp() }
+            LaunchedEffect(Unit) {
+                kernelKeep.isPreparing.first { !it }
+                openApp()
+            }
             KernelKeepPreparingIndicator(preparing)
             return
         }
@@ -120,9 +125,17 @@ class ShareTargetActivity : ComponentActivity() {
             onOpenConversation = ::openConversation,
             onEditInStudio = { openInStudio(ShareIntakeReader(inboundIntake::admitsSource).read(intent).admitted, intent?.type) }.takeIf { canEditInStudio(ready.items) && ready.guestRefusals.isEmpty() },
             onSendAttempted = intake::onSendAttempted,
-            onKeepInKernel = { text: String?, items: List<MediaUploadItem> -> intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items), text) }
+            onKeepInKernel = ::keepInKernel
                 .takeIf { kernelOffered && ready.guestRefusals.isEmpty() },
         )
+    }
+
+    /** La garde ne part pas — une autre se prépare, ou le Kernel vient de se fermer : la feuille reste, et le dit. */
+    private fun keepInKernel(text: String?, items: List<MediaUploadItem>) {
+        intake.keptInKernel = kernelKeep.keepShared(sharedFiles(items), text)
+        if (intake.keptInKernel) return
+        val reason = if (kernelKeep.isPreparing.value) KernelR.string.kernel_keep_preparing else KernelR.string.kernel_error_unavailable
+        Toast.makeText(this, reason, Toast.LENGTH_LONG).show()
     }
 
     private fun sharedFiles(items: List<MediaUploadItem>): List<KernelSharedFile> = items.map { item ->

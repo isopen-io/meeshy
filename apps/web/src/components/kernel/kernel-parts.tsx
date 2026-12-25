@@ -1,0 +1,136 @@
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
+
+import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
+import { GlyphSvg, type GlyphShape } from '@/components/glyph';
+import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
+import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
+
+const TextContext = createContext<KernelText | null>(null);
+export const KernelTextProvider = TextContext.Provider;
+
+export function useKernelText(): KernelText {
+  const text = useContext(TextContext);
+  if (text === null) throw new Error('KernelTextProvider absent');
+  return text;
+}
+
+export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
+  RECENTS: 'kernel.home.recents',
+  IMAGE: 'kernel.category.image',
+  VIDEO: 'kernel.category.video',
+  DOCUMENT: 'kernel.category.document',
+  AUDIO: 'kernel.category.audio',
+};
+
+const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
+  unavailable: 'kernel.error.unavailable',
+  offline: 'kernel.web.offline',
+  locked: 'kernel.error.locked',
+  password: 'kernel.error.password',
+  'password-not-set': 'kernel.destroy.needsPassword',
+  'too-many-attempts': 'kernel.error.passwordAttempts.later',
+  'too-many-code-changes': 'kernel.error.codeChanges',
+  'category-closed': 'kernel.error.categoryClosed',
+  'code-not-proven': 'kernel.error.codeNotProven',
+  destroyed: 'kernel.error.destroyed',
+  interrupted: 'kernel.error.interrupted',
+  'opening-in-progress': 'kernel.error.in_progress',
+  full: 'kernel.error.full',
+  'too-large': 'kernel.keep.tooLarge',
+  generic: 'kernel.error.generic',
+};
+
+export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
+
+export const INK = { color: 'var(--color-ios-ink)' } as const;
+export const INK_2 = { color: 'var(--color-ios-ink-2)' } as const;
+export const CARD = { backgroundColor: 'var(--color-ios-card)' } as const;
+export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
+
+export function HeaderButton({ glyph, label, onClick, data, mirrored = false }: { readonly glyph: GlyphShape; readonly label: string; readonly onClick: () => void; readonly data?: string; readonly mirrored?: boolean }) {
+  return (
+    <button type="button" aria-label={label} title={label} data-kernel-action={data} onClick={onClick} className={`${CHROME_ACTION_HIT_CLASS} ${FOCUS}`} style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}>
+      <ChromeActionDisc>
+        <GlyphSvg glyph={glyph} size={16} {...(mirrored ? { className: 'rtl:-scale-x-100' } : {})} />
+      </ChromeActionDisc>
+    </button>
+  );
+}
+
+export function TextButton({ children, onClick, disabled = false, danger = false, data }: { readonly children: ReactNode; readonly onClick: () => void; readonly disabled?: boolean; readonly danger?: boolean; readonly data?: string }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} data-kernel-action={data} className={`btn-press rounded-chip px-4 text-body font-medium disabled:opacity-50 ${FOCUS}`} style={{ minHeight: 44, color: danger ? 'var(--color-error)' : 'var(--color-ios-brand)' }}>
+      {children}
+    </button>
+  );
+}
+
+/** Un conteneur qui prend le focus sans se cerner : `:focus-visible` pose un anneau ET un halo, les deux s'éteignent. */
+export const QUIET_FOCUS = 'outline-none focus-visible:shadow-none';
+
+/** Le geste qui a mené ici a emporté son bouton : le focus vient au contenu, à chaque `turn`. S'il est ailleurs, il y reste. */
+export function useFocusWhenLost(ref: RefObject<HTMLElement | null>, turn = ''): void {
+  useEffect(() => {
+    if (document.activeElement === null || document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
+  }, [ref, turn]);
+}
+
+/** Une liste qui n'a pas pu se charger : ce qui bloque, et le geste qui la redemande quand il peut aboutir. */
+export function LoadProblem({ message, onRetry, data = 'load-retry' }: { readonly message: string; readonly onRetry: (() => void) | null; readonly data?: string }) {
+  const text = useKernelText();
+  return (
+    <div data-load-problem className="grid justify-items-center gap-1 py-4 text-center">
+      <p role="alert" className="text-body" style={INK_2}>
+        {message}
+      </p>
+      {onRetry === null ? null : (
+        <TextButton data={data} onClick={onRetry}>
+          {text.say('kernel.retry')}
+        </TextButton>
+      )}
+    </div>
+  );
+}
+
+/** Un écran centré : une figure, un titre, une phrase, puis ce qu'on peut faire. */
+export function KernelNoticeView({ glyph, title, body, danger = false, children }: { readonly glyph: GlyphShape; readonly title: string; readonly body?: string | undefined; readonly danger?: boolean; readonly children?: ReactNode }) {
+  return (
+    <section className="mx-auto grid w-full max-w-md justify-items-center gap-4 py-8 text-center">
+      <span aria-hidden="true" className="grid size-16 place-items-center rounded-full" style={{ ...CARD, color: danger ? 'var(--color-error)' : 'var(--color-ios-brand)' }}>
+        <GlyphSvg glyph={glyph} size={28} />
+      </span>
+      <h2 className="text-thread font-semibold" style={INK} tabIndex={-1}>
+        {title}
+      </h2>
+      {body === undefined ? null : (
+        <p className="text-body" style={INK_2}>
+          {body}
+        </p>
+      )}
+      {children === undefined ? null : <div className="grid w-full gap-2">{children}</div>}
+    </section>
+  );
+}
+
+/** L'adresse `blob:` d'un contenu en clair vit exactement le temps de ce qui l'affiche. */
+export function useBlobUrl(source: Blob | null): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (source === null) return setUrl(null);
+    const made = URL.createObjectURL(source);
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [source]);
+  return url;
+}
+
+/** La pastille numérotée d'un élément retenu : la même sur mes Scènes et dans My Kernel. */
+export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: number; readonly tint?: string }) {
+  const { language } = useKernelText();
+  return (
+    <span aria-hidden="true" data-kernel-rank={rank} className="grid size-6 shrink-0 place-items-center rounded-full text-chip font-bold tabular-nums text-ios-on-brand" style={{ backgroundColor: tint }}>
+      {rank.toLocaleString(language)}
+    </span>
+  );
+}

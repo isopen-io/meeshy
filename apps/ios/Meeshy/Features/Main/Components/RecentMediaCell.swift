@@ -50,12 +50,16 @@ struct RecentMediaCell: View {
     let onEditTap: () -> Void
     /// G5 (#22800) : « Ajouter au Kernel » sous la rangée compacte ; `nil` ⇒ absent.
     var onKeepInKernel: (() -> Void)? = nil
+    /// G5 (#22961) : la photothèque s'écrit ; sinon ni « Favori » ni « Supprimer de Photos ».
+    var editsLibrary = false
+    var onDeleteFromPhotos: () -> Void = {}
     /// Le cercle (o) SÉLECTIONNE sans joindre (#25154) ; `nil`, il n'est qu'un repère.
     var onCircle: (() -> Void)? = nil
     /// À une image par rangée, la vidéo se joue dans sa tuile (#25156) ; `nil`, pas de contrôles.
     var inline: RecentMediaInlinePlayer? = nil
 
     @State private var thumbnail: UIImage?
+    @State private var favorite = RecentMediaFavorite()
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
@@ -129,6 +133,7 @@ struct RecentMediaCell: View {
             }
         }
         .overlay(alignment: .topTrailing) { circleButton }
+        .adaptiveOnChange(of: asset.isFavorite) { _, _ in favorite.forget() }
         .modifier(ElasticPress())
         .onAppear { model.cacheThumbnails(aroundRank: rank, columns: columns, pixelSide: cell * displayScale) }
     }
@@ -174,6 +179,25 @@ struct RecentMediaCell: View {
             Button(action: onKeepInKernel) {
                 Label(MessageActionVerb.keepInKernel.label, systemImage: MessageActionVerb.keepInKernel.symbol)
             }
+        }
+        if editsLibrary { libraryActions }
+    }
+
+    /// Le favori de la photothèque, puis la suppression, que le système fait confirmer.
+    @ViewBuilder private var libraryActions: some View {
+        Toggle(isOn: Binding(get: { favorite.shown(asset.isFavorite) }, set: { toggleFavorite($0) })) {
+            Label(RecentMediaLibraryCopy.favorite, systemImage: "heart")
+        }
+        Button(role: .destructive, action: onDeleteFromPhotos) {
+            Label(RecentMediaLibraryCopy.delete, systemImage: "trash")
+        }
+    }
+
+    private func toggleFavorite(_ isFavorite: Bool) {
+        favorite.choose(isFavorite)
+        let assetId = asset.localIdentifier
+        Task {
+            do { try await RecentMediaLibrary.setFavorite(isFavorite, assetId: assetId) } catch { favorite.forget() }
         }
     }
 
@@ -221,20 +245,31 @@ struct ComposerSelectionCircle: View {
         VStack {
             HStack {
                 Spacer()
-                ZStack {
-                    Circle()
-                        .fill(number != nil ? tint : Color.black.opacity(0.25))
-                        .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
-                        .frame(width: 22, height: 22)
-                    if let number {
-                        Text("\(number)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.white)
-                    }
-                }
-                .padding(MeeshySpacing.xs)
+                ComposerSelectionBadge(number: number, tint: tint)
+                    .padding(MeeshySpacing.xs)
             }
             Spacer()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le cercle seul, pour une ligne de liste.
+struct ComposerSelectionBadge: View {
+    let number: Int?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(number != nil ? tint : Color.black.opacity(0.25))
+                .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
+                .frame(width: 22, height: 22)
+            if let number {
+                Text("\(number)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.white)
+            }
         }
         .accessibilityHidden(true)
     }

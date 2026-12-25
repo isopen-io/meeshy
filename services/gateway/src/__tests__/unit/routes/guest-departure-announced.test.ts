@@ -243,12 +243,12 @@ describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui 
     const h = harness();
     const emitted: Emitted[] = [];
     const chain = (rooms: readonly string[]): any => ({
-      to: (room: string) => chain([...rooms, room]),
+      to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
       emit: (event: string, payload: Record<string, unknown>) => {
         for (const room of rooms) emitted.push({ room, event, payload });
       },
     });
-    (h as any).io = { to: (room: string) => chain([room]), in: h.io.in };
+    (h as any).io = { to: (room: string | string[]) => chain([room].flat()), in: h.io.in };
     (h as any).emitted = emitted;
     const rows = [
       { id: ADMIN_PARTICIPANT, userId: ADMIN_USER, role: 'admin', user: { role: 'USER' } },

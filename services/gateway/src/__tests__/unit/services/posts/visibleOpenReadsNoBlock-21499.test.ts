@@ -69,7 +69,7 @@ function fauxPrisma(base: Base) {
     if (model === 'postMention' && method === 'findUnique') return base.reference;
     if (model === 'user' && method === 'findUnique') return { blockedUserIds: [] };
     if (method === 'count') return 0;
-    if (method.startsWith('findMany')) return [];
+    if (method.startsWith('findMany') || method === 'findRaw') return [];
     if (method === 'updateMany' || method === 'createMany') return { count: 0 };
     if (method === 'upsert' || method === 'create' || method === 'update') return {};
     return null;

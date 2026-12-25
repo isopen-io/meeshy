@@ -19,11 +19,19 @@
  * et fait crier au loup à chaque publication d'un auteur à exactement 500 amis.
  *
  * Portée du témoin : sur une requête sans `distinct` (les amitiés) il est EXACT —
- * une 501e ligne existe si et seulement si la base en avait plus de 500. Sur une
- * requête `distinct` (commentaires, réactions) il reste un signal SUFFISANT : il
- * ne se déclenche jamais à tort, mais il peut se taire sur une troncature que la
- * déduplication a repliée en deçà de la borne. Le seau où la troncature est de
- * loin la plus probable — un auteur à plus de 500 amis est banal, un post à plus
- * de 500 commentateurs distincts ne l'est pas — est celui où le compte est exact.
+ * une 501e ligne existe si et seulement si la base en avait plus de 500. Les
+ * engagés d'un post se comptent autrement : `FANOUT_ENGAGEMENT_WINDOW`.
  */
 export const FANOUT_ROW_CAP = 500;
+
+/**
+ * Combien des derniers gestes d'un post (commentaires, réactions) se relisent
+ * pour trouver qui s'y est engagé (#26460). Une même personne peut en porter
+ * beaucoup, d'où une fenêtre plus large que la borne de diffusion.
+ *
+ * Pas de `distinct` : sur MongoDB, Prisma dédoublonne en mémoire APRÈS avoir tout
+ * lu, donc `take` ne bornait rien et chaque commentaire relisait tout le post. La
+ * requête prend `FANOUT_ENGAGEMENT_WINDOW + 1` lignes, la dernière en témoin : au-delà,
+ * une personne engagée plus tôt n'est plus prévenue, et le seau se dit tronqué.
+ */
+export const FANOUT_ENGAGEMENT_WINDOW = 1_000;

@@ -26,6 +26,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { findFirstIn, type MongoDocument } from '../../../helpers/mongo-where';
 
@@ -79,7 +80,7 @@ const PUBLICATION: MongoDocument = {
 function monter(blocage: Blocage, options: { reference?: boolean } = {}) {
   const lectures = { blocage: 0 };
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async () => (blocage === 'alice-a-bloque' ? [{ id: ALICE }] : [])),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: blocage === 'carol-a-bloque' ? [ALICE] : [] })),
       findFirst: jest.fn<any>(async ({ where }: any) => {
@@ -91,7 +92,7 @@ function monter(blocage: Blocage, options: { reference?: boolean } = {}) {
           ? { id: 'x' }
           : null;
       }),
-    },
+    }),
     participant: { findMany: jest.fn<any>(async () => []) },
     friendRequest: { findMany: jest.fn<any>(async () => []) },
     communityMember: { findMany: jest.fn<any>(async () => []) },

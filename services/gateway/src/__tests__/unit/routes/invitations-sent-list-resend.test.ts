@@ -267,6 +267,19 @@ describe('POST /invitations/email/:id/resend — une relance par 72 h, trois au 
     expect(res.statusCode).toBe(503);
     expect(prisma.emailInvitation.updateMany).not.toHaveBeenCalled();
   });
+
+  it('rend la relance quand tous les fournisseurs ont échoué, sans attendre 72 h', async () => {
+    const { app, prisma, sendInvitationEmail } = await buildApp(store());
+    sendInvitationEmail.mockResolvedValue({ success: false, error: 'All providers failed' });
+    const res = await app.inject({ method: 'POST', url: `/invitations/email/${INVITATION_ID}/resend` });
+    await app.close();
+
+    expect(res.statusCode).toBe(503);
+    expect(res.json().code).toBe('EMAIL_UNAVAILABLE');
+    expect(prisma.emailInvitation.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: { resendCount: 0, lastResentAt: null },
+    }));
+  });
 });
 
 describe('POST /invitations/email/opt-out — l’invité ne veut plus d’invitation', () => {

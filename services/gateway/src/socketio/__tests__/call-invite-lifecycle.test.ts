@@ -2,6 +2,7 @@ import { describe, it, expect } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 import { createCallInvitationLifecycle, type PendingCallInvitation } from '../call-invite-lifecycle';
+import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
 
 const CALL = '64b7f0c2a1b2c3d4e5f60718';
 const CONV = '64b7f0c2a1b2c3d4e5f60719';
@@ -35,7 +36,9 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
   const missed: unknown[] = [];
   const timers: { fn: () => void; ms: number; cancelled: boolean }[] = [];
   const conversationReads: unknown[] = [];
+  const armed: string[] = [];
   const lifecycle = createCallInvitationLifecycle({
+    onArmed: ({ callId, inviteeUserId }) => void armed.push(`${callId}:${inviteeUserId}`),
     prisma: {
       callSession: {
         findUnique: async () => ({
@@ -64,18 +67,18 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
       (handle as { cancelled: boolean }).cancelled = true;
     },
   });
-  const io = {
+  const io = withLocalRooms({
     to: (room: string | readonly string[]) => ({
       emit: (event: string, payload: unknown) => void emitted.push({ room: typeof room === 'string' ? room : room.join(','), event, payload }),
     }),
     in: (room: string) => ({ fetchSockets: async () => (room === `user:${LEA}` ? leaSockets : []) }),
-  } as never;
+  }) as never;
   const fire = async () => {
     const live = timers.filter((t) => !t.cancelled);
     live.forEach((t) => t.fn());
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { lifecycle, io, state, emitted, pushes, missed, timers, fire, conversationReads };
+  return { lifecycle, io, state, emitted, pushes, missed, timers, fire, conversationReads, armed };
 };
 
 const cancelPushTo = (userId: string) =>
@@ -91,6 +94,15 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
     h.lifecycle.arm(h.io, invitation());
 
     expect(h.timers.map((t) => t.ms)).toEqual([CALL_RING_TIMEOUT_MS]);
+  });
+
+  it('#26465 — annonce chaque sonnerie, la première comme les suivantes : un refus d’avant ne vaut plus', () => {
+    const h = harness();
+
+    h.lifecycle.arm(h.io, invitation());
+    h.lifecycle.arm(h.io, invitation());
+
+    expect(h.armed).toEqual([`${CALL}:${LEA}`, `${CALL}:${LEA}`]);
   });
 
   it('sans réponse : l’appel apprend call:invite-expired, la sonnerie de l’invitée s’arrête et elle trouve un appel manqué', async () => {

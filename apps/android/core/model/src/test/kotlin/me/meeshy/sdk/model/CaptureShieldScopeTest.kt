@@ -38,6 +38,18 @@ class CaptureShieldScopeTest {
     }
 
     @Test
+    fun `a piece carried twice follows its most protected copy (#26446)`() {
+        val viewOnce = MessageExitOffer(ContentExitLaw.ViewOnce, holdsBlur = false, isEncrypted = false)
+        val copies = listOf(MessageExitOffer.Unrestricted to listOf("twin", "own"), viewOnce to listOf("twin"))
+        listOf(copies, copies.reversed()).forEach { messages ->
+            val scope = MessageExitOffer.captureShieldScope(messages, surfaceAnnounces = true)
+            assertThat(scope.shields("twin")).isTrue()
+            assertThat(scope.shields("own")).isFalse()
+            assertThat(MessageExitOffer.savablePieceIds(messages)).containsExactly("own")
+        }
+    }
+
+    @Test
     fun `a blurred message leaves every capture black but declares nothing (#18831)`() {
         val blurred = MessageExitOffer(ContentExitLaw.Ordinary, holdsBlur = true, isEncrypted = false)
         assertThat(blurred.capture).isEqualTo(ContentExitLaw.CaptureVerdict.BLOCKED)

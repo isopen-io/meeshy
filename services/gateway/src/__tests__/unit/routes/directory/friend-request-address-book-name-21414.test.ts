@@ -60,7 +60,7 @@ function prismaDouble(carnet: Record<string, string>) {
       findUnique: jest.fn<any>(async () => null),
       upsert: jest.fn<any>(async (args: any) => ({ ...args.create, tags: [], version: 1 })),
     },
-    participant: { findFirst: jest.fn<any>(async () => ({ id: 'p1' })) },
+    participant: { findFirst: jest.fn<any>(async () => ({ id: 'p1' })), findMany: jest.fn<any>(async () => []) },
     user: {
       // #13933 — « l'un a-t-il bloqué l'autre ? », relu avant d'accepter (`isBlockedBetween`).
       findFirst: jest.fn<any>(async () => null),

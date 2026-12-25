@@ -361,9 +361,10 @@ describe('#25240 — non-régression : ce que le lot ne change pas', () => {
  * Mesuré sur le code d'AVANT #25240 (sortie gardée avec le lot) : un `start`
  * puis un `stop` nominaux paient chacun la loi des cercles — une lecture de
  * niveaux, une d'acceptations, deux de comptes (blocage, personnes), une de
- * participation. Le lot n'en ajoute aucune.
+ * participation. Le lot n'en ajoute aucune. Depuis #26459 le `stop` ne relit plus
+ * la participation : il repose la loi à ceux que le `start` a atteints.
  */
-const NOMINAL_READS = { levels: 2, friendRequests: 2, users: 4, participants: 2 };
+const NOMINAL_READS = { levels: 2, friendRequests: 2, users: 4, participants: 1 };
 
 /**
  * Le chemin RETENU, mesuré avec le lot : la loi des cercles (une lecture de

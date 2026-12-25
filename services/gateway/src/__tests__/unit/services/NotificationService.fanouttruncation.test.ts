@@ -56,7 +56,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
       createMany: jest.fn(),
     },
     notificationPreference: { findUnique: jest.fn() },
-    user: { findUnique: jest.fn(), findMany: jest.fn() },
+    user: { findUnique: jest.fn(), findMany: jest.fn(), findRaw: jest.fn(async () => []) },
     userPreferences: { findUnique: jest.fn() },
     post: { findUnique: jest.fn(), findFirst: jest.fn() },
     postComment: { findMany: jest.fn() },

@@ -819,7 +819,7 @@ export function registerCommentRoutes(
       void retractReactionNotifications(
         prisma,
         {
-          subject: { kind: 'comment', id: commentId },
+          subject: { kind: 'comment', id: commentId, recipientId: result.authorId },
           actorId: authContext.registeredUser.id,
           emoji: result.removedEmoji ?? emoji ?? '',
         },

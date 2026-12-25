@@ -1,10 +1,11 @@
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
 import { cleanupExpiredSessions } from './SessionService';
 import { AffiliateTrackingService } from './AffiliateTrackingService';
 import { EngagementQuotas } from './engagement/EngagementQuotas';
 import { SignupActiveDaysRecorder } from './game/SignupActiveDays';
 import { repairOrphanedMessageSenders } from './messaging/repairOrphanedMessageSenders';
+import { eraseReactionsOfDeparting } from './reactions/departingReactions';
 import { revokeShareLinkGuests, type GuestSocketRegistry } from '../socketio/revokeShareLinkGuests';
 import type { DepartedMemberEphemeralState } from '../socketio/endConversationMembership';
 
@@ -36,17 +37,19 @@ export async function cleanupExpiredData(prisma: PrismaClient, live: ShareLinkRe
   try {
     const expiredBefore = new Date(Date.now() - ANONYMOUS_PARTICIPANT_TTL_MS);
 
-    const expiredAnonymousSessions = await prisma.participant.deleteMany({
-      where: {
-        type: 'anonymous',
-        lastActiveAt: { lt: expiredBefore },
-        // Un anonyme qui a ÉCRIT reste (#6501). `Message.sender` est une
-        // relation REQUISE : le retirer rendait chacun de ses messages
-        // orphelin, et UN orphelin suffit à faire rejeter par Prisma toute
-        // lecture de la conversation — pour tous ses membres.
-        sentMessages: { none: {} },
-      },
-    });
+    const expiredGuests = {
+      type: 'anonymous',
+      lastActiveAt: { lt: expiredBefore },
+      // Un anonyme qui a ÉCRIT reste (#6501). `Message.sender` est une
+      // relation REQUISE : le retirer rendait chacun de ses messages
+      // orphelin, et UN orphelin suffit à faire rejeter par Prisma toute
+      // lecture de la conversation — pour tous ses membres.
+      sentMessages: { none: {} },
+    } satisfies Prisma.ParticipantWhereInput;
+    const guests = await prisma.participant.findMany({ where: expiredGuests, select: { id: true } });
+    await eraseReactionsOfDeparting(prisma, guests.map(({ id }) => id));
+
+    const expiredAnonymousSessions = await prisma.participant.deleteMany({ where: expiredGuests });
 
     if (expiredAnonymousSessions.count > 0) {
       logger.info(`🧹 ${expiredAnonymousSessions.count} sessions anonymes expirées supprimées`);

@@ -15,14 +15,16 @@
  *
  * Avant CHAQUE envoi, l'audience est rejugée par la loi : un lecteur qui l'a perdue (blocage, lien
  * baissé, compte parti) sort de l'épisode avec `withdrawn`, son accusé avec lui, et rien d'autre ne lui
- * part. Les envois partent HORS verrou ; APRÈS chacun, l'épisode est relu : s'il a pris fin entretemps,
- * ceux qu'on vient d'atteindre reçoivent la fin (et le push de fin s'ils ont reçu l'alerte) — jamais un
- * SOS fantôme chez un lecteur. Un SOS DISCRET ne pousse rien chez la personne. Jamais un message de conversation.
+ * part. Les envois partent HORS verrou, tous les lecteurs ensemble : un appareil lent ne retarde personne.
+ * APRÈS chacun, l'épisode est relu : s'il a pris fin entretemps, le lecteur qu'on vient d'atteindre reçoit
+ * la fin (et le push de fin s'il a reçu l'alerte) — jamais un SOS fantôme chez un lecteur. Un SOS DISCRET ne pousse rien chez la personne. Jamais un message de conversation.
  */
 import type { SosAck, SosAckKind, SosEndedEventData, SosEndedReason, SosStartedEventData, SosOwnState, SosPosition, SosSnapshot, SosState, SosTrigger, SosBattery, SosVia } from '@meeshy/shared/types/sos';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { isSosLive, servedSos, sosAckStep, sosEmergencyNumberDue, sosEscalationDue, sosOwnState, sosPositionStep } from '@meeshy/shared/utils/sos';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import { sosAudience, type SosDb } from './sosAccess';
 import { activeSosEmitters, amongActiveSos, clearSos, readSos, storeSos, withSosLock, type SosCache, type StoredSos } from './sosStore';
@@ -47,9 +49,18 @@ export type SosRelayDeps = {
   readonly push: (push: SosPush) => Promise<boolean>;
 };
 
+type SosReaderEntry = { readonly userId: string; readonly via: SosVia };
+
 export type SosTriggerOutcome = { readonly kind: 'started' | 'already'; readonly state: SosOwnState; readonly reached: number };
 export type SosAckOutcome = 'recorded' | 'unchanged' | 'not-found';
 
+const logger = enhancedLogger.child({ module: 'SosRelay' });
+/** Les pushs d'un même envoi partent ensemble, sans dépasser ce nombre en vol. */
+const PUSHES_IN_FLIGHT = 20;
+const SWEEPS_IN_FLIGHT = 20;
+
+const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
+const succeeded = (outcome: PromiseSettledResult<boolean> | undefined): boolean => outcome?.status === 'fulfilled' && outcome.value;
 const iso = (deps: SosRelayDeps): string => new Date(deps.now()).toISOString();
 const nowDate = (deps: SosRelayDeps): Date => new Date(deps.now());
 
@@ -71,25 +82,14 @@ const pushSafely = (deps: SosRelayDeps, push: SosPush): Promise<boolean> => deps
 
 const liveOrNull = (deps: SosRelayDeps, stored: StoredSos | null): StoredSos | null => (stored && isSosLive(stored, iso(deps)) ? stored : null);
 
-const stateFor = (emitterId: string, stored: StoredSos, reader: { readonly userId: string; readonly via: SosVia }): SosState =>
+const stateFor = (emitterId: string, stored: StoredSos, reader: SosReaderEntry): SosState =>
   servedSos({ userId: emitterId, readerId: reader.userId, via: reader.via, record: stored });
 
-/** La fin chez UN lecteur : l'événement, et le push de fin s'il avait reçu l'alerte. */
+/** La fin : l'événement à tous d'abord, puis, ensemble, le push de fin à ceux qui avaient reçu l'alerte. */
 async function sendEnded(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readerIds: readonly string[], reason: SosEndedReason): Promise<void> {
-  for (const readerId of readerIds) {
-    emitEnded(deps, readerId, { userId: emitterId, reason, startedAt: stored.startedAt });
-    if (stored.deliveredTo.includes(readerId)) await pushSafely(deps, { toUserId: readerId, emitterId, kind: 'ended', discreet: stored.discreet });
-  }
-}
-
-/** L'alerte vers les nouveaux lecteurs : l'événement, puis le push ; rend ceux dont un appareil l'a reçue. */
-async function sendStarted(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readers: readonly { readonly userId: string; readonly via: SosVia }[]): Promise<readonly string[]> {
-  const delivered: string[] = [];
-  for (const reader of readers) {
-    emitStarted(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, stored, reader) });
-    if (await pushSafely(deps, { toUserId: reader.userId, emitterId, kind: 'alert', discreet: stored.discreet })) delivered.push(reader.userId);
-  }
-  return delivered;
+  readerIds.forEach((readerId) => emitEnded(deps, readerId, { userId: emitterId, reason, startedAt: stored.startedAt }));
+  const alerted = readerIds.filter((readerId) => stored.deliveredTo.includes(readerId));
+  await settleWithConcurrency(alerted, PUSHES_IN_FLIGHT, (readerId) => pushSafely(deps, { toUserId: readerId, emitterId, kind: 'ended', discreet: stored.discreet }));
 }
 
 /** Le même épisode est-il toujours en cours ? Lu sans verrou : une lecture Redis est atomique. */
@@ -102,8 +102,6 @@ async function sendUpdated(deps: SosRelayDeps, emitterId: string, stored: Stored
   if (readers.length === 0 || (await sameEpisode(deps, emitterId, stored.startedAt))) return;
   for (const reader of readers) emitEnded(deps, reader.userId, { userId: emitterId, reason: 'ended', startedAt: stored.startedAt });
 }
-
-type SosReaderEntry = { readonly userId: string; readonly via: SosVia };
 
 /** Retire de l'épisode les lecteurs sortis : leur chemin, leur livraison ET leur accusé (sinon il bloquerait l'escalade). */
 const withoutReaders = (stored: StoredSos, departed: readonly string[]): StoredSos => {
@@ -125,17 +123,16 @@ async function rejudged(deps: SosRelayDeps, emitterId: string, stored: StoredSos
 }
 
 /**
- * Inscrit, sous le verrou, les lecteurs atteints par push : eux seuls recevront le push de fin. Rend
+ * Inscrit, sous le verrou, un lecteur dont un appareil a reçu l'alerte : lui seul recevra le push de fin. Rend
  * `false` quand l'épisode a pris fin pendant l'envoi. Verrou trop disputé : la relecture sans verrou tranche
  * (l'alerte est partie, la personne ne doit pas lire « réessayez »).
  */
-async function markDelivered(deps: SosRelayDeps, emitterId: string, stored: StoredSos, delivered: readonly string[]): Promise<boolean> {
-  if (delivered.length === 0) return sameEpisode(deps, emitterId, stored.startedAt);
+async function markDelivered(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readerId: string): Promise<boolean> {
   try {
     return await withSosLock(deps.cache, emitterId, async () => {
       const current = liveOrNull(deps, await readSos(deps.cache, emitterId));
       if (!current || current.startedAt !== stored.startedAt) return false;
-      await storeSos(deps.cache, emitterId, { ...current, deliveredTo: [...new Set([...current.deliveredTo, ...delivered])] }, deps.now());
+      await storeSos(deps.cache, emitterId, { ...current, deliveredTo: [...new Set([...current.deliveredTo, readerId])] }, deps.now());
       return true;
     });
   } catch {
@@ -143,13 +140,29 @@ async function markDelivered(deps: SosRelayDeps, emitterId: string, stored: Stor
   }
 }
 
-/** L'alerte vers de nouveaux lecteurs ; si l'épisode a pris fin pendant la boucle, chacun reçoit aussitôt la fin. */
-async function alertReaders(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readers: readonly SosReaderEntry[]): Promise<readonly string[]> {
-  const delivered = await sendStarted(deps, emitterId, stored, readers);
-  if (await markDelivered(deps, emitterId, stored, delivered)) return delivered;
-  await sendEnded(deps, emitterId, { ...stored, deliveredTo: delivered }, readers.map((reader) => reader.userId), 'ended');
+/** Le push d'alerte vers UN lecteur, inscrit dès qu'un appareil l'a reçu ; si l'épisode a pris fin pendant l'envoi, la fin le suit aussitôt. */
+async function pushAlert(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readerId: string): Promise<boolean> {
+  const delivered = await pushSafely(deps, { toUserId: readerId, emitterId, kind: 'alert', discreet: stored.discreet });
+  const running = delivered ? await markDelivered(deps, emitterId, stored, readerId) : await sameEpisode(deps, emitterId, stored.startedAt);
+  if (!running) await sendEnded(deps, emitterId, { ...stored, deliveredTo: delivered ? [readerId] : [] }, [readerId], 'ended');
   return delivered;
 }
+
+/** L'alerte vers de nouveaux lecteurs : l'événement à tous d'abord, puis leurs pushs ensemble. Rend ceux dont un appareil l'a reçue. */
+async function alertReaders(deps: SosRelayDeps, emitterId: string, stored: StoredSos, readers: readonly SosReaderEntry[]): Promise<readonly string[]> {
+  readers.forEach((reader) => emitStarted(deps, reader.userId, { userId: emitterId, state: stateFor(emitterId, stored, reader) }));
+  const outcomes = await settleWithConcurrency(readers, PUSHES_IN_FLIGHT, (reader) => pushAlert(deps, emitterId, stored, reader.userId));
+  return readers.filter((_, index) => succeeded(outcomes[index])).map((reader) => reader.userId);
+}
+
+/**
+ * L'épisode précédent, échu sans avoir été annoncé, finit avant que le nouveau commence. Pas de push de fin à qui
+ * reçoit la nouvelle alerte : les deux partagent la même bannière, et la fin pourrait effacer l'alerte.
+ */
+const announceLapse = (deps: SosRelayDeps, emitterId: string, lapsed: StoredSos, next: StoredSos): Promise<void> => {
+  const alertedAgain = new Set(next.servedTo.map((reader) => reader.userId));
+  return sendEnded(deps, emitterId, { ...lapsed, deliveredTo: lapsed.deliveredTo.filter((id) => !alertedAgain.has(id)) }, lapsed.servedTo.map((reader) => reader.userId), 'expired');
+};
 
 /**
  * Le déclenchement. Un SOS déjà en cours ne relance aucune alerte : sa position et sa batterie se
@@ -182,8 +195,8 @@ export async function triggerSos(deps: SosRelayDeps, params: { readonly userId: 
     if (trigger.position) await updateSosPosition(deps, { userId, position: trigger.position, ...(trigger.battery ? { battery: trigger.battery } : {}) });
     return { kind: 'already', state: sosOwnState(step.stored), reached: step.stored.deliveredTo.length };
   }
-  if (step.lapsed) await sendEnded(deps, userId, step.lapsed, step.lapsed.servedTo.map((reader) => reader.userId), 'expired');
-  const delivered = await alertReaders(deps, userId, step.stored, step.stored.servedTo);
+  const lapse = step.lapsed ? announceLapse(deps, userId, step.lapsed, step.stored) : undefined;
+  const [delivered] = await Promise.all([alertReaders(deps, userId, step.stored, step.stored.servedTo), lapse]);
   return { kind: 'started', state: sosOwnState(step.stored), reached: delivered.length };
 }
 
@@ -248,7 +261,7 @@ export async function endSos(deps: SosRelayDeps, userId: string): Promise<boolea
 
 type SweepStep =
   | { readonly kind: 'expired'; readonly stored: StoredSos }
-  | { readonly kind: 'live'; readonly stored: StoredSos; readonly departed: readonly string[]; readonly before: StoredSos; readonly added: readonly { readonly userId: string; readonly via: SosVia }[]; readonly escalated: boolean; readonly emergency: boolean };
+  | { readonly kind: 'live'; readonly stored: StoredSos; readonly departed: readonly string[]; readonly before: StoredSos; readonly added: readonly SosReaderEntry[]; readonly escalated: boolean; readonly emergency: boolean };
 
 /** Une passe sur UN SOS : expiration, lecteurs sortis (et leurs accusés), escalade, numéro d'urgence. */
 async function sweepOne(deps: SosRelayDeps, emitterId: string): Promise<SweepStep | null> {
@@ -277,28 +290,40 @@ async function sweepOne(deps: SosRelayDeps, emitterId: string): Promise<SweepSte
   });
 }
 
-/** Le balayage : rend le nombre de SOS qui ont changé (expiration, escalade, numéro d'urgence). */
-export async function sweepSos(deps: SosRelayDeps): Promise<number> {
-  let changed = 0;
-  for (const emitterId of await activeSosEmitters(deps.cache)) {
-    const step = await sweepOne(deps, emitterId).catch(() => null);
-    if (!step) continue;
-    changed += 1;
-    if (step.kind === 'expired') {
-      await sendEnded(deps, emitterId, step.stored, step.stored.servedTo.map((reader) => reader.userId), 'expired');
-      continue;
-    }
-    await sendEnded(deps, emitterId, step.before, step.departed, 'withdrawn');
-    const addedIds = new Set(step.added.map((reader) => reader.userId));
-    const kept = step.stored.servedTo.filter((reader) => !addedIds.has(reader.userId));
-    if (step.escalated || step.departed.length > 0) await sendUpdated(deps, emitterId, step.stored, kept);
-    if (step.added.length > 0) await alertReaders(deps, emitterId, step.stored, step.added);
-    if (step.emergency) {
-      emitEmergencyDue(deps, emitterId, iso(deps));
-      if (!step.stored.discreet) await pushSafely(deps, { toUserId: emitterId, emitterId, kind: 'emergency', discreet: false });
-    }
+/** Ce qu'une passe envoie pour UN SOS : chaque envoi part sans attendre les autres. Rend `false` quand rien n'a changé. */
+async function sweepEmitter(deps: SosRelayDeps, emitterId: string): Promise<boolean> {
+  const step = await sweepOne(deps, emitterId);
+  if (!step) return false;
+  if (step.kind === 'expired') {
+    await sendEnded(deps, emitterId, step.stored, step.stored.servedTo.map((reader) => reader.userId), 'expired');
+    return true;
   }
-  return changed;
+  const addedIds = new Set(step.added.map((reader) => reader.userId));
+  const kept = step.stored.servedTo.filter((reader) => !addedIds.has(reader.userId));
+  await Promise.all([
+    sendEnded(deps, emitterId, step.before, step.departed, 'withdrawn'),
+    step.escalated || step.departed.length > 0 ? sendUpdated(deps, emitterId, step.stored, kept) : undefined,
+    alertReaders(deps, emitterId, step.stored, step.added),
+    step.emergency ? announceEmergencyNumber(deps, emitterId, step.stored) : undefined,
+  ]);
+  return true;
+}
+
+async function announceEmergencyNumber(deps: SosRelayDeps, emitterId: string, stored: StoredSos): Promise<void> {
+  emitEmergencyDue(deps, emitterId, iso(deps));
+  if (!stored.discreet) await pushSafely(deps, { toUserId: emitterId, emitterId, kind: 'emergency', discreet: false });
+}
+
+/**
+ * Le balayage : rend le nombre de SOS qui ont changé (expiration, escalade, numéro d'urgence). Un SOS lent ou en
+ * erreur ne retient pas les autres ; il est repris à la passe suivante.
+ */
+export async function sweepSos(deps: SosRelayDeps): Promise<number> {
+  const outcomes = await settleWithConcurrency(await activeSosEmitters(deps.cache), SWEEPS_IN_FLIGHT, (emitterId) => sweepEmitter(deps, emitterId));
+  outcomes.forEach((outcome) => {
+    if (outcome.status === 'rejected') logger.warn('SOS sweep step failed, retried on the next pass', { error: failureMessage(outcome.reason) });
+  });
+  return outcomes.filter(succeeded).length;
 }
 
 /** L'état propre de la personne en SOS, ou `null`. */

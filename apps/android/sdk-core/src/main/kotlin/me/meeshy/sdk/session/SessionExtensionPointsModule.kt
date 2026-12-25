@@ -18,4 +18,7 @@ public interface SessionExtensionPointsModule {
 
     @Multibinds
     public fun realtimeBindings(): Set<@JvmSuppressWildcards RealtimeBinding>
+
+    @Multibinds
+    public fun sessionEndingHooks(): Set<@JvmSuppressWildcards SessionEndingHook>
 }

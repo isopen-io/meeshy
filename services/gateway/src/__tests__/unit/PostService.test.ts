@@ -15,6 +15,7 @@ import { MediaService } from '../../services/MediaService';
 import type { PostReactionService } from '../../services/PostReactionService';
 import { PostType, PostVisibility } from '@meeshy/shared/prisma/client';
 import { createMockPrisma, makePost, createMockPostReactionService } from './post-service-mocks';
+import { reactionCounterWritesOf } from '../helpers/reaction-counter-writes';
 import { STORY_VIEW_RESET } from '../../services/posts/postCounters';
 
 // #13422 — ces bouchons ne modélisent pas l'existence des PostMedia : la garde
@@ -464,7 +465,7 @@ describe('PostService', () => {
     // jamais tenu à jour. Le réécrire à chaque like relisait TOUTES les
     // réactions du post (sans borne) pour recopier des identifiants que plus
     // personne ne lit. `likeCount` est tenu par `PostReactionService`
-    // (`updatePostReactionSummary`, recalcul depuis la table).
+    // (`services/reactions/reactionCounters`).
     it('délègue à addReaction et ne réécrit plus le Json legacy des réactions (#7406)', async () => {
       const createdAt = new Date('2025-01-01T00:00:00Z');
       (mockReactionService.addReaction as ReturnType<typeof jest.fn>)
@@ -2321,7 +2322,7 @@ describe('PostCommentService', () => {
 
       expect(prisma.postComment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: ['comment-1'] } },
+          where: { id: { in: ['comment-1'] }, deletedAt: { isSet: false } },
           data: { deletedAt: expect.any(Date) },
         }),
       );
@@ -2368,7 +2369,7 @@ describe('PostCommentService', () => {
       // The subtree soft-delete goes through updateMany …
       expect(prisma.postComment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: ['comment-1'] } },
+          where: { id: { in: ['comment-1'] }, deletedAt: { isSet: false } },
           data: { deletedAt: expect.any(Date) },
         }),
       );
@@ -2408,50 +2409,22 @@ describe('PostCommentService', () => {
       expect(result).toBeNull();
     });
 
-    it('upserts the reaction row (idempotent) and syncs likeCount = reactionCount = count(table)', async () => {
+    it('écrit la réaction, la compte, et rend les compteurs relus en base', async () => {
+      const reread = makeComment({ likeCount: 4, reactionCount: 4, reactionSummary: { '❤️': 4 } });
       prisma.postComment.findFirst.mockResolvedValue(makeComment());
-      prisma.commentReaction.upsert.mockResolvedValue({});
-      // Après l'upsert, la table contient 4 ❤️ → likeCount/reactionCount = 4.
-      prisma.commentReaction.groupBy.mockResolvedValue([{ emoji: '❤️', _count: { emoji: 4 } }]);
-      const updatedComment = makeComment({ likeCount: 4, reactionCount: 4, reactionSummary: { '❤️': 4 } });
-      prisma.postComment.update.mockResolvedValue(updatedComment);
+      prisma.commentReaction.create.mockResolvedValue({ id: 'r-1' });
+      prisma.postComment.findUnique.mockResolvedValue(reread);
 
       const result = await service.likeComment('comment-1', '0a0a0a0a0a0a0a0a0a0a0a01');
 
-      // Idempotent : un seul like par (commentId,userId,emoji) via la contrainte unique.
-      expect(prisma.commentReaction.upsert).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { comment_user_reaction_unique: { commentId: 'comment-1', userId: '0a0a0a0a0a0a0a0a0a0a0a01', emoji: '❤️' } },
-          create: { commentId: 'comment-1', userId: '0a0a0a0a0a0a0a0a0a0a0a01', emoji: '❤️' },
-          update: {},
-        }),
+      expect(prisma.commentReaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { commentId: 'comment-1', userId: '0a0a0a0a0a0a0a0a0a0a0a01', emoji: '❤️' } }),
       );
-      // Compteurs AUTORITAIRES depuis la table (pas d'increment aveugle).
-      expect(prisma.postComment.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'comment-1' },
-          data: { likeCount: 4, reactionCount: 4, reactionSummary: { '❤️': 4 } },
-        }),
-      );
-      expect(result).toEqual(updatedComment);
-    });
-
-    it('rebuilds reactionSummary per emoji from the table', async () => {
-      prisma.postComment.findFirst.mockResolvedValue(makeComment());
-      prisma.commentReaction.upsert.mockResolvedValue({});
-      prisma.commentReaction.groupBy.mockResolvedValue([
-        { emoji: '❤️', _count: { emoji: 2 } },
-        { emoji: '🔥', _count: { emoji: 1 } },
+      expect(reactionCounterWritesOf(prisma.$runCommandRaw)).toEqual([
+        { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 1, stamped: false },
+        { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: 0, stamped: true },
       ]);
-      prisma.postComment.update.mockResolvedValue(makeComment());
-
-      await service.likeComment('comment-1', '0a0a0a0a0a0a0a0a0a0a0a01', '🔥');
-
-      expect(prisma.postComment.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { likeCount: 3, reactionCount: 3, reactionSummary: { '❤️': 2, '🔥': 1 } },
-        }),
-      );
+      expect(result).toEqual(reread);
     });
   });
 
@@ -2467,47 +2440,27 @@ describe('PostCommentService', () => {
       expect(result).toBeNull();
     });
 
-    it('deletes the reaction row and syncs counters from the table', async () => {
+    it('efface la réaction, la décompte, et rend les compteurs relus avec l’emoji retiré', async () => {
+      const reread = makeComment({ likeCount: 1, reactionCount: 1, reactionSummary: { '❤️': 1 } });
       prisma.postComment.findFirst.mockResolvedValue(makeComment());
       // `unlikeComment` lit d'abord la pile TRIÉE : l'emoji demandé la restreint,
       // son absence la laisse entière, et la tête est la cible. Sans ce double,
       // aucune cible n'est trouvée et rien n'est supprimé.
       prisma.commentReaction.findMany.mockResolvedValue([{ emoji: '❤️' }]);
       prisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
-      prisma.commentReaction.groupBy.mockResolvedValue([{ emoji: '❤️', _count: { emoji: 1 } }]);
-      const updatedComment = makeComment({ likeCount: 1, reactionCount: 1, reactionSummary: { '❤️': 1 } });
-      prisma.postComment.update.mockResolvedValue(updatedComment);
+      prisma.postComment.findUnique.mockResolvedValue(reread);
 
       const result = await service.unlikeComment('comment-1', '0a0a0a0a0a0a0a0a0a0a0a01', '❤️');
 
       expect(prisma.commentReaction.deleteMany).toHaveBeenCalledWith({
         where: { commentId: 'comment-1', userId: '0a0a0a0a0a0a0a0a0a0a0a01', emoji: '❤️' },
       });
-      expect(prisma.postComment.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'comment-1' },
-          data: { likeCount: 1, reactionCount: 1, reactionSummary: { '❤️': 1 } },
-        }),
-      );
+      expect(reactionCounterWritesOf(prisma.$runCommandRaw)).toEqual([
+        { collection: 'PostComment', id: 'comment-1', emoji: '❤️', by: -1, stamped: true },
+      ]);
       // `removedEmoji` voyage AVEC le commentaire : la route diffuse ce que le
       // serveur a FAIT, jamais ce que le client a demandé.
-      expect(result).toEqual({ ...updatedComment, removedEmoji: '❤️' });
-    });
-
-    it('drops the emoji key (and zeroes counters) when the table is empty', async () => {
-      prisma.postComment.findFirst.mockResolvedValue(makeComment());
-      prisma.commentReaction.findMany.mockResolvedValue([{ emoji: '❤️' }]);
-      prisma.commentReaction.deleteMany.mockResolvedValue({ count: 1 });
-      prisma.commentReaction.groupBy.mockResolvedValue([]);
-      prisma.postComment.update.mockResolvedValue(makeComment());
-
-      await service.unlikeComment('comment-1', '0a0a0a0a0a0a0a0a0a0a0a01', '❤️');
-
-      expect(prisma.postComment.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: { likeCount: 0, reactionCount: 0, reactionSummary: {} },
-        }),
-      );
+      expect(result).toEqual({ ...reread, removedEmoji: '❤️' });
     });
   });
 });

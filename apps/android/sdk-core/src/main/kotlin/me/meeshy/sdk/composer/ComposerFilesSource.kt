@@ -207,7 +207,7 @@ internal class ComposerFileCopier(
     }
 
     /** Relu avant et après la copie : la ligne touchée peut être ancienne, et un téléchargement dure. */
-    private fun isSealed(file: ShareableFile): Boolean = seal(file.conversationId) != ConversationSeal.OPEN
+    private fun isSealed(file: ShareableFile): Boolean = !file.isPublished && seal(file.conversationId) != ConversationSeal.OPEN
 
     private suspend fun fill(target: File, file: ShareableFile): ComposerFileCopy {
         val held = shelf.file(file.attachmentId) ?: cached(file)
@@ -227,9 +227,15 @@ internal class ComposerFileCopier(
         return ComposerFileCopy.Ready(target)
     }
 
-    /** Une copie gardée n'attend pas un réseau lent : la question lui laisse [ASK_MILLIS]. */
-    private suspend fun addressOf(file: ShareableFile, waits: Boolean): AttachmentAddress =
-        if (waits) address(file.attachmentId) else withTimeoutOrNull(ASK_MILLIS) { address(file.attachmentId) } ?: AttachmentAddress.Unavailable
+    /**
+     * Une copie gardée n'attend pas un réseau lent : la question lui laisse [ASK_MILLIS]. Un média publié n'est pas une pièce
+     * jointe : la passerelle répondrait « disparue » à son identifiant, et son adresse suffit (#24446).
+     */
+    private suspend fun addressOf(file: ShareableFile, waits: Boolean): AttachmentAddress = when {
+        file.isPublished -> AttachmentAddress.Fresh(file.fileUrl)
+        waits -> address(file.attachmentId)
+        else -> withTimeoutOrNull(ASK_MILLIS) { address(file.attachmentId) } ?: AttachmentAddress.Unavailable
+    }
 
     private companion object {
         const val UNNAMED = "file"

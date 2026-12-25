@@ -146,6 +146,7 @@ fun PostDetailScreen(
         onDispose { viewModel.endDwellSession() }
     }
 
+    ProvidePostShownMedia(state.post?.id.orEmpty()) {
     MeeshyBackground {
         Scaffold(
             topBar = {
@@ -227,6 +228,7 @@ fun PostDetailScreen(
                 }
             }
         }
+    }
     }
 
     state.quoteComposer?.let { composer ->

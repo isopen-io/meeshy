@@ -80,6 +80,8 @@ class KernelGateLawsTest {
         assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Unavailable)).isEqualTo(KernelServed.NOT_SERVED)
         assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.NoVault)).isEqualTo(KernelServed.SERVED)
         assertThat(KernelEntryAvailability.verdict(error = IllegalStateException("réseau"))).isEqualTo(KernelServed.UNKNOWN)
+        assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Server(502))).isEqualTo(KernelServed.UNKNOWN)
+        assertThat(KernelEntryAvailability.verdict(error = KernelServiceError.Server(429))).isEqualTo(KernelServed.SERVED)
 
         assertThat(KernelEntryAvailability.isShown(KernelServed.SERVED, hasClient = true)).isTrue()
         assertThat(KernelEntryAvailability.isShown(KernelServed.SERVED, hasClient = false)).isFalse()
@@ -99,12 +101,5 @@ class KernelGateLawsTest {
     @Test
     fun `un mot attendu vide ne vaut jamais confirmation`() {
         assertThat(KernelConfirmLaw.mayDestroy(word = "", expected = "", password = "secret", submitting = false)).isFalse()
-    }
-
-    @Test
-    fun `la création exige l'aveu que personne ne pourra rendre le code, et ne part qu'une fois`() {
-        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = false)).isTrue()
-        assertThat(KernelConfirmLaw.mayCreate(understood = false, submitting = false)).isFalse()
-        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = true)).isFalse()
     }
 }

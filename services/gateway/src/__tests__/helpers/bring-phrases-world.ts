@@ -29,6 +29,7 @@ export function monde(opts: Monde = {}) {
   const started: Row[] = [];
   const own: Row[] = [];
   const readable = opts.conversation === undefined ? { id: CONV, encryptionMode: 'server' } : opts.conversation;
+  const shared = () => [opts.blind, readable ?? born[0]].flatMap((one) => (one ? [String(one.id)] : opts.failLookup ? [CONV] : []));
   const deps: BringPhraseDeps = {
     prisma: {
       user: { findUnique: async ({ where }: { where: { id: string } }) => ({
@@ -36,6 +37,7 @@ export function monde(opts: Monde = {}) {
         systemLanguage: opts.langs?.[where.id] ?? 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null,
       }) },
       conversation: {
+        findMany: async () => shared().map((id) => ({ id })),
         findFirst: async ({ where }: { where: { AND: unknown[] } }) => {
           if (opts.failLookup) throw new Error('db');
           const row = where.AND.length === 4 ? opts.blind : opts.blind ?? readable ?? born[0];
@@ -51,7 +53,9 @@ export function monde(opts: Monde = {}) {
       },
       participant: {
         findFirst: async ({ where }: { where: { userId: string } }) => (opts.member === false ? null : { id: `p-${where.userId}`, userId: where.userId }),
-        findMany: async () => (opts.creators ?? []).map((id) => ({ id: `p-${id}` })),
+        // Deux questions : les conversations d'une personne (`userId`), et les créateurs d'une conversation.
+        findMany: async ({ where }: { where: { userId?: string } }) =>
+          (where.userId === undefined ? (opts.creators ?? []).map((id) => ({ id: `p-${id}` })) : shared().map((conversationId) => ({ conversationId, role: 'member' }))),
       },
       ownConversationClock: { upsert: async (args: Row) => { own.push(args); return {}; } },
       message: {

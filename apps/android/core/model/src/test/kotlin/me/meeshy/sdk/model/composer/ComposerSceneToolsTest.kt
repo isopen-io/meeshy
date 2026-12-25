@@ -188,4 +188,14 @@ class ComposerSceneToolsTest {
         assertThat(ComposerSceneTools.moreEntries(base)).contains(ComposerMoreEntry.CAPTION)
         assertThat(ComposerSceneTools.moreEntries(base.copy(captionsSlides = false))).doesNotContain(ComposerMoreEntry.CAPTION)
     }
+
+    @Test
+    fun `letting others keep the render is offered only to a work being created, just before erasing everything`() {
+        val base = ComposerSceneTools.MoreInput(
+            editsSlides = true, animated = false, sceneEffects = emptyList(), exports = emptyList(), hasSomethingToErase = true,
+        )
+        assertThat(ComposerSceneTools.moreEntries(base)).doesNotContain(ComposerMoreEntry.ALLOW_KEEPING)
+        assertThat(ComposerSceneTools.moreEntries(base.copy(offersKeepingPermission = true)).takeLast(2))
+            .containsExactly(ComposerMoreEntry.ALLOW_KEEPING, ComposerMoreEntry.CLEAR_ALL).inOrder()
+    }
 }

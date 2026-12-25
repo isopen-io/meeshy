@@ -124,7 +124,7 @@ describe('targetWithout — la cible amputée', () => {
     const excepts: string[] = [];
     const cible = {
       excepts,
-      except(room: string) { excepts.push(room); return this; },
+      except(room: string | string[]) { excepts.push(...[room].flat()); return this; },
       emit: jest.fn(),
     };
     return cible;

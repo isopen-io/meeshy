@@ -35,6 +35,8 @@ import { MediaService } from './MediaService';
 import type { MediaStorage, MediaDuplicateResult } from './storage/MediaStorage';
 import type { OrphanMediaCleanupService } from './storage/OrphanMediaCleanupService';
 import { enhancedLogger } from '../utils/logger-enhanced';
+import { withRetry } from '../utils/write-conflict-retry';
+import { conversationIdsWith, idAmong } from './conversations/memberConversations';
 import { ZMQSingleton } from './ZmqSingleton';
 import { authorSelect, mediaInclude, postInclude } from './posts/postIncludes';
 import { projectReferencesForViewer, toPostReferences } from './posts/postReferences';
@@ -57,6 +59,7 @@ import { POST_MEDIA_FILE_COLUMNS, reclaimMediaRowBytes } from './posts/reclaimPo
 import { collectCaptureTracks } from './posts/collectCaptureTracks';
 import { withCanvasMedia } from './posts/canvasMediaClaims';
 import { videoSoundExtractionAllowed } from './posts/soundEligibility';
+import { keepingWritten, editMark } from './posts/keepPermission';
 import { orchestrateSoundCapture, type SoundCaptureVerdict } from './posts/soundCaptureVerdict';
 import { normalizeLanguageCode, normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace, type SharedPlace } from './location/sharedPlace';
@@ -70,6 +73,9 @@ import { unclaimedContentLanguage } from './posts/unclaimedContentLanguage';
 import { translateStoryContent } from './posts/storyContentTranslation';
 
 const log = enhancedLogger.child({ module: 'PostService' });
+
+/** Les langues d'une audience se lisent sur cet échantillon : cent personnes, cent conversations. */
+const AUDIENCE_SAMPLE = 100;
 
 interface StoryTextObjectRaw {
   id?: string;
@@ -160,6 +166,7 @@ export class PostService {
     repostOfId?: string;
     /** Opt-in auteur : extraction de la bande-son des VIDÉOS vers la bibliothèque de sons. */
     allowSoundExtraction?: boolean;
+    allowKeeping?: boolean;
     /**
      * Réglage AUTEUR posé à la publication (#3959) — désactive TOUT
      * commentaire sur ce post (`POST /posts/:postId/comments`, création et
@@ -328,6 +335,7 @@ export class PostService {
         storyEffects: (storyEffects as any) ?? undefined,
         allowSoundExtraction: videoSoundExtractionAllowed(data.allowSoundExtraction),
         commentsDisabled: data.commentsDisabled ?? false,
+        ...keepingWritten(data.allowKeeping, repostOfId),
         moodEmoji: data.moodEmoji,
         audioUrl: voice?.audioUrl,
         audioDuration: voice ? voice.audioDuration : data.audioDuration,
@@ -578,13 +586,11 @@ export class PostService {
    *  conversations communes). Partagée par les pipelines `content`
    *  (triggerStoryTextTranslation) et `textObjects`. */
   private async resolveAudienceTargetLanguages(authorId: string): Promise<string[]> {
+    const conversationIds = await conversationIdsWith(this.prisma, { userId: authorId });
     const contacts = await this.prisma.participant.findMany({
-      where: {
-        conversation: { participants: { some: { userId: authorId } } },
-        userId: { not: authorId },
-      },
-      include: { user: { select: { systemLanguage: true } } },
-      take: 100,
+      where: { conversationId: idAmong(conversationIds.slice(0, AUDIENCE_SAMPLE)), userId: { not: authorId } },
+      select: { user: { select: { systemLanguage: true } } },
+      take: AUDIENCE_SAMPLE,
     });
     return PostService.audienceLanguages(contacts.map((c) => c.user?.systemLanguage));
   }
@@ -873,6 +879,7 @@ export class PostService {
     mediaCaption?: Record<string, string>;
     /** Opt-in extraction bande-son vidéo — `undefined` = inchangé. */
     allowSoundExtraction?: boolean;
+    allowKeeping?: boolean;
     /** #16541 — fermeture des commentaires par l'auteur — `undefined` = inchangé. */
     commentsDisabled?: boolean;
     /// Tri-état : `undefined` = inchangé, `null` = retirer, objet = remplacer.
@@ -912,11 +919,12 @@ export class PostService {
 
     const updateData: any = {
       ...rest,
+      ...keepingWritten(data.allowKeeping, post.repostOfId ?? post.originalRepostOfId ?? post.snapshotAuthorId),
       visibility: data.visibility,
       // #10522, #10524 — un ancien client renvoie son canvas en cache, puce
       // de crédit comprise : elle ne se réintroduit pas.
       storyEffects: (storyEffectsWithoutCredits(data.storyEffects) as any) ?? undefined,
-      isEdited: true,
+      ...editMark(data),
     };
     if (data.visibilityUserIds !== undefined) {
       updateData.visibilityUserIds = data.visibilityUserIds;
@@ -1081,7 +1089,8 @@ export class PostService {
     let writtenMediaCaptions: WrittenMediaCaption[] = [];
     let writtenMediaAlts: WrittenMediaAlt[] = [];
 
-    const updated = await this.prisma.$transaction(async (tx) => {
+    // Rejouée quand une vue du post l'annule (P2034).
+    const updated = await withRetry(() => this.prisma.$transaction(async (tx) => {
       if (mediaIdsToRemove.length > 0) {
         await tx.postMedia.deleteMany({ where: { id: { in: mediaIdsToRemove }, postId } });
       }
@@ -1106,7 +1115,7 @@ export class PostService {
         data: updateData,
         select: postInclude,
       });
-    });
+    }));
 
     triggerMediaCaptionTranslations(writtenMediaCaptions);
     triggerMediaAltTranslations(writtenMediaAlts);
@@ -1243,7 +1252,7 @@ export class PostService {
     if (post.type !== PostType.STORY) throw new Error('NOT_A_STORY');
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    await withRetry(() => this.prisma.$transaction(async (tx) => {
       await tx.postView.deleteMany({ where: { postId } });
       await tx.postReaction.deleteMany({ where: { postId } });
       await tx.postImpression.deleteMany({ where: { postId } });
@@ -1261,7 +1270,7 @@ export class PostService {
           storyViews: [],
         },
       });
-    });
+    }));
 
     return this.prisma.post.findFirst({
       where: { id: postId },
@@ -1479,8 +1488,8 @@ export class PostService {
   /**
    * Upsert applicatif du lien de partage tracé d'un post pour le partageur courant
    * (LOT 6). Un partageur = un lien réutilisé par post : si le lien existe déjà,
-   * on réutilise son token SANS ré-incrémenter `shareCount`. Sinon on crée le lien
-   * + incrémente `shareCount` dans une transaction. Une collision concurrente
+   * on réutilise son token SANS ré-incrémenter `shareCount`. Sinon on crée le lien,
+   * puis on incrémente `shareCount`. Une collision concurrente
    * (P2002 sur l'index unique partiel `(targetId, createdBy)`) est rattrapée :
    * on relit le lien gagnant sans ré-incrémenter.
    */
@@ -1514,30 +1523,30 @@ export class PostService {
     const originalUrl = postWebUrl(baseUrl, post.type, postId);
 
     try {
-      const created = await this.prisma.$transaction(async (tx) => {
-        const link = await tx.trackingLink.create({
-          data: {
-            token,
-            name: `Post ${postId.slice(0, 8)}`,
-            source: opts.platform,
-            medium: 'share',
-            originalUrl,
-            shortUrl,
-            createdBy: userId,
-            targetType,
-            targetId: postId,
-            isActive: true,
-            totalClicks: 0,
-            uniqueClicks: 0,
-          },
-        });
-        const updated = await tx.post.update({
-          where: { id: postId },
-          data: { shareCount: { increment: 1 } },
-          select: { shareCount: true },
-        });
-        return { link, shareCount: updated.shareCount };
+      const link = await this.prisma.trackingLink.create({
+        data: {
+          token,
+          name: `Post ${postId.slice(0, 8)}`,
+          source: opts.platform,
+          medium: 'share',
+          originalUrl,
+          shortUrl,
+          createdBy: userId,
+          targetType,
+          targetId: postId,
+          isActive: true,
+          totalClicks: 0,
+          uniqueClicks: 0,
+        },
       });
+      // Hors transaction : chaque vue du post écrit le même document, et l'annulait. Un compteur en retard d'un vaut mieux qu'un partage perdu.
+      const shareCount = await this.prisma.post
+        .update({ where: { id: postId }, data: { shareCount: { increment: 1 } }, select: { shareCount: true } })
+        .then((row) => row.shareCount)
+        .catch((err: unknown) => {
+          log.warn('[PostService] shareWithTrackingLink: link created, counter not incremented', { postId, err });
+          return post.shareCount;
+        });
       // Axe `social.share` (#5766) — crédité UNIQUEMENT sur `reused: false`,
       // c'est-à-dire à la PREMIÈRE mise en partage de ce contenu par cette
       // personne. Les deux autres sorties de cette méthode rendent
@@ -1545,7 +1554,7 @@ export class PostService {
       // ferait gagner des points en pressant « Partager » en boucle. Un axe
       // d'engagement qui se farme ne mesure plus rien.
       creditPostEngagement(this.prisma, userId, 'social.share', { postId, targetId: postId, targetOwnerId: post.authorId });
-      return { shared: true, shareCount: created.shareCount, token: created.link.token, shortUrl: `${baseUrl}${created.link.shortUrl}`, reused: false };
+      return { shared: true, shareCount, token: link.token, shortUrl: `${baseUrl}${link.shortUrl}`, reused: false };
     } catch (err) {
       if (err && typeof err === 'object' && 'code' in err && (err as { code?: string }).code === 'P2002') {
         // Concurrent sharer won the race — reuse the winning link, no re-increment.

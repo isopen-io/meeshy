@@ -52,30 +52,106 @@ export type DatabaseBootstrapSteps = {
 
 export type BootstrapLogger = { info(message: string): void };
 
+export type OpenDatabaseLogger = BootstrapLogger & { error(message: string, error?: unknown): void };
+
 const SILENT: BootstrapLogger = { info: () => {} };
 
+type StepFailure = { readonly step: string; readonly error: unknown };
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** Toutes les étapes tombées pendant un démarrage — jamais la première seule. */
+export class DatabaseBootstrapError extends AggregateError {
+  constructor(failures: readonly StepFailure[]) {
+    super(
+      failures.map(({ error }) => error),
+      failures.map(({ step, error }) => `${step} : ${messageOf(error)}`).join(' ; '),
+    );
+    this.name = 'DatabaseBootstrapError';
+  }
+}
+
+async function seedWhenEmpty(steps: DatabaseBootstrapSteps, logger: BootstrapLogger): Promise<void> {
+  if (!(await steps.shouldInitialize())) {
+    logger.info('✅ Database already initialized, skipping initialization');
+    return;
+  }
+  logger.info(
+    process.env.FORCE_DB_RESET === 'true'
+      ? '🔄 FORCE_DB_RESET=true - Database will be completely reset and reinitialized'
+      : '🔧 Database initialization required, starting...',
+  );
+  await steps.initializeDatabase();
+  logger.info('✅ Database initialization completed successfully');
+}
+
+/**
+ * Chaque étape s'exécute, quoi qu'il arrive aux autres (#26452) : elles ne se
+ * servent pas l'une de l'autre, et l'index du dédoublonnage d'envoi n'a pas à
+ * dépendre de celui du carnet d'adresses. L'ordre reste celui de l'en-tête.
+ */
 export async function bootstrapDatabase(
   steps: DatabaseBootstrapSteps,
   logger: BootstrapLogger = SILENT,
 ): Promise<void> {
-  await steps.ensurePostGeoIndex();
-  await steps.ensureFriendRequestIndexes();
-  await steps.ensureContactDeltaIndex();
-  await steps.ensureSocialEventIndexes?.();
-  await steps.ensureMessageDedupIndexes?.();
+  const sequence: ReadonlyArray<readonly [string, () => Promise<void> | undefined]> = [
+    ['ensurePostGeoIndex', () => steps.ensurePostGeoIndex()],
+    ['ensureFriendRequestIndexes', () => steps.ensureFriendRequestIndexes()],
+    ['ensureContactDeltaIndex', () => steps.ensureContactDeltaIndex()],
+    ['ensureSocialEventIndexes', () => steps.ensureSocialEventIndexes?.()],
+    ['ensureMessageDedupIndexes', () => steps.ensureMessageDedupIndexes?.()],
+    ['ensemencement', () => seedWhenEmpty(steps, logger)],
+    ['ensureSeedAccountsVerified', () => steps.ensureSeedAccountsVerified()],
+    ['ensureWorldConversation', () => steps.ensureWorldConversation()],
+  ];
 
-  if (await steps.shouldInitialize()) {
-    logger.info(
-      process.env.FORCE_DB_RESET === 'true'
-        ? '🔄 FORCE_DB_RESET=true - Database will be completely reset and reinitialized'
-        : '🔧 Database initialization required, starting...',
-    );
-    await steps.initializeDatabase();
-    logger.info('✅ Database initialization completed successfully');
-  } else {
-    logger.info('✅ Database already initialized, skipping initialization');
+  const failures: StepFailure[] = [];
+  for (const [step, run] of sequence) {
+    try {
+      await run();
+    } catch (error) {
+      failures.push({ step, error });
+    }
+  }
+  if (failures.length > 0) throw new DatabaseBootstrapError(failures);
+}
+
+export type OpenDatabaseOptions = {
+  /** Une lecture quelconque : elle dit si la base répond, rien d'autre. */
+  readonly probe: () => Promise<unknown>;
+  readonly steps: DatabaseBootstrapSteps;
+  readonly logger: OpenDatabaseLogger;
+  /** Hors développement : sans base, ne pas démarrer. */
+  readonly required: boolean;
+};
+
+/**
+ * Deux échecs, deux issues.
+ *
+ * Base INJOIGNABLE : rien ne peut être servi. Hors développement on lève, le
+ * processus sort, et `restart: unless-stopped` réessaie jusqu'à ce que la base
+ * réponde — au lieu d'un service qui dit « development mode » en production et
+ * qui n'a posé ni index ni compte.
+ *
+ * Étape en échec sur une base qui RÉPOND : le service démarre. Couper toute la
+ * messagerie pour un index manquant coûterait plus que l'index ; l'erreur nomme
+ * les étapes et ce qu'elles laissent sans garantie.
+ */
+export async function openDatabase({ probe, steps, logger, required }: OpenDatabaseOptions): Promise<void> {
+  try {
+    logger.info('🔍 Testing database connection...');
+    await probe();
+    logger.info('✓ Database connected successfully');
+  } catch (error) {
+    logger.error('✗ Base de données injoignable (vérifier DATABASE_URL, puis que MongoDB est démarrée)', error);
+    if (required) throw error;
+    logger.info('⚠️ Développement : la passerelle continue sans base');
+    return;
   }
 
-  await steps.ensureSeedAccountsVerified();
-  await steps.ensureWorldConversation();
+  try {
+    await bootstrapDatabase(steps, logger);
+  } catch (error) {
+    logger.error('❌ La passerelle démarre, mais des étapes de la base ont échoué — leurs garanties manquent', error);
+  }
 }

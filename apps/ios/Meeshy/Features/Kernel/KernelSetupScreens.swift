@@ -133,7 +133,7 @@ private struct KernelAttemptLadderCard: View {
                     .accessibilityAddTraits(.isHeader)
                 ladder
                 if let address {
-                    MeeshyNote(KernelSetupCopy.attemptsMail, lead: .systemImage("envelope.fill"),
+                    MeeshyNote(KernelSetupCopy.attemptsMail, form: .banner, lead: .systemImage("envelope.fill"),
                                detail: "\(KernelSetupCopy.alertsTo) \(address)")
                 }
             }

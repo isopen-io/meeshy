@@ -47,16 +47,14 @@ jest.mock('@meeshy/shared/utils/call-summary', () => ({
 
 import { CallService } from '../../../services/CallService';
 import { CallStatus } from '@meeshy/shared/prisma/client';
-import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
-import { findManyIn, type MongoDocument } from '../../helpers/mongo-where';
+import type { Prisma } from '@meeshy/shared/prisma/client';
+import { callJournalWorld, type CallJournalWorld } from '../../helpers/call-journal-world';
+import type { MongoDocument } from '../../helpers/mongo-where';
 
-type FindMany = (args?: unknown) => Promise<unknown>;
-type CallSessionFindMany = (args: Prisma.CallSessionFindManyArgs) => Promise<unknown>;
-
-const lastSessionQuery = (findMany: jest.Mock<CallSessionFindMany>): Prisma.CallSessionFindManyArgs => {
-  const query = findMany.mock.calls.at(-1)?.[0];
+const lastSessionQuery = (world: CallJournalWorld): Prisma.CallSessionFindManyArgs => {
+  const query = world.asked('callSession').at(-1)?.args;
   if (!query) throw new Error('callSession.findMany jamais appelé');
-  return query;
+  return query as Prisma.CallSessionFindManyArgs;
 };
 
 // ---------------------------------------------------------------------------
@@ -66,6 +64,25 @@ const lastSessionQuery = (findMany: jest.Mock<CallSessionFindMany>): Prisma.Call
 const USER_ID = 'user-abc';
 const CONV_DIRECT = 'conv-direct-1';
 const CONV_GROUP = 'conv-group-1';
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+
+const READER_SEAT = { id: 'p-reader', userId: USER_ID };
+const PEER_USER = {
+  id: 'user-peer-1',
+  username: 'peer',
+  displayName: 'Peer User' as string | null,
+  avatar: null,
+  phoneNumber: null,
+  isOnline: true,
+};
+const directWith = (peer: { userId: string; user: typeof PEER_USER | null }) => ({
+  type: 'direct',
+  title: null,
+  avatar: null,
+  participants: [READER_SEAT, { id: 'p-peer', ...peer }],
+});
+const groupTitled = (title: string | null) => ({ type: 'group', title, avatar: null, participants: [READER_SEAT] });
 
 function makeRow(overrides: Partial<{
   id: string;
@@ -81,8 +98,9 @@ function makeRow(overrides: Partial<{
   bytesSent: number | null;
   bytesReceived: number | null;
   metadata: unknown;
-  conversation: { type: string; title: string | null; avatar: string | null; participants: { id: string }[] };
-}> = {}) {
+  conversation: { type: string; title: string | null; avatar: string | null; participants: MongoDocument[] };
+  participants: MongoDocument[];
+}> = {}): MongoDocument {
   return {
     id: 'call-1',
     conversationId: CONV_DIRECT,
@@ -90,61 +108,17 @@ function makeRow(overrides: Partial<{
     status: 'ended',
     endReason: 'hangup',
     initiatorId: USER_ID,
-    startedAt: new Date('2026-01-01T10:00:00Z'),
-    answeredAt: new Date('2026-01-01T10:00:05Z'),
-    endedAt: new Date('2026-01-01T10:01:05Z'),
+    startedAt: minutesAgo(60),
+    answeredAt: minutesAgo(59),
+    endedAt: minutesAgo(58),
     duration: 60,
     bytesSent: null,
     bytesReceived: null,
     metadata: { type: 'audio' },
-    conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] },
+    conversation: directWith({ userId: PEER_USER.id, user: PEER_USER }),
+    participants: [],
     ...overrides,
   };
-}
-
-function makePeer() {
-  return {
-    conversationId: CONV_DIRECT,
-    user: {
-      id: 'user-peer-1',
-      username: 'peer',
-      displayName: 'Peer User',
-      avatar: null,
-      phoneNumber: null,
-      isOnline: true,
-    },
-  };
-}
-
-function makePrisma(overrides: {
-  callSessionFindMany?: jest.Mock<CallSessionFindMany>;
-  participantFindMany?: jest.Mock<FindMany>;
-  callParticipantFindMany?: jest.Mock<FindMany>;
-} = {}) {
-  return {
-    conversation: { findUnique: jest.fn<FindMany>(), findFirst: jest.fn<FindMany>() },
-    participant: {
-      findFirst: jest.fn<FindMany>(),
-      findMany: overrides.participantFindMany ?? jest.fn<FindMany>().mockResolvedValue([]),
-    },
-    callSession: {
-      create: jest.fn<FindMany>(),
-      findUnique: jest.fn<FindMany>(),
-      findFirst: jest.fn<FindMany>(),
-      update: jest.fn<FindMany>(),
-      updateMany: jest.fn<FindMany>(),
-      findMany: overrides.callSessionFindMany ?? jest.fn<CallSessionFindMany>().mockResolvedValue([]),
-    },
-    callParticipant: {
-      create: jest.fn<FindMany>(),
-      findFirst: jest.fn<FindMany>(),
-      findMany: overrides.callParticipantFindMany ?? jest.fn<FindMany>().mockResolvedValue([]),
-      update: jest.fn<FindMany>(),
-      updateMany: jest.fn<FindMany>(),
-    },
-    message: { create: jest.fn<FindMany>() },
-    $transaction: jest.fn<FindMany>(),
-  } as unknown as PrismaClient;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,8 +133,7 @@ describe('CallService.listHistory', () => {
 
   describe('empty history', () => {
     it('returns empty items and hasMore=false when no calls exist', async () => {
-      const prisma = makePrisma();
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items).toHaveLength(0);
       expect(result.hasMore).toBe(false);
@@ -171,11 +144,7 @@ describe('CallService.listHistory', () => {
   describe('basic retrieval', () => {
     it('returns one item for a single ended call', async () => {
       const row = makeRow();
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items).toHaveLength(1);
       expect(result.items[0].callId).toBe('call-1');
@@ -183,22 +152,14 @@ describe('CallService.listHistory', () => {
 
     it('maps duration from the persisted field', async () => {
       const row = makeRow({ duration: 90 });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].durationSec).toBe(90);
     });
 
     it('derives direction=outgoing when current user is initiator', async () => {
       const row = makeRow({ initiatorId: USER_ID });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].direction).toBe('outgoing');
     });
@@ -208,25 +169,17 @@ describe('CallService.listHistory', () => {
         id: 'call-1',
         initiatorId: 'other-user',
         answeredAt: new Date(),
-      });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
         // #18242 — une ligne DÉCROCHÉE : une ligne de sonnerie seule ne suffit plus.
-        callParticipantFindMany: jest.fn<FindMany>().mockResolvedValue([{ callSessionId: 'call-1', role: 'participant', answeredAt: new Date(), participant: { userId: USER_ID } }]),
+        participants: [{ role: 'participant', answeredAt: new Date(), participant: { userId: USER_ID } }],
       });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].direction).toBe('incoming');
     });
 
     it('derives direction=missed when another user initiated and call was not answered', async () => {
       const row = makeRow({ initiatorId: 'other-user', answeredAt: null, status: 'missed' });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].direction).toBe('missed');
     });
@@ -239,59 +192,50 @@ describe('CallService.listHistory', () => {
       const row = makeRow({
         id: 'call-1',
         conversationId: CONV_GROUP,
-        conversation: { type: 'group', title: 'Squad', avatar: null, participants: [{ id: 'p-reader' }] },
+        conversation: groupTitled('Squad'),
         initiatorId: 'other-user',
         answeredAt: new Date(),
+        participants: [
+          { role: 'initiator', participant: { userId: 'other-user' } },
+          { role: 'participant', participant: { userId: 'third-user' } },
+        ], // no row for USER_ID
       });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-        callParticipantFindMany: jest.fn<FindMany>().mockResolvedValue([]), // no row for USER_ID
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].direction).toBe('missed');
     });
 
-    it('does NOT query callParticipant for calls the current user initiated', async () => {
-      const row = makeRow({ id: 'call-1', initiatorId: USER_ID });
-      const callParticipantFindMany = jest.fn<FindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-        callParticipantFindMany,
-      });
-      const svc = new CallService(prisma);
-      await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
-      expect(callParticipantFindMany).not.toHaveBeenCalled();
+    const OWN_LINES_ONLY = {
+      where: { participantId: { in: ['p-reader'] }, joinedAt: { gte: expect.any(Date) } },
+      select: { callSessionId: true, role: true, answeredAt: true },
+    };
+    const bothSides = [
+      { role: 'initiator', participant: { userId: PEER_USER.id } },
+      { role: 'participant', participant: { userId: USER_ID } },
+    ];
+    const linesAsked = (world: CallJournalWorld) => world.asked('callParticipant').map((query) => query.args);
+
+    it('reads no line by CALL for a call the current user initiated — only the reader\'s own lines, by their seat', async () => {
+      const world = callJournalWorld([makeRow({ id: 'call-1', initiatorId: USER_ID, participants: bothSides })]);
+      await new CallService(world.prisma).listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
+      expect(linesAsked(world)).toEqual([OWN_LINES_ONLY]);
     });
 
-    it('scopes the callParticipant participation lookup to the returned call ids and the READER\'s own lines (#18453), with what tells who ANSWERED (#18242) and nothing else', async () => {
-      const row = makeRow({ id: 'call-1', initiatorId: 'other-user', answeredAt: new Date() });
-      const callParticipantFindMany = jest.fn<FindMany>().mockResolvedValue([{ callSessionId: 'call-1' }]);
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-        callParticipantFindMany,
-      });
-      const svc = new CallService(prisma);
-      await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
-      expect(callParticipantFindMany).toHaveBeenCalledWith({
-        where: { callSessionId: { in: ['call-1'] }, participant: { userId: USER_ID } },
-        select: { callSessionId: true, role: true, answeredAt: true },
-      });
+    it('scopes the participation lookup to the READER\'s own lines (#18453), with what tells who ANSWERED (#18242) and nothing else — then asks which returned calls track answers', async () => {
+      const world = callJournalWorld([makeRow({ id: 'call-1', initiatorId: PEER_USER.id, participants: bothSides })]);
+      await new CallService(world.prisma).listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
+      expect(linesAsked(world)).toEqual([
+        OWN_LINES_ONLY,
+        { where: { callSessionId: { in: ['call-1'] }, answeredAt: { isSet: true } }, select: { callSessionId: true } },
+      ]);
+      expect(world.asked('callParticipant')[0]?.rows).toHaveLength(1);
     });
   });
 
   describe('peer resolution for direct conversations', () => {
     it('attaches peer data for direct conversation calls', async () => {
-      const row = makeRow({ conversationId: CONV_DIRECT, conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] } });
-      const peer = makePeer();
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([peer]),
-      });
-      const svc = new CallService(prisma);
+      const row = makeRow({ conversationId: CONV_DIRECT });
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].peer).not.toBeNull();
       expect(result.items[0].peer?.userId).toBe('user-peer-1');
@@ -299,75 +243,46 @@ describe('CallService.listHistory', () => {
     });
 
     it('returns null peer for group conversation calls', async () => {
-      const row = makeRow({ conversationId: CONV_GROUP, conversation: { type: 'group', title: 'Team', avatar: null, participants: [{ id: 'p-reader' }] } });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const row = makeRow({ conversationId: CONV_GROUP, conversation: groupTitled('Team') });
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].peer).toBeNull();
     });
 
     it('skips participants with null user when resolving direct call peers', async () => {
       // m.user === null → the if-guard at line 1029 is false → peer stays null
-      const row = makeRow({ conversationId: CONV_DIRECT, conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] } });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([
-          { conversationId: CONV_DIRECT, user: null },
-        ]),
-      });
-      const svc = new CallService(prisma);
+      const row = makeRow({ conversationId: CONV_DIRECT, conversation: directWith({ userId: 'user-gone', user: null }) });
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.items[0].peer).toBeNull();
     });
 
     it('maps null displayName to null in the peer object', async () => {
       // m.user.displayName is null → ?? null fires at line 1033
-      const row = makeRow({ conversationId: CONV_DIRECT, conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] } });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([
-          {
-            conversationId: CONV_DIRECT,
-            user: {
-              id: 'user-peer-2',
-              username: 'peer2',
-              displayName: null,
-              avatar: null,
-              phoneNumber: null,
-              isOnline: false,
-            },
-          },
-        ]),
+      const row = makeRow({
+        conversationId: CONV_DIRECT,
+        conversation: directWith({ userId: 'user-peer-2', user: { ...PEER_USER, id: 'user-peer-2', username: 'peer2', displayName: null, isOnline: false } }),
       });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([row]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
-      expect(result.items[0].peer?.displayName).toBeNull();
+      expect(result.items[0].peer).toMatchObject({ userId: 'user-peer-2', displayName: null });
     });
 
-    it('does NOT query participants when no direct calls are returned', async () => {
-      const row = makeRow({ conversation: { type: 'group', title: null, avatar: null, participants: [{ id: 'p-reader' }] } });
-      const participantFindMany = jest.fn<FindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany,
-      });
-      const svc = new CallService(prisma);
-      await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
-      expect(participantFindMany).not.toHaveBeenCalled();
+    it('does NOT look up any peer when no direct calls are returned — the reader\'s own seats are the only ones read', async () => {
+      const usersAsked = async (row: MongoDocument) => {
+        const world = callJournalWorld([row]);
+        await new CallService(world.prisma).listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
+        return world.asked('participant').map((query) => query.args.where?.userId);
+      };
+      expect(await usersAsked(makeRow({ conversation: groupTitled(null) }))).toEqual([USER_ID, USER_ID]);
+      expect(await usersAsked(makeRow())).toEqual([USER_ID, USER_ID, { not: USER_ID }]);
     });
   });
 
   describe('cursor-based pagination', () => {
     it('returns hasMore=true when rows.length > limit', async () => {
-      const rows = [makeRow({ id: 'call-1' }), makeRow({ id: 'call-2' })];
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue(rows),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const rows = [makeRow({ id: 'call-1' }), makeRow({ id: 'call-2', startedAt: minutesAgo(120) })];
+      const svc = new CallService(callJournalWorld(rows).prisma);
       // limit=1 → 2 rows means there IS a next page
       const result = await svc.listHistory(USER_ID, { limit: 1, filter: 'all', viewer: null });
       expect(result.hasMore).toBe(true);
@@ -375,46 +290,46 @@ describe('CallService.listHistory', () => {
     });
 
     it('sets nextCursor to the last item id when hasMore=true', async () => {
-      const rows = [makeRow({ id: 'call-1' }), makeRow({ id: 'call-2' })];
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue(rows),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const rows = [makeRow({ id: 'call-1' }), makeRow({ id: 'call-2', startedAt: minutesAgo(120) })];
+      const svc = new CallService(callJournalWorld(rows).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 1, filter: 'all', viewer: null });
       expect(result.nextCursor).toBe('call-1');
     });
 
     it('does NOT set nextCursor when there is no next page', async () => {
       const rows = [makeRow({ id: 'call-1' })];
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue(rows),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld(rows).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       expect(result.hasMore).toBe(false);
       expect(result.nextCursor).toBeUndefined();
     });
 
     it('passes cursor to prisma query when cursor is provided', async () => {
-      const callSessionFindMany = jest.fn<CallSessionFindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({ callSessionFindMany, participantFindMany: jest.fn<FindMany>().mockResolvedValue([]) });
-      const svc = new CallService(prisma);
+      const world = callJournalWorld([]);
+      const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, cursor: 'call-cursor-id', filter: 'all', viewer: null });
-      const callToFindMany = lastSessionQuery(callSessionFindMany);
+      const callToFindMany = lastSessionQuery(world);
       expect(callToFindMany.cursor).toEqual({ id: 'call-cursor-id' });
       expect(callToFindMany.skip).toBe(1);
+    });
+
+    it('serves the calls that FOLLOW the cursor, page after page', async () => {
+      const rows = ['call-1', 'call-2', 'call-3'].map((id, order) => makeRow({ id, startedAt: minutesAgo(60 * (order + 1)) }));
+      const svc = new CallService(callJournalWorld(rows).prisma);
+      const page = async (cursor?: string) => svc.listHistory(USER_ID, { limit: 1, cursor, filter: 'all', viewer: null });
+      const second = await page((await page()).nextCursor);
+      const third = await page(second.nextCursor);
+      expect([...second.items, ...third.items].map((item) => item.callId)).toEqual(['call-2', 'call-3']);
+      expect([second.hasMore, third.hasMore]).toEqual([true, false]);
     });
   });
 
   describe('missed call filter', () => {
     it('excludes current user as initiator and keeps the base terminal-status window when filter=missed', async () => {
-      const callSessionFindMany = jest.fn<CallSessionFindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({ callSessionFindMany, participantFindMany: jest.fn<FindMany>().mockResolvedValue([]) });
-      const svc = new CallService(prisma);
+      const world = callJournalWorld([]);
+      const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'missed', viewer: null });
-      const { where } = lastSessionQuery(callSessionFindMany);
+      const { where } = lastSessionQuery(world);
       // The base terminal-status window (ended/missed/rejected/failed) must
       // survive — the missed filter narrows further via `where.OR` below, it
       // must never collapse the query down to `status: missed` alone (that
@@ -425,20 +340,18 @@ describe('CallService.listHistory', () => {
     });
 
     it('matches a call-wide missed status (nobody answered) via the OR clause', async () => {
-      const callSessionFindMany = jest.fn<CallSessionFindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({ callSessionFindMany, participantFindMany: jest.fn<FindMany>().mockResolvedValue([]) });
-      const svc = new CallService(prisma);
+      const world = callJournalWorld([]);
+      const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'missed', viewer: null });
-      const { where } = lastSessionQuery(callSessionFindMany);
+      const { where } = lastSessionQuery(world);
       expect(where.OR).toContainEqual({ status: CallStatus.missed });
     });
 
     it('does not apply missed filter when filter=all', async () => {
-      const callSessionFindMany = jest.fn<CallSessionFindMany>().mockResolvedValue([]);
-      const prisma = makePrisma({ callSessionFindMany, participantFindMany: jest.fn<FindMany>().mockResolvedValue([]) });
-      const svc = new CallService(prisma);
+      const world = callJournalWorld([]);
+      const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
-      const { where } = lastSessionQuery(callSessionFindMany);
+      const { where } = lastSessionQuery(world);
       expect(where.initiatorId).toBeUndefined();
       expect(where.OR).toBeUndefined();
     });
@@ -452,17 +365,13 @@ describe('CallService.listHistory', () => {
     const ADMIN_VIEWER = { userId: USER_ID, role: 'ADMIN' as const };
 
     const directRow = () =>
-      makeRow({ conversationId: CONV_DIRECT, conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] } });
+      makeRow({ conversationId: CONV_DIRECT });
 
     it('USER non ami (co-membre de la conversation seul) ⇒ peer.isOnline masqué à false', async () => {
       mockResolveForTargets.mockResolvedValue(
         new Map([['user-peer-1', { showOnline: false, showLastSeenTimestamp: false }]])
       );
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([directRow()]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([directRow()]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: NON_PRIVILEGED_VIEWER });
       expect(result.items[0].peer?.isOnline).toBe(false);
     });
@@ -471,11 +380,7 @@ describe('CallService.listHistory', () => {
       mockResolveForTargets.mockResolvedValue(
         new Map([['user-peer-1', { showOnline: true, showLastSeenTimestamp: true }]])
       );
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([directRow()]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([directRow()]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: ADMIN_VIEWER });
       expect(result.items[0].peer?.isOnline).toBe(true);
     });
@@ -484,11 +389,7 @@ describe('CallService.listHistory', () => {
       mockResolveForTargets.mockResolvedValue(
         new Map([['user-peer-1', { showOnline: true, showLastSeenTimestamp: true }]])
       );
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([directRow()]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([directRow()]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: NON_PRIVILEGED_VIEWER });
       expect(result.items[0].peer?.isOnline).toBe(true);
     });
@@ -499,11 +400,7 @@ describe('CallService.listHistory', () => {
     // rougit si le site rouvrait le régime `'reveal'` du prefs-only retiré.
     it('carte sans entrée pour le pair ⇒ masqué (le défaut est « hide », jamais « reveal »)', async () => {
       mockResolveForTargets.mockResolvedValue(new Map());
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([directRow()]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([directRow()]).prisma);
       const result = await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: NON_PRIVILEGED_VIEWER });
       expect(result.items[0].peer?.isOnline).toBe(false);
       // La gate ne touche QUE la présence : l'identité du pair survit intacte.
@@ -511,23 +408,15 @@ describe('CallService.listHistory', () => {
     });
 
     it('résout en UNE requête batchée, avec le viewer et le `userId` du pair', async () => {
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([directRow()]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([makePeer()]),
-      });
-      const svc = new CallService(prisma);
+      const svc = new CallService(callJournalWorld([directRow()]).prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: NON_PRIVILEGED_VIEWER });
       expect(mockResolveForTargets).toHaveBeenCalledTimes(1);
       expect(mockResolveForTargets).toHaveBeenCalledWith(NON_PRIVILEGED_VIEWER, ['user-peer-1']);
     });
 
     it("n'ouvre aucune résolution quand la page ne porte aucun appel direct (groupes seuls)", async () => {
-      const row = makeRow({ conversationId: CONV_GROUP, conversation: { type: 'group', title: 'Squad', avatar: null, participants: [{ id: 'p-reader' }] } });
-      const prisma = makePrisma({
-        callSessionFindMany: jest.fn<CallSessionFindMany>().mockResolvedValue([row]),
-        participantFindMany: jest.fn<FindMany>().mockResolvedValue([]),
-      });
-      const svc = new CallService(prisma);
+      const row = makeRow({ conversationId: CONV_GROUP, conversation: groupTitled('Squad') });
+      const svc = new CallService(callJournalWorld([row]).prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: NON_PRIVILEGED_VIEWER });
       expect(mockResolveForTargets).not.toHaveBeenCalled();
     });
@@ -556,12 +445,11 @@ describe('CallService.listHistory', () => {
     };
 
     /** `answeredAt` absent de la spécification ⇒ clé ABSENTE du document. */
-    const lineDoc = (callSessionId: string, spec: LineSpec, order: number): MongoDocument => ({
-      callSessionId,
+    const lineDoc = (spec: LineSpec, order: number): MongoDocument => ({
       role: spec.role ?? 'participant',
       joinedAt: new Date(ANSWERED_AFTER_PROMOTION.getTime() + order),
       ...('answeredAt' in spec ? { answeredAt: spec.answeredAt } : {}),
-      participant: { id: `p-${spec.userId}`, userId: spec.userId, displayName: spec.userId, avatar: null },
+      participant: { userId: spec.userId, displayName: spec.userId, avatar: null },
     });
 
     const callDoc = (spec: CallSpec): MongoDocument => {
@@ -592,23 +480,12 @@ describe('CallService.listHistory', () => {
             { id: 'p-other', userId: OTHER, isActive: true },
           ],
         },
-        participants: spec.lines.map((line, order) => lineDoc(spec.id, line, order)),
+        participants: spec.lines.map(lineDoc),
       };
     };
 
-    const journalWorld = (calls: readonly CallSpec[]) => {
-      const sessions = calls.map(callDoc);
-      const lines = calls.flatMap((spec) => spec.lines.map((line, order) => lineDoc(spec.id, line, order)));
-      const prisma = {
-        callSession: { findMany: findManyIn(sessions).findMany },
-        participant: { findMany: findManyIn([]).findMany },
-        callParticipant: { findMany: findManyIn(lines).findMany },
-      } as unknown as PrismaClient;
-      return new CallService(prisma);
-    };
-
     const read = async (calls: readonly CallSpec[], filter: 'all' | 'missed') => {
-      const page = await journalWorld(calls).listHistory(USER_ID, { limit: 30, filter, viewer: null });
+      const page = await new CallService(callJournalWorld(calls.map(callDoc)).prisma).listHistory(USER_ID, { limit: 30, filter, viewer: null });
       return page.items;
     };
 
@@ -705,25 +582,12 @@ describe('CallService.listHistory', () => {
     });
 
     it('#18453 — la direction ne charge que la ligne du LECTEUR, et rend la même direction', async () => {
-      const sessions = [callDoc(duoWithoutKey)];
-      const lines = duoWithoutKey.lines.map((line, order) => lineDoc(duoWithoutKey.id, line, order));
-      const documents = findManyIn(lines);
-      const loadedForDirection: MongoDocument[] = [];
-      const findMany = async (args: Parameters<typeof documents.findMany>[0]) => {
-        const rows = await documents.findMany(args);
-        if (args?.select && 'role' in args.select) loadedForDirection.push(...rows);
-        return rows;
-      };
-      const prisma = {
-        callSession: { findMany: findManyIn(sessions).findMany },
-        participant: { findMany: findManyIn([]).findMany },
-        callParticipant: { findMany },
-      } as unknown as PrismaClient;
+      const world = callJournalWorld([callDoc(duoWithoutKey)]);
+      const page = await new CallService(world.prisma).listHistory(USER_ID, { limit: 30, filter: 'all', viewer: null });
 
-      const page = await new CallService(prisma).listHistory(USER_ID, { limit: 30, filter: 'all', viewer: null });
-
+      const forDirection = world.asked('callParticipant').filter((query) => query.args.select && 'role' in query.args.select);
       expect(page.items[0]?.direction).toBe('incoming');
-      expect(loadedForDirection).toHaveLength(1);
+      expect(forDirection.flatMap((query) => query.rows)).toHaveLength(1);
     });
 
     it('R5 — lire le journal ne journalise rien, même pour un appel suivi sans aucune marque (l\'alerte vit à l\'écriture du résumé)', async () => {

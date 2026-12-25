@@ -27,6 +27,7 @@ import { StatusService } from '../../../services/StatusService';
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket =>
   ({
     id: 'socket-manual-1',
+    connected: true,
     handshake: { auth: {}, headers: {} },
     emit: jest.fn(),
     join: jest.fn(),

@@ -1,3 +1,4 @@
+import { apiConfig } from '@/lib/api/config';
 import { credentialHeaders, type Credential } from '@/lib/api/http';
 
 import { EXPORT_EXTENSION_BY_MIME } from './export-extensions';
@@ -42,7 +43,25 @@ export type DownloadFileResult =
 export type DownloadFileDeps = {
   readonly fetchImpl: typeof fetch;
   readonly credential: () => Credential | null;
+  /** L'origine de la passerelle ; celle du déploiement par défaut. */
+  readonly base?: string;
 };
+
+/** L'origine d'une page quand la passerelle est derrière son mandataire (`base` vide) : seule une adresse relative y est la nôtre. */
+const SAME_PAGE = 'https://meeshy.invalid';
+
+/**
+ * L'ADRESSE EST-ELLE CELLE DE NOTRE PASSERELLE ? Un serveur, un lien ou un ancien enregistrement peut nommer n'importe quel
+ * hôte : le jeton du compte ne part que vers le nôtre, schéma et port compris. Le magasin statique est public et s'en passe.
+ */
+export function isOwnGateway(url: string, base: string): boolean {
+  try {
+    const own = new URL(base === '' ? SAME_PAGE : base).origin;
+    return new URL(url, own).origin === own;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * **AUCUNE PROMESSE REJETÉE NON RATTRAPÉE** (même invariant que
@@ -58,15 +77,19 @@ export async function downloadFile(params: {
   readonly fallbackMediaId: string;
   readonly deps: DownloadFileDeps;
   readonly signal?: AbortSignal;
+  /** `no-store` : le navigateur ne garde aucune copie de ce qui descend. */
+  readonly cache?: RequestCache;
   readonly onProgress: (ratio: number | null) => void;
 }): Promise<DownloadFileResult> {
+  const isOwn = isOwnGateway(params.url, params.deps.base ?? apiConfig.base);
   const credential = params.deps.credential();
-  if (credential === null) return { status: 'unavailable', reason: 'refused' };
+  if (isOwn && credential === null) return { status: 'unavailable', reason: 'refused' };
 
   let response: Response;
   try {
     response = await params.deps.fetchImpl(params.url, {
-      headers: credentialHeaders(credential),
+      ...(isOwn ? { headers: credentialHeaders(credential) } : { credentials: 'omit' as const }),
+      ...(params.cache === undefined ? {} : { cache: params.cache }),
       ...(params.signal !== undefined ? { signal: params.signal } : {}),
     });
   } catch {

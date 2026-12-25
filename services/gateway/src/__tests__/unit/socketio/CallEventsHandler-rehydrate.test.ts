@@ -81,6 +81,7 @@ jest.mock('../../../utils/logger', () => ({
 import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants & helpers
@@ -112,7 +113,7 @@ type RoomEmission = { room: string | string[]; event: string; payload: unknown }
 
 function makeIo() {
   const emissions: RoomEmission[] = [];
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn((room: string | string[]) => ({
       emit: jest.fn((event: string, payload: unknown) => {
         emissions.push({ room, event, payload });
@@ -121,7 +122,7 @@ function makeIo() {
     in: jest.fn<any>().mockReturnValue({
       fetchSockets: jest.fn<any>().mockResolvedValue([]),
     }),
-  };
+  });
   return { io, emissions };
 }
 

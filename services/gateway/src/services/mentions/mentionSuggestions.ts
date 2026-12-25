@@ -36,6 +36,7 @@ import { z } from 'zod';
 import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
+import { readByIds } from '../../utils/read-by-ids';
 import { jetonRecherche } from '../../utils/search-tokens';
 import { conversationMentionScope, SALON_COMMUNITY_SELECT, scopeIsClosed, type MentionableScope } from './mentionableScope';
 import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
@@ -140,9 +141,7 @@ const participantActivityStatsSchema = z.record(
 
 type ConversationActivity = ReadonlyMap<string, number>;
 
-type RankableMember = {
-  user: { id: string; username: string; displayName: string | null } | null;
-};
+type RankableMember = Pick<SuggestedUser, 'id' | 'username' | 'displayName'>;
 
 function lastMessageEpochByAuthor(rawParticipantStats: unknown): ConversationActivity {
   const parsed = participantActivityStatsSchema.safeParse(
@@ -157,16 +156,15 @@ function lastMessageEpochByAuthor(rawParticipantStats: unknown): ConversationAct
 }
 
 function memberLabel(member: RankableMember): string {
-  return (member.user?.displayName || member.user?.username || '').toLowerCase();
+  return (member.displayName || member.username || '').toLowerCase();
 }
 
 function byConversationActivity(activity: ConversationActivity) {
-  const lastMessageEpoch = (member: RankableMember): number =>
-    member.user ? (activity.get(member.user.id) ?? 0) : 0;
+  const lastMessageEpoch = (member: RankableMember): number => activity.get(member.id) ?? 0;
   return <T extends RankableMember>(a: T, b: T): number =>
     lastMessageEpoch(b) - lastMessageEpoch(a) ||
     memberLabel(a).localeCompare(memberLabel(b)) ||
-    (a.user?.username ?? '').localeCompare(b.user?.username ?? '');
+    (a.username ?? '').localeCompare(b.username ?? '');
 }
 
 function queryMatcher(query: string) {
@@ -253,10 +251,10 @@ export class MentionSuggestionFinder {
     return `${CACHE_PREFIX}:post:${postId}:${currentUserId}:${query.toLowerCase().trim()}`;
   }
 
-  private async readCache(key: string): Promise<MentionSuggestion[] | null> {
+  private async readCache<T = MentionSuggestion>(key: string): Promise<T[] | null> {
     try {
       const cached = await this.cache.get(key);
-      return cached ? (JSON.parse(cached) as MentionSuggestion[]) : null;
+      return cached ? (JSON.parse(cached) as T[]) : null;
     } catch (error) {
       logger.error('[MentionSuggestions] Error reading cache', error);
       return null;
@@ -264,10 +262,10 @@ export class MentionSuggestionFinder {
   }
 
   /** Une liste VIDE ne se met pas en cache : elle masquerait un membre arrivé entre-temps. */
-  private async writeCache(key: string, suggestions: readonly MentionSuggestion[]): Promise<void> {
-    if (suggestions.length === 0) return;
+  private async writeCache(key: string, entries: readonly unknown[]): Promise<void> {
+    if (entries.length === 0) return;
     try {
-      await this.cache.set(key, JSON.stringify(suggestions), CACHE_TTL_SECONDS);
+      await this.cache.set(key, JSON.stringify(entries), CACHE_TTL_SECONDS);
     } catch (error) {
       logger.error('[MentionSuggestions] Error writing cache', error);
     }
@@ -320,14 +318,31 @@ export class MentionSuggestionFinder {
   }
 
   private async rankedMembers(conversationId: string, currentUserId: string): Promise<SuggestedUser[]> {
-    const members = await this.prisma.participant.findMany({
-      where: { conversationId, ...PARTICIPATION_VIVANTE, userId: { not: currentUserId } },
-      include: { user: { select: USER_SELECT } }
-    });
-    const activity = await this.loadConversationActivity(conversationId);
-    return [...members]
-      .sort(byConversationActivity(activity))
-      .flatMap(member => (member.user ? [member.user] : []));
+    const [seats, activity] = await Promise.all([
+      this.prisma.participant.findMany({
+        where: { conversationId, ...PARTICIPATION_VIVANTE, userId: { not: currentUserId } },
+        select: { userId: true }
+      }),
+      this.loadConversationActivity(conversationId)
+    ]);
+    const memberIds = [...new Set(seats.flatMap(seat => (seat.userId ? [seat.userId] : [])))];
+    return [...(await this.memberAccounts(conversationId, memberIds))].sort(byConversationActivity(activity));
+  }
+
+  /**
+   * Les fiches des membres, gardées par conversation : la lettre suivante filtre les mêmes noms (#26473).
+   * QUI est membre se relit à chaque appel ; la fiche d'un arrivé se lit donc à part, sans prolonger les autres.
+   */
+  private async memberAccounts(conversationId: string, memberIds: readonly string[]): Promise<SuggestedUser[]> {
+    const key = `${CACHE_PREFIX}:${conversationId}:accounts`;
+    const kept = await this.readCache<SuggestedUser>(key);
+    const known = new Map((kept ?? []).map(user => [user.id, user]));
+    const read = await readByIds(memberIds.filter(memberId => !known.has(memberId)), ids =>
+      this.prisma.user.findMany({ where: { id: { in: ids } }, select: USER_SELECT })
+    );
+    if (!kept) await this.writeCache(key, read);
+    const members = new Set(memberIds);
+    return [...known.values(), ...read].filter(user => members.has(user.id));
   }
 
   /** Les comptes de `ids`, actifs et non supprimés, DANS L'ORDRE de `ids`. */
