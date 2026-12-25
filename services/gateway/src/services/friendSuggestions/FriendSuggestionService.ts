@@ -77,6 +77,7 @@ type FriendSuggestionDb = Pick<
   | 'friendSuggestion'
   | 'userPreferences'
   | 'userPreference'
+  | '$runCommandRaw'
 >;
 
 const PROFILE_SELECT = {

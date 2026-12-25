@@ -19,11 +19,13 @@ export async function directlyWrittenAmong(
     select: { conversationId: true },
   });
   const directIds = [...new Set(mine.map((row) => row.conversationId))];
-  const members = await readByIds(directIds, (part) =>
-    prisma.participant.findMany({ where: { conversationId: { in: part } }, select: { userId: true, conversationId: true } }),
+  const theirs = await readByIds(directIds, (part) =>
+    prisma.participant.findMany({
+      where: { conversationId: { in: part }, userId: { in: [...candidateIds] } },
+      select: { userId: true, conversationId: true },
+    }),
   );
-  const candidates = new Set(candidateIds);
-  const shared = members.flatMap((row) => (row.userId && candidates.has(row.userId) ? [{ userId: row.userId, conversationId: row.conversationId }] : []));
+  const shared = theirs.flatMap((row) => (row.userId ? [{ userId: row.userId, conversationId: row.conversationId }] : []));
   const written = await conversationsWithMessages(prisma, [...new Set(shared.map((row) => row.conversationId))]);
   return [...new Set(shared.flatMap((row) => (written.has(row.conversationId) ? [row.userId] : [])))];
 }
@@ -31,11 +33,11 @@ export async function directlyWrittenAmong(
 /** `distinct` s'arrête à la première clé de l'index `[conversationId, messageSource]` : aucun message n'est lu. */
 async function conversationsWithMessages(prisma: DirectExchangeDb, conversationIds: readonly string[]): Promise<ReadonlySet<string>> {
   if (conversationIds.length === 0) return new Set();
-  const raw = await prisma.$runCommandRaw({
+  const { values } = await prisma.$runCommandRaw({
     distinct: 'Message',
     key: 'conversationId',
     query: { conversationId: { $in: conversationIds.map((id) => ({ $oid: id })) }, messageSource: 'user' },
   });
-  const { values } = raw as { values: ReadonlyArray<{ $oid: string }> };
-  return new Set(values.map((value) => value.$oid));
+  if (!Array.isArray(values)) throw new Error('distinct Message.conversationId returned no values');
+  return new Set(values.flatMap((value) => (typeof value === 'object' && value !== null && '$oid' in value ? [String(value.$oid)] : [])));
 }

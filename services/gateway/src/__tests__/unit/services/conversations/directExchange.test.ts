@@ -14,10 +14,10 @@ type Conversation = { readonly id: string; readonly type: string; readonly membe
 
 const world = (conversations: readonly Conversation[]) => {
   const rows = conversations.flatMap(({ id, type, members }) => members.map((userId) => ({ userId, conversationId: id, type })));
-  const findMany = jest.fn(async ({ where }: { where: { userId?: string; conversation?: { type: string }; conversationId?: { in: string[] } } }) =>
+  const findMany = jest.fn(async ({ where }: { where: { userId?: string | { in: string[] }; conversation?: { type: string }; conversationId?: { in: string[] } } }) =>
     rows.filter(
       (row) =>
-        (where.userId === undefined || row.userId === where.userId) &&
+        (where.userId === undefined || (typeof where.userId === 'string' ? row.userId === where.userId : where.userId.in.includes(row.userId))) &&
         (where.conversation === undefined || row.type === where.conversation.type) &&
         (where.conversationId === undefined || where.conversationId.in.includes(row.conversationId)),
     ),
@@ -47,7 +47,10 @@ describe('directlyWrittenAmong', () => {
     const w = world([direct(100, WROTE, ['user']), direct(102, NOT_ASKED, ['user'])]);
     await directlyWrittenAmong(w.prisma, READER, [WROTE]);
 
-    expect(w.findMany.mock.calls[0][0].where).toEqual({ userId: READER, conversation: { type: 'direct' } });
+    expect(w.findMany.mock.calls.map(([args]) => args.where)).toEqual([
+      { userId: READER, conversation: { type: 'direct' } },
+      { conversationId: { in: [oid(100), oid(102)] }, userId: { in: [WROTE] } },
+    ]);
     expect(w.$runCommandRaw.mock.calls[0][0].query.conversationId.$in).toEqual([{ $oid: oid(100) }]);
   });
 
