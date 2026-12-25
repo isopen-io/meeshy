@@ -81,6 +81,7 @@ export function createMockPrisma() {
       findMany: jest.fn().mockResolvedValue([]),
     },
     user: {
+      findRaw: jest.fn(async () => []),
       // Consulté UNIQUEMENT quand `discoverabilityPrecision === 'EXACT'`
       // (#3637) — `null` par défaut : « date de naissance inconnue » est le
       // repli fail-closed de `isAdult()`, jamais une supposition de majorité.

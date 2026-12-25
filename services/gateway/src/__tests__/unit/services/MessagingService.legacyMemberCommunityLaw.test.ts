@@ -165,10 +165,12 @@ const buildService = (scenario: Scenario) => {
     participant: {
       findUnique: jest.fn(async () => null),
       findFirst: jest.fn(async () => null),
-      findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string } } = {}) =>
-        where?.isActive !== false && where?.conversationId === CONVERSATION_ID
-          ? (scenario.activeMemberUserIds ?? []).map((userId) => ({ userId }))
-          : []),
+      findMany: jest.fn(async ({ where }: { where?: { isActive?: boolean; conversationId?: string; userId?: string } } = {}) => {
+        if (where?.isActive === false) return [];
+        if (where?.conversationId === CONVERSATION_ID) return (scenario.activeMemberUserIds ?? []).map((userId) => ({ userId }));
+        const isOfThePair = (scenario.activeMemberUserIds ?? []).includes(where?.userId ?? '');
+        return isOfThePair && scenario.otherEndToEndDirectId ? [{ conversationId: scenario.otherEndToEndDirectId }] : [];
+      }),
       create: jest.fn(async () => createdParticipant()),
       updateMany: jest.fn(async (_args: unknown) => ({ count: 1 })),
     },
@@ -409,7 +411,8 @@ describe('#23534 — le pont hérité qui fait entrer dans un tête-à-tête que
 
   it('#23572 — la paire rentre dans son autre fil aveugle pendant l’entrée : le pont juge la paire AVANT sa création, la coupure part', async () => {
     const { service, prisma } = buildService({
-      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' }, activeMemberUserIds: [LEGACY_USER_ID, ALICE],
+      communityId: null, conversation: { type: 'direct', encryptionMode: 'signal' },
+      activeMemberUserIds: [LEGACY_USER_ID, ALICE], otherEndToEndDirectId: '507f1f77bcf86cd7994390aa',
     });
     prisma.conversation.findMany.mockImplementation(async () =>
       (prisma.participant.create.mock.calls.length > 0 ? [{ id: '507f1f77bcf86cd7994390aa' }] : []) as never);
