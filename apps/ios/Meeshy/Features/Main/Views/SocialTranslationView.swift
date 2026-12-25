@@ -60,6 +60,12 @@ struct SocialTranslated: ViewModifier {
                     request: { language in
                         guard let content else { return }
                         translation.show(language, of: content)
+                    },
+                    report: content.flatMap { translation.incorrectReport(for: $0) }.map { report in
+                        {
+                            report()
+                            translation.isSheetOpen = false
+                        }
                     }
                 )
             )

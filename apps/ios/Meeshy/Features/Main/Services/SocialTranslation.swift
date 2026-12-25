@@ -118,9 +118,27 @@ final class SocialTranslation: ObservableObject {
 
     /// - Parameter language: `nil` rend l'original. Une version qui manque se demande à Meeshy.
     func show(_ language: String?, of content: TranslatableContent) {
+        noteReading(of: content, to: language)
         choose(language ?? content.originalLanguage)
         guard let language, mayRequest(content), content.adding(arrived).isMissing(language) else { return }
         center.ask(content.target, language: language, place: content.place)
+    }
+
+    private func noteReading(of content: TranslatableContent, to language: String?) {
+        guard !content.isProtected else { return }
+        center.quality.note(
+            contentId: content.target.id, kind: content.kind, originalLanguage: content.originalLanguage,
+            from: displayedLanguage(of: content), to: language,
+            isThere: language.map { !content.adding(arrived).isMissing($0) } ?? true
+        )
+    }
+
+    /// « Traduction incorrecte » ; absent devant l'original et devant un contenu protégé.
+    func incorrectReport(for content: TranslatableContent) -> (() -> Void)? {
+        guard !content.isProtected, let language = displayedLanguage(of: content) else { return nil }
+        let reading = TranslationReading(
+            contentId: content.target.id, kind: content.kind, originalLanguage: content.originalLanguage, language: language)
+        return { [quality = center.quality] in quality.reportIncorrect(reading) }
     }
 
     /// Le choix que l'écran avait gardé pour ce contenu quand sa rangée est sortie de la vue.

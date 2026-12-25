@@ -88288,6 +88288,54 @@
         }
       }
     },
+    "kit.translation_pill.reported": {
+      "comment": "La pilule verte après « Traduction incorrecte ».",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "شكرًا، تم الإبلاغ. لا يُرسَل نصك."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danke, gemeldet. Ihr Text wird nicht gesendet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thanks, it’s reported. Your text is not sent."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gracias, queda señalado. Su texto no se envía."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merci, c’est signalé. Votre texte n’est pas envoyé."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grazie, segnalato. Il testo non viene inviato."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obrigado, foi sinalizado. O seu texto não é enviado."
+          }
+        }
+      }
+    },
     "kit.translation_pill.see": {
       "comment": "Le verbe de la pilule qui ouvre le contenu traduit.",
       "extractionState": "manual",
