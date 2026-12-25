@@ -121,6 +121,7 @@ internal fun KernelVaultContent(
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
+            accountHasPassword = viewModel::accountHasPassword,
         )
     }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->

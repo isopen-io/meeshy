@@ -48,8 +48,11 @@ class KernelVaultHostTest {
         appScope.cancel()
     }
 
-    private fun openVault(gateway: HostGateway, kind: KernelCodeKind? = null): KernelViewModel {
-        val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
+    private fun openVault(gateway: HostGateway, kind: KernelCodeKind? = null, hasPassword: Boolean? = null): KernelViewModel {
+        val viewModel = KernelViewModel(
+            gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount(),
+            password = { hasPassword },
+        )
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
@@ -103,6 +106,17 @@ class KernelVaultHostTest {
             compose.onAllNodesWithText(WRONG_PASSWORD).fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(gateway.hasVault).isTrue()
+    }
+
+    @Test
+    fun `an account without a password is led to create one as soon as the destruction opens`() {
+        openVault(HostGateway(), hasPassword = false)
+
+        compose.onAllNodes(settingsChip).onFirst().performClick()
+        compose.onNodeWithText("Destroy my Kernel and everything in it").performScrollTo().performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Create a password").fetchSemanticsNodes().isNotEmpty() }
+        assertThat(compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes()).isEmpty()
     }
 
     @Test

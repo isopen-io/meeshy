@@ -50,6 +50,7 @@ class KernelViewModel @Inject constructor(
     private val account: KernelKeepAccount,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
     private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -106,6 +107,8 @@ class KernelViewModel @Inject constructor(
     suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
 
     suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
+
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
 
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 

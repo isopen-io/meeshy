@@ -33,6 +33,7 @@ internal class KernelFlowActions(
     val pauseElapsed: suspend () -> Unit,
     val retry: () -> Unit,
     val leave: () -> Unit,
+    val accountHasPassword: suspend () -> Boolean? = { null },
 )
 
 /**
@@ -64,6 +65,7 @@ internal fun KernelVaultFlow(
             onDestroy = actions.destroy,
             onCreatePassword = actions.createPassword,
             onClose = { destroying = false },
+            accountHasPassword = actions.accountHasPassword,
         )
         return
     }

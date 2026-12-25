@@ -42,6 +42,7 @@ class KernelKeepViewModel @Inject constructor(
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
     private val position: KernelPositionSource = KernelPositionSource { null },
+    private val password: KernelAccountPassword = KernelAccountPassword { null },
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -140,6 +141,8 @@ class KernelKeepViewModel @Inject constructor(
     }
 
     suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
+
+    suspend fun accountHasPassword(): Boolean? = password.isSet()
 
     suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 

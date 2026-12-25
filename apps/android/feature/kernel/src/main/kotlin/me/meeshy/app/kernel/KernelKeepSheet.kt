@@ -138,6 +138,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             pauseElapsed = viewModel::pauseElapsed,
             retry = viewModel::retry,
             leave = leave,
+            accountHasPassword = viewModel::accountHasPassword,
         )
     }
     val isLastTime = remember(state.statusReads, state.openedCategories, items) { vault.deposits.asksForTheLastTime(items.mapTo(HashSet()) { it.category.name }) }
