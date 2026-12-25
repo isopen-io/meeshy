@@ -62,7 +62,28 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
 
     /// Les demandes d'UN texte : une légende et le texte de sa publication se lisent au même endroit sans se mélanger.
     public func requests(for target: TranslationRequest.Target) -> [TranslationRequest] {
-        entries.values.filter { $0.request.target == target }.map(\.request).sorted { $0.requestedAt < $1.requestedAt }
+        entries(for: target).map(\.request)
+    }
+
+    /// Les mêmes, avec ce que l'appareil en sait : partie ou non, annoncée ou non (#26426).
+    public func entries(for target: TranslationRequest.Target) -> [Entry] {
+        Self.oldestFirst(entries.values.filter { $0.request.target == target })
+    }
+
+    /// Les entrées qu'une conversation donne à lire, par message : son texte, ses vocaux, et ce qu'un autre appareil a
+    /// demandé sur ce message, dont le lieu n'est pas connu ici.
+    public func entriesByMessage(inConversation conversationId: String) -> [String: [Entry]] {
+        let read = entries.values.filter { entry in
+            guard let place = entry.place else { return entry.request.target.kind == .message }
+            guard case .message(let conversation, _) = place else { return false }
+            return conversation == conversationId
+        }
+        return Dictionary(grouping: read, by: { $0.contentId }).mapValues(Self.oldestFirst)
+    }
+
+    /// Un ordre stable : deux lectures du même registre rendent la même valeur.
+    private static func oldestFirst(_ entries: [Entry]) -> [Entry] {
+        entries.sorted { ($0.request.requestedAt, $0.key) < ($1.request.requestedAt, $1.key) }
     }
 
     public func runningLanguages(forContent contentId: String) -> [String] {

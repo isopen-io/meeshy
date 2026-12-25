@@ -104,8 +104,8 @@ class ConversationViewModel: ObservableObject, AttachmentSendHosting, Transcript
         didSet { derived.invalidateAudioDerived() }
     }
 
-    /// Ce qui se traduit en ce moment, par message (#26314) : seules ces rangées se redessinent.
-    @Published var translationsUnderWay: [String: [String]] = [:]
+    /// Ce que deviennent les demandes de traduction, par message (#26314, #26426) : seules ces rangées se redessinent.
+    @Published var translationsUnderWay: [String: TranslationUnderWay] = [:]
     var translationRequests: TranslationRequestCenter = .shared
     /// Le fil dit quels messages sont sous les yeux ; `nil` sans fil monté.
     var isMessageOnScreen: ((String) -> Bool)?

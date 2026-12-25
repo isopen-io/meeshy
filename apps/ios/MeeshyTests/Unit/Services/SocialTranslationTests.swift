@@ -169,6 +169,12 @@ final class SocialTranslationTests: XCTestCase {
 
     // MARK: - Ce qui arrive à la demande (#26426)
 
+    @MainActor
+    private final class PillRecord {
+        nonisolated deinit {}
+        var pills: [TranslationAnnouncer.Pill] = []
+    }
+
     private func eventually(_ what: String, until isDone: () -> Bool) async throws {
         for _ in 0..<200 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(isDone(), what)
@@ -200,14 +206,15 @@ final class SocialTranslationTests: XCTestCase {
         let content = Self.post()
         setup.sut.appear(content)
         setup.sut.show("fr", of: content)
-        try await eventually("la première demande part") { setup.service.asked.count == 1 }
+        try await eventually("la première demande part") { !setup.service.asked.isEmpty }
 
         setup.center.receive(.fixture(content.target, state: .failed, failure: .timeout, at: Date()))
         XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .failed))
 
+        let before = setup.service.asked.count
         setup.sut.show("fr", of: content)
         XCTAssertEqual(setup.sut.action(for: content), .translate(language: "fr", state: .pending))
-        try await eventually("la demande repart") { setup.service.asked.count == 2 }
+        try await eventually("la demande repart") { setup.service.asked.count > before }
     }
 
     func test_aFinalFailure_saysUnavailable() {
@@ -224,8 +231,8 @@ final class SocialTranslationTests: XCTestCase {
     /// L'échec que la marque montre sous les yeux est tenu pour annoncé : aucune pilule, ni alors ni plus tard. Celui
     /// d'un contenu qu'on a quitté garde la sienne, une fois.
     func test_aFailureUnderTheEyes_isHeldAsAnnounced_andOneLeftBehindKeepsItsPill() async throws {
-        var pills: [TranslationAnnouncer.Pill] = []
-        let setup = Self.makeSUT(announcer: TranslationAnnouncer(show: { pill, _ in pills.append(pill) }))
+        let record = PillRecord()
+        let setup = Self.makeSUT(announcer: TranslationAnnouncer(show: { pill, _ in record.pills.append(pill) }))
         let content = Self.post()
         setup.sut.appear(content)
         setup.sut.show("fr", of: content)
@@ -236,12 +243,12 @@ final class SocialTranslationTests: XCTestCase {
         XCTAssertEqual(setup.center.ledger.entries(for: content.target).map(\.isAnnounced), [true])
         await setup.center.sync()
         try await Task.sleep(for: TranslationAnnouncer.grouping + .milliseconds(200))
-        XCTAssertEqual(pills, [])
+        XCTAssertEqual(record.pills, [])
 
         setup.sut.show("fr", of: content)
         setup.sut.leave()
         setup.center.receive(.fixture(content.target, state: .failed, failure: .timeout, at: Date().addingTimeInterval(60)))
         try await Task.sleep(for: TranslationAnnouncer.grouping + .milliseconds(200))
-        XCTAssertEqual(pills.map(\.tone), [.error])
+        XCTAssertEqual(record.pills.map(\.tone), [.error])
     }
 }

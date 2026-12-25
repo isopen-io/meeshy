@@ -2,11 +2,63 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
+/// **Ce que la marque dit d'une action de la loi, et ce que fait un toucher** (#26426). Miroir de `translationMarkOf` et
+/// `translationMarkTap` (`apps/web/src/lib/view/translation-mark-words.ts`). `nil` : rien à proposer.
+struct TranslationMarkReading: Equatable {
+    enum Tap: Equatable {
+        /// La langue à montrer, ou à demander quand elle manque ; `nil` : l'original.
+        case show(String?)
+        case explore
+        /// Une demande qui court ou qui attend le réseau ne repart pas d'un toucher.
+        case nothing
+    }
+
+    let status: MeeshyTranslationMarkStatus
+    let isShowingOriginal: Bool
+    let tap: Tap
+    /// `nil` : la marque dit elle-même « Voir l'original ».
+    let verb: String?
+
+    init?(_ action: TranslationAction, locale: Locale) {
+        switch action {
+        case .none:
+            return nil
+        case .showOriginal:
+            (status, isShowingOriginal, tap, verb) = (.ready, false, .show(nil), nil)
+        case .translate(let language, let state, let stage, let progress):
+            isShowingOriginal = true
+            switch state {
+            case .ready, .request:
+                (status, tap, verb) = (.ready, .show(language), MeeshyTranslationMarkWords.see(in: language, locale: locale))
+            case .pending:
+                (status, tap, verb) = (.pending(progress: progress), .nothing, Self.running(stage, locale: locale))
+            case .waiting:
+                (status, tap, verb) = (.waiting, .nothing, MeeshyTranslationMarkWords.waiting(locale: locale))
+            case .failed:
+                (status, tap, verb) = (.failed, .show(language), MeeshyTranslationMarkWords.retry(locale: locale))
+            case .unavailable:
+                (status, tap, verb) = (.unavailable, .explore, MeeshyTranslationMarkWords.unavailable(in: language, locale: locale))
+            }
+        }
+    }
+
+    private static func running(_ stage: TranslationRequest.Stage.Kind?, locale: Locale) -> String {
+        switch stage {
+        case .transcription: MeeshyTranslationMarkWords.transcribing(locale: locale)
+        case .voice: MeeshyTranslationMarkWords.voicing(locale: locale)
+        case .text, nil: MeeshyTranslationMarkWords.pending(locale: locale)
+        }
+    }
+}
+
 /// **L'action de traduction d'un contenu** (#26314) : la marque du kit (K51), dite par son verbe. Un toucher montre la
-/// langue proposée, ou rend l'original ; l'appui long ouvre la feuille, au seuil du fil (#26431).
+/// langue proposée, rend l'original, relance un échec ou ouvre la feuille d'une langue indisponible ; l'appui long ouvre
+/// la feuille dans tous les états, au seuil du fil (#26431).
 struct TranslationActionMark: View {
     let action: TranslationAction
     var tint: Color? = nil
+    /// L'encre des états sur une couleur ou un média ; `nil` : celle du texte, et celle d'un échec (#26426).
+    var statusInk: Color? = nil
     /// La langue à montrer ; `nil` : l'original.
     let onToggle: (String?) -> Void
     var onExplore: (() -> Void)? = nil
@@ -24,19 +76,20 @@ struct TranslationActionMark: View {
 
     @ViewBuilder
     private var mark: some View {
-        switch action {
-        case .none:
-            EmptyView()
-        case .showOriginal:
-            MeeshyTranslationMark(sourceLanguageName: nil, onToggle: { onToggle(nil) }, density: .action, tint: tint,
-                                  onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration)
-        case .translate(let language, let state, _, _):
+        if let reading = TranslationMarkReading(action, locale: locale) {
             MeeshyTranslationMark(
-                sourceLanguageName: nil, isShowingOriginal: true, onToggle: { onToggle(language) }, density: .action,
-                isPending: state == .pending, tint: tint,
-                onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration,
-                verb: state == .pending ? MeeshyTranslationMarkWords.pending(locale: locale) : MeeshyTranslationMarkWords.see(in: language, locale: locale)
+                sourceLanguageName: nil, isShowingOriginal: reading.isShowingOriginal, onToggle: { act(on: reading.tap) },
+                density: .action, status: reading.status, statusInk: statusInk, tint: tint,
+                onExplore: onExplore, exploreHoldDuration: Self.exploreHoldDuration, verb: reading.verb
             )
+        }
+    }
+
+    func act(on tap: TranslationMarkReading.Tap) {
+        switch tap {
+        case .show(let language): onToggle(language)
+        case .explore: onExplore?()
+        case .nothing: break
         }
     }
 }

@@ -17,7 +17,7 @@ extension ConversationViewModel {
             interfaceLanguage: translationDesk.interfaceLanguage,
             readerLanguages: preferredLanguages,
             canRequest: translationDesk.mayTranslate(message),
-            runningLanguages: translationsUnderWay[message.id] ?? []
+            requests: translationDesk.requests(of: message), isOnline: translationsUnderWay[message.id]?.isOnline ?? true
         )
     }
 
@@ -71,9 +71,9 @@ extension ConversationViewModel {
 
     // MARK: - Suivre
 
-    /// Ce qui est en route pour les messages de ce fil : seules les rangées touchées se redessinent.
+    /// Ce que deviennent les demandes des messages de ce fil : seules les rangées touchées se redessinent.
     func followTranslationRequests() {
-        translationRequests.underWay(inConversation: conversationId)
+        translationRequests.underWay(inConversation: conversationId, online: networkMonitor.onlineUpdates)
             .sink { [weak self] underWay in self?.translationsUnderWay = underWay }
             .store(in: &cancellables)
     }

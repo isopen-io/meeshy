@@ -283,7 +283,8 @@ struct StoryCommentRowView: View, Equatable {
         translatable.map {
             SocialTranslationMark(
                 content: $0, translation: translation,
-                tint: Self.legibleOverlayColor(for: colorScheme).opacity(MeeshyOpacity.intense)
+                tint: Self.legibleOverlayColor(for: colorScheme).opacity(MeeshyOpacity.intense),
+                statusInk: Self.legibleOverlayColor(for: colorScheme)
             )
         }
         .storyOverlayLegible(isLightText: colorScheme == .dark)

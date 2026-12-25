@@ -16,6 +16,10 @@ import MeeshySDK
 /// passe sous la mention. En `.action`, elle se réduit au glyphe et à son verbe et n'occupe
 /// que leur largeur. `verb` : le verbe dit par l'hôte (« Voir en français »).
 ///
+/// `status` dit ce qui arrive à la version promise (#26426) : un anneau (K09) pendant qu'elle court, un signe et une
+/// encre par état. En cours et en attente du réseau un toucher ne fait rien ; la tenir ouvre toujours la feuille.
+/// `statusInk` : l'encre des états sur une couleur ou un média, où ni l'encre du texte ni celle d'un échec ne se lisent.
+///
 /// Un toucher bascule ; tenir la bascule ouvre la feuille de l'hôte (`onExplore`), au seuil qu'il donne
 /// (`exploreHoldDuration`, celui du système sans lui), et ce relâcher-là ne bascule pas (`MeeshyHoldLatch`).
 public struct MeeshyTranslationMark: View {
@@ -26,7 +30,8 @@ public struct MeeshyTranslationMark: View {
     private let density: MeeshyTranslationMarkDensity
     private let mode: MeeshyTranslationMarkMode?
     private let announcement: String?
-    private let isPending: Bool
+    private let status: MeeshyTranslationMarkStatus
+    private let statusInk: Color?
     private let tint: Color?
     private let tone: MeeshyGlassTone?
     private let onExplore: (() -> Void)?
@@ -40,6 +45,8 @@ public struct MeeshyTranslationMark: View {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
     @Environment(\.locale) private var locale
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var width: Double = 390
     @State private var hold = MeeshyHoldLatch()
 
@@ -50,7 +57,8 @@ public struct MeeshyTranslationMark: View {
                 density: MeeshyTranslationMarkDensity = .line,
                 mode: MeeshyTranslationMarkMode? = nil,
                 announcement: String? = nil,
-                isPending: Bool = false,
+                status: MeeshyTranslationMarkStatus = .ready,
+                statusInk: Color? = nil,
                 tint: Color? = nil,
                 tone: MeeshyGlassTone? = nil,
                 onExplore: (() -> Void)? = nil,
@@ -64,7 +72,8 @@ public struct MeeshyTranslationMark: View {
         self.density = density
         self.mode = mode
         self.announcement = announcement
-        self.isPending = isPending
+        self.status = status
+        self.statusInk = statusInk
         self.tint = tint
         self.tone = tone
         self.onExplore = onExplore
@@ -75,10 +84,22 @@ public struct MeeshyTranslationMark: View {
 
     private var accent: Color { tint ?? .accentColor }
 
+    private func color(_ ink: MeeshyTranslationMarkInk) -> Color {
+        let isDark = colorScheme == .dark
+        switch ink {
+        case .accent: return accent
+        case .muted:
+            guard status != .ready, let statusInk else { return Color.secondary }
+            return statusInk
+        case .full: return statusInk ?? MeeshyColors.textPrimary(isDark: isDark)
+        case .failure: return statusInk ?? (isDark ? MeeshyColors.error : MeeshyColors.errorInk)
+        }
+    }
+
     public var body: some View {
         let resolvedMode = MeeshyTranslationMarkRecipe.resolveMode(mode, isShowingOriginal: isShowingOriginal)
         let recipe = MeeshyTranslationMarkRecipe.resolve(density: density, mode: resolvedMode, hasToggle: onToggle != nil,
-                                                         isPressed: false, isPending: isPending, width: width,
+                                                         isPressed: false, status: status, width: width,
                                                          reduceMotion: reduceMotion, exploreHold: exploreHoldDuration)
         content(recipe: recipe, mode: resolvedMode)
             .frame(maxWidth: recipe.showsToggle && density != .action ? .infinity : nil, alignment: .leading)
@@ -106,10 +127,21 @@ public struct MeeshyTranslationMark: View {
     }
 
     private func glyph(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
-        Image(systemName: "translate")
-            .meeshyScaledFont(recipe.glyphSize, weight: .semibold)
-            .foregroundStyle(recipe.glyphIsMuted ? Color.secondary : accent)
-            .accessibilityHidden(true)
+        sign(recipe: recipe).meeshyScaledFont(recipe.glyphSize, weight: .semibold)
+    }
+
+    /// Le signe à la police qu'on lui donne ; l'anneau suit la taille du texte du lecteur.
+    @ViewBuilder
+    private func sign(recipe: MeeshyTranslationMarkRecipe) -> some View {
+        if let systemImage = recipe.glyph.systemImage {
+            Image(systemName: systemImage)
+                .foregroundStyle(color(recipe.glyphInk))
+                .accessibilityHidden(true)
+        } else {
+            MeeshyProgressRing(progress: recipe.ringFraction, label: nil,
+                               diameter: MeeshyFont.scaledPointSize(CGFloat(recipe.glyphSize), at: dynamicTypeSize),
+                               tint: .solid(color(recipe.glyphInk)), showsPercent: false)
+        }
     }
 
     /// Une seule cible, glyphe compris. Elle fait 44 pt sans pousser sa rangée : le surplus déborde.
@@ -119,17 +151,15 @@ public struct MeeshyTranslationMark: View {
             onToggle?()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: "translate").accessibilityHidden(true)
-                Text(verbatim: words(mode)).lineLimit(1)
+                sign(recipe: recipe)
+                Text(verbatim: words(mode)).lineLimit(1).foregroundStyle(color(recipe.toggleInk))
             }
             .meeshyScaledFont(recipe.textSize, weight: .semibold)
-            .foregroundStyle(accent)
             .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, hold: $hold))
         .padding(.vertical, -MeeshyTranslationMarkRecipe.actionOverflow)
-        .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore, holdDuration: recipe.exploreHoldDuration,
                                                hold: $hold))
@@ -171,11 +201,10 @@ public struct MeeshyTranslationMark: View {
         } label: {
             Text(verbatim: words(mode))
                 .meeshyScaledFont(recipe.textSize, weight: .bold)
-                .foregroundStyle(accent)
+                .foregroundStyle(color(recipe.toggleInk))
                 .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
         }
         .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, hold: $hold))
-        .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
         .accessibilityValue(MeeshyTranslationMarkWords.toggleValue(mode: mode, locale: locale))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore, holdDuration: recipe.exploreHoldDuration,
