@@ -47,7 +47,7 @@ export type SendDeps = ConversationsDeps & {
   readonly transfer?: SendTransfer;
 };
 
-export type ResumableUploader = (params: PendingProvenance & {
+export type ResumableUploader = (params: PendingProvenance & Pick<PendingAttachment, 'memoryOnly'> & {
   readonly file: File;
   readonly signal?: AbortSignal;
   readonly onProgress?: (fraction: number) => void;

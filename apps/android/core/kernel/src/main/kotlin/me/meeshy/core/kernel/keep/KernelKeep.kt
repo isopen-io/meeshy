@@ -252,6 +252,7 @@ public object KernelKeepIncoming {
             thumbnail = thumbnail,
             origin = request.source.wire,
             cameFrom = request.provenance,
+            permission = request.isStillPermitted,
         )
     }
 

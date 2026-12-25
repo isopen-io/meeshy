@@ -117,7 +117,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
             settingsPage === null ? (
               <>
                 {isViewing ? null : <KernelUnreadableDeposits vault={vault} onProblem={setNotice} />}
-                <KernelHome vault={vault} adding={session.adding} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+                <KernelHome vault={vault} session={session} landing={landing} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
               </>
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />

@@ -1,5 +1,6 @@
 
 import { createKernelAdding, type KernelAddingQueue } from './kernel-adding';
+import { createKernelLeftover, type KernelLeftover } from './kernel-leftover';
 import type { KernelStateNews, KernelVault } from './kernel-vault';
 
 type Listening = { addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void };
@@ -17,6 +18,8 @@ export type KernelHold = { readonly vault: KernelVault; readonly exit: () => voi
 
 export type KernelSession = {
   readonly adding: KernelAddingQueue;
+  /** Ce que le dernier lot arrêté n'a pas gardé, à reprendre. */
+  readonly leftover: KernelLeftover;
   /** Le compte connecté maintenant : à relever au geste, et à remettre avec ce qu'on garde (`adding.add`). */
   account(): string | null;
   /** Dit chaque compte qui prend la place : une feuille ouverte pour un autre se ferme. */
@@ -36,6 +39,7 @@ export type KernelSession = {
 export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   let owner = deps.identity();
   let current: KernelVault | null = null;
+  const leftover = createKernelLeftover();
   const listeners = new Set<(account: string | null) => void>();
 
   const followAccount = (): void => {
@@ -45,6 +49,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     current?.retire();
     current = null;
     adding.clear();
+    leftover.clear();
     [...listeners].forEach((listener) => listener(account));
   };
   const openVault = (): KernelVault | null => {
@@ -92,6 +97,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
 
   return {
     adding,
+    leftover,
     account: deps.identity,
     watchAccount(listener) {
       listeners.add(listener);

@@ -2,6 +2,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import type { ConversationStoreState } from '../conversation-store';
 import type { EndToEndRegimeState } from '../end-to-end-regime-ledger';
+import { releaseAllPreviewUrls } from '../send/attachment-preview-url';
 import type { OutboxState } from '../send/outbox-store';
 
 import { callBackPromptStore } from '../calls/call-back-prompt';
@@ -25,6 +26,7 @@ import type { EngagementState } from './conversation-engagement';
  *  - l'OUTBOX — les envois d'A en attente ou en échec, avec leur texte : sous
  *    B, dans une conversation qu'ils partagent, ils s'affichaient comme des
  *    bulles de B, et « Réessayer » les aurait PUBLIÉS au nom de B ;
+ *  - les adresses `blob:` des pièces d'A, qui retiennent leur contenu en clair ;
  *  - les OVERRIDES de rangée — épingles, sourdines, archives et non-lus
  *    optimistes d'A, appliqués aux rangées de B ;
  *  - la FRAPPE en cours, reçue sur la connexion d'A ;
@@ -51,6 +53,7 @@ export type IdentityScopedStores = {
 
 export function resetIdentityScopedStores({ outbox, conversations, typing, engagement }: Omit<IdentityScopedStores, 'session' | 'endToEndRegime'>): void {
   outbox.setState({ entries: {}, confirmed: {} });
+  releaseAllPreviewUrls();
   conversations.setState({ overrides: {} });
   typing.setState({ byConversation: {} });
   engagement?.getState().clear();

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
@@ -169,6 +170,9 @@ class KernelKeepCoordinator @Inject constructor(
     /** Les lots refusés dont un nouvel essai se propose : leurs fichiers de travail vivent jusqu'à lui, ou jusqu'à l'abandon (#22821). */
     private val refusedLots = mutableSetOf<RefusedLot>()
 
+    /** Combien de fois le Kernel s'est fermé : une reprise en attente demandée avant ne repart pas après. */
+    private val closings = MutableStateFlow(0)
+
     /** Comparé par IDENTITÉ : le même média refusé deux fois fait deux lots, chacun avec son nouvel essai. */
     private class RefusedLot(val requests: List<KernelKeepRequest>)
 
@@ -208,6 +212,7 @@ class KernelKeepCoordinator @Inject constructor(
     /** Le Kernel est verrouillé ou effacé : ce qui attendait la feuille ou un nouvel essai ne reste pas en mémoire. */
     private fun stateChanged(event: KernelStateEvent) {
         if (event.reason !in FORGETTING) return
+        closings.update { it + 1 }
         drop()
         retries.withdraw()
     }
@@ -270,11 +275,12 @@ class KernelKeepCoordinator @Inject constructor(
         if (account.current() != owner && settle(lot)) release(requests)
     }
 
-    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti, il s'oublie. */
+    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti ou le Kernel fermé, il s'oublie. */
     private suspend fun resume(requests: List<KernelKeepRequest>, owner: String?, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch) {
-        while (account.current() == owner && isAvailable.value) {
+        val asked = closings.value
+        while (account.current() == owner && isAvailable.value && closings.value == asked) {
             if (prepare(requests, fetch)) return
-            preparing.first { !it }
+            combine(preparing, closings) { busy, closed -> !busy || closed != asked }.first { it }
         }
         release(requests)
     }

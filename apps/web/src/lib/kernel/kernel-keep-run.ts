@@ -11,8 +11,8 @@ export type KernelKeepItem = {
   readonly name: string;
   /** Le dossier que son type annonce ; le média lu a le dernier mot. */
   readonly category: KernelCategory;
-  /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. */
-  readonly held?: KernelIncoming;
+  /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. `item` le relirait. */
+  readonly held?: { readonly incoming: KernelIncoming; readonly item: KernelKeepItem };
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */
   readonly read: (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 };
@@ -84,7 +84,10 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
       incoming.release();
     }
     exit();
-    if (isAlone && session.account() === owner) onEnd({ reason, kept, rest: items.slice(kept.length) });
+    if (!isAlone || session.account() !== owner) return;
+    const rest = items.slice(kept.length);
+    session.leftover.put(rest);
+    onEnd({ reason, kept, rest });
   };
 
   /** Relu à chaque changement ; rien n'attend une durée. */
@@ -107,6 +110,7 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
     if (waiting !== undefined) return;
     handed = false;
+    session.leftover.settle(item.id);
     store.setState({ kept: [...kept, incoming.category], incoming: null });
     return step();
   };

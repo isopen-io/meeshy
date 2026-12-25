@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
@@ -74,6 +75,40 @@ class KernelBackgroundKeepTest {
 
         assertThat(gateway.created).hasSize(4)
         assertThat(gateway.reads).containsExactly(KernelCategory.IMAGE, KernelCategory.VIDEO, null).inOrder()
+    }
+
+    /** #22821 : la feuille du code a pu rester ouverte longtemps ; l'auteur qui retire sa permission entre-temps est obéi. */
+    @Test
+    fun `a permission withdrawn or unreadable when the code is given seals nothing and says so`() = runBlocking {
+        for (permission in WITHDRAWN_PERMISSIONS) {
+            val gateway = KeepGateway()
+            val parts = KeepParts(gateway, appScope)
+            val vault = openVault(gateway)
+            val rendered = keptMedia("oeuvre.mp4", mimeType = "video/mp4", permission = permission)
+            val mine = keptMedia("a.jpg")
+
+            parts.background.keep(listOf(rendered, mine), from = 0, vault = vault, owner = "me") {}.join()
+
+            assertThat(gateway.created).containsExactly(mine.clientItemId)
+            assertThat(rendered.isReleased).isTrue()
+            assertThat(parts.announcer.kept.single()).containsExactly(mine)
+            assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+            assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.mp4")
+            assertThat(parts.announcer.stops).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a permission still there when the code is given keeps the rendering`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val rendered = keptMedia("oeuvre.jpg", permission = { true })
+
+        parts.background.keep(listOf(rendered), from = 0, vault = vault, owner = "me") {}.join()
+
+        assertThat(gateway.created).containsExactly(rendered.clientItemId)
+        assertThat(parts.announcer.refusals).isEmpty()
     }
 
     /** #25158 : sortir avant que la clé de dépôt soit posée ferait redemander le code au prochain ajout. */

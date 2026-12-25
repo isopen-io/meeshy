@@ -1,7 +1,9 @@
+import { act, useState } from 'react';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { KernelTextProvider } from './kernel-parts';
@@ -27,13 +29,33 @@ function List({ of, total }: { readonly of: string; readonly total: number }) {
 }
 
 test('la grille grandit d’une page quand sa fin paraît, jusqu’au bout, et repart de zéro sous une autre puce (#24423)', async () => {
-  const host = await mounter.mount(<List of="RECENTS" total={KERNEL_PAGE * 2 + 5} />);
-  const count = (): number => Number(host.querySelector('output')?.textContent);
-  const more = (): HTMLElement | null => host.querySelector('[data-scene-end] button');
-  expect(count()).toBe(KERNEL_PAGE);
-  await mounter.click(more());
-  await mounter.click(more());
-  expect([count(), more()]).toEqual([KERNEL_PAGE * 2 + 5, null]);
-  const other = await mounter.mount(<List of="IMAGE" total={3} />);
-  expect(other.querySelector('output')?.textContent).toBe('3');
+  const watched = new Set<() => void>();
+  const rendre = stubGlobal(globalThis, 'IntersectionObserver', class {
+    constructor(private readonly seen: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {}
+    private readonly reach = (): void => this.seen([{ isIntersecting: true }]);
+    observe(): void { watched.add(this.reach); }
+    disconnect(): void { watched.delete(this.reach); }
+  });
+  const appears = (): Promise<void> => act(async () => [...watched].forEach((reach) => reach()));
+  let change: (of: string) => void = () => undefined;
+  const Host = () => {
+    const [of, setOf] = useState('RECENTS');
+    change = setOf;
+    return <List of={of} total={KERNEL_PAGE * 2 + 5} />;
+  };
+  try {
+    const host = await mounter.mount(<Host />);
+    const count = (): number => Number(host.querySelector('output')?.textContent);
+    const more = (): HTMLElement | null => host.querySelector('[data-scene-end] button');
+    expect(count()).toBe(KERNEL_PAGE);
+    await appears();
+    expect(count()).toBe(KERNEL_PAGE * 2);
+    await act(async () => change('IMAGE'));
+    expect(count()).toBe(KERNEL_PAGE);
+    await mounter.click(more());
+    await appears();
+    expect([count(), more(), watched.size]).toEqual([KERNEL_PAGE * 2 + 5, null, 0]);
+  } finally {
+    rendre();
+  }
 });

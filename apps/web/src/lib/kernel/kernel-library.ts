@@ -17,9 +17,11 @@ export type KernelLibraryState = {
   readonly listing: readonly KernelCategory[];
   /** Les ajouts sans code qui ne s'ouvrent pas : dits, jamais jetés en silence (#25160). */
   readonly unreadable: Readonly<Partial<Record<KernelCategory, readonly KernelItemRow[]>>>;
+  /** Les dossiers dont la dernière lecture a échoué : ni vides, ni en route. */
+  readonly failed: Readonly<Partial<Record<KernelCategory, KernelProblem>>>;
 };
 
-export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], unreadable: {} };
+export const EMPTY_LIBRARY: KernelLibraryState = { entries: {}, listing: [], failed: {}, unreadable: {} };
 
 export type KernelContent = { readonly blob: Blob } | { readonly problem: KernelProblem };
 export type KernelAddOutcome = { readonly kept: true } | { readonly kept: false; readonly problem: KernelProblem };
@@ -75,6 +77,10 @@ export const recentsOf = (entries: KernelEntries, inherits: (category: KernelCat
     .flatMap((category) => entries[category] ?? [])
     .toSorted((a, b) => b.createdAt - a.createdAt);
 
+/** Ce qui empêche de tout montrer dans ce qu'on regarde : Récents réunit deux dossiers, l'un peut manquer sans l'autre. */
+export const listingProblem = ({ failed }: KernelLibraryState, shown: readonly KernelCategory[]): KernelProblem | null =>
+  shown.map((category) => failed[category]).find((problem) => problem !== undefined) ?? null;
+
 /**
  * Les éléments du coffre : lister, ranger, lire, retirer. Toute opération retient l'époque du coffre à son départ :
  * quitter le Kernel pendant qu'elle tourne la rend vaine, et rien de ce qu'elle a lu n'est remis.
@@ -96,6 +102,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     host.publish((state) => ({ ...state, unreadable: { ...state.unreadable, [category]: rows.filter(({ id }) => !gone.includes(id)) } }));
 
   const itemKeyOf = (row: KernelItemRow, categoryKey: Bytes): Promise<Bytes> => (host.deposits === null ? unwrapItemKey(row.wrappedDek, categoryKey, row.clientItemId) : host.deposits.itemKey(row, categoryKey));
+
+  const setFailed = (category: KernelCategory, problem: KernelProblem | null): void =>
+    host.publish(({ failed: { [category]: _before, ...failed }, ...state }) => ({ ...state, failed: problem === null ? failed : { ...failed, [category]: problem } }));
 
   const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<KernelEntry | null> => {
     try {
@@ -132,10 +141,12 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const loadEntries = async (category: KernelCategory): Promise<void> => {
     const startedAt = host.epoch();
     setListing(category, true);
+    setFailed(category, null);
     try {
       await readPages(category, startedAt);
     } catch (error) {
-      if (host.epoch() === startedAt) host.handle(error);
+      const problem = host.epoch() === startedAt ? host.handle(error) : null;
+      if (problem !== null && inside(startedAt, category)) setFailed(category, problem);
     } finally {
       if (host.epoch() === startedAt) setListing(category, false);
     }
@@ -200,13 +211,13 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
 
     /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
     async loadReadable(): Promise<void> {
-      const { entries, listing, unreadable } = host.state();
+      const { entries, listing, failed, unreadable } = host.state();
       const stale = KERNEL_FOLDER_ORDER.filter((category) => {
         if (!host.isReadable(category) || listing.includes(category)) return false;
         const read = entries[category]?.length;
         const listed = read === undefined ? undefined : read + (unreadable[category]?.length ?? 0);
         const served = host.servedCount(category);
-        return listed === undefined || (served !== null && served !== listed);
+        return listed === undefined || failed[category] !== undefined || (served !== null && served !== listed);
       });
       await Promise.all(stale.map(loadEntries));
     },

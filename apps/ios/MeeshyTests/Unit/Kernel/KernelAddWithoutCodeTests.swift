@@ -211,6 +211,21 @@ final class KernelAddWithoutCodeTests: XCTestCase {
         }
     }
 
+    /// #22821 — sans code comme avec lui, la permission d'un rendu se relit quand l'ajout part.
+    func test_aPermissionWithdrawnWhenTheAddLeaves_sendsNothing_andSaysSo() async throws {
+        let phone = try await readyPhone()
+        var rendered = KernelIncoming.photo("oeuvre.jpg")
+        rendered.permits = { false }
+
+        await phone.add([rendered, .photo("plage.jpg")])
+
+        XCTAssertEqual(phone.gateway.depositCalls.filter { $0 == Self.start }.count, 1)
+        XCTAssertEqual(phone.gateway.items.map(\.state), ["DEPOSITED"])
+        XCTAssertEqual(phone.said.refusals.count, 1)
+        XCTAssertEqual(phone.said.kept.count, 1)
+        XCTAssertTrue(phone.asked.isEmpty)
+    }
+
     func test_aSpentBudget_atTheThirdOfFive_sendsTheLastThreeThroughTheCode() async throws {
         let phone = try await readyPhone()
         let photos = (1...5).map { KernelIncoming.photo("\($0).jpg") }

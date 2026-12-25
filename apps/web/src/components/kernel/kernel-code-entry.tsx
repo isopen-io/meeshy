@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 
 import '@/styles/kernel.css';
 
@@ -7,13 +7,15 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { PasswordInput } from '@/components/password-input';
 import { PIN_LENGTH } from '@/lib/kernel/kernel-code-rules';
 import type { KernelCodeKind } from '@/lib/kernel/kernel-wire';
+import { impact, warning } from '@/lib/view/haptics';
+import { modalLayersOpen } from '@/lib/view/modal-layers';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { CARD, FOCUS, INK, INK_2, TextButton, useKernelText } from './kernel-parts';
 import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 /** Le dernier point se remplit sous les yeux avant que le code parte. */
-const LAST_DOT_MS = 140;
+const LAST_DOT_MS = 220;
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'delete'] as const;
 
 export type CodeEntryProps = {
@@ -57,15 +59,16 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
       timer.current = null;
       setHeld(false);
       latest.current.clear();
+      impact('light');
       latest.current.onSubmit(code);
     }, LAST_DOT_MS);
   };
   return { held, send };
 }
 
-/** Ce qu'on tape dans un champ, la zone de saisie comprise, n'est jamais un essai de code. */
-const isEditable = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+/** Une frappe n'est un essai de code que sur le pavé, ou quand rien n'a le focus et qu'aucune couche ne couvre l'écran. */
+const isTypedOn = (pad: HTMLElement | null, target: EventTarget | null): boolean =>
+  (target instanceof Node && pad?.contains(target) === true) || (target === document.body && !modalLayersOpen());
 
 function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
@@ -83,9 +86,11 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   };
   const latest = useRef(tap);
   latest.current = tap;
+  const pad = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    pad.current?.focus({ preventScroll: true });
     const typed = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || !isTypedOn(pad.current, event.target)) return;
       if (/^\d$/.test(event.key)) latest.current(event.key);
       else if (event.key === 'Backspace') latest.current('delete');
     };
@@ -94,10 +99,10 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   }, []);
 
   return (
-    <div role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad grid justify-items-center gap-6">
+    <div ref={pad} tabIndex={-1} role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad outline-none grid justify-items-center gap-6">
       <div key={refusals} className={`flex h-6 items-center gap-4 ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, index) => (
-          <span key={index} className="kernel-dot" data-filled={index < filled ? '' : undefined} />
+          <span key={index} className="kernel-dot" style={{ '--dot': index } as CSSProperties} data-filled={index < filled ? '' : undefined} />
         ))}
       </div>
       <p role="status" className="sr-only">
@@ -123,7 +128,9 @@ const FIELD = { minHeight: 52, ...INK, ...CARD, border: '1px solid color-mix(in 
 function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, describedBy, submitLabel, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   const [code, setCode] = useState('');
+  useEffect(() => form.current?.querySelector('input')?.focus({ preventScroll: true }), []);
   useEffect(() => setCode(''), [refusals]);
   useForgetWhenHidden(() => setCode(''));
   const tooShort = [...code].length < minimum;
@@ -131,10 +138,11 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
     event.preventDefault();
     if (busy || tooShort) return;
     setCode('');
+    impact('light');
     onSubmit(code);
   };
   return (
-    <form onSubmit={submit} autoComplete="off" className="grid w-full gap-4" data-kernel-code-form>
+    <form ref={form} onSubmit={submit} autoComplete="off" className="grid w-full gap-4" data-kernel-code-form>
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
@@ -146,7 +154,16 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
   );
 }
 
-export const CodeEntry = (props: CodeEntryProps) => (props.kind === 'digits' ? <PinPad {...props} /> : <CodeField {...props} />);
+/** Un refus se sent là où le navigateur sait vibrer. */
+export function CodeEntry(props: CodeEntryProps) {
+  const { refusals = 0 } = props;
+  const felt = useRef(refusals);
+  useEffect(() => {
+    if (refusals > felt.current) warning();
+    felt.current = refusals;
+  }, [refusals]);
+  return props.kind === 'digits' ? <PinPad {...props} /> : <CodeField {...props} />;
+}
 
 /** Un code dont on ne connaît pas la forme (dossier, coffre ancien) garde sa bascule. */
 export function SwitchableCodeEntry({ initial, canSwitch = true, onSubmit, ...entry }: Omit<CodeEntryProps, 'kind' | 'onSubmit'> & { readonly initial: KernelCodeKind; readonly canSwitch?: boolean; readonly onSubmit: (code: string, kind: KernelCodeKind) => void }) {

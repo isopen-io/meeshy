@@ -4,7 +4,7 @@ import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-t
 
 import { createAccountCacheShelf } from './account-caches';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-order';
-import { pruneGoneEphemerals } from './ephemeral-cache';
+import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { ApiError } from './client';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';
@@ -116,7 +116,7 @@ const ABSENT_PAGE_PARAM = '\u0000absent-page-param';
 const mapPageParams = (key: string, value: unknown, from: unknown, to: unknown): unknown =>
   key === 'pageParams' && Array.isArray(value) ? value.map((param: unknown) => (param === from ? to : param)) : value;
 
-const keepAbsentPageParams = (key: string, value: unknown): unknown => mapPageParams(key, value, undefined, ABSENT_PAGE_PARAM);
+const keepAbsentPageParams = (key: string, value: unknown): unknown => mapPageParams(key, withoutMemoryOnlyDetail(value), undefined, ABSENT_PAGE_PARAM);
 
 const reviveAbsentPageParams = (key: string, value: unknown): unknown => mapPageParams(key, value, ABSENT_PAGE_PARAM, undefined);
 

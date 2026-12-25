@@ -570,8 +570,8 @@ const PENDING_CLIENT_ENTRIES = {
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
   // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
   'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
-  // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
-  'me.kernelAlertPosition': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  // My Kernel (#21482) : la position d'une alerte se règle sur iOS et Android ; le web ne la propose pas encore (#21489).
+  'me.kernelAlertPosition': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS et Android' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },

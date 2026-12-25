@@ -41,7 +41,7 @@ function diskAfter(outcome: DraftPiecesOutcome, key: string): string | null {
  *
  * - **Rien ne se range avant que la lecture ait rendu** : la sélection vide du
  *   montage effacerait sinon le brouillon qu'on s'apprête à relire.
- * - **Une liaison qui change** (un autre compte prend l'onglet, #19626) lâche
+ * - **Une liaison qui change, ou qui cesse** (un autre compte prend l'onglet, #19626) lâche
  *   les pièces en mémoire, et leurs vignettes avec : elles ne se montrent ni ne
  *   se rangent sous l'autre. Celles de l'ancien lecteur restent sous SA clé.
  * - **Une pièce sortie du Kernel ne se range jamais** (`memoryOnly`, #24421) :
@@ -85,16 +85,19 @@ export function useDraftPieces(params: {
   pendingNow.current = params.pending;
   const binding = port?.binding;
 
+  /* Le composeur part : une pièce du Kernel n'est rangée nulle part, son contenu en clair s'oublie avec lui. */
+  useEffect(() => () => pendingNow.current.filter(isMemoryOnly).forEach((piece) => releasePreviewUrl(piece.localId)), []);
+
   useEffect(() => {
-    if (port === undefined) return undefined;
-    if (boundTo.current !== null && boundTo.current !== port.binding) {
+    if (boundTo.current !== null && boundTo.current !== binding) {
       pendingNow.current.forEach((piece) => releasePreviewUrl(piece.localId));
       setPending(() => NOTHING);
     }
-    boundTo.current = port.binding;
+    boundTo.current = binding ?? null;
     restoredFor.current = null;
     onDisk.current = null;
     latestSave.current += 1;
+    if (port === undefined) return undefined;
     let live = true;
     port
       .load()

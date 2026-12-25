@@ -131,6 +131,25 @@ class KernelDepositFlowTest {
         assertThat(gateway.inner.created).isEmpty()
     }
 
+    /** #22821 : la permission se relit quand l'ajout part, sans code comme avec lui. */
+    @Test
+    fun `une permission retiree ou illisible au moment d'ajouter n'envoie rien, et le dit`() = runBlocking<Unit> {
+        for (permission in WITHDRAWN_PERMISSIONS) {
+            val gateway = Gateway()
+            val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+            val rendered = keptMedia("oeuvre.jpg", permission = permission)
+            val mine = keptMedia("a.jpg")
+
+            parts.coordinator.resumer(listOf(rendered, mine))
+
+            until { parts.announcer.kept.isNotEmpty() }
+            assertThat(parts.announcer.kept.single()).containsExactly(mine)
+            assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.jpg")
+            assertThat(rendered.isReleased).isTrue()
+            assertThat(gateway.calls).containsExactly("C", "D", "E").inOrder()
+        }
+    }
+
     @Test
     fun `un partage se garde sans feuille, ses copies se liberent sans attendre la fin de l'envoi`() = runBlocking<Unit> {
         val gateway = Gateway().apply { folders = listOf("DOCUMENT"); hold = CompletableDeferred() }

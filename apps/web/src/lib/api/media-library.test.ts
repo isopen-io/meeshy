@@ -6,7 +6,7 @@ import { fetchMediaLibrary, keepableOf, mediaLibraryQueryOptions, type SceneMedi
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', duration: null, fileSize: 42, originalName: null,
-  origin: { postId: 'p1', type: 'STORY', createdAt: '2026-12-02T10:00:00.000Z', mediaIndex: 0, mediaCount: 1, excerpt: 'À la plage' },
+  origin: { postId: 'p1', type: 'STORY', createdAt: '2026-12-02T10:00:00.000Z', mediaIndex: 0, mediaCount: 1, excerpt: 'À la plage', copiesEphemeralSource: false },
   ...over,
 });
 
@@ -32,6 +32,13 @@ describe('mes Scènes, une à une (#21489)', () => {
     const page = await fetchMediaLibrary({ transport }, { kind: 'reel', cursor: null });
     expect(page.items.map(({ id, isCopy }) => [id, isCopy])).toEqual([['m2', true]]);
     expect(page.nextCursor).toBeNull();
+  });
+
+  test('une origine qui ne dit pas « pas une copie » n’est pas gardable', async () => {
+    const { copiesEphemeralSource: _unsaid, ...silent } = row().origin;
+    const { transport } = answering({ ok: true, data: [row({ origin: silent }), row({ id: 'm2', origin: { ...silent, copiesEphemeralSource: null } })] });
+    const { items } = await fetchMediaLibrary({ transport }, { kind: 'story', cursor: null });
+    expect(items.map((media) => keepableOf(media, items))).toEqual([null, null]);
   });
 
   test('une passerelle sans la route : les Scènes sont absentes, pas en panne', async () => {

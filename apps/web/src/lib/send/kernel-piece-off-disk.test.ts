@@ -1,0 +1,118 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+
+import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
+import { createHttpTransport } from '@/lib/api/http';
+import { createAppQueryClient } from '@/lib/api/query-client';
+import { createSessionStore } from '@/lib/api/session';
+import { forgetGeometry, rememberGeometry } from '@/lib/media/pending-geometry';
+
+import { releaseAllPreviewUrls } from './attachment-preview-url';
+import { pendingAttachmentOf, type PendingAttachment } from './attachments';
+import { memoryDeviceRecords } from './device-records';
+import { createOutboxDurability, outboxRecordKey } from './outbox-durability';
+import { createOutboxStore, entriesOf } from './outbox-store';
+import { performSend, retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
+
+/** Une pièce du Kernel ne laisse RIEN sur l'appareil : ni nom, ni poids, ni dimensions, ni empreinte visuelle (#24421). */
+const MARKS = ['ordonnance-secrete', ':31337', ':4321', ':1234', 'EMPREINTE'] as const;
+const secret = (): PendingAttachment => {
+  const piece = pendingAttachmentOf(new File([new Uint8Array(31337)], 'ordonnance-secrete.jpg', { type: 'image/jpeg' }), { memoryOnly: true, sourceKey: 'kernel:k1' });
+  rememberGeometry(piece.localId, { width: 4321, height: 1234, thumbHash: 'EMPREINTE' });
+  geometries.push(piece.localId);
+  return piece;
+};
+const geometries: string[] = [];
+afterEach(() => {
+  geometries.splice(0).forEach(forgetGeometry);
+  releaseAllPreviewUrls();
+});
+
+const user = (id: string) => ({ status: 'authenticated', user: { id, username: id }, token: `t-${id}` }) as never;
+
+function device() {
+  const disk = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => disk.get(key) ?? null,
+    setItem: (key: string, value: string) => void disk.set(key, value),
+    removeItem: (key: string) => void disk.delete(key),
+    keys: () => [...disk.keys()],
+    get length() { return disk.size; },
+    key: (index: number) => [...disk.keys()][index] ?? null,
+  };
+  const session = createSessionStore({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } as never });
+  session.setState({ session: user('u-lea') });
+  const queryClient = createAppQueryClient({ storage: storage as never, buster: 'b|u-lea', busterOf: (id) => `b|${id}`, session });
+  queryClient.setQueryData(CONVERSATIONS_QUERY_KEY, { pages: [{ conversations: [{ id: 'c-a', title: 'Ana', type: 'direct' }], pagination: undefined }], pageParams: [undefined] });
+  const records = memoryDeviceRecords();
+  const outbox = createOutboxStore();
+  const deps: SendDeps = {
+    source: 'gateway',
+    transport: createHttpTransport({ base: '', fetchImpl: (async () => { throw new TypeError('coupé'); }) as unknown as typeof fetch }),
+    queryClient,
+    outbox,
+    online: false,
+  };
+  const durabilityOf = (store = outbox) => createOutboxDurability({ outbox: store, records, activeViewer: () => 'u-lea', deps: () => ({ ...deps, outbox: store }) });
+  const everything = async (): Promise<string> => {
+    queryClient.persist();
+    const rows = await records.load(outboxRecordKey('u-lea'));
+    return JSON.stringify([[...disk], rows], (_, value: unknown) => (value instanceof File ? { name: value.name, size: value.size } : value));
+  };
+  return { deps, outbox, session, durabilityOf, everything };
+}
+
+const send = (deps: SendDeps, content: string, attachments: readonly PendingAttachment[]) =>
+  performSend({ conversationId: 'c-a', draft: { content, originalLanguage: 'fr', attachments }, viewerId: 'u-lea', deps });
+
+test('l’envoi confirmé non plus : la rangée du fil partie de l’appareil ne range rien de la pièce', async () => {
+  const d = device();
+  const fetchImpl = (async (input: RequestInfo | URL) =>
+    new Response(JSON.stringify({ success: true, data: String(input).includes('/attachments/upload') ? { attachments: [{ id: 'att-1' }] } : { id: 'srv-1', conversationId: 'c-a', senderId: 'u-lea', createdAt: '2026-12-25T10:00:00.000Z' } }), { status: 200 })) as unknown as typeof fetch;
+  d.deps.queryClient.setQueryData(['conversations', 'c-a', 'messages'], { pages: [{ messages: [] }], pageParams: [undefined] });
+  await send({ ...d.deps, online: true, transport: createHttpTransport({ base: '', fetchImpl }) }, 'bien parti', [secret()]);
+  expect(entriesOf(d.outbox.getState(), 'c-a')).toEqual([]);
+  expect(JSON.stringify(d.deps.queryClient.getQueryData(['conversations', 'c-a', 'messages']))).toContain('ordonnance-secrete');
+  const written = await d.everything();
+  expect(written).toContain('srv-1');
+  expect(MARKS.filter((mark) => written.includes(mark))).toEqual([]);
+});
+
+describe('un envoi du Kernel qui n’aboutit pas', () => {
+  test('rien de la pièce n’est écrit, ni dans le cache, ni sur l’étagère du compte quitté, ni dans la file', async () => {
+    const d = device();
+    const durability = d.durabilityOf();
+    await durability.start();
+    await send(d.deps, 'texte important', [secret()]);
+    await durability.settled();
+    const before = await d.everything();
+    expect(before).toContain('texte important');
+    expect(MARKS.filter((mark) => before.includes(mark))).toEqual([]);
+    d.session.setState({ session: user('u-tom') });
+    const after = await d.everything();
+    expect(after).toContain('texte important');
+    expect(MARKS.filter((mark) => after.includes(mark))).toEqual([]);
+  });
+
+  test('une pièce ordinaire garde son nom : le témoin voit bien le disque', async () => {
+    const d = device();
+    const piece = pendingAttachmentOf(new File(['a'], 'menu.jpg', { type: 'image/jpeg' }));
+    await send(d.deps, 'à table', [piece]);
+    expect(await d.everything()).toContain('menu.jpg');
+  });
+
+  test('l’onglet fermé, le texte revient non envoyé, la pièce manquante est dite, et réessayer n’envoie rien', async () => {
+    const d = device();
+    const writer = d.durabilityOf();
+    await writer.start();
+    await send(d.deps, 'texte important', [secret()]);
+    await writer.settled();
+    const after = createOutboxStore();
+    await d.durabilityOf(after).start();
+    const [entry] = entriesOf(after.getState(), 'c-a');
+    expect(entry?.message.content).toBe('texte important');
+    expect([entry?.delivery, entry?.lastError?.code, entry?.upload]).toEqual(['failed', UPLOAD_PARTIAL, undefined]);
+    expect(entry?.message.attachments?.map(({ mimeType, fileName, fileSize, fileUrl }) => [mimeType, fileName, fileSize, fileUrl])).toEqual([['image/jpeg', '', 0, '']]);
+    await retrySend({ conversationId: 'c-a', clientMessageId: entry?.message.clientMessageId ?? '', deps: { ...d.deps, outbox: after, online: true } });
+    expect(entriesOf(after.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
+  });
+});

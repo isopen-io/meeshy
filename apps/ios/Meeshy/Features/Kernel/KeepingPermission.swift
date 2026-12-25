@@ -23,14 +23,43 @@ final class KeepingPermission: ObservableObject {
 
     func isAllowed(_ postId: String, served: Bool) -> Bool { written[postId] ?? served }
 
-    /// Optimiste ; l'état ÉCRIT par la passerelle fait foi, un refus remet celui d'avant et le dit.
+    /// Les gestes d'une publication : le dernier seul compte, et ils partent l'un après l'autre.
+    private struct Gestures {
+        var last = 0
+        var tail: Task<Void, Never>?
+        /// Le dernier état que la passerelle a écrit : ce qu'un refus remet.
+        var confirmed: Bool?
+    }
+
+    private var gestures: [String: Gestures] = [:]
+
+    /// Optimiste ; l'état ÉCRIT par la passerelle fait foi, un refus remet le dernier écrit et le dit. Un geste
+    /// que le suivant a remplacé ne touche plus à l'état affiché : la réponse la plus ancienne ne gagne jamais.
     func set(_ allowed: Bool, on postId: String) async {
-        let before = written[postId]
+        var mine = gestures[postId] ?? Gestures()
+        mine.last += 1
+        let rank = mine.last
+        let previous = mine.tail
+        let turn = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await self.write(allowed, on: postId, rank: rank)
+        }
+        mine.tail = turn
+        gestures[postId] = mine
         written[postId] = allowed
+        await turn.value
+    }
+
+    private func write(_ allowed: Bool, on postId: String, rank: Int) async {
+        guard gestures[postId]?.last == rank else { return }
         do {
-            written[postId] = try await service.setAllowKeeping(postId: postId, allowed: allowed)
+            let applied = try await service.setAllowKeeping(postId: postId, allowed: allowed)
+            gestures[postId]?.confirmed = applied
+            if gestures[postId]?.last == rank { written[postId] = applied }
         } catch {
-            written[postId] = before
+            guard gestures[postId]?.last == rank else { return }
+            written[postId] = gestures[postId]?.confirmed
             refused()
         }
     }

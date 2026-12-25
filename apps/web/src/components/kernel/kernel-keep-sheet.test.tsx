@@ -3,7 +3,7 @@ import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
-import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
+import { createKernelKeepRun, type KernelKeepEnd, type KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { createActMounter } from '@/test-support/act-mount';
@@ -11,6 +11,8 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
 import { keepEndPill } from './kernel-keep-door';
+import { KernelLeftoverNotice } from './kernel-leftover-notice';
+import { KernelTextProvider } from './kernel-parts';
 import { KernelKeepSheet } from './kernel-keep-sheet';
 
 const mounter = createActMounter();
@@ -219,6 +221,8 @@ describe('« Ajouter au Kernel » (#22603)', () => {
   };
   const pillOf = (end: KernelKeepEnd | undefined) => (end === undefined ? null : keepEndPill(end, kernelTextOf('fr'), () => undefined));
 
+  const left = (s: Awaited<ReturnType<typeof begun>>): readonly string[] => s.session.leftover.store.getState().map(({ id }) => id);
+
   test('fermer la feuille laisse finir le lot, qui le dit une fois puis referme le coffre (#24422)', async () => {
     const late = heldBack();
     const s = await begun(late);
@@ -241,6 +245,45 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await act(() => settle(20));
     expect(late.incoming.itemKey()).toBeNull();
     expect([s.bench.gateway.items.size, s.session.adding.store.getState().length]).toEqual([1, 0]);
+    expect(left(s)).toEqual(['m2']);
+  });
+
+  test('ce qui manque reste à reprendre dans l’onglet : gardé, écarté ou sous un autre compte, il s’oublie (#24422)', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    await act(async () => s.bench.vault.lock());
+    late.arrive();
+    const { vault, exit } = s.session.enter();
+    await act(async () => void (await vault.unlock(CODE)));
+    let resumed = 0;
+    const notice = await mounter.mount(
+      <KernelTextProvider value={kernelTextOf('fr')}>
+        <KernelLeftoverNotice session={s.session} onResume={async () => void (resumed += 1)} />
+      </KernelTextProvider>,
+    );
+    expect(notice.textContent).toContain('1 média n’a pas été gardé');
+    expect(notice.textContent).not.toContain('mer.mp4');
+    await mounter.click(notice.querySelector('[data-kernel-action="leftover-retry"]'));
+    expect([resumed, left(s)]).toEqual([1, ['m2']]);
+    const again = { id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) };
+    const run = createKernelKeepRun({ session: s.session, owner: 'u:lea', items: [again], onEnd: () => undefined });
+    await act(async () => run.allow(true));
+    await s.until('le reste gardé', () => left(s).length === 0);
+    expect([notice.textContent, s.bench.gateway.items.size]).toEqual(['', 2]);
+    await act(async () => s.session.leftover.put([again]));
+    await mounter.click(notice.querySelector('[data-kernel-action="leftover-discard"]'));
+    expect(left(s)).toEqual([]);
+    await act(async () => s.session.leftover.put([again]));
+    await s.become('u:tom');
+    expect(left(s)).toEqual([]);
+    run.detach();
+    exit();
+  });
+
+  test('le nombre de médias gardés s’accorde en arabe', async () => {
+    const ar = await loadKernelCatalog('ar').then(() => kernelTextOf('ar'));
+    const phrases = [2, 3, 11, 100].map((n) => ar.count('kernel.web.keep.doneMany', n).replace(/[\d٠-٩]+/g, '#'));
+    expect(new Set(phrases).size).toBe(4);
   });
 
   test('un écran du Kernel ouvert pendant le lot redemande le code', async () => {

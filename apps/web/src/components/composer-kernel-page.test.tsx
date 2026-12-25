@@ -1,14 +1,18 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act } from 'react';
+import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingMark } from '@/lib/send/attachments';
+import { installHapticsDriver } from '@/lib/view/haptics';
+import { openModalLayer } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
 import KernelPage from './composer-kernel-page';
+import { CodeEntry } from './kernel/kernel-code-entry';
 import { KernelTextProvider } from './kernel/kernel-parts';
 
 const mounter = createActMounter();
@@ -20,7 +24,7 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-async function page(attached: readonly string[] = [], folderCode?: string) {
+async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null) {
   const bench = await kernelBench();
   const maker = bench.another();
   await maker.create(CODE, 'alphanumeric');
@@ -41,6 +45,7 @@ async function page(attached: readonly string[] = [], folderCode?: string) {
         names={['lea']}
         sendPasswordLink={async () => true}
         attached={attached}
+        zone={zone}
         onJoin={(files, markOf) => void Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, text: await file.text(), mark: markOf(file) }))).then((list) => joined.push(...list))}
         onLeave={(key) => void seen.left.push(key)}
         onExit={() => void (seen.exits += 1)}
@@ -103,6 +108,127 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(s.host.querySelector('[data-kernel-export]')).toBeNull();
   });
 
+  test('le pavé ne compte que ses propres frappes, et prend le focus en paraissant', async () => {
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.focus();
+    const digits = await mounter.mount(<KernelTextProvider value={kernelTextOf('fr')}><CodeEntry kind="digits" label="Code" onSubmit={() => undefined} /></KernelTextProvider>);
+    const dots = (): string | null | undefined => digits.querySelector('[data-kernel-dots]')?.getAttribute('data-kernel-dots');
+    const type = (target: EventTarget, init: KeyboardEventInit = {}) => act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true, ...init })));
+    const pad = digits.querySelector('[role="group"]');
+    if (pad === null) throw new Error('attendu');
+    expect(document.activeElement).toBe(pad);
+    draft.remove();
+    await type(pad);
+    await type(pad, { repeat: true });
+    expect(dots()).toBe('1');
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    elsewhere.focus();
+    await type(elsewhere);
+    expect(dots()).toBe('1');
+    elsewhere.remove();
+    const release = openModalLayer();
+    await type(document.body);
+    expect(dots()).toBe('1');
+    release();
+    await type(document.body);
+    expect(dots()).toBe('2');
+  });
+
+  test('le code qui part et le refus se sentent, là où l’appareil vibre (#23089)', async () => {
+    const cues: string[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const Entry = () => {
+        const [refusals, setRefusals] = useState(0);
+        return <CodeEntry kind="digits" label="Code" refusals={refusals} onSubmit={() => (cues.push('parti'), setRefusals(refusals + 1))} />;
+      };
+      const root = await mounter.mount(<KernelTextProvider value={kernelTextOf('fr')}><Entry /></KernelTextProvider>);
+      for (const digit of '123456') await act(async () => root.querySelector<HTMLElement>(`[data-kernel-key="${digit}"]`)?.click());
+      expect(root.querySelector('.kernel-wave')).not.toBeNull();
+      expect(cues).toEqual([]);
+      await act(() => settle(260));
+      expect(cues).toEqual(['light', 'parti', 'warning']);
+    } finally {
+      installHapticsDriver(null);
+    }
+  });
+
+  test('un code à lettres prend aussi le focus : il ne s’écrit jamais dans le brouillon', async () => {
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    draft.focus();
+    const s = await page();
+    await s.until('le champ', () => s.host.querySelector('[data-kernel-code-form] input') !== null);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-code-form] input'));
+    draft.remove();
+  });
+
+  test('changer d’onglet pendant la préparation l’annule : rien n’est joint après coup', async () => {
+    const s = await page();
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    const [beach] = [...s.bench.gateway.items.values()];
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${beach?.id}/parts/0`, async () => {
+      await held;
+      return { status: 200, body: beach?.parts.get(0) ?? new Uint8Array() };
+    });
+    await s.press('[data-kernel-action="export"]');
+    await s.press('[data-kernel-tab="IMAGE"]');
+    release();
+    await act(() => settle(30));
+    expect(s.joined).toEqual([]);
+    s.bench.gateway.restore();
+    await s.press(tile('mer.jpg'));
+    await s.press('[data-kernel-action="export"]');
+    await s.until('la seule pièce choisie ensuite', () => s.joined.length === 1);
+    expect(s.joined.map(({ name }) => name)).toEqual(['mer.jpg']);
+  });
+
+  test('chaque pièce retenue porte son rang d’envoi, après celles déjà jointes (#24423)', async () => {
+    const s = await page(['scene:s1']);
+    await s.open();
+    const ranks = () => ['plage.jpg', 'mer.jpg'].map((name) => s.host.querySelector(`${tile(name)} [data-kernel-rank]`)?.textContent ?? null);
+    await s.press(tile('mer.jpg'));
+    await s.press(tile('plage.jpg'));
+    expect(ranks()).toEqual(['3', '2']);
+    const described = document.getElementById(s.host.querySelector(tile('mer.jpg'))?.getAttribute('aria-describedby') ?? '');
+    expect(described?.textContent).toBe('numéro 2');
+    await s.press(tile('mer.jpg'));
+    expect(ranks()).toEqual(['2', null]);
+  });
+
+  test('dans le composeur, les pièces et leur pourcentage paraissent dans la zone d’envoi, et la quittent au verrouillage', async () => {
+    const zone = document.body.appendChild(document.createElement('div'));
+    const s = await page([], undefined, zone);
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    const [beach] = [...s.bench.gateway.items.values()];
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${beach?.id}/parts/0`, () => new Promise(() => undefined));
+    await s.press('[data-kernel-action="export"]');
+    await s.until('le pourcentage', () => zone.textContent?.replace(/\s/g, '') === 'plage.jpg0%');
+    expect(s.host.querySelector('[data-kernel-staged]')).toBeNull();
+    await act(async () => s.bench.vault.lock());
+    expect(zone.innerHTML).toBe('');
+    zone.remove();
+  });
+
+  test('le coffre ouvert reprend le focus que son code a emporté, jamais celui du brouillon', async () => {
+    const s = await page();
+    await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
+    await mounter.unmountAll();
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    const other = await page();
+    await other.until('la porte', () => other.host.querySelector('[data-kernel-code-form] input') !== null);
+    draft.focus();
+    await other.open();
+    await other.until('les vignettes', () => other.host.querySelector(tile('plage.jpg')) !== null);
+    expect(document.activeElement).toBe(draft);
+    draft.remove();
+  });
+
   test('un document actif part comme un fichier quelconque', async () => {
     const s = await page();
     await s.open();
@@ -142,9 +268,53 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(s.joined).toEqual([]);
   });
 
+  test('une liste qui ne se charge pas se dit et se reprend : jamais un coffre vide, ni un anneau sans fin', async () => {
+    const s = await page();
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await s.open();
+    await s.until('la panne', () => s.host.querySelector('[data-load-problem]') !== null);
+    expect(s.host.textContent).not.toContain('Rien ici');
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.until('la panne du dossier', () => s.host.querySelector('[data-load-problem]') !== null);
+    expect(s.host.querySelector('[role="progressbar"]')).toBeNull();
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="load-retry"]');
+    await s.until('le document', () => s.host.querySelector('[data-kernel-entry]') !== null);
+    expect(s.host.querySelector('[data-load-problem]')).toBeNull();
+  });
+
+  test('démonté, l’onglet ne laisse aucune adresse de contenu, zone d’envoi comprise', async () => {
+    const live = new Set<string>();
+    const { createObjectURL, revokeObjectURL } = URL;
+    const rendreCreation = stubGlobal(URL, 'createObjectURL', (source: Blob) => {
+      const url = createObjectURL.call(URL, source);
+      live.add(url);
+      return url;
+    });
+    const rendreRetrait = stubGlobal(URL, 'revokeObjectURL', (url: string) => {
+      live.delete(url);
+      revokeObjectURL.call(URL, url);
+    });
+    const zone = document.body.appendChild(document.createElement('div'));
+    try {
+      const s = await page([], undefined, zone);
+      await s.open();
+      await s.press(tile('plage.jpg'));
+      await s.until('la vignette mise en scène', () => zone.querySelector('[data-kernel-staged] img') !== null);
+      expect(live.size).toBeGreaterThanOrEqual(2);
+      await mounter.unmountAll();
+      expect([live.size, zone.innerHTML]).toEqual([0, '']);
+    } finally {
+      zone.remove();
+      rendreRetrait();
+      rendreCreation();
+    }
+  });
+
   test('un autre compte sort de l’onglet', async () => {
     const s = await page();
     await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
     await s.become('u:tom');
     expect(s.seen.exits).toBe(1);
   });

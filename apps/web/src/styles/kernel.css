@@ -85,16 +85,9 @@
     animation: kernel-refused 320ms ease-out;
   }
 
+  /* L'onde : un tour de 900 ms, chaque point en retard de 12 % sur le précédent (`KernelPinPadLook.waveScale`). */
   .kernel-wave .kernel-dot {
-    animation: kernel-wave 900ms ease-in-out infinite;
-  }
-
-  .kernel-wave .kernel-dot:nth-child(2n) {
-    animation-delay: 150ms;
-  }
-
-  .kernel-wave .kernel-dot:nth-child(3n) {
-    animation-delay: 300ms;
+    animation: kernel-wave 900ms linear calc(var(--dot) * 108ms) infinite;
   }
 }
 
@@ -111,7 +104,15 @@
 }
 
 @keyframes kernel-wave {
-  50% {
-    transform: translateY(-5px);
+  0%,
+  50%,
+  100% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+
+  25% {
+    transform: scale(1.28);
+    animation-timing-function: ease-in;
   }
 }

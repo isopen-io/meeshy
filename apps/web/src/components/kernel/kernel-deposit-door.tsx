@@ -15,7 +15,7 @@ import { Choice } from './kernel-keep-sheet';
 import { KernelTextProvider } from './kernel-parts';
 
 export type KernelDepositLot = {
-  readonly session: Pick<KernelSession, 'account' | 'watchAccount'>;
+  readonly session: Pick<KernelSession, 'account' | 'watchAccount' | 'leftover'>;
   readonly depositor: KernelDepositor;
   /** Le compte du geste : un autre arrête tout, sans un mot. */
   readonly owner: string;
@@ -37,7 +37,7 @@ const isHeld = (incoming: KernelIncoming): boolean => {
 const holding = (item: KernelKeepItem, incoming: KernelIncoming): KernelKeepItem => ({
   ...item,
   category: incoming.category,
-  held: incoming,
+  held: { incoming, item: item.held?.item ?? item },
   read: (signal) => (isHeld(incoming) ? Promise.resolve(incoming) : item.read(signal)),
 });
 
@@ -49,7 +49,7 @@ const holding = (item: KernelKeepItem, incoming: KernelIncoming): KernelKeepItem
 export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
   const { session, depositor, owner, items, choose } = lot;
   const folders = [...new Set(items.map(({ category }) => category))];
-  const started = items.flatMap(({ held }) => (held !== undefined && isHeld(held) ? [held.provenance.current()] : []));
+  const started = items.flatMap(({ held }) => (held !== undefined && isHeld(held.incoming) ? [held.incoming.provenance.current()] : []));
   const decision = await depositor.decide(folders, started);
   if (session.account() !== owner) return true;
   if (decision.kind === 'code') return false;
@@ -62,7 +62,10 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
   const life = new AbortController();
   const stopWatching = session.watchAccount((account) => (account === owner ? undefined : life.abort()));
   const kept: KernelCategory[] = [];
-  const finish = (reason: KernelKeepEnd['reason'], rest: readonly KernelKeepItem[]): void => onEnd({ reason, kept, rest });
+  const finish = (reason: KernelKeepEnd['reason'], rest: readonly KernelKeepItem[]): void => {
+    session.leftover.put(rest);
+    onEnd({ reason, kept, rest });
+  };
   try {
     for (const [at, item] of items.entries()) {
       const read = await item.read(life.signal).catch(() => 'generic' as const);
@@ -78,6 +81,7 @@ async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDe
         return obstacle === 'needs-code' || obstacle === 'code-required' ? onCode(rest) : finish(problemOf(error), rest);
       }
       if (life.signal.aborted) return;
+      session.leftover.settle(item.id);
       kept.push(read.category);
     }
     finish('kept', []);

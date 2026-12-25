@@ -14,6 +14,10 @@ test('le pavé web a les mesures du pavé iOS (#23089)', () => {
   expect(atRest).toContain(`${ios('chromeHeight')}px`);
   expect(moving).toContain(`scale: ${ios('filledDotScale')};`);
   expect(moving).toContain(`scale: ${ios('haloScale')};`);
+  expect(moving).toContain(`kernel-wave ${ios('wavePeriod') * 1000}ms linear calc(var(--dot) * ${ios('wavePeriod') * ios('waveLag') * 1000}ms)`);
+  expect(moving).toContain(`scale(${1 + ios('waveAmplitude')})`);
+  const pad = readFileSync(new URL('../components/kernel/kernel-code-entry.tsx', import.meta.url), 'utf8');
+  expect(pad).toContain(`LAST_DOT_MS = ${/lastDotBeat[^=]*= \.milliseconds\((\d+)\)/.exec(IOS)?.[1]};`);
 });
 
 test('sous « Réduire les animations », ni les points ni l’anneau ne bougent, et la teinte de l’hôte reste', () => {

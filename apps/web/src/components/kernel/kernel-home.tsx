@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -7,15 +7,19 @@ import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import type { KernelText } from '@/lib/i18n-kernel';
 import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
-import { recentsOf, type KernelEntry } from '@/lib/kernel/kernel-library';
+import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { clockOf, isGrid, KERNEL_TABS, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { KernelLeftoverNotice } from './kernel-leftover-notice';
+import { CARD, FOCUS, INK, INK_2, LoadProblem, problemText, RankBadge, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
@@ -28,7 +32,7 @@ export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
   return url === null ? <GlyphSvg glyph={GLYPH_OF[entry.category]} size={26} /> : <img src={url} alt="" draggable={false} />;
 }
 
-type CellProps = { readonly entry: KernelEntry; readonly selected: boolean | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
+type CellProps = { readonly entry: KernelEntry; /** Hors sélection : `null` ; non coché : 0 ; sinon son rang, qui est celui de l'envoi. */ readonly rank: number | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
 
 const usePress = ({ onPress, onHold }: CellProps) => useHoldOrTap<HTMLButtonElement>({ onTap: onPress, onHold: onHold ?? null });
 
@@ -40,27 +44,41 @@ const facts = (entry: KernelEntry, language: string): string => {
   return [durationMs === undefined ? null : clockOf(durationMs), size, day].filter((part) => part !== null).join(' · ');
 };
 
-const SelectionMark = ({ selected }: { readonly selected: boolean }) => (
-  <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
-    <GlyphSvg glyph={selected ? KERNEL_GLYPHS.checkCircle : KERNEL_GLYPHS.circle} size={22} />
-  </span>
-);
+/** Le rang d'un élément retenu, dit au lecteur d'écran : sa pastille n'est qu'un dessin. */
+const rankSaid = (text: KernelText, rank: number | null): string | null => (rank === null || rank === 0 ? null : text.say('kernel.web.rank', rank));
+
+const SelectionMark = ({ rank }: { readonly rank: number }) =>
+  rank > 0 ? (
+    <RankBadge rank={rank} tint="var(--color-ios-brand)" />
+  ) : (
+    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center" style={{ color: 'var(--color-ios-brand)' }}>
+      <GlyphSvg glyph={KERNEL_GLYPHS.circle} size={22} />
+    </span>
+  );
 
 export function GridCell(cell: CellProps) {
-  const { entry, selected } = cell;
+  const { entry, rank } = cell;
   const press = usePress(cell);
   const { name, durationMs } = entry.manifest;
+  const text = useKernelText();
+  const factsId = useId();
+  const said = [durationMs === undefined ? null : clockOf(durationMs), rankSaid(text, rank)].filter((part) => part !== null);
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-describedby={said.length === 0 ? undefined : factsId} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
+      {said.length === 0 ? null : (
+        <span id={factsId} className="sr-only">
+          {said.join(', ')}
+        </span>
+      )}
       {durationMs === undefined ? null : (
-        <span className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
+        <span aria-hidden="true" className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
           {clockOf(durationMs)}
         </span>
       )}
-      {selected === null ? null : (
+      {rank === null ? null : (
         <span className="absolute start-1 top-1 rounded-full" style={CARD}>
-          <SelectionMark selected={selected} />
+          <SelectionMark rank={rank} />
         </span>
       )}
     </button>
@@ -68,17 +86,17 @@ export function GridCell(cell: CellProps) {
 }
 
 export function RowCell(cell: CellProps) {
-  const { entry, selected } = cell;
+  const { entry, rank } = cell;
   const press = usePress(cell);
   const text = useKernelText();
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-pressed={selected ?? undefined} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
-      {selected === null ? (
+    <button type="button" data-kernel-entry={entry.id} aria-pressed={rank === null ? undefined : rank > 0} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
+      {rank === null ? (
         <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
           <GlyphSvg glyph={GLYPH_OF[entry.category]} size={22} />
         </span>
       ) : (
-        <SelectionMark selected={selected} />
+        <SelectionMark rank={rank} />
       )}
       <span className="grid min-w-0 flex-1">
         <span dir="auto" className="truncate text-body font-medium" style={INK}>
@@ -87,6 +105,7 @@ export function RowCell(cell: CellProps) {
         <span className="text-caption" style={INK_2}>
           {facts(entry, text.language)}
         </span>
+        {rankSaid(text, rank) === null ? null : <span className="sr-only">{rankSaid(text, rank)}</span>}
       </span>
     </button>
   );
@@ -137,10 +156,24 @@ export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
   }, [vault, tab]);
 }
 
+/** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
+export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): { readonly entries: readonly KernelEntry[]; readonly isListing: boolean; readonly problem: KernelProblem | null } {
+  const inherits = (category: KernelCategory): boolean => vault.mode(category) === 'INHERITED';
+  const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
+  if (tab === 'RECENTS') return { entries: recentsOf(library.entries, inherits), isListing: library.listing.length > 0, problem };
+  return { entries: library.entries[tab] ?? [], isListing: library.listing.includes(tab) || (library.entries[tab] === undefined && problem === null), problem };
+}
+
+/** Au-dessus de ce qui a pu se lire : un dossier en panne n'est pas un dossier vide. */
+export function ShelfProblem({ vault, problem }: { readonly vault: KernelVault; readonly problem: KernelProblem | null }) {
+  const text = useKernelText();
+  return problem === null ? null : <LoadProblem message={problemText(text, problem)} onRetry={() => void vault.library.loadReadable()} />;
+}
+
 /** Où montrer ce qu'on vient de choisir : Récents ne tient que des images et des vidéos. */
 export type KernelLanding = { readonly tab: KernelTab };
 
-export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly adding: KernelAddingQueue; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
+export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewing }: { readonly vault: KernelVault; readonly session: KernelSession; readonly landing: KernelLanding | null; readonly onAdd: () => void; readonly onProblem: (problem: string) => void; readonly onViewing: (isViewing: boolean) => void }) {
   const text = useKernelText();
   const [tab, setTab] = useState<KernelTab>(landing?.tab ?? 'RECENTS');
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
@@ -151,8 +184,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   useFolderVisit(vault, tab);
 
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  const entries = tab === 'RECENTS' ? recentsOf(library.entries, (category) => vault.mode(category) === 'INHERITED') : (library.entries[tab] ?? []);
-  const isListing = tab === 'RECENTS' ? library.listing.length > 0 : library.entries[tab] === undefined || library.listing.includes(tab);
+  const { entries, isListing, problem } = shelfOf(vault, library, tab);
   const shown = entries.find(({ id }) => id === shownId);
 
   const close = useCallback(() => setShownId(null), []);
@@ -189,7 +221,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   const hold = (entry: KernelEntry): void => setSelection(new Set([...(selection ?? []), entry.id]));
   const { shown: windowed, more } = useKernelWindow(entries, tab);
   const cells = windowed.map((entry) => {
-    const cell = { entry, selected: selection === null ? null : selection.has(entry.id), onPress: () => press(entry), onHold: () => hold(entry) };
+    const cell = { entry, rank: selection === null ? null : [...selection].indexOf(entry.id) + 1, onPress: () => press(entry), onHold: () => hold(entry) };
     return isGrid(tab) ? <GridCell key={entry.id} {...cell} /> : <RowCell key={entry.id} {...cell} />;
   });
 
@@ -209,9 +241,12 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 py-2" data-kernel-home={tab}>
       <KernelTabs tab={tab} onTab={change} />
-      <AddingList adding={adding} />
+      <KernelLeftoverNotice session={session} />
+      <AddingList adding={session.adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+      ) : entries.length === 0 && problem !== null && !isListing ? (
+        <ShelfProblem vault={vault} problem={problem} />
       ) : entries.length === 0 ? (
         <div className="grid justify-items-center gap-4 py-16 text-center" role="status">
           {isListing ? (
@@ -227,6 +262,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
         </div>
       ) : (
         <>
+          <ShelfProblem vault={vault} problem={problem} />
           <div className="flex min-h-11 items-center justify-end gap-2">
             {selection === null ? (
               <TextButton data="select" onClick={() => setSelection(new Set())}>

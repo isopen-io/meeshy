@@ -5,6 +5,7 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
+import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { createActMounter } from '@/test-support/act-mount';
@@ -40,10 +41,11 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
   }
   let who: string | null = LEA;
   const watchers = new Set<(account: string | null) => void>();
+  const leftover = createKernelLeftover();
   const seen = { ends: [] as KernelKeepEnd[], code: [] as (readonly KernelKeepItem[])[] };
   const keep = (items: readonly KernelKeepItem[], choose: KernelDepositLot['choose'] = null): Promise<boolean> =>
     keepWithoutCode({
-      session: { account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
+      session: { leftover, account: () => who, watchAccount: (listener) => (watchers.add(listener), () => void watchers.delete(listener)) },
       depositor: browser.depositor,
       owner: LEA,
       items,
@@ -55,7 +57,7 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
     who = next;
     watchers.forEach((listener) => listener(next));
   };
-  return { bench, browser, vault, seen, keep, become, watchers };
+  return { bench, browser, vault, seen, keep, become, watchers, leftover };
 }
 
 describe('garder sans code (#25160)', () => {
@@ -97,10 +99,11 @@ describe('garder sans code (#25160)', () => {
     await d.keep([itemOf(async () => photo())]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect(d.seen.ends[0]?.reason).toBe('offline');
+    expect(d.leftover.store.getState().map(({ id, held }) => [id, held])).toEqual([['m1', undefined]]);
     d.bench.gateway.restore();
     expect(await d.keep(d.seen.ends[0]!.rest)).toBe(true);
     await until('gardé', () => d.seen.ends.length === 2);
-    expect([d.seen.ends[1]?.reason, d.bench.gateway.items.size]).toEqual(['kept', 1]);
+    expect([d.seen.ends[1]?.reason, d.bench.gateway.items.size, d.leftover.store.getState()]).toEqual(['kept', 1, []]);
   });
 
   test('le compte sort pendant la lecture : tout s’arrête sans un mot, et l’élément s’efface', async () => {

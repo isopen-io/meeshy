@@ -133,7 +133,7 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     expect(entriesOf(outbox.getState(), 'c-a')[0]?.delivery).toBe('failed');
   });
 
-  test('un envoi qui porte une pièce du Kernel ne s’écrit pas sur l’appareil ; ceux d’à côté, si (#24421)', async () => {
+  test('un envoi qui porte une pièce du Kernel ne laisse que son texte sur l’appareil ; ceux d’à côté gardent leur pièce (#24421)', async () => {
     const { impl } = gatedFetch();
     const records = memoryDeviceRecords();
     const outbox = createOutboxStore();
@@ -144,8 +144,8 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     await send('à côté', [pendingAttachmentOf(video())]);
     await send('du coffre', [pendingAttachmentOf(video()), pendingAttachmentOf(video(), { memoryOnly: true })]);
     await writer.settled();
-    const stored = (await records.load(outboxRecordKey('u-viewer'))) as Readonly<Record<string, readonly { readonly message: { readonly content: string } }[]>>;
-    expect(stored['c-a']?.map(({ message }) => message.content)).toEqual(['à côté']);
+    const stored = (await records.load(outboxRecordKey('u-viewer'))) as Readonly<Record<string, readonly { readonly message: { readonly content: string }; readonly upload?: unknown }[]>>;
+    expect(stored['c-a']?.map(({ message, upload }) => [message.content, upload !== undefined])).toEqual([['à côté', true], ['du coffre', false]]);
     expect(entriesOf(outbox.getState(), 'c-a')).toHaveLength(2);
   });
 

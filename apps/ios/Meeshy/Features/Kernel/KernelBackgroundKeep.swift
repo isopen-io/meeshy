@@ -152,7 +152,13 @@ final class KernelBackgroundKeep {
         model.lastError = nil
         runs[key] = Run(model: model, owner: owner(), shares: items.shares)
         let task = Task { [weak self] in
+            var refused: [KernelIncoming] = []
             let done = await KernelKeepRun.resume(items, from: kept) { item in
+                guard !Task.isCancelled else { return false }
+                guard await item.isStillPermitted() else {
+                    refused.append(item)
+                    return true
+                }
                 guard !Task.isCancelled else { return false }
                 guard await model.add(item, relists: false) else { return false }
                 self?.released(item)
@@ -164,7 +170,10 @@ final class KernelBackgroundKeep {
             await model.relist(Set(items[kept..<done].map(\.category)))
             await model.deposits.settle()
             model.leave(.keepOver)
-            self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
+            self?.finish(key) { keeper in
+                let others = keeper.refuse(refused, in: items)
+                if !others.isEmpty { keeper.announce(others, rest: rest, reason: reason) }
+            }
         }
         runs[key]?.task = task
         return task
@@ -265,7 +274,10 @@ final class KernelBackgroundKeep {
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
     func giveBack(_ parcel: KernelKeptParcel, to account: String?) {
         guard parcel.draft.mayBeKept else { return }
-        guard let account, owner() == account else { return parcel.draft.discard() }
+        guard let account, owner() == account else {
+            parcel.draft.discard()
+            return
+        }
         offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
     }
 
@@ -319,6 +331,17 @@ final class KernelBackgroundKeep {
         case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed)
         case nil: offerAgain(parcel, saying: parcel.draft.mayBeKept ? KernelKeptCopy.maybeKept : reason)
         }
+    }
+
+    /// L'auteur a retiré sa permission au moment de garder, ou elle ne se relit pas : ces rendus ne sont pas gardés, et ça se
+    /// dit. Rend ce qui reste de `items`.
+    func refuse(_ refused: [KernelIncoming], in items: [KernelIncoming]) -> [KernelIncoming] {
+        guard !refused.isEmpty else { return items }
+        refused.forEach(released)
+        let isUnsure = refused.contains(where: \.mayBeKept)
+        announcer.refused(isUnsure ? KernelKeepCopy.unconfirmed : MediaSaveError.sourceUnavailable.errorDescription ?? "")
+        let gone = Set(refused.map(\.id))
+        return items.filter { !gone.contains($0.id) }
     }
 
     func announce(_ items: [KernelIncoming], rest: [KernelIncoming], reason: String) {

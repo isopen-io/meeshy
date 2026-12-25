@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import me.meeshy.core.kernel.KernelItemKey
 import me.meeshy.core.kernel.KernelManifest
 import me.meeshy.core.kernel.KernelPlainSource
@@ -35,7 +36,20 @@ public class KernelIncoming(
     public val origin: String? = null,
     /** De qui vient l'élément, et de quand : dit avant de garder (#24654). Ne part ni en clair ni scellé. */
     public val cameFrom: KeepProvenance? = null,
+    private val permission: (suspend () -> Boolean)? = null,
 ) {
+    /**
+     * Le rendu d'une œuvre d'un autre se garde tant que son auteur le permet : relu juste avant de sceller, quand l'attente
+     * d'un code a pu être longue (#22821). Une lecture qui échoue est un refus ; un média sans permission à tenir se garde.
+     */
+    public suspend fun isStillPermitted(): Boolean = try {
+        permission?.invoke() ?: true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
     /** Ce que l'élément porte en clair : son contenu et sa vignette. Une garde en cours tient SA référence jusqu'à sa fin. */
     internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?) {
         private var holders = 1

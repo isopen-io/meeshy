@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
-import { recentsOf, type KernelEntry } from '@/lib/kernel/kernel-library';
+import type { KernelEntry } from '@/lib/kernel/kernel-library';
 import { isGrid, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
@@ -12,8 +13,9 @@ import type { PendingMark } from '@/lib/send/attachments';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, Thumbnail, useFolderVisit } from './kernel/kernel-home';
-import { CARD, INK_2, problemText, TAB_NAMES, useKernelText } from './kernel/kernel-parts';
+import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit } from './kernel/kernel-home';
+import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
+import { CARD, INK_2, problemText, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
 
@@ -24,6 +26,8 @@ export type KernelPageProps = {
   readonly attached: readonly string[];
   readonly onJoin: (files: readonly File[], markOf: (file: File) => PendingMark) => void;
   readonly onLeave: (sourceKey: string) => void;
+  /** Au-dessus de la ligne de saisie : les pièces choisies et leur pourcentage y paraissent ; sinon, sur place. */
+  readonly zone?: HTMLElement | null;
   /** Quitter My Kernel : l'autre onglet. */
   readonly onExit: () => void;
 };
@@ -51,12 +55,12 @@ export default function KernelPage(props: KernelPageProps) {
   return vault === null ? null : <Entered {...props} vault={vault} />;
 }
 
-function Entered({ vault, names, sendPasswordLink, onExit, ...pick }: KernelPageProps & { readonly vault: KernelVault }) {
+function Entered({ vault, session, names, sendPasswordLink, onExit, ...pick }: KernelPageProps & { readonly vault: KernelVault }) {
   const threshold = useKernelThreshold(vault);
   return (
     <div data-kernel-page style={HOST}>
       <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onExit}>
-        {() => <Pick vault={vault} {...pick} />}
+        {() => <Pick vault={vault} session={session} {...pick} />}
       </KernelThreshold>
     </div>
   );
@@ -70,8 +74,8 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const leaving = useRef(new AbortController());
   useEffect(() => {
-    const life = (leaving.current = new AbortController());
-    return () => life.abort();
+    leaving.current = new AbortController();
+    return () => leaving.current.abort();
   }, []);
   const join = async (chosen: readonly KernelEntry[]): Promise<boolean> => {
     const { signal } = leaving.current;
@@ -92,19 +96,26 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
     onJoin([...sources.keys()], (file) => ({ sourceKey: sources.get(file) ?? '', memoryOnly: true }));
     return true;
   };
-  return { preparing, problem, join };
+  const cancel = (): void => {
+    leaving.current.abort();
+    leaving.current = new AbortController();
+    setPreparing(null);
+    setProblem(null);
+  };
+  return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attached' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
+  const root = useRef<HTMLDivElement>(null);
+  useFocusWhenLost(root);
   const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
   const { library, readable } = useStore(vault.store);
-  const { preparing, problem, join } = useExport({ vault, onJoin });
+  const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
   const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  const entries = tab === 'RECENTS' ? recentsOf(library.entries, (category) => vault.mode(category) === 'INHERITED') : (library.entries[tab] ?? []);
-  const isListing = tab === 'RECENTS' ? library.listing.length > 0 : library.entries[tab] === undefined || library.listing.includes(tab);
+  const { entries, isListing, problem: unread } = shelfOf(vault, library, tab);
 
   const press = (entry: KernelEntry): void => {
     if (preparing !== null) return;
@@ -112,17 +123,21 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
     setChosen((list) => (list.some(({ id }) => id === entry.id) ? list.filter(({ id }) => id !== entry.id) : [...list, entry]));
   };
   const change = (next: KernelTab): void => {
+    cancel();
     setChosen([]);
     setTab(next);
   };
   const send = async (): Promise<void> => {
     if (await join(chosen)) setChosen([]);
   };
+  /** Le rang dans l'envoi : les pièces déjà jointes, puis celles qu'on choisit. */
+  const rankOf = (entry: KernelEntry): number => [...attached, ...chosen.map(keyOf)].indexOf(keyOf(entry)) + 1;
   const { shown: windowed, more } = useKernelWindow(entries, tab);
   const Cell = isGrid(tab) ? GridCell : RowCell;
   return (
-    <div className="grid content-start gap-3">
+    <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className="grid content-start gap-3 outline-none">
       <KernelTabs tab={tab} onTab={change} />
+      <KernelLeftoverNotice session={session} />
       {problem === null ? null : (
         <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-error)' }}>
           {problemText(text, problem)}
@@ -130,21 +145,24 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
       )}
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+      ) : entries.length === 0 && unread !== null && !isListing ? (
+        <ShelfProblem vault={vault} problem={unread} />
       ) : entries.length === 0 ? (
         <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
           {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
         </div>
       ) : (
         <>
+          <ShelfProblem vault={vault} problem={unread} />
           <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-          {windowed.map((entry) => (
-            <Cell key={entry.id} entry={entry} selected={attached.includes(keyOf(entry)) || chosen.some(({ id }) => id === entry.id)} onPress={() => press(entry)} />
-          ))}
-        </div>
-        {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
+            {windowed.map((entry) => (
+              <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
+            ))}
+          </div>
+          {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
         </>
       )}
-      {chosen.length === 0 ? null : <ExportBar chosen={chosen} preparing={preparing} onSend={() => void send()} />}
+      {chosen.length === 0 ? null : <ExportBar zone={zone} chosen={chosen} preparing={preparing} onSend={() => void send()} />}
     </div>
   );
 }
@@ -167,17 +185,20 @@ function Staged({ entry, fraction }: { readonly entry: KernelEntry; readonly fra
 }
 
 /** S7, une fois par lot : la copie sort du Kernel, et on sait qui pourra la lire avant de toucher « Joindre ». */
-function ExportBar({ chosen, preparing, onSend }: { readonly chosen: readonly KernelEntry[]; readonly preparing: Preparing | null; readonly onSend: () => void }) {
+function ExportBar({ zone, chosen, preparing, onSend }: { readonly zone: HTMLElement | null; readonly chosen: readonly KernelEntry[]; readonly preparing: Preparing | null; readonly onSend: () => void }) {
   const text = useKernelText();
   const reading = chosen.findIndex(({ id }) => id === preparing?.id);
   const fractionOf = (index: number): number | null => (preparing === null ? null : index < reading ? 1 : index === reading ? preparing.fraction : 0);
+  const staged = (
+    <ul className="flex max-w-full gap-2 overflow-x-auto">
+      {chosen.map((entry, index) => (
+        <Staged key={entry.id} entry={entry} fraction={fractionOf(index)} />
+      ))}
+    </ul>
+  );
   return (
     <div data-kernel-export className="sticky bottom-0 grid justify-items-center gap-2 rounded-card p-3 text-center" style={{ backgroundColor: 'var(--color-ios-surface)' }}>
-      <ul className="flex max-w-full gap-2 overflow-x-auto">
-        {chosen.map((entry, index) => (
-          <Staged key={entry.id} entry={entry} fraction={fractionOf(index)} />
-        ))}
-      </ul>
+      {zone === null ? staged : createPortal(<div className="px-3 py-2">{staged}</div>, zone)}
       <p className="text-caption" style={INK_2}>
         {`${text.say('kernel.export.warning')} ${text.say('kernel.web.exportReadable')}`}
       </p>

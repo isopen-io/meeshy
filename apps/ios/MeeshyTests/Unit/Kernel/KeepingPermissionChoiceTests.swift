@@ -88,6 +88,79 @@ final class KeepingPermissionChoiceTests: XCTestCase {
         XCTAssertEqual(refusals, 1)
     }
 
+    /// Deux appuis rapides : la réponse du premier arrive après le second geste, qui reste celui qui compte.
+    func test_set_twice_theOlderAnswerNeverUndoesTheLatestGesture() async {
+        let service = MockPostService()
+        let (firstAnswer, answerFirst) = AsyncStream<Void>.makeStream()
+        let (firstSent, sendFirst) = AsyncStream<Void>.makeStream()
+        service.beforeSetAllowKeepingAnswers = { allowed in
+            guard allowed else { return }
+            sendFirst.finish()
+            for await _ in firstAnswer {}
+        }
+        let permission = KeepingPermission(service: service, refused: { XCTFail("aucun refus") })
+
+        let first = Task { await permission.set(true, on: "p1") }
+        for await _ in firstSent {}
+        let second = Task { await permission.set(false, on: "p1") }
+        while permission.isAllowed("p1", served: true) { await Task.yield() }
+        answerFirst.finish()
+        await first.value
+        XCTAssertFalse(permission.isAllowed("p1", served: true), "la première réponse ne touche plus à l'état")
+        await second.value
+
+        XCTAssertEqual(service.setAllowKeepingCalls.map(\.allowed), [true, false])
+        XCTAssertFalse(permission.isAllowed("p1", served: true))
+    }
+
+    /// L'écran qui part pendant l'écriture n'annule que son attente : l'état affiché reste celui de la passerelle.
+    func test_set_whenItsScreenGoesAway_keepsWhatTheGatewayWrote() async {
+        let service = MockPostService()
+        let (answer, giveAnswer) = AsyncStream<Void>.makeStream()
+        let (sent, send) = AsyncStream<Void>.makeStream()
+        service.beforeSetAllowKeepingAnswers = { _ in
+            send.finish()
+            for await _ in answer {}
+            XCTAssertFalse(Task.isCancelled, "l'écriture survit à l'écran")
+        }
+        service.setAllowKeepingResult = .success(true)
+        let permission = KeepingPermission(service: service, refused: { XCTFail("aucun refus") })
+
+        let screen = Task { await permission.set(false, on: "p1") }
+        for await _ in sent {}
+        screen.cancel()
+        giveAnswer.finish()
+        await screen.value
+
+        XCTAssertTrue(permission.isAllowed("p1", served: true), "« interdit » ne reste pas affiché quand la passerelle permet")
+    }
+
+    /// Le dernier geste refusé rend ce que la passerelle avait ÉCRIT, pas ce qui avait seulement été touché.
+    func test_set_twice_whenBothAreRefused_putsTheServedStateBack_andSaysItOnce() async {
+        let service = MockPostService()
+        service.setAllowKeepingResult = .failure(MeeshyError.forbidden(reason: nil, body: nil))
+        let (firstAnswer, answerFirst) = AsyncStream<Void>.makeStream()
+        let (firstSent, sendFirst) = AsyncStream<Void>.makeStream()
+        service.beforeSetAllowKeepingAnswers = { allowed in
+            guard allowed else { return }
+            sendFirst.finish()
+            for await _ in firstAnswer {}
+        }
+        var refusals = 0
+        let permission = KeepingPermission(service: service, refused: { refusals += 1 })
+
+        let first = Task { await permission.set(true, on: "p1") }
+        for await _ in firstSent {}
+        let second = Task { await permission.set(false, on: "p1") }
+        while permission.isAllowed("p1", served: true) { await Task.yield() }
+        answerFirst.finish()
+        await first.value
+        await second.value
+
+        XCTAssertTrue(permission.written.isEmpty)
+        XCTAssertEqual(refusals, 1)
+    }
+
     func test_theMenuEntry_isOfferedToTheAuthorOfAComposedWorkOnly() {
         var scened = FeedPost(id: "p", author: "Moi", authorId: "moi", type: "POST", content: "x")
         XCTAssertFalse(KeepingPermission.isOffered(for: scened, viewerId: "moi"), "un média sans scène se garde déjà tel quel")

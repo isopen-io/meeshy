@@ -217,6 +217,41 @@ describe('dedans', () => {
     expect(s.host.querySelector('[data-kernel-viewer]')).toBeNull();
     await mounter.click(second as HTMLElement);
     expect(s.host.querySelectorAll('[aria-pressed="true"]').length).toBe(2);
+    expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual(['1', '2']);
+    await mounter.click(first as HTMLElement);
+    expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual([undefined, '1']);
+  });
+
+  test('une photo affichée se télécharge aussi, une fois dit que le fichier sort du Kernel', async () => {
+    const saved: (readonly [string, string])[] = [];
+    const rendre = stubGlobal(HTMLAnchorElement.prototype, 'click', function (this: HTMLAnchorElement) {
+      saved.push([this.download, this.href.slice(0, 5)]);
+    });
+    try {
+      const s = await opened();
+      await act(async () => s.session.adding.add([secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' })], 'u:lea'));
+      await s.press('[data-kernel-entry]');
+      await s.press('[data-kernel-action="download-shown"]');
+      const dialog = (): HTMLElement | null => s.find('[data-confirm-dialog="kernel-download"]');
+      expect([dialog()?.textContent?.includes('Le fichier sort du Kernel'), saved]).toEqual([true, []]);
+      await mounter.click([...(dialog()?.querySelectorAll('button') ?? [])].find((each) => each.textContent?.trim() === 'Télécharger') ?? null);
+      expect(saved).toEqual([['plage.jpg', 'blob:']]);
+    } finally {
+      rendre();
+    }
+  });
+
+  test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit ; jamais lu, il ne se dit pas vide', async () => {
+    const s = await opened();
+    await act(async () => s.session.adding.add([secretFile()], 'u:lea'));
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.shows('[data-kernel-entry]');
+    s.bench.gateway.answer('/api/v1/me/kernel/items', () => s.bench.gateway.refuse(502, 'BAD_GATEWAY'));
+    await act(() => s.bench.vault.library.loadEntries('DOCUMENT'));
+    expect([s.find('[data-kernel-entry]') === null, s.find('[data-load-problem]') === null]).toEqual([false, false]);
+    s.bench.gateway.restore();
+    await s.press('[data-kernel-action="load-retry"]');
+    await s.until('la panne levée', () => s.find('[data-load-problem]') === null);
   });
 
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {

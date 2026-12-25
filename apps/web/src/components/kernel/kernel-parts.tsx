@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
@@ -66,6 +66,30 @@ export function TextButton({ children, onClick, disabled = false, danger = false
   );
 }
 
+/** Le geste qui a mené ici a emporté son bouton : le focus vient au contenu. S'il est ailleurs, il y reste. */
+export function useFocusWhenLost(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (document.activeElement === null || document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
+  }, [ref]);
+}
+
+/** Une liste qui n'a pas pu se charger : ce qui bloque, et le geste qui la redemande quand il peut aboutir. */
+export function LoadProblem({ message, onRetry, data = 'load-retry' }: { readonly message: string; readonly onRetry: (() => void) | null; readonly data?: string }) {
+  const text = useKernelText();
+  return (
+    <div data-load-problem className="grid justify-items-center gap-1 py-4 text-center">
+      <p role="alert" className="text-body" style={INK_2}>
+        {message}
+      </p>
+      {onRetry === null ? null : (
+        <TextButton data={data} onClick={onRetry}>
+          {text.say('kernel.retry')}
+        </TextButton>
+      )}
+    </div>
+  );
+}
+
 /** Un écran centré : une figure, un titre, une phrase, puis ce qu'on peut faire. */
 export function KernelNoticeView({ glyph, title, body, danger = false, children }: { readonly glyph: GlyphShape; readonly title: string; readonly body?: string | undefined; readonly danger?: boolean; readonly children?: ReactNode }) {
   return (
@@ -96,4 +120,14 @@ export function useBlobUrl(source: Blob | null): string | null {
     return () => URL.revokeObjectURL(made);
   }, [source]);
   return url;
+}
+
+/** La pastille numérotée d'un élément retenu : la même sur mes Scènes et dans My Kernel. */
+export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: number; readonly tint?: string }) {
+  const { language } = useKernelText();
+  return (
+    <span aria-hidden="true" data-kernel-rank={rank} className="grid size-6 shrink-0 place-items-center rounded-full text-chip font-bold tabular-nums text-ios-on-brand" style={{ backgroundColor: tint }}>
+      {rank.toLocaleString(language)}
+    </span>
+  );
 }
