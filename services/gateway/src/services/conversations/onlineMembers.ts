@@ -4,7 +4,7 @@
  * d'abord, par leurs identifiants, plutôt que par une jointure faite pour chaque membre.
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
-import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { scanLiveParticipants } from '../../socketio/conversationAudienceRooms';
 import { readByIds } from '../../utils/read-by-ids';
 import { idAmong } from './memberConversations';
 
@@ -22,7 +22,10 @@ export const onlineAccountsWhere = async (prisma: Reader, userIds: readonly stri
 
 /** Toutes les participations en ligne d'une conversation, invités sans compte compris. */
 export async function onlineMembersWhere(prisma: Reader, conversationId: string): Promise<Prisma.ParticipantWhereInput> {
-  const members = await prisma.participant.findMany({ where: { conversationId, ...PARTICIPATION_VIVANTE }, select: { userId: true } });
-  const userIds = members.flatMap((member) => (member.userId ? [member.userId] : []));
+  const { rows } = await scanLiveParticipants<{ userId: string | null }>(prisma, conversationId, { userId: true }, {
+    scanLabel: 'online-members',
+    onError: (error) => { throw error; }, // « personne en ligne » serait faux : la route répond une erreur
+  });
+  const userIds = rows.flatMap((member) => (member.userId ? [member.userId] : []));
   return { OR: [{ userId: await onlineAmong(prisma, userIds) }, { type: 'anonymous', isOnline: true }] };
 }
