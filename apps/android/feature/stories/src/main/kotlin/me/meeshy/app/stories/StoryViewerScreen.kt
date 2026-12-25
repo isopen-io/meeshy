@@ -3,8 +3,6 @@ package me.meeshy.app.stories
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import me.meeshy.ui.component.export.LocalImagerPresence
-import me.meeshy.sdk.model.StoryViewerInitialAction
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
@@ -19,6 +17,9 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.profile.LocalProfileSheetPresented
 import me.meeshy.app.feed.CommentsClosedEffect
 import me.meeshy.app.feed.LocalPostCardImager
+import me.meeshy.app.feed.LocalSocialTranslations
+import me.meeshy.sdk.model.StoryViewerInitialAction
+import me.meeshy.ui.component.export.LocalImagerPresence
 
 /**
  * L'HÔTE du lecteur de stories : il choisit entre chargement, introuvable et lecture, puis assemble les fichiers
@@ -86,7 +87,6 @@ fun StoryViewerScreen(
     val soundShown = rememberStorySoundButtonShown(slide, currentItem?.storyEffects)
     val liveRailPlan = StoryRailPlan.resolve(
         isOwnStory = state.isOwnStory,
-        hasTranslatableContent = state.availableLanguages.isNotEmpty(),
         canReply = StoryReplyRules.canReply(state.isOwnStory, state.currentStoryId, state.authorUserId),
         canCompose = onComposeStory != null && state.canCompose,
         commentCount = commentCount,
@@ -99,8 +99,9 @@ fun StoryViewerScreen(
     val composerPanels = remember { StoryComposerPanels() }
     val composing = railPlan.pinsCommentComposer && storyCommentHolds(commentThread, composerPanels)
     val groupIntro = rememberStoryGroupIntro(state, slide?.opening, viewModel)
+    val translationSheet by LocalSocialTranslations.current.sheet.collectAsStateWithLifecycle()
     val cover = StoryViewerCover(
-        sheet = chrome.sheetOpen || state.languageExplorer != null,
+        sheet = chrome.sheetOpen || translationSheet != null,
         railBar = rail.overlayActive,
         menu = chrome.showOptions,
         dialog = chrome.dialogOpen || videoExport.busy,

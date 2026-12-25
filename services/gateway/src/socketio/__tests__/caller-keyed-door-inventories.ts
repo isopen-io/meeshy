@@ -182,7 +182,6 @@ export const PORTES_MESUREES_NON_INSTRUITES: ReadonlyMap<string, FamilleDePorte>
   ['routes/attachments/metadata.ts#clause:conversationId: message.conversationId, userId: authContext.userId, i...', 'clause-d-appartenance'],
   ['routes/attachments/metadata.ts#clause:id: authContext.participantId [0]', 'clause-par-cle-primaire'],
   ['routes/attachments/metadata.ts#clause:id: authContext.participantId [1]', 'clause-par-cle-primaire'],
-  ['routes/attachments/metadata.ts#clause:id: participantId', 'clause-par-cle-primaire'],
   ['routes/calls-consultation.ts#clause:conversationId, userId, isActive: true', 'clause-d-appel'],
   ['routes/calls-lifecycle.ts#clause:conversationId: call.conversationId, id: participantId, isActive: true', 'clause-d-appel'],
   ['routes/calls-lifecycle.ts#clause:conversationId: call.conversationId, userId, isActive: true [0]', 'clause-d-appel'],

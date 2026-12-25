@@ -15,9 +15,9 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.ForwardRefusalReason
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
@@ -324,7 +324,7 @@ internal class ChatForwardController(
             messageRepository.sendOptimistic(
                 conversationId = target,
                 content = post.content,
-                originalLanguage = post.originalLanguage ?: user.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE,
+                originalLanguage = post.originalLanguage ?: ComposerLanguage.current(),
                 sender = user,
                 forwardedFromId = post.forwardedFromId,
                 forwardedFromConversationId = post.forwardedFromConversationId,

@@ -38,7 +38,6 @@ const contenu = (type: string, media: ContentUnfurlSource['media']): ContentUnfu
   expiresAt: null,
   content: null,
   originalLanguage: 'fr',
-  translations: null,
   moodEmoji: null,
   repostOfId: null,
   repostOf: null,

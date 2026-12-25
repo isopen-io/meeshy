@@ -1,6 +1,6 @@
 /**
- * Migration MongoDB — les index des demandes de traduction qui durent et du réglage
- * des langues traduites par défaut (#26312), sans `prisma db push` (#9035).
+ * Migration MongoDB — les index des demandes de traduction qui durent du réglage
+ * des langues traduites par défaut (#26312) et des compteurs de qualité (#26319), sans `prisma db push` (#9035).
  *
  * Collections NEUVES : aucune donnée existante n'est lue ni modifiée, aucun backfill.
  *
@@ -12,6 +12,8 @@
  * - TranslationRequest (state, updatedAt) — la reprise des demandes ouvertes.
  * - TranslationRequest (updatedAt) — l'oubli après sept jours.
  * - TranslationDisplayConfig (key) UNIQUE — un seul document de réglage.
+ * - TranslationPairDay (jour, paire, moteur, type) UNIQUE — une ligne de compteurs par
+ *   jour et par paire (#26319), que deux écritures simultanées ne dédoublent pas.
  *
  * Même forme et mêmes règles que `2026-10-10-shared-translation-indexes.mongodb.js` :
  * un index se reconnaît à sa CLÉ, rien ne se passe s'il existe, un unique bloqué par
@@ -35,6 +37,12 @@ const specs = [
   { collection: 'TranslationRequest', name: 'TranslationRequest_state_updatedAt_idx', key: { state: 1, updatedAt: 1 } },
   { collection: 'TranslationRequest', name: 'TranslationRequest_updatedAt_idx', key: { updatedAt: 1 } },
   { collection: 'TranslationDisplayConfig', name: 'TranslationDisplayConfig_key_key', key: { key: 1 }, unique: true },
+  {
+    collection: 'TranslationPairDay',
+    name: 'TranslationPairDay_day_sourceLanguage_targetLanguage_engine_kind_key',
+    key: { day: 1, sourceLanguage: 1, targetLanguage: 1, engine: 1, kind: 1 },
+    unique: true,
+  },
 ];
 
 const sameKey = (a, b) => JSON.stringify(a) === JSON.stringify(b);

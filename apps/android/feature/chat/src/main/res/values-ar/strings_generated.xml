@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">اختر لغة إرسال الرسالة</string>
     <string name="add_participant_add_button">إضافة</string>
     <string name="add_participant_close">إغلاق</string>
     <string name="add_participant_member_badge">عضو</string>
@@ -16,7 +15,6 @@
     <string name="attachment_stage_loading">جارٍ التحميل</string>
     <string name="attachment_stage_thumbnailing">معاينة</string>
     <string name="attachment_sticker">ملصق</string>
-    <string name="audio_fullscreen_language_choose">ترجمة الصوت</string>
     <string name="banned_members_lift">رفع الحظر</string>
     <string name="banned_members_title">المحظورون (%1$d)</string>
     <string name="chat_act_advance">%1$s · ⁦%2$d⁩ من ⁦%3$d⁩</string>
@@ -64,7 +62,6 @@
     <string name="chat_clipboard_title">محتوى الحافظة</string>
     <string name="chat_composer_closed">تم إغلاق هذه المحادثة</string>
     <string name="chat_composer_edit_title">تعديل الرسالة</string>
-    <string name="chat_composer_language">لغة الرسالة</string>
     <string name="chat_composer_minor_global">يُفتح Global للكتابة عند بلوغك 18 عامًا</string>
     <string name="chat_composer_reply_a11y">رد على %1$s: %2$s</string>
     <string name="chat_composer_reply_file">ملف</string>
@@ -110,11 +107,6 @@
     <string name="chat_exit_blocked_source_unavailable">الرسالة الأصلية لم تعد متاحة.</string>
     <string name="chat_exit_blocked_title">هذه الرسالة لا تغادر Meeshy</string>
     <string name="chat_exit_blocked_understood">حسنًا</string>
-    <string name="chat_explorer_original_banner">الأصل • %1$s</string>
-    <string name="chat_explorer_retranslate">إعادة الترجمة</string>
-    <string name="chat_explorer_retranslate_a11y">إعادة الترجمة</string>
-    <string name="chat_explorer_title">اللغات</string>
-    <string name="chat_explorer_translate">ترجمة</string>
     <plurals name="chat_forward_members">
         <item quantity="zero">لا أعضاء</item>
         <item quantity="one">عضو واحد</item>
@@ -401,6 +393,10 @@
     <string name="conversation_options_tag_placeholder">إضافة وسم…</string>
     <string name="conversation_options_tag_remove">إزالة الوسم %1$s</string>
     <string name="conversation_options_tags">الوسوم</string>
+    <string name="conversation_options_translation">الترجمة</string>
+    <string name="conversation_options_translation_inherit">مثل الإعداد العام</string>
+    <string name="conversation_options_translation_original">النص الأصلي دائمًا</string>
+    <string name="conversation_options_translation_translated">الترجمة دائمًا</string>
     <string name="conversation_options_unarchive">إلغاء الأرشفة</string>
     <string name="conversation_options_unarchive_title">إلغاء أرشفة المحادثة؟</string>
     <string name="conversation_settings_announcement">وضع الإعلان</string>
@@ -726,7 +722,6 @@
     <string name="message_detail_views_read_empty">لم يقرأ أحد هذه الرسالة</string>
     <string name="message_detail_views_sent">أُرسل</string>
     <string name="message_menu_more">المزيد…</string>
-    <string name="message_translation_e2ee_serverRefused">مشفّرة تمامًا بين الطرفين: تُترجم على جهازك، وليس عبر الخادم أبدًا.</string>
     <string name="participant_profile_capabilities">في هذه المحادثة</string>
     <string name="participant_profile_entry_link_expires">ينتهي في</string>
     <string name="participant_profile_entry_link_inactive">تم تعطيل هذا الرابط</string>
@@ -908,7 +903,6 @@
     <string name="transcription_fiche_speakers">تم اكتشاف %1$d متحدثين</string>
     <string name="transcription_fiche_transcribe">نسخ نصي</string>
     <string name="transcription_fiche_translations">ترجمات صوتية</string>
-    <string name="translation_audio_error">فشلت الترجمة الصوتية. حاول مرة أخرى.</string>
     <string name="unban_withheld_community_admission_failed">فشل الانضمام إلى المجتمع: لن يعود الشخص. أعد المحاولة.</string>
     <string name="unban_withheld_community_budget">إضافات حديثة كثيرة إلى المجتمع: لن يعود الشخص بعد.</string>
     <string name="unban_withheld_community_invite_forbidden">وحدهم مشرفو هذا المجتمع الخاص يمكنهم إعادة أحد إليه.</string>

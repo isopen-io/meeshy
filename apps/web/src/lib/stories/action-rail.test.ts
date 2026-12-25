@@ -18,7 +18,6 @@ const autrui = (patch: Partial<StoryActionRailInputs> = {}): StoryActionRailInpu
   canReply: true,
   hasAudibleSound: true,
   commentCount: 3,
-  hasTranslatableContent: true,
   ...patch,
 });
 
@@ -60,25 +59,14 @@ describe('resolveStoryActionRailPlan — StoryActionRailPlan.resolve (StoryViewe
     expect(resolveStoryActionRailPlan(autrui({ commentCount: 1 })).showsComments).toBe(true);
   });
 
-  test('porte 5 — le son suit une piste AUDIBLE, les traductions un contenu traduisible, chacun le sien', () => {
-    const muette = resolveStoryActionRailPlan(autrui({ hasAudibleSound: false }));
-    expect(muette.showsSound).toBe(false);
-    expect(muette.showsTranslations).toBe(true);
-
-    const intraduisible = resolveStoryActionRailPlan(autrui({ hasTranslatableContent: false }));
-    expect(intraduisible.showsTranslations).toBe(false);
-    expect(intraduisible.showsSound).toBe(true);
+  test('porte 5 — le son suit une piste AUDIBLE', () => {
+    expect(resolveStoryActionRailPlan(autrui({ hasAudibleSound: false })).showsSound).toBe(false);
+    expect(resolveStoryActionRailPlan(autrui()).showsSound).toBe(true);
   });
 
   test('« Envoyer » n’a aucune porte — il est du rail de TOUT LE MONDE, auteur compris', () => {
     expect(resolveStoryActionRailPlan(autrui()).showsForward).toBe(true);
     expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true })).showsForward).toBe(true);
-  });
-
-  test('l’AUTEUR voit « Traductions » — aucune gate sur l’auteur (Sidebar.swift:70-74, #7114)', () => {
-    expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true, hasTranslatableContent: true })).showsTranslations).toBe(
-      true,
-    );
   });
 });
 
@@ -125,16 +113,6 @@ describe('freezeStoryActionRail — le plan est CALCULÉ À L’ENTRÉE puis FIG
     const apres = freezeStoryActionRail(entree, autrui({ hasAudibleSound: true, commentCount: 12 }));
     expect(apres.plan.showsSound).toBe(true);
     expect(apres.plan.showsComments).toBe(false);
-  });
-
-  test('« hasTranslatableContent » NE FRANCHIT PAS le gel — figée `false` à l’entrée, une remontée `true` sur la MÊME story ne change rien (#7114)', () => {
-    /* La disponibilité vient du corpus déjà en main (§ loi du module) : elle
-       ne peut pas arriver en second temps, contrairement au son (sondage
-       asynchrone) et aux commentaires (réconciliation d'ouverture). */
-    const entree = freezeStoryActionRail(null, autrui({ hasTranslatableContent: false }));
-    const pendant = freezeStoryActionRail(entree, autrui({ hasTranslatableContent: true }));
-    expect(pendant).toBe(entree);
-    expect(pendant.plan.showsTranslations).toBe(false);
   });
 });
 
@@ -194,7 +172,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
       'repost',
       'imager',
       'comments',
-      'translations',
     ]);
   });
 
@@ -214,7 +191,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
       'views',
       'imager',
       'comments',
-      'translations',
     ]);
   });
 
@@ -228,7 +204,7 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
     expect(
       storyActionRailButtons(
         resolveStoryActionRailPlan(
-          autrui({ isOwnStory: false, canReply: false, hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false }),
+          autrui({ isOwnStory: false, canReply: false, hasAudibleSound: false, commentCount: 0 }),
         ),
       ),
     ).toEqual(['react', 'bookmark', 'forward', 'repost', 'imager']);

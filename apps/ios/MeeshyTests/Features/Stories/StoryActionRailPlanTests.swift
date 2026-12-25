@@ -13,8 +13,7 @@ final class StoryActionRailPlanTests: XCTestCase {
             canReply: true,
             isPublicStory: true,
             hasAudibleSound: false,
-            commentCount: 0,
-            hasTranslatableContent: true
+            commentCount: 0
         )
 
         XCTAssertTrue(plan.showsViews)
@@ -24,41 +23,13 @@ final class StoryActionRailPlanTests: XCTestCase {
         XCTAssertFalse(plan.showsRepost)
     }
 
-    /// Changement 2026-07-25 : l'auteur voit AUSSI le bouton traductions. Il
-    /// choisit déjà la langue de son export MP4 ; lui refuser l'exploration des
-    /// langues dans le viewer était une asymétrie sans justification produit.
-    func test_resolve_translations_visibleToAuthorAndReaderAlike() {
-        let author = StoryActionRailPlan.resolve(
-            isOwnStory: true, canReply: false, isPublicStory: true,
-            hasAudibleSound: false, commentCount: 0, hasTranslatableContent: true
-        )
-        let reader = StoryActionRailPlan.resolve(
-            isOwnStory: false, canReply: false, isPublicStory: true,
-            hasAudibleSound: false, commentCount: 0, hasTranslatableContent: true
-        )
-
-        XCTAssertTrue(author.showsTranslations)
-        XCTAssertTrue(reader.showsTranslations)
-    }
-
-    /// Sans texte ni audio à traduire, le bouton reste absent pour tout le monde.
-    func test_resolve_translations_hiddenWithoutTranslatableContent() {
-        let plan = StoryActionRailPlan.resolve(
-            isOwnStory: false, canReply: false, isPublicStory: true,
-            hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false
-        )
-
-        XCTAssertFalse(plan.showsTranslations)
-    }
-
-    func test_resolve_othersPublicStory_showsReactReplyForwardRepostTranslations() {
+    func test_resolve_othersPublicStory_showsReactReplyForwardRepost() {
         let plan = StoryActionRailPlan.resolve(
             isOwnStory: false,
             canReply: true,
             isPublicStory: true,
             hasAudibleSound: true,
-            commentCount: 3,
-            hasTranslatableContent: true
+            commentCount: 3
         )
 
         XCTAssertTrue(plan.showsReact)
@@ -67,7 +38,6 @@ final class StoryActionRailPlanTests: XCTestCase {
         XCTAssertTrue(plan.showsRepost)
         XCTAssertTrue(plan.showsSound)
         XCTAssertTrue(plan.showsComments)
-        XCTAssertTrue(plan.showsTranslations)
         XCTAssertFalse(plan.showsViews)
     }
 
@@ -84,8 +54,7 @@ final class StoryActionRailPlanTests: XCTestCase {
             canReply: false,
             isPublicStory: false,
             hasAudibleSound: false,
-            commentCount: 0,
-            hasTranslatableContent: false
+            commentCount: 0
         )
 
         XCTAssertTrue(plan.showsRepost)
@@ -101,7 +70,6 @@ final class StoryActionRailPlanTests: XCTestCase {
             isPublicStory: false,
             hasAudibleSound: false,
             commentCount: 0,
-            hasTranslatableContent: false,
             isRepublishable: StoryActionRailPlan.isRepublishable(visibility: "BLOOD")
         )
 
@@ -113,11 +81,11 @@ final class StoryActionRailPlanTests: XCTestCase {
     func test_resolve_commentsMembership_decidedByEntryCount_only() {
         let without = StoryActionRailPlan.resolve(
             isOwnStory: false, canReply: false, isPublicStory: false,
-            hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false
+            hasAudibleSound: false, commentCount: 0
         )
         let with = StoryActionRailPlan.resolve(
             isOwnStory: false, canReply: false, isPublicStory: false,
-            hasAudibleSound: false, commentCount: 1, hasTranslatableContent: false
+            hasAudibleSound: false, commentCount: 1
         )
 
         XCTAssertFalse(without.showsComments)
@@ -127,11 +95,11 @@ final class StoryActionRailPlanTests: XCTestCase {
     func test_resolve_soundMembership_followsAudibleSound() {
         let silent = StoryActionRailPlan.resolve(
             isOwnStory: true, canReply: false, isPublicStory: false,
-            hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false
+            hasAudibleSound: false, commentCount: 0
         )
         let audible = StoryActionRailPlan.resolve(
             isOwnStory: true, canReply: false, isPublicStory: false,
-            hasAudibleSound: true, commentCount: 0, hasTranslatableContent: false
+            hasAudibleSound: true, commentCount: 0
         )
 
         XCTAssertFalse(silent.showsSound)
@@ -297,14 +265,13 @@ extension StoryActionRailPlanTests {
     func test_resolve_pendingStory_keepsOnlyTheLocalSoundControl() {
         let plan = StoryActionRailPlan.resolve(
             isOwnStory: true, canReply: true, isPublicStory: true,
-            hasAudibleSound: true, commentCount: 3, hasTranslatableContent: true,
+            hasAudibleSound: true, commentCount: 3,
             isRepublishable: true, isPending: true
         )
 
         XCTAssertEqual(plan, StoryActionRailPlan(
             showsReact: false, showsReply: false, showsForward: false, showsRepost: false,
-            showsViews: false, showsSound: true, showsComments: false,
-            showsTranslations: false
+            showsViews: false, showsSound: true, showsComments: false
         ))
     }
 }

@@ -60,12 +60,18 @@ struct SocialTranslated: ViewModifier {
                     request: { language in
                         guard let content else { return }
                         translation.show(language, of: content)
+                    },
+                    report: content.flatMap { translation.incorrectReport(for: $0) }.map { report in
+                        {
+                            report()
+                            translation.isSheetOpen = false
+                        }
                     }
                 )
             )
             .onAppear { translation.appear(content) }
             .onDisappear { translation.leave() }
-            .adaptiveOnChange(of: content) { _, new in translation.follow(new) }
+            .adaptiveOnChange(of: content) { _, new in translation.appear(new) }
     }
 }
 

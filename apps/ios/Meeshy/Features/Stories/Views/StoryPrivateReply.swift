@@ -14,6 +14,8 @@ nonisolated struct StoryPrivateReply: Equatable, Sendable {
     let authorId: String
     let authorName: String
     let preview: String
+    /// La langue de la barre au moment de l'envoi ; `nil` : celle de l'interface.
+    var language: String?
 
     init(storyId: String, authorId: String, authorName: String, preview: String) {
         self.storyId = storyId
@@ -50,7 +52,7 @@ extension EnvironmentValues {
 @MainActor
 struct StoryPrivateReplyDelivery {
     var send: @MainActor (_ text: String, _ reply: StoryPrivateReply) async throws -> String = { text, reply in
-        try await MoodReplySender().sendReply(text, postId: reply.storyId, authorId: reply.authorId)
+        try await MoodReplySender().send(DirectReply(text: text, language: reply.language, storyId: reply.storyId), to: reply.authorId)
     }
     var announceSent: (_ message: String, _ open: @escaping () -> Void) -> Void = { message, open in
         FeedbackToastManager.shared.show(message, type: .success, tapAction: open)

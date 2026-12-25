@@ -17,10 +17,8 @@ import me.meeshy.sdk.cache.cacheFirstFlow
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.PostType
-import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.PostTranslationMerge
 import me.meeshy.sdk.model.StoryRealtimeFold
-import me.meeshy.sdk.model.StoryTranslationMerge
 import me.meeshy.sdk.model.StoryUpdateMerge
 import me.meeshy.sdk.model.ContentRemovalRequest
 import me.meeshy.sdk.model.StoryViewer
@@ -28,10 +26,8 @@ import me.meeshy.sdk.model.StoryViewersOutcome
 import me.meeshy.sdk.model.postTypeFromWire
 import me.meeshy.sdk.model.toStoryViewer
 import me.meeshy.sdk.net.MeeshyApi
-import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.deletionCall
-import me.meeshy.sdk.net.api.StoryTranslationRequest
 import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.net.pagedApiCall
 import me.meeshy.sdk.net.api.CreateCommentRequest
@@ -39,8 +35,6 @@ import me.meeshy.sdk.net.api.CreateStoryRequest
 import me.meeshy.sdk.net.api.RepostPostRequest
 import me.meeshy.sdk.net.api.StoryApi
 import me.meeshy.sdk.net.api.StoryLikeRequest
-import me.meeshy.sdk.net.api.TranslateRequest
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.net.apiCall
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -63,7 +57,6 @@ class StoryRepository @Inject constructor(
     storyDao: StoryDao,
     syncMetaDao: SyncMetaDao,
     private val outboxRepository: OutboxRepository,
-    private val translationApi: TranslationApi,
     private val archiveCache: MyStoriesArchiveCache = InMemoryMyStoriesArchiveCache(),
     private val fence: me.meeshy.sdk.session.AccountFence? = null,
     private val postCache: StoryPostCache = StoryPostCache(),
@@ -365,20 +358,6 @@ class StoryRepository @Inject constructor(
             is NetworkResult.Failure -> StoryReactionOutcome.of(result.error)
         }
 
-    /**
-     * Demande la traduction serveur d'une story (`POST /posts/:id/translate`), `force` rejouant une langue
-     * DÉJÀ traduite (« Retraduire »). La charge arrive par le socket social : un 2xx suffit.
-     */
-    suspend fun requestTranslation(storyId: String, targetLanguage: String, force: Boolean = false): NetworkResult<Unit> {
-        val target = targetLanguage.trim()
-        if (target.isEmpty()) return NetworkResult.Failure(ApiError(message = "Empty target language", code = "INVALID_LANGUAGE"))
-        val body = StoryTranslationRequest(target, force.takeIf { it })
-        return when (val result = deletionCall { storyApi.requestTranslation(storyId, body) }) {
-            is NetworkResult.Failure -> result
-            is NetworkResult.Success -> NetworkResult.Success(Unit)
-        }
-    }
-
     suspend fun comment(storyId: String, content: String): NetworkResult<ApiPostComment> =
         apiCall { storyApi.comment(storyId, CreateCommentRequest(content)) }
 
@@ -600,41 +579,6 @@ class StoryRepository @Inject constructor(
             is NetworkResult.Success -> StoryViewersOutcome.Loaded(result.data)
             is NetworkResult.Failure -> StoryViewersOutcome.failure(result.error.httpStatus)
         }
-
-    /**
-     * On-demand story translation (Prisme, pull side): the viewer tapped a configured
-     * language the story has no content for yet. Blocking-translates [item]'s original
-     * text into [targetLanguage] and returns the merged story the caller swaps in — the
-     * story-shaped sibling of [me.meeshy.sdk.post.PostRepository.translatePost] (stories
-     * carry no translation socket consumer, so the faithful move is pull-and-return, not
-     * a socket wait).
-     *
-     * Returns `null` — inert, no state to change — when the target is blank, the story has
-     * no source text, the network call fails, the translator returns a blank string, or the
-     * translation already matches what is stored (idempotent), mirroring [StoryTranslationMerge].
-     */
-    suspend fun translateStory(item: StoryItem, targetLanguage: String): StoryItem? {
-        val target = targetLanguage.trim()
-        if (target.isEmpty()) return null
-        val source = item.content?.takeIf { it.isNotBlank() } ?: return null
-
-        val translated = when (
-            val result = apiCall {
-                translationApi.translate(
-                    TranslateRequest(
-                        text = source,
-                        sourceLanguage = "",
-                        targetLanguage = target,
-                    ),
-                )
-            }
-        ) {
-            is NetworkResult.Success -> result.data.translatedText
-            is NetworkResult.Failure -> return null
-        }
-        if (translated.isBlank()) return null
-        return StoryTranslationMerge.mergeTranslation(item, target, translated)
-    }
 
     private companion object {
         const val MAX_ARCHIVE_PAGES = 10

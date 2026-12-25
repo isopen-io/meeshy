@@ -1,13 +1,16 @@
 package me.meeshy.ui.component.focal
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.component.bubble.ReactionEntry
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -23,43 +26,42 @@ class FocalChipsBandTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private fun flags(vararg codes: String, active: String) =
-        codes.map { FocalFlag(code = it, glyph = it.uppercase(), description = "lang-$it", isActive = it == active) }
+    private val inFrench = TranslationAction.Translate("fr", TranslationAction.State.READY)
 
     private fun show(state: FocalChipsBandState, actions: FocalChipsBandActions = FocalChipsBandActions()) {
         compose.setContent { MeeshyTheme { FocalChipsBand(state = state, accent = Color.Blue, actions = actions) } }
     }
 
     private fun state(
-        flags: List<FocalFlag> = emptyList(),
         reactions: List<ReactionEntry> = emptyList(),
-        translatable: Boolean = true,
-    ) = FocalChipsBandState(translatable, flags, reactions, timestampLabel = "Hier 18:30")
+        translation: TranslationAction = inFrench,
+    ) = FocalChipsBandState(translation, reactions, timestampLabel = "Hier 18:30")
 
     @Test
-    fun `cinq drapeaux au plus et la langue servie reste visible`() {
-        show(state(flags = flags("fr", "en", "es", "de", "it", "pt", "ar", active = "ar")))
-        val shown = compose.onAllNodes(hasContentDescription("lang-", substring = true)).fetchSemanticsNodes()
-        assertThat(shown).hasSize(5)
-        compose.onNodeWithContentDescription("lang-ar").assertExists()
-        compose.onNodeWithContentDescription("lang-pt").assertDoesNotExist()
+    fun `sans rien a traduire la bande n offre aucun geste de langue`() {
+        show(state(translation = TranslationAction.None), FocalChipsBandActions(onShowLanguage = {}))
+        compose.onNodeWithText("See in French", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Show original", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    fun `sans plusieurs langues ni details ni drapeaux`() {
-        show(state(flags = flags("fr", active = "fr"), translatable = false))
-        compose.onNodeWithContentDescription("lang-fr").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Translation details").assertDoesNotExist()
+    fun `l appui long du geste de traduction ouvre la feuille sans changer la langue`() {
+        var details = 0
+        val shown = mutableListOf<String?>()
+        show(state(), FocalChipsBandActions(onShowLanguage = { shown += it }, onTranslationDetail = { details++ }))
+        compose.onNodeWithText("See in French").performSemanticsAction(SemanticsActions.OnLongClick)
+        assertThat(details).isEqualTo(1)
+        assertThat(shown).isEmpty()
     }
 
     @Test
-    fun `le bouton d'ajout d'une reaction est a gauche des drapeaux et des reactions`() {
-        show(state(flags = flags("fr", "en", active = "fr"), reactions = listOf(ReactionEntry("👍", 2))))
+    fun `le bouton d'ajout d'une reaction est a gauche de la traduction et des reactions`() {
+        show(state(reactions = listOf(ReactionEntry("👍", 2))), FocalChipsBandActions(onShowLanguage = {}))
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         val add = compose.onNodeWithContentDescription(context.getString(me.meeshy.ui.R.string.focal_focus_add_reaction)).fetchSemanticsNode()
         val right = add.boundsInRoot.right
-        listOf("lang-fr", "👍 2").forEach { label ->
-            assertThat(compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot.left).isAtLeast(right)
+        listOf(compose.onNodeWithText("See in French"), compose.onNodeWithContentDescription("👍 2")).forEach { node ->
+            assertThat(node.fetchSemanticsNode().boundsInRoot.left).isAtLeast(right)
         }
     }
 
@@ -88,16 +90,16 @@ class FocalChipsBandTest {
     }
 
     @Test
-    fun `la puce de date ouvre les infos du message et le drapeau actif emet sa langue`() {
+    fun `la puce de date ouvre les infos du message et le geste de traduction montre sa langue`() {
         var info = 0
-        val tapped = mutableListOf<String>()
+        val tapped = mutableListOf<String?>()
         show(
-            state(flags = flags("fr", "en", active = "fr")),
-            FocalChipsBandActions(onMessageInfo = { info++ }, onFlagTap = { tapped += it }),
+            state(),
+            FocalChipsBandActions(onMessageInfo = { info++ }, onShowLanguage = { tapped += it }),
         )
         compose.onNodeWithContentDescription("Hier 18:30").performClick()
-        compose.onNodeWithContentDescription("lang-en").performClick()
+        compose.onNodeWithText("See in French").performClick()
         assertThat(info).isEqualTo(1)
-        assertThat(tapped).containsExactly("en")
+        assertThat(tapped).containsExactly("fr")
     }
 }

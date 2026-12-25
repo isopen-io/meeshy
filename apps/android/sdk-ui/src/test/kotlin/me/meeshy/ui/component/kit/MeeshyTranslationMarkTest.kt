@@ -103,7 +103,10 @@ class MeeshyTranslationMarkTest {
             showOriginal = "Voir l'original",
             valueOriginal = "original affiché",
             valueTranslated = "traduction affichée",
+            seeIn = { "Voir en $it" },
+            pending = "Traduction en cours…",
         )
+        assertThat(words.see("français")).isEqualTo("Voir en français")
         assertThat(words.mention(MeeshyTranslationMarkMode.Translated, "l'italien")).isEqualTo("Traduit de l'italien")
         assertThat(words.mention(MeeshyTranslationMarkMode.Original, "italien")).isEqualTo("Original en italien")
         assertThat(words.mention(MeeshyTranslationMarkMode.Translated, null)).isEqualTo("Traduit")
@@ -112,5 +115,15 @@ class MeeshyTranslationMarkTest {
         assertThat(words.toggle(MeeshyTranslationMarkMode.Original)).isEqualTo("Voir la traduction")
         assertThat(words.toggleValue(MeeshyTranslationMarkMode.Original)).isEqualTo("original affiché")
         assertThat(words.toggleValue(MeeshyTranslationMarkMode.Translated)).isEqualTo("traduction affichée")
+    }
+
+    @Test
+    fun `l'action se reduit au glyphe et a son verbe - ni mention ni point meme sur une largeur etroite`() {
+        val action = resolve(density = MeeshyTranslationMarkDensity.Action, widthDp = 100f)
+        assertThat(action.showsToggle).isTrue()
+        assertThat(action.showsMention).isFalse()
+        assertThat(action.showsSeparator).isFalse()
+        assertThat(action.wrapsToggle).isFalse()
+        assertThat(action.tapTargetDp).isEqualTo(44f)
     }
 }

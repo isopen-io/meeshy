@@ -18,10 +18,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.playback.AudioPlaybackState
 import me.meeshy.sdk.playback.AudioPlaybackEngine
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.component.audio.AudioPlayerActions
 import me.meeshy.ui.component.audio.AudioPlayerState
 import me.meeshy.ui.component.audio.AudioPlayerView
@@ -43,7 +45,7 @@ class FeedAudioPlaybackViewModel @Inject constructor(
     val playback: StateFlow<AudioPlaybackState> get() = engine.state
 
     val preferredLanguages: List<String>
-        get() = ReaderPrism.resolve(session.currentUser.value ?: EmptyContentPreferences)
+        get() = ReaderPrism.displayed(session.currentUser.value, ContentKind.VOICE)
 
     fun toggle(attachmentId: String, url: String) {
         if (engine.state.value.attachmentId == attachmentId) engine.togglePlayPause() else engine.play(attachmentId, url, isProtected = false)

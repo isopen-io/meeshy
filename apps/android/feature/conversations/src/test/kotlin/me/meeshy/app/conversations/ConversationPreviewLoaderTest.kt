@@ -14,10 +14,15 @@ import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.model.conversationlist.PreviewCacheReading
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationPreviewLoaderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class FakeSource(
         var cache: CachedPreview = CachedPreview(PreviewCacheReading.Absent, emptyList()),

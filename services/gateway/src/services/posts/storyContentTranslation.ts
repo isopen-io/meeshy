@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { NOT_DELETED, stillTheTranslatedText } from './translationArrival';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { detectContentLanguage } from '../../utils/content-language';
@@ -125,7 +126,7 @@ export async function translateStoryContent(params: StoryContentTranslationParam
       }
     };
 
-    const handleResult = async (event: { taskId: string; result: { messageId: string; translatedText: string; confidenceScore?: number; translatorModel?: string }; targetLanguage: string; metadata: Record<string, unknown> }) => {
+    const handleResult = async (event: { taskId: string; sourceText?: string; result: { messageId: string; translatedText: string; confidenceScore?: number; translatorModel?: string }; targetLanguage: string; metadata: Record<string, unknown> }) => {
       // The scoped event guarantees messageId match, but keep the guard for
       // defense in depth (the event payload is reused).
       if (event.result.messageId !== storyMessageId) return;
@@ -142,7 +143,7 @@ export async function translateStoryContent(params: StoryContentTranslationParam
         await runRawCommand(params.prisma, {
           update: 'Post',
           updates: [{
-            q: { _id: { $oid: postId }, originalLanguage: { $ne: event.targetLanguage } },
+            q: { _id: { $oid: postId }, originalLanguage: { $ne: event.targetLanguage }, ...NOT_DELETED, ...stillTheTranslatedText('content', event.sourceText) },
             u: { $set: { [`translations.${event.targetLanguage}`]: {
               text: event.result.translatedText,
               translationModel: event.result.translatorModel ?? 'nllb',

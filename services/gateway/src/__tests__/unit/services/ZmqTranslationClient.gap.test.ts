@@ -40,6 +40,7 @@ jest.mock('zeromq', () => ({
 
 // ── Mock crypto ───────────────────────────────────────────────────────────────
 jest.mock('crypto', () => ({
+  ...(jest.requireActual('crypto') as object),
   randomUUID: jest.fn().mockReturnValue('gap-uuid-0001')
 }));
 

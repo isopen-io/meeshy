@@ -158,6 +158,11 @@ public nonisolated struct MeeshyTranslationSheetWords: Sendable {
         String(localized: "kit.translation_pill.many_failed", defaultValue: "\(count) traductions n’ont pas abouti", bundle: bundle, locale: locale)
     }
 
+    /// Après « Traduction incorrecte ».
+    public var reported: String {
+        String(localized: "kit.translation_pill.reported", defaultValue: "Merci, c’est signalé. Votre texte n’est pas envoyé.", bundle: bundle, locale: locale)
+    }
+
     public var see: String {
         String(localized: "kit.translation_pill.see", defaultValue: "Voir", bundle: bundle, locale: locale)
     }

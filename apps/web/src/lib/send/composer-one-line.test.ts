@@ -98,8 +98,10 @@ describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
     expect(aboveAddOf(placement)).toEqual([]);
   });
 
-  test('avec le focus, la pastille de langue paraît au bout du champ (A3)', () => {
-    expect(linePlacement(context({ fieldFocused: true })).fieldEnd).toBe('language');
+  test('avec le focus, la pastille de langue paraît au bout du champ dès qu’il y a un texte ou un audio (A3, #26317)', () => {
+    expect(linePlacement(context({ fieldFocused: true })).fieldEnd).toBe('none');
+    expect(linePlacement(context({ fieldFocused: true, hasText: true })).fieldEnd).toBe('language');
+    expect(linePlacement(context({ fieldFocused: true, audioAttached: true })).fieldEnd).toBe('language');
   });
 
   test('la caméra et le micro restent à côté du champ au focus : le focus ne les retire plus (#25394)', () => {
@@ -113,10 +115,10 @@ describe('au repos, tout tient dans le champ (A1, A2, B1)', () => {
     expect(linePlacement(context({ atRest: true, offer: { ...LINE_OFFER_EVERYTHING, emoji: false } })).stickerOnRight).toBe(false);
   });
 
-  test('au-delà de dix mots, la pastille part (A4, H1) — le seuil est celui du verrou du détecteur', () => {
+  test('au-delà de dix mots, la pastille part (A4, H1) ', () => {
     expect(LINE_LANGUAGE_WORD_LIMIT).toBe(COMPOSE_LOCK_WORDS);
-    expect(linePlacement(context({ fieldFocused: true, wordCount: 10 })).fieldEnd).toBe('language');
-    expect(linePlacement(context({ fieldFocused: true, wordCount: 11 })).fieldEnd).toBe('none');
+    expect(linePlacement(context({ fieldFocused: true, hasText: true, wordCount: 10 })).fieldEnd).toBe('language');
+    expect(linePlacement(context({ fieldFocused: true, hasText: true, wordCount: 11 })).fieldEnd).toBe('none');
   });
 
   test('une porte sans action n’est jamais posée (loi 4)', () => {

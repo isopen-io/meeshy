@@ -362,7 +362,9 @@ struct StoryComposerBarView: View {
     /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.
     private func submitPrivateReply(_ text: String, to reply: StoryPrivateReply) {
         privateReplyLink.reply.wrappedValue = nil
-        privateReplyLink.send(text, reply) {
+        var written = reply
+        written.language = composerLanguage
+        privateReplyLink.send(text, written) {
             privateReplyLink.reply.wrappedValue = reply
             keepRefusedText(text)
         }

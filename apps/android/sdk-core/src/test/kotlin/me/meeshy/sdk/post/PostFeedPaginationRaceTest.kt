@@ -30,7 +30,7 @@ class PostFeedPaginationRaceTest {
     private val transition = SessionTransitionFlags()
     private val fence = AccountFence(owner, transition)
     private val api: PostApi = mockk(relaxed = true)
-    private val repository = PostRepository(api, mockk(relaxed = true), mockk(relaxed = true), fence = fence)
+    private val repository = PostRepository(api, mockk(relaxed = true), fence = fence)
 
     private fun page(posts: List<ApiPost>, next: String, hasMore: Boolean = true) =
         ApiResponse(success = true, data = posts, pagination = Pagination(nextCursor = next, hasMore = hasMore))

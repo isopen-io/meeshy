@@ -51,6 +51,8 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// Optionnel → rétro-compatible cache/payloads.
     public var contentEditedAt: Date?
     public let translations: [StoryTranslation]?
+    /// La langue où la story est écrite ; `nil` : le serveur ne l'a pas dite, ou un ancien cache ne la porte pas.
+    public var originalLanguage: String? = nil
     public let backgroundAudio: StoryBackgroundAudioEntry?
     public var reactionCount: Int
     public var commentCount: Int
@@ -165,19 +167,12 @@ public struct StoryItem: Identifiable, Codable, Sendable {
 
     /// R10 — le `content` legacy d'une story, résolu par
     /// `PrismTranslationResolver` sur la chaîne COMPLÈTE. `nil` du résolveur ⇒
-    /// `content`, l'original (règle #1 : jamais `translations.first`).
-    ///
-    /// `originalLanguage: nil` n'est pas un oubli : `StoryItem` ne porte AUCUN
-    /// champ disant dans quelle langue le `content` est écrit — le fil ne le
-    /// sert pas. La langue d'origine ne peut donc pas concourir à son rang ici,
-    /// et une story déjà écrite dans la langue du lecteur peut encore lui être
-    /// servie traduite si une traduction d'un rang inférieur existe. C'est une
-    /// lacune de la CHARGE, pas de la descente : elle se solde en servant la
-    /// langue d'origine de la story, hors de ce dépôt-ci.
+    /// `content`, l'original (règle #1 : jamais `translations.first`). La langue
+    /// d'origine y concourt à son rang.
     public func resolvedContent(preferredLanguages: [String]) -> String? {
         guard let translations, !translations.isEmpty else { return content }
         return PrismTranslationResolver.resolve(
-            originalLanguage: nil,
+            originalLanguage: originalLanguage,
             candidates: translations.map { PrismCandidate(language: $0.language, value: $0.content) },
             preferredLanguages: preferredLanguages
         )?.text ?? content
@@ -281,6 +276,7 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.sourceAllowKeeping = sourceAllowKeeping
         copy.copiesEphemeralSource = copiesEphemeralSource
         copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.originalLanguage = originalLanguage
         copy.bookmarkCount = bookmarkCount
         return copy
     }
@@ -321,6 +317,7 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.sourceAllowKeeping = sourceAllowKeeping
         copy.copiesEphemeralSource = copiesEphemeralSource
         copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.originalLanguage = originalLanguage
         copy.bookmarkCount = bookmarkCount
         return copy
     }
@@ -450,6 +447,7 @@ extension Array where Element == APIPost {
         item.sourceAllowKeeping = post.repostOf?.allowKeeping
         item.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true ? true : nil
         item.isBookmarkedByMe = post.isBookmarkedByMe
+        item.originalLanguage = post.originalLanguage
         item.bookmarkCount = post.bookmarkCount
     }
 

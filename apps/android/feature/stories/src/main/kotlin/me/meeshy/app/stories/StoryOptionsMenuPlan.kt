@@ -60,6 +60,7 @@ internal fun StoryOptionsMenu(
             canToggleComments = onToggleComments != null,
             canKeepInKernel = StoryOptionsMenuEntry.KeepInKernel in actions.entryHandlers,
             canAllowKeeping = StoryOptionsMenuEntry.AllowKeeping in actions.entryHandlers,
+            canTranslate = StoryOptionsMenuEntry.Translate in actions.entryHandlers,
         )
         .onlyWired(wired)
     Box {
@@ -126,6 +127,7 @@ private fun StoryOptionsMenuItem(
         // Branchées par leur lot : l'action porte son libellé et son icône (`entryHandlers`).
         StoryOptionsMenuEntry.Fullscreen,
         StoryOptionsMenuEntry.Transcript,
+        StoryOptionsMenuEntry.Translate,
         StoryOptionsMenuEntry.Imager,
         StoryOptionsMenuEntry.KeepInKernel,
         StoryOptionsMenuEntry.AllowKeeping,

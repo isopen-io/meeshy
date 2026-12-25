@@ -1063,16 +1063,13 @@ async function runAuthorRail(colorScheme) {
   await figer();
 
   const rail = await page.$$eval('[data-story-action-rail] [data-story-action]', (els) => els.map((e) => e.getAttribute('data-story-action')));
-  /* #7114 — `st-mienne` gagne une traduction (Q7 de la spécification) : le
-     bouton « Traductions » rejoint le rail RÉDUIT, sans gate `isOwnStory`
-     (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
-     ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
-     jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
+  /* #26316 : la traduction n'est plus un bouton du rail. Elle vit dans la marque
+     posée sur la story et au menu « … », et ne paraît que si elle sert. #22636 : le MARQUE-PAGE est offert à tout lecteur,
      l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer.
      #25787 : « Enregistrer » vit au menu « … » seul, comme iOS. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'comments']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Commentaires — « Partager » vit dans la feuille d'envoi (#21307), « Enregistrer » au menu (#25787) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
@@ -1283,6 +1280,23 @@ async function runAuthorRail(colorScheme) {
 
   const porte = await confinementDe(page, 'button[data-viewer-exit="close"], [data-refused-notice] button', { nom: "la porte de sortie de l'état « Story introuvable »" });
   check(porte.ok, `#7040 : sous une encoche de 47, ${porte.message}`);
+  await context.close();
+}
+
+/* « Voir en français » SOUS LE DOIGT (#26316) : la marque vit dans une barre qui laisse passer les gestes, au-dessus d'une
+   story de texte plein écran. Peinte mais recouverte, elle ne se voit pas d'un témoin de DOM : seul un vrai clic le dit. */
+{
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR', serviceWorkers: 'block' });
+  const page = await context.newPage();
+  await page.goto(`${BASE}/story/st-amie-1`, { waitUntil: 'load' });
+  const toggle = page.getByRole('button', { name: 'Voir en français' });
+  const original = await page.getByText('Hello from the park!').waitFor({ timeout: FACT_CEILING_MS }).then(() => true, () => false);
+  check(original, '#26316 : la story anglaise se lit d’abord dans sa langue');
+  const clicked = await toggle.click({ timeout: 4000 }).then(() => true, () => false);
+  check(clicked, '#26316 : « Voir en français » est peinte mais ne reçoit pas le toucher');
+  const translated = await page.getByText('Bonjour depuis le parc !').waitFor({ timeout: 4000 }).then(() => true, () => false);
+  check(translated, '#26316 : « Voir en français » ne montre pas la traduction de la story');
+  check(/\/story\/st-amie-1$/.test(new URL(page.url()).pathname), '#26316 : toucher la traduction fait quitter la story');
   await context.close();
 }
 

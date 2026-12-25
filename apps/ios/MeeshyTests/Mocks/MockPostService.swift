@@ -662,10 +662,6 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try createWithTypeResult.get()
     }
 
-    func requestTranslation(postId: String, targetLanguage: String) async throws {}
-
-    func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws {}
-
     func setCommentsDisabled(postId: String, disabled: Bool) async throws -> Bool {
         setCommentsDisabledCalls.append((postId, disabled))
         return try setCommentsDisabledResult?.get() ?? disabled

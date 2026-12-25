@@ -39,7 +39,6 @@ import me.meeshy.sdk.model.media.AudioTalkieClocks
 import me.meeshy.sdk.model.media.AudioTrackShape
 import me.meeshy.sdk.model.media.MediaPlayerContext
 import me.meeshy.sdk.model.media.PlaybackSpeed
-import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.model.waveform.AudioCounterPlacement
 import me.meeshy.sdk.model.waveform.AudioProgressDisplay
 import me.meeshy.sdk.model.waveform.AudioProgressRing
@@ -111,11 +110,6 @@ public fun AudioPlayerView(
     topSlot: (@Composable () -> Unit)? = null,
     bottomSlot: (@Composable () -> Unit)? = null,
     /**
-     * Le bandeau de langues (Original + pistes traduites). Il ne se montre que si la posture le permet, hors contexte
-     * compact (la bulle, dont le pied porte déjà les drapeaux) et avec au moins une piste traduite ([AudioLanguageStripLaw]).
-     */
-    languageStrip: AudioLanguageStripSpec? = null,
-    /**
      * Le niveau du son que le lecteur émet, lu à chaque image : non nul pendant qu'un message talkie joue, son spectre le
      * suit en direct (#21856).
      */
@@ -181,15 +175,6 @@ public fun AudioPlayerView(
             if (context.isEditable) DiscCentered(discRowHeight) { ComposerActions(actions) }
         }
         bottomSlot?.invoke()
-        if (languageStrip != null && AudioLanguageStripLaw.isShown(chrome, context, translatedCount = languageStrip.pills.size - 1)) {
-            AudioLanguageStrip(
-                pills = languageStrip.pills,
-                accent = accent,
-                isDark = isDark,
-                onSelect = languageStrip.onSelect,
-                modifier = Modifier.padding(top = MeeshySpacing.xsPlus),
-            )
-        }
     }
 }
 

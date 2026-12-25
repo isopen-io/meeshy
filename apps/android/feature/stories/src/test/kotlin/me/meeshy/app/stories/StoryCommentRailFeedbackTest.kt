@@ -11,7 +11,7 @@ class StoryCommentRailFeedbackTest {
     fun liveCount_aSentCommentRaisesAZeroServedCount_soTheCommentsButtonAppears() {
         val count = StoryCommentCount.live(served = 0, threadCount = 1)
         assertThat(count).isEqualTo(1)
-        assertThat(StoryRailPlan.resolve(isOwnStory = false, hasTranslatableContent = false, canReply = true, canCompose = false, commentCount = count).showsComments)
+        assertThat(StoryRailPlan.resolve(isOwnStory = false, canReply = true, canCompose = false, commentCount = count).showsComments)
             .isTrue()
     }
 

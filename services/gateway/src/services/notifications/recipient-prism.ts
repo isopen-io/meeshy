@@ -50,17 +50,33 @@ const accountSettings = (row: { readonly application: unknown } | null) => {
   return { display: application.translationDisplay, language: typeof language === 'string' ? language : null };
 };
 
-type ContentPrism = Pick<RecipientPrism, 'ordered' | 'rules'>;
+export type ContentPrism = Pick<RecipientPrism, 'ordered' | 'rules'>;
 
 const READS_ORIGINAL: ContentPrism = { ordered: [] };
 
-async function contentPrism(
+type Reader = { readonly userId: string; readonly languages: readonly string[] };
+
+const toContentPrism = async (
   prisma: PrismaClient,
-  reader: { readonly userId: string; readonly languages: readonly string[] },
-  conversationId: string | undefined,
-): Promise<ContentPrism> {
+  reader: Reader,
+  account: ReturnType<typeof accountSettings>,
+  conversationDisplay: unknown,
+): Promise<ContentPrism> => {
+  const { mode } = translationDisplayMode({ accountDisplay: account.display, conversationDisplay });
+  if (mode === 'original') return READS_ORIGINAL;
+
+  const ordered = automaticLanguages(account.language, reader.languages);
+  if (mode === 'translated') return { ordered };
+  const rules = await translationDisplayRulesFor(prisma).current();
+  return rules.length === 0 ? READS_ORIGINAL : { ordered, rules };
+};
+
+const accountRow = (prisma: PrismaClient, userId: string) =>
+  prisma.userPreferences.findUnique({ where: { userId }, select: { application: true } });
+
+async function contentPrism(prisma: PrismaClient, reader: Reader, conversationId: string | undefined): Promise<ContentPrism> {
   const [account, conversation] = await Promise.all([
-    prisma.userPreferences.findUnique({ where: { userId: reader.userId }, select: { application: true } }),
+    accountRow(prisma, reader.userId),
     conversationId
       ? prisma.userConversationPreferences.findUnique({
           where: { userId_conversationId: { userId: reader.userId, conversationId } },
@@ -68,17 +84,41 @@ async function contentPrism(
         })
       : null,
   ]);
-  const { display, language } = accountSettings(account);
-  const { mode } = translationDisplayMode({
-    accountDisplay: display,
-    conversationDisplay: conversation?.translationDisplay,
-  });
-  if (mode === 'original') return READS_ORIGINAL;
+  return toContentPrism(prisma, reader, accountSettings(account), conversation?.translationDisplay);
+}
 
-  const ordered = automaticLanguages(language, reader.languages);
-  if (mode === 'translated') return { ordered };
-  const rules = await translationDisplayRulesFor(prisma).current();
-  return rules.length === 0 ? READS_ORIGINAL : { ordered, rules };
+/**
+ * Ce qu'une PAGE de contenus a le droit de servir traduit à son lecteur, conversation
+ * par conversation, en deux lectures quelle que soit sa taille (#26318). Un réglage
+ * illisible vaut l'original pour toute la page.
+ */
+export async function contentPrismsFor(
+  prisma: PrismaClient,
+  reader: Reader,
+  conversationIds: readonly string[],
+): Promise<(conversationId: string) => ContentPrism> {
+  try {
+    const [row, preferences] = await Promise.all([
+      accountRow(prisma, reader.userId),
+      prisma.userConversationPreferences.findMany({
+        where: { userId: reader.userId, conversationId: { in: [...conversationIds] } },
+        select: { conversationId: true, translationDisplay: true },
+      }),
+    ]);
+    const account = accountSettings(row);
+    const displayOf = new Map(preferences.map((entry) => [entry.conversationId, entry.translationDisplay]));
+    const prisms = new Map(
+      await Promise.all(
+        conversationIds.map(async (id) => [id, await toContentPrism(prisma, reader, account, displayOf.get(id))] as const),
+      ),
+    );
+    return (conversationId) => prisms.get(conversationId) ?? READS_ORIGINAL;
+  } catch (error) {
+    notificationLogger.warn('Réglage de traduction illisible : l’original est servi', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return () => READS_ORIGINAL;
+  }
 }
 
 export async function resolveRecipientPrism(

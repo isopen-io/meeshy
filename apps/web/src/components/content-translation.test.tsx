@@ -7,7 +7,7 @@ import type { FeedPost } from '@/lib/api/feed-pages';
 import type { PostComment } from '@/lib/api/publication-comments';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
-import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
+import { chooseContentLanguage, clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { openTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
@@ -127,6 +127,20 @@ for (const [name, surface] of Object.entries(SURFACES))
       expect(entry?.request.targetLanguage).toBe('fr');
       expect(entry?.place).toMatchObject({ kind: 'post', postId: 'p-1' });
       expect(host.textContent).toContain('See you tomorrow');
+    });
+
+    test('« Traduction incorrecte » ne paraît que sous une traduction affichée (#26319)', async () => {
+      const mayReport = async () => {
+        const host = await mounter.mount(surface.ready());
+        await act(async () => openTranslationSheet(surface.id));
+        await mounter.settleUntil(() => host.ownerDocument.querySelector('[data-translation-sheet]') !== null, 'la feuille ouverte');
+        const offered = host.ownerDocument.querySelector('[data-translation-report]') !== null;
+        await mounter.unmountAll();
+        return offered;
+      };
+      expect(await mayReport()).toBe(false);
+      chooseContentLanguage(surface.id, 'fr');
+      expect(await mayReport()).toBe(true);
     });
 
     test('rien sous un contenu que la personne sait lire', async () => {

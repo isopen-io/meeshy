@@ -6,9 +6,14 @@ import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.media.MediaAvailabilityState
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class BubbleAudioKindTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val prefs = object : LanguageResolver.ContentLanguagePreferences {
         override val systemLanguage: String? = "fr"

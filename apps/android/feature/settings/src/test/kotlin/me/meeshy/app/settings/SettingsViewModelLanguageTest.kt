@@ -56,6 +56,7 @@ class SettingsViewModelLanguageTest {
             themeStore = themeStore,
             interfaceLanguageStore = languageStore,
             applicationSync = mockk(relaxed = true),
+            translationDisplay = mockk(relaxed = true),
             workManager = mockk(relaxed = true),
         )
     }

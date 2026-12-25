@@ -143,6 +143,21 @@ async def test_a_translation_that_lost_a_marker_falls_back_to_translating_betwee
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Regarde https://a.com/12, superbe", "«Regarde» https://a.com/12, «superbe»"),
+        ("Malade 🤒, au lit", "«Malade» 🤒, «au» «lit»"),
+    ],
+)
+async def test_the_punctuation_after_an_entity_is_kept_in_place(text: str, expected: str) -> None:
+    """Le modèle efface une virgule en tête : le mot suivant se collait à l'adresse et la cassait."""
+    engine = _engine(lambda chunk: _drop_markers(chunk.lstrip(", ")))
+
+    assert await engine.translate_text(text, "fr", "en", "basic") == expected
+
+
+@pytest.mark.asyncio
 async def test_a_translation_that_altered_a_marker_is_never_served() -> None:
     engine = _engine(lambda text: text.replace("EMOJI_0", "EMOJI_1") if "🔹" in text else f"«{text}»")
 
@@ -161,3 +176,13 @@ async def test_the_batch_path_falls_back_too() -> None:
     assert "recretrait_b" in results[0] and "https://staging.meeshy.me/l/I0tqQp" in results[0]
     assert results[1] == "«Voici» @ami"
     assert results[2] == "«Va» «sur» https://a.com «vite»"
+
+
+@pytest.mark.asyncio
+async def test_a_dotted_name_crosses_whole_and_a_final_dot_still_ends_the_sentence() -> None:
+    engine = _engine(_drop_markers)
+
+    assert await engine.translate_text("Voici @paul.dupont pour tout", "fr", "en", "basic") == (
+        "«Voici» @paul.dupont «pour» «tout»"
+    )
+    assert "@paul." in await engine.translate_text("Voici @paul. Viens", "fr", "en", "basic")

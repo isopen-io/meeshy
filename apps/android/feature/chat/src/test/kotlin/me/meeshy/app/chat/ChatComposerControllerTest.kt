@@ -43,6 +43,7 @@ import me.meeshy.sdk.reaction.InMemoryRecentEmojiStore
 import me.meeshy.sdk.session.InMemoryAnonymousSessionStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,7 +80,7 @@ class ChatComposerControllerTest {
         val messages = MutableStateFlow(loaded)
         val repo = mockk<MessageRepository>(relaxed = true)
         coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
-        coEvery { repo.editOptimistic(any(), any()) } returns true
+        coEvery { repo.editOptimistic(any(), any(), any()) } returns true
         val session = mockk<SessionRepository>()
         every { session.currentUser } returns MutableStateFlow(user)
         val socket = mockk<MessageSocketManager>()
@@ -134,18 +135,50 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `a send stamps the language the identifier recognised with enough confidence`() = runTest {
-        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.9) })
+    fun `another language recognised holds the send and asks, nothing leaves`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
         r.controller.onDraftChange("Hello there my dear friend")
 
         r.controller.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
+        assertThat(r.state.languageQuestion).isEqualTo(ComposeLanguagePrompt("en", "fr", ComposeLanguagePrompt.Wording.MESSAGE))
+        assertThat(r.text.text).isEqualTo("Hello there my dear friend")
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
-    fun `a doubtful identification falls back to the sender language`() = runTest {
+    fun `the answer sends in the chosen language, once, and the pill comes back`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        r.controller.onDraftChange("Hello there my dear friend")
+        r.controller.send()
+        advanceUntilIdle()
+
+        r.controller.answerLanguageQuestion("en")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.sendOptimistic("c1", "Hello there my dear friend", "en", me, null, origin = any()) }
+        assertThat(r.state.languageQuestion).isNull()
+        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+    }
+
+    @Test
+    fun `closing the question sends nothing and keeps the text`() = runTest {
+        val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.99) })
+        r.controller.onDraftChange("Hello there my dear friend")
+        r.controller.send()
+        advanceUntilIdle()
+
+        r.controller.dismissLanguageQuestion()
+        advanceUntilIdle()
+
+        assertThat(r.state.languageQuestion).isNull()
+        assertThat(r.text.text).isEqualTo("Hello there my dear friend")
+        coVerify(exactly = 0) { r.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
+    }
+
+    @Test
+    fun `a doubtful identification asks nothing and sends in the interface language`() = runTest {
         val r = rig(identifier = LanguageIdentifying { LanguageIdentification("en", 0.4) })
         r.controller.onDraftChange("Hello there my dear friend")
 
@@ -383,28 +416,30 @@ class ChatComposerControllerTest {
     }
 
     @Test
-    fun `leaving an edit empties the field and gives back the default pill`() = runTest {
+    fun `an edit speaks the language of the message, and leaving it gives back the pill of the draft`() = runTest {
         val r = rig(loaded = listOf(ownRecent("m1", "typo")))
+        r.controller.onComposerLanguagePicked("de")
 
         r.controller.startEdit("m1")
-        r.controller.onDraftChange("Il gatto è sul tavolo perché non vuole più mangiare")
+        r.controller.onComposerLanguagePicked("it")
         assertThat(r.state.composerLanguageCode).isEqualTo("it")
         r.controller.cancelEdit()
 
         assertThat(r.text.text).isEmpty()
-        assertThat(r.state.composerLanguageCode).isEqualTo("fr")
+        assertThat(r.state.composerLanguageCode).isEqualTo("de")
     }
 
     @Test
-    fun `applying an edit gives back the pill of the restored draft`() = runTest {
+    fun `applying an edit declares its language and gives back the pill of the draft`() = runTest {
         val r = rig(loaded = listOf(ownRecent("m1", "typo")))
 
         r.controller.startEdit("m1")
-        r.controller.onDraftChange("Il gatto è sul tavolo perché non vuole più mangiare")
+        r.controller.onDraftChange("Il gatto")
+        r.controller.onComposerLanguagePicked("it")
         r.controller.send()
         advanceUntilIdle()
 
-        assertThat(r.text.text).isEmpty()
+        coVerify(exactly = 1) { r.repo.editOptimistic("m1", "Il gatto", "it") }
         assertThat(r.state.composerLanguageCode).isEqualTo("fr")
     }
 

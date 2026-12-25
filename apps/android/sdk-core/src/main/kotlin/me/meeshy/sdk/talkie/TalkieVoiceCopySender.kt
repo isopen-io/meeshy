@@ -17,12 +17,12 @@ import kotlinx.coroutines.withContext
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.DirectConversationResolution
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.media.AudioCaptureProvenance
 import me.meeshy.sdk.model.relation.TalkieCopyCandidate
 import me.meeshy.sdk.model.relation.TalkieCopyDestination
@@ -139,7 +139,7 @@ class LiveTalkieCopyPorts @Inject constructor(
         messages.sendOptimistic(
             conversationId = conversationId,
             content = "",
-            originalLanguage = sender.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE,
+            originalLanguage = ComposerLanguage.current(),
             sender = sender,
             messageType = AttachmentMessageType.AUDIO,
             attachmentUploadCmids = listOf(cmid),

@@ -5,6 +5,7 @@ import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.isAudio
 import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
@@ -300,7 +301,4 @@ internal object BubbleAttachmentBuilder {
             (originalName ?: fileName)?.lowercase()?.endsWith(".vcf") == true
 
     private val VCARD_MIMES = setOf("text/vcard", "text/x-vcard", "text/directory")
-
-    private val ApiMessageAttachment.isAudio: Boolean
-        get() = mimeType?.startsWith("audio/") == true
 }

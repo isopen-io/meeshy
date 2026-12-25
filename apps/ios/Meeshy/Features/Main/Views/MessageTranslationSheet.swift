@@ -50,6 +50,12 @@ struct MessageTranslationSheet: ViewModifier {
                 viewModel.showLanguage(language, for: messageId)
             },
             transcribe: message.map { message in { viewModel.translationDesk.transcribe(message) } },
+            report: message.flatMap { viewModel.translationDesk.incorrectReport(for: $0) }.map { report in
+                {
+                    report()
+                    messageId = nil
+                }
+            },
             configureVoice: {
                 messageId = nil
                 voiceSetup = VoiceSetupDestination.resolve(.voice, state: .current())

@@ -68,82 +68,15 @@ public extension View {
 }
 
 public extension View {
-    /// La même feuille pour une RANGÉE d'une liste : elle s'ancre au bas de l'écran entier, jamais au bas de la rangée,
-    /// et l'écran reste visible derrière elle. Avant iOS 16.4, elle paraît dans une feuille du système.
+    /// La même feuille pour une RANGÉE d'une liste (`meeshyAnchoredSheetCover`).
     func meeshyTranslationSheetCover(isPresented: Binding<Bool>,
                                      law: TranslationSheetLaw?,
                                      surface: MeeshyAnchoredSheetSurface = .theme,
                                      actions: MeeshyTranslationSheetActions) -> some View {
-        modifier(MeeshyTranslationSheetCover(isPresented: isPresented, law: law, surface: surface, actions: actions))
-    }
-}
-
-private struct MeeshyTranslationSheetCover: ViewModifier {
-    @Binding var isPresented: Bool
-    let law: TranslationSheetLaw?
-    let surface: MeeshyAnchoredSheetSurface
-    let actions: MeeshyTranslationSheetActions
-    @State private var isShown = false
-
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content
-                .fullScreenCover(isPresented: relay) {
-                    MeeshyTranslationSheetPage(law: law, surface: surface, actions: actions, onFinish: { quietly { relay.wrappedValue = false } })
-                        .presentationBackground(.clear)
-                }
-                .adaptiveOnChange(of: isPresented, initial: true) { _, value in
-                    guard value != isShown else { return }
-                    quietly { isShown = value }
-                }
-        } else {
-            content.sheet(isPresented: $isPresented) {
-                MeeshyTranslationSheetContent(law: law, usesMediaInk: false, actions: actions)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-            }
-        }
-    }
-
-    private var relay: Binding<Bool> {
-        Binding(get: { isShown }, set: { value in
-            isShown = value
-            if !value { isPresented = false }
-        })
-    }
-
-    /// La feuille a sa propre entrée : la page qui la porte paraît et se retire sans la sienne.
-    private func quietly(_ change: () -> Void) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction, change)
-    }
-}
-
-/// La page transparente qui ancre la feuille : elle la lève en paraissant, et se retire quand elle est redescendue.
-private struct MeeshyTranslationSheetPage: View {
-    let law: TranslationSheetLaw?
-    let surface: MeeshyAnchoredSheetSurface
-    let actions: MeeshyTranslationSheetActions
-    let onFinish: () -> Void
-    @State private var isRaised = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Color.clear
-            .meeshyTranslationSheet(isPresented: Binding(get: { isRaised }, set: { if !$0 { lower() } }),
-                                    law: law, surface: surface, actions: actions)
-            .onAppear { isRaised = true }
-            .accessibilityAction(.escape) { lower() }
-    }
-
-    private func lower() {
-        guard isRaised else { return }
-        isRaised = false
-        let exit = MeeshyAnchoredSheetMetrics.motion(reduceMotion: reduceMotion).durationMilliseconds
-        Task {
-            do { try await Task.sleep(for: .milliseconds(exit)) } catch { return }
-            onFinish()
+        meeshyAnchoredSheetCover(isPresented: isPresented) { screen, isRaised in
+            screen.meeshyTranslationSheet(isPresented: isRaised, law: law, surface: surface, actions: actions)
+        } fallback: {
+            MeeshyTranslationSheetContent(law: law, usesMediaInk: false, actions: actions)
         }
     }
 }

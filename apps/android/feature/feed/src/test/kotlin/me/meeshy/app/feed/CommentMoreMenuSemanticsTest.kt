@@ -32,8 +32,7 @@ class CommentMoreMenuSemanticsTest {
     private val reported = mutableListOf<String>()
 
     private fun comment(isOwn: Boolean, flags: Int? = null) = CommentPresentation(
-        id = "c1", authorName = "Amina", authorAvatarUrl = null, createdAtIso = null, content = "Bonjour",
-        isTranslated = false, languageStrip = emptyList(), likeCount = 0, isLiked = false, replyCount = 0,
+        id = "c1", authorName = "Amina", authorAvatarUrl = null, createdAtIso = null, content = "Bonjour", likeCount = 0, isLiked = false, replyCount = 0,
         parentId = null, isReply = false, isPending = false, isOwn = isOwn, authorId = "u-amina", effectFlags = flags,
     )
 

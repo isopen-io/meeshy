@@ -1,7 +1,5 @@
 package me.meeshy.app.chat
 
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,7 +45,7 @@ internal fun ChatShellEffects(
         leave()
     }
 
-    LaunchedEffect(viewModel) { viewModel.seedComposerLanguageFromKeyboard(context.activeKeyboardLanguageTag()) }
+    LaunchedEffect(viewModel) { viewModel.refreshComposerLanguage() }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         viewModel.flushDraft()
@@ -56,7 +54,3 @@ internal fun ChatShellEffects(
 }
 
 private val NO_REALTIME = MutableStateFlow(ChatRealtimeState())
-
-private fun Context.activeKeyboardLanguageTag(): String? = runCatching {
-    getSystemService(InputMethodManager::class.java)?.currentInputMethodSubtype?.languageTag
-}.getOrNull()?.takeIf { it.isNotBlank() }

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -39,29 +40,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.testTag
 import me.meeshy.app.feed.CommentMediaStrip
 import me.meeshy.app.feed.CommentProjection
-import me.meeshy.sdk.model.CommentReactionEntry
-import me.meeshy.sdk.model.stickerPart
-import me.meeshy.sdk.util.resolveMediaUrl
-import me.meeshy.ui.component.LocalMediaBaseUrl
-import me.meeshy.ui.component.comments.CommentReactionBar
-import me.meeshy.ui.sticker.MessageStickerArtwork
+import me.meeshy.app.feed.SocialTranslationMark
+import me.meeshy.app.feed.SocialTranslationRow
+import me.meeshy.app.feed.versionOf
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.CommentReactionEntry
 import me.meeshy.sdk.model.StoryComment
 import me.meeshy.sdk.model.StoryCommentMenuAction
-import me.meeshy.sdk.model.canShowOriginal
-import me.meeshy.sdk.model.displayedText
-import me.meeshy.sdk.theme.DynamicColorGenerator
-import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.profile.opensProfile
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.sdk.model.profile.ofAuthor
+import me.meeshy.sdk.model.stickerPart
+import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.TranslationRequest
+import me.meeshy.sdk.util.resolveMediaUrl
+import me.meeshy.ui.component.LocalMediaBaseUrl
+import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.comments.CommentReactionBar
+import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.profile.opensProfile
+import me.meeshy.ui.sticker.MessageStickerArtwork
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.hexColor
-import me.meeshy.ui.icons.MeeshyIcons
 
 /** Ce que la rangée peut déclencher ; une seule instance par overlay, donc stable pour les rangées. */
 @Immutable
@@ -69,7 +71,6 @@ internal class StoryCommentRowCallbacks(
     val onReply: (StoryComment) -> Unit,
     /** Une des quatre réactions (#24721) : l'id du commentaire et l'EMOJI, la valeur qui voyage. */
     val onReact: (commentId: String, emoji: String) -> Unit,
-    val onToggleOriginal: (String) -> Unit,
     val onCommitEdit: (commentId: String, text: String) -> Unit,
     val onDelete: (String) -> Unit,
     val onRequestRemove: (StoryComment) -> Unit,
@@ -93,12 +94,11 @@ private const val SWIPE_TO_REPLY_DP = 56
 @Composable
 internal fun StoryCommentRow(
     comment: StoryComment,
-    showOriginal: Boolean,
+    row: SocialTranslationRow?,
     menu: List<StoryCommentMenuAction>,
     callbacks: StoryCommentRowCallbacks,
     modifier: Modifier = Modifier,
     reactions: List<CommentReactionEntry> = emptyList(),
-    readerLanguages: List<String> = emptyList(),
 ) {
     val authorColor = remember(comment.authorName) { hexColor(DynamicColorGenerator.colorForName(comment.authorName)) }
     var editing by remember(comment.id) { mutableStateOf(false) }
@@ -132,7 +132,7 @@ internal fun StoryCommentRow(
         }
         MeeshyAvatar(name = comment.authorName, size = 32.dp, containerColor = authorColor, imageUrl = comment.avatarUrl, modifier = Modifier.opensProfile(author))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-            StoryCommentHeader(comment, showOriginal, authorColor, callbacks)
+            StoryCommentHeader(comment, authorColor)
             if (editing && StoryCommentMenuAction.EDIT in menu) {
                 StoryCommentEditor(
                     original = comment.originalContent,
@@ -143,9 +143,10 @@ internal fun StoryCommentRow(
                     },
                 )
             } else {
-                StoryCommentBody(comment.displayedText(showOriginal), comment.effectFlags)
+                StoryCommentBody(comment.readText(row), comment.effectFlags)
             }
-            StoryCommentPieces(comment, readerLanguages)
+            StoryCommentPieces(comment, row)
+            row?.let { SocialTranslationMark(it, tint = MeeshyMediaChromeColors.OnMedia) }
             comment.location?.let { place -> StoryCommentPlace(place.name ?: place.address.orEmpty()) }
             StoryCommentActions(comment, reactions, menu, authorColor, callbacks, onEdit = { editing = true })
         }
@@ -153,7 +154,7 @@ internal fun StoryCommentRow(
 }
 
 @Composable
-private fun StoryCommentHeader(comment: StoryComment, showOriginal: Boolean, authorColor: Color, callbacks: StoryCommentRowCallbacks) {
+private fun StoryCommentHeader(comment: StoryComment, authorColor: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus)) {
         Text(
             text = comment.authorName,
@@ -170,22 +171,6 @@ private fun StoryCommentHeader(comment: StoryComment, showOriginal: Boolean, aut
                 text = storyCommentRelativeTime(iso),
                 style = TextStyle(color = MeeshyMediaChromeColors.OnMediaMuted, fontSize = 11.sp, shadow = LegibleShadow),
             )
-        }
-        if (comment.canShowOriginal) {
-            val label = stringResource(if (showOriginal) R.string.stories_comments_overlay_show_translated else R.string.stories_comments_overlay_show_original)
-            Box(
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClickLabel = label) { callbacks.onToggleOriginal(comment.id) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MeeshyIcons.Translate,
-                    contentDescription = label,
-                    tint = if (showOriginal) MeeshyMediaChromeColors.OnMediaMuted else MeeshyMediaChromeColors.OnMedia,
-                    modifier = Modifier.size(14.dp),
-                )
-            }
         }
     }
 }
@@ -221,12 +206,13 @@ private fun StoryCommentBody(text: String, effectFlags: Int?) {
  * repli ne se redessine pas en photo), puis vocal jouable, fichier, et photos ou vidéos qui s'ouvrent en plein écran.
  */
 @Composable
-private fun StoryCommentPieces(comment: StoryComment, readerLanguages: List<String>) {
+private fun StoryCommentPieces(comment: StoryComment, row: SocialTranslationRow?) {
     val base = LocalMediaBaseUrl.current
     val sticker = remember(comment.sticker, comment.media, base) { comment.stickerPart { resolveMediaUrl(it, base) } }
-    val pieces = remember(comment.media, comment.originalLanguage, base, readerLanguages, sticker?.pictureMediaId) {
-        CommentProjection.mediaPreviews(comment.media, comment.originalLanguage, base, readerLanguages)
+    val pieces = remember(comment.media, comment.originalLanguage, base, row?.view, sticker?.pictureMediaId) {
+        CommentProjection.mediaPreviews(comment.media, comment.originalLanguage, base, emptyList())
             .filterNot { it.id == sticker?.pictureMediaId }
+            .map { piece -> row?.versionOf(TranslationRequest.Kind.POST_MEDIA, piece.id)?.let { piece.copy(url = it.text) } ?: piece }
     }
     sticker?.let { MessageStickerArtwork(it.spec, Modifier.padding(top = MeeshySpacing.xxs), side = StoryCommentStickerSide) }
     if (pieces.isNotEmpty()) Column(Modifier.widthIn(max = 260.dp)) { CommentMediaStrip(pieces) }

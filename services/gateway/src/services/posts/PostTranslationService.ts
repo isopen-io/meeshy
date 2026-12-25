@@ -14,7 +14,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { isUrlOnly } from '../../utils/url-content';
 import { isContentDerivedFromTextObjects, storyTextObjectText } from './storyContentComposition';
 import { storyTranslatableTexts } from './storyEffectsV3';
-import { messageProtection } from '@meeshy/shared/utils/message-protection';
+import { isVeiled, NOT_DELETED, NOT_VEILED, stillTheTranslatedText } from './translationArrival';
 import { translationTargetId, translationTargetNamespace } from '../zmq-translation/utils/zmq-helpers';
 import { detectContentLanguage } from '../../utils/content-language';
 
@@ -28,14 +28,8 @@ const TOP_LANGUAGES = ['fr', 'en', 'es', 'ar', 'pt'];
  * garde vit dans le filtre de l'écriture (`originalLanguage: { $ne: cible }`),
  * atomique ; une ligne non appariée ne se diffuse pas non plus.
  */
-const refusedBySourceGuard = (written: unknown): boolean =>
+const refusedOnArrival = (written: unknown): boolean =>
   (written as { n?: unknown } | null)?.n === 0;
-
-/** Un commentaire flouté, éphémère ou à vue unique ne laisse aucune traduction derrière lui (#26312). */
-const isVeiled = (effectFlags: number | null | undefined): boolean => {
-  const { viewOnce, blurred, ephemeral } = messageProtection({ effectFlags });
-  return viewOnce || blurred || ephemeral;
-};
 
 export class PostTranslationService {
   private static _shared: PostTranslationService | null = null;
@@ -391,13 +385,13 @@ export class PostTranslationService {
       const written = await (this.prisma as unknown as { $runCommandRaw: (cmd: Prisma.InputJsonObject) => Promise<unknown> }).$runCommandRaw({
         update: 'Post',
         updates: [{
-          q: { _id: { $oid: postId }, originalLanguage: { $ne: targetLanguage } },
+          q: { _id: { $oid: postId }, originalLanguage: { $ne: targetLanguage }, ...NOT_DELETED, ...stillTheTranslatedText('content', event.sourceText) },
           u: { $set: { [`translations.${targetLanguage}`]: translationData } },
         }],
       });
 
-      if (refusedBySourceGuard(written)) {
-        log.info('PostTranslation: target is the original language, not persisted', { postId, targetLanguage });
+      if (refusedOnArrival(written)) {
+        log.info('PostTranslation: original language, or text changed or gone, not persisted', { postId, targetLanguage });
         return;
       }
 
@@ -444,13 +438,13 @@ export class PostTranslationService {
       const written = await (this.prisma as unknown as { $runCommandRaw: (cmd: Prisma.InputJsonObject) => Promise<unknown> }).$runCommandRaw({
         update: 'PostComment',
         updates: [{
-          q: { _id: { $oid: commentId }, originalLanguage: { $ne: targetLanguage } },
+          q: { _id: { $oid: commentId }, originalLanguage: { $ne: targetLanguage }, ...NOT_DELETED, ...NOT_VEILED, ...stillTheTranslatedText('content', event.sourceText) },
           u: { $set: { [`translations.${targetLanguage}`]: translationData } },
         }],
       });
 
-      if (refusedBySourceGuard(written)) {
-        log.info('CommentTranslation: target is the original language, not persisted', { commentId, targetLanguage });
+      if (refusedOnArrival(written)) {
+        log.info('CommentTranslation: original language, or text changed or gone, not persisted', { commentId, targetLanguage });
         return;
       }
 

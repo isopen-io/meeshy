@@ -711,8 +711,8 @@ for (const scheme of ['light', 'dark']) {
     await page.waitForTimeout(300);
 
     const PILL = '[data-composer] button[aria-label^="Langue d’écriture"]';
-    /* La pastille vit au bout du champ, au focus (#24424, § A3) : on écrit comme la personne. */
-    await page.locator('[data-composer] textarea').focus();
+    /* La pastille vit au bout du champ, au focus et avec un texte (#24424, § A3 ; #26317) : on écrit comme la personne. */
+    await page.locator('[data-composer] textarea').fill('Oui');
     await auRepos(page);
 
     const pillBox = await page.evaluate((sel) => {
@@ -939,7 +939,7 @@ for (const scheme of ['light', 'dark']) {
   /**
    * LA BARRE TIENT SUR UNE LIGNE (#24424, § A, B, F, J2) — à 390 et à 320 px : aucune rangée d'outils au-dessus,
    * une ligne d'au plus 72 px (44 + marges + bord), chaque porte ENTIÈRE dans le champ et cible de 44 px, aucun débord horizontal ; au
-   * focus la pastille de langue se lit entière, et elle seule (#24546) ; hors focus, un texte long fait monter la
+   * focus et avec un texte la pastille de langue se lit entière, et elle seule (#24546, #26317) ; hors focus, un texte long fait monter la
    * baguette au-dessus du (+) ; la ligne n'a aucune porte emoji (iOS #24592) ; un double clic sur
    * « Envoyer » fait UNE bulle et n'ouvre rien sous le doigt (la place d'Envoyer est tenue un instant après l'envoi).
    * Fixtures seules : aucun envoi ne quitte le navigateur.
@@ -995,8 +995,9 @@ for (const scheme of ['light', 'dark']) {
       });
     };
 
-    for (const state of ['repos', 'focus']) {
+    for (const state of ['repos', 'focus', 'texte']) {
       if (state === 'focus') await page.locator('[aria-label="Écrire un message"]').focus();
+      if (state === 'texte') await page.locator('[aria-label="Écrire un message"]').fill('Oui');
       const m = await measure();
       const tag = `${scheme} · ${width} px · ${state}`;
       expect(!m.toolbar, `${tag} · aucune rangée d'outils au-dessus de la ligne`);
@@ -1004,7 +1005,7 @@ for (const scheme of ['light', 'dark']) {
       expect(m.small.length === 0, `${tag} · chaque porte de la ligne tient la cible 44×44 (${m.small.join(', ') || 'toutes'})`);
       expect(m.outside.length === 0, `${tag} · chaque porte du champ y tient ENTIÈRE et reçoit le doigt (${m.outside.join(', ') || 'toutes'})`);
       expect(!m.overflow, `${tag} · aucun débord horizontal`);
-      expect(m.pill === (state === 'focus'), `${tag} · la pastille de langue ${state === 'focus' ? 'paraît au focus' : 'n’est pas là au repos'}`);
+      expect(m.pill === (state === 'texte'), `${tag} · la pastille de langue ${state === 'texte' ? 'paraît avec un texte' : 'n’est pas là sans texte'}`);
       expect(!m.emojiDoor, `${tag} · la ligne n'a aucune porte emoji, comme iOS (#24592)`);
       await page.screenshot({ path: join(CAPTURES, `thread-composer-line.${width}.${state}.${scheme}.png`) });
     }

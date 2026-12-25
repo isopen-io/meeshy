@@ -113,16 +113,26 @@ def join_gap(after: str, target_language: str, is_last: bool) -> str:
     return after or " "
 
 
+_SECOND_SPEAKER = re.compile(r"[?!.…]\s{1,3}[-–—]\s")
+_ADDED_FULL_STOP = re.compile(r"[^\W\d_]{3}\.$")
+
+
 def tidy_translation(translated: str, source: str, target_language: str) -> str:
     """Retire les traces de sous-titres que NLLB laisse sur une phrase courte.
 
-    Tiret de dialogue en tête (« - Bien sûr ! ») quand la source n'en a pas,
+    Tiret de dialogue en tête (« - Bien sûr ! ») ou réplique ajoutée (« Où es-tu ?
+    - Je suis là. ») quand la source n'en a pas, point final qu'elle ne porte pas,
     espace avant la virgule ou le point (« Thank you . »), avant ! et ? hors
     du français, et contractions anglaises détachées (« what 's »).
     """
     tidy = translated.strip()
     if not _LEADING_DIALOGUE_DASH.match(source.strip()):
         tidy = _LEADING_DIALOGUE_DASH.sub("", tidy)
+    reply = _SECOND_SPEAKER.search(tidy)
+    if reply and not _SECOND_SPEAKER.search(source):
+        tidy = tidy[:reply.start() + 1]
+    if source.strip()[-1:].isalnum() and _ADDED_FULL_STOP.search(tidy):
+        tidy = tidy[:-1]
     tidy = _SPACE_BEFORE_COMMA_OR_PERIOD.sub(r"\1", tidy)
     language = _base_language(target_language)
     if language != "fr":

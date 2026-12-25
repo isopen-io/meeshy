@@ -8,8 +8,7 @@ import XCTest
 /// « arrêter », l'app ne dit rien, et l'épingle vit jusqu'à son terme.
 ///
 /// Les témoins portent sur la RÉTENTION, le DRAIN et le DÉCLENCHEUR, pas sur le
-/// transport : le harnais n'a pas de socket (`manager.socket == nil`), exactement
-/// comme `TranslationRequestBufferTests` pour la jumelle des traductions.
+/// transport : le harnais n'a pas de socket (`manager.socket == nil`).
 @MainActor
 final class LiveLocationStopBufferTests: XCTestCase {
 

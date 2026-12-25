@@ -21,7 +21,7 @@ import me.meeshy.app.feed.SceneKernelKeeper
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.app.stories.rememberSceneKernelKeep
 import me.meeshy.sdk.feedback.FeedbackToastCenter
-import me.meeshy.sdk.feedback.FeedbackToastKind
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.post.PublicationKeepingPermissions
 import me.meeshy.ui.R
 import me.meeshy.ui.component.kernel.KeepingPermissionHost
