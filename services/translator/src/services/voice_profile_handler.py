@@ -10,6 +10,7 @@ Message types:
 - voice_profile_verify: Verify audio matches existing profile (fingerprint comparison)
 """
 
+import asyncio
 import logging
 import tempfile
 import uuid
@@ -20,6 +21,7 @@ from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, asdict
 from datetime import datetime
 from services.task_privacy import shown
+from utils.media_input import UnreadableRecording, write_recording
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +49,8 @@ UNSUPPORTED_AUDIO_FORMAT_ERROR = 'Unsupported audio format'
 INVALID_USER_ID_ERROR = 'Invalid user_id'
 
 INVALID_BASE64_AUDIO_ERROR = 'Invalid base64 audio data'
+
+UNREADABLE_AUDIO_ERROR = 'Unreadable audio'
 
 VOICE_PROFILE_ANALYZE_FAILED = 'Voice profile analysis failed'
 
@@ -321,8 +325,14 @@ class VoiceProfileHandler:
                     error=INVALID_BASE64_AUDIO_ERROR
                 ).to_dict()
 
-            with open(temp_file, 'wb') as f:
-                f.write(audio_bytes)
+            try:
+                await asyncio.to_thread(write_recording, temp_file, audio_bytes)
+            except UnreadableRecording:
+                return VoiceProfileAnalysisResult(
+                    success=False,
+                    user_id=user_id,
+                    error=UNREADABLE_AUDIO_ERROR
+                ).to_dict()
 
             try:
                 # Get audio duration
@@ -553,8 +563,14 @@ class VoiceProfileHandler:
             import base64
             audio_bytes = base64.b64decode(audio_data)
 
-            with open(temp_file, 'wb') as f:
-                f.write(audio_bytes)
+            try:
+                await asyncio.to_thread(write_recording, temp_file, audio_bytes)
+            except UnreadableRecording:
+                return VoiceProfileVerifyResult(
+                    success=False,
+                    user_id=user_id,
+                    error=UNREADABLE_AUDIO_ERROR
+                ).to_dict()
 
             try:
                 result = await self._verify_fingerprint_match(temp_file, existing_fingerprint)

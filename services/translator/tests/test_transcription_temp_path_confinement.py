@@ -28,11 +28,12 @@ from unittest.mock import create_autospec
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 import services.zmq_transcription_handler as transcription_module
 from services.transcription_service import TranscriptionService
 from services.zmq_transcription_handler import TranscriptionHandler
 
-AUDIO = b"RIFF0000WAVE"
+AUDIO = REAL_RECORDING
 UUID_NAME = re.compile(r"trans_[0-9a-f]{32}\.[a-z0-9-]+")
 
 SOURCES = [
