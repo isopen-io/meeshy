@@ -200,6 +200,13 @@ for (const [name, surface] of Object.entries(SURFACES))
       await act(async () => void translationRequestStore.receive(failureOf(target, failure)));
       return host;
     };
+    /* Un compte par témoin : la réponse tardive d'une demande partie pour de bon chez un voisin ne conclut rien ici. */
+    beforeEach(() => translationRequestStore.bind(`u-${crypto.randomUUID()}`));
+    /* La pilule regroupe ce qui se conclut dans le même instant : ce qu'un voisin a pu annoncer passe d'abord. */
+    const afterTheNeighbours = async () => {
+      await pause(GROUPING_MS + 50);
+      clearFeedbackPill();
+    };
 
     test('la demande partie : « Traduction en cours… » avec un anneau, et le toucher ne relance rien', async () => {
       const host = await asked();
@@ -248,6 +255,7 @@ for (const [name, surface] of Object.entries(SURFACES))
       const shown = host.querySelector<HTMLElement>('[data-content-translation]');
       if (shown === null) throw new Error('marque absente');
       shown.getBoundingClientRect = () => ({ top: 10, bottom: 50, left: 0, right: 100, width: 100, height: 40, x: 0, y: 10, toJSON: () => ({}) });
+      await afterTheNeighbours();
       await act(async () => translationRequests.receive(failureOf(target, 'timeout')));
       await pause(GROUPING_MS + 100);
       expect(actionOf(host)?.textContent).toBe('Réessayer');
@@ -259,9 +267,12 @@ for (const [name, surface] of Object.entries(SURFACES))
       const { translationRequests } = await import('@/lib/translation/live');
       await asked();
       await mounter.unmountAll();
+      await afterTheNeighbours();
       await act(async () => translationRequests.receive(failureOf(target, 'timeout')));
       await pause(GROUPING_MS + 100);
-      expect(feedbackPillStore.getState().current?.kind).toBe('error');
+      const pill = feedbackPillStore.getState().current;
+      expect(pill?.kind).toBe('error');
+      expect(pill?.id).toContain(key);
       expect(entry()?.isAnnounced).toBe(true);
     });
   });
