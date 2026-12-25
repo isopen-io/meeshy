@@ -450,7 +450,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'messaging/messageReadAccess.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'messaging/messageNotificationFanOut.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #26334, #26336 — la seconde demande si une copie transférée du message échu existe : son identifiant, rien d'autre.
-  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'messaging/messageRemovalEffects.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   // #7377 — la pose d'une étoile : `STAR_ADMISSION_MESSAGE_SELECT`, les seules
   // colonnes du verdict (identifiant, conversation, type, dates, protection),
   // jamais `sender`.
