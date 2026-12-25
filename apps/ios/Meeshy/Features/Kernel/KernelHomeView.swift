@@ -30,7 +30,7 @@ struct KernelHomeView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: showsMessages)
+            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
                 .padding(.top, MeeshySpacing.sm)
             content.frame(maxHeight: .infinity)
             bottomBar
@@ -65,9 +65,7 @@ struct KernelHomeView: View {
         }
     }
 
-    /// Un message gardé ne s'envoie pas comme une pièce : la puce manque quand on choisit.
-    private var showsMessages: Bool { model.servesMessages && deliver == nil }
-    private var current: KernelHomeChip { shown == .messages && !showsMessages ? .home : shown }
+    private var current: KernelHomeChip { shown == .messages && !model.servesMessages ? .home : shown }
 
     /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
     private var decodeKey: String {
@@ -78,7 +76,7 @@ struct KernelHomeView: View {
 
     @ViewBuilder private var content: some View {
         if current == .messages {
-            KernelKeptList(model: model)
+            KernelKeptList(model: model, deletes: deliver == nil)
         } else if searchesEverywhere, let search {
             let found = KernelSearch.found(listed, words: search.words)
             if found.isEmpty {

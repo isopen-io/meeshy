@@ -97,4 +97,12 @@ final class BubbleSwipeResistanceTests: XCTestCase {
         XCTAssertTrue(BubbleSwipeResistance.isGestureOwnershipClaimed(
             mediaScrubbing: true, inlinePaging: true))
     }
+
+    /// #26055 — le doigt qui vient d'ouvrir le menu dérive encore : la rangée ne répond pas sous le menu.
+    func test_isGestureOwnershipClaimed_onceTheMenuIsOpen_theDriftingFingerNeverReplies() {
+        let claimed = BubbleSwipeResistance.isGestureOwnershipClaimed(mediaScrubbing: false, inlinePaging: false, menuOpen: true)
+
+        XCTAssertTrue(claimed)
+        XCTAssertFalse(BubbleSwipeResistance.shouldEngage(translationWidth: 110, translationHeight: 2, isScrubbing: claimed, resistance: .normal))
+    }
 }

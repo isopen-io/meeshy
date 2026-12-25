@@ -1,0 +1,163 @@
+# How Peer (https://github.com/isopen-io/peer) prepares, checks and tries Meeshy.
+# Meeshy is the project Peer is proven on. "peer help config" explains this file.
+
+language: French
+instructions: .peer/instructions.md
+max_file_lines: 1200
+
+issues:
+  priority_label: peer
+  require_milestone: true
+  required_sections:
+    - [Contexte, Context]
+    - [Critère de fin, Critères de fin, Done when, Fin commune]
+  waiting_labels: [décision-produit, en-pause, wontfix, duplicate, invalid]
+
+# What the loop leaves to a human when it chooses by itself.
+selection:
+  skip_titles:
+    - /traducteur|translator|whisper|nllb/i
+    - /production|déploi|migration|purge|docker|traefik|\bCI\b|workflow|store/i
+    - /appareils? réels?|est mesuré|sont mesurés|se mesure|téléphones? réels?/i
+    - /chiffr|connexion|mot de passe|présence|en ligne|staging/i
+  skip_labels: ["/s[ée]curit|security|appels|translator|\\bci\\b/i"]
+  native_titles: ["/\\b(iOS|iPhone|iPad|Android|Kotlin|Swift\\w*|MeeshySDK|Xcode|simulateur|widget|composeur?)\\b/i", "/\\b[A-Z]\\w+(View|ViewModel|Sheet)\\b/"]
+  native_labels: ["/^(ios|android)$/i"]
+
+sensitive:
+  - { reason: cryptography, match: ["/signal|kernel|sqlcipher/i"] }
+  - { reason: authentication or access, match: ["/participants?([\\/._-]|$)/i"] }
+  - { reason: shared protocol, match: ["/socketio-events|api-schemas\\//"] }
+  - { reason: presence or visibility, match: ["/presence|visibility|viewing|peeking|typing|lastActive/i"] }
+
+claim:
+  check: node scripts/ci/lot-libre.mjs {issue} --moi {branch}
+  started: gh api -X POST repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml/dispatches -f ref=dev -f "inputs[issues]="{issue} -f "inputs[status]=In Progress"
+
+prepare:
+  run: bun install --ignore-scripts --no-save && cd packages/shared && npx prisma generate --generator client && bun run build
+  when: ["packages/shared/**"]
+
+zones:
+  shared:
+    paths: ["packages/shared/**"]
+    affects: [gateway, web, agent]
+    tests: { cwd: packages/shared, run: "npx vitest run {files}" }
+    checks:
+      - { name: shared types, cwd: packages/shared, run: bun run type-check }
+      - { name: shared suite, cwd: packages/shared, run: npx vitest run }
+  gateway:
+    paths: ["services/gateway/**"]
+    tests: { cwd: services/gateway, run: "npx jest --config=jest.config.json --runTestsByPath {files}" }
+    checks:
+      - { name: gateway types, cwd: services/gateway, run: bun run type-check }
+      - name: gateway related suites
+        cwd: services/gateway
+        files: ["services/gateway/**/*.{ts,tsx}", "packages/shared/**/*.ts"]
+        run: npx jest --config=jest.config.json -w 4 --passWithNoTests --findRelatedTests {files}
+      # 3: partial verdict, when this Mac lacks a program that CI installs.
+      - { name: gateway ratchets, run: node scripts/ci/gates-transverses.mjs gateway, accept: [0, 3] }
+  web:
+    paths: ["apps/web/**", "packages/design-tokens/**"]
+    tests: { cwd: apps/web, files: ["apps/web/**"], run: "bun test {dot_files}" }
+    checks:
+      - { name: web types, cwd: apps/web, run: bun run type-check }
+      - { name: web suite, cwd: apps/web, run: bun test }
+      - { name: web build, cwd: apps/web, run: bun run build && node scripts/check-utilities.mjs && node scripts/measure-weight.mjs }
+      - { name: web design, cwd: apps/web, run: bun run check:tokens && node scripts/check-design-harmony.mjs && node scripts/check-theme-engine.mjs }
+  agent:
+    paths: ["services/agent/**"]
+    tests: { cwd: services/agent, run: "npx jest --config=jest.config.json --runTestsByPath {files}" }
+    checks:
+      - { name: agent types, cwd: services/agent, run: bun run type-check }
+      - { name: agent suite, cwd: services/agent, run: npx jest --config=jest.config.json -w 4 }
+  ios:
+    paths: ["apps/ios/**", "packages/MeeshySDK/**"]
+    checks:
+      - name: iOS guards
+        run: for g in check_house_rules check_cohesion_budget check_test_registration check_pbxproj_consistency; do bash apps/ios/scripts/$g.sh || exit 1; done; python3 apps/ios/scripts/check_localization.py && node scripts/check-accent-color-hardcoding.mjs
+      - { name: iOS suite, run: ./apps/ios/meeshy.sh test, host: true }
+  android:
+    paths: ["apps/android/**"]
+    checks:
+      - { name: Android suite, cwd: apps/android, run: ./gradlew assembleDebug testDebugUnitTest --continue --no-daemon, host: true }
+  translator:
+    paths: ["services/translator/**"]
+    human_only: the translator (Python and models) has no local check yet
+
+checks:
+  - { name: '"any" debt', run: bash scripts/check-any-debt.sh }
+
+regenerate:
+  - { name: Xcode project, when: ["{apps/ios,packages/MeeshySDK}/**/*.swift"], run: cd apps/ios && xcodegen generate --quiet }
+
+host_env:
+  JAVA_HOME: /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
+  ANDROID_HOME: "{home}/android-sdk"
+  MEESHY_DERIVED_DATA: "{derived}/suite"
+  MEESHY_DEVICE_ID: "{udid}"
+
+acceptance:
+  servers:
+    staging: { url: "https://gate.staging.meeshy.me", health: "https://gate.staging.meeshy.me/health" }
+    production: { url: "https://gate.meeshy.me", health: "https://gate.meeshy.me/health", read_only: true }
+  server: staging
+  # The password lives in the Mac's keychain, and only there.
+  account:
+    username: swe_recette
+    keychain: meeshy-swe-staging
+    register:
+      url: https://gate.staging.meeshy.me/api/v1/auth/register
+      body: { username: "{username}", email: "{username}@meeshy.test", password: "{password}", displayName: Recette SWE, systemLanguage: fr }
+  targets:
+    ios:
+      driver: simulator
+      platform: iOS (simulator)
+      when: ["{apps/ios/Meeshy,packages/MeeshySDK/Sources}/**/*.{swift,xcstrings}"]
+      simulators: { staging: Peer-Meeshy, production: Peer-Meeshy-Production }
+      build: >-
+        xcodebuild build-for-testing -quiet -project {work}/apps/ios/Meeshy.xcodeproj -scheme MeeshyDeviceMetrics
+        -destination "platform=iOS Simulator,id="{udid} -derivedDataPath {derived}/app -skipMacroValidation -skipPackagePluginValidation
+      before: xcrun simctl spawn {udid} defaults write me.meeshy.app meeshy_selected_environment {host}
+      start: >-
+        rm -rf {derived}/remote.xcresult; exec xcodebuild test-without-building -project {work}/apps/ios/Meeshy.xcodeproj -scheme MeeshyDeviceMetrics
+        -destination "platform=iOS Simulator,id="{udid} -derivedDataPath {derived}/app -resultBundlePath {derived}/remote.xcresult
+        -only-testing:MeeshyUIDeviceTests/DeviceRemoteTests/test_serve
+      env:
+        TEST_RUNNER_IPHONE_REMOTE_PORT: "{port}"
+        TEST_RUNNER_IPHONE_REMOTE_LIVE_NETWORK: "1"
+        TEST_RUNNER_IPHONE_REMOTE_LAUNCH_ARGUMENTS: -AppleLanguages (fr) -AppleLocale fr_FR
+      ready: [welcome.signIn, auth.login.identifier, header.friends, onboarding.skipAll]
+      signed_in: [header.friends]
+      sign_in:
+        - { if: [onboarding.skipAll], tap: onboarding.skipAll, done: true }
+        - { if: [header.friends], done: true }
+        - { if: [welcome.signIn], tap: welcome.signIn }
+        - { wait: [auth.login.identifier], for: 30, because: the sign-in screen does not open }
+        - { tap: auth.login.identifier, type: "{username}" }
+        - { secure_field: true, password: true }
+        - { tap: auth.login.submit }
+        - { gone: [auth.login.submit], for: 60, because: signing in to staging does not succeed }
+        # "Save password?" belongs to the system: the app's tree does not show it.
+        - { pause: 4 }
+        - { xy: [127, 547], pause: 2 }
+        - { if: [onboarding.skipAll], tap: onboarding.skipAll }
+    web:
+      driver: browser
+      platform: the web (mobile browser)
+      when: ["{apps/web/src,apps/web/public,packages/design-tokens}/**/*.{ts,tsx,css,json}"]
+      start: cd apps/web && exec bun x vite --port {port} --strictPort
+      env: { MEESHY_PROXY_TARGET: "{url}", VITE_DATA_SOURCE: gateway }
+      locale: fr-FR
+      viewport: [402, 874]
+      signed_in: ["@swe_recette"]
+      sign_in:
+        - { open: /me, wait: [login-username, "@{username}"], for: 60, because: the web shows neither the sign-in nor the profile }
+        - { if: [login-username], tap: login-username, type: "{username}" }
+        - { if: [login-username], tap: login-password, password: true, key: Enter, gone: [login-password], for: 60, because: signing in to staging does not succeed }
+        - { if: [Passer tout], tap: Passer tout }
+        # The development build can also show made-up data: a test there would prove nothing.
+        - { open: /me, wait: ["@{username}"], for: 40, because: "the web does not show the test account: it is not reading staging" }
+        - { open: /chats }
+  unsupported:
+    - { platform: Android, when: ["apps/android/**/src/main/**"] }
