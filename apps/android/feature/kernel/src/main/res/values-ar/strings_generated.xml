@@ -58,6 +58,16 @@
     <string name="kernel_intro_skip">تخطّي</string>
     <string name="kernel_item_addedWithoutCode">أُضيف بدون رمز</string>
     <string name="kernel_item_unreadableDeposit">إضافة غير مقروءة</string>
+    <string name="kernel_journal_codeChanged">تغيير الرمز</string>
+    <string name="kernel_journal_created">إنشاء الـ Kernel</string>
+    <string name="kernel_journal_erased">تم محو الـ Kernel</string>
+    <string name="kernel_journal_erasedByOwner">تم محو الـ Kernel بطلب منك</string>
+    <string name="kernel_journal_erasureBlocked">تم رفض المحو</string>
+    <string name="kernel_journal_folderCodeChanged">تغيير رمز أحد المجلدات</string>
+    <string name="kernel_journal_openFailed">رمز غير صحيح</string>
+    <string name="kernel_journal_opened">فتح</string>
+    <string name="kernel_journal_other">حدث آخر</string>
+    <string name="kernel_journal_paused">تم إيقاف الـ Kernel مؤقتًا</string>
     <string name="kernel_keep_action">إضافة إلى Kernel</string>
     <string name="kernel_keep_codeOnce">مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة.</string>
     <string name="kernel_keep_done">حُفظ في %1$s</string>

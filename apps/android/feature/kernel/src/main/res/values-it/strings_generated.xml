@@ -58,6 +58,16 @@
     <string name="kernel_intro_skip">Salta</string>
     <string name="kernel_item_addedWithoutCode">Aggiunto senza codice</string>
     <string name="kernel_item_unreadableDeposit">Aggiunta illeggibile</string>
+    <string name="kernel_journal_codeChanged">Codice cambiato</string>
+    <string name="kernel_journal_created">Creazione del Kernel</string>
+    <string name="kernel_journal_erased">Kernel cancellato</string>
+    <string name="kernel_journal_erasedByOwner">Kernel cancellato su tua richiesta</string>
+    <string name="kernel_journal_erasureBlocked">Cancellazione rifiutata</string>
+    <string name="kernel_journal_folderCodeChanged">Codice di una cartella cambiato</string>
+    <string name="kernel_journal_openFailed">Codice errato</string>
+    <string name="kernel_journal_opened">Apertura</string>
+    <string name="kernel_journal_other">Altro evento</string>
+    <string name="kernel_journal_paused">Kernel in pausa</string>
     <string name="kernel_keep_action">Aggiungi al Kernel</string>
     <string name="kernel_keep_codeOnce">Una volta su questo dispositivo, poi non più per aggiungere.</string>
     <string name="kernel_keep_done">Conservato in %1$s</string>

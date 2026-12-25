@@ -58,6 +58,16 @@
     <string name="kernel_intro_skip">Pular</string>
     <string name="kernel_item_addedWithoutCode">Adicionado sem código</string>
     <string name="kernel_item_unreadableDeposit">Adição ilegível</string>
+    <string name="kernel_journal_codeChanged">Mudança de código</string>
+    <string name="kernel_journal_created">Criação do Kernel</string>
+    <string name="kernel_journal_erased">Kernel apagado</string>
+    <string name="kernel_journal_erasedByOwner">Kernel apagado a seu pedido</string>
+    <string name="kernel_journal_erasureBlocked">Exclusão recusada</string>
+    <string name="kernel_journal_folderCodeChanged">Mudança do código de uma pasta</string>
+    <string name="kernel_journal_openFailed">Código incorreto</string>
+    <string name="kernel_journal_opened">Abertura</string>
+    <string name="kernel_journal_other">Outro evento</string>
+    <string name="kernel_journal_paused">Kernel em pausa</string>
     <string name="kernel_keep_action">Adicionar ao Kernel</string>
     <string name="kernel_keep_codeOnce">Uma vez neste aparelho; depois, não mais para adicionar.</string>
     <string name="kernel_keep_done">Guardado em %1$s</string>

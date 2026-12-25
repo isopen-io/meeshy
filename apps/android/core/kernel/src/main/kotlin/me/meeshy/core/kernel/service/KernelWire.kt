@@ -118,18 +118,14 @@ public data class KernelItemRow(
 
 @Serializable
 public data class KernelAttemptRow(
-    val kind: String,
+    /** Absent d'une passerelle ancienne : la ligne reste, sans nom. */
+    val kind: String? = null,
     val success: Boolean,
     val at: String,
     val device: String? = null,
     val location: String? = null,
     val ip: String? = null,
-) {
-    /** Une ouverture interrompue (#26124) n'est ni réussie, ni échouée. */
-    public val isInterrupted: Boolean get() = kind == INTERRUPTED_OPENING
-}
-
-private const val INTERRUPTED_OPENING = "KERNEL_UNLOCK_INTERRUPTED"
+)
 
 @Serializable
 public data class KernelWrappedCategory(val category: KernelCategory, val wrappedKey: String)
