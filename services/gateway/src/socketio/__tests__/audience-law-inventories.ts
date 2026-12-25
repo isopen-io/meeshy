@@ -364,7 +364,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/messaging/messageReadStatusSheet.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/readStatusSummaries.ts#0': 'mesure-denominateur-destructif',
   'services/messaging/messagePostSaveEffects.ts#0': 'mesure-jeu-et-priorite',
-  'services/relations/messageInteractions.ts#0': 'mesure-jeu-et-priorite',
   'routes/conversations/participant-removal.ts#1': 'effectif-et-depart',
   // #20183 — décalée d'un rang pour la même raison : la porte de FABRICATION
   // (rang 0) épelle désormais la loi et entre au relevé.

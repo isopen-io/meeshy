@@ -138,7 +138,6 @@ async function invite(type: string, encryptionMode: string | null = null) {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({
         id: CONV_ID, title: null, type, encryptionMode, isActive: true, closedAt: null, communityId: null,
-        participants: [{ id: 'p-opener', userId: OPENER, role: 'creator', displayName: 'Alice', user: { id: OPENER, username: 'alice', role: 'USER' } }],
       }),
       update: jest.fn<any>().mockResolvedValue(undefined),
     },
@@ -149,6 +148,7 @@ async function invite(type: string, encryptionMode: string | null = null) {
       findUnique: jest.fn<any>().mockResolvedValue(bob),
     },
     participant: {
+      findFirst: jest.fn<any>(async (a: any) => (a.where.userId === OPENER ? { id: 'p-opener', userId: OPENER, role: 'creator', displayName: 'Alice' } : null)),
       findMany: jest.fn<any>().mockResolvedValue([]),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       findUnique: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', anonymousSession: null, user: bob }),

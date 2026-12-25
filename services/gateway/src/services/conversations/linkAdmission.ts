@@ -81,6 +81,9 @@
  * est signalée en suivi, pas ajoutée ici en silence.
  */
 
+import type { Prisma } from '@meeshy/shared/prisma/client';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { shareLinkActiveGuestsWhere } from '../../socketio/shareLinkGuestsWhere';
 import {
   isConversationClosed,
   type ConversationTerminalStateRow,
@@ -111,7 +114,6 @@ export interface LinkAdmissionShareLink {
   readonly maxUses: number | null;
   readonly currentUses: number;
   readonly maxConcurrentUsers: number | null;
-  readonly currentConcurrentUsers: number;
   readonly maxUniqueSessions: number | null;
   readonly currentUniqueSessions: number;
   readonly allowedIpRanges: readonly string[];
@@ -172,8 +174,12 @@ export interface LinkAdmissionGrant {
 
 export type LinkAdmissionVerdict = LinkAdmissionRefusal | LinkAdmissionGrant;
 
+export type LinkAdmissionReader = ConversationEntryReader & {
+  readonly participant: { count(args: { where: Prisma.ParticipantWhereInput; take: number }): Promise<number> };
+};
+
 export interface AdmitLinkEntryParams {
-  readonly prisma: ConversationEntryReader;
+  readonly prisma: LinkAdmissionReader;
   readonly link: LinkAdmissionShareLink;
   readonly conversation: (ConversationTerminalStateRow & { readonly type?: string | null; readonly encryptionMode: string | null }) | null;
   readonly identity: LinkAdmissionIdentity;
@@ -201,6 +207,18 @@ export function isLinkAdmissionRefusal(
   verdict: LinkAdmissionVerdict
 ): verdict is LinkAdmissionRefusal {
   return verdict.granted === false;
+}
+
+/**
+ * Les places se recomptent à chaque entrée : `currentConcurrentUsers` ne baisse qu'au départ volontaire d'un invité, et
+ * un lien dont l'hôte avait retiré les invités restait plein pour toujours (#26473).
+ */
+async function isFullOfGuests(prisma: LinkAdmissionReader, linkId: string, places: number): Promise<boolean> {
+  const present = await prisma.participant.count({
+    where: { AND: [PARTICIPATION_VIVANTE, shareLinkActiveGuestsWhere(linkId)] },
+    take: places,
+  });
+  return present >= places;
 }
 
 /**
@@ -236,10 +254,7 @@ export async function admitLinkEntry(
     return refuse(409, 'LINK_EXHAUSTED', "Ce lien a atteint sa limite d'utilisation");
   }
 
-  if (
-    link.maxConcurrentUsers !== null &&
-    link.currentConcurrentUsers >= link.maxConcurrentUsers
-  ) {
+  if (link.maxConcurrentUsers !== null && (await isFullOfGuests(prisma, link.id, link.maxConcurrentUsers))) {
     return refuse(409, 'LINK_EXHAUSTED', "Nombre maximum d'utilisateurs concurrents atteint");
   }
 

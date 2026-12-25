@@ -176,11 +176,11 @@ Un traducteur dont la boucle est bloquée par Whisper plus de 60 s (#26342) se l
 
 ## traduction-media-9 · Un envoi dont toutes les pièces échouent rend 200 avec une liste vide et consomme le quota, et un envoi de 31 pièces rend 500 au lieu de 413
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (f62de06de35) · **Issue** : #26467
 
 **Où** : `src/services/attachments/UploadProcessor.ts:718`, `src/services/attachments/UploadProcessor.ts:734`, `src/routes/attachments/upload.ts:335`, `src/routes/attachments/upload.ts:342`, `src/server.ts:574`
 
-**Vérifié dans le code** : services/gateway/src/services/attachments/UploadProcessor.ts:734-735 : l'échec d'une pièce est seulement journalisé ; routes/attachments/upload.ts:335 compte tous les octets dans le quota et l.342 rend 500 pour toute exception.
+**Vérifié dans le code** : Un envoi dont rien n'est gardé rend l'échec au lieu de 200 ; un envoi partiel nomme chaque pièce manquante (`failed`) ; trop de pièces ou une pièce trop lourde rend 413 ; le quota ne compte que les pièces gardées (routes/attachments/upload.ts, attachments/UploadProcessor.ts).
 
 ### Preuve
 
@@ -292,11 +292,13 @@ Un message perdu n'est plus rattrapé par un renvoi pendant l'attente : l'utilis
 
 ## traduction-media-11 · Le profil vocal complet est lu en base et encodé à chaque vocal, puis presque tout est jeté avant l'envoi : l'empreinte Chatterbox n'arrive jamais au traducteur
 
-**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26467
+**Gravité** : mineur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (86538ffe6e6) · **Issue** : #26467
 
 **Où** : `src/services/message-translation/MessageTranslationService.ts:2253`, `src/services/message-translation/MessageTranslationService.ts:2266`, `src/services/message-translation/MessageTranslationService.ts:2286`, `src/services/zmq-translation/ZmqRequestSender.ts:226`, `src/services/AttachmentTranslateService.ts:297`, `src/services/AttachmentTranslateService.ts:582`, `src/services/AudioTranslateService.ts:387`
 
-**Vérifié dans le code** : services/gateway/src/services/zmq-translation/ZmqRequestSender.ts:226-231 : seuls trois champs du profil vocal partent, alors que MessageTranslationService.ts:2253-2290 en lit et encode douze ; la lecture inutile d'AttachmentTranslateService.ts:297 est toujours là.
+**Vérifié dans le code** : La traduction d'une pièce ne lit plus le profil vocal, que personne ne transmettait ; un vocal envoyé lit quatre colonnes au lieu de douze, et rien quand aucune voix ne se clone.
+
+**Ce qui reste** : L'empreinte Chatterbox n'est toujours pas transmise au traducteur : c'est un choix de produit, pas une correction.
 
 ### Preuve
 
