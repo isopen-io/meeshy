@@ -90,6 +90,7 @@ final class KernelVideoPosterTests: XCTestCase {
     // MARK: - #23136 — une vidéo gardée avant les affiches
 
     /// Sa tuile ne montrait qu'un pictogramme : l'ouvrir la dessine, sans rien envoyer.
+    @MainActor
     func test_openingAnOldVideo_drawsItsPoster_inMemoryOnly() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
         let model = try await phone.openKernel()
@@ -108,6 +109,7 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertNil(model.thumbnails.image(for: entry.id), "elle s'efface avec les clés")
     }
 
+    @MainActor
     func test_leavingBeforeThePosterIsDrawn_keepsNothing() async throws {
         let phone = KernelPhone(KernelGatewayDouble())
         let model = try await phone.openKernel()
