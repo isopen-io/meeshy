@@ -81,6 +81,7 @@ export class ZmqRequestSender {
     request: any;
     timestamp: number;
     timeoutId?: NodeJS.Timeout;
+    timeoutMs?: number;
     onTimeout?: (pendingLanguages?: string[]) => void;
     pendingLanguages?: Set<string>;
   }> = new Map();
@@ -236,6 +237,7 @@ export class ZmqRequestSender {
     // Préparer le message de commande audio (SANS chemin ni URL!)
     const requestMessage: AudioProcessRequest = {
       type: 'audio_process',
+      taskId,
       messageId: request.messageId,
       attachmentId: request.attachmentId,
       conversationId: request.conversationId,
@@ -503,7 +505,15 @@ export class ZmqRequestSender {
       }
     } });
 
-    this.pendingRequests.set(taskId, { ...entry, timeoutId, onTimeout });
+    this.pendingRequests.set(taskId, { ...entry, timeoutId, timeoutMs, onTimeout });
+  }
+
+  /** Le translator travaille encore sur cette requête : son échéance repart de zéro (#26330). */
+  renewTimeout(taskId: string): void {
+    const entry = this.pendingRequests.get(taskId);
+    if (!entry?.timeoutId || !entry.onTimeout || entry.timeoutMs === undefined) return;
+    clearTimeout(entry.timeoutId);
+    this.registerTimeout(taskId, entry.timeoutMs, entry.onTimeout);
   }
 
   /**
