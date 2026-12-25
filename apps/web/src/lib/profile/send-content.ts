@@ -106,13 +106,21 @@ export function inlineVideoOf(post: FeedPost, visual: ContentCardVisual): FeedMe
   return post.media?.find((media) => media.id === visual.media.id) ?? null;
 }
 
+/** Une publication ou un réel se frappent un lien suivi ; une story, une humeur, jamais (#20245). */
+export const mintsTrackedLink = (type: string): boolean => {
+  const normalized = type.toUpperCase();
+  return normalized === 'POST' || normalized === 'REEL';
+};
+
 export function planSendContent(params: {
   readonly post: FeedPost;
   readonly person: { readonly id: string; readonly name: string };
   readonly viewerId: string;
+  /** Le lien suivi frappé, quand il a été frappé ; sans lui, l'adresse canonique. */
+  readonly url?: string;
 }): SendPlanResult {
   return planSend({
-    payload: publicationPayloadOf(params.post.id, params.post),
+    payload: publicationPayloadOf(params.post.id, params.post, params.url),
     targets: [{ kind: 'contact', userId: params.person.id, label: params.person.name }],
     caption: '',
     viewerId: params.viewerId,

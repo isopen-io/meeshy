@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { authorPostsInfiniteOptions, flattenAuthorPosts } from '@/lib/api/author-posts';
 import { apiDeps } from '@/lib/api/deps';
+import { mintTrackedShareLink } from '@/lib/api/feed-share';
 import { appQueryClient } from '@/lib/api/query-client';
 import { storyTrayQueryOptions } from '@/lib/api/stories';
 import { createFeedAutoplayStore, useFeedAutoplayRoot } from '@/lib/feed/use-feed-autoplay';
@@ -10,6 +11,7 @@ import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import {
   SEND_CONTENT_KINDS,
+  mintsTrackedLink,
   planSendContent,
   sendContentCardRatio,
   sendContentChoices,
@@ -49,6 +51,10 @@ const SKELETON_CARDS = 6;
 /** Le même délai de fraîcheur que le rail (`useStoryTray`). */
 const STORY_TRAY_STALE_TIME = 60_000;
 
+/** La frappe par défaut : la passerelle, via les dépendances du dépôt. `null` ⇒ adresse canonique. */
+const defaultMintTrackedLink = (postId: string): Promise<string | null> =>
+  mintTrackedShareLink({ postId, deps: { ...apiDeps, queryClient: appQueryClient } });
+
 export function ProfileSendContentSheet({
   language,
   person,
@@ -59,6 +65,7 @@ export function ProfileSendContentSheet({
   onOutcome,
   queue = sendQueue,
   ports,
+  mintTrackedLink,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: SendContentPerson;
@@ -69,6 +76,7 @@ export function ProfileSendContentSheet({
   readonly onOutcome: (outcome: SendContentOutcome, message: string) => void;
   readonly queue?: SendQueue;
   readonly ports?: SendSheetPorts;
+  readonly mintTrackedLink?: ((postId: string) => Promise<string | null>) | undefined;
 }) {
   const [kind, setKind] = useState<SendContentKind>('publication');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -100,14 +108,25 @@ export function ProfileSendContentSheet({
     if (further) void fetchNextPage();
   }, [further, fetchNextPage, kind]);
 
-  const send = useCallback(() => {
+  const send = useCallback(async () => {
     if (selected === null || sending) return;
-    const planned = planSendContent({ post: selected, person, viewerId });
-    if (!planned.ok) {
+    const preliminary = planSendContent({ post: selected, person, viewerId });
+    if (!preliminary.ok) {
       onOutcome('refused', translateCircles(language, 'sendContent.refused', { name: person.name }));
       return;
     }
     setSending(true);
+    /* Frappe au geste d'envoi seulement, publication/réel uniquement ; `null`
+       (échec, hors ligne, fixtures) garde l'adresse canonique du plan d'abord. */
+    const url = mintsTrackedLink(selected.type)
+      ? await (mintTrackedLink ?? defaultMintTrackedLink)(selected.id).catch(() => null)
+      : undefined;
+    const planned = url === undefined || url === null || url === '' ? preliminary : planSendContent({ post: selected, person, viewerId, url });
+    if (!planned.ok) {
+      setSending(false);
+      onOutcome('refused', translateCircles(language, 'sendContent.refused', { name: person.name }));
+      return;
+    }
     const queued = queue.submit(
       { entries: planned.entries, payload: planned.payload, language: contentLanguage, labels: { [planned.entries[0]?.key ?? '']: person.name }, viewerId },
       ports ?? createSendSheetPorts({ language: contentLanguage }),
@@ -131,7 +150,7 @@ export function ProfileSendContentSheet({
     const stop = queued.run.subscribe(() => {
       if (settle()) stop();
     });
-  }, [selected, sending, person, viewerId, queue, contentLanguage, ports, language, onOutcome, onClose]);
+  }, [selected, sending, person, viewerId, queue, contentLanguage, ports, language, onOutcome, onClose, mintTrackedLink]);
 
   const title = translateCircles(language, 'sendContent.title');
   return (
