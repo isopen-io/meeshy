@@ -1,5 +1,6 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { threadCollectionCalls } from './thread-collection-calls';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 // ─── Module mocks (must come before all imports — jest hoisting) ──────────────
 // Mocked fn refs declared at module scope (hoisted correctly)
@@ -314,7 +315,7 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
   function setup() {
     const fastify = createMockFastify();
     const prisma = createMockPrisma();
-    registerSearchRoutes(fastify, prisma, jest.fn());
+    registerSearchRoutes(fastify, servingRowRelations(prisma), jest.fn());
     const route = getRoute(fastify, 'GET', 'search');
     const reply = createMockReply();
     return { fastify, prisma, route, reply };
@@ -1054,13 +1055,13 @@ describe('registerSearchRoutes — GET /conversations/search', () => {
     expect(result[0].lastMessage.sender.avatar).toBeNull();
   });
 
-  // ── memberCount ?? 0 — when _count is null/undefined ─────────────────────
+  // ── memberCount — a conversation nobody is active in any more ─────────────
 
-  it('defaults memberCount to 0 when conversation._count is null', async () => {
+  it('serves memberCount 0 when no participant is active', async () => {
     const { prisma, route, reply } = setup();
     prisma.user.findMany.mockResolvedValue([]);
     prisma.conversation.findMany.mockResolvedValue([
-      makeConversation({ _count: null }),
+      makeConversation({ participants: [], _count: { participants: 0 } }),
     ]);
     mockGetUnreadCountsForUser.mockResolvedValue(new Map());
 
@@ -1523,7 +1524,7 @@ describe('registerSearchRoutes — plancher d’historique de l’aperçu', () =
     prisma.userMessageDeletion = { findMany: jest.fn<any>().mockResolvedValue([]) };
     prisma.userConversationPreferences = { findMany: jest.fn<any>().mockResolvedValue([]) };
     prisma.conversationShareLink.findMany = jest.fn<any>().mockResolvedValue([]);
-    registerSearchRoutes(fastify, prisma, jest.fn());
+    registerSearchRoutes(fastify, servingRowRelations(prisma), jest.fn());
     const route = getRoute(fastify, 'GET', 'search');
     const reply = createMockReply();
     return { prisma, route, reply };

@@ -25,6 +25,7 @@
  */
 import Fastify, { FastifyInstance } from 'fastify';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn() }) },
@@ -110,7 +111,7 @@ async function buildApp(
   const requiredAuth = async (req: any) => {
     req.authContext = authContext;
   };
-  registerSearchRoutes(app, prisma as any, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(prisma) as any, requiredAuth);
   await app.ready();
   return app;
 }

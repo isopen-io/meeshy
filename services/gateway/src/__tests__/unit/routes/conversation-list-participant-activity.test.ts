@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 const CONV_ID = '507f1f77bcf86cd799439b11';
 const VIEWER_ID = '507f1f77bcf86cd799439b22';
@@ -120,7 +121,7 @@ const servedList = async () => {
     agentAnalysisSnapshot: { findMany: jest.fn<any>().mockResolvedValue([]) },
     $transaction: jest.fn((ops: any) => Promise.all(ops)),
   };
-  registerConversationListRoute(fastify as never, prisma, jest.fn());
+  registerConversationListRoute(fastify as never, servingRowRelations(prisma), jest.fn());
   const reply: any = { body: undefined, statusCode: 200 };
   reply.status = (code: number) => { reply.statusCode = code; return reply; };
   reply.code = reply.status;

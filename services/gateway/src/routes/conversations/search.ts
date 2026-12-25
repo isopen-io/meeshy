@@ -29,6 +29,7 @@ import {
 import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-message-nature';
 import { servedListPreviewAttachment } from './utils/list-last-message-body';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
+import { loadRowRelations } from './utils/list-rows';
 import { externalVisibilityClauses, resolveSearchScope } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
@@ -64,6 +65,30 @@ const conversationSearchPreviewInclude = {
   },
   attachments: { orderBy: MESSAGE_ATTACHMENT_ORDER, take: 1 },
   _count: { select: { attachments: true } },
+} as const;
+
+/** Un membre de la ligne trouvée : de quoi la titrer et, pour un membre, la nommer. */
+const conversationSearchMemberSelect = {
+  id: true,
+  userId: true,
+  displayName: true,
+  user: {
+    select: {
+      id: true,
+      username: true,
+      displayName: true,
+      // #8970 — `generateDefaultConversationTitle` nomme un membre
+      // `displayName` → `firstName lastName` → `username`. Ne pas
+      // charger le nom réel ici ne dégradait pas le titre : il le
+      // rendait IMPOSSIBLE — la fonction ne recevait que deux des
+      // quatre champs, et cette route était la seule des quatre
+      // appelantes dans ce cas. Ses trois soeurs
+      // (`conversationCard.ts`, `core-detail.ts`, `core-list.ts`)
+      // les chargent depuis toujours.
+      firstName: true,
+      lastName: true,
+    },
+  },
 } as const;
 
 export function registerSearchRoutes(
@@ -132,7 +157,7 @@ export function registerSearchRoutes(
       // Step 2: Find conversations matching by participant userId OR by title, among those THIS viewer may find
       const clocks = await loadOwnClocks(prisma, userId);
       const scope = await resolveSearchScope(prisma, { userId, matchingUserIds, ownIds: [...clocks.keys()] });
-      const conversations = await readPageWithOwnClocks({
+      const page = await readPageWithOwnClocks({
         clocks,
         take: 50,
         where: {
@@ -148,56 +173,20 @@ export function registerSearchRoutes(
         },
         read: (where, { take }) => prisma.conversation.findMany({
         where,
-        include: {
-          _count: { select: { participants: { where: { isActive: true } } } },
-          participants: {
-            where: { isActive: true },
-            select: {
-              id: true,
-              userId: true,
-              displayName: true,
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  // #8970 — `generateDefaultConversationTitle` nomme un membre
-                  // `displayName` → `firstName lastName` → `username`. Ne pas
-                  // charger le nom réel ici ne dégradait pas le titre : il le
-                  // rendait IMPOSSIBLE — la fonction ne recevait que deux des
-                  // quatre champs, et cette route était la seule des quatre
-                  // appelantes dans ce cas. Ses trois soeurs
-                  // (`conversationCard.ts`, `core-detail.ts`, `core-list.ts`)
-                  // les chargent depuis toujours.
-                  firstName: true,
-                  lastName: true,
-                },
-              },
-            },
-            take: 5,
-          },
-          messages: {
-            // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne.
-            where: withoutCaptureNotices({ deletedAt: null }),
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-            include: conversationSearchPreviewInclude,
-          },
-        },
         // #19835 — cette surface RESTE sur `lastMessageAt`, et c'est une décision :
         // on cherche un MESSAGE, pas une activité. Trier les résultats d'une
         // recherche de texte sur le rang (max(`lastMessageAt`, `lastActivityAt`),
         // #9026) remonterait une conversation où l'on vient de réagir au-dessus de
         // celle où le mot cherché a été écrit le plus récemment. La question ne se
         // repose pas sans une décision produit qui dise l'inverse.
-        // À date égale, la plus ancienne d'abord : l'ordre que MongoDB rendait déjà, sans le garantir.
+        // À date égale, l'ordre de création : sans départage, il dépendrait du plan que MongoDB choisit.
         orderBy: [{ lastMessageAt: 'desc' }, { id: 'asc' }],
         take,
         }),
         compare: (a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime(),
       });
 
-      const conversationIds = conversations.map(c => c.id);
+      const conversationIds = page.map(c => c.id);
 
       // Appartenance de l'appelant, résolue UNE fois pour la page entière.
       // La clause `WHERE` ci-dessus laisse délibérément passer les salons
@@ -232,6 +221,28 @@ export function registerSearchRoutes(
         : [];
       const memberConversationIds = new Set(memberships.map(p => p.conversationId));
       const memberRoleByConversation = new Map(memberships.map(p => [p.conversationId, p.role]));
+
+      const viewerSeesExactCount = (conversationId: string): boolean => canViewExactMemberCount({
+        platformRole: authRequest.authContext.registeredUser?.role ?? null,
+        conversationRole: memberRoleByConversation.get(conversationId) ?? null
+      });
+      const relations = await loadRowRelations({
+        prisma,
+        conversationIds,
+        seesExactCount: viewerSeesExactCount,
+        preview: {
+          // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne.
+          where: withoutCaptureNotices({ deletedAt: null }),
+          orderBy: { createdAt: 'desc' },
+          read: (where, take) => prisma.message.findMany({ where, take, include: conversationSearchPreviewInclude }),
+        },
+        members: {
+          where: { isActive: true },
+          take: 5,
+          read: (where, take) => prisma.participant.findMany({ where, take, select: conversationSearchMemberSelect }),
+        },
+      });
+      const conversations = page.map((conversation) => ({ ...conversation, ...relations(conversation.id) }));
 
       // Le plancher d'historique du lecteur par conversation — fail-closed : une
       // conversation dont le plancher est ILLISIBLE perd son aperçu.
@@ -410,11 +421,8 @@ export function registerSearchRoutes(
           // Cap 199+ : même présentation ET même droit que la liste et le
           // détail — ADMIN/BIGBOSS/MODERATOR plateforme, OU creator/admin de
           // CETTE conversation (`memberRoleByConversation`, déjà lu ci-dessus).
-          ...presentMemberCount((conversation as any)._count?.participants ?? 0, {
-            viewerSeesExactCount: canViewExactMemberCount({
-              platformRole: authRequest.authContext.registeredUser?.role ?? null,
-              conversationRole: memberRoleByConversation.get(conversation.id) ?? null
-            })
+          ...presentMemberCount(conversation._count.participants, {
+            viewerSeesExactCount: viewerSeesExactCount(conversation.id)
           }),
           // Signal d'appartenance officiel du filtre client (sélecteur de
           // transfert iOS/web) : il remplace une heuristique qui lisait le

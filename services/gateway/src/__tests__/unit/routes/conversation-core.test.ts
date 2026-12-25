@@ -164,6 +164,7 @@ import type { PresenceViewer } from '../../../services/PresenceVisibilityService
 import { CONVERSATION_TOMBSTONE_LIMIT } from '../../../routes/conversations/utils/delta-tombstones';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
 import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { relationReadsOf, rowsReadOf, servingRowRelations } from '../../helpers/row-relations-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -398,7 +399,7 @@ describe('registerCoreRoutes', () => {
       participantIds: [OTHER_USER_ID],
     });
 
-    routePrisma = prisma;
+    routePrisma = servingRowRelations(prisma);
     registerCoreRoutes(fastify, routePrisma, optionalAuth, requiredAuth);
   });
 
@@ -609,20 +610,18 @@ describe('registerCoreRoutes', () => {
     });
 
     it('demande à Prisma le compte filtré sur les participants ACTIFS', async () => {
-      prisma.conversation.findMany.mockResolvedValue([]);
+      prisma.conversation.findMany.mockResolvedValue([makeConversation()]);
 
       const req = makeRequest({ query: {} });
       const reply = makeReply();
 
       await getListHandler(fastify)(req, reply);
 
-      const select = prisma.conversation.findMany.mock.calls[0][0].select;
-      expect(select._count).toEqual({
-        select: { participants: { where: { isActive: true } } }
-      });
+      const counted = relationReadsOf(prisma).find((read) => read.model === 'participant');
+      expect(counted?.args.where).toEqual({ AND: [{ conversationId: CONV_ID }, { isActive: true }] });
       // Un `select` qui garderait AUSSI la colonne rendrait le défaut
       // réintroductible par un simple spread au retour.
-      expect('memberCount' in select).toBe(false);
+      expect('memberCount' in prisma.conversation.findMany.mock.calls[0][0].select).toBe(false);
     });
 
     it('ne laisse pas l\'agrégat `_count` fuiter dans la réponse', async () => {
@@ -1467,11 +1466,11 @@ describe('registerCoreRoutes', () => {
     });
 
     it('charge `translations` et `originalLanguage` dans le select du dernier message', async () => {
-      prisma.conversation.findMany.mockResolvedValue([]);
+      prisma.conversation.findMany.mockResolvedValue([makeConversation()]);
 
       await getListHandler(fastify)(frenchViewer(), makeReply());
 
-      const select = prisma.conversation.findMany.mock.calls[0][0].select.messages.select;
+      const select = rowsReadOf(prisma, 'message')?.select as Record<string, unknown>;
       expect(select.translations).toBe(true);
       expect(select.originalLanguage).toBe(true);
     });

@@ -18,6 +18,7 @@ import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify'
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { matchesMongoWhere } from '../helpers/mongo-where';
+import { servingRowRelations } from '../helpers/row-relations-double';
 
 const VIEWER = '507f1f77bcf86cd799439001';
 const THIRD = '507f1f77bcf86cd799439003';
@@ -148,7 +149,7 @@ async function buildApp(prisma: unknown): Promise<FastifyInstance> {
     };
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma as PrismaClient, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma) as PrismaClient, optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }

@@ -15,6 +15,7 @@
  */
 
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 const CONV_ID = '507f1f77bcf86cd799439a11';
 const VIEWER_ID = '507f1f77bcf86cd799439a22';
@@ -245,7 +246,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
         $transaction: jest.fn((ops: any) => Promise.all(ops)),
       };
       const fastify = createFastify();
-      registerConversationListRoute(fastify as never, prisma, jest.fn());
+      registerConversationListRoute(fastify as never, servingRowRelations(prisma), jest.fn());
       const body = await call(fastify.handler('GET /conversations'), viewerRequest({ params: {} }));
       return body.data[0];
     };

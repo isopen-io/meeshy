@@ -19,6 +19,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { rowsReadOf, servingRowRelations } from '../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -187,7 +188,7 @@ async function servedLastMessage(prisma: ReturnType<typeof listPrisma>): Promise
     };
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma as unknown as PrismaClient, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma) as unknown as PrismaClient, optionalAuth, optionalAuth);
   await app.ready();
   const res = await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
   await app.close();
@@ -222,9 +223,8 @@ describe('GET /conversations — sticker, texte alternatif et vue unique ouverte
   it('charge alt et la protection de la pièce dans le select de la liste', async () => {
     const prisma = listPrisma(stickerMessage());
     await servedLastMessage(prisma);
-    const calls = prisma.conversation.findMany.mock.calls as unknown as ReadonlyArray<[{ select: { messages: { select: { attachments: { select: Row } } } } }]>;
-    const [args] = calls.find(([call]) => call.select.messages !== undefined)!;
-    expect(args.select.messages.select.attachments.select).toMatchObject({ alt: true, isViewOnce: true, isBlurred: true, effectFlags: true });
+    const preview = rowsReadOf(prisma, 'message') as { select: { attachments: { select: Row } } };
+    expect(preview.select.attachments.select).toMatchObject({ alt: true, isViewOnce: true, isBlurred: true, effectFlags: true });
   });
 
   describe('témoins de fuite : rien du sticker ne part quand le message ou la pièce est protégé', () => {

@@ -9,6 +9,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describe, it, expect, jest } from '@jest/globals';
 import { EXTERNAL_CONVERSATIONS_CAPABILITY } from '@meeshy/shared/types/external-conversation';
+import { servingRowRelations } from '../../../helpers/row-relations-double';
 
 jest.mock('../../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn() }) },
@@ -70,7 +71,7 @@ async function buildApp(): Promise<FastifyInstance> {
   const requiredAuth = async (req: { authContext?: unknown }) => {
     req.authContext = { type: 'registered', isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } };
   };
-  registerSearchRoutes(app, makePrisma() as never, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(makePrisma()) as never, requiredAuth);
   await app.ready();
   return app;
 }

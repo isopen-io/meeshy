@@ -21,6 +21,7 @@ import {
 import { buildLastMessagePreviewTranslations } from './utils/last-message-preview';
 import { loadConversationListActivity } from './utils/list-activity';
 import { loadRankedConversationPage } from './utils/list-rank';
+import { completeListRows, conversationListRowSelect } from './utils/list-rows';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
 import { loadListEphemeralExpiries, loadListInheritedExpiries } from './utils/list-ephemeral-expiry';
 import { inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
@@ -66,7 +67,6 @@ import { withIdentityRefs } from './list-identity-refs';
 import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
-  conversationListQuerySelect,
   conversationLastMessagePreviewSelect,
   type ConversationListRow,
   type ConversationListPreviewSender
@@ -259,17 +259,12 @@ export function registerConversationListRoute(
         : null;
 
       t0 = performance.now();
-      // Effectif compté par la base, PAS la colonne dénormalisée du même nom :
-      // voir `conversationActiveMemberCountSelect` (badge de groupe, saturation
-      // de la couleur d'accent). Le `select` est extrait dans `core-selects.ts`
-      // pour porter un type Prisma nommé (#3679).
-      //
       // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
       // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
-      const conversations: ConversationListRow[] = await loadRankedConversationPage({
+      const page = await loadRankedConversationPage({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
-          prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListQuerySelect(userId) }),
+          prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListRowSelect(userId) }),
         where: whereClause,
         curseur,
         deltaOrder: isDeltaPage,
@@ -277,6 +272,13 @@ export function registerConversationListRoute(
         offset: beforeCursor ? 0 : offset,
         ownClocks
       });
+      // L'aperçu, les cinq membres et l'effectif se lisent une fois la page CHOISIE (`utils/list-rows.ts`). L'effectif
+      // est compté par la base, PAS la colonne dénormalisée du même nom : voir `conversationActiveMemberCountSelect`.
+      const viewerSeesExactCount = (conversationId: string): boolean => canViewExactMemberCount({
+        platformRole: authRequest.authContext.registeredUser?.role ?? null,
+        conversationRole: scope.roleIn.get(conversationId) ?? null
+      });
+      const conversations: ConversationListRow[] = await completeListRows(prisma, { rows: page, viewerId: userId, seesExactCount: viewerSeesExactCount });
       perfTimings.conversationsQuery = performance.now() - t0;
 
       // Optimisation : Calculer tous les unreadCounts avec le système de curseur
@@ -813,14 +815,11 @@ export function registerConversationListRoute(
           // ADMIN/BIGBOSS/MODERATOR plateforme, OU creator/admin de CETTE
           // conversation. Le second titre est ce que ce site ignorait : un
           // admin de groupe administrait 250 personnes sans jamais pouvoir en
-          // lire l'effectif. `currentUserRoleMap` porte déjà son rôle, résolu
-          // plus haut par le top-5 et son repli batché — aucune requête de plus.
+          // lire l'effectif. `viewerSeesExactCount` lit son rôle dans le périmètre
+          // déjà résolu, la même réponse que celle qui a borné le décompte.
           // #10205 — un invité (sans compte) : aucun effectif, sa seule ligne.
           ...memberCountServedToViewer(presentMemberCount(activeMembers.participants, {
-            viewerSeesExactCount: canViewExactMemberCount({
-              platformRole: authRequest.authContext.registeredUser?.role ?? null,
-              conversationRole: currentUserRoleMap.get(conversation.id) ?? null
-            })
+            viewerSeesExactCount: viewerSeesExactCount(conversation.id)
           }), authRequest.authContext),
           participants: membersServedToViewer(membersWithUser, authRequest.authContext),
           title: displayTitle,

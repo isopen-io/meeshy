@@ -145,4 +145,19 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     expect(after.result).toEqual(before.result);
     expectSameCost(after.examined, before.examined);
   });
+
+  it.each([
+    ['la liste', () => get('/conversations?limit=30&offset=0'), 1],
+    ['la recherche', () => get('/conversations/search?q=Personne%202'), 2],
+  ])('%s : cinq cents messages plus anciens ne coûtent rien à l’aperçu', async (_label, reading, round) => {
+    const read = reading();
+    const before = await measured(read);
+    await prisma.message.createMany({ data: Array.from({ length: 500 }, (_, n) => ({
+      ...line(n, SALON, id(3, 2)), id: id(5, 1_000 * round + n), createdAt: at(-1_000 * round - n),
+    })) as never });
+    const after = await measured(read);
+    expect(before.result.find((row) => row.id === SALON)?.lastMessage?.content).toBe('Ligne 20');
+    expect(after.result).toEqual(before.result);
+    expectSameCost(after.examined, before.examined);
+  });
 });

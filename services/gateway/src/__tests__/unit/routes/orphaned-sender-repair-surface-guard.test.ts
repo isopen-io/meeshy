@@ -109,6 +109,10 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // curseur) ne charge que `createdAt`.
   'conversations/messages-search.ts': { kind: 'applies', reads: 3, applications: 1 },
   'conversations/threads.ts': { kind: 'applies', reads: 2, applications: 2 },
+  // #26456 — l'aperçu des lignes de la liste et de la recherche, enveloppé pour les deux ; la première lecture
+  // ne rend que des identifiants. La recherche ne fait que lui passer la sienne.
+  'conversations/utils/list-rows.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'conversations/search.ts': { kind: 'exempt', reads: 1, why: 'Lecture passée à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même.' },
   'links/utils/prisma-queries.ts': { kind: 'applies', reads: 2, applications: 2 },
   // #18617 — la relecture du RENVOI (`writeLinkMessageIdempotently`) charge
   // `sender` avec sa `language`, donc elle est exposée comme toute autre
