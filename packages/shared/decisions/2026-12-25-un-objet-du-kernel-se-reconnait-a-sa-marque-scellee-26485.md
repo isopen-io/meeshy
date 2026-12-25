@@ -24,21 +24,28 @@ Décision du porteur du 2026-12-25 : « on ne garde qu'une copie d'un même obje
 
 ### Ce que les deux avis d'avant le code ont changé
 
-Avis de `crypto-e2ee` puis d'`auditeur-adversarial`, le 2026-12-25, tous deux « bloquant avant code ».
+Le 2026-12-25, tous deux « bloquant avant code » : `crypto-e2ee` rendu à 12:43, `auditeur-adversarial` à 12:48. Premier commit du lot à 12:54 (`b4eada9c2d9`). Les repères entre parenthèses sont ceux des avis (Q, A : `crypto-e2ee` ; P : `auditeur-adversarial`), pour que chaque point ait sa réponse ici, sans autre document.
 
 | Point | Réponse |
 |---|---|
-| Empreinte à deux étages | Tient. Parts permutées, fichier vide et 7 Mio − 1 ajoutés aux vecteurs. |
-| Origine et `_id` servis par le serveur | Tient. « Avec code » se prouve par l'AAD `dek:`. Un serveur qui sert deux ordres à deux appareils peut faire partir les deux copies : il peut déjà supprimer, c'est hors du modèle de menace. |
-| Deux appareils qui ne comprennent pas la même marque retirent chacun une copie | **Corrigé.** Une marque présente mais non retenue est « douteuse » : elle ne cède pas et ne prend pas le rang « sans marque ». L'ordre ne dépend plus du lecteur. |
-| Un champ plus récent se perd avec la ligne retirée | **Corrigé.** Une ligne qui porte un champ inconnu, à n'importe quel niveau, ne cède jamais (`whole`). |
-| `sameVersion` ne voit ni l'auteur ni la citation | **Corrigé.** S'ajoutent : date d'envoi, type, conversation, compte de l'auteur (son nom s'il n'a pas de compte), invité, citation, auteur du transfert. |
-| Retirer « sans marque avant marquée » de l'ordre | Refusé : la copie d'avant cette version doit rester (#26484). Le point précédent et le suivant couvrent le risque. |
-| Exiger un corps identique si la survivante est sans code | Refusé dans la loi : presque tout message gardé deux fois resterait en double. **Reporté sur le retrait** : si la survivante est sans code et contredit ou ajoute quoi que ce soit, sauf `keptAt`, `addedAt`, `pad` et `object`, #26487 ne retire rien. |
+| Empreinte à deux étages (Q1) | Tient. Elle ne sort jamais du manifeste scellé. Parts permutées, fichier vide et 7 Mio − 1 ajoutés aux vecteurs. |
+| Origine et `_id` servis par le serveur (Q2, P2) | Tient. Un `_id` mal formé ne cède ni ne reste ; il se compare en minuscules. « Avec code » se prouve par l'AAD `dek:`. Un serveur qui sert deux ordres à deux appareils peut faire partir les deux copies : il peut déjà supprimer, c'est hors du modèle de menace. |
+| Deux appareils qui ne comprennent pas la même marque (A1, P1) retirent chacun une copie | **Corrigé.** Une marque présente mais non retenue est « douteuse » : elle ne cède pas et ne prend pas le rang « sans marque ». L'ordre ne dépend plus du lecteur. |
+| Un champ plus récent se perd avec la ligne retirée (A2, P3) | **Corrigé.** Une ligne qui porte un champ inconnu, à n'importe quel niveau, ne cède jamais (`whole`). |
+| `sameVersion` ne voit ni l'auteur ni la citation (Q4, P4) | **Corrigé.** S'ajoutent : date d'envoi, type, conversation, compte de l'auteur (son nom s'il n'a pas de compte), invité, citation, auteur du transfert. |
+| Retirer « sans marque avant marquée » de l'ordre (Q3) | Refusé : la copie d'avant cette version doit rester (#26484). Le point précédent et le suivant couvrent le risque. |
+| Exiger un corps identique si la survivante est sans code (Q3, P5) | Refusé dans la loi : presque tout message gardé deux fois resterait en double. **Reporté sur le retrait** : si la survivante est sans code et contredit ou ajoute quoi que ce soit, sauf `keptAt`, `addedAt`, `pad` et `object`, #26487 ne retire rien. |
+| `wasE2EE` à comparer aussi (Q4a) | Refusé : une conversation chiffrée entre deux gardes ne change pas le message. |
+| Traduction ou transcription que seule la ligne retirée portait (Q4c, P5) | Perte acceptée par #26484, à redire au porteur (voir « Conséquences »). |
+| Ligne `newer` ou illisible (A3) | Suivi : elle n'a pas d'objet, donc ne cède ni ne reste. |
+| Marque de média mensongère (A4) | Suivi : #26487 compare les octets, sort la menteuse de la liste et rejoue la loi. |
+| Marque et même dossier (A5) | Tient. |
+| Clé `object` en double (P2) | D'abord un seul vecteur ; refusée tout à fait après l'audit du lot fini. |
+| Texte comparé selon la langue, même `clientItemId` sous deux `_id` (P6) | Suivi : comparaison exacte, et ces deux lignes n'en font qu'une. |
 
 ### Ce que l'audit du lot fini a changé
 
-Audit d'`auditeur-adversarial` du même jour, « bloquant », corrigé dans le lot.
+Audit d'`auditeur-adversarial` du même jour, rendu à 13:00, « bloquant », corrigé à 13:03 (`2c84b242307`).
 
 | Point | Réponse |
 |---|---|
@@ -50,7 +57,7 @@ Audit d'`auditeur-adversarial` du même jour, « bloquant », corrigé dans le l
 
 ### Ce que les deux relectures suivantes ont changé
 
-Relectures indépendantes du même jour, « bloquant » sur le premier point.
+Relectures indépendantes du même jour, « bloquant » sur le premier point, corrigées à 13:50 (`f0863ea4ac7`, `2258ff065b1`).
 
 | Point | Réponse |
 |---|---|
@@ -61,8 +68,22 @@ Relectures indépendantes du même jour, « bloquant » sur le premier point.
 | Conversion d'un dépôt sans vecteur | **Corrigé.** Les lignes des vecteurs disent ce qui a ouvert la clé (`openedBy`) ; chaque plateforme en tire « avec code ». |
 | Un sticker aux `slots: {}` | Verdict écrit : la ligne ne cède jamais. Un double reste, rien ne se perd. |
 
+### Ce que le dernier passage a changé
+
+`auditeur-adversarial` et relecteur du même jour, rendus à 13:58 : des points mineurs, et trois lois fausses que les vecteurs laissaient passer.
+
+| Point | Réponse |
+|---|---|
+| Deux ajouts sans code du même média sous deux noms ou deux sources restent en double, et D2 ne le disait pas | **Écrit dans D2 et au § 8 du dépôt sans code.** La règle du retrait ne change pas : le déposant n'est pas authentifié, et un faux nom prendrait la place du vrai. C'est la loi qui les reconnaît, le retrait qui s'abstient. Revenir sur ce choix appartient à #26487. |
+| « é » composé et décomposé couverts seulement dans le texte du message | **Corrigé.** Un vecteur pour chaque texte comparé, pour l'identifiant, la marque et le `clientItemId`. Un miroir Swift écrit avec `==` tombe. |
+| Une moitié d'emoji isolée (demi-paire Unicode) dans un nom coupé : verdict non écrit | **Corrigé dans la loi** : aucun objet. JavaScript la lit, `JSONDecoder` de Swift refuse tout le manifeste (vérifié sous macOS 27) ; la copie que l'iPhone ouvre aurait cédé à celle qu'il n'ouvre pas. |
+| Remplissage de la vignette sans témoin | **Corrigé** : `A===`, `====` et `AA=A` sont illisibles. |
+| Rang d'une marque douteuse sans vecteur | **Corrigé** : trois scènes, dont une douteuse avec code devancée par une ligne sans marque avec code. |
+
 ### Conséquences
 
+- **Le même média ajouté deux fois sans code, sous deux noms ou deux sources, reste en double** tant qu'aucune copie ne fut ajoutée avec code.
+- **Un nom ou un texte se coupe entre deux caractères, jamais au milieu d'un emoji** : à respecter par chaque client qui écrit un manifeste (#26486, #26488), sinon l'iPhone ne l'ouvre pas.
 - **Une réponse peut rester en double.** Le texte de sa citation est celui que l'app affichait, donc parfois traduit entre deux gardes, et sa date manque quand le message cité n'était pas en mémoire. Un double visible vaut mieux qu'une perte.
 - **Une traduction, une transcription ou une piste que seule la copie retirée portait est perdue.** C'est le choix de #26484, à redire au porteur avant #26487.
 - Un ancien doublon sans marque ne part jamais seul.
