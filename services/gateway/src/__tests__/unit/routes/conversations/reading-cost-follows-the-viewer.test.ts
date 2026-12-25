@@ -86,7 +86,7 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     const auth = async (request: { authContext?: unknown }) => {
       request.authContext = { type: 'user', isAuthenticated: true, isAnonymous: false, userId: VIEWER, registeredUser: { id: VIEWER, role: 'USER', systemLanguage: 'fr' } };
     };
-    app = Fastify({ logger: false, ajv: { customOptions: { strict: 'log', keywords: ['example'] } } });
+    app = Fastify({ logger: false, ajv: { customOptions: { strict: 'log' as const, keywords: ['example'] } } });
     registerConversationListRoute(app as never, prisma as never, auth);
     registerSearchRoutes(app as never, prisma as never, auth);
     await app.ready();
