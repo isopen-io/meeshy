@@ -169,6 +169,7 @@ internal fun KernelVaultContent(
                         problem = state.lastError,
                         codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
                         alertPosition = state.status?.alertPosition,
+                        codeKind = state.status?.codeKind,
                     ),
                     actions = settingsActions,
                     onPage = { next -> settings = next?.takeIf { vault.isOpen } },

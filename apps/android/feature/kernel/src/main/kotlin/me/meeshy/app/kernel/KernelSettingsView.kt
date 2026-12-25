@@ -69,6 +69,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Ce que les réglages lisent du coffre : le mode de chaque dossier, le travail en cours et sa dernière erreur.
  * [codeOnAdd] : « Demander le code à chaque ajout » (#25158) ; `null` quand la passerelle ne sait pas garder sans code.
  * [alertPosition] : « Position dans les alertes » (#22777) ; `null` quand la passerelle ne la connaît pas.
+ * [codeKind] : la forme du code du Kernel (#23872) ; `null` quand la passerelle ne la dit pas.
  */
 internal data class KernelSettingsFacts(
     val modes: Map<KernelCategory, KernelCategoryMode>,
@@ -76,6 +77,7 @@ internal data class KernelSettingsFacts(
     val problem: KernelProblem?,
     val codeOnAdd: Boolean? = null,
     val alertPosition: Boolean? = null,
+    val codeKind: KernelCodeKind? = null,
 )
 
 /**
@@ -242,6 +244,7 @@ private fun SettingsMain(
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(
                 title = stringResource(R.string.kernel_settings_changeCode),
+                subtitle = facts.codeKind?.let { stringResource(it.title) },
                 onClick = { onPage(KernelSettingsPage.ChangeCode) },
                 accessory = MeeshyToggleRowAccessory.Chevron,
                 tone = MeeshyGlassTone.Theme,

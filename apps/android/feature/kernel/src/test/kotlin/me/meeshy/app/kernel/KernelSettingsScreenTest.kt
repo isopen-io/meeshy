@@ -1,6 +1,9 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasStateDescription
@@ -12,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
@@ -262,5 +266,19 @@ class KernelSettingsScreenTest {
         listOf("Change the Kernel code", "Own code per category", "Attempt log", "Watch the introduction again", "Destroy my Kernel and everything in it").forEach {
             assertThat(compose.onAllNodesWithText(it, ignoreCase = true).fetchSemanticsNodes()).isNotEmpty()
         }
+    }
+
+    @Test
+    fun `changing the code says which kind it is now, and nothing when the gateway does not say`() {
+        var served by mutableStateOf<KernelCodeKind?>(KernelCodeKind.ALPHANUMERIC)
+        compose.setContent {
+            MeeshyTheme { KernelSettings(KernelSettingsPage.Main, facts().copy(codeKind = served), actions(), onPage = {}) }
+        }
+
+        compose.onNodeWithContentDescription("Change the Kernel code, Alphanumeric code").assertExists()
+        served = KernelCodeKind.DIGITS
+        compose.onNodeWithContentDescription("Change the Kernel code, Digit code").assertExists()
+        served = null
+        compose.onNodeWithContentDescription("Change the Kernel code").assertExists()
     }
 }

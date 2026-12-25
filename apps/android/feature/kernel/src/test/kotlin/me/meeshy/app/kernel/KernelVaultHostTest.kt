@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -47,7 +48,7 @@ class KernelVaultHostTest {
         appScope.cancel()
     }
 
-    private fun openVault(gateway: HostGateway): KernelViewModel {
+    private fun openVault(gateway: HostGateway, kind: KernelCodeKind? = null): KernelViewModel {
         val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {
@@ -56,7 +57,7 @@ class KernelVaultHostTest {
         }
         compose.waitUntil(timeoutMillis = 5_000) { viewModel.host.value is KernelHost.Ready }
         val vault = (viewModel.host.value as KernelHost.Ready).vault
-        assertThat(runBlocking { vault.create("246813") }).isEqualTo(KernelCreateOutcome.CREATED)
+        assertThat(runBlocking { vault.create("246813", kind) }).isEqualTo(KernelCreateOutcome.CREATED)
         compose.waitUntil(timeoutMillis = 5_000) { vault.state.value.phase == KernelPhase.Open }
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodes(settingsChip).fetchSemanticsNodes().isNotEmpty() }
         return viewModel
@@ -102,6 +103,15 @@ class KernelVaultHostTest {
             compose.onAllNodesWithText(WRONG_PASSWORD).fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(gateway.hasVault).isTrue()
+    }
+
+    @Test
+    fun `the settings say the kind of code the gateway serves`() {
+        openVault(HostGateway(), KernelCodeKind.DIGITS)
+
+        compose.onAllNodes(settingsChip).onFirst().performClick()
+
+        compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodesWithText("Digit code").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test
