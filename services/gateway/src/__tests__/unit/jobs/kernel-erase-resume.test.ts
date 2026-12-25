@@ -53,7 +53,7 @@ describe('la reprise d’un effacement interrompu', () => {
     await h.vault('a', 'DESTROYING', interrupted);
     h.prisma.kernelVault.rows[0].destroyedReason = 'USER_REQUEST';
     await h.job().runNow();
-    expect(h.told).toEqual(['KERNEL_DESTROYED a USER_REQUEST', 'destroyed a 0']);
+    expect(h.told).toEqual(['KERNEL_DESTROYED_BY_OWNER a USER_REQUEST', 'destroyed a 0']);
   });
 
   it('laisse un effacement qui vient de commencer à la requête qui le mène', async () => {

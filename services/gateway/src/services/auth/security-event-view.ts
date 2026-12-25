@@ -129,14 +129,13 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   KERNEL_LOCKED: 'unproven',
   KERNEL_DESTROY_PASSWORD_BLOCKED: 'unproven',
   /**
-   * TROIS raisons, DEUX acteurs : `USER_REQUEST` et `EMAIL_LINK` portent le
-   * titulaire, `FAILURES` porte qui a déclenché le DERNIER code faux.
-   * **Un type dont l'acteur VARIE se classe au plus FAIBLE de ses
-   * acteurs** — sans quoi le classement du cas le plus fréquent
-   * sert la trace du cas le plus dangereux. S'il faut rendre au titulaire la
-   * trace d'une destruction qu'il a demandée, le type se SCINDE ; il ne
-   * devient pas `holder`.
+   * L'effacement a DEUX acteurs, donc deux types (#21620) : dix codes faux
+   * portent la trace de qui s'est trompé ; l'effacement demandé exige la
+   * session ET le mot de passe du compte (#26091), et porte le titulaire. Les
+   * lignes d'avant le 2026-12-25 disent `KERNEL_DESTROYED` dans les deux cas,
+   * et restent masquées.
    */
+  KERNEL_DESTROYED_BY_OWNER: 'holder',
   KERNEL_DESTROYED: 'unproven',
   // Système et équipe
   ACCOUNT_UNLOCKED: 'system',

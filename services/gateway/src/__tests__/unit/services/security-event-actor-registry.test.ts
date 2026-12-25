@@ -100,7 +100,7 @@ describe('forAdministration', () => {
  * essayé. Lui servir cette trace lui livrerait l'adresse d'un tiers.
  */
 describe('coffre My Kernel — l’acteur, jamais le sujet', () => {
-  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CATEGORY_CODE_CHANGED'])(
+  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DESTROYED_BY_OWNER'])(
     '%s : la preuve est faite, le titulaire voit sa trace',
     (type) => {
       expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: '198.51.100.9', geoLocation: 'Lyon, France' });
