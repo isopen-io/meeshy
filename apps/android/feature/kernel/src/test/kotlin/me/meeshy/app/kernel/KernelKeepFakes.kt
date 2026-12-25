@@ -27,7 +27,8 @@ import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnconvertedDeposit
-import me.meeshy.core.kernel.service.KernelWrappedCategory
+import me.meeshy.core.kernel.service.KernelCodeProof
+import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
@@ -163,8 +164,8 @@ internal class DepositKeepGateway(val inner: KeepGateway = KeepGateway()) : Kern
         if (status.state == KernelStatus.State.ACTIVE) status.copy(vaultId = VAULT_ID, deposit = KernelDepositStatus(available = true)) else status
     }
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?) =
-        inner.setupFinish(registrationRecord, wrappedMasterKey, categories, origin, epoch).copy(deposit = KernelDepositGrant(VAULT_ID, epoch = 1))
+    override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) =
+        inner.setupFinish(proposal, origin, proof).copy(deposit = KernelDepositGrant(VAULT_ID, epoch = 1))
 
     override suspend fun postDepositKey(folder: String, publicKey: String, sealedPrivateKey: String, session: String): KernelDepositPair {
         keyStored.await()

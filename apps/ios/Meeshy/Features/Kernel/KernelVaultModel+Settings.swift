@@ -9,30 +9,14 @@ extension KernelVaultModel {
     /// Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée.
     /// Aucun fichier n'est rechiffré.
     func changeVaultCode(to code: String) async -> Bool {
-        await reRegister(target: "VAULT", code: code) { exportKey in
-            guard let mk = self.masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            return try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
-        } finish: { record, wrapped, token in
-            try await self.withOwnEcho("code-changed") { origin in
-                _ = try await self.service.codeFinish(target: "VAULT", mode: .inherited, registrationRecord: record, wrappedKey: wrapped, session: token, origin: origin)
-            }
-        }
+        await reRegister(code, reason: "code-changed") { .vault(masterKey: $0) }
     }
 
     /// Active (ou change) le code propre d'une catégorie : sa clé est
     /// ré-enveloppée sous HKDF(MK ‖ export_key de la catégorie). Le code peut
     /// être identique à celui du Kernel : il garde son propre enregistrement.
     func setOwnCode(_ code: String, for category: KernelCategory) async -> Bool {
-        await reRegister(target: category.rawValue, code: code) { exportKey in
-            guard let mk = self.masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            let ck = try self.key(for: category)
-            let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
-            return try KernelCrypto.wrapCategoryKey(ck, with: wrapping, category: category.rawValue)
-        } finish: { record, wrapped, token in
-            try await self.withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .ownCode, registrationRecord: record, wrappedKey: wrapped, session: token, origin: origin)
-            }
-        }
+        await reRegister(code, reason: "category-code-changed") { .category(category, key: try self.key(for: category), masterKey: $0) }
     }
 
     /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel.
@@ -44,7 +28,7 @@ extension KernelVaultModel {
             let wrapped = try KernelCrypto.wrapCategoryKey(try key(for: category), with: mk, category: category.rawValue)
             let token = try session()
             try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin)
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: nil)
             }
             await refresh()
             return true
@@ -88,22 +72,29 @@ extension KernelVaultModel {
         }
     }
 
-    private func reRegister(
-        target: String,
-        code: String,
-        wrap: @escaping (Data) throws -> String,
-        finish: @escaping (String, String, String) async throws -> Void
-    ) async -> Bool {
+    /// Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste.
+    private func reRegister(_ code: String, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
         guard let opaque else { return false }
         isWorking = true
         defer { isWorking = false }
         do {
             let token = try session()
+            guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
+            let door = try makeDoor(mk)
             let reg = try await opaque.startRegistration(code: code)
-            let response = try await service.codeStart(target: target, registrationRequest: reg.request, session: token)
+            let response = try await service.codeStart(target: door.target, registrationRequest: reg.request, session: token)
             let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: response)
             guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return false }
-            try await finish(fin.record, try wrap(exportKey), token)
+            let wrapped = try door.wrap(exportKey: exportKey)
+            let login = try await opaque.startLogin(code: code)
+            let trial = try await service.codeTrial(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
+                                                    startLoginRequest: login.request, session: token)
+            let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
+            guard isOpen else { throw KernelServiceError.sessionRequired }
+            try await withOwnEcho(reason) { origin in
+                _ = try await self.service.codeFinish(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
+                                                      session: token, origin: origin, proof: proof)
+            }
             await refresh()
             return true
         } catch {

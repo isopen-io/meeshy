@@ -26,7 +26,7 @@ const identifiers = { server: KERNEL_OPAQUE_SERVER_IDENTIFIER };
 const keyStretching = 'memory-constrained' as const;
 const OLD = '483920';
 const NEW = '111222';
-type Door = 'VAULT' | 'IMAGE';
+type Door = 'VAULT' | 'IMAGE' | 'VIDEO';
 
 let serverSetup: string;
 beforeAll(async () => {
@@ -205,6 +205,23 @@ describe('le code qui ouvre est celui en vigueur', () => {
     await (await h.change(h.sessionToken, NEW, 'IMAGE'))();
     await expect(h.service.requireCategoryAccess(h.user, other, 'IMAGE')).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
     await expect(h.service.requireCategoryAccess(h.user, h.sessionToken, 'IMAGE')).resolves.toBeDefined();
+  });
+
+  it('un dossier refermé pendant qu’on en ouvre un autre ne se rouvre pas', async () => {
+    const h = await setup();
+    const grant = await (await h.prove(OLD))();
+    if (!grant?.ok) throw new Error('ouverture refusée');
+    const other = grant.grant.sessionToken;
+    for (const door of ['IMAGE', 'VIDEO'] as const) await (await h.change(h.sessionToken, OLD, door))();
+    expect(await h.opens(OLD, 'IMAGE', h.sessionToken)).toBe(true);
+    expect(await h.opens(OLD, 'IMAGE', other)).toBe(true);
+    const recode = await h.change(h.sessionToken, NEW, 'IMAGE');
+    const open = await h.prove(OLD, 'VIDEO', other);
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => { h.prisma.$transaction = run; await recode(); return run(write); };
+    expect((await open())?.ok).toBe(true);
+    await expect(h.service.requireCategoryAccess(h.user, other, 'IMAGE')).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    await expect(h.service.requireCategoryAccess(h.user, other, 'VIDEO')).resolves.toBeDefined();
   });
 
   it('retirer un essai écrit toujours une valeur neuve, sinon MongoDB n’y verrait aucun conflit', async () => {

@@ -104,6 +104,14 @@ export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: strin
   });
 }
 
+/** Ouvre un dossier dans cette session, relue ICI : un autre dossier refermé entre-temps ne se rouvre pas. `false` : session disparue. */
+export async function openFolderHere(tx: KernelTx, sessionId: string, folder: string): Promise<boolean> {
+  const current = await tx.kernelSession.findUnique({ where: { id: sessionId }, select: { openedCategories: true } });
+  if (!current) return false;
+  const openedCategories = Array.from(new Set([...(current.openedCategories ?? []), folder]));
+  return (await tx.kernelSession.updateMany({ where: { id: sessionId }, data: { openedCategories } })).count === 1;
+}
+
 /** Le code d'un dossier vient de changer : les autres appareils, qui l'avaient ouvert avec l'ancien, le redemandent. */
 export async function closeFolderElsewhere(tx: KernelTx, session: { readonly id: string; readonly vaultId: string }, folder: string): Promise<void> {
   const others = await tx.kernelSession.findMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } }, select: { id: true, openedCategories: true } });

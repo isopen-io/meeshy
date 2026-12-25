@@ -53,6 +53,7 @@ import {
   NO_PENDING_ATTEMPT,
   KERNEL_PENDING_ATTEMPT_MS,
   closeFolderElsewhere,
+  openFolderHere,
   destroyTokenEpoch,
   eraseKernelEpoch,
   kernelPartKeys,
@@ -77,6 +78,8 @@ import {
   requireFolderReady,
   type SessionItemInput,
 } from './kernel-deposit-store';
+import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
+import { readSetupKeys, type KernelCodeInput, type KernelSetupInput } from './kernel-setup-input';
 import { KernelServiceError, type KernelError } from './kernel-errors';
 import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
@@ -342,27 +345,30 @@ export class KernelVaultService {
     return { registrationResponse, epoch: vault.epoch };
   }
 
-  /**
-   * Étape 2 : dépôt de l'enregistrement OPAQUE, de la clé maîtresse enveloppée
-   * et des quatre clés de catégorie (enveloppées par MK, mode hérité).
-   */
-  async finishSetup(
-    userId: string,
-    input: { registrationRecord: string; wrappedMasterKey: string; categories: ReadonlyArray<{ category: string; wrappedKey: string }>; folders?: ReadonlyArray<{ folder: string; wrappedKey: string }>; origin?: string; epoch?: unknown }
-  ): Promise<KernelSessionGrant> {
+  /** Tout ce qu'une création dépose, vérifié avant d'être essayé ou écrit. */
+  private async readSetup(userId: string, input: KernelSetupInput) {
     const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
     if (!vault || vault.state !== 'ACTIVE') throw new KernelServiceError('NO_VAULT');
     if (vault.opaqueRecord) throw new KernelServiceError('VAULT_EXISTS');
     // L'enregistrement est lié à l'époque rendue par `startSetup` : posé sur une autre, il ne s'ouvrirait jamais. Un ancien client ne la nomme pas.
     if (input.epoch !== undefined && input.epoch !== vault.epoch) throw new KernelServiceError('INVALID_INPUT', { reason: 'epoch' });
     await this.requireReadableRecord(input.registrationRecord);
-    if (!isSealedKey(input.wrappedMasterKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedMasterKey' });
-    const byCategory = new Map(input.categories.map((c) => [c.category, c.wrappedKey]));
-    if (!KERNEL_CATEGORIES.every((c) => isSealedKey(byCategory.get(c)))) {
-      throw new KernelServiceError('INVALID_INPUT', { reason: 'categories' });
-    }
-    const kept = readKeptFolderKey(input.folders ?? []);
-    if (kept === undefined) throw new KernelServiceError('INVALID_INPUT', { reason: 'folders' });
+    const keys = readSetupKeys(input);
+    return { vault, ...keys, proposal: { credentialId: kernelCredentialId(vault.id, vault.epoch, 'VAULT'), registrationRecord: input.registrationRecord, sealed: keys.sealed } };
+  }
+
+  /** L'ouverture d'essai d'une création (#26067) : rien n'est posé. */
+  async trySetup(userId: string, input: KernelSetupInput, startLoginRequest: string): Promise<KernelCodeTrial> {
+    return startCodeTrial(this.opaque, (await this.readSetup(userId, input)).proposal, startLoginRequest, this.now());
+  }
+
+  /**
+   * Étape 2 : dépôt de l'enregistrement OPAQUE, de la clé maîtresse enveloppée
+   * et des quatre clés de catégorie (enveloppées par MK, mode hérité).
+   */
+  async finishSetup(userId: string, input: KernelSetupInput & { origin?: string; proof?: KernelCodeProof }): Promise<KernelSessionGrant> {
+    const { vault, byCategory, kept, proposal } = await this.readSetup(userId, input);
+    await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
     const now = this.now();
     // Écriture conditionnelle : deux appareils qui finissent ensemble, un seul gagne.
     const count = await conditionalWrite(this.prisma, (tx) => tx.kernelVault.updateMany({
@@ -527,9 +533,7 @@ export class KernelVaultService {
         opened = await this.openSession(tx, vault.id, userId, vault.epoch);
         return consumed;
       }
-      const openedCategories = Array.from(new Set([...(session.openedCategories ?? []), target]));
-      const widened = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { openedCategories } });
-      if (widened.count !== 1) throw new KernelServiceError('SESSION_REQUIRED');
+      if (!(await openFolderHere(tx, session.id, target))) throw new KernelServiceError('SESSION_REQUIRED');
       return consumed;
     }).catch(release);
     if (count !== 1) throw new KernelServiceError('NO_ATTEMPT');
@@ -766,23 +770,36 @@ export class KernelVaultService {
     }
   }
 
+  /** Un code proposé, vérifié avant d'être essayé ou écrit. Sans enregistrement, un dossier rend son code propre : rien à essayer. */
+  private async readCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput) {
+    if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+    if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
+    const session = await this.requireSession(userId, sessionToken);
+    if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: null };
+    await this.requireReadableRecord(input.registrationRecord);
+    const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
+    return { session, proposal: { credentialId, registrationRecord: input.registrationRecord!, sealed: [input.wrappedKey] } };
+  }
+
+  /** L'ouverture d'essai d'un nouveau code (#26067) : l'ancien reste en place, et rien n'est compté. */
+  async tryCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput, startLoginRequest: string): Promise<KernelCodeTrial> {
+    const { proposal } = await this.readCodeChange(userId, sessionToken, input);
+    if (!proposal) throw new KernelServiceError('INVALID_INPUT', { reason: 'mode' });
+    return startCodeTrial(this.opaque, proposal, startLoginRequest, this.now());
+  }
+
   /**
    * Fin du changement :
    * - `VAULT` : nouvel enregistrement + MK ré-enveloppée (aucun fichier rechiffré) ;
    * - catégorie, `OWN_CODE` : enregistrement de la catégorie + CK ré-enveloppée sous HKDF(MK ‖ export_key) ;
    * - catégorie, `INHERITED` : retrait du code propre, CK ré-enveloppée sous MK.
    */
-  async finishCodeChange(
-    userId: string,
-    sessionToken: string | null,
-    input: { target: KernelTarget; mode?: 'INHERITED' | 'OWN_CODE'; registrationRecord?: string | null; wrappedKey: string; origin?: string }
-  ): Promise<void> {
-    if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
-    const session = await this.requireSession(userId, sessionToken);
+  async finishCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput & { origin?: string; proof?: KernelCodeProof }): Promise<void> {
+    const { session, proposal } = await this.readCodeChange(userId, sessionToken, input);
+    // Un essai qui n'a pas ouvert ne touche à rien : l'ancien code reste.
+    if (proposal) await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
     const now = this.now();
     if (input.target === 'VAULT') {
-      await this.requireReadableRecord(input.registrationRecord);
       // Bornée à l'époque de la session ET au code qu'elle a ouvert : jamais sur un coffre en cours d'effacement ou
       // remplacé, ni par-dessus le code qu'un autre appareil vient de poser. Les autres appareils reverrouillent dans
       // la même transaction : aucun ne passe entre le nouveau code et sa révocation.
@@ -806,7 +823,6 @@ export class KernelVaultService {
       return;
     }
     const mode = input.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED';
-    if (mode === 'OWN_CODE') await this.requireReadableRecord(input.registrationRecord);
     const key = await this.prisma.kernelCategoryKey.findFirst({ where: { vaultId: session.vaultId, category: input.target } });
     if (!key) throw new KernelServiceError('NO_VAULT');
     // Retirer ou changer un code propre exige d'avoir ouvert cette catégorie.

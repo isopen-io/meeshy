@@ -244,7 +244,7 @@ final class KernelVaultModel: ObservableObject {
             let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: started.registrationResponse)
             guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return .failed }
             let mk = KernelCrypto.randomKey()
-            let wrappedMk = try KernelCrypto.wrapMasterKey(mk, kek: KernelCrypto.kek(exportKey: exportKey, target: "VAULT"))
+            let door = KernelCodeDoor.vault(masterKey: mk)
             var keys: [KernelCategory: SymmetricKey] = [:]
             var wrapped: [KernelService.WrappedCategory] = []
             for category in KernelCategory.allCases {
@@ -252,11 +252,15 @@ final class KernelVaultModel: ObservableObject {
                 keys[category] = ck
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
+            let proposal = KernelSetupProposal(registrationRecord: fin.record, wrappedMasterKey: try door.wrap(exportKey: exportKey),
+                                               categories: wrapped, epoch: started.epoch)
+            let login = try await opaque.startLogin(code: code)
+            let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
+            let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
             let echo = expectOwnEcho("created")
             origin = echo
             finishSent = true
-            let grant = try await service.setupFinish(registrationRecord: fin.record, wrappedMasterKey: wrappedMk, categories: wrapped, origin: echo,
-                                                      epoch: started.epoch)
+            let grant = try await service.setupFinish(proposal, origin: echo, proof: proof)
             guard epoch == startedAt else {
                 await revoke(grant.sessionToken).value
                 createdWhileLeaving = true
@@ -633,6 +637,8 @@ final class KernelVaultModel: ObservableObject {
             return String(localized: "kernel.error.locked", defaultValue: "Ton Kernel s'est verrouillé. Ouvre-le à nouveau.")
         case KernelServiceError.invalidPassword:
             return String(localized: "kernel.error.password", defaultValue: "Mot de passe du compte incorrect.")
+        case is KernelCodeNotProven:
+            return String(localized: "kernel.error.codeNotProven", defaultValue: "Ce code n'a pas pu être vérifié. Rien n'a changé : réessaie.")
         case is KernelCategoryClosed:
             return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
         case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:

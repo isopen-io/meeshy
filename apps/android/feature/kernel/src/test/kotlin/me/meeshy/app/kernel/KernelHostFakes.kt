@@ -13,14 +13,16 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelCodeProof
+import me.meeshy.core.kernel.service.KernelCodeTrial
 import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.service.KernelSetupStarted
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnlockStarted
-import me.meeshy.core.kernel.service.KernelWrappedCategory
 import me.meeshy.core.kernel.vault.KernelStateEvent
 
 /** Un OPAQUE de témoin : la clé d'export ne dépend que du code, comme une connexion réussie la redonne. */
@@ -87,13 +89,19 @@ internal class HostGateway : KernelServiceProviding {
         }
     }
 
+    override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial? =
+        KernelCodeTrial(proposal.wrappedMasterKey, loginResponse = proposal.registrationRecord, trialToken = "trial")
+
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? =
+        KernelCodeTrial(wrappedKey, loginResponse = registrationRecord, trialToken = "trial")
+
     override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response")
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
+    override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
         hasVault = true
-        record = registrationRecord
-        this.wrappedMasterKey = wrappedMasterKey
-        categories.forEach { wrapped[it.category] = it.wrappedKey }
+        record = proposal.registrationRecord
+        wrappedMasterKey = proposal.wrappedMasterKey
+        proposal.categories.forEach { wrapped[it.category] = it.wrappedKey }
         return grant()
     }
 
@@ -115,7 +123,7 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) =
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?) =
         status()
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String) =

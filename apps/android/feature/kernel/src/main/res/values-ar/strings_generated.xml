@@ -30,6 +30,7 @@
     <string name="kernel_destroyed_request">في %1$s، بطلب منك.</string>
     <string name="kernel_destroyed_title">تم تدمير الـ Kernel الخاص بك</string>
     <string name="kernel_error_categoryClosed">لهذه الفئة رمزها الخاص.</string>
+    <string name="kernel_error_codeNotProven">تعذّر التحقق من هذا الرمز. لم يتغيّر شيء. حاول مجددًا.</string>
     <string name="kernel_error_destroyed">تم تدمير هذا الـ Kernel.</string>
     <string name="kernel_error_generic">حدث خطأ. أعد المحاولة.</string>
     <string name="kernel_error_locked">أُقفل الـ Kernel الخاص بك تلقائيًا. افتحه مجددًا.</string>

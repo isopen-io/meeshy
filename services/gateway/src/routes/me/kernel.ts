@@ -16,6 +16,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { KernelServiceError, isKernelFolder, isKernelTarget, kernelOrigin } from '../../services/kernel/KernelVaultService';
 import { kernelAttemptContextFrom, partialIp } from '../../services/kernel/kernel-effects';
+import { readCodeProof } from '../../services/kernel/kernel-code-trial';
+import type { KernelCodeInput, KernelSetupInput } from '../../services/kernel/kernel-setup-input';
 import { readableStates } from '../../services/kernel/kernel-kept-store';
 import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
@@ -28,6 +30,27 @@ export type { KernelRoutesOptions };
 
 function str(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+const rows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value : []);
+
+const setupInput = (body: Record<string, unknown>): KernelSetupInput => ({
+  registrationRecord: str(body.registrationRecord),
+  wrappedMasterKey: str(body.wrappedMasterKey),
+  categories: rows(body.categories).map((c) => ({ category: str(c?.category), wrappedKey: str(c?.wrappedKey) })),
+  folders: rows(body.folders).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) })),
+  epoch: body.epoch,
+});
+
+function codeInput(body: Record<string, unknown>): KernelCodeInput {
+  const target = body.target ?? 'VAULT';
+  if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
+  return {
+    target,
+    mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
+    registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
+    wrappedKey: str(body.wrappedKey),
+  };
 }
 
 export default async function kernelMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
@@ -45,21 +68,15 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.startSetup(userId, str(body.registrationRequest)));
   }));
 
+  // L'ouverture d'essai (#26067) : le client rejoue une ouverture sur ce qu'il propose, avant que rien ne soit posé.
+  fastify.post('/kernel/setup/trial', auth, handle(async ({ userId, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.trySetup(userId, setupInput(body), str(body.startLoginRequest)));
+  }));
+
   fastify.post('/kernel/setup/finish', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const categories = Array.isArray(body.categories)
-      ? (body.categories as Array<Record<string, unknown>>).map((c) => ({ category: str(c?.category), wrappedKey: str(c?.wrappedKey) }))
-      : [];
-    return sendSuccess(reply, await service.finishSetup(userId, {
-      registrationRecord: str(body.registrationRecord),
-      wrappedMasterKey: str(body.wrappedMasterKey),
-      categories,
-      folders: Array.isArray(body.folders)
-        ? (body.folders as Array<Record<string, unknown>>).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) }))
-        : [],
-      epoch: body.epoch,
-      origin: kernelOrigin(body.origin),
-    }));
+    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof) }));
   }));
 
   fastify.post('/kernel/unlock/start', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -107,17 +124,14 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.startCodeChange(userId, session, target, str(body.registrationRequest)));
   }));
 
+  fastify.post('/kernel/code/trial', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const body = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.tryCodeChange(userId, session, codeInput(body), str(body.startLoginRequest)));
+  }));
+
   fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    const target = body.target ?? 'VAULT';
-    if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
-    await service.finishCodeChange(userId, session, {
-      target,
-      mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
-      registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
-      wrappedKey: str(body.wrappedKey),
-      origin: kernelOrigin(body.origin),
-    });
+    await service.finishCodeChange(userId, session, { ...codeInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof) });
     return sendSuccess(reply, await service.status(userId, deposits));
   }));
 

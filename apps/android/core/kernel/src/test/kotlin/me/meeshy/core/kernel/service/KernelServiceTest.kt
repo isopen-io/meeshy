@@ -58,12 +58,22 @@ class KernelServiceTest {
         }.let { transport ->
             val service = KernelService(transport)
             val started = service.setupStart("q")
-            service.setupFinish("rec", "w", emptyList(), origin = null, epoch = started.epoch)
+            service.setupFinish(KernelSetupProposal("rec", "w", emptyList(), started.epoch), origin = null, proof = null)
             Json.parseToJsonElement(transport.requests.last().json!!).jsonObject
         }
 
         assertThat(bodyFor(""","epoch":2""").getValue("epoch").jsonPrimitive.content).isEqualTo("2")
         assertThat(bodyFor("").containsKey("epoch")).isFalse()
+    }
+
+    @Test
+    fun `une passerelle sans essai laisse poser le code, une panne passagere non`() = runTest {
+        suspend fun trial(response: KernelResponse) = KernelService(FakeTransport { response }).codeTrial("VAULT", KernelCategoryMode.INHERITED, "rec", "w", "q", "ks")
+
+        assertThat(trial(refusal(404, """{"statusCode":404,"error":"Not Found","message":"Route POST:/api/v1/me/kernel/code/trial not found"}"""))).isNull()
+        assertThat(runCatching { trial(refusal(503, """{"code":"KERNEL_UNAVAILABLE"}""")) }.exceptionOrNull()).isEqualTo(KernelServiceError.Unavailable)
+        assertThat(trial(ok("""{"success":true,"data":{"wrappedKey":"w","loginResponse":"r","trialToken":"t","expiresAt":"2026-12-25T10:00:00.000Z"}}""")))
+            .isEqualTo(KernelCodeTrial("w", "r", "t"))
     }
 
     @Test

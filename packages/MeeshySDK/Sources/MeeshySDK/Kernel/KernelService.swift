@@ -193,14 +193,19 @@ public protocol KernelServiceProviding: Sendable {
     func setupStart(registrationRequest: String) async throws -> KernelSetupStarted
     /// `origin` : le jeton aléatoire de cette action, que la passerelle rend dans `kernel:state` (écho reconnu).
     /// `epoch` : celle que `setupStart` a rendue, telle quelle. Un Kernel effacé ou recréé entre-temps refuse alors la création.
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
-                     epoch: Int?) async throws -> KernelSessionGrant
+    /// `proof` : le code a ouvert une fois (#26067) ; `nil` face à une passerelle qui ne sait pas l'essayer.
+    func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant
+    /// L'ouverture d'essai : rien n'est posé ni compté. `nil` : cette passerelle ne la connaît pas encore.
+    func setupTrial(_ proposal: KernelSetupProposal, startLoginRequest: String) async throws -> KernelCodeTrial?
+    func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
+                   startLoginRequest: String, session: String) async throws -> KernelCodeTrial?
     func unlockStart(target: String, startLoginRequest: String, session: String?) async throws -> KernelService.UnlockStarted
     func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant
     func unlockAbort(loginId: String) async -> KernelServiceError
     func lock(session: String) async
     func codeStart(target: String, registrationRequest: String, session: String) async throws -> String
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                    proof: KernelCodeProof?) async throws -> KernelStatus
     func createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String,
                     cipherSize: Int, partCount: Int, session: String) async throws -> KernelService.CreatedItem
     func uploadPart(itemId: String, index: Int, bytes: Data, session: String) async throws
@@ -389,11 +394,12 @@ public final class KernelService: KernelServiceProviding {
         let origin: String?
         /// Absent quand la passerelle n'en a pas rendu : `null` serait refusé.
         let epoch: Int?
+        var proof: KernelCodeProof?
     }
 
-    public func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [WrappedCategory], origin: String?,
-                            epoch: Int?) async throws -> KernelSessionGrant {
-        let body = SetupFinishBody(registrationRecord: registrationRecord, wrappedMasterKey: wrappedMasterKey, categories: categories, origin: origin, epoch: epoch)
+    public func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
+        let body = SetupFinishBody(registrationRecord: proposal.registrationRecord, wrappedMasterKey: proposal.wrappedMasterKey,
+                                   categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof)
         let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
         return try decode(KernelSessionGrant.self, data)
     }
@@ -447,10 +453,12 @@ public final class KernelService: KernelServiceProviding {
         let registrationRecord: String?
         let wrappedKey: String
         let origin: String?
+        var proof: KernelCodeProof?
     }
 
-    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
-        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin)
+    public func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                           proof: KernelCodeProof?) async throws -> KernelStatus {
+        let body = CodeFinishBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey, origin: origin, proof: proof)
         let data = try await send(MeEndpoint.kernelCodeFinish, method: "POST", json: body, session: session)
         return try decode(KernelStatus.self, data)
     }

@@ -517,6 +517,40 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(targets, ["VAULT"])
     }
 
+    func test_changeVaultCode_opensOnceBeforePosingTheCode() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertTrue(changed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [KernelCodeProof(trialToken: "trial", finishLoginRequest: "finish")])
+    }
+
+    func test_aNewCodeWhoseKeyArrivesAltered_isNeverPosed() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.alterWrappedKeys()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertFalse(changed)
+        XCTAssertTrue(model.isOpen, "l'ancien code reste, et le Kernel aussi")
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelCodeNotProven()))
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "rien n'est posé")
+    }
+
+    func test_aGatewayWithoutTrials_stillChangesTheCode() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.forgetTrials()
+
+        let changed = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertTrue(changed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [nil])
+    }
+
     // MARK: - Éléments
 
     func test_takenNames_listsACategoryNotYetOpened_soANewNameNeverRepeatsIt() async throws {
@@ -890,10 +924,29 @@ actor MockKernelService: KernelServiceProviding {
     /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
     func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
 
-    func setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: [KernelService.WrappedCategory], origin: String?,
-                     epoch: Int?) async throws -> KernelSessionGrant {
+    /// `true` : la clé arrive altérée à la passerelle ; `knowsTrials` faux : une passerelle d'avant #26067.
+    private var altersWrappedKeys = false
+    private var knowsTrials = true
+    private(set) var proofs: [KernelCodeProof?] = []
+    func alterWrappedKeys() { altersWrappedKeys = true }
+    func forgetTrials() { knowsTrials = false }
+
+    private func trial(of wrapped: String) -> KernelCodeTrial? {
+        guard knowsTrials else { return nil }
+        return KernelCodeTrial(wrappedKey: altersWrappedKeys ? String(wrapped.reversed()) : wrapped, loginResponse: "resp", trialToken: "trial")
+    }
+    func setupTrial(_ proposal: KernelSetupProposal, startLoginRequest: String) async throws -> KernelCodeTrial? {
+        trial(of: proposal.wrappedMasterKey)
+    }
+    func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
+                   startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {
+        trial(of: wrappedKey)
+    }
+
+    func setupFinish(_ proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?) async throws -> KernelSessionGrant {
         origins.append(origin)
-        finishedEpochs.append(epoch)
+        proofs.append(proof)
+        finishedEpochs.append(proposal.epoch)
         await pass(.setupFinish)
         if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }
@@ -988,8 +1041,10 @@ actor MockKernelService: KernelServiceProviding {
         codeTargets.append(target)
         return "reg-response"
     }
-    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?) async throws -> KernelStatus {
+    func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
+                    proof: KernelCodeProof?) async throws -> KernelStatus {
         origins.append(origin)
+        proofs.append(proof)
         if failingCodeTargets.contains(target) { throw KernelServiceError.server(status: 500) }
         return currentStatus
     }

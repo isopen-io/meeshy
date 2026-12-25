@@ -133,6 +133,17 @@ public data class KernelWrappedCategory(val category: KernelCategory, val wrappe
 @Serializable
 public data class KernelSetupStarted(val registrationResponse: String, val epoch: Int? = null)
 
+/** L'ouverture d'essai d'un code proposé (#26067) ; `wrappedKey` est la clé telle que la passerelle l'a REÇUE. */
+@Serializable
+public data class KernelCodeTrial(val wrappedKey: String, val loginResponse: String, val trialToken: String)
+
+/** Ce que l'appareil joint à la fin : le code proposé a ouvert une fois. */
+@Serializable
+public data class KernelCodeProof(val trialToken: String, val finishLoginRequest: String)
+
+/** Ce qu'une création propose : identique à l'essai et à la fin, sinon la passerelle refuse. */
+public data class KernelSetupProposal(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?)
+
 @Serializable
 public data class KernelUnlockStarted(val loginId: String, val loginResponse: String, val expiresAt: String)
 

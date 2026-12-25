@@ -31,6 +31,7 @@ import me.meeshy.core.kernel.service.KernelKeptServiceProviding
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelWrappedCategory
 
@@ -150,6 +151,7 @@ public class KernelVault(
             var grant: KernelSessionGrant? = null
             var adopted = false
             val masterKey = KernelCrypto.randomKey()
+            val door = KernelCodeDoor.vault(masterKey)
             val keys = KernelCategory.entries.associateWith { KernelCrypto.randomKey() }
             try {
                 val registration = opaque.startRegistration(code)
@@ -158,14 +160,16 @@ public class KernelVault(
                 val exportKey = KernelBase64Url.decode(finished.exportKey) ?: return@working KernelCreateOutcome.FAILED
                 val (wrappedMasterKey, wrapped) = exportKey.use { export ->
                     withContext(crypto) {
-                        val kek = KernelCrypto.kek(export, VAULT)
-                        kek.use { KernelCrypto.wrapMasterKey(masterKey, it) } to
+                        door.wrap(export) to
                             keys.map { (category, key) -> KernelWrappedCategory(category, KernelCrypto.wrapCategoryKey(key, masterKey, category.name)) }
                     }
                 }
+                val proposal = KernelSetupProposal(finished.record, wrappedMasterKey, wrapped, started.epoch)
+                val login = opaque.startLogin(code)
+                val proof = service.setupTrial(proposal, login.request)?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
                 origin = expectOwnEcho("created")
                 finishSent = true
-                val granted = service.setupFinish(finished.record, wrappedMasterKey, wrapped, origin, started.epoch).also { grant = it }
+                val granted = service.setupFinish(proposal, origin, proof).also { grant = it }
                 val found = handOver<KernelDepositOpening>(crypto, { it.erase() }) { deposits.read(granted, masterKey, folders(keys, null)) }
                 adopted = adopt(startedAt, granted, masterKey, keys, deposits = found)
                 if (!adopted) {
@@ -531,23 +535,10 @@ public class KernelVault(
     internal suspend fun <T> toTheEnd(block: suspend () -> T): T = scope.async { block() }.await()
 
     /** Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée. Aucun fichier n'est rechiffré. */
-    public suspend fun changeVaultCode(code: String): Boolean = reRegister(VAULT, code, "code-changed", KernelCategoryMode.INHERITED) { exportKey ->
-        (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
-            KernelCrypto.kek(exportKey, VAULT).use { KernelCrypto.wrapMasterKey(mk, it) }
-        }
-    }
+    public suspend fun changeVaultCode(code: String): Boolean = reRegister(code, "code-changed", category = null)
 
     /** Active (ou change) le code propre d'une catégorie : sa clé est ré-enveloppée sous HKDF(MK ‖ export_key). */
-    public suspend fun setOwnCode(code: String, category: KernelCategory): Boolean =
-        reRegister(category.name, code, "category-code-changed", KernelCategoryMode.OWN_CODE) { exportKey ->
-            val mk = ring.masterKey() ?: throw KernelServiceError.SessionRequired
-            mk.use { masterKey ->
-                categoryKey(category).use { key ->
-                    KernelCrypto.ownCategoryWrappingKey(masterKey, exportKey, category.name)
-                        .use { KernelCrypto.wrapCategoryKey(key, it, category.name) }
-                }
-            }
-        }
+    public suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = reRegister(code, "category-code-changed", category)
 
     /** Retire le code propre : la catégorie hérite de nouveau du code du Kernel. */
     public suspend fun removeOwnCode(category: KernelCategory): Boolean = toTheEnd {
@@ -558,7 +549,7 @@ public class KernelVault(
                 }
                 val token = session()
                 withOwnEcho("category-code-changed") { origin ->
-                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin)
+                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin, proof = null)
                 }
                 refresh()
                 true
@@ -580,23 +571,17 @@ public class KernelVault(
         return remaining
     }
 
-    private suspend fun reRegister(
-        target: String,
-        code: String,
-        reason: String,
-        mode: KernelCategoryMode,
-        wrap: (ByteArray) -> String,
-    ): Boolean {
+    /** Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste. */
+    private suspend fun reRegister(code: String, reason: String, category: KernelCategory?): Boolean {
         val opaque = opaque ?: return false
         return toTheEnd {
             working {
                 try {
                     val token = session()
-                    val registration = opaque.startRegistration(code)
-                    val response = service.codeStart(target, registration.request, token)
-                    val finished = opaque.finishRegistration(code, registration.state, response)
-                    val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: return@working false).use { withContext(crypto) { wrap(it) } }
-                    withOwnEcho(reason) { origin -> service.codeFinish(target, mode, finished.record, wrapped, token, origin) }
+                    (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { masterKey ->
+                        if (category == null) pose(KernelCodeDoor.vault(masterKey), code, token, reason, opaque)
+                        else categoryKey(category).use { pose(KernelCodeDoor.category(category, it, masterKey), code, token, reason, opaque) }
+                    }
                     refresh()
                     true
                 } catch (cancelled: CancellationException) {
@@ -607,6 +592,17 @@ public class KernelVault(
                 }
             }
         }
+    }
+
+    private suspend fun pose(door: KernelCodeDoor, code: String, token: String, reason: String, opaque: KernelOpaqueClient) {
+        val registration = opaque.startRegistration(code)
+        val response = service.codeStart(door.target, registration.request, token)
+        val finished = opaque.finishRegistration(code, registration.state, response)
+        val wrapped = (KernelBase64Url.decode(finished.exportKey) ?: throw KernelCodeNotProven()).use { withContext(crypto) { door.wrap(it) } }
+        val login = opaque.startLogin(code)
+        val proof = service.codeTrial(door.target, door.mode, finished.record, wrapped, login.request, token)
+            ?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
+        withOwnEcho(reason) { origin -> service.codeFinish(door.target, door.mode, finished.record, wrapped, token, origin, proof) }
     }
 
     /** L'origine est attendue AVANT l'envoi (l'événement peut précéder la réponse) et retirée si la requête échoue. */

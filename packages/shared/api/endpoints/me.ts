@@ -214,6 +214,9 @@ export const kernelCodeFinish = '/api/v1/me/kernel/code/finish';
 /** POST /api/v1/me/kernel/code/start */
 export const kernelCodeStart = '/api/v1/me/kernel/code/start';
 
+/** POST /api/v1/me/kernel/code/trial */
+export const kernelCodeTrial = '/api/v1/me/kernel/code/trial';
+
 /** POST /api/v1/me/kernel/deposit-keys */
 export const kernelDepositKeys = '/api/v1/me/kernel/deposit-keys';
 
@@ -270,6 +273,9 @@ export const kernelSetupFinish = '/api/v1/me/kernel/setup/finish';
 
 /** POST /api/v1/me/kernel/setup/start */
 export const kernelSetupStart = '/api/v1/me/kernel/setup/start';
+
+/** POST /api/v1/me/kernel/setup/trial */
+export const kernelSetupTrial = '/api/v1/me/kernel/setup/trial';
 
 /** POST /api/v1/me/kernel/unlock/abort */
 export const kernelUnlockAbort = '/api/v1/me/kernel/unlock/abort';

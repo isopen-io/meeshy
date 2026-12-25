@@ -177,10 +177,12 @@ describe('la reprise d’un effacement interrompu', () => {
       expect(said).toEqual(['requête']);
     });
 
-    it('au bout de sept jours, elle s’arrête', async () => {
-      const h = await due({}, at(-8 * 24 * HOUR));
+    it('au bout de sept jours, elle s’arrête, après un essai au moins', async () => {
+      const h = await due({ mail: [false, false] }, at(-8 * 24 * HOUR));
       await h.pass();
-      expect(h.told).toEqual([]);
+      expect(h.told).toEqual(['journal', 'courriel']);
+      await h.pass(at(HOUR));
+      expect(h.told).toEqual(['journal', 'courriel']);
       expect(h.rows).toEqual([]);
     });
   });

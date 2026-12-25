@@ -167980,6 +167980,53 @@
         }
       }
     },
+    "kernel.error.codeNotProven": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر التحقق من هذا الرمز. لم يتغيّر شيء. حاول مجددًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Code konnte nicht überprüft werden. Es hat sich nichts geändert. Versuch es noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This code couldn’t be verified. Nothing changed. Try again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo verificar este código. No ha cambiado nada. Inténtalo de nuevo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce code n’a pas pu être vérifié. Rien n’a changé : réessaie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato possibile verificare questo codice. Non è cambiato nulla: riprova."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível verificar este código. Nada mudou. Tente novamente."
+          }
+        }
+      }
+    },
     "kernel.error.destroyed": {
       "extractionState": "manual",
       "localizations": {

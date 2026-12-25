@@ -171,6 +171,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let steps = path.split(separator: "/").map(String.init)
         switch (method, steps.dropFirst(2).first, steps.count) {
         case ("GET", nil, _): return Self.ok(status)
+        case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"])
+        case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
         case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
         case ("POST", "folders", _):
@@ -203,6 +205,10 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     private func count(in folder: String) -> Int { stored.filter { $0.folder == folder && $0.state != "PENDING" }.count }
+
+    private static func trial(_ wrapped: Any?) -> (Int, Data) {
+        ok(#"{"wrappedKey":"\#(wrapped as? String ?? "")","loginResponse":"r","trialToken":"t","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
+    }
 
     private func setUp(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
         guard step == "finish" else { return Self.ok(#"{"registrationResponse":"r","epoch":\#(epoch)}"#) }

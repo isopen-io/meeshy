@@ -9,16 +9,18 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelCodeProof
+import me.meeshy.core.kernel.service.KernelCodeTrial
 import me.meeshy.core.kernel.service.KernelItemRow
 import me.meeshy.core.kernel.service.KernelService
 import me.meeshy.core.kernel.service.KernelServiceError
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.service.KernelSessionGrant
+import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.service.KernelSetupStarted
 import me.meeshy.core.kernel.service.KernelStatus
 import me.meeshy.core.kernel.service.KernelUnlockFailure
 import me.meeshy.core.kernel.service.KernelUnlockStarted
-import me.meeshy.core.kernel.service.KernelWrappedCategory
 
 /**
  * Un OPAQUE de témoin : l'enregistrement retient le code, la connexion ne rend une clé d'export qu'au même code.
@@ -91,16 +93,33 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             },
         )
 
+    /** Vrai : la clé arrive altérée d'un bit. [knowsTrials] faux : une passerelle d'avant #26067. */
+    var altersWrappedKeys = false
+    var knowsTrials = true
+    val proofs = mutableListOf<KernelCodeProof?>()
+
+    private fun trial(record: String, wrapped: String): KernelCodeTrial? {
+        if (!knowsTrials) return null
+        val received = if (altersWrappedKeys) KernelBase64Url.encode(KernelBase64Url.decode(wrapped)!!.also { it[20] = (it[20].toInt() xor 1).toByte() }) else wrapped
+        return KernelCodeTrial(received, loginResponse = record, trialToken = "trial")
+    }
+
+    override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String) = trial(proposal.registrationRecord, proposal.wrappedMasterKey)
+
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String) =
+        trial(registrationRecord, wrappedKey)
+
     override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response", epoch = 4)
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
-        createdEpoch = epoch
+    override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
+        createdEpoch = proposal.epoch
+        proofs += proof
         if (hasVault) throw KernelServiceError.AlreadyExists
         hasVault = true
         origins += origin
-        records["VAULT"] = registrationRecord
-        this.wrappedMasterKey = wrappedMasterKey
-        categories.forEach { this.categories[it.category] = KernelCategoryMode.INHERITED to it.wrappedKey }
+        records["VAULT"] = proposal.registrationRecord
+        wrappedMasterKey = proposal.wrappedMasterKey
+        proposal.categories.forEach { this.categories[it.category] = KernelCategoryMode.INHERITED to it.wrappedKey }
         return grant("VAULT", keys(), wrappedMasterKey)
     }
 
@@ -129,8 +148,9 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus {
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
         onCodeFinish()
+        proofs += proof
         origins += origin
         if (target == "VAULT") {
             records["VAULT"] = registrationRecord!!

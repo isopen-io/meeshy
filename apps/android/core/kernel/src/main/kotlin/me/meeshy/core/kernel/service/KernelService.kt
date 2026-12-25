@@ -20,13 +20,17 @@ import me.meeshy.core.kernel.scenes.ScenePage
 public interface KernelServiceProviding {
     public suspend fun status(): KernelStatus
     public suspend fun setupStart(registrationRequest: String): KernelSetupStarted
-    public suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant
+    /** L'ouverture d'essai (#26067) : rien n'est posé ni compté. `null` : cette passerelle ne la connaît pas encore. */
+    public suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial?
+    public suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial?
+    /** `proof` : le code a ouvert une fois ; `null` face à une passerelle qui ne sait pas l'essayer. */
+    public suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant
     public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
     public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant
     public suspend fun unlockAbort(loginId: String): KernelServiceError
     public suspend fun lock(session: String)
     public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
-    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus
+    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus
     public suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem
     public suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String)
     public suspend fun commitItem(itemId: String, session: String)
@@ -53,9 +57,27 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun setupStart(registrationRequest: String): KernelSetupStarted =
         data(KernelSetupStarted.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest)))
 
-    override suspend fun setupFinish(registrationRecord: String, wrappedMasterKey: String, categories: List<KernelWrappedCategory>, origin: String?, epoch: Int?): KernelSessionGrant {
-        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(registrationRecord, wrappedMasterKey, categories, origin, epoch))
+    override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
+        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, origin, proposal.epoch, proof))
         return data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body))
+    }
+
+    override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial? {
+        val body = SetupTrialBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, proposal.epoch, startLoginRequest)
+        return trial(KernelRoute.SETUP_TRIAL, json.encodeToString(SetupTrialBody.serializer(), body), session = null)
+    }
+
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? {
+        val body = CodeTrialBody(target, mode.name, registrationRecord, wrappedKey, startLoginRequest)
+        return trial(KernelRoute.CODE_TRIAL, json.encodeToString(CodeTrialBody.serializer(), body), session)
+    }
+
+    /** Une route absente se lit ici AVANT [send] : il la confondrait avec une panne passagère, qui sauterait alors l'essai. */
+    private suspend fun trial(route: KernelRoute, body: String, session: String?): KernelCodeTrial? {
+        val response = transport.send(KernelRequest("POST", route.path(), json = body, session = session))
+        if (isRouteAbsent(response)) return null
+        if (response.status !in 200..299) throw refusal(response.status, response.body, route.path())
+        return data(KernelCodeTrial.serializer(), response.body)
     }
 
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
@@ -79,8 +101,8 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun codeStart(target: String, registrationRequest: String, session: String): String =
         data(RegistrationResponse.serializer(), send("POST", KernelRoute.CODE_START.path(), json = obj("target" to target, "registrationRequest" to registrationRequest), session = session)).registrationResponse
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?): KernelStatus {
-        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin))
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
+        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof))
         return data(KernelStatus.serializer(), send("POST", KernelRoute.CODE_FINISH.path(), json = body, session = session))
     }
 
@@ -302,10 +324,16 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
     @Serializable
-    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?)
+    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null)
 
     @Serializable
-    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?)
+    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null)
+
+    @Serializable
+    private data class SetupTrialBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?, val startLoginRequest: String)
+
+    @Serializable
+    private data class CodeTrialBody(val target: String, val mode: String, val registrationRecord: String, val wrappedKey: String, val startLoginRequest: String)
 
     @Serializable
     private data class CreateItemBody(val clientItemId: String, val category: KernelCategory, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)

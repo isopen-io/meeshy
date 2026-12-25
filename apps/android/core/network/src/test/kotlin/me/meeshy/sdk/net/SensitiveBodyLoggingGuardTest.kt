@@ -304,6 +304,8 @@ class SensitiveBodyLoggingGuardTest {
             "/me/kernel/unlock/start",
             "/me/kernel/unlock/finish",
             "/me/kernel/setup/finish",
+            "/me/kernel/setup/trial",
+            "/me/kernel/code/trial",
             "/me/kernel/code/finish",
             "/me/kernel/items",
             "/me/kernel/items/68b0000000000000000000cc/commit",

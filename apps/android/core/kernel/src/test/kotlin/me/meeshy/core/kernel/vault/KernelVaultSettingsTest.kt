@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelCodeProof
 import org.junit.Test
 
 /**
@@ -17,6 +18,8 @@ import org.junit.Test
  * au code du Kernel, le journal se lit sous la session du coffre, et verrouiller RÉVOQUE la session serveur.
  */
 class KernelVaultSettingsTest {
+
+    private val PROOF = KernelCodeProof("trial", "fin")
 
     private class Clock(var now: Long = 1_800_000_000_000L)
 
@@ -46,6 +49,51 @@ class KernelVaultSettingsTest {
         val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
         assertThat(vault.library.content(entry)).isEqualTo(bytes)
         assertThat(gateway.parts.values.map { it.toList() }).isEqualTo(cipherBefore)
+    }
+
+    @Test
+    fun `un nouveau code ouvre une fois avant d'etre pose`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.changeVaultCode("975318")
+        vault.setOwnCode("112233", KernelCategory.VIDEO)
+
+        assertThat(gateway.proofs).containsExactly(PROOF, PROOF, PROOF)
+    }
+
+    @Test
+    fun `une cle arrivee alteree d'un bit ne se pose jamais, et l'ancien code ouvre toujours`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        gateway.altersWrappedKeys = true
+
+        assertThat(vault.changeVaultCode("975318")).isFalse()
+        assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.CODE_NOT_PROVEN)
+        assertThat(vault.setOwnCode("975318", KernelCategory.VIDEO)).isFalse()
+        vault.leave().join()
+
+        assertThat(vault.unlock("246813")).isEqualTo(KernelUnlockOutcome.Opened)
+        assertThat(vault.mode(KernelCategory.VIDEO)).isEqualTo(KernelCategoryMode.INHERITED)
+    }
+
+    @Test
+    fun `une creation dont la cle arrive alteree ne cree rien`() = runTest {
+        val gateway = FakeGateway().apply { altersWrappedKeys = true }
+
+        assertThat(vault(gateway).create("246813")).isEqualTo(KernelCreateOutcome.FAILED)
+        assertThat(gateway.hasVault).isFalse()
+    }
+
+    @Test
+    fun `une passerelle sans essai pose le code comme avant`() = runTest {
+        val gateway = FakeGateway().apply { knowsTrials = false }
+        val vault = vault(gateway)
+        vault.create("246813")
+
+        assertThat(vault.changeVaultCode("975318")).isTrue()
+        assertThat(gateway.proofs).containsExactly(null, null)
     }
 
     @Test
