@@ -141,6 +141,6 @@ class PostDetailViewModelReconnectTest {
             SocketPostTranslationUpdatedData("p1", "en", ApiPostTranslationEntry(text = "Hello")),
         )
 
-        assertThat(vm.state.value.detailLanguageStrip.map { it.code }).contains("en")
+        assertThat(vm.state.value.post?.texts?.main?.translations).containsEntry("en", "Hello")
     }
 }

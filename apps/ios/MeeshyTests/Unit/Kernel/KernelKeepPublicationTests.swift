@@ -27,8 +27,8 @@ private final class SlowFilesResolver: MediaSaveSourceResolving, @unchecked Send
     }
 }
 
-/// #22451 (G4) — une publication, une story ou un seul de leurs médias se
-/// garde dans le Kernel : « toute la publication ou ce média ».
+/// #26059 — d'une publication, d'une story ou d'un réel, le Kernel garde le lien : jamais une copie, avec ou sans média, les
+/// miennes comme celles des autres. Les fichiers, eux, se gardent encore depuis la Galerie : leur lot se teste ici.
 @MainActor
 final class KernelKeepPublicationTests: XCTestCase {
 
@@ -52,13 +52,8 @@ final class KernelKeepPublicationTests: XCTestCase {
         post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4"), ("dune.jpg", "image/jpeg")])
     }
 
-    private func story(media: [FeedMedia], repostOfId: String? = nil) -> StoryItem {
-        StoryItem(id: "s1", content: "Coucher", media: media, storyEffects: nil, createdAt: Date(), expiresAt: nil,
-                  repostOfId: repostOfId, isViewed: false)
-    }
-
-    private func group(of ownerId: String, _ stories: [StoryItem] = []) -> StoryGroup {
-        StoryGroup(id: ownerId, username: "auteur", avatarColor: "000000", stories: stories)
+    private func story(id: String = "s1") -> StoryItem {
+        StoryItem(id: id, content: "Coucher", media: [], storyEffects: nil, createdAt: Date(), expiresAt: nil, isViewed: false)
     }
 
     private func file(_ bytes: [UInt8], _ ext: String) throws -> URL {
@@ -68,316 +63,97 @@ final class KernelKeepPublicationTests: XCTestCase {
         return url
     }
 
-    private func batch(of coordinator: MediaSaveCoordinator) async -> KernelKeepBatch? {
-        for _ in 0..<200 {
-            if let batch = coordinator.kernelBatch { return batch }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return nil
+    // MARK: - Ce qui s'offre
+
+    private func action(for post: FeedPost, gate: ContentExitGate = .open, isRegistered: Bool = true, kernelAvailable: Bool = true,
+                        keepsLinks: Bool = true) -> (() -> Void)? {
+        PostSaveAction.keepInKernelAction(for: post, coordinator: MediaSaveCoordinator(exitGate: gate, resolver: FilesByURLResolver()),
+                                          isRegistered: isRegistered, kernelAvailable: kernelAvailable, keepsLinks: keepsLinks)
     }
 
-    // MARK: - La règle : toute la publication, ou le média affiché
-
-    private let authorId = "68f33afa8ae497b2054c84d7"
-    private let viewerId = "68f33afa8ae497b2054c84e9"
-
-    /// Une scène dont la photo posée est RECADRÉE et la vidéo COUPÉE : des
-    /// bornes, jamais un ré-encodage — le fichier servi est la source entière.
-    private func boundedScene() -> StoryEffects {
-        var cropped = StoryMediaObject(postMediaId: "6aa868a7d5f0ce06898b8310", mediaType: "image", aspectRatio: 1)
-        cropped.crop = MediaCropRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)
-        var trimmed = StoryMediaObject(postMediaId: "6aa868a7d5f0ce06898b8311", mediaType: "video", aspectRatio: 1)
-        trimmed.sourceStart = 20
-        var effects = StoryEffects()
-        effects.mediaObjects = [cropped, trimmed]
-        effects.canvasV3 = CanvasV3(scenes: [SceneV3(id: "s1", objects: [])])
-        return effects
-    }
-
-    func test_resolve_threeMediaPost_offersTheWholePublication_andOnlyTheMediaTheHostShows() throws {
-        let unknown = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId))
-        XCTAssertEqual(unknown.whole.map(\.fileName), ["plage.jpg", "vague.mp4", "dune.jpg"])
-        XCTAssertNil(unknown.shown, "l'hôte ne dit pas quel média il montre : « Ce média » n'existe pas")
-        XCTAssertFalse(unknown.asksFirst)
-
-        let onPage3 = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId,
-                                                                  shownMediaId: "6aa868a7d5f0ce06898b8312"))
-        XCTAssertEqual(onPage3.shown?.fileName, "dune.jpg", "le média AFFICHÉ, jamais la première vidéo")
-        XCTAssertEqual(onPage3.shownPosition, 3)
-        XCTAssertTrue(onPage3.asksFirst, "une publication à plusieurs médias demande d'abord : tout, ou ce média")
-    }
-
-    /// La fuite fermée : la scène d'un AUTRE ne livre jamais ses fichiers
-    /// bruts, dont l'auteur a recadré ou coupé ce qu'il ne voulait pas montrer.
-    func test_resolve_someoneElsesScene_withCropOrTrim_offersNoneOfItsMedia() {
+    func test_action_isOffered_onEveryPublication_withOrWithoutMedia_whateverItsKindOrScene() {
         var scened = threeMediaPost
-        scened.storyEffects = boundedScene()
-        XCTAssertNil(PublicationKernelKeep.resolve(for: scened, mayLeave: true, viewerId: viewerId))
-        XCTAssertNil(PublicationKernelKeep.resolve(for: scened, mayLeave: true, viewerId: nil))
-    }
-
-    func test_resolve_myOwnScene_keepsMyOwnMedia() throws {
-        var scened = threeMediaPost
-        scened.storyEffects = boundedScene()
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: scened, mayLeave: true, viewerId: authorId))
-        XCTAssertEqual(keep.whole.count, 3, "l'auteur a déjà ses originaux : rien ne fuit")
-    }
-
-    func test_resolve_bareRepostOfSomeoneElsesScene_offersNothing() {
-        let original = threeMediaPost
-        let repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                   type: "POST", storyEffects: boundedScene(), media: original.media)
-        var outer = post(media: [])
-        outer.repost = repost
-        XCTAssertEqual(outer.reelDisplayMedia.count, 3)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
-    }
-
-    /// Le repartage d'une source éphémère porte sa PROPRE copie des médias et
-    /// de la scène : il reste l'enveloppe, l'œuvre est celle de la source.
-    func test_resolve_repostCarryingItsOwnSnapshot_byTheReposter_offersNothing() {
-        var outer = post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4")], authorId: viewerId, username: "repartageur")
-        outer.storyEffects = boundedScene()
-        outer.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "STORY", storyEffects: boundedScene(), media: outer.media)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
-    }
-
-    /// Un repartage NU d'une scène : l'enveloppe ne porte ni médias ni scène,
-    /// les fichiers sont ceux de la source, et seul son auteur les garde, à son nom.
-    func test_resolve_bareRepostOfMyOwnScene_isKeptByMe_inMyName() throws {
-        let original = threeMediaPost
-        var outer = post(media: [], authorId: viewerId, username: "repartageur")
-        outer.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "POST", storyEffects: boundedScene(), media: original.media)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: authorId))
-        XCTAssertEqual(keep.whole.map(\.authorUsername), ["auteur", "auteur", "auteur"])
-    }
-
-    /// Forme RÉELLE de `POST /posts/:id/repost` sur une source ÉPHÉMÈRE : la
-    /// passerelle duplique les octets (nouvelles URL) et recopie la scène dans
-    /// l'enveloppe (`PostService.repostPost`, snapshot). Rien, côté client, ne
-    /// distingue cette copie des médias propres de celui qui repartage : la
-    /// prudence ferme l'entrée aux deux, l'auteur de la story compris — il a ses
-    /// originaux ailleurs.
-    func test_resolve_quoteOfAStory_carryingTheGatewaySnapshot_isClosedToBothAuthors() {
-        var quote = post(media: [("copie-plage.jpg", "image/jpeg"), ("copie-vague.mp4", "video/mp4")],
-                         type: "STORY", authorId: viewerId, username: "citeur")
-        quote.storyEffects = boundedScene()
-        quote.isQuote = true
-        let story = post(media: [("plage.jpg", "image/jpeg"), ("vague.mp4", "video/mp4")], type: "STORY")
-        quote.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur", content: "",
-                                     type: "STORY", storyEffects: boundedScene(), media: story.media)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: authorId))
-        XCTAssertNil(PublicationKernelKeep.resolve(for: quote, mayLeave: true, viewerId: viewerId))
-    }
-
-    /// Forme RÉELLE du composeur de republication : `POST /posts { repostOfId,
-    /// mediaIds, storyEffects }` réclame les médias du DEMANDEUR et n'écrit
-    /// jamais `isQuote`, qui reste à son défaut `false`. Les fichiers montrés
-    /// sont ceux de B, recadrés par sa scène : A, auteur de la source, ne garde
-    /// pas les fichiers bruts de B — ce que B a masqué y est.
-    func test_resolve_republicationCarryingItsOwnSceneMedia_withoutQuoteFlag_isNotKeptByTheSourceAuthor() {
-        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "republieur")
-        republication.storyEffects = boundedScene()
-        republication.isQuote = false
-        let source = post(media: [("plage.jpg", "image/jpeg")])
-        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
-                                             content: "", type: "POST", storyEffects: boundedScene(), media: source.media)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId),
-                     "l'auteur de la source ne garde pas les fichiers bruts de la scène d'un autre")
-        XCTAssertNil(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: viewerId),
-                     "deux auteurs en jeu, aucun n'est seul propriétaire : fermé")
-    }
-
-    func test_resolve_republicationOfMyOwnWork_withMyOwnSceneMedia_keepsThemInMyName() throws {
-        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: authorId, username: "auteur")
-        republication.storyEffects = boundedScene()
-        let source = post(media: [("plage.jpg", "image/jpeg")])
-        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
-                                             content: "", type: "POST", storyEffects: boundedScene(), media: source.media)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId))
-        XCTAssertEqual(keep.whole.map(\.fileName), ["mienne.jpg"])
-        XCTAssertEqual(keep.whole.first?.authorUsername, "auteur")
-    }
-
-    /// Une republication SIMPLE (sans scène) qui porte les médias de B se range
-    /// au nom de B, l'auteur des fichiers — jamais au nom de la source, A. Même
-    /// critère que le filigrane de « Sauvegarder » (`savedWorkAuthorUsername`).
-    func test_resolve_plainRepublicationCarryingItsOwnMedia_isNamedAfterItsOwnAuthor() throws {
-        var republication = post(media: [("mienne.jpg", "image/jpeg")], authorId: viewerId, username: "republieur")
-        let source = post(media: [("plage.jpg", "image/jpeg")])
-        republication.repost = RepostContent(id: "r1", author: "auteur", authorId: authorId, authorUsername: "auteur",
-                                             content: "", type: "POST", storyEffects: nil, media: source.media)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: republication, mayLeave: true, viewerId: authorId))
-        XCTAssertEqual(keep.whole.map(\.authorUsername), ["republieur"])
-        XCTAssertEqual(keep.whole.first?.authorUsername, republication.savedWorkAuthorUsername)
-    }
-
-    /// Forme DÉTACHÉE de la copie d'une source éphémère : B a republié la
-    /// story de A en POST, la passerelle a recopié les octets entiers et la
-    /// scène sous B, puis `detachReposts` a effacé `repostOfId` au balayage des
-    /// stories expirées. Seul `copiesEphemeralSource` dit encore que l'œuvre
-    /// n'est pas celle de B.
-    func test_resolve_detachedCopyOfAStory_servedAsAPost_isNotKeptByTheReposter() {
-        var copy = post(media: [("copie-plage.jpg", "image/jpeg"), ("copie-vague.mp4", "video/mp4")],
-                        authorId: viewerId, username: "republieur", extraJSON: #","copiesEphemeralSource":true"#)
-        copy.storyEffects = boundedScene()
-        XCTAssertNil(copy.repost)
-        XCTAssertFalse(copy.isRepostSourceUnavailable)
-        XCTAssertTrue(copy.copiesEphemeralSource)
-        XCTAssertNil(copy.kernelWorkAuthorId, "l'auteur de l'œuvre n'est pas celui de l'enveloppe")
-        XCTAssertNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: viewerId))
-    }
-
-    /// Un tiers repartage NU la copie détachée de B : les fichiers montrés sont
-    /// ceux de la copie, que B n'a pas composés.
-    func test_resolve_bareRepostOfADetachedCopy_isNotKeptByTheCopier() {
-        let source = post(media: [("copie-plage.jpg", "image/jpeg")])
-        var outer = post(media: [], authorId: "68f33afa8ae497b2054c84f1", username: "tiers", extraJSON: """
-        ,"repostOfId":"6aa868a7d5f0ce06898b8350","repostOf":{"id":"6aa868a7d5f0ce06898b8350","type":"POST","createdAt":"2026-12-08T09:00:00.000Z","author":{"id":"\(viewerId)","username":"republieur"},"copiesEphemeralSource":true,"media":[{"id":"6aa868a7d5f0ce06898b8360","fileName":"copie-plage.jpg","mimeType":"image/jpeg","fileUrl":"https://cdn.meeshy.test/copie-plage.jpg","order":0}]}
-        """)
-        XCTAssertEqual(outer.repost?.copiesEphemeralSource, true)
-        outer.repost = outer.repost.map { repost in
-            var scened = RepostContent(id: repost.id, author: repost.author, authorId: repost.authorId,
-                                       authorUsername: repost.authorUsername, content: "", type: "POST",
-                                       storyEffects: boundedScene(), media: source.media)
-            scened.copiesEphemeralSource = repost.copiesEphemeralSource
-            return scened
+        scened.storyEffects = StoryEffects()
+        for (what, publication) in [("texte", post(media: [])), ("trois médias", threeMediaPost), ("scène d'un autre", scened),
+                                    ("réel", post(media: [("vague.mp4", "video/mp4")], type: "REEL"))] {
+            XCTAssertNotNil(action(for: publication), what)
         }
-        XCTAssertNil(outer.kernelWorkAuthorId)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: outer, mayLeave: true, viewerId: viewerId))
     }
 
-    /// Une copie SANS scène (une photo republiée telle quelle) reste prouvée
-    /// simple : son fichier est ce qu'elle montre.
-    func test_resolve_plainDetachedCopy_staysKeepable() {
-        let copy = post(media: [("copie-plage.jpg", "image/jpeg")], authorId: viewerId, username: "republieur",
-                        extraJSON: #","copiesEphemeralSource":true"#)
-        XCTAssertNotNil(PublicationKernelKeep.resolve(for: copy, mayLeave: true, viewerId: authorId))
+    func test_action_isAbsent_withoutAnAccount_aKernel_aGatewayThatKeepsLinks_orAnOpenGate() {
+        XCTAssertNil(action(for: threeMediaPost, isRegistered: false))
+        XCTAssertNil(action(for: threeMediaPost, kernelAvailable: false))
+        XCTAssertNil(action(for: threeMediaPost, keepsLinks: false), "un serveur plus ancien refuserait : l'entrée n'existe pas")
+        XCTAssertNil(action(for: threeMediaPost, gate: .sealed))
     }
 
-    /// Une source repartagée d'une autre, ou retirée : l'auteur de l'œuvre est
-    /// inconnu, et une scène ne sort pas.
-    func test_resolve_sceneWhoseWorkAuthorIsUnknown_offersNothing() {
-        var chained = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId)
-        chained.storyEffects = boundedScene()
-        chained.repost = RepostContent(id: "r1", author: "relais", authorId: viewerId, authorUsername: "relais", content: "",
-                                       type: "POST", storyEffects: boundedScene(), media: chained.media,
-                                       originalRepostOfId: "6aa868a7d5f0ce06898b8398")
-        XCTAssertNil(PublicationKernelKeep.resolve(for: chained, mayLeave: true, viewerId: viewerId))
+    // MARK: - Ce qui se garde
 
-        var orphan = post(media: [("plage.jpg", "image/jpeg")], authorId: viewerId)
-        orphan.isRepostSourceUnavailable = true
-        XCTAssertNil(PublicationKernelKeep.resolve(for: orphan, mayLeave: true, viewerId: viewerId),
-                     "une source retirée ne prouve pas que la copie est simple")
+    func test_mark_ofAPublication_isItsLink_whateverTheMedia() throws {
+        let mark = try XCTUnwrap(KernelPublicationMark(threeMediaPost))
+        XCTAssertEqual(mark.postId, "6aa868a7d5f0ce06898b8301")
+        XCTAssertEqual(mark.type, "POST")
+        XCTAssertEqual(mark.excerpt, "Trois souvenirs")
+        XCTAssertEqual(KernelPublicationMark(story(), in: StoryGroup(id: "u1", username: "auteur", avatarColor: "000000", stories: [])),
+                       KernelPublicationMark(postId: "s1", type: "STORY", author: "auteur", excerpt: "Coucher"))
     }
 
-    /// L'ABSENCE de scène ne prouve rien quand ce client n'a pas su la lire :
-    /// un post composé par un client plus récent reste celui de son auteur.
-    func test_resolve_someoneElsesPost_whoseSceneThisClientCannotRead_offersNothing() throws {
-        let api: APIPost = JSONStub.decode("""
-        {"id":"6aa868a7d5f0ce06898b8301","type":"POST","content":"","createdAt":"2026-12-08T10:00:00.000Z",
-         "author":{"id":"\(authorId)","username":"auteur"},
-         "storyEffects":{"background":42},
-         "media":[{"id":"6aa868a7d5f0ce06898b8310","fileName":"plage.jpg","mimeType":"image/jpeg","fileUrl":"https://cdn.meeshy.test/plage.jpg","order":0}]}
-        """)
-        let unreadable = api.toFeedPost(preferredLanguages: [])
-        XCTAssertNil(unreadable.storyEffects)
-        XCTAssertNil(PublicationKernelKeep.resolve(for: unreadable, mayLeave: true, viewerId: viewerId))
-        XCTAssertNotNil(PublicationKernelKeep.resolve(for: unreadable, mayLeave: true, viewerId: authorId))
+    /// Le brouillon porte le lien et la date, aucun fichier ; l'auteur et l'extrait ne servent qu'à la feuille.
+    func test_prepare_sealsTheLinkAlone() throws {
+        let mark = KernelPublicationMark(postId: "6aa868a7d5f0ce06898b8301", type: "REEL", author: "auteur", excerpt: "Trois souvenirs")
+        guard case .ready(let parcel) = KernelKeptPreparer.prepare(mark, account: "u1", now: Date(timeIntervalSince1970: 1_800_000_000)) else {
+            return XCTFail("un signet se prépare sans rien lire")
+        }
+        XCTAssertEqual(parcel.subject, .publication)
+        XCTAssertTrue(parcel.categories.isEmpty, "aucun dossier à code propre n'est en jeu")
+        XCTAssertNil(parcel.reading)
+        guard case .refused = KernelKeptPreparer.prepare(mark, account: nil) else { return XCTFail("sans compte, rien") }
     }
 
-    func test_resolve_singleMediaPost_keepsWithoutAsking() throws {
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: post(media: [("plage.jpg", "image/jpeg")]), mayLeave: true, viewerId: viewerId))
-        XCTAssertFalse(keep.asksFirst)
-        XCTAssertEqual(keep.whole.count, 1)
-        XCTAssertEqual(keep.shown?.fileName, "plage.jpg")
-    }
-
-    func test_resolve_closedGate_orNoMedia_offersNothing() {
-        XCTAssertNil(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: false, viewerId: viewerId))
-        XCTAssertNil(PublicationKernelKeep.resolve(for: post(media: []), mayLeave: true, viewerId: viewerId))
-    }
-
-    func test_choiceLabels_sayHowManyAndWhichOne() throws {
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId,
-                                                               shownMediaId: "6aa868a7d5f0ce06898b8311"))
-        XCTAssertTrue(KernelKeepCopy.wholePublication(count: keep.whole.count).contains("3"))
-        let shown = KernelKeepCopy.shownMedia(position: try XCTUnwrap(keep.shownPosition), of: keep.whole.count)
-        XCTAssertTrue(shown.contains("2") && shown.contains("3"), shown)
-    }
-
-    // MARK: - La galerie plein écran d'une publication
-
-    /// Deux photos, une scène qui ne les couvre pas toutes (ici un ancien
-    /// format sans canvas) : la galerie retombe sur des pages de MÉDIAS bruts.
-    /// Elles suivent la règle de la publication — la scène d'un autre n'offre
-    /// « Ajouter au Kernel » sur aucune page.
-    func test_postGallery_someoneElsesSceneRenderedAsMediaPages_offersNoKernelEntry() throws {
-        var composed = post(media: [("plage.jpg", "image/jpeg"), ("dune.jpg", "image/jpeg")])
-        var legacy = StoryEffects()
-        legacy.mediaObjects = [StoryMediaObject(postMediaId: "6aa868a7d5f0ce06898b8310", mediaType: "image", aspectRatio: 1)]
-        composed.storyEffects = legacy
-        let lot = PostGalleryLot.compose(post: composed, comments: [], preferredLanguages: [])
-        XCTAssertEqual(lot.attachments.count, 2, "des pages de médias bruts, pas des scènes")
-        let page = try XCTUnwrap(lot.attachments.first)
-        let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: page.fileUrl, attachmentId: page.id)
-
-        let forViewer = lot.kernelWithheld(in: composed, viewerId: viewerId)
-        XCTAssertEqual(forViewer, Set(lot.attachments.map(\.id)))
-        XCTAssertFalse(KernelKeepMenuEntry.offers(request: request, attachment: page, withheld: forViewer,
-                                                  isRegistered: true, kernelAvailable: true))
-
-        let forAuthor = lot.kernelWithheld(in: composed, viewerId: authorId)
-        XCTAssertTrue(forAuthor.isEmpty)
-        XCTAssertTrue(KernelKeepMenuEntry.offers(request: request, attachment: page, withheld: forAuthor,
-                                                 isRegistered: true, kernelAvailable: true))
-    }
-
-    func test_postGallery_plainPublicationOfSomeoneElse_withholdsNothing() {
-        let plain = post(media: [("plage.jpg", "image/jpeg"), ("dune.jpg", "image/jpeg")])
-        let lot = PostGalleryLot.compose(post: plain, comments: [], preferredLanguages: [])
-        XCTAssertTrue(lot.kernelWithheld(in: plain, viewerId: viewerId).isEmpty, "même règle qu'« Enregistrer »")
-    }
-
-    // MARK: - Le geste du « ⋯ »
-
-    func test_postAction_multiMedia_asksFirst_andResolvesNothingYet() throws {
+    func test_keepMark_opensTheSheet_withoutReadingAnyFile() async throws {
         let resolver = FilesByURLResolver()
         let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
-                                                                     shownMediaId: "6aa868a7d5f0ce06898b8312", viewerId: viewerId,
-                                                                     isRegistered: true, kernelAvailable: true))
-        action()
-        XCTAssertEqual(coordinator.pendingKernelChoice?.whole.count, 3)
-        XCTAssertTrue(resolver.requests.isEmpty, "rien n'est lu avant la réponse")
-        XCTAssertNil(coordinator.kernelBatch)
+        await coordinator.keepInKernel(try XCTUnwrap(KernelPublicationMark(threeMediaPost)), account: { "u1" })
+        let batch = try XCTUnwrap(coordinator.kernelBatch)
+        XCTAssertTrue(batch.items.isEmpty)
+        XCTAssertEqual(batch.message?.messageId, "6aa868a7d5f0ce06898b8301")
+        XCTAssertTrue(resolver.requests.isEmpty)
+
+        let sealed = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver)
+        await sealed.keepInKernel(KernelPublicationMark(postId: "p1", type: "POST", author: "a", excerpt: nil), account: { "u1" })
+        XCTAssertNil(sealed.kernelBatch)
     }
 
-    func test_postAction_hostDoesNotKnowTheShownMedia_keepsTheWholePublicationWithoutAsking() async throws {
-        let resolver = FilesByURLResolver()
-        resolver.files = [
-            "https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF, 0x01], "jpg"),
-            "https://cdn.meeshy.test/vague.mp4": try file([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32], "mp4"),
-            "https://cdn.meeshy.test/dune.jpg": try file([0xFF, 0xD8, 0xFF, 0x02], "jpg"),
-        ]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator, viewerId: viewerId,
-                                                                     isRegistered: true, kernelAvailable: true))
-        action()
-        XCTAssertNil(coordinator.pendingKernelChoice)
-        let prepared = await batch(of: coordinator)
-        XCTAssertEqual(prepared?.items.map(\.name), ["plage.jpg", "vague.mp4", "dune.jpg"])
+    func test_line_ofAPublication_saysItIsALink() throws {
+        let mark = KernelPublicationMark(postId: "p1", type: "POST", author: "Awa", excerpt: "Trois souvenirs")
+        guard case .ready(let parcel) = KernelKeptPreparer.prepare(mark, account: "u1") else { return XCTFail("prêt") }
+        let line = KernelKeepLine(parcel)
+        XCTAssertEqual(line.title, "Awa")
+        XCTAssertEqual(line.subtitle, "Trois souvenirs")
+        XCTAssertEqual(line.folder, KernelBookmarkCopy.folder)
+        XCTAssertTrue(line.spoken.contains(KernelBookmarkCopy.linkOnly))
     }
 
-    func test_postAction_someoneElsesScene_offersNoEntry() {
-        var scened = threeMediaPost
-        scened.storyEffects = boundedScene()
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
-        XCTAssertNil(PostSaveAction.keepInKernelAction(for: scened, coordinator: coordinator, viewerId: viewerId,
-                                                       isRegistered: true, kernelAvailable: true))
+    // MARK: - Le plein écran d'une publication
+
+    /// Chaque page de la publication garde le même lien ; un média joint à un commentaire n'offre rien.
+    func test_fullscreen_offersTheLink_neverForACommentMedia() {
+        let page = MessageAttachment(id: "a1", messageId: "p1", fileName: "plage.jpg", mimeType: "image/jpeg", fileUrl: "https://x/plage.jpg")
+        var keep = KernelKeepContext.publication(isRegistered: true)
+        XCTAssertFalse(keep.offers(nil, page, kernelAvailable: true, keepsLinks: true), "aucune publication nommée")
+        keep.mark = KernelPublicationMark(postId: "p1", type: "POST", author: "a", excerpt: nil)
+        XCTAssertTrue(keep.offers(nil, page, kernelAvailable: true, keepsLinks: true))
+        XCTAssertFalse(keep.offers(nil, page, kernelAvailable: true, keepsLinks: false))
+        XCTAssertFalse(keep.offers(nil, page, kernelAvailable: false, keepsLinks: true))
+        keep.withheld = ["a1"]
+        XCTAssertFalse(keep.offers(nil, page, kernelAvailable: true, keepsLinks: true))
     }
+
+    func test_postGallery_withholdsNoPageOfThePublicationItself() {
+        XCTAssertTrue(PostGalleryLot.compose(post: threeMediaPost, comments: [], preferredLanguages: []).commentPieces.isEmpty)
+    }
+
+    // MARK: - Le lot de fichiers de la Galerie
 
     /// Un double toucher ne prépare qu'un lot : le second geste, pendant la
     /// préparation ou feuille ouverte, ne relit rien et ne remplace rien.
@@ -425,90 +201,7 @@ final class KernelKeepPublicationTests: XCTestCase {
         return url
     }
 
-    /// Le critère du lot : garder une publication entière, puis un seul de ses
-    /// médias — les deux arrivent à la feuille.
-    func test_keepWholePublication_thenOneMedia_bothReachTheSheet() async throws {
-        let resolver = FilesByURLResolver()
-        resolver.files = [
-            "https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF, 0x01], "jpg"),
-            "https://cdn.meeshy.test/vague.mp4": try file([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32], "mp4"),
-            "https://cdn.meeshy.test/dune.jpg": try file([0xFF, 0xD8, 0xFF, 0x02], "jpg"),
-        ]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId,
-                                                               shownMediaId: "6aa868a7d5f0ce06898b8311"))
-
-        await coordinator.keepInKernel(choice: .whole, of: keep)
-        let whole = try XCTUnwrap(coordinator.kernelBatch)
-        XCTAssertEqual(whole.items.map(\.name), ["plage.jpg", "vague.mp4", "dune.jpg"])
-        XCTAssertEqual(whole.items.map(\.category), [.image, .video, .image], "les médias se rangent par type")
-        XCTAssertEqual(Set(whole.items.compactMap(\.source)), ["publication"])
-
-        coordinator.kernelBatch = nil
-        await coordinator.keepInKernel(choice: .shown, of: keep)
-        let one = try XCTUnwrap(coordinator.kernelBatch)
-        XCTAssertEqual(one.items.map(\.name), ["vague.mp4"])
-    }
-
-    /// Un seul média de trop pour le Kernel : rien n'est préparé, et c'est dit.
-    func test_keepWholePublication_oneMediaUnreachable_saysTheFailure_andPreparesNothing() async throws {
-        let resolver = FilesByURLResolver()
-        resolver.files = ["https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId))
-        await coordinator.keepInKernel(choice: .whole, of: keep)
-        XCTAssertNil(coordinator.kernelBatch)
-        guard case .failed = coordinator.lastOutcome else { return XCTFail("l'échec se dit, il n'est jamais avalé") }
-    }
-
-    func test_keepInKernel_sealedGate_preparesNothing() async throws {
-        let resolver = FilesByURLResolver()
-        let coordinator = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver)
-        let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId))
-        await coordinator.keepInKernel(choice: .whole, of: keep)
-        XCTAssertNil(coordinator.kernelBatch)
-        XCTAssertTrue(resolver.requests.isEmpty)
-    }
-
     // MARK: - La story
-
-    func test_story_keepsItsMedia_notItsText() {
-        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000"),
-                     FeedMedia(id: "m2", type: .video, url: nil, thumbnailColor: "000000")]
-        let requests = StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: authorId)
-        XCTAssertEqual(requests.map(\.remoteURLString), ["https://cdn.meeshy.test/s1.jpg"])
-        XCTAssertEqual(requests.first?.kind, .image)
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: []), in: group(of: authorId), viewerId: authorId).isEmpty)
-    }
-
-    /// Une story est une scène : celle d'un autre ne livre jamais ses fichiers
-    /// bruts (recadrés, coupés), et aucune permission de sortie n'est servie.
-    /// La propriété se lit sur le GROUPE qui porte la story et le compte qui
-    /// regarde — l'en-tête ne fait que les transmettre.
-    func test_story_ofSomeoneElse_orWithoutAViewer_offersNothing() {
-        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000")]
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: viewerId).isEmpty)
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: nil).isEmpty)
-        XCTAssertTrue(StoryKernelKeep.requests(for: story(media: media), in: nil, viewerId: authorId).isEmpty)
-    }
-
-    /// Une story que je repartage se range dans MON groupe mais montre les
-    /// médias de la SOURCE : elle ne livre rien à mon Kernel.
-    func test_story_repostedIntoMyOwnGroup_offersNothing() {
-        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/source.jpg", thumbnailColor: "000000")]
-        let reposted = story(media: media, repostOfId: "6aa868a7d5f0ce06898b8399")
-        XCTAssertTrue(StoryKernelKeep.requests(for: reposted, in: group(of: viewerId, [reposted]), viewerId: viewerId).isEmpty)
-    }
-
-    /// La copie détachée d'une story d'un autre se range dans MON groupe, sans
-    /// `repostOfId` : seul le marqueur de copie la dit étrangère.
-    func test_story_detachedCopyInMyOwnGroup_offersNothing() {
-        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/copie.jpg", thumbnailColor: "000000")]
-        var copy = story(media: media)
-        copy.copiesEphemeralSource = true
-        XCTAssertNil(copy.repostOfId)
-        XCTAssertTrue(StoryKernelKeep.requests(for: copy, in: group(of: viewerId, [copy]), viewerId: viewerId).isEmpty)
-    }
 
     func test_storyMenu_offersKeepRightAfterSave_onlyWhenTheKernelCanTakeIt() throws {
         let offered = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: false, hasAudioTranscript: false,
@@ -520,27 +213,6 @@ final class KernelKeepPublicationTests: XCTestCase {
         let pending = StoryOptionsMenuPlan.resolve(hasStory: true, isOwnStory: true, hasAudioTranscript: false,
                                                    canCompose: false, isPending: true, offersKernel: true)
         XCTAssertFalse(pending.entries.contains(.keepInKernel), "une story en attente n'a rien sur le serveur à garder")
-    }
-
-    func test_storyKeep_bringsItsMediaToTheSheet_asAPublication() async throws {
-        let resolver = FilesByURLResolver()
-        resolver.files = ["https://cdn.meeshy.test/s1.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000")]
-        await coordinator.keepInKernel(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: authorId),
-                                       source: .publication)
-        let prepared = await batch(of: coordinator)
-        let incoming = try XCTUnwrap(prepared?.items.first)
-        XCTAssertEqual(incoming.category, .image)
-        XCTAssertEqual(incoming.source, "publication")
-    }
-
-    // MARK: - Câblage : l'hôte rend l'action, rien n'est inerte
-
-    func test_saveFlowHost_asksWhatToKeep_andPresentsTheBatchSheet() throws {
-        let host = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MediaSaveFlowHost.swift"))
-        XCTAssertTrue(host.contains("pendingKernelChoice"))
-        XCTAssertTrue(host.contains("KernelKeepSheet(batch:"))
     }
 
     // MARK: - La boucle de la feuille : reprise sans doublon

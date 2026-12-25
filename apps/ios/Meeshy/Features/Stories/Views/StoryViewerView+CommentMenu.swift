@@ -136,7 +136,7 @@ extension StoryViewerView {
             onRemove: ContentRemovalOffer.comment(comment) { reason in
                 Task { await storyCommentWriter?.remove(comment, reason: reason) }
             }, commentsClosed: currentStory?.commentsClosed == true,
-            translationPostId: currentStory?.id,
+            translationStoryId: currentStory?.id,
             onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
         )
     }

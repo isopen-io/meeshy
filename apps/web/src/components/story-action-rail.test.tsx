@@ -49,7 +49,6 @@ const TOUS: StoryActionRailHandlers = {
   repost: () => {},
   views: () => {},
   comments: () => {},
-  translations: () => {},
 };
 
 const inputs = (patch: Partial<StoryActionRailInputs> = {}): StoryActionRailInputs => ({
@@ -58,7 +57,6 @@ const inputs = (patch: Partial<StoryActionRailInputs> = {}): StoryActionRailInpu
   canReply: true,
   hasAudibleSound: true,
   commentCount: 4,
-  hasTranslatableContent: true,
   ...patch,
 });
 
@@ -76,7 +74,7 @@ const actions = (host: HTMLElement): readonly string[] =>
 describe('le rail rend la loi, et rien qu’elle', () => {
   test('la story d’AUTRUI rend ses boutons dans l’ordre d’iOS — le son en tête', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
-    expect(actions(host)).toEqual(['sound', 'react', 'reply', 'forward', 'repost', 'comments', 'translations']);
+    expect(actions(host)).toEqual(['sound', 'react', 'reply', 'forward', 'repost', 'comments']);
   });
 
   test('« Composer » ne se pose plus au rail de la story d’autrui : il vit au menu « … », comme iOS (#25787)', async () => {
@@ -147,7 +145,6 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     });
     expect(actions(host)).toEqual(['sound', 'react', 'comments']);
     expect(host.querySelector('[data-story-action="repost"]')).toBeNull();
-    expect(host.querySelector('[data-story-action="translations"]')).toBeNull();
   });
 
   test('« Vues » (#7116) a désormais son tracé et son effet — plan AUTEUR complet', async () => {
@@ -164,63 +161,6 @@ describe('le rail rend la loi, et rien qu’elle', () => {
   test('un rail sans AUCUN bouton atteignable ne peint pas de barre vide', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: {} });
     expect(host.querySelector('[data-story-action-rail]')).toBeNull();
-  });
-
-  test('badges={{ translations: "FR" }} => une capsule data-viewer-badge, texte "FR", aria-hidden', async () => {
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs()),
-      language: 'fr',
-      handlers: TOUS,
-      badges: { translations: 'FR' },
-    });
-    const badge = host.querySelector('[data-story-action="translations"] [data-viewer-badge]');
-    expect(badge?.textContent).toBe('FR');
-    expect(badge?.getAttribute('aria-hidden')).toBe('true');
-    expect(host.querySelector('[data-story-action="react"] [data-viewer-badge]')).toBeNull();
-  });
-
-  test('sans badge, rien ; un badge sur un bouton ABSENT du rail ne rend rien', async () => {
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })),
-      language: 'fr',
-      handlers: TOUS,
-      badges: { react: 'EN', translations: null },
-    });
-    /* `react` n'est PAS dans le rail de MA story (la loi le retire) — le
-       badge ne rend rien, quoi qu'il porte. */
-    expect(host.querySelector('[data-viewer-badge]')).toBeNull();
-  });
-
-  test('anchored={{ action: "translations", node }} => node est rendu dans l’enveloppe du bouton', async () => {
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs()),
-      language: 'fr',
-      handlers: TOUS,
-      anchored: { action: 'translations', node: <div data-la-barre>barre</div> },
-    });
-    const anchor = host.querySelector('[data-viewer-anchor="translations"]');
-    expect(anchor).not.toBeNull();
-    expect(anchor?.querySelector('[data-la-barre]')).not.toBeNull();
-    expect(anchor?.querySelector('[data-story-action="translations"]')).not.toBeNull();
-  });
-
-  test('anchored sur un bouton ABSENT du rail ne rend jamais la surface', async () => {
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })),
-      language: 'fr',
-      handlers: TOUS,
-      anchored: { action: 'react', node: <div data-la-barre>barre</div> },
-    });
-    expect(host.querySelector('[data-la-barre]')).toBeNull();
-  });
-
-  test('le bouton Traductions est dans le DOM quand les trois gardes sont vraies (contre-épreuve retournée)', async () => {
-    const host = await monter({
-      plan: resolveStoryActionRailPlan(inputs({ hasTranslatableContent: true })),
-      language: 'fr',
-      handlers: TOUS,
-    });
-    expect(host.querySelector('[data-story-action="translations"]')).not.toBeNull();
   });
 });
 
@@ -528,7 +468,7 @@ describe('#16333 — la baguette du rail IMAGE la story', () => {
       language: 'fr',
       handlers: { ...TOUS, imager: () => {} },
     });
-    expect(actions(host)).toEqual(['sound', 'forward', 'views', 'imager', 'comments', 'translations']);
+    expect(actions(host)).toEqual(['sound', 'forward', 'views', 'imager', 'comments']);
     const bouton = host.querySelector('[data-story-action="imager"]');
     expect(bouton?.getAttribute('aria-label')).toBe('Imager');
     expect(bouton?.querySelector('svg path')?.getAttribute('d')).toBe(traceOf(THREAD_MENU_GLYPHS.magicWand.body));

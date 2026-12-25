@@ -51,5 +51,6 @@ public extension StoryItem {
         copiesEphemeralSource = feedPost.copiesEphemeralSource || feedPost.repost?.copiesEphemeralSource == true ? true : nil
         isBookmarkedByMe = feedPost.isBookmarkedByMe
         bookmarkCount = feedPost.bookmarkCount
+        originalLanguage = feedPost.originalLanguage
     }
 }

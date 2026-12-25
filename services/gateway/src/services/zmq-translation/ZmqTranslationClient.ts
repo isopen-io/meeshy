@@ -325,7 +325,9 @@ export class ZmqTranslationClient extends EventEmitter {
    */
   private setupEventForwarding(): void {
     // Translation events
-    this.messageHandler.on('translationCompleted', (event) => {
+    this.messageHandler.on('translationCompleted', (received) => {
+      const sourceText = this.requestSender.pendingTranslationText(received.taskId);
+      const event = sourceText === undefined ? received : { ...received, sourceText };
       this.stats.results_received++;
       this._cbRecordSuccess();
       // Le translator rend UNE langue par événement : solder la requête entière
@@ -513,6 +515,7 @@ export class ZmqTranslationClient extends EventEmitter {
 
     // Transcription ready (avant traduction)
     this.messageHandler.on('transcriptionReady', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('transcriptionReady', event);
     });
 
@@ -522,14 +525,17 @@ export class ZmqTranslationClient extends EventEmitter {
     });
 
     this.messageHandler.on('audioTranslationReady', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationReady', event);
     });
 
     this.messageHandler.on('audioTranslationsProgressive', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationsProgressive', event);
     });
 
     this.messageHandler.on('audioTranslationsCompleted', (event) => {
+      this.requestSender.renewTimeout(event.taskId);
       this.emit('audioTranslationsCompleted', event);
     });
 

@@ -49,6 +49,8 @@ export interface TranslationCompletedEvent {
   targetLanguage: string;
   timestamp: number;
   metadata?: any;
+  /** Le texte envoyé, posé par la passerelle depuis sa propre demande : le traducteur ne le rend pas. */
+  sourceText?: string;
 }
 
 /**
@@ -181,6 +183,8 @@ export interface BinaryFrameInfo {
 
 export interface AudioProcessRequest {
   type: 'audio_process';
+  /** Recopié dans chaque réponse : sans lui, rien ne solde la requête et son échec part 15 min après (#26330). */
+  taskId?: string;
   messageId: string;
   attachmentId: string;
   conversationId: string;
@@ -645,6 +649,8 @@ export interface StoryTextObjectTranslationCompletedEvent {
   postId: string;
   textObjectIndex: number;
   translations: Record<string, string>;
+  /** Empreinte du texte envoyé, rendue telle quelle ; absente d'un traducteur plus ancien. */
+  sourceVersion?: string;
   timestamp: number;
 }
 

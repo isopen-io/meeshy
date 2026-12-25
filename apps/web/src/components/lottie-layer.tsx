@@ -20,6 +20,10 @@ import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
  *   longue, la couche sortie de l'écran depuis le plus longtemps rend sa place
  *   à celle qui entre — son film est détruit, son dessin statique reste.
  *
+ * `still` (#26350) : la couche EST le dessin (un sticker en film n'a pas d'image
+ * fixe dessous). Sous « Réduire les animations », elle se monte alors arrêtée
+ * sur sa première image, et ne joue jamais.
+ *
  * Décorative (`aria-hidden`, non cliquable) ; l'hôte lui donne sa place.
  * `sourceKey` identifie la source : `load` peut changer d'identité sans relancer.
  */
@@ -27,6 +31,7 @@ export function LottieLayer({
   sourceKey,
   load,
   loop = true,
+  still = false,
   className,
   player = loadLottiePlayer,
   budget = sharedLottieBudget,
@@ -34,6 +39,7 @@ export function LottieLayer({
   readonly sourceKey: string;
   readonly load: LottieBytesLoader;
   readonly loop?: boolean;
+  readonly still?: boolean;
   readonly className?: string;
   readonly player?: LottiePlayerLoader;
   readonly budget?: LottieBudget;
@@ -48,7 +54,7 @@ export function LottieLayer({
 
   useEffect(() => {
     const node = host.current;
-    if (reduced || node === null) return undefined;
+    if (node === null || (reduced && !still)) return undefined;
     let live = true;
     let generation = 0;
     let visible = false;
@@ -56,7 +62,7 @@ export function LottieLayer({
 
     const sync = (): void => {
       if (handle === null) return;
-      if (visible && !document.hidden) handle.play();
+      if (visible && !document.hidden && !reduced) handle.play();
       else handle.pause();
     };
 
@@ -122,7 +128,7 @@ export function LottieLayer({
       handle?.destroy();
       handle = null;
     };
-  }, [sourceKey, reduced, loop]);
+  }, [sourceKey, reduced, loop, still]);
 
   return <span ref={host} aria-hidden="true" data-lottie-layer={sourceKey} className={className ?? 'pointer-events-none absolute inset-0 block overflow-hidden [&>svg]:block [&>svg]:size-full'} />;
 }

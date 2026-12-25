@@ -3,6 +3,7 @@ package me.meeshy.app.feed
 import me.meeshy.sdk.lang.ReaderPrism
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.theme.authorAccentHex
 import me.meeshy.sdk.theme.storyAccentHex
 import me.meeshy.sdk.model.ApiPost
@@ -16,15 +17,13 @@ import me.meeshy.sdk.model.SceneShape
 import me.meeshy.sdk.model.card.PostCommentCardPost
 import me.meeshy.sdk.model.composesScene
 import me.meeshy.sdk.model.displayContent
-import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.model.trackedLinkMap
 import me.meeshy.sdk.model.resolvedLayout
-import me.meeshy.sdk.model.resolvedCaption
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.story.sceneItems
 import me.meeshy.sdk.story.toStoryItem
-import me.meeshy.ui.component.bubble.LanguageChip
-import me.meeshy.ui.component.bubble.PostLanguageStrip
+import me.meeshy.sdk.translation.TranslatableContent
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** An image attachment ready for display in a feed card. */
 @Immutable
@@ -91,8 +90,6 @@ data class FeedPostPresentation(
     val authorAvatarUrl: String?,
     val createdAtIso: String?,
     val content: String,
-    val isTranslated: Boolean,
-    val languageStrip: List<LanguageChip>,
     val moodEmoji: String?,
     val images: List<FeedPostImage>,
     /** Tous les médias du post (image, vidéo, audio, document), plafonnés à `MAX_POST_MEDIA`. */
@@ -127,8 +124,8 @@ data class FeedPostPresentation(
     val distanceMeters: Double? = null,
     /** The author's layout (#6514), already resolved — the carousel when the post declares none. */
     val layout: MosaicLayoutMode = MosaicLayoutMode.FALLBACK,
-    /** L'explorateur de langues du post (iOS `PostTranslationSheet`), `null` sans traduction. */
-    val languageExplorer: PostLanguageExplorer? = null,
+    /** Ce qui s'y lit dans une autre langue ; `null` : rien à lire. */
+    val texts: SocialTexts? = null,
     /** Ce que le réel montre au repos (iOS `ReelFeedCard`) ; `null` pour tout autre post. */
     val reelCover: ReelCover? = null,
     /** Rapport largeur / hauteur de la carte du réel (`ReelCoverResolver.cardAspect`). */
@@ -184,22 +181,15 @@ object FeedPostBuilder {
     /**
      * Project [post] for rendering.
      *
-     * @param activeLanguageCode the language the viewer switched the post to via a
-     *   flag tap (null → the default Prisme resolution). When it names a language
-     *   the post carries — a translation or the original — the displayed content and
-     *   the strip's active chip both follow it; an unknown/content-less override is
-     *   ignored and the default resolution stands. Mirrors the chat bubble's
-     *   single-primary language switch, keyed per post rather than per message.
      */
     fun build(
         post: ApiPost,
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
-        activeLanguageCode: String? = null,
         currentUserId: String? = null,
         viewerRole: String? = null,
     ): FeedPostPresentation {
-        val preferredLanguages = ReaderPrism.resolve(preferences)
+        val preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.CAPTION)
         val media = FeedMediaMapper.map(post.media, preferredLanguages, mediaBaseUrl)
         val images = media
             .filter { it.type == FeedMediaType.IMAGE }
@@ -218,11 +208,7 @@ object FeedPostBuilder {
         val isReel = post.type.equals("reel", ignoreCase = true)
         // iOS `FeedPost.reelDisplayMedia` : un réel republié sans média propre montre le réel qu'il republie.
         val reelMedia = if (isReel) media.ifEmpty { FeedMediaMapper.map(post.repostOf?.media, preferredLanguages, mediaBaseUrl) } else media
-        val originalCode = post.originalLanguage.normalizedCode()
-        val isTranslated = post.isTranslated(preferences)
-        val activeCode = resolveActiveCode(post, preferences, activeLanguageCode)
-        val activeIsOriginal = activeCode == null || activeCode == originalCode
-        val content = resolveContent(post, preferences, activeCode, activeIsOriginal)
+        val content = post.displayContent(preferences)
         val scenes = if (isReel) null else post.sceneItems()?.let { read ->
             val documents = PostSceneFrames.documents(post.storyEffects, read.items)
             FeedPostScenes(
@@ -251,15 +237,6 @@ object FeedPostBuilder {
                 ?.let { resolveFeedMediaUrl(it, mediaBaseUrl) },
             createdAtIso = post.createdAt,
             content = content,
-            isTranslated = isTranslated,
-            languageStrip = PostLanguageStrip.build(
-                originalLanguage = post.originalLanguage,
-                translations = post.translations,
-                preferences = preferences,
-                showingOriginal = isTranslated && activeIsOriginal,
-                activeCodeOverride = activeCode,
-                includeTranslatable = true,
-            ),
             moodEmoji = post.moodEmoji?.takeIf { it.isNotBlank() },
             images = images,
             media = media,
@@ -284,7 +261,7 @@ object FeedPostBuilder {
             location = FeedPostLocationBuilder.build(post.location),
             distanceMeters = post.distanceMeters,
             layout = post.storyEffects.resolvedLayout,
-            languageExplorer = PostLanguageExplorerBuilder.build(post, preferences, activeCode),
+            texts = SocialTexts.of(TranslatableContent.of(post), post.media, mediaBaseUrl),
             reelCover = if (isReel) ReelCoverResolver.resolve(reelMedia, post.authorAccentHex()) { post.toStoryItem() } else null,
             reelAspect = reelMedia.reelVisual().let { ReelCoverResolver.cardAspect(it?.width, it?.height) },
             scenes = scenes,
@@ -300,46 +277,4 @@ object FeedPostBuilder {
             viewerRole = viewerRole,
         )
     }
-
-    /**
-     * The effective displayed language for [post]: the viewer's [override] when it
-     * names a language the post actually carries (a translation or the original),
-     * else the default Prisme resolution — the preferred translation, or the
-     * original when none is preferred. Shared by [build] and the ViewModel's
-     * flag-tap handler so the switch decision has one source of truth.
-     */
-    fun resolveActiveCode(
-        post: ApiPost,
-        preferences: LanguageResolver.ContentLanguagePreferences,
-        override: String?,
-    ): String? {
-        val originalCode = post.originalLanguage.normalizedCode()
-        val preferredCode = LanguageResolver
-            .preferredTranslation(post.translations.toTranslationRows(), preferences, post.originalLanguage)
-            ?.targetLanguage?.normalizedCode()
-        val requested = override.normalizedCode()?.takeIf { it.hasContentIn(post, originalCode) }
-        return requested ?: (preferredCode ?: originalCode)
-    }
-
-    private fun resolveContent(
-        post: ApiPost,
-        preferences: LanguageResolver.ContentLanguagePreferences,
-        activeCode: String?,
-        activeIsOriginal: Boolean,
-    ): String = when {
-        activeIsOriginal -> post.content.orEmpty()
-        else -> post.translations
-            ?.entries
-            ?.firstOrNull { it.key.normalizedCode() == activeCode && it.value.text.isNotBlank() }
-            ?.value?.text
-            ?: post.displayContent(preferences)
-    }
-
-    private fun String.hasContentIn(post: ApiPost, originalCode: String?): Boolean =
-        this == originalCode || post.translations?.any {
-            it.key.normalizedCode() == this && it.value.text.isNotBlank()
-        } == true
-
-    private fun String?.normalizedCode(): String? =
-        this?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 }

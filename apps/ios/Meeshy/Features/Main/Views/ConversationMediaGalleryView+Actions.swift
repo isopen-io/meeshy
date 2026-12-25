@@ -108,9 +108,8 @@ struct GalleryRailActions: View {
         var resolved = offers
         let mayLeave = exitGate.mayLeave(attachment.id)
         resolved.save = offers.save && mayLeave
-        resolved.keepInKernel = mayLeave && KernelKeepMenuEntry.offers(
-            request: kernelRequest, attachment: attachment, withheld: keep.withheld,
-            isRegistered: keep.isRegistered, kernelAvailable: KernelEntryAvailability.isAvailable())
+        resolved.keepInKernel = mayLeave && keep.offers(
+            kernelRequest, attachment, kernelAvailable: KernelEntryAvailability.isAvailable())
         return resolved
     }
 
@@ -145,8 +144,7 @@ struct GalleryRailActions: View {
                               defaultValue: "Enregistre ce média sur l'appareil.", bundle: .main))
         case .keepInKernel:
             FullscreenActionButton(systemImage: action.symbol, label: action.label, style: .disc(.adaptive)) {
-                guard let kernelRequest else { return }
-                Task { await coordinator.keepInKernel(kernelRequest, source: keep.source) }
+                Task { await keep.keep(kernelRequest, through: coordinator) }
             }
         case .postIt:
             disc(action, systemImage: action.symbol,

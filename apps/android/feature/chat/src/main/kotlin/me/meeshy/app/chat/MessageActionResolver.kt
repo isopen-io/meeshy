@@ -27,8 +27,6 @@ internal object MessageActionResolver {
         MessageAction.Map,
         MessageAction.Edit,
         MessageAction.Select,
-        MessageAction.ShowOriginal,
-        MessageAction.ShowTranslation,
         MessageAction.Translate,
         MessageAction.Copy,
         MessageAction.ExportCard,

@@ -1,13 +1,13 @@
 package me.meeshy.app.chat
 
 import me.meeshy.ui.component.bubble.BubbleContent
-import me.meeshy.ui.component.bubble.offersLanguageFlags
+import me.meeshy.ui.component.bubble.offersTranslation
 
 /**
  * Qui porte le décor d'une suite (#24663, #24664) : un message supprimé ne porte ni l'en-tête ni le pied
- * d'identité, un message sans traduction ni voilé ne porte pas les drapeaux. Chaque décor se pose donc sur
+ * d'identité, un message sans traduction ni voilé ne porte pas le geste de traduction. Chaque décor se pose donc sur
  * le membre qui PEUT le porter — l'en-tête sur le premier vivant, l'identité du pied sur le dernier vivant,
- * les drapeaux sur le dernier traduisible — et la suite garde son auteur et ses langues quelle que soit la
+ * la traduction sur le dernier traduisible — et la suite garde son auteur et ses langues quelle que soit la
  * position du sticker, de l'emoji ou du message supprimé. Une suite rend la même liste quand rien ne bouge.
  */
 internal object ChatGroupBearers {
@@ -21,15 +21,15 @@ internal object ChatGroupBearers {
     private fun electIn(run: List<BubbleContent>): List<BubbleContent> {
         val headId = run.firstOrNull { !it.isDeleted }?.messageId
         val identityId = run.lastOrNull { !it.isDeleted }?.messageId?.takeIf { run.any(BubbleContent::showSenderName) }
-        val flagsId = run.lastOrNull { it.offersLanguageFlags }?.messageId
+        val translatorId = run.lastOrNull { it.offersTranslation }?.messageId
         return run.map { bubble ->
             val heads = bubble.messageId == headId
             val identity = bubble.messageId == identityId
-            val flags = bubble.messageId == flagsId
-            if (bubble.headsGroupIdentity == heads && bubble.showSenderName == identity && bubble.bearsGroupFlags == flags) {
+            val translates = bubble.messageId == translatorId
+            if (bubble.headsGroupIdentity == heads && bubble.showSenderName == identity && bubble.bearsGroupTranslation == translates) {
                 bubble
             } else {
-                bubble.copy(headsGroupIdentity = heads, showSenderName = identity, bearsGroupFlags = flags)
+                bubble.copy(headsGroupIdentity = heads, showSenderName = identity, bearsGroupTranslation = translates)
             }
         }
     }

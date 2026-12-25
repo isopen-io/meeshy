@@ -60,6 +60,8 @@ struct KernelSettingsSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
         .onDisappear { model.leave() }
+        // Une publication gardée s'ouvre là où elle vit : le Kernel se referme d'abord, clés effacées (#26059).
+        .closesForConversationOpening(.sheet, close: close)
     }
 
     private func close() {
@@ -234,6 +236,13 @@ enum KernelEntryAvailability {
                             origin: String = GatewayCapabilityMemory.currentOrigin,
                             hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> Bool {
         isShown(memory.verdict(.kernel, origin: origin), hasClient: hasClient)
+    }
+
+    /// Ce qu'on sait du Kernel de ce serveur, sans requête ; un build sans client n'a rien à demander.
+    @MainActor
+    static func known(memory: GatewayCapabilityMemory = .shared, origin: String = GatewayCapabilityMemory.currentOrigin,
+                      hasClient: Bool = KernelOpaqueProvider.isEmbedded) -> GatewayCapabilityVerdict {
+        hasClient ? memory.verdict(.kernel, origin: origin) : .absent
     }
 
     @MainActor

@@ -13,6 +13,8 @@ import MeeshyUI
 /// `NotificationToastManager`).
 struct MediaSaveFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
+    var kernelModel: @MainActor () -> KernelVaultModel = { KernelVaultModel() }
+    var keeper: KernelBackgroundKeep = .shared
 
     private struct StagedFile: Identifiable {
         let url: URL
@@ -63,7 +65,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
-            .modifier(KernelKeepFlowModifier(coordinator: coordinator))
+            .modifier(KernelKeepFlowModifier(coordinator: coordinator, model: kernelModel, keeper: keeper))
             .modifier(AlreadyInPhoneFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
@@ -104,41 +106,20 @@ struct MediaSaveFlowModifier: ViewModifier {
 
 // MARK: - « Ajouter au Kernel »
 
-/// « Ajouter au Kernel » (#22453, #22451) : la feuille G6 tient son propre
-/// modèle du coffre — la fermer verrouille le Kernel —, et une publication à
-/// plusieurs médias demande d'abord ce qu'on garde.
+/// « Ajouter au Kernel » (#22453) : la feuille G6 tient son propre modèle du
+/// coffre — la fermer verrouille le Kernel.
 private struct KernelKeepFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
+    let model: @MainActor () -> KernelVaultModel
+    let keeper: KernelBackgroundKeep
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $coordinator.kernelBatch) { batch in
-                KernelKeepSheet(batch: batch)
+                KernelKeepSheet(batch: batch, model: model(), keeper: keeper,
+                                isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
                     .preferredColorScheme(colorScheme)
-            }
-            // G4 (#22451) : une publication à plusieurs médias demande d'abord
-            // ce qu'on garde — toute la publication, ou le média affiché.
-            .confirmationDialog(
-                Text(KernelKeepCopy.choiceTitle),
-                isPresented: Binding(
-                    get: { coordinator.pendingKernelChoice != nil },
-                    set: { presented in if !presented { coordinator.pendingKernelChoice = nil } }
-                ),
-                titleVisibility: .visible,
-                presenting: coordinator.pendingKernelChoice
-            ) { keep in
-                Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) {
-                    Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
-                }
-                if let position = keep.shownPosition {
-                    Button(KernelKeepCopy.shownMedia(position: position, of: keep.whole.count)) {
-                        Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
-                    }
-                }
-                Button(NSLocalizedString("common.cancel", value: "Annuler", comment: ""), role: .cancel) {
-                    coordinator.pendingKernelChoice = nil
-                }
             }
     }
 }

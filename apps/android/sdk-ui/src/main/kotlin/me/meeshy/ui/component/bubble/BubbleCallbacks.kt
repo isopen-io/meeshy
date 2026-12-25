@@ -74,11 +74,11 @@ public data class BubbleCallbacks(
     val onQuotedAudioClick: ((BubbleAudio) -> Unit)? = null,
     /** Tap on the citation card of a quoted story (only wired when the story still opens, #13296). */
     val onStoryCitationClick: (() -> Unit)? = null,
-    /** Tap on a language flag of the Prisme strip, with its language code. */
-    val onFlagTap: ((String) -> Unit)? = null,
-    /** Tap sur un drapeau de la ligne basse d'une rangée plate : la langue choisie vaut pour toute la suite (#24663). */
-    val onGroupFlagTap: ((String) -> Unit)? = null,
-    /** Tap sur le bouton traduire du pied (iOS `onTranslate`) : l'explorateur des langues du message. */
+    /** « Voir en français » reçoit la langue, « Voir l'original » reçoit `null` (#26314). */
+    val onShowLanguage: ((String?) -> Unit)? = null,
+    /** Le même geste sur la ligne basse d'une rangée plate : il vaut pour toute la suite (#24663). */
+    val onShowGroupLanguage: ((String?) -> Unit)? = null,
+    /** L'appui long sur ce geste : la feuille de traduction du message. */
     val onTranslate: (() -> Unit)? = null,
     /** Tap sur le smiley d'ajout du dernier message reçu : la réaction rapide. */
     val onAddReaction: (() -> Unit)? = null,

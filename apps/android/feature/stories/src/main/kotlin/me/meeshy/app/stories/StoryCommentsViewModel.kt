@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.lang.LanguageResolver
-import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.ContentRemovalReason
 import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
@@ -52,8 +51,8 @@ data class StoryCommentsUiState(
     /** Vrai seulement sur un cache VIDE : un fil déjà peint n'attend jamais le réseau. */
     val isLoadingRoots: Boolean = false,
     val isOffline: Boolean = false,
-    /** Les commentaires dont le lecteur a demandé l'original (bascule original/traduit). */
-    val showingOriginal: Set<String> = emptySet(),
+    /** La story commentée : l'adresse des traductions demandées ici. */
+    val storyId: String? = null,
     /** `null` hors chasse ; vrai quand le commentaire ciblé est chargé, faux quand le serveur ne le sert pas. */
     val targetFound: Boolean? = null,
     /** Le commentaire auquel le composeur répond (bouton « Répondre », glissé) ; `null` : commentaire de premier niveau. */
@@ -63,8 +62,6 @@ data class StoryCommentsUiState(
     val viewerRole: String? = null,
     /** Le fil de la story est fermé (#16930) : l'hôte le pose depuis le fil épinglé ; l'auteur n'y modifie plus. */
     val commentsClosed: Boolean = false,
-    /** Le Prisme du lecteur : la piste d'un vocal de commentaire s'élit dans sa langue (#24744). */
-    val readerLanguages: List<String> = emptyList(),
 )
 
 /**
@@ -146,7 +143,7 @@ class StoryCommentsViewModel @Inject constructor(
             comments = StoryCommentsState(count = payloadCount),
             viewerId = viewer?.id,
             viewerRole = viewer?.role,
-            readerLanguages = ReaderPrism.resolve(prefs),
+            storyId = storyId,
         )
         val id = storyId ?: return
         socialSocket.joinPostRoom(id)
@@ -400,12 +397,6 @@ class StoryCommentsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = guarded { reports.reportComment(commentId, reason, details?.trim()?.takeIf { it.isNotEmpty() }) }
             done(result is NetworkResult.Success)
-        }
-    }
-
-    fun toggleOriginal(commentId: String) {
-        _state.update {
-            it.copy(showingOriginal = if (commentId in it.showingOriginal) it.showingOriginal - commentId else it.showingOriginal + commentId)
         }
     }
 

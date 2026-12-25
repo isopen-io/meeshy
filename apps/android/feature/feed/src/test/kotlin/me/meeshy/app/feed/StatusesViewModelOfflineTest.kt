@@ -137,6 +137,16 @@ class StatusesViewModelOfflineTest {
     }
 
     @Test
+    fun `the language of the words reaches the repository`() = runTest {
+        coEvery { repository.list(StatusFeedMode.FRIENDS, null, any()) } returns page(entry("a"))
+        val vm = viewModel()
+
+        vm.setStatus(emoji = "🔥", content = "En forme", originalLanguage = "fr")
+
+        coVerify { repository.create("🔥", "En forme", any(), any(), any(), any(), any(), any(), "fr") }
+    }
+
+    @Test
     fun `a mood stuck in the queue comes back as the composer draft`() = runTest {
         val clock = FakeClock(now = 99_000L)
         coEvery { repository.list(StatusFeedMode.FRIENDS, null, any()) } returns page(entry("a"))

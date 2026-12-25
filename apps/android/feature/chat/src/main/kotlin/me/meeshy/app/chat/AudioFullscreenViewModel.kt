@@ -3,7 +3,6 @@ package me.meeshy.app.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -20,7 +19,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.common.IoDispatcher
 import me.meeshy.sdk.attachment.TranscriptionRequestTracker
-import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.media.TypedMediaCache
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenTranscriptLaw
@@ -61,13 +59,6 @@ internal class AudioFullscreenViewModel @Inject constructor(
 
     private val work = MutableStateFlow<Map<String, Work>>(emptyMap())
     private val tracked = HashMap<String, StateFlow<AudioFullscreenTranscriptState>>()
-
-    /**
-     * Les langues que la feuille « Traduire l'audio » propose en premier : le Prisme du lecteur (rangs 1 à 4, la locale de l'appareil
-     * en dernier), suivi du catalogue par la feuille elle-même. Sans session : aucune.
-     */
-    fun readerLanguages(): List<String> =
-        session.currentUser.value?.let { ReaderPrism.resolve(it, Locale.getDefault()) }.orEmpty()
 
     /** Une pièce de conversation, dont le porteur est connu : le serveur sait quel message transcrit. */
     override fun offersTranscription(source: AudioFullscreenSource): Boolean =

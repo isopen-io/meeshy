@@ -107,7 +107,7 @@ extension UserProfileSheet {
 
     var requestStage: ProfileRequestStage {
         ProfileRequestStage.resolve(connection: connectionStatus, request: pendingRequest, justAccepted: justAccepted,
-                                    sendFailed: requestUnsent, prism: ReaderPrism.resolve(for: dependencies.currentUser()),
+                                    sendFailed: requestUnsent, prism: ReaderPrism.displayed(for: dependencies.currentUser(), as: .message),
                                     acceptsRequests: loader.profile?.acceptsFriendRequests)
     }
 

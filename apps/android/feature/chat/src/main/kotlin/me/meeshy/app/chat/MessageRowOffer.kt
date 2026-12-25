@@ -30,8 +30,6 @@ internal fun BubbleContent.actionContext(
     isPending = isPending,
     isFailed = deliveryStatus == DeliveryStatus.Failed,
     isOutgoing = isOutgoing,
-    isTranslated = isTranslated,
-    isShowingOriginal = isShowingOriginal,
     isStarred = isStarred,
     canEdit = canEdit,
     canDeleteForEveryone = canDeleteForEveryone,

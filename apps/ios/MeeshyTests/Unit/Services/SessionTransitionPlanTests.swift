@@ -106,4 +106,18 @@ final class SessionTransitionPlanTests: XCTestCase {
         XCTAssertTrue(following.contains("UserStickerStore.shared.purge()"))
         XCTAssertTrue(following.contains("StickerRefStill.purge()"))
     }
+
+    /// #26351 — ce qu'un sticker de pack a déjà dessiné, et les lignes lues d'avance, s'oublient dans la même
+    /// étape : la session suivante repart d'une mémoire vide.
+    func test_clearStickerReads_alsoPurgesWhatPackStickersAlreadyDrew() throws {
+        let appRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: appRoot.appendingPathComponent("Meeshy/MeeshyApp+Lifecycle.swift"), encoding: .utf8)
+        let step = try XCTUnwrap(source.range(of: "case .clearStickerReads:"))
+        let end = try XCTUnwrap(source.range(of: "case .clearE2EESessions:", range: step.upperBound..<source.endIndex))
+        let body = source[step.upperBound..<end.lowerBound]
+        XCTAssertTrue(body.contains("StickerRefMemory.purge()"))
+        XCTAssertTrue(body.contains("StickerRefWarmUp.forget()"))
+    }
 }

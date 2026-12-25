@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.app.chat.fullscreenKernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.mediahub.ConversationMediaHubIndex
 import me.meeshy.sdk.mediahub.ConversationMediaHubRepository
 import me.meeshy.sdk.model.ApiMessage
@@ -33,6 +34,7 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
 
 /** Ce que l'écran lit : le segment courant (ou sa recherche), projeté en éléments prêts à peindre. */
@@ -210,11 +212,7 @@ class ConversationMediaHubViewModel @Inject constructor(
         )
     }
 
-    private fun readerPrism(): List<String> {
-        val user = session.currentUser.value
-        return if (user == null) listOfNotNull(Locale.getDefault().language.takeIf { it.isNotBlank() })
-        else ReaderPrism.resolve(user, Locale.getDefault())
-    }
+    private fun readerPrism(): List<String> = ReaderPrism.displayed(session.currentUser.value, ContentKind.CAPTION, conversationId)
 
     /** Hors ligne : la requête n'a pas atteint le serveur (aucun statut HTTP), à la différence d'un refus. */
     private fun ApiError.isOffline(): Boolean = httpStatus == null

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "conversation.prefs.translation",
+          "androidName": "conversation_options_translation",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.prefs.translation.inherit",
+          "androidName": "conversation_options_translation_inherit",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.prefs.translation.translated",
+          "androidName": "conversation_options_translation_translated",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "conversation.prefs.translation.original",
+          "androidName": "conversation_options_translation_original",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

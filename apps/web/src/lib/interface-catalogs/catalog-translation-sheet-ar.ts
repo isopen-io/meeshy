@@ -44,6 +44,14 @@ const arTranslationSheet = {
   'translation_sheet.pill.manyFailed': 'تعذّرت {count} ترجمات',
   'translation_sheet.pill.see': 'عرض',
   'translation_sheet.pill.retry': 'إعادة المحاولة',
+  'translation_sheet.pill.reported': 'شكرًا، تم الإبلاغ. لا يُرسَل نصك.',
+  'compose_language.askMessage': 'يبدو أن هذه الرسالة مكتوبة باللغة {language}.',
+  'compose_language.askText': 'يبدو أن هذا النص مكتوب باللغة {language}.',
+  'compose_language.send': 'إرسال باللغة {language}',
+  'compose_language.publish': 'نشر باللغة {language}',
+  'compose_language.keep': 'الإبقاء على {language}',
+  'compose_language.keepElided': 'الإبقاء على {language}',
+  'compose_language.dismiss': 'إغلاق دون إرسال',
 } satisfies TranslationSheetCatalog;
 
 export default arTranslationSheet;

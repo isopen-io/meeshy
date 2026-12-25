@@ -1,12 +1,13 @@
 package me.meeshy.sdk.model.visitor
 
 import me.meeshy.sdk.lang.LanguageResolver
-import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.model.resolvedCaption
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 enum class VisitorMediaKind { IMAGE, VIDEO }
 
@@ -46,8 +47,8 @@ private class DevicePrefs(override val deviceLocale: String?) : LanguageResolver
  * existe, l'original sinon — jamais une traduction arbitraire.
  */
 fun ApiPost.toVisitorReadable(deviceLocale: String?): VisitorReadable {
-    val prefs = DevicePrefs(deviceLocale)
-    val languages = ReaderPrism.resolve(prefs)
+    val prefs = DevicePrefs(deviceLocale).displayed(ContentKind.POST)
+    val languages = prefs.languages
     return VisitorReadable(
         authorName = author?.displayName?.trim()?.takeIf { it.isNotEmpty() } ?: author?.username.orEmpty(),
         authorUsername = author?.username?.takeIf { it.isNotBlank() },

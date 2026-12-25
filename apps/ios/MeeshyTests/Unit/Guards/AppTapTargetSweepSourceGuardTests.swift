@@ -20,7 +20,6 @@ final class AppTapTargetSweepSourceGuardTests: XCTestCase {
         "Features/Stories/Views/StoryTrayView+PinnedBand.swift",
         "Features/Stories/Views/MyStoriesView.swift",
         "Features/Stories/Views/MyStoriesView+Tabs.swift",
-        "Features/Stories/Views/StoryLanguageDetailView.swift",
         "Features/Stories/Views/StoryViewerView+CanvasComposerBar.swift",
         "Features/Main/Views/CommentQuotedMediaViews.swift",
         "Features/Main/Views/ConversationView+ComposerBanners.swift",

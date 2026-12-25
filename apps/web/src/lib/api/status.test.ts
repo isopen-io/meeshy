@@ -83,6 +83,17 @@ describe('publishStatusMood', () => {
     expect(bodyOf(calls[0]?.init ?? {})).toEqual({ type: 'STATUS', moodEmoji: '🎉', content: 'en forme' });
   });
 
+  test('un mot part dans la langue annoncée ; une humeur sans mot n’en annonce aucune (#26317)', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: { id: 'st-1' } } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    await publishStatusMood({ source: 'gateway', transport, moodEmoji: '🎉', note: 'in great shape', language: 'en' });
+    await publishStatusMood({ source: 'gateway', transport, moodEmoji: '🎉', note: ' ', language: 'en' });
+    expect(calls.map((call) => bodyOf(call.init ?? {}))).toEqual([
+      { type: 'STATUS', moodEmoji: '🎉', content: 'in great shape', originalLanguage: 'en' },
+      { type: 'STATUS', moodEmoji: '🎉' },
+    ]);
+  });
+
   /** Les fixtures passent par le MÊME port — sinon l'écran ne peut pas être
    * piloté hors réseau, et le gate navigateur n'aurait rien à mesurer. */
   test('en fixtures, rien ne part sur le réseau et l\'accusé est positif', async () => {

@@ -24,7 +24,7 @@ import retrofit2.http.Path
 import retrofit2.http.Query
 
 @Serializable
-data class EditMessageRequest(val content: String)
+data class EditMessageRequest(val content: String, val originalLanguage: String? = null)
 
 /** Corps de `POST /conversations/:id/messages/after-read/consume` (#8302) : 1 à 200 ids. */
 @Serializable

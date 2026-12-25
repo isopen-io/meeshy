@@ -71,7 +71,8 @@ export type WidgetSnapshotInput = {
   readonly conversations: readonly Conversation[];
   readonly overrides: Readonly<Record<string, ConversationOverride>>;
   readonly viewerId: string;
-  readonly languages: readonly string[];
+  /** Ce que la liste a le droit de montrer de cette conversation ; un widget n'en dit jamais plus. */
+  readonly languagesOf: (conversation: Conversation) => readonly string[];
   readonly interfaceLanguage: string;
   readonly now: number;
 };
@@ -98,7 +99,7 @@ function previewLineOf(conversation: Conversation, input: WidgetSnapshotInput): 
     previewInputOf(conversation, {
       viewerId: input.viewerId,
       language: input.interfaceLanguage,
-      preferredLanguages: input.languages,
+      preferredLanguages: input.languagesOf(conversation),
       now: input.now,
       typing: null,
       draft: null,

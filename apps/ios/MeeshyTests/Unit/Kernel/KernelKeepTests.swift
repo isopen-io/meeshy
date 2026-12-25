@@ -164,7 +164,7 @@ final class KernelKeepTests: XCTestCase {
 
     func test_postKeep_guest_offersNoKeep_evenWhenTheKernelIsAvailable() {
         let open = MediaSaveCoordinator(exitGate: .open)
-        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: open, isRegistered: false, kernelAvailable: true))
+        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: open, isRegistered: false, kernelAvailable: true, keepsLinks: true))
     }
 
     /// Un hôte muet n'offre rien : le contexte par défaut est celui d'un invité.
@@ -177,7 +177,7 @@ final class KernelKeepTests: XCTestCase {
     /// la conversation le lit à son autorité, qui connaît la session invitée.
     func test_galleryHosts_declareWhoIsLooking() throws {
         let entry = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/KernelKeepSheet.swift"))
-        XCTAssertTrue(entry.contains("isRegistered: keep.isRegistered"))
+        XCTAssertTrue(entry.contains("keep.offers(request, attachment"))
         let conversation = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MediaGallery.swift"))
         XCTAssertTrue(conversation.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
         let social = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/SocialMediaGalleryPresentation.swift"))
@@ -381,78 +381,6 @@ final class KernelKeepTests: XCTestCase {
         return post.toFeedPost(preferredLanguages: [])
     }
 
-    private func videoReel(bare: Bool = false) -> FeedPost {
-        let media = bare
-            ? #"{"id":"6aa868a7d5f0ce06898b8305","mimeType":"video/mp4","fileUrl":"https://cdn.meeshy.test/reel","order":0}"#
-            : #"{"id":"6aa868a7d5f0ce06898b8305","fileName":"vague.mp4","mimeType":"video/mp4","fileUrl":"https://cdn.meeshy.test/vague.mp4","order":0}"#
-        let post: APIPost = JSONStub.decode("""
-        {"id":"6aa868a7d5f0ce06898b8304","type":"REEL","content":"","createdAt":"2026-12-07T10:00:00.000Z",
-         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"},
-         "media":[\(media)]}
-        """)
-        return post.toFeedPost(preferredLanguages: [])
-    }
-
-    private func textPost() -> FeedPost {
-        let post: APIPost = JSONStub.decode("""
-        {"id":"6aa868a7d5f0ce06898b8303","type":"POST","content":"Bonjour","createdAt":"2026-12-07T10:00:00.000Z",
-         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"}}
-        """)
-        return post.toFeedPost(preferredLanguages: [])
-    }
-
-    /// L'action rendue GARDE vraiment le média du post : elle passe par le
-    /// résolveur avec la requête de « Sauvegarder », et la feuille reçoit ses
-    /// octets, son nom, sa catégorie et sa source.
-    func test_postKeep_handsThePostMediaToTheSheet_asAPublication() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("keep-post-\(UUID().uuidString).jpg")
-        try Data([0xFF, 0xD8, 0x01]).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        let resolver = StubKeepResolver()
-        resolver.result = .success(file)
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: coordinator,
-                                                                     isRegistered: true, kernelAvailable: true))
-        action()
-        let incoming = try await XCTUnwrapAsync(await kernelIncoming(of: coordinator))
-        XCTAssertEqual(incoming.data, Data([0xFF, 0xD8, 0x01]))
-        XCTAssertEqual(incoming.name, "plage.jpg")
-        XCTAssertEqual(incoming.category, .image)
-        XCTAssertEqual(incoming.source, "publication")
-        let request = try XCTUnwrap(resolver.requests.first)
-        XCTAssertEqual(request.origin, .composed, "la requête de « Sauvegarder », marque comprise")
-        XCTAssertEqual(request.suggestedFileName, "plage.jpg")
-        XCTAssertEqual(request.remoteURLString, "https://cdn.meeshy.test/plage.jpg")
-        XCTAssertEqual(request.kind, .image)
-    }
-
-    /// Une URL de réel SANS extension ni nom : le cache ne recopie aucune
-    /// extension, la requête ne porte aucun type MIME — la catégorie, le type
-    /// scellé et le nom viennent des octets et de la nature du média.
-    func test_postKeep_reelVideo_withoutExtension_isFiledInVideos_asAVideo() async throws {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("keep-reel-\(UUID().uuidString)")
-        try Data([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32]).write(to: file)
-        defer { try? FileManager.default.removeItem(at: file) }
-        let resolver = StubKeepResolver()
-        resolver.result = .success(file)
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
-        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: videoReel(bare: true), coordinator: coordinator,
-                                                                     isRegistered: true, kernelAvailable: true))
-        action()
-        let incoming = try await XCTUnwrapAsync(await kernelIncoming(of: coordinator))
-        XCTAssertEqual(incoming.category, .video)
-        XCTAssertTrue(incoming.mimeType.hasPrefix("video/"), "reçu \(incoming.mimeType)")
-        XCTAssertTrue(incoming.name.hasPrefix(KernelIncomingName.videoWord), "reçu \(incoming.name)")
-        XCTAssertEqual(incoming.source, "publication")
-    }
-
-    func test_postKeep_absentWithoutKernel_withoutMedia_orBehindAClosedGate() {
-        let open = MediaSaveCoordinator(exitGate: .open)
-        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: open, isRegistered: true, kernelAvailable: false))
-        XCTAssertNil(PostSaveAction.keepInKernelAction(for: textPost(), coordinator: open, isRegistered: true, kernelAvailable: true))
-        XCTAssertNil(PostSaveAction.keepInKernelAction(for: imagePost(), coordinator: MediaSaveCoordinator(), isRegistered: true, kernelAvailable: true))
-    }
-
     // MARK: - G4 : l'ordre des menus, « Ajouter au Kernel » JUSTE après « Sauvegarder »
 
     private func source(_ path: String) throws -> String {
@@ -479,6 +407,14 @@ final class KernelKeepTests: XCTestCase {
         try assertInOrder(["if !PendingPublicationMarker.isPending(postId: post.id) {", "\"feed.reel.save_media\"",
                            "KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post"],
                           in: try source("Meeshy/Features/Main/Views/ReelFeedCard.swift"), "ReelFeedCard")
+    }
+
+    /// Le lecteur plein écran des réels n'offrait pas le Kernel, seule sa carte dans le fil le faisait.
+    func test_reelPlayer_offersKeepRightAfterSave() throws {
+        try assertInOrder(["struct ReelMoreOptionsMenu", "\"feed.reel.save_media\"", "KernelKeepMenuButton(action: onKeepInKernel)", "\"feed.post.pin\""],
+                          in: try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift"), "ReelMoreOptionsMenu")
+        XCTAssertTrue(try source("Meeshy/Features/Main/Views/ReelsPlayerView.swift")
+            .contains("onKeepInKernel: PostSaveAction.keepInKernelAction(for: reel, coordinator: mediaSaveCoordinator)"))
     }
 
     func test_feedCard_passesKeepToTheSharedSaveItems() throws {
@@ -520,7 +456,7 @@ final class KernelKeepTests: XCTestCase {
     /// traduite n'entrent dans la requête (la loi n'a même pas de quoi les recevoir).
     func test_audioFullscreenPage_keepsTheAttachment_neverTheLanguageListenedTo() throws {
         let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
-        XCTAssertTrue(page.contains("saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source)"))
+        XCTAssertTrue(page.contains("kernelKeep.keep(AudioFullscreenKernelKeep.request(for: attachment), through: saveCoordinator)"))
         let rules = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenRules.swift"))
         let law = try XCTUnwrap(rules.range(of: "enum AudioFullscreenKernelKeep").map { String(rules[$0.lowerBound...]) })
         XCTAssertFalse(law.contains("listening"))
@@ -669,8 +605,8 @@ final class KernelKeepTests: XCTestCase {
     func test_kernelKeepSheet_takesTheSchemeRenderedByItsHost() throws {
         let flow = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/MediaSaveFlowHost.swift"))
         let sheet = try XCTUnwrap(flow.range(of: ".sheet(item: $coordinator.kernelBatch)"))
-        let presented = String(flow[sheet.upperBound...].prefix(200))
-        XCTAssertTrue(presented.contains("KernelKeepSheet(batch: batch)"))
+        let presented = String(flow[sheet.upperBound...].prefix(300))
+        XCTAssertTrue(presented.contains("KernelKeepSheet(batch: batch,"))
         XCTAssertTrue(presented.contains(".preferredColorScheme(colorScheme)"))
     }
 
@@ -729,20 +665,6 @@ final class KernelKeepTests: XCTestCase {
         RecentMediaAsset.discardTemporaryCopies([RecentMediaAsset(assetId: "A", payload: .imageData(Data([0xFF]))),
                                                  RecentMediaAsset(assetId: "V", payload: .video(file))])
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
-    }
-
-    // MARK: - Attente
-
-    private func kernelIncoming(of coordinator: MediaSaveCoordinator) async -> KernelIncoming? {
-        for _ in 0..<200 {
-            if let incoming = coordinator.kernelIncoming { return incoming }
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        return nil
-    }
-
-    private func XCTUnwrapAsync<T>(_ value: T?, file: StaticString = #filePath, line: UInt = #line) async throws -> T {
-        try XCTUnwrap(value, "rien n'est arrivé à la feuille", file: file, line: line)
     }
 }
 

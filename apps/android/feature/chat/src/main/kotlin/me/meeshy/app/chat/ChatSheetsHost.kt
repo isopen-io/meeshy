@@ -41,7 +41,6 @@ import me.meeshy.sdk.model.MessagePinToggle
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
-import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.focal.FlatRowExpansion
 import me.meeshy.ui.component.kernel.LocalKernelKeep
 import me.meeshy.ui.component.kernel.kernelKeepOffered
@@ -185,8 +184,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             onForward = { actions.openForward(actionTarget.messageId) },
             onPin = { actions.togglePin(actionTarget.messageId) },
             onStar = { actions.toggleStar(actionTarget.messageId) },
-            onToggleOriginal = { actions.toggleShowOriginal(actionTarget.messageId) },
-            onExploreLanguages = { actions.openLanguageExplorer(actionTarget.messageId) },
+            onTranslate = { actions.openTranslationSheet(actionTarget.messageId) },
             onReport = { actions.openReport(actionTarget.messageId) },
             onOpenFile = { actions.onFileAttachmentOpen(actionTarget.messageId, null) },
             onShareFile = { actions.onFileAttachmentShare(actionTarget.messageId, null) },
@@ -411,7 +409,6 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
 
     val detailRoute = MessageDetailRoutes.fromChatState(
         reportMessageId = state.reportForm?.messageId,
-        languagesMessageId = state.explorerMessageId.takeIf { state.languageExplorer != null },
         reactionsMessageId = state.reactionDetails?.messageId,
     ) ?: localRoute.current
     MessageDetailHost(
@@ -419,7 +416,6 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         onDismiss = { route ->
             when (route) {
                 is MessageDetailRoute.Report -> actions.dismissReport()
-                is MessageDetailRoute.Languages -> actions.dismissLanguageExplorer()
                 is MessageDetailRoute.Reactions -> actions.closeReactionDetails()
                 else -> localRoute.close(route)
             }
@@ -457,40 +453,6 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onOpenFullPicker = { actions.openEmojiPicker(details.messageId) }.takeIf { PlainSignalAdmission.offers(signalClearance) },
                     modifier = Modifier.navigationBarsPadding(),
                 )
-            }
-        },
-        languages = { route ->
-            state.languageExplorer?.let { explorer ->
-                val voiceBubble = state.messages.firstOrNull { it.messageId == route.messageId }
-                val audioInput = remember(voiceBubble, explorer, state.encryptionMode, state.isEndToEnd) {
-                    voiceBubble?.let {
-                        AudioTranslationInputs.of(
-                            bubble = it,
-                            attachments = actions.attachmentsOf(route.messageId),
-                            explorerLanguages = explorer.rows.map { row -> row.code },
-                            conversationEncryptionMode = state.encryptionMode,
-                            conversationShownSealed = state.isEndToEnd,
-                        )
-                    }
-                }
-                var audioSheetOpen by rememberSaveable(route.messageId) { mutableStateOf(false) }
-                MessageLanguageExplorerSheet(
-                    explorer = explorer,
-                    accentColor = accentColor,
-                    onSelectLanguage = { code -> actions.onExplorerRowTap(route.messageId, code) },
-                    onRetranslate = { code -> actions.onExplorerRetranslate(route.messageId, code) },
-                    onDismiss = actions.dismissLanguageExplorer,
-                    onTranslateAudio = audioInput?.let { { audioSheetOpen = true } },
-                )
-                if (audioSheetOpen && audioInput != null) {
-                    AudioTranslationSheet(
-                        input = audioInput,
-                        accentColor = accentColor,
-                        onPlayTrack = actions.onAudioLanguage,
-                        onOpenConsent = null,
-                        onDismiss = { audioSheetOpen = false },
-                    )
-                }
             }
         },
         report = {

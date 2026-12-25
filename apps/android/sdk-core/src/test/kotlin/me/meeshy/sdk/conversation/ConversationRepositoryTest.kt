@@ -457,6 +457,8 @@ private class CountingConversationDao(private val delegate: ConversationDao) : C
         return delegate.recentByUpdatedAt(limit)
     }
 
+    override fun observePayloadsContaining(needle: String): Flow<List<String>> = delegate.observePayloadsContaining(needle)
+
     override fun observeRecentByUpdatedAt(limit: Int): Flow<List<ConversationEntity>> =
         delegate.observeRecentByUpdatedAt(limit)
     override fun observeById(id: String): Flow<ConversationEntity?> = delegate.observeById(id)

@@ -13,7 +13,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.StoryApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.After
 import org.junit.Before
@@ -44,7 +43,7 @@ class StoryRepositoryMineTest {
     private fun repository(cache: MyStoriesArchiveCache = InMemoryMyStoriesArchiveCache()) =
         StoryRepository(
             api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
-            mockk<TranslationApi>(relaxed = true), cache,
+            cache,
         )
 
     private fun post(id: String) = ApiPost(id = id, type = "STORY")

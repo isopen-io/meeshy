@@ -2,11 +2,11 @@ package me.meeshy.app.stories
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,21 +15,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.sdk.model.story.StoryComposerFold
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.PostCommentsViewModel
+import me.meeshy.app.feed.SocialTranslationMark
+import me.meeshy.app.feed.rememberSocialTranslation
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.story.StoryCaptionPlacement
+import me.meeshy.sdk.model.story.StoryComposerFold
+import me.meeshy.ui.component.kit.TRANSLATION_ACTION_HEIGHT
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
@@ -92,11 +96,25 @@ internal fun BoxScope.StoryCommentsOverlayHost(
             commentThread = commentThread,
         )
     }
+    // « Voir en français » (#26316) : posé sur le composeur, sous la légende, qui lui laisse sa hauteur.
+    val texts by viewModel.translation.content.collectAsStateWithLifecycle()
+    val row = texts?.let { rememberSocialTranslation(it) }
+    if (row != null && decorationsAlpha > 0f) {
+        SocialTranslationMark(
+            row = row,
+            tint = MeeshyPalette.White,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = StoryCaptionPlacement.SIDE_INSET_DP.dp, bottom = bottomInset)
+                .graphicsLayer { alpha = decorationsAlpha },
+        )
+    }
+    val captionInset = if (row?.hasAction == true) bottomInset + TRANSLATION_ACTION_HEIGHT + MeeshySpacing.xs else bottomInset
     val transcriptText = chrome.transcript.text(currentItem?.storyEffects, viewModel.transcriptLanguageChain())
     if (decorationsAlpha <= 0f) {
         Unit
     } else if (transcriptText != null) {
-        StoryTranscriptCaption(transcriptText, bottomInset, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = decorationsAlpha })
+        StoryTranscriptCaption(transcriptText, captionInset, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = decorationsAlpha })
     } else if (slide != null && slide.text.isNotBlank()) {
         StoryCaptionOverlay(
             text = slide.text,
@@ -110,7 +128,7 @@ internal fun BoxScope.StoryCommentsOverlayHost(
             validUsernames = currentItem?.validMentionUsernames,
             storyId = slide.id,
             linkSource = currentItem?.content,
-            bottomInset = bottomInset,
+            bottomInset = captionInset,
             topChromeReserve = with(density) {
                 StoryCaptionPlacement.topChromeReserve(WindowInsets.statusBars.getTop(this).toFloat()).toDp()
             },

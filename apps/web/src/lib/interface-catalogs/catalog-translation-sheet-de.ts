@@ -44,6 +44,14 @@ const deTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} Übersetzungen sind nicht gelungen',
   'translation_sheet.pill.see': 'Ansehen',
   'translation_sheet.pill.retry': 'Erneut versuchen',
+  'translation_sheet.pill.reported': 'Danke, gemeldet. Ihr Text wird nicht gesendet.',
+  'compose_language.askMessage': 'Diese Nachricht scheint auf {language} zu sein.',
+  'compose_language.askText': 'Dieser Text scheint auf {language} zu sein.',
+  'compose_language.send': 'Auf {language} senden',
+  'compose_language.publish': 'Auf {language} veröffentlichen',
+  'compose_language.keep': 'Auf {language} belassen',
+  'compose_language.keepElided': 'Auf {language} belassen',
+  'compose_language.dismiss': 'Schließen, ohne zu senden',
 } satisfies TranslationSheetCatalog;
 
 export default deTranslationSheet;

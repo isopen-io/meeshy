@@ -213,6 +213,7 @@ struct MoodComposerDoor: View {
         await viewModel.setStatus(
             emoji: emoji,
             content: draft.text,
+            originalLanguage: draft.originalLanguage,
             visibility: draft.visibility.rawValue,
             visibilityUserIds: draft.visibilityUserIds,
             audioUrl: draft.audioUrl,

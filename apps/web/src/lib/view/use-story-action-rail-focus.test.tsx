@@ -46,7 +46,6 @@ const storyOf = (id: string, commentCount = 0): StoryPlaybackStory => ({ id, cre
 const NOOP = () => undefined;
 const NO_HANDLERS = {};
 const NO_FORWARD = {};
-const NO_TRANSLATIONS = { available: false, onOpen: NOOP };
 
 function Reader({ story }: { readonly story: StoryPlaybackStory }) {
   const rail = useStoryActionRail({
@@ -60,7 +59,6 @@ function Reader({ story }: { readonly story: StoryPlaybackStory }) {
     openComments: NOOP,
     ownerHandlers: NO_HANDLERS,
     forwardHandlers: NO_FORWARD,
-    translations: NO_TRANSLATIONS,
   });
   const keeper = useStoryFocusKeeper();
   return (

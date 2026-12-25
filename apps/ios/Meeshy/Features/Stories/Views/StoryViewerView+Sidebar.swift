@@ -58,25 +58,11 @@ struct StoryActionSidebarView: View {
     let storyRepostCount: Int
     let isStoryCommentsEmpty: Bool
     let storyHasAudibleSound: Bool
-    let storyHasTranslatableContent: Bool
     let isGlobalMuted: Bool
-    let availableTranslationLanguages: [TranslationLanguage]
-    /// Langue d'exploration en cours (`nil` = la chaine préférée de l'utilisateur
-    /// s'applique, aucun override). Marque le drapeau correspondant dans le strip
-    /// pour que « quelle langue je lis » soit lisible d'un coup d'œil.
-    let activeLanguageCode: String?
-    /// Langue effectivement affichée (résolue) — alimente le badge accolé au
-    /// bouton « Abc ». Remplace l'ancien badge (EN) du coin bas-gauche
-    let displayedLanguageCode: String?
-    /// Prisme « Exploration » : affiche la story dans la langue choisie (override éphémère).
-    /// `nil` revient à la chaîne préférée du lecteur (#12646).
-    let onSelectLanguageOverride: (String?) -> Void
 
     @Binding var showEmojiStrip: Bool
     @Binding var showFullEmojiPicker: Bool
     @Binding var showCommentsOverlay: Bool
-    @Binding var showLanguageOptions: Bool
-    @Binding var showFullLanguagePicker: Bool
     @Binding var showViewersSheet: Bool
     @Binding var isGlobalMutedBinding: Bool
     @Binding var sharedContentWrapper: SharedContentWrapper?
@@ -89,9 +75,6 @@ struct StoryActionSidebarView: View {
     /// Envoie la réaction ; le CGRect est le cadre (dans StoryScrubSpace) de la
     /// tuile d'origine du vol — nil = pop sur place depuis le cœur (tap direct).
     let triggerStoryReaction: (String, CGRect?) -> Void
-    /// Vrai pendant un scrub longpress→drag sur le rail (pause le timer,
-    /// neutralise la navigation du canvas).
-    let onScrubStateChanged: (Bool) -> Void
     let pauseTimer: () -> Void
     let loadStoryComments: () -> Void
 
@@ -114,10 +97,7 @@ struct StoryActionSidebarView: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
-    @State private var scrubHoveredLanguageIndex: Int?
     @State private var reactionTileFrames: [Int: CGRect] = [:]
-    @State private var languageTileFrames: [Int: CGRect] = [:]
-    @State private var isScrubbingLanguages = false
 
     /// Plan du rail FIGÉ à l'entrée du slide (voir `StoryActionRailPlan`).
     /// Re-résolu UNIQUEMENT au changement de story — jamais sur une mise à
@@ -147,7 +127,6 @@ struct StoryActionSidebarView: View {
             isPublicStory: currentStory?.isPublic == true,
             hasAudibleSound: storyHasAudibleSound,
             commentCount: commentCount,
-            hasTranslatableContent: storyHasTranslatableContent,
             isRepublishable: StoryActionRailPlan.isRepublishable(visibility: currentStory?.visibility),
             isPending: currentStory.map { PendingStoryMarker.isPending(storyId: $0.id) } ?? false
         )
@@ -162,8 +141,7 @@ struct StoryActionSidebarView: View {
             action,
             live: StoryRailContour.Live(soundOn: !isGlobalMuted,
                                         reactionBarOpen: showEmojiStrip,
-                                        commentsOpen: showCommentsOverlay,
-                                        languagesOpen: showLanguageOptions || showFullLanguagePicker),
+                                        commentsOpen: showCommentsOverlay),
             participation: participationStore.participation(for: currentStory?.id,
                                                             hasReacted: storyCurrentUserHasReacted)
         )
@@ -200,29 +178,6 @@ struct StoryActionSidebarView: View {
     private func toggleReactionBar() {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             showEmojiStrip.toggle()
-        }
-    }
-
-    /// Longpress (0.25 s) → la barre de langues surgit → drag continu SANS
-    /// lever le doigt : survol des tuiles (×1.35 rebond via highlightedIndex),
-    /// sélection au relâchement (« + » = liste complète ; hors barre = barre
-    /// posée). Posé en `.highPriorityGesture` sur le bouton : un tap court
-    /// (< 0.25 s) fait échouer le longpress et laisse le Button réagir
-    /// normalement ; un longpress capture la séquence — le canvas ne voit rien,
-    /// le swipe de navigation est donc structurellement neutralisé.
-    /// Ouvre la barre au moment où le longpress est ACQUIS. Appelé des cas
-    /// `.first(true)` ET `.second(true, _)` : en pratique SwiftUI ne livre
-    /// souvent JAMAIS `.first(true)` — la séquence saute directement à
-    /// `.second(true, nil)` quand le longpress aboutit (prouvé au log HID
-    /// 2026-08-11 : premier onChanged = `second(true, nil)`). Ne traiter que
-    /// `.first(true)` laissait la barre fermée à jamais.
-    private func beginLanguageScrubIfNeeded() {
-        guard !isScrubbingLanguages else { return }
-        isScrubbingLanguages = true
-        onScrubStateChanged(true)
-        HapticFeedback.light()
-        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-            showLanguageOptions = true
         }
     }
 
@@ -272,49 +227,6 @@ struct StoryActionSidebarView: View {
             }
             .onEnded { _ in
                 reactionStripOwnsDrag = false
-            }
-    }
-
-    private var languageScrubGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0.25)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named(StoryScrubSpace.name)))
-            .onChanged { value in
-                switch value {
-                case .first(true):
-                    beginLanguageScrubIfNeeded()
-                case .second(true, let drag):
-                    beginLanguageScrubIfNeeded()
-                    guard let drag else { return }
-                    let hovered = StoryScrubSelectionResolver.hoveredIndex(
-                        tileFrames: languageTileFrames,
-                        point: drag.location,
-                        verticalTolerance: 16)
-                    if hovered != scrubHoveredLanguageIndex { HapticFeedback.light() }
-                    scrubHoveredLanguageIndex = hovered
-                default:
-                    break
-                }
-            }
-            .onEnded { _ in
-                let hovered = scrubHoveredLanguageIndex
-                isScrubbingLanguages = false
-                onScrubStateChanged(false)
-                scrubHoveredLanguageIndex = nil
-                switch StoryScrubSelectionResolver.release(hoveredIndex: hovered, tileCount: availableTranslationLanguages.count) {
-                case .select(let index):
-                    onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: availableTranslationLanguages[index].id,
-                                                                            current: activeLanguageCode))
-                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                        showLanguageOptions = false
-                    }
-                case .expand:
-                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                        showLanguageOptions = false
-                        showFullLanguagePicker = true
-                    }
-                case .keepOpen:
-                    break
-                }
             }
     }
 
@@ -455,7 +367,6 @@ struct StoryActionSidebarView: View {
             imagerButton
             StoryExportRailControl(story: currentStory, saveService: saveService)
             commentsButton
-            translationsButton
         }
     }
 
@@ -689,78 +600,6 @@ struct StoryActionSidebarView: View {
                     loadStoryComments()
                 }
             }
-        }
-    }
-
-    // Traductions — ouvre la BARRE RAPIDE horizontale des langues
-    // prêtes. Le tap toggle
-    //    `showLanguageOptions` ; la barre (rendue au-dessus du composer)
-    //    porte les langues prêtes + un « + » à droite qui ouvre la
-    //    liste complète (`showFullLanguagePicker`). Un badge accolé
-    //    montre la langue courante — il remplace le badge (EN) qui était
-    //    ancré en bas-gauche du canvas.
-    @ViewBuilder
-    private var translationsButton: some View {
-        if railPlan.showsTranslations {
-            StoryActionButton(
-                icon: "textformat.abc",
-                label: String(localized: "story.viewer.action.translations", defaultValue: "Traductions", bundle: .main),
-                isActive: showLanguageOptions || showFullLanguagePicker,
-                outlineTint: outlineTint(.translations),
-                handlesTapViaGesture: true
-            ) {
-                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                    showLanguageOptions.toggle()
-                }
-            }
-            .highPriorityGesture(languageScrubGesture)
-            .overlay(alignment: .topLeading) {
-                if let code = displayedLanguageCode, !code.isEmpty {
-                    MeeshyBadge(.code(code.uppercased()), surface: .solid, kind: .accent, size: .s18)
-                        .offset(x: -18, y: -2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            // Barre rapide des langues — surgit À GAUCHE du bouton, EXACTEMENT
-            // comme le strip de réactions au-dessus (même overlay trailing,
-            // même transition scale-depuis-trailing, même offset -56). Défile
-            // horizontalement si la liste dépasse ; le « + » ouvre la liste
-            // complète.
-            .overlay(alignment: .trailing) {
-                if showLanguageOptions {
-                    StoryLanguageQuickBar(
-                        languages: availableTranslationLanguages,
-                        activeLanguageCode: activeLanguageCode ?? displayedLanguageCode,
-                        onSelect: { lang in
-                            onSelectLanguageOverride(StoryLanguageQuickBar.override(afterTapping: lang, current: activeLanguageCode))
-                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                showLanguageOptions = false
-                            }
-                        },
-                        onOpenFullPicker: {
-                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                showLanguageOptions = false
-                                showFullLanguagePicker = true
-                            }
-                        },
-                        highlightedIndex: scrubHoveredLanguageIndex,
-                        scrubFrameSpace: StoryScrubSpace.name,
-                        onTileFrames: { languageTileFrames = $0 }
-                    )
-                    // Comme la barre de réaction : la pilule ÉPOUSE son contenu, et
-                    // quand la liste DÉFILE elle revendique le glissé horizontal, que
-                    // le lecteur prendrait sinon pour un changement de groupe (#12646).
-                    .fixedSize()
-                    .simultaneousGesture(reactionStripDragGesture)
-                    .transition(.asymmetric(
-                        insertion: .scale(scale: 0.8, anchor: .trailing).combined(with: .opacity),
-                        removal: .opacity
-                    ))
-                    .offset(x: FullscreenChromeMetrics.reactionStripLeadingOffset)
-                }
-            }
-            .zIndex(10)
         }
     }
 

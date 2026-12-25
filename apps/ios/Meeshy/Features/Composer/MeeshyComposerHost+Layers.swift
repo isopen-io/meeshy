@@ -117,6 +117,11 @@ struct ComposerHostChromeLayer: ViewModifier {
     func body(content: Content) -> some View {
         host.composerChrome(content)
             .feedbackToastOverlay()
+            // Sur un nœud à elle : une présentation par vue (#4996).
+            .background {
+                Color.clear.modifier(ComposeLanguageQuestionSheet(question: host.$publicationLanguage.gate.question,
+                                                                  onAnswer: ComposerHostLanguage(host: host).answer))
+            }
     }
 }
 

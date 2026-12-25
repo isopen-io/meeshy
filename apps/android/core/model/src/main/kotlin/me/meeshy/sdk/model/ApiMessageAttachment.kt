@@ -184,3 +184,6 @@ object LossyApiMessageAttachmentListSerializer :
 /** Saveur `List<…>? = null` : l'absence reste `null`, jamais une liste vide inventée. */
 object LossyApiMessageAttachmentListOrNullSerializer :
     KSerializer<List<ApiMessageAttachment>?> by LossyNullableListSerializer(ApiMessageAttachment.serializer())
+
+/** Un vocal ou un son. */
+val ApiMessageAttachment.isAudio: Boolean get() = mimeType?.startsWith("audio/") == true

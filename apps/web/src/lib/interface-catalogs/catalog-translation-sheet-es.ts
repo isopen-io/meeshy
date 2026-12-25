@@ -44,6 +44,14 @@ const esTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} traducciones no se completaron',
   'translation_sheet.pill.see': 'Ver',
   'translation_sheet.pill.retry': 'Reintentar',
+  'translation_sheet.pill.reported': 'Gracias, queda señalado. Su texto no se envía.',
+  'compose_language.askMessage': 'Este mensaje parece estar en {language}.',
+  'compose_language.askText': 'Este texto parece estar en {language}.',
+  'compose_language.send': 'Enviar en {language}',
+  'compose_language.publish': 'Publicar en {language}',
+  'compose_language.keep': 'Mantener en {language}',
+  'compose_language.keepElided': 'Mantener en {language}',
+  'compose_language.dismiss': 'Cerrar sin enviar',
 } satisfies TranslationSheetCatalog;
 
 export default esTranslationSheet;

@@ -15,11 +15,28 @@ struct KernelKeptShelf: Equatable {
     /// Vide ne se dit qu'une fois tout lu : une page sans ligne, suivie d'une autre, ne le prouve pas.
     var isKnownEmpty: Bool { entries?.isEmpty == true && cursor == nil && !hasFailed }
 
+    /// Les deux puces que ces pages remplissent (#26081) : les publications d'un côté, tout le reste de l'autre.
+    enum Folder { case conversations, publications }
+
+    func entries(of folder: Folder) -> [KernelKeptEntry]? {
+        entries?.filter { $0.isPublication == (folder == .publications) }
+    }
+
+    func isKnownEmpty(_ folder: Folder) -> Bool { entries(of: folder)?.isEmpty == true && cursor == nil && !hasFailed }
+
     /// La page suivante, à la suite : une ligne déjà là ne se double pas.
     mutating func append(_ page: KernelKeptPage) {
         let known = Set((entries ?? []).map(\.id))
         entries = (entries ?? []) + page.entries.filter { !known.contains($0.id) }
         cursor = page.nextCursor
+    }
+}
+
+extension KernelKeptEntry {
+    /// Le lien d'une publication (#26059), et non un message.
+    var isPublication: Bool {
+        guard case .link(let link) = summary, case .post = link.target else { return false }
+        return true
     }
 }
 
@@ -184,7 +201,7 @@ extension KernelVaultModel {
         }
     }
 
-    static var readerLanguages: [String] { ReaderPrism.resolve(for: AuthManager.shared.currentUser) }
+    static var readerLanguages: [String] { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message) }
 
     // MARK: - Ouvrir, lire
 

@@ -192,11 +192,6 @@ public protocol PostServiceProviding: Sendable {
     /// La même publication par canevas, avec la VILLE d'origine (spec « ville des publications » § 1).
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost
     func createWithType(_ type: PostType, content: String, visibility: String, moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost
-    func requestTranslation(postId: String, targetLanguage: String) async throws
-    /// `POST /posts/media/:mediaId/caption/translate` — traduction à la demande de
-    /// la LÉGENDE d'un média (#6280) : un contenu distinct du texte du post, qui
-    /// revient par `media:caption-translation-updated`.
-    func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws
     func pinPost(postId: String) async throws
     func unpinPost(postId: String) async throws
     func getPostViews(postId: String, limit: Int, offset: Int) async throws -> OffsetPaginatedAPIResponse<[APIPostViewer]>
@@ -235,12 +230,4 @@ public protocol PostServiceProviding: Sendable {
     /// (`PostService+CommentSettings.swift`) : un double qui ne la surcharge
     /// pas reste conforme, et ÉCHOUE plutôt que de prétendre avoir écrit.
     func setCommentsDisabled(postId: String, disabled: Bool) async throws -> Bool
-}
-
-/// Accusé de `POST /posts/media/:mediaId/caption/translate` (#6280) :
-/// `{ requested: true, targetLanguage }` — un booléen voisin d'une chaîne, que
-/// `[String: String]` ne décode pas.
-struct MediaCaptionTranslationRequestAck: Decodable, Sendable {
-    let requested: Bool?
-    let targetLanguage: String?
 }

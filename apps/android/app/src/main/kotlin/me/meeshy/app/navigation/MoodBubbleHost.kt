@@ -53,6 +53,7 @@ internal fun MoodBubbleHost(
     republishSeed?.let { seed ->
         StatusComposerSheet(
             initialDraft = seed,
+            languageOf = statusesViewModel::moodLanguage,
             onPublish = { request ->
                 statusesViewModel.setStatus(
                     emoji = request.emoji,
@@ -63,6 +64,7 @@ internal fun MoodBubbleHost(
                     viaUsername = request.viaUsername,
                     visibilityUserIds = request.visibilityUserIds,
                     mentions = request.mentions,
+                    originalLanguage = request.originalLanguage,
                 )
                 republishSeed = null
             },

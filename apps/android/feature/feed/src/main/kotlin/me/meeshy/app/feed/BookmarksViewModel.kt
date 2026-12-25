@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PostEngagementPatch
@@ -94,7 +95,7 @@ class BookmarksViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(listState, sessionRepository.currentUser, status, actions.state) { list, user, st, gestures ->
+            combine(listState, sessionRepository.currentUser.followingTranslationDisplay(), status, actions.state) { list, user, st, gestures ->
                 project(list, user, st, gestures)
             }.collect { projected -> _state.value = projected }
         }
@@ -298,7 +299,7 @@ class BookmarksViewModel @Inject constructor(
     ): BookmarksUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = list.posts.map {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, gestures.languageOverrides[it.id], currentUserId = user?.id)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id)
                 .copy(isBookmarked = true)
         }
         val showSkeleton = st.isLoading && !list.hasLoaded && projected.isEmpty() && st.error == null

@@ -45,15 +45,15 @@ struct StoryViewerSheets: ViewModifier {
     @State private var pendingComposeTarget: ComposerSeedTarget?
     /// La story dont le rendu est en vol pour la feuille du système.
     @State private var savingStoryId: String?
-    /// « Ajouter au Kernel » (#22451, G4) : une story est une publication, son
+    /// « Ajouter au Kernel » (#26059) : une story se garde par son lien, son
     /// portillon est ouvert comme celui d'« Enregistrer ».
     @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     /// La story reste en pause jusqu'à la fin du geste : feuille refermée,
     /// ou échec dit sans feuille.
-    private func keepInKernel(_ requests: [MediaSaveRequest]) {
+    private func keepInKernel(_ mark: KernelPublicationMark) {
         Task {
-            await kernelKeep.keepInKernel(requests, source: .publication)
+            await kernelKeep.keepInKernel(mark)
             if kernelKeep.kernelBatch == nil { resumeTimer() }
         }
     }
@@ -64,8 +64,8 @@ struct StoryViewerSheets: ViewModifier {
         guard demanderComposer != nil, let story = currentStory,
               let cible = ComposerSeedTarget(
                   story: story,
-                  // Défaut de COMPOSITION (langue proposée au composer, repli « fr ») — pas une lecture (#11832).
-                  preferredLanguages: AuthManager.shared.currentUser?.preferredContentLanguages ?? []
+                  // Le composer reprend le texte que la story montre (#26318).
+                  preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story)
               ) else { return nil }
         return { pendingComposeTarget = cible }
     }
@@ -179,11 +179,11 @@ struct StoryViewerSheets: ViewModifier {
 /// L'en-tête DEMANDE « Ajouter au Kernel » ; le lecteur garde. `nil` hors du
 /// lecteur : l'entrée n'existe pas.
 private struct StoryKernelKeepKey: EnvironmentKey {
-    static let defaultValue: (([MediaSaveRequest]) -> Void)? = nil
+    static let defaultValue: ((KernelPublicationMark) -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    var storyKernelKeep: (([MediaSaveRequest]) -> Void)? {
+    var storyKernelKeep: ((KernelPublicationMark) -> Void)? {
         get { self[StoryKernelKeepKey.self] }
         set { self[StoryKernelKeepKey.self] = newValue }
     }

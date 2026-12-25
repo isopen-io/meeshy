@@ -253,7 +253,8 @@ struct CallTranscriptSection: View {
     var listMaxHeight: CGFloat? = nil
 
     @State private var naturalListHeight: CGFloat = 0
-    @State private var showOriginalText = false
+    /// Le journal s'ouvre sur la version que le réglage du lecteur dit ; l'autre reste à un toucher (#26318).
+    @State private var showOriginalText = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .transcript).isEmpty
     @State private var showDeleteConfirmation = false
     @State private var retentionNotice: CallTranscriptRetentionNotice = .hidden
     @State private var openNoteID: String?

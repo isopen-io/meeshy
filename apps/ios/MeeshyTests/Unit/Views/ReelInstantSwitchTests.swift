@@ -169,13 +169,19 @@ final class ReelInstantSwitchTests: XCTestCase {
                            "\(file.lastPathComponent) élit une langue LUE sur les défauts de composition : ReaderPrism.resolve(for:)")
         }
 
-        let wired = ["Main/Views/ReelPageView.swift", "Main/Views/ReelsPlayerView+Scene.swift", "Main/Views/ReelFeedCard.swift",
+        let wired = ["Main/Views/ReelsPlayerView+Scene.swift", "Main/Views/ReelFeedCard.swift",
                      "Main/Views/ReelPrewarm.swift", "Main/ViewModels/ReelsViewModel.swift", "Navigation/ReelNotificationOpener.swift"]
         for path in wired {
             let source = try String(contentsOf: appRoot.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
                           "\(path) doit lire le Prisme strict du lecteur")
         }
+        // La page d'un réel passe par la feuille de traduction unique (#26315), qui porte la descente stricte.
+        let page = try String(contentsOf: appRoot.appendingPathComponent("Main/Views/ReelPageView.swift"), encoding: .utf8)
+        XCTAssertTrue(page.contains("var translation = SocialTranslation()"), "la page d'un réel élit sa langue par SocialTranslation")
+        let shared = try String(contentsOf: appRoot.appendingPathComponent("Main/Services/SocialTranslation.swift"), encoding: .utf8)
+        XCTAssertTrue(shared.contains("ReaderPrism.resolve(for: reader())"), "SocialTranslation descend le Prisme strict du lecteur")
+        XCTAssertFalse(shared.contains("preferredContentLanguages"), "SocialTranslation n'élit rien sur les défauts de composition")
     }
 
     // MARK: - Mesure

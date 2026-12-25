@@ -181,7 +181,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var hadPreviousConnection = false
     private let heartbeat = SocketHeartbeat()
     private let transportRetirement = SocketTransportRetirement()
-    var translationBuffer = TranslationRequestBuffer()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
     private init() {
@@ -387,11 +386,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         for convId in roomsToRejoinOnConnect() {
             socket?.emit("conversation:join", ["conversationId": convId])
         }
-
-        // Replay user-triggered translation requests that arrived during
-        // the disconnect window. The gateway will route them to whichever
-        // conversation rooms we just re-joined.
-        flushBufferedTranslationRequests()
 
         if wasReconnect {
             Logger.socket.info("MessageSocket reconnected — re-joined \(self.joinedConversations.count) room(s)")

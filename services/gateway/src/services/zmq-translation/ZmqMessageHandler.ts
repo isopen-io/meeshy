@@ -819,6 +819,7 @@ export class ZmqMessageHandler extends EventEmitter {
       postId: event.postId,
       textObjectIndex: event.textObjectIndex,
       translations: event.translations,
+      ...(event.sourceVersion ? { sourceVersion: event.sourceVersion } : {}),
     });
   }
 

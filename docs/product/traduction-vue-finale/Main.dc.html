@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Où on en est</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:2300px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:40px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1180px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Décisions tranchées · relue sur dev 2680c146 avec #26408 · 25 décembre 2026</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:50px;line-height:1.08;font-weight:700">Les trois clients ont le même geste. Reste à le mettre à l'échelle de la conversation, et à lui faire dire ce qui se passe.</h1>
+    <p style="margin:0;font-size:19px;line-height:1.55;color:#374151">Depuis la révision d'hier soir, #26408 a fait entrer Android et les stories dans la marque et la feuille uniques, posé la question de langue à l'envoi sur les trois clients, et branché « Traduction incorrecte » sans garder aucun texte. Les neuf décisions sont tranchées (planche 8) et chaque lot a son issue. Cette planche dit ce qui tient, ce qui vient d'arriver, et ce qui reste.</p>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px">
+    <div style="background:#FFFFFF;border:1px solid #BBF7D0;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">ARRIVÉ AVEC #26408</span><span style="font-size:13px;font-weight:600;color:#4B5563">1 032 fichiers, trois clients</span></div>
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:24px;line-height:1.2">Android, la story, l'envoi</h2>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Android héberge la marque et la feuille dans la conversation, le fil, les réels, les stories et les commentaires ; son kit a la densité <code>action</code>, le verbe de l'hôte et l'appui long. La story a quitté ses drapeaux sur les trois clients. Une langue reconnue à l'envoi pose une question au lieu de s'appliquer seule.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#E0E7FF;color:#3730A3;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">TIENT BIEN</span><span style="font-size:13px;font-weight:600;color:#4B5563">à ne pas retoucher</span></div>
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:24px;line-height:1.2">Le soin de l'exécution sur iOS</h2>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Une rangée ne se re-mesure pas pendant qu'on fait défiler, elle attend la pose. Le fil reste ancré en bas quand une bulle grandit en se traduisant. Le fondu respecte « Réduire les animations ». Un texte modifié fait tomber ses versions périmées. Un contenu protégé ne part jamais au serveur.</p>
+    </div>
+    <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:center;gap:10px"><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px">RESTE</span><span style="font-size:13px;font-weight:600;color:#4B5563">dix lots, dix issues</span></div>
+      <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:24px;line-height:1.2">L'échelle, les états, la voix, l'accès</h2>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#374151">Deux écarts d'iOS avec le web et Android (une marque par suite, la marque sous le texte). Trois lois à écrire une fois pour les trois clients (les états, l'offre de conversation, la rangée de la feuille). Les mots du vocal, le lecteur d'écran, et quatre pièces clientes à remonter dans <code>packages/shared</code>.</p>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Ce qui est fait, ce qui reste</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:30%">Sujet</th><th scope="col" style="width:17%">Dans le code</th><th scope="col" style="width:53%">Ce que j'ai lu</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">L'original partout</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>La porte passe devant les messages, le fil, les réels, les commentaires, les légendes, les stories, l'aperçu de liste, le widget, l'extension de notification et la recherche.</td></tr>
+        <tr><th scope="row">La marque au pied, verbe seul</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>Le glyphe et « Voir en français », une cible de 44 pt qui déborde sans pousser la rangée. Sur les trois clients depuis #26408.</td></tr>
+        <tr><th scope="row">Une seule feuille</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>K58 pour le message, la publication, le commentaire, le réel, la légende, l'écran audio et, depuis #26408, la story.</td></tr>
+        <tr><th scope="row">Des demandes qui durent</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>Un registre par compte, relancé au retour de l'app et du réseau ; une demande sans nouvelle expire après trente minutes.</td></tr>
+        <tr><th scope="row">La question de langue à l'envoi</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>Posée à l'envoi, une fois par brouillon, sur les trois clients (#26408). Une langue détectée ne s'applique plus en silence.</td></tr>
+        <tr><th scope="row">« Traduction incorrecte »</th><td><span style="background:#DCFCE7;color:#166534;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px">FAIT</span></td><td>La paire, le moteur et le type de contenu partent vers des compteurs par paire ; jamais le texte (#26408).</td></tr>
+        <tr><th scope="row">Une marque par suite de messages</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26424</span></td><td>Le web et Android le font. Dans les bulles iOS, chaque message porte encore la sienne.</td></tr>
+        <tr><th scope="row">La marque sous le texte d'un post et d'un commentaire</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26425</span></td><td>Le web et Android la posent sous le texte. iOS la porte dans l'en-tête et sous le nom de l'auteur.</td></tr>
+        <tr><th scope="row">Dire l'attente, l'échec, l'indisponible</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26426</span></td><td>La loi ne rend que <code>ready</code>, <code>request</code> et <code>pending</code>. Un échec sous les yeux rend « Voir en français » sans un mot.</td></tr>
+        <tr><th scope="row">Régler la conversation depuis le fil</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26427, #26428</span></td><td>Le réglage d'une conversation est à quatre gestes du fil, et rien n'y conduit.</td></tr>
+        <tr><th scope="row">Le verbe et la voix d'un vocal</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26429</span></td><td>« Voir » sous un contenu qu'on écoute ; rien ne nomme une voix de synthèse ou clonée.</td></tr>
+        <tr><th scope="row">La langue dite au lecteur d'écran</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26430</span></td><td>Le web pose l'attribut <code>lang</code>. iOS et Android ne disent la langue d'aucun texte.</td></tr>
+        <tr><th scope="row">La langue de l'interface préparée par le serveur</th><td><span style="background:#FEF3C7;color:#92400E;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap">RESTE · #26322</span></td><td>Les cibles de la passerelle n'ont pas bougé ; c'est une décision ouverte du porteur, avec une recommandation.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Sept endroits où faire mieux, du plus utile au plus discret</h2>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 3</div><h3 style="margin:0;font-size:17px;line-height:1.3">L'échelle du geste</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Un toucher par bulle sur iOS ; un par suite, puis l'offre de traduire toute la conversation au deuxième geste.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 4</div><h3 style="margin:0;font-size:17px;line-height:1.3">Les états de la marque</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">« En cours » est grisé comme un bouton éteint, hors ligne se confond avec lui, l'échec est muet.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 5</div><h3 style="margin:0;font-size:17px;line-height:1.3">La voix</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Sous un vocal, la marque dit « Voir ». Et rien ne signale qu'on écoute une voix de synthèse ou clonée.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 5</div><h3 style="margin:0;font-size:17px;line-height:1.3">Une seule place</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Publication et commentaire portent la marque au-dessus du texte sur iOS, dessous ailleurs. L'aperçu de liste reste sans signe.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 6</div><h3 style="margin:0;font-size:17px;line-height:1.3">Lire sans les yeux, lire en grand</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Aucun texte ne dit sa langue à VoiceOver ni à TalkBack, qui reçoivent maintenant des originaux.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 7</div><h3 style="margin:0;font-size:17px;line-height:1.3">L'arrière-plan</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Ce que le serveur prépare d'avance, et les délais d'une demande.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 8</div><h3 style="margin:0;font-size:17px;line-height:1.3">Le contrat</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Quatre pièces vivent en trois copies sans vecteur commun. Les neuf décisions, tranchées, et l'ordre des lots.</p></div>
+      <div style="background:#EEF2FF;border:1px solid #C7D2FE;border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#3730A3">LIMITES</div><h3 style="margin:0;font-size:17px;line-height:1.3">Lu, pas lancé</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Rien n'a été compilé ni essayé sur un appareil. Ce qui tient au rendu réel est marqué « à vérifier sur appareil ».</p></div>
+    </div>
+    <p style="margin:0;font-size:13px;line-height:1.5;color:#4B5563">Relevé sur <code>dev</code> au commit <code>2680c146</code> avec la PR #26408 (<code>39568d97</code>). L'état de chaque lot se lit dans son issue, dans le jalon « On lit l'original par défaut, et sa langue est à un geste » ; cette planche ne le suit pas.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2300}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

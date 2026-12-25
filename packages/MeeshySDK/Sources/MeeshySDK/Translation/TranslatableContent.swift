@@ -99,8 +99,13 @@ public extension TranslatableContent {
     }
 
     init(comment: FeedComment, postId: String) {
+        self.init(comment: comment, in: .post(postId: postId, commentId: comment.id))
+    }
+
+    /// Un commentaire se traduit de même sous une publication ou sous une story ; seul l'endroit où il se lit change.
+    init(comment: FeedComment, in place: TranslationRequestLedger.Place) {
         self.init(
-            target: .init(kind: .comment, id: comment.id), place: .post(postId: postId, commentId: comment.id), kind: .comment,
+            target: .init(kind: .comment, id: comment.id), place: place, kind: .comment,
             text: comment.content, originalLanguage: comment.originalLanguage,
             translations: (comment.translations ?? [:]).mapValues(\.text),
             isProtected: !comment.effects.flags.isDisjoint(with: .lifecycleMask)

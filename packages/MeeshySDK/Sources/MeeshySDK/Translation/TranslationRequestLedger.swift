@@ -9,11 +9,13 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
     public enum Place: Codable, Equatable, Sendable {
         case message(conversationId: String, messageId: String)
         case post(postId: String, commentId: String?)
+        case story(storyId: String, commentId: String?)
 
         public var contentId: String {
             switch self {
             case .message(_, let messageId): messageId
             case .post(let postId, let commentId): commentId ?? postId
+            case .story(let storyId, let commentId): commentId ?? storyId
             }
         }
     }
@@ -25,6 +27,13 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         public var isAnnounced: Bool
         /// Le serveur ne l'a pas encore, et peut la recevoir : elle repart au prochain retour.
         public var isUnsent: Bool
+
+        public init(request: TranslationRequest, place: Place?, isAnnounced: Bool, isUnsent: Bool) {
+            self.request = request
+            self.place = place
+            self.isAnnounced = isAnnounced
+            self.isUnsent = isUnsent
+        }
 
         public var key: String { TranslationRequestLedger.key(request.target, language: request.targetLanguage) }
         public var contentId: String { place?.contentId ?? request.target.id }

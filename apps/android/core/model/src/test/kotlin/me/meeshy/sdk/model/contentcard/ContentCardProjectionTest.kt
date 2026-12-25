@@ -8,10 +8,14 @@ import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.PostType
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /** Le post servi au lecteur devient la carte (contrat #19331 § 2 et § 4) : genre, auteur, texte du Prisme, média, compteurs. */
 class ContentCardProjectionTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private data class Reader(
         override val systemLanguage: String?,

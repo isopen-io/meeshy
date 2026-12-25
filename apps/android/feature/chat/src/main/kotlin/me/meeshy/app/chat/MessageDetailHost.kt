@@ -1,6 +1,5 @@
 package me.meeshy.app.chat
 
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
@@ -13,7 +12,7 @@ import androidx.compose.ui.graphics.Color
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * Hosts the per-message fiches in a single [ModalBottomSheet]. The reactions, languages and
+ * Hosts the per-message fiches in a single [ModalBottomSheet]. The reactions and
  * report fiches are driven by the chat state (their content is passed through the slots); the
  * other routes are served by [extra], inert by default so an entry is only offered once a
  * renderer exists. Exactly one route is shown, whatever its origin.
@@ -24,7 +23,6 @@ internal fun MessageDetailHost(
     route: MessageDetailRoute?,
     onDismiss: (MessageDetailRoute) -> Unit,
     reactions: @Composable (MessageDetailRoute.Reactions) -> Unit,
-    languages: @Composable (MessageDetailRoute.Languages) -> Unit,
     report: @Composable (MessageDetailRoute.Report) -> Unit,
     modifier: Modifier = Modifier,
     extra: @Composable (MessageDetailRoute) -> Unit = {},
@@ -33,7 +31,6 @@ internal fun MessageDetailHost(
     val active = route ?: return
     when (active) {
         // These two fiches already own their ModalBottomSheet.
-        is MessageDetailRoute.Languages -> languages(active)
         is MessageDetailRoute.Report -> report(active)
         else -> ModalBottomSheet(
             onDismissRequest = { onDismiss(active) },

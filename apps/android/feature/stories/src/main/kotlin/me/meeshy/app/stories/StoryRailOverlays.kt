@@ -38,12 +38,10 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.meeshy.ui.component.EmojiQuickStrip
-import me.meeshy.ui.component.LanguageQuickOption
-import me.meeshy.ui.component.LanguageQuickStrip
 
 /**
  * Propriétaire : lot story-viewer-decomposition-and-nav-graph. Tout ce qui flotte à côté du rail d'actions :
- * le contrôleur de balayage (cœur et langues), les deux barres ancrées, le vol d'un emoji vers le cœur.
+ * le contrôleur de balayage du cœur, sa barre ancrée, le vol d'un emoji vers le cœur.
  * Un lot qui ajoute une barre ou un geste de rail étend CE fichier ; l'état de balayage n'entre pas dans
  * `StoryViewerUiState`.
  */
@@ -54,38 +52,28 @@ internal class StoryRailController(
     private val haptics: HapticFeedback,
     private val density: Density,
 ) {
-    var scrubKind by mutableStateOf<StoryScrubKind?>(null)
+    var scrubbing by mutableStateOf(false)
     var reactionBarVisible by mutableStateOf(false)
-    var languageBarVisible by mutableStateOf(false)
     var hoveredIndex by mutableStateOf<Int?>(null)
     val reactionTileBounds = mutableStateMapOf<Int, Rect>()
-    val languageTileBounds = mutableStateMapOf<Int, Rect>()
     var heartBounds by mutableStateOf<Rect?>(null)
-    var languageButtonBounds by mutableStateOf<Rect?>(null)
     var showFullEmojiPicker by mutableStateOf(false)
     var reactionFlight by mutableStateOf<ReactionFlight?>(null)
     var heartBouncePulse by mutableIntStateOf(0)
     var boxOriginInRoot by mutableStateOf(Offset.Zero)
     private var flightSerial by mutableIntStateOf(0)
 
-    val overlayActive: Boolean get() = reactionBarVisible || languageBarVisible || scrubKind != null
+    val overlayActive: Boolean get() = reactionBarVisible || scrubbing
 
     fun closeBars() {
         reactionBarVisible = false
-        languageBarVisible = false
         hoveredIndex = null
     }
 
-    fun toggleLanguageBar() = toggleBar(StoryScrubKind.Languages)
-
     /** Toucher le cœur OUVRE la barre de réactions (iOS `toggleReactionBar`) : l'émoji part au toucher d'une tuile. */
-    fun toggleReactionBar() = toggleBar(StoryScrubKind.Reactions)
-
-    private fun toggleBar(kind: StoryScrubKind) {
-        val next = StoryRailOpenBars(reactionBarVisible, languageBarVisible).afterTap(kind)
+    fun toggleReactionBar() {
         hoveredIndex = null
-        reactionBarVisible = next.reactions
-        languageBarVisible = next.languages
+        reactionBarVisible = !reactionBarVisible
     }
 
     fun openFullPicker() {
@@ -108,40 +96,27 @@ internal class StoryRailController(
 
     fun handleScrub(event: StoryScrubEvent) {
         when (event) {
-            is StoryScrubEvent.Started -> onScrubStarted(event.kind)
+            is StoryScrubEvent.Started -> onScrubStarted()
             is StoryScrubEvent.Moved -> onScrubMoved(event)
             StoryScrubEvent.Ended -> onScrubEnded()
             StoryScrubEvent.Cancelled -> {
-                scrubKind = null
+                scrubbing = false
                 closeBars()
             }
         }
     }
 
-    private fun onScrubStarted(kind: StoryScrubKind) {
+    private fun onScrubStarted() {
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-        scrubKind = kind
-        when (kind) {
-            StoryScrubKind.Reactions -> {
-                reactionBarVisible = true
-                languageBarVisible = false
-            }
-            StoryScrubKind.Languages -> {
-                languageBarVisible = true
-                reactionBarVisible = false
-            }
-        }
+        scrubbing = true
+        reactionBarVisible = true
         hoveredIndex = null
     }
 
     private fun onScrubMoved(event: StoryScrubEvent.Moved) {
-        val bounds = when (scrubKind) {
-            StoryScrubKind.Reactions -> reactionTileBounds
-            StoryScrubKind.Languages -> languageTileBounds
-            null -> return
-        }
+        if (!scrubbing) return
         val tolerance = with(density) { 16.dp.toPx() }
-        val next = ScrubHitResolver.hoveredIndex(bounds, event.rootPosition, tolerance)
+        val next = ScrubHitResolver.hoveredIndex(reactionTileBounds, event.rootPosition, tolerance)
         if (next != hoveredIndex) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
@@ -149,42 +124,16 @@ internal class StoryRailController(
     }
 
     private fun onScrubEnded() {
-        val kind = scrubKind
         val hovered = hoveredIndex
-        scrubKind = null
+        val wasScrubbing = scrubbing
+        scrubbing = false
         hoveredIndex = null
-        when (kind) {
-            StoryScrubKind.Reactions -> when (val release = ScrubHitResolver.release(hovered, state.value.quickReactions)) {
-                is ScrubRelease.React -> sendReaction(release.emoji, from = reactionTileBounds[hovered])
-                ScrubRelease.Expand -> openFullPicker()
-                ScrubRelease.KeepOpen -> Unit
-            }
-            StoryScrubKind.Languages -> {
-                val options = state.value.availableLanguages
-                if (hovered != null && hovered in options.indices) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    viewModel.toggleLanguageOverride(options[hovered].code)
-                    closeBars()
-                } else if (hovered != null && hovered == options.size) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    closeBars()
-                    viewModel.openLanguageExplorer()
-                }
-            }
-            null -> Unit
+        if (!wasScrubbing) return
+        when (val release = ScrubHitResolver.release(hovered, state.value.quickReactions)) {
+            is ScrubRelease.React -> sendReaction(release.emoji, from = reactionTileBounds[hovered])
+            ScrubRelease.Expand -> openFullPicker()
+            ScrubRelease.KeepOpen -> Unit
         }
-    }
-}
-
-/** Les barres ouvertes au toucher d'un bouton du rail : une seule à la fois, un second toucher la referme. */
-internal data class StoryRailOpenBars(val reactions: Boolean, val languages: Boolean) {
-    fun afterTap(kind: StoryScrubKind): StoryRailOpenBars = when (kind) {
-        StoryScrubKind.Reactions -> StoryRailOpenBars(reactions = !reactions, languages = false)
-        StoryScrubKind.Languages -> StoryRailOpenBars(reactions = false, languages = !languages)
-    }
-
-    companion object {
-        val CLOSED = StoryRailOpenBars(reactions = false, languages = false)
     }
 }
 
@@ -196,16 +145,15 @@ internal data class StoryRailOpenBars(val reactions: Boolean, val languages: Boo
  */
 internal data class ReactionFlight(val emoji: String, val from: Rect, val serial: Int)
 
-/** Les deux barres ancrées au rail (réactions, langues) et le vol d'un emoji choisi vers le cœur. */
+/** La barre de réactions ancrée au rail et le vol d'un emoji choisi vers le cœur. */
 @Composable
 internal fun BoxScope.StoryRailBars(
     rail: StoryRailController,
     state: StoryViewerUiState,
     viewModel: StoryViewerViewModel,
 ) {
-    val languageBadge = state.activeLanguageCode
     RailAnchoredBar(
-        visible = rail.reactionBarVisible || rail.scrubKind == StoryScrubKind.Reactions,
+        visible = rail.reactionBarVisible || rail.scrubbing,
         anchor = rail.heartBounds?.translate(-rail.boxOriginInRoot),
     ) {
         EmojiQuickStrip(
@@ -215,40 +163,8 @@ internal fun BoxScope.StoryRailBars(
             },
             ownReactions = state.myReactions,
             onExpand = rail::openFullPicker,
-            highlightedIndex = if (rail.scrubKind == StoryScrubKind.Reactions) rail.hoveredIndex else null,
+            highlightedIndex = if (rail.scrubbing) rail.hoveredIndex else null,
             onTileBounds = { index, rect -> rail.reactionTileBounds[index] = rect },
-        )
-    }
-
-    RailAnchoredBar(
-        visible = rail.languageBarVisible || rail.scrubKind == StoryScrubKind.Languages,
-        anchor = rail.languageButtonBounds?.translate(-rail.boxOriginInRoot),
-    ) {
-        LanguageQuickStrip(
-            options = state.availableLanguages.map {
-                LanguageQuickOption(
-                    code = it.code,
-                    flag = it.flag,
-                    label = it.label,
-                    isTranslatable = it.isTranslatable,
-                    isTranslating = it.isTranslating,
-                )
-            },
-            onSelect = { option ->
-                if (option.isTranslatable) {
-                    viewModel.requestStoryTranslation(option.code)
-                } else {
-                    viewModel.toggleLanguageOverride(option.code)
-                    rail.closeBars()
-                }
-            },
-            activeCode = languageBadge,
-            highlightedIndex = if (rail.scrubKind == StoryScrubKind.Languages) rail.hoveredIndex else null,
-            onTileBounds = { index, rect -> rail.languageTileBounds[index] = rect },
-            onOpenAll = {
-                rail.closeBars()
-                viewModel.openLanguageExplorer()
-            },
         )
     }
 

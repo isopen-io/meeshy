@@ -3,23 +3,19 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState, type CSSProperties, 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 
 import { preloadImager } from '@/components/imager-wand';
-import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
-import { Glyph, GlyphSvg } from '@/components/glyph';
+import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import { NOTIFICATIONS_GLYPHS } from '@/components/glyphs-notifications';
 import { STORY_READER_GLYPHS } from '@/components/glyphs-story-reader';
 import type { SoundCreditControl } from '@/components/background-sound-credit';
-import { prismToggleLabel } from '@/components/prism-labels';
-import { ViewerBottomBar, ViewerDisc, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
+import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from '@/components/viewer-chrome';
 import { mayCarryLink, ViewerCaption } from '@/components/viewer-caption';
 import { ViewerMenu } from '@/components/viewer-chrome-menu';
-import { usePopsOn } from '@/lib/view/use-pops';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { languageColor } from '@/lib/languages';
 import { impact } from '@/lib/view/haptics';
 
 import type { StoryCaption } from './story-parts';
@@ -152,35 +148,6 @@ export function StoryFullscreenExit({ language, onExit }: { readonly language: I
   );
 }
 
-export function StoryPrismToggle({
-  servedLanguage,
-  originalLanguage,
-  originalShown,
-  language,
-  onToggle,
-}: {
-  readonly servedLanguage: string;
-  readonly originalLanguage: string;
-  readonly originalShown: boolean;
-  readonly language: InterfaceLanguage;
-  readonly onToggle: () => void;
-}) {
-  const pops = usePopsOn(originalShown);
-  if (servedLanguage === originalLanguage) return null;
-  return (
-    <button
-      type="button"
-      data-prism-toggle=""
-      aria-pressed={originalShown}
-      aria-label={prismToggleLabel(language, 'post', originalShown)}
-      onClick={onToggle}
-      className={`${CHROME_ACTION_HIT_CLASS} pointer-events-auto`}
-    >
-      <ViewerDisc pops={pops} ink={originalShown ? languageColor(originalLanguage) : undefined} glyph={<Glyph name="translate" size={16} />} />
-    </button>
-  );
-}
-
 export function StoryTopBar({
   authorId,
   identity,
@@ -202,7 +169,7 @@ export function StoryTopBar({
   onReport,
   onDelete,
   onOptionsOpenChange,
-  prism,
+  onTranslate,
   soundDocument,
   soundControl,
 }: {
@@ -240,8 +207,8 @@ export function StoryTopBar({
   /** « Supprimer » — la sienne ; absent ⇒ aucune entrée. */
   readonly onDelete?: (() => void) | undefined;
   readonly onOptionsOpenChange?: ((open: boolean) => void) | undefined;
-  /** La pastille du Prisme (D-99, #7114) — entre l'heure et le menu, comme le fil et les commentaires ; absente quand rien n'est traduit. */
-  readonly prism?: ReactNode;
+  /** « Traduire » — la feuille de traduction (#26316) ; absent ⇒ la story n'a rien d'autre à montrer ni à demander. */
+  readonly onTranslate?: (() => void) | undefined;
   /** La scène qui joue : son crédit de son (#9678, vue `2f`) a sa propre ligne, sous le nom. */
   readonly soundDocument?: CanvasDocument | null;
   /** Présent ⇒ la note du crédit est le muet de la story (#9698) : plus de bouton « Son » au rail. */
@@ -259,7 +226,6 @@ export function StoryTopBar({
       exit={{ kind: 'close', label: translate(language, 'common.close'), onExit: onClose }}
       trailing={
         <>
-          {prism}
           <ViewerMenu
             label={translate(language, 'feed.post.more_options')}
             probe={{ 'data-story-options': '' }}
@@ -275,6 +241,7 @@ export function StoryTopBar({
                 glyph: <GlyphSvg glyph={fullscreen ? STORY_READER_GLYPHS.cornersIn : STORY_READER_GLYPHS.cornersOut} size={18} />,
                 onSelect: onToggleFullscreen,
               },
+              { key: 'translate', section: 'reading', label: translate(language, 'message.menu.translate'), glyph: <GlyphSvg glyph={GLYPHS.translate} size={18} />, onSelect: onTranslate },
               { key: 'share', section: 'making', label: translate(language, 'story.action.forward'), glyph: <GlyphSvg glyph={FEED_GLYPHS.paperPlaneTilt} size={18} />, onSelect: onShare },
               { key: 'compose', section: 'making', label: translate(language, 'media.viewer.compose'), glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.notePencil} size={18} />, onSelect: onCompose },
               { key: 'save', section: 'making', label: translate(language, 'story.action.save'), glyph: <GlyphSvg glyph={GLYPHS.downloadSimple} size={18} />, onSelect: onSave },
@@ -305,6 +272,7 @@ export function StoryBottomBar({
   content,
   mediaCaption,
   showsCaption,
+  translation,
   rail,
   onReply,
   trackingLinks,
@@ -322,6 +290,8 @@ export function StoryBottomBar({
   readonly mediaCaption: StoryCaption | null;
   /** Les légendes ne se posent que sur un MÉDIA : sur une story de texte, le texte EST la scène. */
   readonly showsCaption: boolean;
+  /** « Voir en français » (#26316), sous la légende ; elle cède avec les contrôles pendant l'appui long. */
+  readonly translation?: ReactNode;
   readonly rail: ReactNode;
   /** Absent ⇒ aucune capsule (loi 4) : la story d'autrui l'offre, la sienne non. */
   readonly onReply?: (() => void) | undefined;
@@ -335,6 +305,7 @@ export function StoryBottomBar({
 }) {
   const captionStyle = captionExpanded ? UNFOLDED_CAPTION : CLAMPED_CAPTION;
   const hasCaption = showsCaption && (content !== null || mediaCaption !== null);
+  const mark = held ? null : (translation ?? null);
   return (
     <ViewerBottomBar
       probe={{ 'data-viewer-footer': '' }}
@@ -343,10 +314,11 @@ export function StoryBottomBar({
       scrim={hasCaption ? 'soft' : 'none'}
       hidden={hidden}
       held={held}
-      {...(hasCaption
+      {...(hasCaption || mark !== null
         ? {
             caption: (
-              <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange} label={translate(language, 'action.more')}>
+              <>
+              {hasCaption ? <CaptionFold expanded={captionExpanded} onExpandedChange={onCaptionExpandedChange} label={translate(language, 'action.more')}>
                 {content === null ? null : (
                   <StoryContentCaption caption={content} trackingLinks={trackingLinks} style={captionStyle} {...(storyId === undefined ? {} : { storyId })} />
                 )}
@@ -361,7 +333,9 @@ export function StoryBottomBar({
                     lang={mediaCaption.language}
                   />
                 )}
-              </CaptionFold>
+              </CaptionFold> : null}
+              {mark === null ? null : <div data-story-translation="" className="pointer-events-auto self-start">{mark}</div>}
+              </>
             ),
           }
         : {})}

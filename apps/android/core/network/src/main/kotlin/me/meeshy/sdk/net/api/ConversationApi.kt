@@ -51,6 +51,7 @@ data class ConversationPreferencesUpdate(
     val isMuted: Boolean? = null,
     val isArchived: Boolean? = null,
     val mentionsOnly: Boolean? = null,
+    val translationDisplay: String? = null,
     /**
      * A JSON element, not a string: `null` (Kotlin) is dropped by the `explicitNulls = false` encoder and leaves
      * the category untouched, while [kotlinx.serialization.json.JsonNull] reaches the gateway as an explicit

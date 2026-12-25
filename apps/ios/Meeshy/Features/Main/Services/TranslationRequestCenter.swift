@@ -45,6 +45,7 @@ final class TranslationRequestCenter: ObservableObject {
         weak var value: (any TranslationContentHost)?
     }
 
+    let quality: TranslationQualityReporter
     private let service: any TranslationRequestsProviding
     private let storage: UserDefaults
     private let currentAccount: @MainActor () -> String?
@@ -60,8 +61,10 @@ final class TranslationRequestCenter: ObservableObject {
         storage: UserDefaults = .standard,
         currentAccount: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         now: @escaping () -> Date = Date.init,
-        announcer: any TranslationAnnouncing = TranslationAnnouncer()
+        announcer: any TranslationAnnouncing = TranslationAnnouncer(),
+        quality: TranslationQualityReporter? = nil
     ) {
+        self.quality = quality ?? TranslationQualityReporter()
         self.service = service
         self.storage = storage
         self.currentAccount = currentAccount

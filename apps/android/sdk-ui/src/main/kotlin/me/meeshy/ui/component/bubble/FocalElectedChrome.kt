@@ -17,7 +17,6 @@ import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalChipsBand
 import me.meeshy.ui.component.focal.FocalChipsBandActions
 import me.meeshy.ui.component.focal.FocalChipsBandState
-import me.meeshy.ui.component.focal.FocalFlag
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -40,8 +39,7 @@ public data class FlatRowFocus(
 
 /**
  * La bande basse de l'élu : l'adaptateur entre la bulle ([BubbleContent], [BubbleCallbacks]) et
- * [FocalChipsBand]. Les drapeaux et les détails de traduction reflètent la langue servie
- * (`LanguageChip.isActive`) ; la date suit `FocalFocusTimestamp` ([FlatRowFocus.timestampLabel]).
+ * [FocalChipsBand]. Le geste de traduction est celui de la bulle ; la date suit `FocalFocusTimestamp` ([FlatRowFocus.timestampLabel]).
  */
 @Composable
 internal fun ElectedStrip(
@@ -52,18 +50,10 @@ internal fun ElectedStrip(
 ) {
     val readTint = if (MeeshyTheme.isDark) MeeshyPalette.Indigo400 else MeeshyPalette.Indigo600
     val metaTint = if (MeeshyTheme.isDark) Color.White.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.55f)
-    val state = remember(content.messageId, content.languageStrip, content.blurReveal, content.reactions, focus.timestampLabel) {
+    val state = remember(content.messageId, content.translation, content.reactions, focus.timestampLabel) {
         FocalChipsBandState(
             messageId = content.messageId,
-            translatable = content.languageStrip.size > 1 && content.blurReveal == null,
-            flags = content.languageStrip.map { chip ->
-                FocalFlag(
-                    code = chip.code,
-                    glyph = chip.info?.flag ?: chip.code.uppercase(),
-                    description = chip.info?.name ?: chip.code,
-                    isActive = chip.isActive,
-                )
-            },
+            translation = content.translation,
             reactions = content.reactions,
             timestampLabel = focus.timestampLabel,
         )
@@ -73,7 +63,7 @@ internal fun ElectedStrip(
         accent = accent,
         actions = FocalChipsBandActions(
             onTranslationDetail = focus.onShowTranslationDetail,
-            onFlagTap = callbacks.onFlagTap,
+            onShowLanguage = callbacks.onShowLanguage,
             onAddReaction = callbacks.onAddReaction,
             onReactionToggle = callbacks.onReactionClick,
             onReactionWho = callbacks.onReactionLongPress,

@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.conversationlist
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * Les cinq états que l'aperçu d'appui long sait DIRE (miroir de `ConversationPreviewPhase`, iOS) :
@@ -96,7 +97,7 @@ data class ConversationPreviewSnapshot(
             val served = kept.mapNotNull { message ->
                 if (message.isCiphertext) return@mapNotNull null
                 val candidates = message.translations.filter { it.isEncrypted != true }
-                LanguageResolver.preferredTranslation(candidates, prefs, message.originalLanguage)
+                LanguageResolver.preferredTranslation(candidates, prefs, message.originalLanguage, ContentKind.MESSAGE, message.conversationId)
                     ?.let { message.id to it }
             }.toMap()
             return ConversationPreviewSnapshot(kept, served)

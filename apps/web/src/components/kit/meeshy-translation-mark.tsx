@@ -1,9 +1,10 @@
 import '@/styles/kit-translation-mark.css';
 import '@/styles/kit-motion.css';
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { memo } from 'react';
+import type { MouseEvent, PointerEvent, ReactNode } from 'react';
+import { memo, useRef } from 'react';
 
 import { impact } from '@/lib/view/haptics';
+import { useLongPress } from '@/lib/view/long-press';
 
 import { MeeshyGlass, type MeeshyGlassTone } from './meeshy-glass-tone';
 import {
@@ -44,6 +45,25 @@ const TRANSLATE_GLYPH = (
 );
 
 /**
+ * Tenir la marque ouvre toutes les langues : au doigt, au clic droit et par Maj+F10. Safari sur iPhone n'émet pas
+ * `contextmenu` pour un appui long, d'où le minuteur commun. Le clic que le relâcher produit ne bascule rien ;
+ * celui du clavier (`detail` nul) bascule toujours.
+ */
+function useExploring(onExplore: (() => void) | undefined) {
+  const exploredRef = useRef(false);
+  const press = useLongPress({ onOpen: () => {
+    exploredRef.current = true;
+    onExplore?.();
+  } });
+  if (onExplore === undefined) return { exploredRef, exploring: {} };
+  const onPointerDown = (event: PointerEvent<HTMLElement>): void => {
+    press.onPointerDown(event);
+    exploredRef.current = false;
+  };
+  return { exploredRef, exploring: { ...press, onPointerDown } };
+}
+
+/**
  * La marque de traduction : trois densités (le glyphe seul devant un aperçu, la ligne
  * sous un texte, la légende de verre sur un média), trois modes (traduit, original,
  * annonce avant l'envoi). Aucun état : elle annonce ce que l'hôte rend, jamais autre
@@ -70,6 +90,7 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
   caption,
   className,
 }: MeeshyTranslationMarkProps) {
+  const { exploredRef, exploring } = useExploring(onExplore);
   const resolvedMode: MeeshyTranslationMarkMode = mode ?? (isShowingOriginal ? 'original' : 'translated');
   const recipe = meeshyTranslationMarkRecipe({ density, mode: resolvedMode, hasToggle: onToggle !== undefined, isPending });
   const texts = meeshyTranslationMarkTexts({ mode: resolvedMode, sourceLanguageName, originalLanguageName, words });
@@ -78,22 +99,13 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
       {glyph ?? TRANSLATE_GLYPH}
     </span>
   );
-  const toggle = (): void => {
+  const toggle = (event: MouseEvent<HTMLElement>): void => {
+    const endsAPress = exploredRef.current && event.detail !== 0;
+    exploredRef.current = false;
+    if (endsAPress) return;
     if (onToggle === undefined || isPending === true) return;
     if (haptic !== 'none') impact('light');
     onToggle();
-  };
-  const explore = (event: MouseEvent<HTMLElement>): void => {
-    if (onExplore === undefined) return;
-    event.preventDefault();
-    onExplore();
-  };
-  const exploreByKey = (event: KeyboardEvent<HTMLElement>): void => {
-    if (onExplore === undefined) return;
-    if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
-      event.preventDefault();
-      onExplore();
-    }
   };
   const toneProps = tone === undefined ? {} : { tone };
   const rootProps = {
@@ -134,7 +146,7 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
             {content}
           </MeeshyGlass>
         ) : (
-          <MeeshyGlass as="button" type="button" interactive {...toneProps} className="kit-translation__legend" data-kit-translation-legend="" aria-label={label ?? texts.toggle} aria-disabled={isPending === true ? 'true' : undefined} onClick={toggle} onContextMenu={explore} onKeyDown={exploreByKey}>
+          <MeeshyGlass as="button" type="button" interactive {...toneProps} className="kit-translation__legend" data-kit-translation-legend="" aria-label={label ?? texts.toggle} aria-disabled={isPending === true ? 'true' : undefined} onClick={toggle} {...exploring}>
             {content}
           </MeeshyGlass>
         )}
@@ -159,8 +171,7 @@ export const MeeshyTranslationMark = memo(function MeeshyTranslationMark({
           aria-label={label}
           aria-disabled={isPending === true ? 'true' : undefined}
           onClick={toggle}
-          onContextMenu={explore}
-          onKeyDown={exploreByKey}
+          {...exploring}
         >
           {texts.toggle}
         </button>

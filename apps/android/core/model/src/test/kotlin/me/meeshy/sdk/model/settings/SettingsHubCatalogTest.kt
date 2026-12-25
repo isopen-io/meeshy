@@ -63,10 +63,11 @@ class SettingsHubCatalogTest {
     }
 
     @Test
-    fun `appearance is theme interface language and the shop like iOS`() {
+    fun `appearance is theme interface language automatic translation and the shop like iOS`() {
         assertThat(rows(SettingsHubSectionId.APPEARANCE)).containsExactly(
             SettingsHubRowId.THEME,
             SettingsHubRowId.INTERFACE_LANGUAGE,
+            SettingsHubRowId.AUTO_TRANSLATION,
             SettingsHubRowId.PACKS,
         ).inOrder()
     }
