@@ -41,24 +41,35 @@ extension KernelPublicationMark {
 }
 
 extension KernelKeptPreparer {
-    /// Un signet se fige sans rien lire : ni réseau, ni fichier, ni portillon à relire.
     static func prepare(_ mark: KernelPublicationMark, account: String?, now: Date = Date()) -> KernelKeptPreparation {
-        let link = KernelKeptLink(.post(id: mark.postId, type: mark.type), keptAt: KernelKeptComposer.instant(now))
+        prepare(link: .post(id: mark.postId, type: mark.type), id: mark.postId, type: mark.type, title: mark.author,
+                excerpt: mark.excerpt, subject: .publication, account: account, now: now)
+    }
+
+    /// Un signet se fige sans rien lire : ni réseau, ni fichier, ni portillon à relire.
+    static func prepare(link target: KernelKeptLink.Target, id: String, type: String, title: String, excerpt: String?,
+                        subject: KernelKeptParcel.Subject, account: String?, now: Date) -> KernelKeptPreparation {
+        let link = KernelKeptLink(target, keptAt: KernelKeptComposer.instant(now))
         guard let account, case .ready(let draft) = KernelKeptDraft.compose(link, account: account, addedAt: now) else {
             return .refused(KernelVaultModel.message(for: KernelCrypto.Failure.malformed))
         }
-        return .ready(KernelKeptParcel(draft: draft, messageId: mark.postId, author: mark.author, excerpt: mark.excerpt,
-                                       messageType: mark.type, shape: .text, thumbnail: nil, categories: [],
-                                       recheck: { nil }, subject: .publication))
+        return .ready(KernelKeptParcel(draft: draft, messageId: id, author: title, excerpt: excerpt,
+                                       messageType: type, shape: .text, thumbnail: nil, categories: [],
+                                       recheck: { nil }, subject: subject))
     }
 }
 
 /// Les mots des signets (#26059).
 enum KernelBookmarkCopy {
     static var folder: String { String(localized: "kernel.bookmark.folder", defaultValue: "Publications") }
+    static var communities: String { String(localized: "communities.title", defaultValue: "Communautés") }
+    static func folder(_ subject: KernelKeptParcel.Subject) -> String { subject == .community ? communities : folder }
     static var linkOnly: String { String(localized: "kernel.bookmark.linkOnly", defaultValue: "Un lien privé, pas une copie.") }
     static var kept: String { String(localized: "kernel.bookmark.done", defaultValue: "Lien gardé dans le Kernel") }
     static var notKept: String { String(localized: "kernel.bookmark.notKept", defaultValue: "Lien non gardé. Recommence depuis la publication.") }
+    static var communityNotKept: String {
+        String(localized: "kernel.bookmark.community.notKept", defaultValue: "Lien non gardé. Recommence depuis la communauté.")
+    }
     static var maybeKept: String {
         String(localized: "kernel.bookmark.maybeKept", defaultValue: "Ce lien est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.")
     }
@@ -70,13 +81,23 @@ enum KernelBookmarkCopy {
     static var empty: String {
         String(localized: "kernel.bookmark.empty", defaultValue: "« Ajouter au Kernel » sur une publication ou une story garde son lien ici")
     }
+    static var communitiesEmpty: String {
+        String(localized: "kernel.bookmark.community.empty", defaultValue: "« Ajouter au Kernel » sur une communauté garde son lien ici")
+    }
+    static var communityDeleteQuestion: String {
+        String(localized: "kernel.bookmark.community.delete.question", defaultValue: "Retirer ce lien du Kernel ? La communauté, elle, ne change pas.")
+    }
     static var deleteQuestion: String {
         String(localized: "kernel.bookmark.delete.question", defaultValue: "Retirer ce lien du Kernel ? La publication, elle, ne change pas.")
     }
 
     static var open: String { String(localized: "kernel.bookmark.open", defaultValue: "Ouvrir") }
     static var deleted: String { String(localized: "kernel.bookmark.deleted", defaultValue: "Publication supprimée") }
-    static var unavailable: String { String(localized: "kernel.bookmark.unavailable", defaultValue: "Publication indisponible") }
+    static func unavailable(_ type: String) -> String {
+        type == KernelCommunityMark.type
+            ? String(localized: "kernel.bookmark.community.unavailable", defaultValue: "Communauté indisponible")
+            : String(localized: "kernel.bookmark.unavailable", defaultValue: "Publication indisponible")
+    }
     static var unreachable: String { String(localized: "kernel.bookmark.unreachable", defaultValue: "Impossible de charger") }
     static var signedOut: String { String(localized: "kernel.bookmark.signedOut", defaultValue: "Reconnecte-toi pour la voir") }
 
@@ -85,6 +106,7 @@ enum KernelBookmarkCopy {
         case "STORY": String(localized: "content.kind.story", defaultValue: "Story")
         case "REEL": String(localized: "content.kind.reel", defaultValue: "Réel")
         case "STATUS": String(localized: "content.kind.mood", defaultValue: "Humeur")
+        case KernelCommunityMark.type: String(localized: "conversation.type.community", defaultValue: "Communauté")
         default: String(localized: "content.kind.post", defaultValue: "Publication")
         }
     }
@@ -94,6 +116,7 @@ enum KernelBookmarkCopy {
         case "STORY": "circle.dashed"
         case "REEL": "play.rectangle.fill"
         case "STATUS": "face.smiling"
+        case KernelCommunityMark.type: "person.3.fill"
         default: "square.text.square.fill"
         }
     }

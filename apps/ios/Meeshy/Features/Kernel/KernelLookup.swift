@@ -6,11 +6,11 @@ import MeeshySDK
 struct KernelLookup {
     let folder: KernelKeptFolder
 
-    func publication(_ postId: String) async -> KernelKeptEntry? {
+    func link(_ id: String, in shelf: KernelKeptShelf.Folder) async -> KernelKeptEntry? {
         var cursor: String?
         repeat {
             guard let page = try? await folder.page(after: cursor, preferredLanguages: []) else { return nil }
-            if let held = page.entries.first(where: { $0.publicationId == postId }) { return held }
+            if let held = page.entries.first(where: { $0.folder == shelf && $0.linkedId == id }) { return held }
             cursor = page.nextCursor
         } while cursor != nil
         return nil
