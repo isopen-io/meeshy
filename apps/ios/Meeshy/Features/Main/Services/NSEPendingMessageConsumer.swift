@@ -57,8 +57,8 @@ final class NSEPendingMessageConsumer {
         // lecture GRDB de l'ouverture : après une rafale de notifications,
         // l'ouverture bloquait le rendu pendant tout le drain. Seul un
         // `Task.detached` quitte réellement l'acteur.
-        let (decoded, corrupt) = await Self.readAndDecodePending()
-        guard !decoded.isEmpty || !corrupt.isEmpty else { return }
+        let (staged, corrupt) = await Self.readAndDecodePending()
+        guard !staged.isEmpty || !corrupt.isEmpty else { return }
 
         // Charges illisibles : on les retire pour ne pas les relire à chaque
         // lancement. Le retrait reste ici — il journalise, et le journal porte
@@ -66,10 +66,9 @@ final class NSEPendingMessageConsumer {
         let fm = FileManager.default
         for url in corrupt {
             logger.error("NSE prefetch decode failed — dropping \(url.lastPathComponent, privacy: .public)")
-            do { try fm.removeItem(at: url) } catch {
-                logger.error("NSE prefetch file removal failed: \(error.localizedDescription, privacy: .public)")
-            }
+            fm.removeItemLogging(at: url, context: "corrupt NSE prefetch file", logger: logger)
         }
+        let decoded = await withoutDeleted(staged)
         guard !decoded.isEmpty else { return }
 
         logger.info("Consuming \(decoded.count) NSE-prefetched messages")
@@ -136,6 +135,25 @@ final class NSEPendingMessageConsumer {
         } catch {
             logger.error("NSE message persist failed, keeping \(consumedFiles.count) file(s) for retry: \(error.localizedDescription)")
         }
+    }
+
+    /// #26403 — déposé à l'arrivée du push, lu à la relance : un message supprimé entre-temps ne revient ni dans le cache ni
+    /// sur la ligne de la liste, et son dépôt s'efface. La base le refuserait ; ces deux-là se peignent avant elle.
+    private func withoutDeleted(_ staged: [DecodedPending]) async -> [DecodedPending] {
+        let tombstones = MessageTombstones(reading: DependencyContainer.shared.storeRouter.current.database.pool)
+        let deleted = await bestEffort("nsePendingMessageConsumer.tombstones", category: .grdb) {
+            try await tombstones.ids(among: staged.map(\.message.id))
+        }
+        let (alive, dead) = Self.sorted(staged, deleted: deleted)
+        for item in dead { FileManager.default.removeItemLogging(at: item.url, context: "deleted NSE prefetch file", logger: logger) }
+        return alive
+    }
+
+    /// Les messages déposés, séparés de ceux que la base tient déjà pour supprimés. Suppressions illisibles (`nil`) : rien
+    /// ne se repeint ni ne s'efface, les dépôts attendent la prochaine relance.
+    nonisolated static func sorted(_ staged: [DecodedPending], deleted: Set<String>?) -> (alive: [DecodedPending], dead: [DecodedPending]) {
+        guard let deleted else { return ([], []) }
+        return (staged.filter { !deleted.contains($0.message.id) }, staged.filter { deleted.contains($0.message.id) })
     }
 
     /// La lecture disque ET le décodage, dans une tâche DÉTACHÉE.
