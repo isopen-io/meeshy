@@ -8,6 +8,7 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events'
 import { resolveConversationId } from '../../utils/conversation-id-cache'
 import { invalidateParticipantLookup } from '../../utils/participant-lookup-cache'
 import { emitConversationMemberCountEvent } from '../../socketio/emitConversationMemberCount'
+import { withPlatformTitles } from '../../socketio/withPlatformTitles'
 import { announceConversationClosed, audienceDeRetractation } from '../../socketio/announceConversationClosed'
 import { endConversationMembership } from '../../socketio/endConversationMembership'
 import { resoudreSuccessionDuCreateur } from '../../services/conversations/creatorSuccession'
@@ -231,14 +232,14 @@ export function registerLeaveRoutes(
         // La room de conversation reste en tête de chaîne : elle porte le
         // partant lui-même, encore dedans à cet instant (il n'en sort que plus
         // bas), ce qui laisse son propre acquittement inchangé.
-        const remaining = await prisma.participant.findMany({
+        const remaining = await withPlatformTitles(prisma, await prisma.participant.findMany({
           where: { conversationId: id, isActive: true },
-          // `role` et `user.role` en plus : ce sont les deux titres qui ouvrent
+          // `role`, puis le rôle de plateforme : les deux titres qui ouvrent
           // l'effectif ENTIER (`canViewExactMemberCount`), et le fanout doit
           // les connaître PAR DESTINATAIRE — un broadcast ne portait qu'une
           // présentation, et c'était la plafonnée, pour tout le monde.
-          select: { id: true, userId: true, role: true, user: { select: { role: true } } },
-        })
+          select: { id: true, userId: true, role: true },
+        }))
         // Le partant ferme la chaîne, et c'est le MÊME argument qu'au-dessus
         // appliqué à celui qu'il excluait. La room de conversation « porte le
         // partant, encore dedans à cet instant » ne vaut que pour l'appareil

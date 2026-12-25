@@ -53,6 +53,7 @@ const WITNESS_ID = '507f1f77bcf86cd799439066';
 const ANON_PARTICIPANT_ID = '507f1f77bcf86cd799439077';
 /** Un AUTRE membre RÉEL de la conversation — jamais l'appelant. */
 const INTRUDER_USER_ID = '507f1f77bcf86cd799439099';
+const STAFF_ID = '507f1f77bcf86cd799439088';
 
 type EmittedEvent = { rooms: string[]; excepts: string[]; event: string; payload: any };
 
@@ -158,6 +159,7 @@ function createMockPrisma(audience: Array<{ id: string; userId?: string | null }
         avatar: null,
         systemLanguage: 'fr',
       }),
+      findMany: jest.fn<any>().mockResolvedValue([{ id: STAFF_ID, role: 'MODERATOR' }]),
     },
   } as any;
 }
@@ -350,12 +352,12 @@ describe('POST /conversations/:id/participants — l\'ajout devient comptable', 
   it('sert l\'effectif ENTIER à l\'admin du GROUPE, plafonné aux autres', async () => {
     emitted = [];
     prisma = createMockPrisma([
-      { id: 'p-actor', userId: ACTOR_ID, role: 'admin', user: { role: 'USER' } },
-      ...Array.from({ length: 249 }, (_, i) => ({
+      { id: 'p-actor', userId: ACTOR_ID, role: 'admin' },
+      { id: 'p-staff', userId: STAFF_ID, role: 'member' },
+      ...Array.from({ length: 248 }, (_, i) => ({
         id: `p-big-${i}`,
         userId: null,
         role: 'member',
-        user: null,
       })),
     ]);
     fastify = createMockFastify();
@@ -379,20 +381,18 @@ describe('POST /conversations/:id/participants — l\'ajout devient comptable', 
     // 250 dans l'éventail + l'arrivant, que l'éventail écarte : 251.
     expect(exact.memberCount).toBe(251);
     expect(exact.memberCountCapped).toBeUndefined();
+    // L'autre titre : le rôle de PLATEFORME, quel que soit le rang dans le groupe.
+    expect(delivered.get(`user:${STAFF_ID}`).memberCount).toBe(251);
   });
 
-  it('demande le rôle de conversation ET le rôle plateforme de l\'éventail', async () => {
+  // #26473 — le rôle de plateforme se lit dans la liste de l'équipe : le demander par la relation cherchait chaque compte.
+  it('demande le rang de l\'éventail, sans charger le compte de chaque membre', async () => {
     await addTarget();
 
     const audienceCall = prisma.participant.findMany.mock.calls.find(
       (call: any[]) => call[0]?.where?.isActive === true && call[0]?.where?.OR
     );
-    expect(audienceCall?.[0]?.select).toMatchObject({
-      id: true,
-      userId: true,
-      role: true,
-      user: { select: { role: true } },
-    });
+    expect(audienceCall?.[0]?.select).toEqual({ id: true, userId: true, role: true });
   });
 
   it('laisse conversation:joined intact sur la seule room du fil', async () => {
