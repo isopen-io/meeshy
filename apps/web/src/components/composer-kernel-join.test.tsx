@@ -8,6 +8,7 @@ import { loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelSession } from '@/lib/kernel/kernel';
 import { createKernelSession, type KernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingAttachment } from '@/lib/send/attachments';
+import { modalLayersOpen } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -96,10 +97,13 @@ describe('le vrai composeur et le Kernel (#24421)', () => {
 });
 
 test('« Réessayer » rouvre la feuille sur ce qui manquait, et le range (#24422)', async () => {
-  await act(async () => session.leftover.put([{ id: 'm2', name: 'mer.mp4', read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) }]));
+  await act(async () => session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'VIDEO', read: async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }) }]));
   await act(() => resumeKernelKeep());
   await until('la feuille', () => (document.body.textContent ?? '').includes('mer.mp4'));
   await typeCode();
   await until('le média gardé', () => (document.body.textContent ?? '').includes('Gardé dans Vidéos'));
   expect([gateway.items.size, session.leftover.store.getState()]).toEqual([2, []]);
+  await press('[data-kernel-action="keep-close"]');
+  await until('la feuille fermée', () => find('[data-kernel-action="keep-close"]') === null);
+  expect(modalLayersOpen()).toBe(false);
 });
