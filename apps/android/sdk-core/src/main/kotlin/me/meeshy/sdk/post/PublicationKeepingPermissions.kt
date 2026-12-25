@@ -4,6 +4,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +28,9 @@ fun interface KeepingPermissionWriting {
 @Singleton
 class PublicationKeepingPermissions @Inject constructor(private val writer: KeepingPermissionWriting) {
 
+    /** L'écriture vit avec l'application : l'écran qui l'a demandée peut se fermer ou se recréer sans la couper. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
     private val state = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val written: StateFlow<Map<String, Boolean>> = state.asStateFlow()
 
@@ -43,20 +50,23 @@ class PublicationKeepingPermissions @Inject constructor(private val writer: Keep
 
     /**
      * `false` quand l'écriture a été refusée : l'hôte le dit. Un geste que le suivant a remplacé ne touche plus à l'état
-     * affiché et ne dit rien : la réponse la plus ancienne ne gagne jamais.
+     * affiché et ne dit rien : la réponse la plus ancienne ne gagne jamais. L'hôte annulé n'annule que son attente : la
+     * réponse arrive quand même, et l'état affiché reste celui de la passerelle.
      */
     suspend fun set(postId: String, allowed: Boolean): Boolean {
         val mine = gestures.getOrPut(postId) { Gestures() }
         val rank = mine.last.incrementAndGet()
         remember(postId, allowed)
-        return mine.turn.withLock {
-            if (mine.last.get() != rank) return@withLock true
-            val applied = writer.write(postId, allowed)
-            if (applied != null) mine.confirmed = applied
-            if (mine.last.get() != rank) return@withLock true
-            remember(postId, mine.confirmed)
-            applied != null
-        }
+        return scope.async { write(postId, allowed, mine, rank) }.await()
+    }
+
+    private suspend fun write(postId: String, allowed: Boolean, mine: Gestures, rank: Int): Boolean = mine.turn.withLock {
+        if (mine.last.get() != rank) return@withLock true
+        val applied = writer.write(postId, allowed)
+        if (applied != null) mine.confirmed = applied
+        if (mine.last.get() != rank) return@withLock true
+        remember(postId, mine.confirmed)
+        applied != null
     }
 
     private fun remember(postId: String, value: Boolean?) {

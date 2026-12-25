@@ -36,6 +36,12 @@ private final class RefusingResolver: MediaSaveSourceResolving, @unchecked Senda
     }
 }
 
+@MainActor
+private final class PermissionAnswers {
+    nonisolated deinit {}
+    var isWithdrawn = false
+}
+
 /// #22821 — un autre garde le RENDU d'une œuvre composée quand son auteur le permet, jamais la source.
 @MainActor
 final class KernelRenderedKeepTests: XCTestCase {
@@ -194,6 +200,33 @@ final class KernelRenderedKeepTests: XCTestCase {
             XCTAssertNil(coordinator.kernelBatch)
             XCTAssertEqual(exporter.rendered.count, 2)
             XCTAssertFalse(exporter.rendered.contains { FileManager.default.fileExists(atPath: $0.path) })
+        }
+    }
+
+    /// La garde relit la permission elle-même, à la confirmation : ce que la feuille tient sait la redemander.
+    func test_theBatchRereadsThePermission_whenItIsConfirmed() async throws {
+        var permitted = post()
+        permitted.allowKeeping = true
+        let cachedStory = story(allowKeeping: true)
+        let offer = try XCTUnwrap(StoryKernelKeep.offer(for: cachedStory, in: group(cachedStory), viewerId: viewerId))
+        let answers = PermissionAnswers()
+        let granted = rereads(allowKeeping: true), withdrawn = rereads(allowKeeping: false)
+        let reread: KernelRenderedKeep.Reread = { try await (answers.isWithdrawn ? withdrawn : granted)($0) }
+        for goIn in [
+            { (c: MediaSaveCoordinator) in await KernelRenderedKeep.keep(permitted, coordinator: c, service: self.service(BytesExporter()), reread: reread) },
+            { (c: MediaSaveCoordinator) in await KernelRenderedKeep.keep(offer, coordinator: c, service: self.service(BytesExporter()), reread: reread) },
+        ] {
+            answers.isWithdrawn = false
+            let coordinator = coordinator(RefusingResolver())
+            await goIn(coordinator)
+            let item = try XCTUnwrap(coordinator.kernelBatch?.items.first)
+            let before = await item.isStillPermitted()
+            XCTAssertTrue(before)
+
+            answers.isWithdrawn = true
+
+            let after = await item.isStillPermitted()
+            XCTAssertFalse(after)
         }
     }
 

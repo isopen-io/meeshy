@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -175,11 +176,16 @@ internal class KeepGateway(
     }
 }
 
-internal fun keepRequest(url: String, name: String? = null, mimeType: String? = null) =
-    KernelKeepRequest(url = url, source = KernelKeepSource.CONVERSATION, name = name, mimeType = mimeType)
+internal fun keepRequest(url: String, name: String? = null, mimeType: String? = null, permission: (suspend () -> Boolean)? = null) =
+    KernelKeepRequest(url = url, source = KernelKeepSource.CONVERSATION, name = name, mimeType = mimeType, isStillPermitted = permission)
 
-internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32): KernelIncoming =
-    KernelKeepIncoming.of(ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType), "stamp", { "Photo" })
+internal fun keptMedia(name: String, mimeType: String = "image/jpeg", size: Int = 32, permission: (suspend () -> Boolean)? = null): KernelIncoming =
+    KernelKeepIncoming.of(
+        ByteArray(size) { it.toByte() }, keepRequest("https://cdn.meeshy.me/$name", name, mimeType, permission), "stamp", { "Photo" },
+    )
+
+/** Ce que rend une permission relue trop tard : retirée, ou illisible. */
+internal val WITHDRAWN_PERMISSIONS = listOf<suspend () -> Boolean>({ false }, { throw IOException("illisible") })
 
 /** Les épingles de l'appareil, en mémoire. */
 internal fun memoryPins() = KernelDepositPins(InMemorySecureStore())

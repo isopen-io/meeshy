@@ -112,18 +112,25 @@ class KernelBackgroundKeep @Inject constructor(
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()
         val job = appScope.launch(start = CoroutineStart.ATOMIC) {
-            var kept = from
+            var done = from
+            val refused = mutableListOf<KernelIncoming>()
             try {
                 KernelKeepRun.resume(items, from) { item ->
-                    isActive && account.current() == owner && vault.library.add(item, relists = false).also { added -> if (added) kept++ }
+                    if (!isActive || account.current() != owner) return@resume false
+                    if (!item.isStillPermitted()) {
+                        refused += item
+                        done++
+                        return@resume true
+                    }
+                    isActive && account.current() == owner && vault.library.add(item, relists = false).also { added -> if (added) done++ }
                 }
-                if (vault.state.value.lastError == null) vault.library.relist(items.subList(from, kept).map { it.category }.toSet())
+                if (vault.state.value.lastError == null) vault.library.relist(items.subList(from, done).map { it.category }.toSet())
                 vault.deposits.settled()
             } finally {
                 withContext(NonCancellable) {
                     val problem = vault.state.value.lastError
                     vault.leave()
-                    finish(vault, run, items, kept, problem, retry)
+                    finish(vault, run, items, done, refused, problem, retry)
                 }
             }
         }
@@ -161,14 +168,17 @@ class KernelBackgroundKeep @Inject constructor(
         vault: KernelVault,
         run: Run,
         items: List<KernelIncoming>,
-        kept: Int,
+        done: Int,
+        refused: List<KernelIncoming>,
         problem: KernelProblem?,
         retry: (List<KernelIncoming>) -> Unit,
     ) {
         synchronized(lock) { if (runs[vault] === run) runs.remove(vault) }
-        val rest = items.drop(kept)
+        val rest = items.drop(done)
         if (run.silenced || account.current() != run.owner) return KernelKeepRun.discard(rest)
-        if (rest.isEmpty()) return announcer.kept(items)
-        retries.offer(rest, run.owner, problem, kept, items.size, retry)
+        retries.refuse(refused, run.owner)
+        val kept = items.take(done) - refused.toSet()
+        if (rest.isNotEmpty()) return retries.offer(rest, run.owner, problem, kept.size, items.size, retry)
+        if (kept.isNotEmpty()) announcer.kept(kept)
     }
 }

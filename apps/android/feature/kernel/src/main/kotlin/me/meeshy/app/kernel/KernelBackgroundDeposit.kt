@@ -64,18 +64,25 @@ class KernelBackgroundDeposit @Inject constructor(
             Run(owner, added).also(runs::add)
         }
         val job = appScope.launch(start = CoroutineStart.ATOMIC) {
-            var kept = 0
+            var done = 0
+            val refused = mutableListOf<KernelIncoming>()
             var failure: KernelDepositOutcome.Failure? = null
             try {
                 KernelKeepRun.resume(run.items, from = 0) { item ->
                     if (!isActive || !stays(run)) return@resume false
+                    if (!item.isStillPermitted()) {
+                        refused += item
+                        done++
+                        return@resume true
+                    }
+                    if (!isActive || !stays(run)) return@resume false
                     when (val outcome = depositor.deposit(item, pin)) {
-                        KernelDepositOutcome.Kept -> true.also { kept++ }
+                        KernelDepositOutcome.Kept -> true.also { done++ }
                         is KernelDepositOutcome.Failure -> false.also { failure = outcome }
                     }
                 }
             } finally {
-                withContext(NonCancellable) { finish(run, kept, failure, retry, askCode) }
+                withContext(NonCancellable) { finish(run, done, refused, failure, retry, askCode) }
             }
         }
         synchronized(lock) {
@@ -97,21 +104,24 @@ class KernelBackgroundDeposit @Inject constructor(
 
     private fun finish(
         run: Run,
-        kept: Int,
+        done: Int,
+        refused: List<KernelIncoming>,
         failure: KernelDepositOutcome.Failure?,
         retry: (List<KernelIncoming>) -> Unit,
         askCode: (List<KernelIncoming>) -> Unit,
     ) {
         synchronized(lock) { runs.remove(run) }
-        val rest = run.items.drop(kept)
+        val rest = run.items.drop(done)
+        if (!stays(run)) return KernelKeepRun.discard(rest)
+        retries.refuse(refused, run.owner)
+        val kept = run.items.take(done) - refused.toSet()
         when {
-            !stays(run) -> KernelKeepRun.discard(rest)
-            rest.isEmpty() -> announcer.kept(run.items)
+            rest.isEmpty() -> if (kept.isNotEmpty()) announcer.kept(kept)
             failure is KernelDepositOutcome.NeedsCode -> {
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }
                 askCode(rest)
             }
-            else -> retries.offer(rest, run.owner, (failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size, retry)
+            else -> retries.offer(rest, run.owner, (failure as? KernelDepositOutcome.Stopped)?.problem, kept.size, run.items.size, retry)
         }
     }
 }
