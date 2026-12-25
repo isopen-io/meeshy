@@ -143,7 +143,6 @@ class MessageWindowRevalidationTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),
@@ -802,7 +801,6 @@ class MessageWindowRevalidationTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi, erasures: PlaintextErasureLedger) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),

@@ -105,7 +105,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     func leaveConversation(_ conversationId: String) { leftConversations.append(conversationId) }
     func emitTypingStart(conversationId: String) {}
     func emitTypingStop(conversationId: String) {}
-    func requestTranslation(messageId: String, targetLanguage: String) {}
     func emitLiveLocationStart(payload: LiveLocationStartPayload) {}
     func emitLiveLocationUpdate(payload: LiveLocationUpdatePayload) {}
     func emitLiveLocationStop(conversationId: String) {}

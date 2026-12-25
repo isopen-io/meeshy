@@ -106,7 +106,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
     var leaveConversationIds: [String] = []
     var typingStartConversationIds: [String] = []
     var typingStopConversationIds: [String] = []
-    var translationRequests: [(messageId: String, targetLanguage: String)] = []
     var liveLocationStartPayloads: [LiveLocationStartPayload] = []
     var liveLocationUpdatePayloads: [LiveLocationUpdatePayload] = []
     var liveLocationStopConversationIds: [String] = []
@@ -201,10 +200,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
 
     func emitTypingStop(conversationId: String) {
         typingStopConversationIds.append(conversationId)
-    }
-
-    func requestTranslation(messageId: String, targetLanguage: String) {
-        translationRequests.append((messageId, targetLanguage))
     }
 
     func emitLiveLocationStart(payload: LiveLocationStartPayload) {
@@ -377,7 +372,6 @@ final class MockMessageSocket: MessageSocketProviding, @unchecked Sendable {
         leaveConversationIds.removeAll()
         typingStartConversationIds.removeAll()
         typingStopConversationIds.removeAll()
-        translationRequests.removeAll()
         liveLocationStartPayloads.removeAll()
         liveLocationUpdatePayloads.removeAll()
         liveLocationStopConversationIds.removeAll()

@@ -32,7 +32,6 @@ import me.meeshy.sdk.model.outbox.RefusedDeletionSettlement
 import me.meeshy.sdk.model.outbox.RefusedDeletionVerdict
 import me.meeshy.sdk.model.search.ConversationSearchResults
 import me.meeshy.sdk.net.api.MessageApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountFence
 import me.meeshy.sdk.session.AccountTicket
@@ -63,7 +62,6 @@ class MessageRepository internal constructor(
     @Inject
     constructor(
         messageApi: MessageApi,
-        translationApi: TranslationApi,
         database: MeeshyDatabase,
         messageDao: MessageDao,
         syncMetaDao: SyncMetaDao,
@@ -101,7 +99,7 @@ class MessageRepository internal constructor(
             events,
             mediaIndex = mediaIndex,
         ),
-        enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), translationApi, TranslationLayer.of(database), clock),
+        enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), TranslationLayer.of(database), clock),
         receipts = MessageReceiptWriter(database, messageDao, fence),
         erasures = erasures,
         searches = MessageSearchReader(messageApi, database, clock, fence, regime, events, erasures),
@@ -354,15 +352,6 @@ class MessageRepository internal constructor(
         ttsModel,
         segments,
     )
-
-    /**
-     * On-demand translation (Prisme, pull side): translates the message's original text into
-     * [targetLanguage] and stores it in the cache. Returns `true` only when a non-blank
-     * translation was actually stored; inert (`false`) on any unknown, deleted, blank or failing
-     * case, and idempotent.
-     */
-    suspend fun requestTranslation(messageId: String, targetLanguage: String): Boolean =
-        enrichment.requestTranslation(messageId, targetLanguage)
 
     /**
      * Optimistic edit of a server-acked message: the cached content flips instantly, stale
