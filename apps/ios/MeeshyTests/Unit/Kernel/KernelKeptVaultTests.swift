@@ -890,6 +890,9 @@ final class KernelKeptVaultTests: XCTestCase {
 
     static let account = "compte-a"
 
+    /// La session de l'app hôte ne regarde pas une feuille montée sans compte : la suivre la fermerait dès son montage.
+    static var noAccountChange: AnyPublisher<String?, Never> { Empty(completeImmediately: false).eraseToAnyPublisher() }
+
     static func parcel(_ message: KernelKeptMessage = message(), files: [Data] = [], account: String = account,
                        recheck: @escaping @MainActor () async -> KernelKeptRefusal? = { nil }) throws -> KernelKeptParcel {
         guard case .ready(let draft) = KernelKeptDraft.compose(message, files: files.map { KernelDataSource($0) }, account: account) else {

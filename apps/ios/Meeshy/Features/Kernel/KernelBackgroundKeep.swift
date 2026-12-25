@@ -452,7 +452,7 @@ final class KernelKeepRetryPresenter {
 
     /// Le pavé, sur ce lot. `false` : l'écran ne peut pas le montrer.
     func askCode(_ batch: KernelKeepBatch) -> Bool {
-        guard host?.presentingViewController == nil, let top = Self.topViewController() else { return false }
+        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = Self.topViewController() else { return false }
         let controller = UIHostingController(rootView: KernelHostedScenePhase {
             KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() }, isStillAsked: { [weak self] in self?.isPresenting ?? false })
         })
@@ -468,10 +468,7 @@ final class KernelKeepRetryPresenter {
         return host.presentingViewController != nil && !host.isBeingDismissed
     }
 
-    private func close() {
-        host?.dismiss(animated: true)
-        host = nil
-    }
+    func close() { host?.presentingViewController?.dismiss(animated: true) }
 
     private static func topViewController() -> UIViewController? {
         var top = DeviceLayout.activeWindow?.rootViewController
