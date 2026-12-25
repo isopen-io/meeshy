@@ -73,7 +73,9 @@ struct KernelEntry: Identifiable, Equatable {
 /// délai de verrouillage (§ 16 de la conception).
 @MainActor
 final class KernelVaultModel: ObservableObject {
-    @Published private(set) var phase: KernelPhase = .loading
+    @Published private(set) var phase: KernelPhase = .loading { didSet { KernelTrace.note(.phase(from: oldValue, to: phase), epoch: epoch) } }
+    /// Ce qui a refermé ce Kernel la dernière fois ; `nil` une fois rouvert.
+    private(set) var closedBy: KernelExit?
     @Published private(set) var status: KernelStatus? {
         didSet {
             statusReads += 1
@@ -346,6 +348,7 @@ final class KernelVaultModel: ObservableObject {
         do {
             let (grant, opened) = try await verify(code, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
+                KernelTrace.note(.unlockDropped(startedAt: startedAt), epoch: epoch)
                 await revokeLeftBehind(grant.sessionToken)
                 await refresh()
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
@@ -461,8 +464,7 @@ final class KernelVaultModel: ObservableObject {
         self.sessionAccount = account()
         self.sessionExpiresAt = grant.expiresAt
         self.openedCategories = Set(categoryKeys.keys)
-        createdWhileLeaving = false
-        creationUnconfirmed = false
+        (createdWhileLeaving, creationUnconfirmed, closedBy) = (false, false, nil)
         deposits.opened(grant, session: grant.sessionToken, account: sessionAccount, opensVault: true)
         if announces { phase = .open }
     }
@@ -481,10 +483,10 @@ final class KernelVaultModel: ObservableObject {
     /// d'arrière-plan, pour que la requête parte avant la suspension. La tâche
     /// rendue permet d'attendre la révocation ; un hôte qui disparaît ne l'attend pas.
     @discardableResult
-    func leave() -> Task<Void, Never> {
+    func leave(_ why: KernelExit = .left) -> Task<Void, Never> {
         let token = sessionToken
         let verification = verificationToAwait
-        forgetKeys()
+        forgetKeys(why)
         guard let token else { return Task {} }
         return revoke(token, after: verification)
     }
@@ -497,7 +499,7 @@ final class KernelVaultModel: ObservableObject {
         let folder = try? heldKeptFolder()
         let token = sessionToken
         let verification = verificationToAwait
-        forgetKeys()
+        forgetKeys(.left)
         guard let token else {
             saying(known)
             return Task {}
@@ -533,16 +535,17 @@ final class KernelVaultModel: ObservableObject {
     }
 
     /// Efface toute clé et tout manifeste déchiffré de la mémoire.
-    func forgetKeys() {
+    func forgetKeys(_ why: KernelExit) {
+        let wasOpen = sessionToken != nil || masterKey != nil
+        if wasOpen { closedBy = why }
+        KernelTrace.note(.closed(why, wasOpen: wasOpen), epoch: epoch)
         epoch += 1
         door = .closed
         masterKey = nil
         categoryKeys = [:]
         keptKey = nil
         keptShelf = KernelKeptShelf()
-        sessionToken = nil
-        sessionAccount = nil
-        sessionExpiresAt = nil
+        (sessionToken, sessionAccount, sessionExpiresAt) = (nil, nil, nil)
         openedCategories = []
         entries = [:]
         unreadableDeposits = [:]
@@ -566,7 +569,7 @@ final class KernelVaultModel: ObservableObject {
         guard newPhase == .background else { return nil }
         isAway = true
         guard sessionToken != nil || masterKey != nil || isWorking else { return nil }
-        let revocation = leave()
+        let revocation = leave(.background)
         let refresh = Task { await revocation.value; await self.refresh() }
         return refresh
     }
@@ -575,7 +578,7 @@ final class KernelVaultModel: ObservableObject {
 
     func session() throws -> String {
         guard let token = sessionToken, let until = sessionExpiresAt, until > Date() else {
-            forgetKeys()
+            forgetKeys(.sessionEnded)
             throw KernelServiceError.sessionRequired
         }
         return token
@@ -648,7 +651,7 @@ final class KernelVaultModel: ObservableObject {
 
     func handle(_ error: Error) {
         guard !(error is KernelLeftDuringOperation) else { return }
-        if case KernelServiceError.sessionRequired = error { forgetKeys(); Task { await refresh() } }
+        if case KernelServiceError.sessionRequired = error { forgetKeys(.sessionEnded); Task { await refresh() } }
         lastError = Self.message(for: error)
     }
 

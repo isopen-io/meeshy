@@ -43,7 +43,7 @@ final class KernelRevocations {
         isLeavingAll = true
         defer { isLeavingAll = false }
         let open = vaults.allObjects
-        open.forEach { $0.leave() }
+        open.forEach { $0.leave(.accountEnded) }
         await Self.finish(hurry())
         let working = open.filter { $0.isWorking }
         guard !working.isEmpty else { return }

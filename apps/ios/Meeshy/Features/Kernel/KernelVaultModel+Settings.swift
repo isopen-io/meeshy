@@ -134,7 +134,7 @@ extension KernelVaultModel {
         defer { isWorking = false }
         do {
             try await service.destroy(accountPassword: accountPassword)
-            forgetKeys()
+            forgetKeys(.erased)
             await refresh()
             return .erased
         } catch KernelServiceError.passwordNotSet {

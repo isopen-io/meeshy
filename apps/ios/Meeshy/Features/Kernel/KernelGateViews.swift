@@ -33,6 +33,7 @@ struct KernelUnlockView: View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
         let title = Self.title(category: category)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
+            ?? model.closedBy?.notice
             ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {

@@ -163,7 +163,7 @@ final class KernelBackgroundKeep {
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.relist(Set(items[kept..<done].map(\.category)))
             await model.deposits.settle()
-            model.leave()
+            model.leave(.keepOver)
             self?.finish(key) { $0.announce(items, rest: rest, reason: reason) }
         }
         runs[key]?.task = task
@@ -182,7 +182,7 @@ final class KernelBackgroundKeep {
             let outcome = await model.keep(parcel)
             let reason = KernelKeepCopy.reason(lastError: model.lastError)
             await model.deposits.settle()
-            model.leave()
+            model.leave(.keepOver)
             self?.finish(key) { $0.announce(parcel, outcome: outcome, reason: reason) }
         }
         runs[key]?.task = task
@@ -302,7 +302,7 @@ final class KernelBackgroundKeep {
         runs[key]?.silenced = true
         run.parcel?.draft.discard()
         run.task?.cancel()
-        return run.model.leave()
+        return run.model.leave(.accountEnded)
     }
 
     private func finish(_ key: ObjectIdentifier, announce: (KernelBackgroundKeep) -> Void) {

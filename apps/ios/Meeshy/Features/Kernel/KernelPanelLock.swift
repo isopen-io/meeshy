@@ -124,10 +124,15 @@ struct KernelLeavesWithThePage: ViewModifier {
                 return KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
                                                        in: CGRect(origin: .zero, size: window))
             } action: { onScreen in
-                if departure.observe(onScreen: onScreen, arriving: isCurrentPage) { onLeave() }
+                if departure.observe(onScreen: onScreen, arriving: isCurrentPage) { leave(.offScreen) }
             }
-            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if !isCurrent { onLeave() } }
-            .onDisappear(perform: onLeave)
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if !isCurrent { leave(.anotherTab) } }
+            .onDisappear { leave(.disappeared) }
+    }
+
+    private func leave(_ page: KernelTrace.Page) {
+        KernelTrace.note(.page(page))
+        onLeave()
     }
 }
 
@@ -146,7 +151,7 @@ extension KernelVaultModel {
     @discardableResult
     func stateChanged(_ event: KernelStateEvent?, now: Date = Date()) -> Task<Void, Never>? {
         if let event, !stateEventLocks(event, now: now) { return nil }
-        forgetKeys()
+        forgetKeys(.stateChanged)
         return Task { await self.refresh() }
     }
 
@@ -172,6 +177,7 @@ extension KernelVaultModel {
     /// Un dossier qui hérite du code du Kernel reste ouvert avec le Kernel.
     func categoryLeft(_ category: KernelCategory, now: Date = Date()) {
         guard mode(of: category) == .ownCode, isReadable(category) else { return }
+        KernelTrace.note(.folderLeft, epoch: epoch)
         categoryGrace.left(category, at: now)
         scheduleGraceExpiry()
     }
@@ -180,6 +186,7 @@ extension KernelVaultModel {
     func expireCategoryGrace(now: Date = Date()) {
         let expired = categoryGrace.expired(at: now)
         guard !expired.isEmpty else { return }
+        KernelTrace.note(.folderMinuteOver, epoch: epoch)
         categoryGrace.drop(expired)
         closeCategories(expired)
     }

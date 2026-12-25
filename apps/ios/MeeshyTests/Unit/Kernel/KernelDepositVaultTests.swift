@@ -180,7 +180,7 @@ final class KernelDepositVaultTests: XCTestCase {
         let exits: [(String, @MainActor (KernelVaultModel) -> Void, [String])] = [
             ("fermer un dossier", { $0.closeCategories([.image]) }, ["VIDEO"]),
             ("réduire", { $0.narrowKeys(to: [.image]) }, ["IMAGE"]),
-            ("sortir", { $0.forgetKeys() }, []),
+            ("sortir", { $0.forgetKeys(.left) }, []),
         ]
         for (name, leave, left) in exits {
             let bench = KernelDepositBench()
