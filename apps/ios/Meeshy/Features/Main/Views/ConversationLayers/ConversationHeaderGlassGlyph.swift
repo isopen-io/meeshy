@@ -31,6 +31,7 @@ struct ConversationHeaderGlassGlyph: View {
     var body: some View {
         Image(systemName: systemName)
             .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
+            .modifier(DiscGlyphScale())
             .foregroundStyle(
                 LinearGradient(
                     colors: [Color(hex: accentColor), Color(hex: secondaryColor)],

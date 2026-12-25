@@ -222,11 +222,17 @@ struct KernelHomeChipsBar: View {
     let onSettings: () -> Void
     var servesMessages = false
     @Environment(\.meeshyPanelExit) private var exit
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let settingsIdentifier = "kernel.home.settings"
 
+    /// Au plus grand texte, « Réglages » prend sa ligne : côte à côte, il ne restait aux filtres que de quoi montrer un bout
+    /// de « Récents » (#26174).
     var body: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
+        let stacks = typeSize.isAccessibilitySize
+        let layout = stacks ? AnyLayout(VStackLayout(alignment: .trailing, spacing: MeeshySpacing.sm))
+            : AnyLayout(HStackLayout(spacing: MeeshySpacing.xsPlus))
+        layout {
             MeeshyChipRow(
                 KernelHomeChip.scrolling(servesMessages: servesMessages).map(Self.chip),
                 selection: selected.map { [$0] } ?? [],
@@ -236,23 +242,29 @@ struct KernelHomeChipsBar: View {
                 inset: MeeshySpacing.lg,
                 onChange: { _, tapped in onShow(tapped) }
             )
-            MeeshyChipRow(
-                KernelHomeChip.pinned.map(Self.chip),
-                selection: [],
-                label: KernelHomeCopy.settings,
-                mode: .actions,
-                layout: .equal,
-                surface: .theme,
-                size: .compact,
-                onChange: { _, _ in },
-                onAction: { _ in onSettings() }
-            )
-            .fixedSize()
-            .padding(.trailing, exit == nil ? MeeshySpacing.lg : 0)
-            if let exit { MeeshyPanelExitButton(exit) }
+            HStack(spacing: MeeshySpacing.xsPlus) {
+                settings
+                if let exit { MeeshyPanelExitButton(exit).modifier(DiscGlyphScale()) }
+            }
         }
         .contentShape(Rectangle())
         .meeshyPanelTitleHandle()
+    }
+
+    private var settings: some View {
+        MeeshyChipRow(
+            KernelHomeChip.pinned.map(Self.chip),
+            selection: [],
+            label: KernelHomeCopy.settings,
+            mode: .actions,
+            layout: .equal,
+            surface: .theme,
+            size: .compact,
+            onChange: { _, _ in },
+            onAction: { _ in onSettings() }
+        )
+        .fixedSize()
+        .padding(.trailing, exit == nil ? MeeshySpacing.lg : 0)
     }
 
     private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
