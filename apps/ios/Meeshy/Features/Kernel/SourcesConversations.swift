@@ -115,9 +115,8 @@ struct ConversationSourceView: View {
             guard model.mayTake(item) else { return }
             Task {
                 await kernelKeep.keepInKernel(fetching: {
-                    let name = item.originalName ?? item.id
-                    guard let url = await SourceFiles.download(item.fileAddress, name: name, mimeType: item.mimeType) else { return nil }
-                    return KernelLocalFile(url: url, name: name, mimeType: item.mimeType)
+                    guard let url = await SourceFiles.download(item.fileAddress, name: item.originalName ?? item.id, mimeType: item.mimeType) else { return nil }
+                    return item.kernelFile(at: url)
                 }, discard: SourceFiles.discard)
             }
         }
@@ -201,6 +200,7 @@ struct ConversationSourceView: View {
             return
         case .join:
             guard model.mayTake(item) else { return }
+            if let provenance = item.provenance { pieces?.onTakeFile?(key, provenance) }
             await SourcesJoining.join(item.id, address: item.fileAddress, name: item.originalName ?? item.id,
                                       mimeType: item.mimeType, key: pieces == nil ? nil : key, state: $join, onPick: onPick)
         }
