@@ -81,6 +81,24 @@ class KernelOpenVaultsTest {
     }
 
     @Test
+    fun `rien ne se rouvre entre la fin de session et l'effacement des jetons`() = runTest {
+        val gateway = FakeGateway()
+        val before = vault(gateway)
+        before.create("1234")
+
+        openVaults.leaveAll()
+
+        assertThat(before.unlock("1234")).isEqualTo(KernelUnlockOutcome.Failed(KernelProblem.LOCKED))
+        assertThat(vault(gateway).unlock("1234")).isEqualTo(KernelUnlockOutcome.Failed(KernelProblem.LOCKED))
+        val unborn = FakeGateway()
+        assertThat(vault(unborn).create("1234")).isEqualTo(KernelCreateOutcome.FAILED)
+        assertThat(unborn.hasVault).isFalse()
+
+        openVaults.reopen()
+        assertThat(vault(gateway).unlock("1234")).isEqualTo(KernelUnlockOutcome.Opened)
+    }
+
+    @Test
     fun `hors ligne, les clés s'effacent et l'attente aboutit`() = runTest {
         val vault = vault(SlowLock(FakeGateway()) { throw IOException("hors ligne") })
         vault.create("1234")

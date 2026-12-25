@@ -160,6 +160,7 @@ public class KernelVault(
         if (isAway) return KernelCreateOutcome.FAILED
         return working {
             val startedAt = epoch
+            if (openVaults.isClosing) return@working KernelCreateOutcome.FAILED
             var finishSent = false
             var origin: String? = null
             var grant: KernelSessionGrant? = null
@@ -229,6 +230,7 @@ public class KernelVault(
         return working {
             val target = category?.name ?: VAULT
             val startedAt = epoch
+            if (openVaults.isClosing) return@working KernelUnlockOutcome.Failed(KernelProblem.LOCKED)
             val session = if (category == null) null else ring.session(clock())
             var granted: String? = null
             var opened = false
