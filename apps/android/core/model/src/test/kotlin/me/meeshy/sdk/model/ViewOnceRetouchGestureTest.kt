@@ -11,6 +11,15 @@ import org.junit.Test
 class ViewOnceRetouchGestureTest {
 
     @Test
+    fun `leaving burns a revealed text, re-seals the author's own, and asks nothing for the rest (#26446)`() {
+        assertThat(BlurRevealLifecycle.leave(ViewOnceStage.Revealed) { true }).isEqualTo(ViewOnceStage.Opened)
+        assertThat(BlurRevealLifecycle.leave(ViewOnceStage.Revealed) { false }).isEqualTo(ViewOnceStage.Sealed)
+        listOf(ViewOnceStage.Sealed, ViewOnceStage.Opened).forEach { stage ->
+            assertThat(BlurRevealLifecycle.leave(stage) { error("nothing to consume") }).isEqualTo(stage)
+        }
+    }
+
+    @Test
     fun `no gesture is laid on a message that is not view once`() {
         ViewOnceStage.entries.forEach { stage ->
             assertThat(BlurRevealLifecycle.retouchGestureActive(isViewOnce = false, stage = stage)).isFalse()

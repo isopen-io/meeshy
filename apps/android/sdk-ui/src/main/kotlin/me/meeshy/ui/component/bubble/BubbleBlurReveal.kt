@@ -47,6 +47,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.BlurRevealLifecycle
 import me.meeshy.ui.R
@@ -64,6 +66,15 @@ import me.meeshy.ui.theme.MeeshyPalette
  */
 public fun interface ViewOnceConsumer {
     public fun consume(messageId: String)
+
+    /** Le texte vient d'être révélé : l'hôte le consommera à la sortie si rien ne l'a refermé avant. */
+    public fun revealed(messageId: String) {}
+
+    /** L'écran ou l'app se quitte sur un texte révélé. Faux : l'hôte l'épargne (le mien), il se revoile. */
+    public fun leave(messageId: String): Boolean {
+        consume(messageId)
+        return true
+    }
 }
 
 public val LocalViewOnceConsumer: androidx.compose.runtime.ProvidableCompositionLocal<ViewOnceConsumer?> =
@@ -139,9 +150,13 @@ public fun BubbleBlurReveal(
     DisposableEffect(messageId, isViewOnceText) {
         onDispose {
             if (!isViewOnceText) return@onDispose
-            val closure = BlurRevealLifecycle.close(latestStage.value)
-            if (closure.consume) latestConsumer.value?.consume(messageId)
+            BlurRevealLifecycle.leave(latestStage.value) { latestConsumer.value?.leave(messageId) ?: true }
         }
+    }
+
+    // Third door (#26446) : l'app part en arrière-plan ; balayée ensuite, `onDispose` ne courra jamais.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (isViewOnceText) stage = BlurRevealLifecycle.leave(stage) { latestConsumer.value?.leave(messageId) ?: true }
     }
 
     androidx.compose.runtime.LaunchedEffect(stage) {
@@ -217,7 +232,12 @@ public fun BubbleBlurReveal(
                                     else base
                                         .semantics { contentDescription = revealActionLabel }
                                         .clickable {
-                                            if (isViewOnceText) stage = BlurRevealLifecycle.reveal(stage) else revealToken += 1
+                                            if (isViewOnceText) {
+                                                stage = BlurRevealLifecycle.reveal(stage)
+                                                latestConsumer.value?.revealed(messageId)
+                                            } else {
+                                                revealToken += 1
+                                            }
                                         }
                                 },
                             contentAlignment = Alignment.Center,

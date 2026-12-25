@@ -39,6 +39,9 @@ class AfterReadController @Inject constructor(
 
     /** Le signal chiffré déjà parti : un effacement retenté ne l'annonce pas une seconde fois. */
     private val announcedViewOnce = ConcurrentHashMap.newKeySet<String>()
+
+    /** Les textes à vue unique révélés dans leur bulle : la sortie les consomme si rien ne les a refermés. */
+    private val revealedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
     override fun attach(host: ChatControllerHost) {
@@ -56,16 +59,27 @@ class AfterReadController @Inject constructor(
 
     /**
      * La sortie : ce qui a été vu part ; une seconde sortie ne trouve plus rien. Une vue unique encore ouverte dans la
-     * visionneuse compte aussi (#26446) : le processus peut mourir sans qu'elle se referme. Celles de l'auteur sont
+     * visionneuse, ou révélée dans sa bulle, compte aussi (#26446) : le processus peut mourir sans qu'elle se referme. Celles de l'auteur sont
      * épargnées (iOS `viewOnceConsumableOnExit`). Vrai : la visionneuse montre un contenu consommé, l'hôte la ferme.
      */
     fun consumeOnExit(): Boolean {
         val host = host ?: return false
         val opened = host.uiState.value.imageViewer?.viewOnceMessageIds.orEmpty().filterNot { isAuthoredByMe(host, it) }
-        opened.forEach(::consumeViewOnce)
+        (opened + revealedViewOnce.filterNot { isAuthoredByMe(host, it) }).forEach(::consumeViewOnce)
         val (ids, _) = visit.getAndSet(AfterReadVisit()).takeAll()
         consumption.consumeAfterRead(host.conversationId, ids)
         return opened.isNotEmpty()
+    }
+
+    fun noteViewOnceRevealed(messageId: String) {
+        revealedViewOnce.add(messageId)
+    }
+
+    /** Une bulle révélée se quitte : consommée (vrai), ou épargnée parce qu'elle est de moi (faux). */
+    fun leaveViewOnce(messageId: String): Boolean {
+        if (host?.let { isAuthoredByMe(it, messageId) } == true) return false
+        consumeViewOnce(messageId)
+        return true
     }
 
     private fun isAuthoredByMe(host: ChatControllerHost, messageId: String): Boolean {

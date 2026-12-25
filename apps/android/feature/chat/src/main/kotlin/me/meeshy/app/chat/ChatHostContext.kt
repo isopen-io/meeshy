@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -343,6 +344,8 @@ internal class ChatHostActions(
     val consumeAfterReadOnExit: () -> Unit = {},
     /** #13995 — la vue unique lue et refermée consomme son compteur serveur. */
     val consumeViewOnce: (String) -> Unit = {},
+    val noteViewOnceRevealed: (String) -> Unit = {},
+    val leaveViewOnce: (String) -> Boolean = { true },
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
     val closeReplyThread: () -> Unit,
@@ -514,6 +517,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     noteDisplayed = { ids -> controllers.find<AfterReadController>()?.noteDisplayed(ids) },
     consumeAfterReadOnExit = { if (controllers.find<AfterReadController>()?.consumeOnExit() == true) dismissImageViewer() },
     consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
+    noteViewOnceRevealed = { id -> controllers.find<AfterReadController>()?.noteViewOnceRevealed(id) },
+    leaveViewOnce = { id -> controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true },
     clearEffects = this::clearEffects,
     clearPanelEffects = this::clearPanelEffects,
     closeReplyThread = this::closeReplyThread,
@@ -537,6 +542,13 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
     takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
+
+/** Les trois portes d'une vue unique lue dans sa bulle : révélée, refermée, quittée (#26446). */
+internal fun ChatHostActions.viewOnceConsumer(): ViewOnceConsumer = object : ViewOnceConsumer {
+    override fun consume(messageId: String) = consumeViewOnce(messageId)
+    override fun revealed(messageId: String) = noteViewOnceRevealed(messageId)
+    override fun leave(messageId: String): Boolean = leaveViewOnce(messageId)
+}
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */
 private const val EDITED_AUDIO_MIME = "audio/mp4"

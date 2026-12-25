@@ -109,6 +109,33 @@ class AfterReadControllerTest {
         verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
     }
 
+    /** #26446 — un texte révélé dans sa bulle, puis Accueil et app balayée : aucune porte de la bulle ne court. */
+    @Test
+    fun `leaving consumes once the text revealed in its bubble, and spares the author's`() = runTest {
+        listOf<(AfterReadController) -> Unit>({ it.consumeOnExit() }, { it.detach() }).forEach { leave ->
+            val consumption = mockk<MessageConsumption>(relaxed = true)
+            val controller = controller(consumption, viewer = null)
+            controller.noteViewOnceRevealed("clear")
+            controller.noteViewOnceRevealed("mine")
+
+            leave(controller)
+            verify(exactly = 1) { consumption.consumeViewOnce("c1", "clear") }
+            assertThat(controller.leaveViewOnce("clear")).isTrue()
+            controller.detach()
+
+            verify(exactly = 1) { consumption.consumeViewOnce(any(), any()) }
+        }
+    }
+
+    @Test
+    fun `a bubble left on the author's own text is spared`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+
+        assertThat(controller(consumption, viewer = null).leaveViewOnce("mine")).isFalse()
+
+        verify(exactly = 0) { consumption.consumeViewOnce(any(), any()) }
+    }
+
     @Test
     fun `leaving spares the author's own view-once and an ordinary photo`() = runTest {
         val consumption = mockk<MessageConsumption>(relaxed = true)
