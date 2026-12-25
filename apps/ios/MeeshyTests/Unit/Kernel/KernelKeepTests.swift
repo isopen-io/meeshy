@@ -481,6 +481,18 @@ final class KernelKeepTests: XCTestCase {
                           in: try source("Meeshy/Features/Main/Views/ReelFeedCard.swift"), "ReelFeedCard")
     }
 
+    /// #22801 — le ⋯ du lecteur plein écran, sous « Sauvegarder », et la page de chaque carrousel.
+    func test_reelPlayer_offersKeepRightAfterSave_andKnowsTheShownMedia() throws {
+        try assertInOrder(["struct ReelMoreOptionsMenu", "\"feed.reel.save_media\"", "KernelKeepMenuButton(action: keepInKernel)",
+                           "CommentSettingsMenuItem("],
+                          in: try source("Meeshy/Features/Main/Views/ReelsPlayerView+ActionRail.swift"), "ReelMoreOptionsMenu")
+        try assertInOrder(["onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: reel.id) }", "ReelMoreOptionsMenu(",
+                           "keepInKernel: PostSaveAction.keepInKernelAction(for: reel"],
+                          in: try source("Meeshy/Features/Main/Views/ReelsPlayerView.swift"), "ReelsPlayerView")
+        try assertInOrder(["FeedPostCardCarousel(", "onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: post.id) }"],
+                          in: try source("Meeshy/Features/Main/Views/FeedPostCard+Media.swift"), "FeedPostCard+Media")
+    }
+
     func test_feedCard_passesKeepToTheSharedSaveItems() throws {
         try assertInOrder(["let keepInKernel = PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)",
                            "PostSaveMenuItems(", "save:", "keepInKernel: keepInKernel",

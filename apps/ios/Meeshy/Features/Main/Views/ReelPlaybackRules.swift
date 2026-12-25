@@ -266,7 +266,8 @@ enum PostSaveAction {
     /// demande d'abord « toute la publication ou ce média » quand l'hôte dit
     /// lequel il montre. La scène d'un autre ne s'y garde pas (ses fichiers
     /// bruts ignorent recadrage et coupe) ; sans compte ni Kernel disponible,
-    /// l'entrée n'existe pas.
+    /// l'entrée n'existe pas. `shownMediaId` est le média de départ : la page
+    /// d'un carrousel, notée par le coordinateur, se lit AU TOUCHER (#22801).
     static func keepInKernelAction(for post: FeedPost,
                                    coordinator: MediaSaveCoordinator,
                                    shownMediaId: String? = nil,
@@ -274,9 +275,10 @@ enum PostSaveAction {
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
                                    kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
         guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
-                                                       shownMediaId: shownMediaId) else { return nil }
+              PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId) != nil else { return nil }
         return {
+            guard let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
+                                                           shownMediaId: coordinator.shownMediaByPost[post.id] ?? shownMediaId) else { return }
             coordinator.keepOrAsk(keep)
         }
     }

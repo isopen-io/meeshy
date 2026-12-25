@@ -371,6 +371,29 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertEqual(prepared?.items.map(\.name), ["plage.jpg", "vague.mp4", "dune.jpg"])
     }
 
+    /// #22801 — la page montrée au TOUCHER, pas celle du rendu du menu.
+    func test_postAction_afterASwipe_offersTheMediaShownAtTheTap() throws {
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
+        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
+                                                                     shownMediaId: "6aa868a7d5f0ce06898b8310", viewerId: viewerId,
+                                                                     isRegistered: true, kernelAvailable: true))
+        coordinator.noteShownMedia("6aa868a7d5f0ce06898b8312", in: threeMediaPost.id)
+        action()
+        XCTAssertEqual(coordinator.pendingKernelChoice?.shownPosition, 3)
+        XCTAssertEqual(coordinator.pendingKernelChoice?.shown?.fileName, "dune.jpg")
+    }
+
+    /// Une page notée pour un AUTRE réel du lecteur ne désigne rien ici.
+    func test_postAction_pageNotedForAnotherPost_keepsTheStartingMedia() throws {
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
+        coordinator.noteShownMedia("6aa868a7d5f0ce06898b8312", in: "un-autre-reel")
+        let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
+                                                                     shownMediaId: "6aa868a7d5f0ce06898b8311", viewerId: viewerId,
+                                                                     isRegistered: true, kernelAvailable: true))
+        action()
+        XCTAssertEqual(coordinator.pendingKernelChoice?.shownPosition, 2)
+    }
+
     func test_postAction_someoneElsesScene_offersNoEntry() {
         var scened = threeMediaPost
         scened.storyEffects = boundedScene()

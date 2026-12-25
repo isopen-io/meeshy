@@ -190,6 +190,8 @@ struct ReelMoreOptionsMenu: View {
     /// Flux « Enregistrer en local » sur le média du réel (coordinateur possédé
     /// par `ReelsPlayerView`, seul habilité à présenter la sheet de destination).
     var onSaveMedia: () -> Void
+    /// « Ajouter au Kernel », par la règle des cartes (#22801) ; `nil`, pas d'entrée.
+    var keepInKernel: (() -> Void)?
 
     private var isOwnReel: Bool {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
@@ -234,6 +236,7 @@ struct ReelMoreOptionsMenu: View {
                 Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: FullscreenChromeSymbol.save)
             }
         }
+        KernelKeepMenuButton(action: keepInKernel)
         if CommentSettingsToggle.isOffered(authorId: reel.authorId) {
             CommentSettingsMenuItem(commentsDisabled: reel.commentsDisabled) {
                 Task { await viewModel.toggleComments(reel.id) }

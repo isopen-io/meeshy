@@ -297,6 +297,7 @@ struct ReelsPlayerView: View {
                 onSend: { sentReel = ReelSend.open(reel) },
                 onQuote: quoteHost == nil ? nil : { quotedReel = reel },
                 onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator),
+                onShownMedia: { mediaSaveCoordinator.noteShownMedia($0, in: reel.id) },
                 onTapAuthorName: { openProfile(for: reel) },
                 onTapAvatar: { openAvatarDestination(for: reel) },
                 isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex),
@@ -455,7 +456,9 @@ struct ReelsPlayerView: View {
                         onEdit: { editingReel = reel },
                         onOpenDetail: onOpenDetail.map { handler in { handler(reel.id) } },
                         canSaveMedia: PostSaveAction.route(for: reel, coordinator: mediaSaveCoordinator) != .unavailable,
-                        onSaveMedia: { requestSaveMedia(reel) }
+                        onSaveMedia: { requestSaveMedia(reel) },
+                        keepInKernel: PostSaveAction.keepInKernelAction(for: reel, coordinator: mediaSaveCoordinator,
+                                                                        shownMediaId: reel.primaryReelDisplayMedia?.id)
                     )
                 }
             }

@@ -175,6 +175,10 @@ final class MediaSaveCoordinator: ObservableObject {
     /// publication ou ce média » (G4, #22451).
     @Published var pendingKernelChoice: PublicationKernelKeep?
     @Published var alreadyInPhone: AlreadyInPhoneNotice?
+    /// Le média qu'un carrousel montre, par publication (#22801). Jamais publié :
+    /// un glissement ne redessine pas l'hôte, le menu le lit au toucher.
+    private(set) var shownMediaByPost: [String: String] = [:]
+    func noteShownMedia(_ mediaId: String, in postId: String) { shownMediaByPost[postId] = mediaId }
     var kernelIncoming: KernelIncoming? { kernelBatch?.items.first }
 
     /// **Le portillon de sortie de l'hôte qui possède ce coordinateur** (#9573).
