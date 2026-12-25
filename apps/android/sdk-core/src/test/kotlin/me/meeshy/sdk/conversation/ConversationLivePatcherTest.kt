@@ -14,6 +14,8 @@ import kotlinx.serialization.encodeToString
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.core.database.entity.ConversationEntity
+import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.e2ee.InMemoryEndToEndRegimeLedger
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.model.ApiMessage
@@ -59,7 +61,7 @@ class ConversationLivePatcherTest {
         db.close()
     }
 
-    private fun patcher(api: ConversationApi = mockk(), me: String = "me"): ConversationLivePatcher {
+    private fun patcher(api: ConversationApi = mockk(), me: String = "me", regime: EndToEndRegimeLedger = EndToEndRegimeLedger.None): ConversationLivePatcher {
         val session = mockk<SessionRepository> {
             every { currentUser } returns MutableStateFlow(MeeshyUser(id = me, username = me, systemLanguage = "fr"))
         }
@@ -72,6 +74,7 @@ class ConversationLivePatcherTest {
             readerLabel = object : ReaderLabelProvider {
                 override fun youLabel(): String = "Vous"
             },
+            regime = regime,
         )
     }
 
@@ -193,6 +196,20 @@ class ConversationLivePatcherTest {
 
         coVerify(exactly = 1) { api.getById("c9") }
         assertThat(stored("c9")?.title).isEqualTo("New")
+    }
+
+    @Test
+    fun `a discovered conversation served without a mode is known to be clear, an encrypted one is not`() = runTest {
+        for ((mode, isClear) in listOf(null to true, "server" to true, "e2ee" to false)) {
+            val id = "c-$mode"
+            val api = mockk<ConversationApi>()
+            coEvery { api.getById(id) } returns ApiResponse(success = true, data = ApiConversation(id = id, encryptionMode = mode))
+            val regime = InMemoryEndToEndRegimeLedger()
+
+            patcher(api, regime = regime).discover(id)
+
+            assertThat(regime.isClearConfirmed(id)).isEqualTo(isClear)
+        }
     }
 
     @Test
