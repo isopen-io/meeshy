@@ -6778,3 +6778,23 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** Un serveur web compromis sert un client compromis ; une réponse d'ouverture altérée mais bien formée ne se distingue pas d'un code faux ; une passerelle qui n'a jamais répondu à un essai de code peut le prétendre absent ; une extension ou un appareil infecté lit ce que l'onglet lit ; le ramasse-miettes peut garder des copies d'une clé ou d'un code, et le navigateur paginer un gros contenu sur le disque. Une revue cryptographique externe reste nécessaire.
 
 **Gardes.** `lib/kernel/*.test.ts`, `components/kernel/*.test.tsx`, `lib/i18n-kernel.test.ts`.
+
+## D-284 — Ajouter au Kernel sans code sur le web : l'épingle vit dans `localStorage`, et sans elle le code est demandé (2026-12-25, #25160)
+
+**Pourquoi.** L'iPhone et Android rangent un média sans taper le code (#25158, `docs/superpowers/specs/2026-12-24-kernel-depot-sans-code-design.md`). Le web fait de même, avec les mêmes octets, les mêmes routes et la même porte serveur : si la passerelle n'annonce pas `deposit.available`, rien ne change à l'écran ni sur le fil, sauf l'en-tête qui dit ce client capable de lire un dépôt.
+
+**Ce qui est décidé.**
+- **HPKE vient de libsignal**, comme sur les deux apps : `packages/libsignal-hpke-wasm` compile `signal-crypto` 0.106.2 (RFC 9180, mode base, DHKEM X25519, HKDF-SHA256, AES-256-GCM). Un module à part du pont du fil : garder une photo ne télécharge ni PQXDH ni Double Ratchet, et le plafond du pont ne bouge pas. Le reste (AES-GCM, SHA-256) est WebCrypto.
+- **L'épingle vit dans `localStorage`, une clé par compte** : l'identifiant et l'époque du coffre, la clé PUBLIQUE prouvée de chaque dossier, la mémoire du réglage. Rien n'y est secret ; c'est son intégrité qui compte. Un trousseau n'existe pas ici, et la chiffrer sous une clé WebCrypto non extractible serait un faux réconfort : ce qui peut écrire dans ce stockage (un script de la même origine, une extension, l'appareil) peut aussi se servir de cette clé. Chaque ouverture avec le code rejoue la preuve et récrit l'épingle.
+- **Une clé ne s'épingle que prouvée** : la clé privée servie s'ouvre sous la clé du dossier, sa clé publique est recalculée et comparée. Une clé qui rate la preuve n'est jamais remplacée en silence : ce dossier reste sur le code.
+- **Le statut se relit à chaque ajout.** Les apps le gardent trente secondes ; une requête de plus vaut mieux ici qu'un état périmé à invalider.
+
+**Ce qu'un effacement du stockage implique.** Navigation privée, « effacer les données du site », éviction par le navigateur, stockage bloqué : l'épingle manque, donc le code est demandé une fois, et l'ouverture en refait une. Rien n'est perdu ni déchiffrable. Une chose l'est : la mémoire de « Demander le code à chaque ajout ». Le serveur l'applique toujours et le réglage scellé revient à la première ouverture ; mais un navigateur effacé ne peut plus voir qu'un serveur malveillant lui en sert une version ancienne. La déconnexion et le retrait du compte effacent l'épingle ; changer de compte la garde.
+
+**Ce qui est refusé, et mène à la feuille du code.** Pas d'épingle ; une clé, un coffre ou une époque servis qui ne sont pas ceux de l'épingle ; un statut illisible, sans `deposit`, en pause ; le réglage qui exige le code, sur parole du serveur ou de la mémoire ; un élément déjà commencé avec le code. Les quatre dossiers des médias seulement : le web n'a pas encore les messages gardés.
+
+**Pas de reprise après l'onglet.** Reprendre un ajout après un rechargement demanderait d'écrire sur le disque le média en clair ou sa clé. Un ajout coupé se reprend dans l'onglet, même sceau ; l'onglet fermé, la passerelle balaie la ligne à l'échéance du jeton.
+
+**Ce que ce lot ne couvre pas.** Tout ce que D-283 excepte, et : le mode base n'authentifie pas qui dépose (le détail dit « Ajouté sans code ») ; X25519 n'est pas post-quantique, d'où la remise sous la clé du dossier à chaque ouverture ; la mémoire du module WASM ne s'efface pas de façon garantie. Une revue cryptographique externe reste nécessaire.
+
+**Gardes.** `lib/kernel/kernel-deposit*.test.ts`, `components/kernel/kernel-deposit*.test.tsx`, `packages/shared/fixtures/kernel-deposit.vectors.json`.
