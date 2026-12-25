@@ -138,8 +138,8 @@ describe('UserManagementService.getUsers', () => {
       { id: 'verifie', username: 'awa3', emailVerifiedAt: new Date(1), phoneVerifiedAt: new Date(1), twoFactorEnabledAt: new Date(1) },
     ];
     const kept = async (filters: Parameters<UserManagementService['getUsers']>[0]) => {
-      const findMany = jest.fn<any>().mockResolvedValue([]);
-      await makeService(makePrisma({ findMany, count: jest.fn<any>().mockResolvedValue(0) })).getUsers(filters, { offset: 0, limit: 10 });
+      const findMany = jest.fn().mockResolvedValue([]);
+      await makeService(makePrisma({ findMany, count: jest.fn().mockResolvedValue(0) })).getUsers(filters, { offset: 0, limit: 10 });
       const { where } = findMany.mock.calls[0]![0] as { where: MongoDocument };
       return accounts.filter((account) => matchesMongoWhere(account, where)).map(({ id }) => id);
     };
@@ -155,8 +155,8 @@ describe('UserManagementService.getUsers', () => {
   });
 
   it('un filtre de vérification ne remplace pas la recherche', async () => {
-    const findMany = jest.fn<any>().mockResolvedValue([]);
-    await makeService(makePrisma({ findMany, count: jest.fn<any>().mockResolvedValue(0) })).getUsers({ search: 'awa', twoFactorEnabled: false }, { offset: 0, limit: 10 });
+    const findMany = jest.fn().mockResolvedValue([]);
+    await makeService(makePrisma({ findMany, count: jest.fn().mockResolvedValue(0) })).getUsers({ search: 'awa', twoFactorEnabled: false }, { offset: 0, limit: 10 });
 
     const { where } = findMany.mock.calls[0]![0] as any;
     expect(where.OR).toContainEqual({ username: { contains: 'awa', mode: 'insensitive' } });

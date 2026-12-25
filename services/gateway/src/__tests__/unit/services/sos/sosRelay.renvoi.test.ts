@@ -185,7 +185,7 @@ describe('un SOS rangé par la version précédente', () => {
     const stored = await readSos(m.deps.cache, PERSONNE);
     const { owed, ...ancien } = { ...stored!, deliveredTo: [SANG] };
     expect(owed).toEqual([]);
-    await storeSos(m.deps.cache, PERSONNE, ancien as NonNullable<typeof stored>, m.deps.now());
+    await storeSos(m.deps.cache, PERSONNE, ancien as unknown as NonNullable<typeof stored>, m.deps.now());
     m.avancer(45 * SEC);
     await m.balayer();
     expect(m.poussesA(SANG2)).toEqual(['alert', 'alert']);
