@@ -8,6 +8,7 @@ import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { errorResponseSchema, friendRequestSchema, userMinimalSchema } from '@meeshy/shared/types/api-schemas';
 import { createCustomRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
 import { callerRateKey } from '../../utils/client-rate-key';
+import { consumeBudget } from '../../utils/redis-budget';
 import { sendWithETag } from '../../utils/etag';
 import { MutationResultGone } from '../../utils/withMutationLog';
 import {
@@ -300,8 +301,7 @@ export function creerGardesFriendRequests(fastify: FastifyInstance): GardesFrien
     if (!redis || !emetteurId) return false;
 
     const cle = `dir:fr:budget:u:${emetteurId}`;
-    const total = await redis.incrby(cle, 1);
-    if (total === 1) await redis.expire(cle, FENETRE_BUDGET_SECONDES);
+    const total = await consumeBudget(redis, cle, 1, FENETRE_BUDGET_SECONDES);
     return total > BUDGET_ENVOIS_PAR_JOUR;
   }
 
