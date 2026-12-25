@@ -356,9 +356,9 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // qu'il a masqué de sa vue (historique effacé, messages supprimés pour lui)
   // ne lui est pas retraduit. Un invité sans compte n'a rien à masquer.
   'message-translation/ArrivalHistoryBackfill.ts': { kind: 'applies', reads: 1, applications: 1 },
-  // #19200 — « En commun », Liens : fenêtre de compte et page ; le masquage personnel est jugé EN MÉMOIRE
-  // (`hiddenFromReader`, marqueurs exigés par `IN_MEMORY_HIDING_SURFACES`), la fenêtre compte ce que la page sert.
+  // #19200, #26473 — « En commun », liens et pièces : masquage jugé EN MÉMOIRE (`IN_MEMORY_HIDING_SURFACES`), la fenêtre compte ce que la page sert.
   'relations/sharedLinks.ts': { kind: 'applies', reads: 2, applications: 0 },
+  'relations/sharedMedia.ts': { kind: 'applies', reads: 1, applications: 0 },
 
   /**
    * #5759 — les succès de « parole » et « retouche ». Trois lectures, toutes
@@ -785,6 +785,7 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * ce qu'il garde.
    */
   'relations/sharedLinks.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenFromReader('],
+  'relations/sharedMedia.ts': ['loadPersonalHistoryHidingByConversation(', 'hiddenByReader(row, hiding)', 'filter((row) => servable(row, hiding))'],
   'ConversationBridgeService.ts': [
     'loadPersonalHistoryHidingByUser(',
     'exclusiveFloorMsFor(',
