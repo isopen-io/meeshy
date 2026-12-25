@@ -12,7 +12,7 @@ struct KernelKeptLinkTests {
 
     private struct Cards: Decodable {
         struct Served: Decodable { let label: String; let expiresAt: String?; let isMine: Bool; let referenceAccess: ReferenceAccess?; let expected: String }
-        struct Refused: Decodable { let label: String; let status: Int?; let code: String?; let expected: String }
+        struct Refused: Decodable { let label: String; let status: Int?; let code: String?; let reason: String?; let expected: String }
         let now: String
         let served: [Served]
         let refused: [Refused]
@@ -94,7 +94,7 @@ struct KernelKeptLinkTests {
             let card = KernelKeptCard.served(expiresAt: row.expiresAt, isMine: row.isMine, referenceAccess: row.referenceAccess, now: now)
             #expect(card.rawValue == row.expected, "\(row.label)")
         }
-        for row in cards.refused { #expect(KernelKeptCard.refused(status: row.status, code: row.code).rawValue == row.expected, "\(row.label)") }
+        for row in cards.refused { #expect(KernelKeptCard.refused(status: row.status, code: row.code, reason: row.reason).rawValue == row.expected, "\(row.label)") }
     }
 
     @Test("une échéance illisible est une panne, jamais une publication sans échéance", arguments: ["demain", "", "2026-12-22", "1766397600"])

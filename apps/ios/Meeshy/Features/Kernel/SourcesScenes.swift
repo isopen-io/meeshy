@@ -219,15 +219,13 @@ struct SceneSourceView: View {
         .contextMenu { kernelMenu(for: media) }
     }
 
-    /// Appui long : « Ajouter au Kernel ». Lu de l'index du modèle ; la garde ne
-    /// se construit qu'au toucher, et le choix « toute la publication ou ce
-    /// média » est celui de G4 (`MediaSaveCoordinator.keepOrAsk`), jamais un sous-menu.
+    /// Appui long : « Ajouter au Kernel » garde le lien de la publication, quel
+    /// que soit le média touché (#26059).
     @ViewBuilder private func kernelMenu(for media: KernelService.SceneMedia) -> some View {
-        if offersKeep, let section = model.keepable[media.origin.postId] {
+        if offersKeep, KernelKeptAvailability.shared.verdict() == .served {
             KernelKeepMenuButton {
-                guard let keep = PublicationKernelKeep.scene(section, shown: media,
-                                                             authorUsername: AuthManager.shared.currentUser?.username) else { return }
-                kernelKeep.keepOrAsk(keep)
+                let mark = KernelPublicationMark(media, author: AuthManager.shared.currentUser?.username ?? "")
+                Task { await kernelKeep.keepInKernel(mark) }
             }
         }
     }

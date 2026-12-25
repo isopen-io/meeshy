@@ -17,6 +17,8 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
+    /// Les publications relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
+    @StateObject private var bookmarks = KernelLiveBookmarks()
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -49,9 +51,9 @@ struct KernelHomeView: View {
         }
     }
 
-    /// Les messages gardés n'ont pas de nom à chercher ; un Kernel vide non plus.
-    private var isSearchable: Bool { current != .messages && !listed.isEmpty }
-    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && current != .messages }
+    /// Les messages et les liens gardés n'ont pas de nom à chercher ; un Kernel vide non plus.
+    private var isSearchable: Bool { !current.isKept && !listed.isEmpty }
+    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && !current.isKept }
 
     /// La recherche du panneau, tant qu'elle a un texte.
     private var search: KernelSearch? {
@@ -65,7 +67,7 @@ struct KernelHomeView: View {
         }
     }
 
-    private var current: KernelHomeChip { shown == .messages && !model.servesMessages ? .home : shown }
+    private var current: KernelHomeChip { shown.isKept && !model.servesMessages ? .home : shown }
 
     /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
     private var decodeKey: String {
@@ -77,6 +79,8 @@ struct KernelHomeView: View {
     @ViewBuilder private var content: some View {
         if current == .messages {
             KernelKeptList(model: model, deletes: deliver == nil)
+        } else if current == .publications {
+            KernelBookmarkList(model: model, bookmarks: bookmarks, isBrowsing: deliver == nil)
         } else if searchesEverywhere, let search {
             let found = KernelSearch.found(listed, words: search.words)
             if found.isEmpty {

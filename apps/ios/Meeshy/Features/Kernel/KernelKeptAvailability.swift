@@ -1,6 +1,7 @@
 import Foundation
 import MeeshySDK
 import os
+import SwiftUI
 
 /// **Ce serveur sait-il garder un message ?** (#26055) — appris de l'état du coffre (`KernelStatus.keepsMessages`), jamais
 /// demandé pendant qu'un menu s'ouvre. Clé = l'origine du serveur, comme `GatewayCapabilityMemory` : un autre n'en
@@ -58,5 +59,18 @@ nonisolated final class KernelKeptAvailability: Sendable {
         guard KernelEntryAvailability.offersKeep(kernelAvailable: kernel != .absent, isRegistered: isRegistered),
               kernel == .unknown || verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
         learn(status, origin: origin)
+    }
+}
+
+/// Posé une fois à la racine : une publication se garde depuis le fil, un réel ou une story, sans qu'aucune conversation ait
+/// été ouverte. Le serveur s'apprend donc dès qu'un compte est là, une seule fois.
+struct KernelKeptLearner: ViewModifier {
+    @State private var accounts = KernelBackgroundKeep.activeAccounts()
+
+    func body(content: Content) -> some View {
+        content.onReceive(accounts) { account in
+            guard account != nil else { return }
+            Task { await KernelKeptAvailability.shared.learnIfUnknown(isRegistered: KernelEntryAvailability.accountIsRegistered) }
+        }
     }
 }

@@ -21,10 +21,13 @@ struct TranslatedContentNavigation: ViewModifier {
             case .post(let postId, let commentId):
                 router.push(.postDetail(postId, nil, showComments: commentId != nil, commentId: commentId))
             case .story(let storyId, let commentId):
-                router.push(.storyNotificationTarget(
-                    storyId: storyId, intent: commentId == nil ? .view : .comments, context: Self.ownRequest,
-                    commentId: commentId, parentCommentId: nil
-                ))
+                // Ce qui est présenté part d'abord : poussée dessous, la story ne se verrait pas.
+                router.clearPresentedSurfaces { _ in
+                    router.push(.storyNotificationTarget(
+                        storyId: storyId, intent: commentId == nil ? .view : .comments, context: Self.ownRequest,
+                        commentId: commentId, parentCommentId: nil
+                    ))
+                }
             case nil:
                 return
             }
