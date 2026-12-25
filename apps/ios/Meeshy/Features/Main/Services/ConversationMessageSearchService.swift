@@ -30,7 +30,7 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
     private let api: APIClientProviding
     private let searchService: MessageSearchService
     private let cachedConversations: @concurrent @Sendable () async -> [MeeshyConversation]
-    /// Ce que la personne a réglé, et la langue de son interface : un résultat local les lit ici (#26454).
+    /// Ce que la personne a réglé, et la langue de son interface : les deux volets les lisent ici (#26454).
     private let displays: TranslationDisplayStore
     private let interfaceLanguage: @Sendable () -> String?
 
@@ -119,6 +119,11 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
         Dictionary(await cachedConversations().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
+    /// Les langues qu'un résultat affiche sans geste : aucune par défaut, l'original se montre.
+    private func displayedLanguages(of reader: MeeshyUser?, in conversationId: String) -> [String] {
+        ReaderPrism.displayed(for: reader, as: .message, in: conversationId, store: displays, interfaceLanguage: interfaceLanguage())
+    }
+
     // MARK: - Volet local
 
     func localMessages(query: String, reader: MeeshyUser?) async -> [GlobalSearchMessageResult] {
@@ -143,8 +148,7 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
                     original: record.content ?? "",
                     originalLanguage: record.originalLanguage,
                     translations: (translations[record.localId] ?? []).map { ($0.targetLanguage, $0.translatedContent) },
-                    preferredLanguages: ReaderPrism.displayed(
-                        for: reader, as: .message, in: record.conversationId, store: displays, interfaceLanguage: interfaceLanguage())
+                    preferredLanguages: displayedLanguages(of: reader, in: record.conversationId)
                 ),
                 senderName: record.senderName ?? record.senderUsername ?? "?",
                 senderAvatar: record.senderAvatarURL,
@@ -233,7 +237,7 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
                 for conversation in conversations {
                     group.addTask {
                         await messages(in: conversation, query: query, readerId: userId,
-                                       preferred: ReaderPrism.displayed(for: reader, as: .message, in: conversation.id))
+                                       preferred: displayedLanguages(of: reader, in: conversation.id))
                     }
                 }
                 return await group.reduce(into: [GlobalSearchLeg<GlobalSearchMessageResult>]()) { $0.append($1) }
