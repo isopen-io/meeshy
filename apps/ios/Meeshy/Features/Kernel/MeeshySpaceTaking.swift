@@ -24,6 +24,8 @@ struct MeeshySpacePiece: Identifiable, Equatable {
     let url: URL
     /// La publication d'une scène : le Kernel n'en garde que le lien. `nil` pour un média de conversation.
     let mark: KernelPublicationMark?
+    /// De qui vient un média de conversation, et de quand.
+    var provenance: KernelProvenance?
 
     var id: String { key }
     var isScene: Bool { key.hasPrefix(SourcePieceKey.scene("").rawValue) }
@@ -31,7 +33,10 @@ struct MeeshySpacePiece: Identifiable, Equatable {
     var kind: AttachmentKind { AttachmentKind(mimeType: mimeType) }
 
     /// Le fichier déjà sur l'appareil, pour l'album : une scène est une œuvre composée, un média de conversation non.
-    var saveRequest: MediaSaveRequest { Self.request(for: url, kind: kind, mimeType: mimeType, origin: isScene ? .composed : .transmitted) }
+    var saveRequest: MediaSaveRequest {
+        Self.request(for: url, kind: kind, mimeType: mimeType, origin: isScene ? .composed : .transmitted)
+            .from(provenance?.author, at: provenance?.date)
+    }
 
     static func request(for url: URL, kind: AttachmentKind, mimeType: String, origin: MediaOrigin) -> MediaSaveRequest {
         MediaSaveRequest(kind: kind, origin: origin, remoteURLString: url.absoluteString,
@@ -47,6 +52,7 @@ final class MeeshySpaceTaking: ObservableObject {
     @Published private(set) var pieces: [MeeshySpacePiece] = []
     @Published private(set) var isChoosing = false
     private var marks: [String: KernelPublicationMark] = [:]
+    private var provenances: [String: KernelProvenance] = [:]
     private var handedOver = false
     private let discard: (URL) -> Void
 
@@ -63,11 +69,15 @@ final class MeeshySpaceTaking: ObservableObject {
         marks[key] = mark
     }
 
+    func note(_ key: String, provenance: KernelProvenance) {
+        provenances[key] = provenance
+    }
+
     /// Un fichier joint par une tuile. Sans clé, il ne pourrait ni se numéroter ni se retirer : il n'entre pas.
     func take(_ urls: [URL]) {
         for url in urls {
             guard let key = SourceFiles.sourceKey(of: url), !attached.contains(key) else { discard(url); continue }
-            pieces.append(MeeshySpacePiece(key: key, url: url, mark: marks[key]))
+            pieces.append(MeeshySpacePiece(key: key, url: url, mark: marks[key], provenance: provenances[key]))
             isChoosing = true
         }
     }

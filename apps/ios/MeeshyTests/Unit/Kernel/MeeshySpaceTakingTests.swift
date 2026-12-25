@@ -91,6 +91,16 @@ final class MeeshySpaceTakingTests: XCTestCase {
         XCTAssertEqual(requests.count, 2)
     }
 
+    /// #22950 — ce que la tuile disait d'un média de conversation suit son fichier.
+    func test_keep_aConversationMedia_carriesItsAuthorAndDate() throws {
+        let taking = MeeshySpaceTaking()
+        let provenance = KernelProvenance(author: "Awa", date: Date(timeIntervalSince1970: 1_000))
+        taking.note("attachment.a", provenance: provenance)
+        taking.take([try file(.attachment("a"), name: "a.jpg"), try file(.attachment("b"), name: "b.jpg")])
+        guard case .files(let requests) = taking.keep else { return XCTFail("un média de conversation se garde en fichier") }
+        XCTAssertEqual(requests.map(\.provenance), [provenance, nil])
+    }
+
     func test_exits_severalSounds_dropsSave_theAlbumTakesNone() throws {
         let taking = MeeshySpaceTaking()
         taking.take([try file(.attachment("a"), name: "a.mp3"), try file(.attachment("b"), name: "b.mp3")])

@@ -39,7 +39,8 @@ struct MeeshySpaceScreen: View {
             SourcesSheet(onPick: { taking.take($0) })
                 .environment(\.composerMeeshyFilter, shown)
                 .environment(\.composerSourcePieces, ComposerSourcePieces(
-                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, mark: $1) }))
+                    attached: taking.attached, remove: { taking.remove($0) }, onTake: { taking.note($0, mark: $1) },
+                    onTakeFile: { taking.note($0, provenance: $1) }))
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { exits }
         .background(Color(.systemBackground).ignoresSafeArea())

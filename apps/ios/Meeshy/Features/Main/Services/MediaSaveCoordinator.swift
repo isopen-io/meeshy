@@ -411,10 +411,11 @@ final class MediaSaveCoordinator: ObservableObject {
         var items: [KernelIncoming] = []
         for file in files {
             let prepared = await Self.localIncoming(file, at: now)
-            guard case .success(let incoming) = prepared else {
+            guard case .success(var incoming) = prepared else {
                 lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            incoming.provenance = file.provenance
             items.append(incoming)
         }
         if let text { items.append(.fromSharedText(text, at: now)) }

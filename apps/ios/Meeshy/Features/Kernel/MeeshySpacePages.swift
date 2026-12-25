@@ -14,6 +14,8 @@ struct ComposerSourcePieces {
     let remove: (String) -> Void
     /// Une scène prise dit à l'hôte le lien que le Kernel en garderait (#22820, #26059).
     var onTake: ((String, KernelPublicationMark) -> Void)? = nil
+    /// Un média de conversation pris dit de qui il vient, et de quand (#22950).
+    var onTakeFile: ((String, KernelProvenance) -> Void)? = nil
 }
 
 private struct ComposerSourcePiecesKey: EnvironmentKey {

@@ -120,11 +120,13 @@ nonisolated enum KernelMimeSniffer {
     }
 }
 
-/// Un fichier de l'appareil à garder dans le Kernel : son adresse, le nom qu'il porte, son type s'il est connu.
+/// Un fichier de l'appareil à garder dans le Kernel : son adresse, le nom qu'il porte, son type s'il est connu, et ce que
+/// l'écran qui le montre sait de son origine.
 nonisolated struct KernelLocalFile: Equatable, Sendable {
     let url: URL
     let name: String
     let mimeType: String?
+    var provenance: KernelProvenance? = nil
 
     /// Un type qui dit quelque chose : vide et `application/octet-stream` ne disent rien (l'extension, puis les
     /// octets, tranchent alors).

@@ -30,7 +30,8 @@ final class KernelKeepSceneTests: XCTestCase {
     func test_scene_keepsTheLinkOfItsPublication_whateverTheMediaTouched() throws {
         let second = try media("m2", type: "POST", index: 1, count: 3, mime: "video/mp4")
         XCTAssertEqual(KernelPublicationMark(second, author: "awa"),
-                       KernelPublicationMark(postId: "6b1644909fd87cfd63065160", type: "POST", author: "awa", excerpt: nil))
+                       KernelPublicationMark(postId: "6b1644909fd87cfd63065160", type: "POST", author: "awa", excerpt: nil,
+                                             date: second.origin.createdAt))
     }
 
     // MARK: - G6 : ce que la feuille montre

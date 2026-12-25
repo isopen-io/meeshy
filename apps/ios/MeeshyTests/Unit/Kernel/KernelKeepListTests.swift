@@ -107,6 +107,42 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertEqual(coordinator.kernelBatch?.items.first?.provenance, KernelProvenance(author: "Awa", date: sent))
     }
 
+    /// Un fichier déjà passé par Meeshy et un média de mes conversations : ce que leur ligne dit, la feuille le dit aussi.
+    func test_provenance_ofAFileOfMeeshy_andOfAConversationMedia_reachesTheSheet() async throws {
+        let sent = Date(timeIntervalSince1970: 1_000)
+        let passed = ShareableFileAttachment(attachmentId: "a", conversationId: "c", senderId: "s", senderName: "Awa", name: "Billet.pdf",
+                                             mimeType: "application/pdf", fileUrl: "/a", fileSize: 1, kind: .document, passedAt: sent)
+        let media = ConversationSourceView.Item(id: "b", originalName: nil, mimeType: "application/pdf", fileUrl: "/b", thumbnailUrl: nil,
+                                                thumbHash: nil, uploadedBy: "s", createdAt: "1970-01-01T00:16:40.000Z",
+                                                senderName: "Awa", conversationTitle: nil)
+        for (named, name) in [(passed.kernelFile(at:), "Billet.pdf"), (media.kernelFile(at:), "b")] {
+            let copy = FileManager.default.temporaryDirectory.appendingPathComponent("provenance-\(UUID().uuidString).pdf")
+            try Data("%PDF".utf8).write(to: copy)
+            let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
+            await coordinator.keepInKernel(fetching: { named(copy) })
+            let kept = try XCTUnwrap(coordinator.kernelBatch?.items.first, name)
+            XCTAssertEqual(kept.name, name)
+            XCTAssertEqual(kept.provenance, KernelProvenance(author: "Awa", date: sent), name)
+        }
+    }
+
+    /// Un message ou une publication gardés : la date se lit avant l'extrait, qui se coupe s'il est long.
+    func test_line_ofAMessageOrAPublication_saysWhen() throws {
+        let sent = Date().addingTimeInterval(-7_200)
+        let when = KernelProvenance(author: nil, date: sent).line()
+        var message = try KernelKeptVaultTests.parcel()
+        XCTAssertFalse(KernelKeepLine(message).spoken.contains(when), "rien de déclaré, rien d'affiché")
+        message.date = sent
+        let mark = KernelPublicationMark(postId: "p1", type: "POST", author: "Awa", excerpt: "Trois souvenirs", date: sent)
+        guard case .ready(let publication) = KernelKeptPreparer.prepare(mark, account: "u1") else { return XCTFail("prêt") }
+        for parcel in [message, publication] {
+            let line = KernelKeepLine(parcel)
+            XCTAssertTrue(try XCTUnwrap(line.subtitle).hasPrefix(when))
+            XCTAssertTrue(line.spoken.contains(when))
+        }
+        XCTAssertEqual(KernelKeepLine(publication).subtitle, "\(when) · Trois souvenirs")
+    }
+
     // MARK: - L'écran
 
     func test_sheet_oneFiveTwenty_theListIsUnderTheKeys_andTheVaultStays() async throws {
