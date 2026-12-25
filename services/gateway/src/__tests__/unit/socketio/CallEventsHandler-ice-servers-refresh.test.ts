@@ -79,6 +79,7 @@ import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { withLocalRooms } from '../../helpers/call-room-io';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -171,7 +172,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });
@@ -225,7 +226,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });
@@ -262,7 +263,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       socketJoin = socket.join;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });
@@ -294,7 +295,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });
@@ -331,7 +332,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => null);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });
@@ -363,7 +364,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS]({ invalid: 'data' });
     });
@@ -397,7 +398,7 @@ describe('CallEventsHandler — call:request-ice-servers handler', () => {
       directEmit = emit;
       const { io } = makeIo();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
       await handlers[CALL_EVENTS.REQUEST_ICE_SERVERS](REQUEST_DATA);
     });

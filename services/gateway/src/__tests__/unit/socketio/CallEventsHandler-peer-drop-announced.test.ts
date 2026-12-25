@@ -102,6 +102,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CALL_REJOIN_GRACE_MS } from '@meeshy/shared/types/call-rules';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { withLocalRooms } from '../../helpers/call-room-io';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -160,7 +161,7 @@ function setup({ status, line = ANSWERED_LINE, accountStillInCallRoom = false }:
     to: jest.fn((room: string) => ({ emit: jest.fn((event: string, payload: unknown) => { socketRoomEmissions.push({ room, event, payload }); }) })),
     data: {},
   };
-  new CallEventsHandler(prisma).setupCallEvents(socket as any, io as any, () => USER_ID);
+  new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]).setupCallEvents(socket as any, io as any, () => USER_ID);
   const dropped = () => emissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
   const relayedReconnecting = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTING);
   const back = () => socketRoomEmissions.filter((e) => e.event === SERVER_EVENTS.CALL_PEER_RECONNECTED);

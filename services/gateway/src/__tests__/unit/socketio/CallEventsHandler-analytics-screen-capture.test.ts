@@ -60,6 +60,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const VALID_CALL_ID = '507f1f77bcf86cd799439011';
 const VALID_CONV_ID = '507f1f77bcf86cd799439012';
@@ -136,7 +137,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
       const prisma = makePrisma();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, makeCallServiceWithParticipant('participant-1'));
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallServiceWithParticipant('participant-1')));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.ANALYTICS](ANALYTICS_PAYLOAD);
@@ -159,7 +160,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
       const prisma = makePrisma();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, makeCallServiceWithParticipant('participant-1'));
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallServiceWithParticipant('participant-1')));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.ANALYTICS](ANALYTICS_PAYLOAD);
@@ -171,7 +172,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
       const prisma = makePrisma();
       const { socket, io, handlers } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, makeCallServiceWithParticipant(null));
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallServiceWithParticipant(null)));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.ANALYTICS](ANALYTICS_PAYLOAD);
@@ -197,7 +198,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
         }),
       } as any;
 
-      const handler = new CallEventsHandler(prisma, strangerCallService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, strangerCallService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.ANALYTICS](ANALYTICS_PAYLOAD);
@@ -218,7 +219,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
         }),
       } as any;
 
-      const handler = new CallEventsHandler(prisma, departedCallService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, departedCallService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.ANALYTICS](ANALYTICS_PAYLOAD);
@@ -235,7 +236,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
       const prisma = makePrisma();
       const { socket, io, handlers } = makeSocket([`call:${VALID_CALL_ID}`]);
 
-      const handler = new CallEventsHandler(prisma, makeCallServiceWithParticipant('participant-1'));
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallServiceWithParticipant('participant-1')));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.SCREEN_CAPTURE_DETECTED]({
@@ -291,7 +292,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
         }),
       };
 
-      const handler = new CallEventsHandler(prisma, mockCallService as any);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, mockCallService as any));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.SCREEN_CAPTURE_DETECTED]({
@@ -326,7 +327,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
         }),
       };
 
-      const handler = new CallEventsHandler(prisma, mockCallService as any);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, mockCallService as any));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.SCREEN_CAPTURE_DETECTED]({
@@ -353,7 +354,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
         }),
       };
 
-      const handler = new CallEventsHandler(prisma, mockCallService as any);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, mockCallService as any));
       handler.setupCallEvents(socket as any, io as any, () => 'participant-anon');
 
       await handlers[CALL_EVENTS.SCREEN_CAPTURE_DETECTED]({
@@ -372,7 +373,7 @@ describe('CallEventsHandler — call:analytics / call:screen-capture-detected ha
       const prisma = makePrisma();
       const { socket, io, handlers } = makeSocket([`call:${VALID_CALL_ID}`]);
 
-      const handler = new CallEventsHandler(prisma, makeCallServiceWithParticipant(null));
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallServiceWithParticipant(null)));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.SCREEN_CAPTURE_DETECTED]({

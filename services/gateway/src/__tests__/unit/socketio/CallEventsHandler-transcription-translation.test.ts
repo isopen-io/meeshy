@@ -62,6 +62,7 @@ import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ZmqTranslationClient } from '../../../services/zmq-translation';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const VALID_CALL_ID = '507f1f77bcf86cd799439011';
 const SPEAKER_ID = 'user-speaker-abc';
@@ -225,7 +226,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
     const emitter = zmqClient as unknown as EventEmitter;
     const onSpy = jest.spyOn(emitter, 'on');
 
-    const handler = new CallEventsHandler(prisma, makeCallService());
+    const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
     handler.setZmqClient(zmqClient);
     handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -270,7 +271,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
     const zmqClient = makeFakeZmqClient(taskId);
     const emitter = zmqClient as unknown as EventEmitter;
 
-    const handler = new CallEventsHandler(prisma, makeCallService());
+    const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
     handler.setZmqClient(zmqClient);
     // Authenticated sender is SPEAKER_ID; SPOOFED_SEGMENT.segment.speakerId
     // claims LISTENER_ID instead.
@@ -310,7 +311,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
     const zmqClient = makeFakeZmqClient(taskId);
     const emitter = zmqClient as unknown as EventEmitter;
 
-    const handler = new CallEventsHandler(prisma, makeCallService());
+    const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
     handler.setZmqClient(zmqClient);
     handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -357,7 +358,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
       }),
     } as unknown as import('../../../services/CallService').CallService;
 
-    const handler = new CallEventsHandler(prisma, callService);
+    const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
     handler.setZmqClient(zmqClient);
     handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -398,7 +399,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
     const zmqClient = makeFakeZmqClient(taskId);
     const emitter = zmqClient as unknown as EventEmitter;
 
-    const handler = new CallEventsHandler(prisma, makeCallService());
+    const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
     handler.setZmqClient(zmqClient);
     handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -449,7 +450,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
     const { socket, handlers } = makeSocket();
     const zmqClient = makeFakeZmqClient('task-prisme');
 
-    const handler = new CallEventsHandler(prisma, makeCallService());
+    const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
     handler.setZmqClient(zmqClient);
     handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -501,7 +502,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
       const zmqClient = makeMultiLanguageFakeZmqClient();
       const emitter = zmqClient as unknown as EventEmitter;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setZmqClient(zmqClient);
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -584,7 +585,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
       const zmqClient = makeMultiLanguageFakeZmqClient();
       const emitter = zmqClient as unknown as EventEmitter;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setZmqClient(zmqClient);
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -674,7 +675,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
       const translateText = (zmqClient as unknown as { translateText: jest.Mock }).translateText;
       const emitter = zmqClient as unknown as EventEmitter;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setZmqClient(zmqClient);
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
@@ -705,7 +706,7 @@ describe('CallEventsHandler — call:transcription-segment ZMQ translation', () 
       const zmqClient = makeMultiLanguageFakeZmqClient();
       const translateText = (zmqClient as unknown as { translateText: jest.Mock }).translateText;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setZmqClient(zmqClient);
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 

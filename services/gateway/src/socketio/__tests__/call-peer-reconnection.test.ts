@@ -43,6 +43,7 @@ import { CallEventsHandler } from '../CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../__tests__/helpers/call-roster-double';
 
 const USER_ID = 'user-peer-reconnect';
 const PARTICIPANT_ID = 'participant-1';
@@ -88,7 +89,7 @@ function setup(scenario: Scenario = {}) {
   };
   const io = { to: jest.fn().mockReturnValue({ emit: ioEmit }) };
 
-  new CallEventsHandler(prisma, callService).setupCallEvents(socket as any, io as any, () => USER_ID);
+  new CallEventsHandler(...withCallRoster(prisma, callService)).setupCallEvents(socket as any, io as any, () => USER_ID);
 
   const relayed = (event: string) => roomEmit.mock.calls.filter(([name]) => name === event).map(([, payload]) => payload);
   const broadcastToAll = (event: string) => ioEmit.mock.calls.filter(([name]) => name === event);

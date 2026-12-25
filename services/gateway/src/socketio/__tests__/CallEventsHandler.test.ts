@@ -158,6 +158,7 @@ import { CallEventsHandler } from '../CallEventsHandler';
 import { logger } from '../../utils/logger';
 import { openCallRingTables } from '../../__tests__/helpers/call-ring-policy-tables';
 import { withLocalRooms } from '../../__tests__/helpers/call-room-io';
+import { withCallRoster } from '../../__tests__/helpers/call-roster-double';
 
 // ─── Factories ───────────────────────────────────────────────────────────────
 
@@ -284,8 +285,7 @@ function makeParticipant(overrides: Record<string, any> = {}) {
 
 function buildHandler(prismaOverrides?: Record<string, any>) {
   const prisma = makePrisma(prismaOverrides);
-  const handler = new CallEventsHandler(prisma as any);
-  return { handler, prisma };
+  return { handler: new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockCallServiceGetCallSession })[0] as any), prisma };
 }
 
 function setupWithSocket(prismaOverrides?: Record<string, any>) {

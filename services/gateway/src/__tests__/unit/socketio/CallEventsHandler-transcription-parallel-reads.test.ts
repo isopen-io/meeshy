@@ -47,6 +47,7 @@ import { processCallCaptionMetrics } from '../../../services/metrics/callCaption
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ZmqTranslationClient } from '../../../services/zmq-translation';
 import type { CallService } from '../../../services/CallService';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const CALL_ID = '507f1f77bcf86cd799439011';
 const SPEAKER_ID = 'user-speaker-abc';
@@ -122,7 +123,7 @@ function harness(reads: Reads) {
   const zmq = new EventEmitter() as EventEmitter & { translateText: jest.Mock<any> };
   zmq.translateText = jest.fn<any>().mockResolvedValue('task-en');
 
-  const handler = new CallEventsHandler(prisma, callService);
+  const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
   handler.setZmqClient(zmq as unknown as ZmqTranslationClient);
   handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
