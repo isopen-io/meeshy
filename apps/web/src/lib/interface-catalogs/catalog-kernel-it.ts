@@ -66,6 +66,7 @@ const itKernel = {
   'kernel.keep.action': 'Aggiungi al Kernel',
   'kernel.keep.done': 'Conservato in {0}',
   'kernel.web.keep.doneMany': '{0} media conservati nel Kernel',
+  'kernel.keep.interrupted': 'Conservazione interrotta: sei uscito dal Kernel.',
   'kernel.keep.partial': '{0} su {1} già conservati',
   'kernel.keep.choice.title': 'Cosa aggiungere al Kernel?',
   'kernel.keep.choice.whole': 'Il post · i suoi {0} media',

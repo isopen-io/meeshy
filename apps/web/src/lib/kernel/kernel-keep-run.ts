@@ -1,0 +1,136 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+
+import type { KernelIncoming } from './kernel-incoming';
+import type { KernelProblem } from './kernel-laws';
+import type { KernelSession } from './kernel-session';
+import type { KernelVault } from './kernel-vault';
+import type { KernelCategory } from './kernel-wire';
+
+export type KernelKeepItem = {
+  readonly id: string;
+  readonly name: string;
+  /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */
+  readonly read: (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
+};
+
+export type KernelKeepProgress = {
+  readonly kept: readonly KernelCategory[];
+  /** Ce qui est en clair maintenant : un seul média à la fois. */
+  readonly incoming: KernelIncoming | null;
+  readonly problem: KernelProblem | null;
+};
+
+/** Ce qu'un lot parti sans sa feuille dit en finissant. `rest` : ce qui n'a pas été gardé, et qu'on peut reprendre. */
+export type KernelKeepEnd = {
+  readonly reason: 'kept' | 'locked' | 'needs-code' | KernelProblem;
+  readonly kept: readonly KernelCategory[];
+  readonly rest: readonly KernelKeepItem[];
+};
+
+export type KernelKeepRun = {
+  readonly vault: KernelVault;
+  readonly store: StoreApi<KernelKeepProgress>;
+  /** Le seuil est franchi, création conclue : ce qui est lu peut se ranger. */
+  allow(isOpen: boolean): void;
+  retry(): void;
+  /** La feuille part : le lot continue s'il était en route, coffre ouvert ; sinon il s'arrête là. */
+  detach(): void;
+};
+
+const NOTHING: KernelKeepProgress = { kept: [], incoming: null, problem: null };
+
+/**
+ * Un lot à garder (#24422), un média après l'autre. Sa feuille le montre mais ne le porte pas : fermée, le lot finit tant que
+ * le coffre reste ouvert, qu'il tient LUI-MÊME ouvert (`session.keep`). Verrouillage, masquage ou échéance l'arrêtent
+ * aussitôt ; un autre compte aussi, sans un mot.
+ */
+export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly session: KernelSession; readonly owner: string; readonly items: readonly KernelKeepItem[]; readonly onEnd: (end: KernelKeepEnd) => void }): KernelKeepRun {
+  const store = createStore<KernelKeepProgress>(() => NOTHING);
+  const { vault, exit } = session.keep();
+  const life = new AbortController();
+  let reading = false;
+  let handed = false;
+  let isAllowed = false;
+  let isAlone = false;
+
+  const isOpen = (): boolean => vault.store.getState().phase.kind === 'open';
+  const isReadable = ({ category }: KernelIncoming): boolean => vault.store.getState().readable.includes(category);
+
+  const read = (item: KernelKeepItem): void => {
+    reading = true;
+    store.setState({ problem: null });
+    void item
+      .read(life.signal)
+      .catch((): KernelProblem => 'generic')
+      .then((result) => {
+        if (life.signal.aborted) return typeof result === 'string' ? undefined : result.release();
+        reading = false;
+        store.setState(typeof result === 'string' ? { problem: result } : { incoming: result });
+        return step();
+      });
+  };
+
+  const end = (reason: KernelKeepEnd['reason']): void => {
+    if (life.signal.aborted) return;
+    life.abort();
+    stops.forEach((stop) => stop());
+    const { incoming, kept } = store.getState();
+    if (incoming !== null) {
+      session.adding.discard(incoming.clientItemId);
+      incoming.release();
+    }
+    exit();
+    if (isAlone && session.account() === owner) onEnd({ reason, kept, rest: items.slice(kept.length) });
+  };
+
+  /** Relu à chaque changement ; rien n'attend une durée. */
+  const step = (): void => {
+    if (life.signal.aborted) return;
+    if (session.account() !== owner) return end('locked');
+    const { incoming, problem, kept } = store.getState();
+    const item = items[kept.length];
+    if (item === undefined) return isAlone ? end('kept') : undefined;
+    if (isAlone && !isOpen()) return end('locked');
+    if (problem !== null) return isAlone ? end(problem) : undefined;
+    if (incoming === null) return reading ? undefined : read(item);
+    if (!handed) {
+      if (!isAllowed || !isOpen()) return;
+      if (!isReadable(incoming)) return isAlone ? end('needs-code') : undefined;
+      handed = true;
+      return session.adding.add([incoming], owner);
+    }
+    const waiting = session.adding.store.getState().find((entry) => entry.incoming === incoming);
+    if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
+    if (waiting !== undefined) return;
+    handed = false;
+    store.setState({ kept: [...kept, incoming.category], incoming: null });
+    return step();
+  };
+
+  const clock = setInterval(vault.tick, 1000);
+  const stops = [vault.store.subscribe(step), session.adding.store.subscribe(step), store.subscribe(step), session.watchAccount(step), () => clearInterval(clock)];
+  step();
+
+  return {
+    vault,
+    store,
+    allow(isOpenNow) {
+      isAllowed = isOpenNow;
+      step();
+    },
+    retry() {
+      const { incoming, problem } = store.getState();
+      if (problem === null) return;
+      if (incoming !== null && handed) session.adding.retry(incoming.clientItemId);
+      store.setState({ problem: null });
+    },
+    detach() {
+      const { incoming, problem, kept } = store.getState();
+      const isGoing = kept.length < items.length && isAllowed && isOpen() && problem === null && (incoming === null || handed || isReadable(incoming));
+      // Rien n'était en route : la fermer est un refus, sauf s'il faut dire ce qui manque d'un lot entamé.
+      isAlone = isGoing || (kept.length > 0 && kept.length < items.length);
+      if (isGoing) return step();
+      return end(isOpen() ? (problem ?? 'needs-code') : 'locked');
+    },
+  };
+}

@@ -66,6 +66,7 @@ const ptKernel = {
   'kernel.keep.action': 'Adicionar ao Kernel',
   'kernel.keep.done': 'Guardado em {0}',
   'kernel.web.keep.doneMany': '{0} mídias guardadas no Kernel',
+  'kernel.keep.interrupted': 'Guarda interrompida: você saiu do Kernel.',
   'kernel.keep.partial': '{0} de {1} já guardadas',
   'kernel.keep.choice.title': 'Adicionar o que ao Kernel?',
   'kernel.keep.choice.whole': 'A publicação · suas {0} mídias',

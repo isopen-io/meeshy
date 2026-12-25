@@ -3,13 +3,15 @@ import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
-import { KernelKeepSheet, type KernelKeepItem } from './kernel-keep-sheet';
+import { keepEndPill } from './kernel-keep-door';
+import { KernelKeepSheet } from './kernel-keep-sheet';
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -42,12 +44,14 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
     document,
     window,
   });
-  const seen = { closed: 0, opened: 0 };
+  const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
+  const items = [{ id: 'm1', name: 'plage.jpg', read }, ...more];
   const host = await mounter.mount(
     <KernelKeepSheet
       session={session}
       owner="u:lea"
-      items={[{ id: 'm1', name: 'plage.jpg', read }, ...more]}
+      items={items}
+      onEnd={(end) => void seen.ends.push(end)}
       {...(more.length === 0 ? {} : { shown: 0 })}
       text={kernelTextOf('fr')}
       names={['lea']}
@@ -197,6 +201,63 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await s.press('[data-kernel-action="keep-retry"]');
     await s.says('2 médias gardés dans le Kernel');
     expect(s.bench.gateway.items.size).toBe(2);
+  });
+
+  const heldBack = () => {
+    let arrive = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (arrive = resolve));
+    const incoming = secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' });
+    return { incoming, arrive: () => arrive(), items: second(() => gate.then(() => incoming)) };
+  };
+  const begun = async (late: ReturnType<typeof heldBack>) => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', late.items);
+    await s.press('[data-kernel-action="keep-whole"]');
+    await s.typeCode(CODE);
+    await s.says('1 sur 2 déjà gardés');
+    await mounter.unmountAll();
+    return s;
+  };
+  const pillOf = (end: KernelKeepEnd | undefined) => (end === undefined ? null : keepEndPill(end, kernelTextOf('fr'), () => undefined));
+
+  test('fermer la feuille laisse finir le lot, qui le dit une fois puis referme le coffre (#24422)', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    expect(s.bench.vault.store.getState().phase.kind).toBe('open');
+    late.arrive();
+    await s.until('la fin', () => s.seen.ends.length === 1);
+    expect(s.bench.gateway.items.size).toBe(2);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'success', message: '2 médias gardés dans le Kernel' });
+    expect(s.bench.vault.store.getState().phase.kind).not.toBe('open');
+    await s.until('la session révoquée', () => s.bench.gateway.sessions.size === 0);
+  });
+
+  test('verrouillé en route : le lot s’arrête, dit ce qui manque, et le reste se reprend', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    await act(async () => s.bench.vault.lock());
+    expect(s.seen.ends.map(({ reason, kept, rest }) => [reason, kept.length, rest.map(({ id }) => id)])).toEqual([['locked', 1, ['m2']]]);
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', message: 'Garde interrompue : tu es sorti du Kernel. 1 sur 2 déjà gardés', action: { label: 'Réessayer' } });
+    late.arrive();
+    await act(() => settle(20));
+    expect(late.incoming.itemKey()).toBeNull();
+    expect([s.bench.gateway.items.size, s.session.adding.store.getState().length]).toEqual([1, 0]);
+  });
+
+  test('un écran du Kernel ouvert pendant le lot redemande le code', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    const { vault, exit } = s.session.enter();
+    expect([vault.store.getState().readable, s.seen.ends.map(({ reason }) => reason)]).toEqual([[], ['locked']]);
+    exit();
+  });
+
+  test('un autre compte arrête le lot sans un mot', async () => {
+    const late = heldBack();
+    const s = await begun(late);
+    await s.become('u:tom');
+    late.arrive();
+    await act(() => settle(20));
+    expect([s.seen.ends, late.incoming.itemKey(), s.bench.gateway.items.size]).toEqual([[], null, 1]);
   });
 
   test('les octets arrivés après la fermeture sont jetés', async () => {
