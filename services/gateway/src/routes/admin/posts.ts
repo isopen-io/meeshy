@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { logError, logWarn } from '../../utils/logger';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendPaginatedSuccess, sendForbidden, sendNotFound, sendBadRequest, sendInternalError } from '../../utils/response.js';
 import { permissionsService } from './services/PermissionsService';
 import { type UserRole } from './types';
@@ -18,6 +19,8 @@ import { judgeReason, sendReasonRefusal } from '../../middleware/sovereign-reaso
 import { ADMIN_POST_STATES, adminPostStateOf, type AdminPostState } from '@meeshy/shared/types/admin-publications';
 import { adminPostStateWhere } from './post-state-filter';
 import { POST_VISIBILITIES } from '@meeshy/shared/types/post';
+
+const logger = enhancedLogger.child({ module: 'AdminPosts' });
 
 /**
  * Ligne de la liste d'administration des posts.
@@ -831,12 +834,7 @@ export async function adminPostRoutes(fastify: FastifyInstance): Promise<void> {
         reason,
       });
 
-      fastify.log.info({
-        action: 'admin_post_delete',
-        postId,
-        deletedBy: user.id,
-        reason: reason ?? 'No reason provided'
-      });
+      logger.info('post deleted by an administrator', { postId, deletedBy: user.id, reason: reason ?? null });
 
       return sendSuccess(reply, undefined, { message: 'Post supprime avec succes' });
 

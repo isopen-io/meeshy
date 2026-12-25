@@ -11,7 +11,7 @@
  *
  * @jest-environment node
  */
-import { describe, it, expect, beforeEach, jest } from '@jest/globals';
+import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 
 jest.mock('../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -89,6 +89,33 @@ describe('attachSocketIORedisAdapter', () => {
 
     expect(RedisCtor).toHaveBeenCalledWith('redis://from-env:6379', expect.any(Object));
     expect(io.adapter).toHaveBeenCalledWith(mockAdapterInstance);
+  });
+
+  describe('nombre de passerelles déclaré', () => {
+    const declared = process.env.GATEWAY_INSTANCES;
+    afterEach(() => {
+      if (declared === undefined) delete process.env.GATEWAY_INSTANCES;
+      else process.env.GATEWAY_INSTANCES = declared;
+    });
+
+    it('une seule passerelle déclarée : l’adaptateur en mémoire reste, aucune connexion Redis', () => {
+      process.env.GATEWAY_INSTANCES = '1';
+      const io = fakeIO();
+
+      expect(attachSocketIORedisAdapter(io as any, 'redis://explicit:6379')).toBeNull();
+      expect(io.adapter).not.toHaveBeenCalled();
+      expect(RedisCtor).not.toHaveBeenCalled();
+      expect(hasSocketIOClusterAdapter(io)).toBe(false);
+    });
+
+    it.each([undefined, '2', 'deux'])('GATEWAY_INSTANCES=%s : l’adaptateur de grappe est posé', (value) => {
+      if (value === undefined) delete process.env.GATEWAY_INSTANCES;
+      else process.env.GATEWAY_INSTANCES = value;
+      const io = fakeIO();
+
+      expect(attachSocketIORedisAdapter(io as any, 'redis://explicit:6379')).not.toBeNull();
+      expect(io.adapter).toHaveBeenCalledWith(mockAdapterInstance);
+    });
   });
 
   it('disconnects both pub and sub clients on close()', async () => {

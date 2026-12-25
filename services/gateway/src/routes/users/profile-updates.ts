@@ -10,6 +10,7 @@ import { announceProfileAccentToPartners } from './profile-accent';
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logError, logWarn } from '../../utils/logger';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { capitalizeName, normalizeDisplayName } from '../../utils/normalize';
 import {
   updateUserProfileSchema,
@@ -54,6 +55,8 @@ import {
   OWN_PROFILE_SELECT,
   ownProfileSnapshotChanged,
 } from './own-profile-sync';
+
+const logger = enhancedLogger.child({ module: 'ProfileUpdates' });
 
 /**
  * Le seuil d'une bio qui « compte » (#8959) : le MÊME que l'anneau de
@@ -171,9 +174,6 @@ export async function updateUserProfile(fastify: FastifyInstance) {
       }
 
       const userId = authContext.userId;
-
-      /* istanbul ignore next — request.body is always an object in Fastify; defensive null guard */
-      fastify.log.info(`[PROFILE_UPDATE] User ${userId} updating profile. Body keys: ${Object.keys(request.body || {}).join(', ')}`);
 
       const body = updateUserProfileSchema.parse(request.body);
 
@@ -535,11 +535,7 @@ export async function updateUserAvatar(fastify: FastifyInstance) {
         return sendBadRequest(reply, 'Avatar must be a file URL. Data URI (base64) avatars are not accepted.');
       }
 
-      fastify.log.info(`[AVATAR_UPDATE] User ${userId} updating avatar. Body: ${JSON.stringify(request.body)}`);
-
       const body = updateAvatarSchema.parse(request.body);
-
-      fastify.log.info(`[AVATAR_UPDATE] Avatar URL validated: ${body.avatar}`);
 
       // Recalcul du taux de complétion (#3688) — l'avatar est un des cinq
       // champs de la formule ; les quatre autres sont relus pour la recomposer.
@@ -571,7 +567,7 @@ export async function updateUserAvatar(fastify: FastifyInstance) {
         .catch((err: unknown) => logError(fastify.log, '[AVATAR_UPDATE] emitUserUpdated failed', err));
       announceOwnProfileUpdated(fastify, updatedUser);
 
-      fastify.log.info(`[AVATAR_UPDATE] Avatar updated successfully for user ${userId}`);
+      logger.info('avatar updated', { userId });
 
       if ((updatedUser.avatar ?? '').trim().length > 0) {
         creditProfileMilestones(fastify, userId!, ['profile.avatar']);
@@ -648,8 +644,6 @@ export async function updateUserBanner(fastify: FastifyInstance) {
 
       const userId = authContext.userId;
 
-      fastify.log.info(`[BANNER_UPDATE] User ${userId} updating banner`);
-
       const body = updateBannerSchema.parse(request.body);
 
       const current = await fastify.prisma.user.findUnique({ where: { id: userId }, select: { banner: true } });
@@ -668,7 +662,7 @@ export async function updateUserBanner(fastify: FastifyInstance) {
         .catch((err: unknown) => logError(fastify.log, '[BANNER_UPDATE] emitUserUpdated failed', err));
       announceOwnProfileUpdated(fastify, updatedUser);
 
-      fastify.log.info(`[BANNER_UPDATE] Banner updated successfully for user ${userId}`);
+      logger.info('banner updated', { userId });
 
       // La MATRICE, jamais une copie (#4152).
       //

@@ -11,7 +11,7 @@ const logger = enhancedLogger.child({ module: 'UnlockAccountsJob' });
 
 export class UnlockAccountsJob {
   private intervalId: NodeJS.Timeout | null = null;
-  private intervalHours: number = 24; // Run every 24 hours
+  private readonly intervalHours: number = 24; // Run every 24 hours
 
   constructor(private prisma: PrismaClient) {}
 
@@ -157,21 +157,5 @@ export class UnlockAccountsJob {
    */
   async runNow(): Promise<void> {
     await this.unlock();
-  }
-
-  /**
-   * Change interval (in hours)
-   */
-  setInterval(hours: number): void {
-    if (hours < 1) {
-      throw new Error('Interval must be at least 1 hour');
-    }
-
-    this.intervalHours = hours;
-
-    if (this.intervalId) {
-      this.stop();
-      this.start();
-    }
   }
 }
