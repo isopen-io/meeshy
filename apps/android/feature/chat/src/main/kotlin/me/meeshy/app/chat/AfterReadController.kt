@@ -42,6 +42,9 @@ class AfterReadController @Inject constructor(
 
     /** Les textes à vue unique révélés dans leur bulle : la sortie les consomme si rien ne les a refermés. */
     private val revealedViewOnce = ConcurrentHashMap.newKeySet<String>()
+
+    /** Les vues uniques refermées pendant la visite : la sortie retente celles dont l'effacement a échoué. */
+    private val attemptedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
     override fun attach(host: ChatControllerHost) {
@@ -59,13 +62,13 @@ class AfterReadController @Inject constructor(
 
     /**
      * La sortie : ce qui a été vu part ; une seconde sortie ne trouve plus rien. Une vue unique encore ouverte dans la
-     * visionneuse, ou révélée dans sa bulle, compte aussi (#26446) : le processus peut mourir sans qu'elle se referme. Celles de l'auteur sont
-     * épargnées (iOS `viewOnceConsumableOnExit`). Vrai : la visionneuse montre un contenu consommé, l'hôte la ferme.
+     * visionneuse, ou révélée dans sa bulle, compte aussi (#26446) : le processus peut mourir sans qu'elle se referme.
+     * Celles de l'auteur sont épargnées (iOS `viewOnceConsumableOnExit`). Vrai : la visionneuse montre un contenu consommé, l'hôte la ferme.
      */
     fun consumeOnExit(): Boolean {
         val host = host ?: return false
         val opened = host.uiState.value.imageViewer?.viewOnceMessageIds.orEmpty().filterNot { isAuthoredByMe(host, it) }
-        (opened + revealedViewOnce.filterNot { isAuthoredByMe(host, it) }).forEach(::consumeViewOnce)
+        (opened + revealedViewOnce.filterNot { isAuthoredByMe(host, it) } + attemptedViewOnce).toSet().forEach(::consumeViewOnce)
         val (ids, _) = visit.getAndSet(AfterReadVisit()).takeAll()
         consumption.consumeAfterRead(host.conversationId, ids)
         return opened.isNotEmpty()
@@ -94,6 +97,7 @@ class AfterReadController @Inject constructor(
      */
     fun consumeViewOnce(messageId: String) {
         val host = host ?: return
+        attemptedViewOnce.add(messageId)
         if (!closedViewOnce.add(messageId)) return
         val state = host.uiState.value
         val readByServer = host.messages.value.firstOrNull { it.message.id == messageId }?.let { PlainSignalAdmission.rowReadByServer(it.message) }

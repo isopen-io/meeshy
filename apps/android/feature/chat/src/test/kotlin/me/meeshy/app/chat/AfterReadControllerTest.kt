@@ -166,4 +166,18 @@ class AfterReadControllerTest {
         verify(exactly = 2) { consumption.forgetViewOnce("sealed") }
         assertThat(performed).containsExactly(EndToEndGesture.ViewOnceOpened("sealed"))
     }
+
+    /** #26446 — la photo refermée n'est plus dans la visionneuse : la sortie la retente quand même. */
+    @Test
+    fun `leaving retries a closed photo whose erasure failed, without reopening it`() = runTest {
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+        every { consumption.consumeViewOnce("c1", "clear") } returnsMany listOf(CompletableDeferred(false), CompletableDeferred(true))
+        val controller = controller(consumption, viewer = null)
+
+        controller.consumeViewOnce("clear")
+        repeat(2) { controller.consumeOnExit() }
+        controller.detach()
+
+        verify(exactly = 2) { consumption.consumeViewOnce("c1", "clear") }
+    }
 }
