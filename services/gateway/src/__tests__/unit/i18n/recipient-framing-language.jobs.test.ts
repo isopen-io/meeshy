@@ -103,15 +103,12 @@ describe('digest de réengagement — la langue de l\'e-mail descend le Prisme',
 
     const prisma = {
       notification: {
-        findMany: jest.fn<any>().mockImplementation((args: any) =>
-          args?.select?.userId && !args?.orderBy
-            ? Promise.resolve([{ userId: 'user-1', delivery: { emailSent: false } }])
-            : Promise.resolve(pending)
-        ),
-        update: jest.fn<any>().mockResolvedValue({}),
+        findMany: jest.fn<any>().mockResolvedValue(pending),
       },
+      $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
       userPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
       user: {
+        findMany: jest.fn<any>().mockResolvedValue([{ id: 'user-1' }]),
         findUnique: jest.fn<any>().mockResolvedValue({
           email: 'lector@example.test',
           displayName: 'Lector',

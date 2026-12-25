@@ -10,6 +10,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, jest } from '@jest/globals';
 import { NotificationDigestJob } from '../../../jobs/notification-digest';
+import { mergesOf } from '../../helpers/digest-world';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -18,7 +19,6 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 function makeMocks(opts: {
-  globalFindManyResult?: object[];
   userFindManyResult?: object[];
   userPrefs?: object | null;
   user?: object | null;
@@ -26,7 +26,6 @@ function makeMocks(opts: {
   token?: string | null;
 } = {}) {
   const {
-    globalFindManyResult = [{ userId: 'u-1', delivery: { emailSent: false } }],
     userFindManyResult = [
       { id: 'n-1', context: { conversationId: 'conv-1' }, delivery: { emailSent: false } },
     ],
@@ -38,14 +37,11 @@ function makeMocks(opts: {
 
   const prisma = {
     notification: {
-      findMany: jest.fn<any>().mockImplementation((args: any) => {
-        if (args?.select?.userId && !args?.orderBy) return Promise.resolve(globalFindManyResult);
-        return Promise.resolve(userFindManyResult);
-      }),
-      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      findMany: jest.fn<any>().mockResolvedValue(userFindManyResult),
     },
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
     userPreferences: { findFirst: jest.fn<any>().mockResolvedValue(userPrefs) },
-    user: { findUnique: jest.fn<any>().mockResolvedValue(user) },
+    user: { findMany: jest.fn<any>().mockResolvedValue([{ id: 'u-1' }]), findUnique: jest.fn<any>().mockResolvedValue(user) },
   } as any;
 
   const emailService = {
@@ -105,7 +101,7 @@ describe('start and stop', () => {
 describe('doWork — no users with pending notifications', () => {
   it('returns early without querying per-user data when there are no unread notifications', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
-      globalFindManyResult: [],
+      userFindManyResult: [],
     });
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 
@@ -117,7 +113,7 @@ describe('doWork — no users with pending notifications', () => {
 
   it('treats delivery=null as not yet emailed', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
-      globalFindManyResult: [{ userId: 'u-1', delivery: null }],
+      userFindManyResult: [{ id: 'n-1', type: 'new_message', context: null, delivery: null }],
     });
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 
@@ -128,7 +124,7 @@ describe('doWork — no users with pending notifications', () => {
 
   it('skips notifications where delivery.emailSent is already true', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
-      globalFindManyResult: [{ userId: 'u-1', delivery: { emailSent: true } }],
+      userFindManyResult: [{ id: 'n-1', type: 'new_message', context: null, delivery: { emailSent: true } }],
     });
     const job = new NotificationDigestJob(prisma, emailService, magicLinkService);
 
@@ -174,7 +170,7 @@ describe('processUser edge cases', () => {
     expect(emailService.sendNotificationDigestEmail).not.toHaveBeenCalled();
   });
 
-  it('logs a warning when the email send fails and does not mark notifications', async () => {
+  it('logs a warning when the email send fails and leaves the notifications to announce', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks({
       emailResult: { success: false, error: 'SMTP error' },
     });
@@ -182,7 +178,7 @@ describe('processUser edge cases', () => {
 
     await job.runNow();
 
-    expect(prisma.notification.updateMany).not.toHaveBeenCalled();
+    expect(mergesOf(prisma.$runCommandRaw).at(-1)?.patch).toEqual({ emailSent: false, emailSentAt: null });
   });
 
   it('uses username as name fallback when displayName is absent', async () => {
@@ -246,7 +242,7 @@ describe('doWork — inactivity_alert', () => {
   const alert = { type: 'inactivity_alert', delivery: { emailSent: false } };
 
   it('seule non lue, elle ne déclenche aucun récapitulatif', async () => {
-    const { prisma, emailService, magicLinkService } = makeMocks({ globalFindManyResult: [{ userId: 'u-1', ...alert }] });
+    const { prisma, emailService, magicLinkService } = makeMocks({ userFindManyResult: [{ id: 'n-1', context: {}, ...alert }] });
 
     await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
 
@@ -256,23 +252,20 @@ describe('doWork — inactivity_alert', () => {
   it('à côté d’une autre notification, elle ne compte pas dans le récapitulatif', async () => {
     const message = { type: 'new_message', delivery: { emailSent: false } };
     const { prisma, emailService, magicLinkService } = makeMocks({
-      globalFindManyResult: [{ userId: 'u-1', ...alert }, { userId: 'u-1', ...message }],
       userFindManyResult: [
         { id: 'n-1', context: {}, ...alert },
         { id: 'n-2', context: { conversationId: 'conv-1' }, ...message },
       ],
     });
-    prisma.notification.update = jest.fn<any>().mockResolvedValue({});
 
     await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
 
     expect(emailService.sendNotificationDigestEmail.mock.calls[0][0].unreadCount).toBe(1);
-    expect(prisma.notification.update).toHaveBeenCalledTimes(1);
+    expect(mergesOf(prisma.$runCommandRaw).map(({ ids }) => ids)).toEqual([['n-2']]);
   });
 
   it('lit le type des lignes qu’il trie', async () => {
     const { prisma, emailService, magicLinkService } = makeMocks();
-    prisma.notification.update = jest.fn<any>().mockResolvedValue({});
 
     await new NotificationDigestJob(prisma, emailService, magicLinkService).runNow();
 
