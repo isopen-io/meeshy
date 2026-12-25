@@ -21,7 +21,7 @@ import me.meeshy.app.feed.SceneKernelKeeper
 import me.meeshy.app.startup.AppLocalsProvider
 import me.meeshy.app.stories.rememberSceneKernelKeep
 import me.meeshy.sdk.feedback.FeedbackToastCenter
-import me.meeshy.sdk.feedback.FeedbackToastKind
+import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.post.PublicationKeepingPermissions
 import me.meeshy.ui.R
 import me.meeshy.ui.component.kernel.KeepingPermissionHost
@@ -44,7 +44,7 @@ class PublicationKeepingLocalsProvider @Inject constructor(
         val scope = rememberCoroutineScope()
         val host = remember(scope) { Host(scope) }
         val sceneKernelKeep = rememberSceneKernelKeep(KERNEL_RENDER_KEY)
-        val sceneKeeper: SceneKernelKeeper = remember(sceneKernelKeep) { { scenes -> sceneKernelKeep(scenes.items, scenes.accentHex, scenes.provenance) } }
+        val sceneKeeper: SceneKernelKeeper = remember(sceneKernelKeep) { { work, scenes -> sceneKernelKeep(work, scenes.items, scenes.accentHex, scenes.provenance) } }
         CompositionLocalProvider(LocalKeepingPermission provides host, LocalSceneKernelKeeper provides sceneKeeper, content = content)
     }
 

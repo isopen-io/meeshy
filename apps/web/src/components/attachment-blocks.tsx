@@ -127,7 +127,6 @@ function VoiceAttachment({
   const onDemand = useAudioOnDemand({
     attachment: received,
     fallbackLanguage,
-    readerLanguages: languages,
     transcribable: transcriptionOffered({ attachment: received, message, conversationEncryptionMode: thread?.conversationEncryptionMode }),
     ...(deps !== undefined ? { deps } : {}) });
   const attachment = onDemand.served;

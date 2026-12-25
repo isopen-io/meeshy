@@ -1,11 +1,11 @@
-import { currentDeviceLocale } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
+import { prismFor } from '@/lib/api/prism';
 import { relationLevelProvider } from '@/lib/api/relation-level';
-import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { browserFileDeliveryHost } from '@/lib/media/file-delivery-host';
-import { resolveReaderLanguages } from '@/lib/reader';
+import { translationChoiceStore } from '@/lib/translation/choices';
+import { accountDisplayStore } from '@/lib/view/use-reader';
 
 import * as exportJobs from './scene-export-jobs';
 import type { SceneExportMode, SceneExportResult } from './scene-export-run';
@@ -29,15 +29,18 @@ export type SceneExportRunner = (input: {
 
 export type SceneExportLaunchDeps = {
   readonly online: () => boolean;
-  readonly preferredLanguages: () => readonly string[];
+  readonly preferredLanguages: (contentKey: string) => readonly string[];
   readonly audioContext: () => AudioContext | null;
   readonly run: SceneExportRunner;
 };
 
-/** Le Prisme du lecteur À L'INSTANT du geste — la même descente que `useReaderLanguages`. */
-export function currentReaderLanguages(): readonly string[] {
-  const { session } = sessionStore.getState();
-  return resolveReaderLanguages({ source: apiDeps.source, session, deviceLocale: currentDeviceLocale() });
+/**
+ * CE QUI SORT EST CE QUI SE LIT (#26318) : la version choisie sur ce contenu, sinon celle du
+ * réglage, sinon l'original. `contentKey` est la clé du sujet, `story:<id>` ou `post:<id>`.
+ */
+export function exportedLanguagesOf(contentKey: string): readonly string[] {
+  const chosen = translationChoiceStore.getState().byContent.get(contentKey.slice(contentKey.indexOf(':') + 1));
+  return prismFor({ readerLanguages: accountDisplayStore.getState().languages, displayLanguage: chosen });
 }
 
 const browserRunner: SceneExportRunner = async (input) => {
@@ -63,7 +66,7 @@ const browserRunner: SceneExportRunner = async (input) => {
 
 const browserLaunchDeps: SceneExportLaunchDeps = {
   online: () => typeof navigator === 'undefined' || navigator.onLine,
-  preferredLanguages: currentReaderLanguages,
+  preferredLanguages: exportedLanguagesOf,
   audioContext: () => gestureAudioContext(),
   run: browserRunner,
 };
@@ -90,7 +93,7 @@ export function launchSceneExport(params: {
   }
   const audioContext = params.audioContext !== undefined ? params.audioContext : deps.audioContext();
   return deps
-    .run({ subject: params.subject, mode: params.mode, audioContext, preferredLanguages: deps.preferredLanguages(), job })
+    .run({ subject: params.subject, mode: params.mode, audioContext, preferredLanguages: deps.preferredLanguages(params.subject.key), job })
     .catch((): SceneExportResult => (job.signal.aborted ? 'cancelled' : 'failed'))
     .then((result) => {
       job.finish();

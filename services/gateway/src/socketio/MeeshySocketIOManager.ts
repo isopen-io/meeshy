@@ -2258,7 +2258,7 @@ export class MeeshySocketIOManager {
   private async _handleStoryTextObjectTranslationCompleted(data: {
     postId: string;
     textObjectIndex: number;
-    translations: Record<string, string>;
+    translations: Record<string, string>; sourceVersion?: string;
   }): Promise<void> {
     try {
       await StoryTextObjectTranslationService.shared.handleTranslationCompleted(data);

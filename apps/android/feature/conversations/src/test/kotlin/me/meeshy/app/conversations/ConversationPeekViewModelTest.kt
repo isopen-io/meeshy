@@ -10,28 +10,33 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.flow.flowOf
 import me.meeshy.sdk.conversation.ConversationPeekEntry
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.model.ApiConversation
-import me.meeshy.sdk.theme.accentColorPalette
 import me.meeshy.sdk.e2ee.EndToEndRegimeLedger
+import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewPhase
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.theme.accentColorPalette
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationPeekViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val messages: MessageRepository = mockk(relaxed = true)

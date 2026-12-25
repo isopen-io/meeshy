@@ -27,7 +27,6 @@ class ReelRepostEmbedCellTest {
         authorAvatarUrl = null,
         createdAtIso = null,
         content = "Ma légende",
-        isTranslated = false,
         previewImageUrl = null,
         extraMediaCount = 0,
         likeCount = likes,

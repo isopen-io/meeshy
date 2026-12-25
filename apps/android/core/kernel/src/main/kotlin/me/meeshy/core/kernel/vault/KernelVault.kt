@@ -485,9 +485,10 @@ public class KernelVault(
         return token
     }
 
-    /** L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en vol. */
+    /** L'arrière-plan verrouille sur-le-champ, y compris une ouverture encore en vol, et oublie le code qu'on choisissait. */
     public fun wentToBackground(): Job? {
         isAway = true
+        setup.pageLeft()
         if (!ring.hasSessionOrKeys() && working.get() == 0) return null
         val revocation = leave()
         return scope.launch {
@@ -497,11 +498,12 @@ public class KernelVault(
     }
 
     /**
-     * L'écran quitte la composition sans la croix (recréation de l'activité : thème, langue, taille de texte) : le
-     * coffre se referme et RELIT son état, l'assistant garde son étape, pour rendre la porte au retour plutôt qu'un chargement sans fin.
+     * L'écran quitte la composition sans la croix : le coffre se referme et RELIT son état, pour rendre la porte au retour
+     * plutôt qu'un chargement sans fin. Seule une recréation de l'activité ([isRecreating] : thème, langue, taille de texte)
+     * garde l'étape de l'assistant ; changer d'onglet oublie le code choisi.
      */
-    public fun screenLeft(): Job {
-        val revocation = forgetOpened()?.let(::revoke)
+    public fun screenLeft(isRecreating: Boolean): Job {
+        val revocation = (if (isRecreating) forgetOpened() else forgetKeys())?.let(::revoke)
         return scope.launch {
             revocation?.join()
             refresh()
@@ -519,7 +521,7 @@ public class KernelVault(
      * relit aussitôt : la sortie change l'époque, et l'opération qui lève n'est alors plus celle qui rendrait la porte.
      */
     internal fun session(): String = ring.session(clock()) ?: run {
-        screenLeft()
+        screenLeft(isRecreating = false)
         throw KernelServiceError.SessionRequired
     }
 

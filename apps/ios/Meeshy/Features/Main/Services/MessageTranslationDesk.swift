@@ -76,20 +76,54 @@ struct MessageTranslationDesk {
         }
     }
 
+    // MARK: - Ce qui se lit
+
+    /// La langue de la traduction affichée ; `nil` pour l'original.
+    func displayedTranslation(of message: Message) -> String? {
+        let displayed = thread.translationOffer(for: message)
+            .standingChoice(
+                thread.bubbleLanguageSelections[message.id]?.activeDisplayLangCode,
+                originalLanguage: message.originalLanguage, languages: thread.translatedLanguages(of: message)
+            )
+            ?? thread.preferredTranslation(for: message.id)?.targetLanguage
+            ?? thread.servedAudioTracks(of: message).values.compactMap(\.language).first
+        return displayed.flatMap { MeeshyUser.isSameLanguage($0, message.originalLanguage) ? nil : $0 }
+    }
+
+    /// Rien ne se dit d'un message que le serveur ne lit pas, ni d'un message protégé.
+    private func mayTellQuality(of message: Message) -> Bool {
+        serverMayTranslate(message) && DeviceTranslationEligibility.isUnprotected(message)
+    }
+
+    private static func kind(of message: Message) -> TranslationDisplay.ContentKind {
+        hasText(message) ? .message : .voice
+    }
+
+    /// « Traduction incorrecte » ; absent quand rien ne peut se signaler.
+    func incorrectReport(for message: Message) -> (() -> Void)? {
+        guard mayTellQuality(of: message), let language = displayedTranslation(of: message) else { return nil }
+        let reading = TranslationReading(
+            contentId: message.id, kind: Self.kind(of: message), originalLanguage: message.originalLanguage, language: language)
+        return { [quality = thread.translationRequests.quality] in quality.reportIncorrect(reading) }
+    }
+
+    func noteReading(of message: Message, to language: String) {
+        guard mayTellQuality(of: message) else { return }
+        thread.translationRequests.quality.note(
+            contentId: message.id, kind: Self.kind(of: message), originalLanguage: message.originalLanguage,
+            from: displayedTranslation(of: message), to: language,
+            isThere: thread.translatedLanguages(of: message).contains { MeeshyUser.isSameLanguage($0, language) }
+        )
+    }
+
     // MARK: - La feuille
 
     func sheetLaw(for message: Message, isOnline: Bool) -> TranslationSheetLaw {
         let serverReads = serverMayTranslate(message)
-        let chosen = thread.bubbleLanguageSelections[message.id]?.activeDisplayLangCode
-        let languages = thread.translatedLanguages(of: message)
-        let displayed = thread.translationOffer(for: message)
-            .standingChoice(chosen, originalLanguage: message.originalLanguage, languages: languages)
-            ?? thread.preferredTranslation(for: message.id)?.targetLanguage
-            ?? thread.servedAudioTracks(of: message).values.compactMap(\.language).first
         return TranslationSheetLaw(.init(
             originalLanguage: message.originalLanguage,
-            displayedLanguage: displayed.flatMap { MeeshyUser.isSameLanguage($0, message.originalLanguage) ? nil : $0 },
-            availableLanguages: languages,
+            displayedLanguage: displayedTranslation(of: message),
+            availableLanguages: thread.translatedLanguages(of: message),
             requests: thread.translationRequests.ledger.requests(forContent: message.id)
                 .filter { request in message.editedAt.map { request.requestedAt >= $0 } ?? true }
                 .map(TranslationSheetLaw.Request.init),

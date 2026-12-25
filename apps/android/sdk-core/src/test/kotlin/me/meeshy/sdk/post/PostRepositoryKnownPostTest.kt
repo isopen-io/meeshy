@@ -10,7 +10,6 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountTicket
 import org.junit.Test
@@ -23,7 +22,6 @@ import java.io.IOException
 class PostRepositoryKnownPostTest {
 
     private val api: PostApi = mockk(relaxed = true)
-    private val translationApi: TranslationApi = mockk(relaxed = true)
     private val outbox: OutboxRepository = mockk(relaxed = true)
     private val clock = object : CacheClock {
         override fun nowMillis(): Long = NOW
@@ -35,7 +33,7 @@ class PostRepositoryKnownPostTest {
     }
 
     private fun repository(disk: FeedDiskCache = MemoryFeedDisk()) =
-        PostRepository(api, translationApi, outbox, clock, null, disk)
+        PostRepository(api, outbox, clock, null, disk)
 
     @Test
     fun `a post the feed holds in memory is known`() = runTest {

@@ -1,4 +1,5 @@
 import { notePairInteraction } from './relations/pairInteractionRecorder.js';
+import { isVeiled } from './posts/translationArrival';
 import type { PrismaClient, Prisma } from '@meeshy/shared/prisma/client';
 import { decodeCursor, encodeCursor } from '../routes/posts/types';
 import type { MobileTranscription } from '../routes/posts/types';
@@ -308,6 +309,7 @@ export class PostCommentService {
     // `UpdatePostSchema.originalLanguage` — quand l'appelant la fournit ;
     // sans déclaration, `null` relance l'auto-détection du nouveau texte par
     // le pipeline de retraduction (comportement inchangé).
+    if (!contentChanged && data.effectFlags !== undefined && isVeiled(data.effectFlags)) updateData.translations = {};
     if (contentChanged) {
       updateData.translations = {};
       updateData.originalLanguage = data.originalLanguage ?? null;

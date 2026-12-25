@@ -630,7 +630,8 @@ nonisolated struct ComposerDocumentDraft: Equatable {
         visibilityUserIds: [String],
         references: [ComposerReference],
         repostOfId: String? = nil,
-        audioUrl: String? = nil
+        audioUrl: String? = nil,
+        originalLanguage: String? = nil
     ) -> ComposerDocumentDraft {
         let plafonne = ComposerMoodPolicy.truncate(text)
         return ComposerDocumentDraft(
@@ -647,7 +648,7 @@ nonisolated struct ComposerDocumentDraft: Equatable {
             // Un mood n'a ni tuile de lieu ni second opt-in : les deux vivent
             // sous la surface document (`documentSurface`, `MeeshyComposerHost`).
             discoverabilityPrecision: nil,
-            originalLanguage: nil,
+            originalLanguage: plafonne.isEmpty ? nil : originalLanguage,
             // Un mood ne porte jamais de média local (`localMedia: []`
             // au-dessus) : il ne peut donc jamais qualifier comme réel, et ce
             // champ n'a pas besoin d'un paramètre pour ce geste.

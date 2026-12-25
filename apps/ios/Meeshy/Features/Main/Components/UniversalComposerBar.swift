@@ -81,7 +81,7 @@ struct UniversalComposerBar: View {
 
     // MARK: - Language
 
-    var selectedLanguage: String = "fr"
+    var selectedLanguage: String = DefaultComposerLanguage.resolve()
     var availableLanguages: [LanguageOption] = LanguageOption.defaults
     var onLanguageChange: ((String) -> Void)? = nil
 
@@ -381,7 +381,9 @@ struct UniversalComposerBar: View {
     @State var panelLanding: CGFloat? // clavier posé sous un panneau plus haut : la hauteur où il se replie avant de partir
     @State var panelFades = false // le clavier monte : le panneau et son fond s'effacent avec lui (#26168)
     @State var panelKeyboard = ComposerPanelKeyboardDriver() // le relais panneau ↔ clavier, hors du corps
-    @State var currentLanguage: String = "fr"
+    @State var currentLanguage: String = DefaultComposerLanguage.resolve()
+    /// La question de langue à l'envoi, et la langue déclarée avant sa réponse (#26317).
+    @State var languageGate = ComposeLanguageGate()
 
     @State var attachments: [ComposerAttachment] = []
 

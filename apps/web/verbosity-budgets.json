@@ -397,8 +397,8 @@
       "firstScreen": 10
     },
     "story-post": {
-      "total": 13,
-      "firstScreen": 13
+      "total": 16,
+      "firstScreen": 16
     },
     "terms": {
       "total": 1910,
@@ -1067,6 +1067,18 @@
         "firstScreen": 15
       },
       "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. Le reste de l'écart est le texte d'origine des légendes ; le premier écran ne bouge pas.",
+      "issue": 26310
+    },
+    "story-post": {
+      "de": {
+        "total": 13,
+        "firstScreen": 13
+      },
+      "a": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "motif": "Une story s'affiche dans sa langue d'origine, et « Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : trois mots, le seul accès à la traduction, pas de la prose.",
       "issue": 26310
     }
   }

@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.ui.component.bubble.BubbleContent
-import me.meeshy.ui.component.bubble.LanguageChip
 import org.junit.Test
 
 class CardSubjectTest {
@@ -23,7 +22,8 @@ class CardSubjectTest {
         isTranslated: Boolean = false,
         isShowingOriginal: Boolean = false,
         originalText: String? = null,
-        languageStrip: List<LanguageChip> = emptyList(),
+        originalLanguage: String? = null,
+        displayedLanguage: String? = null,
         isDeleted: Boolean = false,
         isSystem: Boolean = false,
         isViewOnce: Boolean = false,
@@ -34,7 +34,7 @@ class CardSubjectTest {
         replyToDeleted: Boolean = false,
     ) = BubbleContent(
         messageId = "507f1f77bcf86cd799439011", text = text, isOutgoing = isOutgoing, isTranslated = isTranslated,
-        isShowingOriginal = isShowingOriginal, originalText = originalText, languageStrip = languageStrip,
+        isShowingOriginal = isShowingOriginal, originalText = originalText, originalLanguage = originalLanguage, displayedLanguage = displayedLanguage,
         senderName = senderName, showSenderName = true, senderUsername = senderUsername,
         isEdited = false, isDeleted = isDeleted, createdAtIso = "2026-10-27T10:00:00.000Z",
         replyToText = replyToText, replyToSenderName = replyToSenderName, replyToIsMe = replyToIsMe,
@@ -114,21 +114,16 @@ class CardSubjectTest {
         assertThat(CardSubjects.refusal(bubble(expiresAtIso = "2001-01-01T00:00:00.000Z"), now)).isEqualTo(CardRefusal.PROTECTED)
     }
 
-    private val strip = listOf(
-        LanguageChip(code = "fr", info = null, isOriginal = true, isActive = false),
-        LanguageChip(code = "en", info = null, isOriginal = false, isActive = true),
-    )
-
     @Test
     fun `a translated message exists in its original language and in the one served`() {
-        val translated = bubble(text = "Hello", isTranslated = true, originalText = "Bonjour", languageStrip = strip)
+        val translated = bubble(text = "Hello", isTranslated = true, originalText = "Bonjour", originalLanguage = "fr", displayedLanguage = "en")
         assertThat(CardSubjects.languages(translated).map { it.code }).containsExactly("fr", "en").inOrder()
         assertThat(CardSubjects.languages(bubble())).isEmpty()
     }
 
     @Test
     fun `the export language picks its own text and without one the card shows what the reader reads`() {
-        val translated = bubble(text = "Hello", isTranslated = true, originalText = "Bonjour", languageStrip = strip)
+        val translated = bubble(text = "Hello", isTranslated = true, originalText = "Bonjour", originalLanguage = "fr", displayedLanguage = "en")
         assertThat(CardSubjects.of(translated, viewer, now)!!.reply.text).isEqualTo("Hello")
         assertThat(CardSubjects.of(translated, viewer, now, language = "fr")!!.reply.text).isEqualTo("Bonjour")
         assertThat(CardSubjects.of(translated, viewer, now, language = "en")!!.reply.text).isEqualTo("Hello")

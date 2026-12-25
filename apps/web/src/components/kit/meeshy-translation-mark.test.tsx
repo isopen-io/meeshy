@@ -125,6 +125,26 @@ describe('MeeshyTranslationMark — le composant', () => {
     expect(explored).toBe(1);
   });
 
+  test('tenue au doigt, elle ouvre les langues sans `contextmenu`, et le relâcher ne bascule pas', async () => {
+    let explored = 0;
+    let toggled = 0;
+    const container = mount(<MeeshyTranslationMark sourceLanguageName="de l’italien" isShowingOriginal={false} onToggle={() => (toggled += 1)} onExplore={() => (explored += 1)} words={WORDS} />);
+    const button = container.querySelector('button');
+    await act(async () => {
+      button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    act(() => {
+      button?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    expect([explored, toggled]).toEqual([1, 0]);
+    act(() => {
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    expect(toggled).toBe(1);
+  });
+
   test('la nouvelle traduction entre une fois : data-enters seulement au premier rendu', () => {
     const container = mount(<MeeshyTranslationMark sourceLanguageName="de l’italien" isShowingOriginal={false} words={WORDS} />);
     expect(container.querySelector('[data-kit-translation-mark]')?.hasAttribute('data-enters')).toBe(true);

@@ -70,7 +70,6 @@ internal fun rememberStoryRailEmphasis(
             soundOn = !state.isMuted,
             reactionBarOpen = rail.reactionBarVisible,
             commentsOpen = chrome.showComments,
-            languagesOpen = rail.languageBarVisible || state.languageExplorer != null,
         ),
         participation = participation,
         authorAccent = authorAccent ?: StoryRailEmphasis().authorAccent,

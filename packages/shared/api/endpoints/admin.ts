@@ -339,6 +339,9 @@ export const trackingLinksByLinkId = (linkId: string): string => `/api/v1/admin/
 /** GET · PUT /api/v1/admin/translation-display */
 export const translationDisplay = '/api/v1/admin/translation-display';
 
+/** GET /api/v1/admin/translation-quality */
+export const translationQuality = '/api/v1/admin/translation-quality';
+
 /** GET /api/v1/admin/translations */
 export const translations = '/api/v1/admin/translations';
 

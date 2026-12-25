@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -70,6 +69,7 @@ internal fun ReelRepostEmbedCell(
     containingPostId: String?,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    translation: SocialTranslationRow? = null,
 ) {
     val cover = embed.reelCover ?: return
     val key = containingPostId?.let(RepostEmbedAutoplayKey::of)
@@ -123,6 +123,7 @@ internal fun ReelRepostEmbedCell(
                 modifier = Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onOpen),
             )
         }
+        translation?.takeIf { it.hasAction }?.let { SocialTranslationMark(it) }
         LikesRow(embed.likeCount)
     }
 }

@@ -87,6 +87,7 @@ extension UniversalComposerBar {
         guard !effectiveIsRecording else {
             return ComposerVoiceBandLaw.outlasts(duration: effectiveDuration) ? sendRecording() : HapticFeedback.error()
         }
+        guard !holdsForLanguage() else { return }
         onAnyInteraction?()
         RecentEmojiStore.record(RecentEmojiHistory.emojis(in: text))
         wand.record()
@@ -150,31 +151,6 @@ extension UniversalComposerBar {
     /// Notify parent that composer has content requiring timer pause (text, attachments, or recording).
     func notifyContentChange() {
         onHasContentChange?(hasText || !attachments.isEmpty || effectiveIsRecording)
-    }
-
-    // ========================================================================
-    // MARK: - Language detection
-    // ========================================================================
-
-    /// Propagate the detected language (or an explicit user override) to
-    /// `currentLanguage` and notify the parent. Called in real-time as
-    /// `TextAnalyzer.language` updates — restores the « detection visible
-    /// before the 18-word lock » behaviour that was previously gated on
-    /// `isLanguageLocked` alone.
-    ///
-    /// - Parameter force: skip the confidence floor (used when the analyzer
-    ///   transitions to locked or the user picks a language explicitly).
-    func applyDetectedLanguage(force: Bool = false) {
-        let resolution = ComposerLanguageResolver.resolve(
-            current: currentLanguage,
-            override: textAnalyzer.languageOverride?.code,
-            detected: textAnalyzer.language?.code,
-            confidence: textAnalyzer.languageConfidence,
-            force: force
-        )
-        guard let next = resolution else { return }
-        currentLanguage = next
-        onLanguageChange?(next)
     }
 
     // ========================================================================

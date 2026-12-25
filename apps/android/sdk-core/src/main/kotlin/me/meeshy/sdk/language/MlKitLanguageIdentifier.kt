@@ -11,8 +11,8 @@ import me.meeshy.sdk.lang.LanguageIdentification as Identification
 
 /**
  * L'identification de langue ML Kit (sur l'appareil). Sans Play Services ou en cas d'échec, rend
- * `null` : l'appelant garde l'heuristique JVM. Le seuil de confiance (0,65) et le minimum de lettres
- * sont posés par `ComposeLanguageDetector`.
+ * `null` : la question de langue ne se pose pas. Le seuil de confiance et le minimum de lettres sont ceux de
+ * `ComposeLanguageQuestion`.
  */
 @Singleton
 class MlKitLanguageIdentifier @Inject constructor() : LanguageIdentifying {

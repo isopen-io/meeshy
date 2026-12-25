@@ -9,7 +9,6 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
@@ -37,7 +36,7 @@ class PostRepositoryRevalidatedPostTest {
         coEvery { outbox.pendingTargets(OutboxKind.BOOKMARK_POST) } returns bookmarked
         coEvery { outbox.pendingTargets(OutboxKind.UNBOOKMARK_POST) } returns unbookmarked
         coEvery { outbox.unsentPayloads(OutboxKind.REACT_STORY, served.id) } returns storyReactionPayloads
-        return PostRepository(api, mockk<TranslationApi>(relaxed = true), outbox)
+        return PostRepository(api, outbox)
     }
 
     private fun served(result: NetworkResult<ApiPost>): ApiPost = (result as NetworkResult.Success).data

@@ -4,8 +4,7 @@
     ":feature:chat": {
       "resDir": "feature/chat/src/main/res",
       "entries": [
-        { "catalog": "app", "iosKey": "a11y.composer.language.hint", "androidName": "a11y_composer_language_hint", "status": "adopted" }
-      ]
+        ]
     }
   }
 }

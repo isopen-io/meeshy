@@ -69,7 +69,8 @@ internal val NO_FAILURE = KernelLockInfo(
 fun KernelScreen(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelViewModel = hiltViewModel()) {
     KernelSecureWindow()
     var closed by remember { mutableStateOf(false) }
-    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
     val host by viewModel.host.collectAsStateWithLifecycle()
     val leave = {
         closed = true

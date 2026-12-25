@@ -7,6 +7,7 @@ import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.send.AttachmentRightRefusal
 import me.meeshy.sdk.media.MediaLoss
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.translation.TranslationOffer
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.sdk.model.MessageSenderIdentity
 import me.meeshy.ui.component.bubble.BubbleContentBuilder
@@ -40,8 +41,8 @@ internal class BubbleMemoCache {
         val showSenderName: Boolean,
         val ownReactions: Set<String>,
         val recipientCount: Int,
-        val showOriginal: Boolean,
         val activeLanguageCode: String?,
+        val translationOffer: TranslationOffer?,
         val mediaBaseUrl: String,
         val showReadReceipts: Boolean,
         val offlineIfMaterial: Boolean,
@@ -60,8 +61,8 @@ internal class BubbleMemoCache {
         showSenderName: Boolean,
         ownReactions: Set<String>,
         recipientCount: Int,
-        showOriginal: Boolean,
         activeLanguageCode: String?,
+        translationOffer: TranslationOffer?,
         mediaBaseUrl: String,
         showReadReceipts: Boolean,
         isOffline: Boolean,
@@ -76,8 +77,8 @@ internal class BubbleMemoCache {
             showSenderName = showSenderName,
             ownReactions = ownReactions,
             recipientCount = recipientCount,
-            showOriginal = showOriginal,
             activeLanguageCode = activeLanguageCode,
+            translationOffer = translationOffer,
             mediaBaseUrl = mediaBaseUrl,
             showReadReceipts = showReadReceipts,
             offlineIfMaterial = if (offlineMatters) isOffline else false,
@@ -95,8 +96,8 @@ internal class BubbleMemoCache {
             isPending = isPending,
             isFailed = isFailed,
             ownReactions = ownReactions,
-            showOriginal = showOriginal,
             activeLanguageCode = activeLanguageCode,
+            translationOffer = translationOffer,
             mediaBaseUrl = mediaBaseUrl,
             recipientCount = recipientCount,
             showReadReceipts = showReadReceipts,

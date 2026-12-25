@@ -118,12 +118,10 @@ extension StoryViewerView {
         isContentReady = false
         playback.slideDidStart()
         // Toutes les surfaces du reader tombent au changement de slide, pas
-        // seulement les commentaires : un strip de langues ou une barre d'emojis
-        // laissés ouverts se retrouvaient posés sur la story SUIVANTE, à laquelle
+        // seulement les commentaires : une barre d'emojis
+        // laissée ouverte se retrouvaient posés sur la story SUIVANTE, à laquelle
         // ils ne se rapportent plus.
         showCommentsOverlay = false
-        showLanguageOptions = false
-        showFullLanguagePicker = false
         showEmojiStrip = false
         showFullEmojiPicker = false
         // Reset seam for a scrub whose .onEnded never fires (competing

@@ -54,5 +54,50 @@
     "dekHex": "3333333333333333333333333333333333333333333333333333333333333333",
     "plainHex": "426f6e6a6f7572204b65726e656c",
     "sealed": "BQUFBQUFBQUFBQUF6TFJxnGBbdQWbSqN7u54_jHog8-0JxQqq9Sgd3H-"
+  },
+  "multiSegmentParts": {
+    "_doc": "octet i du clair = i % plainPeriod ; segment i = AES-256-GCM(dek, clair[i × 1 Mio…], nonceHex[i], AAD \"seg:<i>:<1 si dernier, sinon 0>:v1\") ; une part = 7 segments au plus.",
+    "dekHex": "3333333333333333333333333333333333333333333333333333333333333333",
+    "plainPeriod": 251,
+    "contents": [
+      {
+        "plainSize": 1048581,
+        "plainSha256Hex": "b5c324a19845fd0e5fd3bb9471d9ced2215154672c50aca851fc0ca780f761da",
+        "nonceHex": [
+          "404040404040404040404040",
+          "414141414141414141414141"
+        ],
+        "parts": [
+          {
+            "sealedSize": 1048637,
+            "sealedSha256Hex": "3a802909c1a1a1bdb634fbe33e676ff03faf6ea7e6a63ccb3f92a75f843add7d"
+          }
+        ]
+      },
+      {
+        "plainSize": 7340037,
+        "plainSha256Hex": "82c7a6af1309ea66d22958e05e89b4f8ccc3635de00ce864564062d366589822",
+        "nonceHex": [
+          "505050505050505050505050",
+          "515151515151515151515151",
+          "525252525252525252525252",
+          "535353535353535353535353",
+          "545454545454545454545454",
+          "555555555555555555555555",
+          "565656565656565656565656",
+          "575757575757575757575757"
+        ],
+        "parts": [
+          {
+            "sealedSize": 7340228,
+            "sealedSha256Hex": "2c1f7c946e57b612c5ff8a17df0abff9476d280ce5048e081efa4d96bd8e8897"
+          },
+          {
+            "sealedSize": 33,
+            "sealedSha256Hex": "c9c27169f87fcf7340d065825f1fe1d9c984d959e1523dcc1065500e2399bd51"
+          }
+        ]
+      }
+    ]
   }
 }

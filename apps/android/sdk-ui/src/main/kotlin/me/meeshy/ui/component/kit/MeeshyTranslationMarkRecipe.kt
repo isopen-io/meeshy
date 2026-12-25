@@ -2,8 +2,11 @@ package me.meeshy.ui.component.kit
 
 import androidx.compose.runtime.Immutable
 
-/** Les trois densités : le glyphe seul devant un aperçu, la ligne sous un texte, la légende de verre sur un média (K51). */
-public enum class MeeshyTranslationMarkDensity { Icon, Line, Legend }
+/**
+ * Les densités (K51) : le glyphe seul devant un aperçu, la ligne sous un texte, la légende de verre sur un média, et
+ * l'action, réduite au glyphe et à son verbe, là où la place manque (le pied d'une bulle, d'un commentaire).
+ */
+public enum class MeeshyTranslationMarkDensity { Icon, Line, Legend, Action }
 
 /** Les trois modes : la traduction est servie, l'original est servi, ou l'annonce d'avant l'envoi. */
 public enum class MeeshyTranslationMarkMode { Translated, Original, Announce }
@@ -51,7 +54,8 @@ public object MeeshyTranslationMarkRecipe {
         reduceMotion: Boolean,
     ): MeeshyTranslationMarkValues {
         val showsToggle = hasToggle && mode != MeeshyTranslationMarkMode.Announce && density != MeeshyTranslationMarkDensity.Icon
-        val wraps = showsToggle && widthDp < NARROW_WIDTH_DP
+        val isAction = density == MeeshyTranslationMarkDensity.Action
+        val wraps = showsToggle && !isAction && widthDp < NARROW_WIDTH_DP
         return MeeshyTranslationMarkValues(
             glyphSizeDp = 16f,
             textSizeSp = if (mode == MeeshyTranslationMarkMode.Announce) 13f else 12.5f,
@@ -59,9 +63,9 @@ public object MeeshyTranslationMarkRecipe {
             toggleWeight = 700,
             separatorSpacingDp = 7f,
             tapTargetDp = 44f,
-            showsMention = density != MeeshyTranslationMarkDensity.Icon,
+            showsMention = density != MeeshyTranslationMarkDensity.Icon && !isAction,
             showsToggle = showsToggle,
-            showsSeparator = showsToggle && !wraps,
+            showsSeparator = showsToggle && !isAction && !wraps,
             wrapsToggle = wraps,
             glyphIsMuted = mode == MeeshyTranslationMarkMode.Original,
             toggleScale = if (showsToggle && isPressed) PRESSED_SCALE else 1f,
@@ -90,7 +94,12 @@ public class MeeshyTranslationMarkWords(
     private val showOriginal: String,
     private val valueOriginal: String,
     private val valueTranslated: String,
+    private val seeIn: (String) -> String,
+    public val pending: String,
 ) {
+    /** « Voir en français » : le verbe quand la langue proposée est connue. */
+    public fun see(languageName: String): String = seeIn(languageName)
+
     /** « Traduit de l'italien » / « Original en italien » ; sans langue : « Traduit » / « Original ». */
     public fun mention(mode: MeeshyTranslationMarkMode, languageName: String?): String {
         val name = languageName.orEmpty()

@@ -1,6 +1,7 @@
 package me.meeshy.sdk.conversation
 
 import kotlinx.coroutines.CancellationException
+import me.meeshy.sdk.model.conversationoptions.ConversationTranslationChoice
 import me.meeshy.sdk.category.CategoryRepository
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.model.CategoryOption
@@ -42,6 +43,9 @@ class ConversationPreferenceActions @Inject constructor(
 
     suspend fun setMentionsOnly(id: String, mentionsOnly: Boolean): PreferenceWrite =
         write { repository.setMentionsOnlyOptimistic(id, mentionsOnly) }
+
+    suspend fun setTranslationDisplay(id: String, choice: ConversationTranslationChoice): PreferenceWrite =
+        write { repository.setTranslationDisplayOptimistic(id, choice.wire) }
 
     suspend fun setArchived(id: String, archived: Boolean): PreferenceWrite =
         write { repository.setArchivedOptimistic(id, archived) }

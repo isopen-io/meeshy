@@ -7,14 +7,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -36,8 +35,8 @@ class FocalFlatRowRobolectricTest {
         isDeleted: Boolean = false,
         headsGroupIdentity: Boolean = isFirstInGroup,
         isLastInGroup: Boolean = true,
-        bearsGroupFlags: Boolean = isLastInGroup,
-        languageStrip: List<LanguageChip> = emptyList(),
+        bearsGroupTranslation: Boolean = isLastInGroup,
+        translation: TranslationAction = TranslationAction.None,
     ) = BubbleContent(
         messageId = "m1",
         text = text,
@@ -52,14 +51,12 @@ class FocalFlatRowRobolectricTest {
         isFirstInGroup = isFirstInGroup,
         isLastInGroup = isLastInGroup,
         headsGroupIdentity = headsGroupIdentity,
-        bearsGroupFlags = bearsGroupFlags,
-        languageStrip = languageStrip,
+        bearsGroupTranslation = bearsGroupTranslation,
+        translation = translation,
     )
 
-    private val translatedStrip = listOf(
-        LanguageChip(code = "en", info = null, isOriginal = true, isActive = false),
-        LanguageChip(code = "es", info = null, isOriginal = false, isActive = true),
-    )
+    private val inFrench = TranslationAction.Translate("fr", TranslationAction.State.READY)
+    private val verb = "See in French"
 
     private fun show(content: BubbleContent, callbacks: BubbleCallbacks = BubbleCallbacks.None) {
         compose.setContent {
@@ -146,27 +143,27 @@ class FocalFlatRowRobolectricTest {
     }
 
     @Test
-    fun `#24663 the group's flag bearer shows its flags even when it does not close the group`() {
-        show(content(isLastInGroup = false, bearsGroupFlags = true, languageStrip = translatedStrip))
-        compose.onNodeWithContentDescription("es", useUnmergedTree = true).assertIsDisplayed()
+    fun `#24663 the message that speaks for its group offers the translation even when it does not close the group`() {
+        show(content(isLastInGroup = false, bearsGroupTranslation = true, translation = inFrench), BubbleCallbacks(onShowGroupLanguage = {}))
+        compose.onNodeWithText(verb, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
-    fun `#24663 the last row of a group that is not its flag bearer shows no flag`() {
-        show(content(isLastInGroup = true, bearsGroupFlags = false, languageStrip = translatedStrip))
-        compose.onNodeWithContentDescription("es", useUnmergedTree = true).assertDoesNotExist()
+    fun `#24663 the last row of a group that does not speak for it offers nothing`() {
+        show(content(isLastInGroup = true, bearsGroupTranslation = false, translation = inFrench))
+        compose.onNodeWithText(verb, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
-    fun `#24663 a flag of the bottom line speaks for the whole group`() {
-        val group = mutableListOf<String>()
-        val single = mutableListOf<String>()
+    fun `#24663 the gesture of the bottom line speaks for the whole group`() {
+        val group = mutableListOf<String?>()
+        val single = mutableListOf<String?>()
         show(
-            content(bearsGroupFlags = true, languageStrip = translatedStrip),
-            BubbleCallbacks(onFlagTap = { single += it }, onGroupFlagTap = { group += it }),
+            content(bearsGroupTranslation = true, translation = inFrench),
+            BubbleCallbacks(onShowLanguage = { single += it }, onShowGroupLanguage = { group += it }),
         )
-        compose.onNodeWithContentDescription("es", useUnmergedTree = true).performClick()
-        assertThat(group).containsExactly("es")
+        compose.onNodeWithText(verb, useUnmergedTree = true).performClick()
+        assertThat(group).containsExactly("fr")
         assertThat(single).isEmpty()
     }
 }

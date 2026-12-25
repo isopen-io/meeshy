@@ -81,36 +81,6 @@ class ReelPlayerLawsTest {
     }
 
     @Test
-    fun `les drapeaux de legende mettent l original en tete puis les traductions triees, quatre au plus`() {
-        assertThat(ReelCaption.codes("fr", listOf("en", "es", "FR", "de", "it")))
-            .containsExactly("fr", "de", "en", "es").inOrder()
-        assertThat(ReelCaption.codes(null, emptyList())).isEmpty()
-    }
-
-    @Test
-    fun `sans langue choisie la legende servie par le prisme reste`() {
-        assertThat(ReelCaption.displayed(null, "fr", "Salut", mapOf("en" to "Hi"), served = "Hi")).isEqualTo("Hi")
-    }
-
-    @Test
-    fun `choisir la langue d origine rend le texte d origine`() {
-        assertThat(ReelCaption.displayed("FR", "fr", "Salut", mapOf("en" to "Hi"), served = "Hi")).isEqualTo("Salut")
-    }
-
-    @Test
-    fun `choisir une traduction la rend et une langue sans texte retombe sur le servi`() {
-        assertThat(ReelCaption.displayed("EN", "fr", "Salut", mapOf("en" to "Hi"), served = "Salut")).isEqualTo("Hi")
-        assertThat(ReelCaption.displayed("de", "fr", "Salut", mapOf("en" to "Hi"), served = "Salut")).isEqualTo("Salut")
-    }
-
-    @Test
-    fun `rebasculer sur le meme drapeau efface le choix`() {
-        assertThat(ReelCaption.toggled(current = "en", tapped = "EN")).isNull()
-        assertThat(ReelCaption.toggled(current = null, tapped = "en")).isEqualTo("en")
-        assertThat(ReelCaption.toggled(current = "fr", tapped = "en")).isEqualTo("en")
-    }
-
-    @Test
     fun `Modifier suit Epingler pour son propre reel quand l edition est possible`() {
         assertThat(ReelMenu.actions(isOwn = true, hasText = false, canEdit = true))
             .containsExactly(ReelMenu.Action.OPEN, ReelMenu.Action.SHARE, ReelMenu.Action.PIN, ReelMenu.Action.EDIT, ReelMenu.Action.DELETE).inOrder()

@@ -40,7 +40,7 @@ class MessageRepositorySendOptimisticClientIdTest {
     fun tearDown() = db.close()
 
     private fun repository() = MessageRepository(
-        mockk(relaxed = true), mockk(relaxed = true), db, db.messageDao(), db.syncMetaDao(), outbox, SystemCacheClock,
+        mockk(relaxed = true), db, db.messageDao(), db.syncMetaDao(), outbox, SystemCacheClock,
         EndToEndRegimeKeeper(EndToEndRegimeLedger.None, db),
     )
 

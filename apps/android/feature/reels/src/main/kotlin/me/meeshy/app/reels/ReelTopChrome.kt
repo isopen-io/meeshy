@@ -118,7 +118,7 @@ private fun ReelMenuButton(
                 commentsDisabled = reel.commentsDisabled,
                 viewerRole = viewModel.viewerRole,
                 canToggleComments = viewModel.canToggleComments,
-                canKeepInKernel = keepsFiles || (reel.keepsRendered && reel.export != null && keeper.offersRendered),
+                canKeepInKernel = keepsFiles || (reel.renderedKeep != null && reel.export != null && keeper.offersRendered),
                 canAllowKeeping = permission != null,
             ).forEach { action ->
                 if (action == ReelMenu.Action.EXPORT) {
@@ -149,7 +149,11 @@ private fun ReelMenuButton(
                         }
                         ReelMenu.Action.KEEP_IN_KERNEL -> {
                             haptics.light()
-                            if (keepsFiles) reel.kernelKeep?.let { keeper.tap(viewModel.shownMedia.choosing(it)) } else export.renderWhole(onRendered = keepRender(reel.kernelProvenance))
+                            if (keepsFiles) {
+                                reel.kernelKeep?.let { keeper.tap(viewModel.shownMedia.choosing(it)) }
+                            } else {
+                                reel.renderedKeep?.let { export.renderWhole(onRendered = keepRender(it, reel.kernelProvenance)) }
+                            }
                         }
                         ReelMenu.Action.PIN -> {
                             haptics.light()

@@ -162,6 +162,6 @@ describe('PostService — langue d\'origine d\'une story (#9861)', () => {
     });
 
     const cmd = prisma.$runCommandRaw.mock.calls[0] as [{ updates: Array<{ q: object }> }];
-    expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: POST_ID }, originalLanguage: { $ne: 'es' } });
+    expect(cmd[0].updates[0].q).toEqual({ _id: { $oid: POST_ID }, deletedAt: null, originalLanguage: { $ne: 'es' } });
   });
 });

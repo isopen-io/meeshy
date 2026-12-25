@@ -19,7 +19,6 @@ import { useParams } from '@/lib/router';
 import { useReadingSession } from '@/lib/view/reading-telemetry';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
-import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useViewer } from '@/lib/view/use-viewer';
 import { href, navigate } from '@/routes/route-table';
 
@@ -63,7 +62,6 @@ function SignedInMood({ postId, viewerId }: { readonly postId: string; readonly 
   const language = currentInterfaceLanguage();
   const post = usePost(postId);
   const moods = useStatusMoods();
-  const { languages } = useReaderLanguages();
   const corpus = useMemo(() => moods.data?.find((entry) => entry.id === postId), [moods.data, postId]);
   const displayLanguages = useDisplayLanguages();
   const view = useMemo(() => moodPageView({ postId, post: post.data, corpus, languages: displayLanguages }), [postId, post.data, corpus, displayLanguages]);
@@ -86,7 +84,7 @@ function SignedInMood({ postId, viewerId }: { readonly postId: string; readonly 
     openView: true,
   });
 
-  const compose = useComposeLanguage({ preferred: languages });
+  const compose = useComposeLanguage();
   const ports = useMemo<MoodReplyPorts>(
     () => ({
       online: () => navigator.onLine,
@@ -97,15 +95,14 @@ function SignedInMood({ postId, viewerId }: { readonly postId: string; readonly 
     [viewerId],
   );
   const authorId = view?.authorId ?? '';
-  const replyLanguage = compose.language;
   const noteSent = compose.noteSent;
   const onSend = useCallback(
-    async (text: string) => {
+    async (text: string, replyLanguage: string) => {
       const outcome = await performMoodReply({ mood: { postId, authorId }, text, language: replyLanguage, viewerId, ports });
       if (outcome.status === 'sent') noteSent();
       return outcome;
     },
-    [postId, authorId, replyLanguage, viewerId, ports, noteSent],
+    [postId, authorId, viewerId, ports, noteSent],
   );
 
   if (view === null) return <MoodPlaceholder postId={postId} gone={post.isError} language={language} />;
@@ -119,7 +116,7 @@ function SignedInMood({ postId, viewerId }: { readonly postId: string; readonly 
       mine={mine}
       onClose={closeMood}
       onSend={onSend}
-      onTextChange={compose.setText}
+      compose={compose}
     />
   );
 }

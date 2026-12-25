@@ -72,7 +72,7 @@ class ConversationStickerPainter {
 
 /**
  * Les stickers dans l'onglet du panneau d'ajout (#24440, #14334) : les MÊMES que la scène des stories, avec toutes leurs
- * capacités — Smileys, Mee, Meo, packs, Personnalisés (gabarits, Mes stickers, Instants de Mee) et Boutique. Un choix laisse
+ * capacités — Mee, Meo, packs, Mes stickers, Instants, cadres et Boutique ; les emoji ont leur onglet. Un choix laisse
  * la page ouverte : [painter] peint son image (emoji, gabarit, image fixe du film, sticker de pack, vignette) et le sticker
  * PRÊT remonte par [onPick] avec sa recette `MessageSticker` (iOS `ConversationView+Sticker`). Rien ne se lit avant que la
  * page soit [current] une première fois.

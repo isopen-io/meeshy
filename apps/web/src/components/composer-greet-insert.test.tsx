@@ -38,7 +38,7 @@ function mount(text: string, onTextChange?: (text: string) => void): HTMLTextAre
   root = createRoot(container);
   act(() =>
     root.render(
-      <Composer onSend={() => {}} preferred={['fr']} draft={{ text, language: 'fr', protection: {} }} {...(onTextChange === undefined ? {} : { onTextChange })} />,
+      <Composer onSend={() => {}} draft={{ text, language: 'fr', protection: {} }} {...(onTextChange === undefined ? {} : { onTextChange })} />,
     ),
   );
   return container.querySelector('textarea')!;

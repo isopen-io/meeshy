@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MEDIA_TRANSPORT_GLYPHS } from '@/components/glyphs-media-transport';
@@ -41,7 +39,7 @@ import { ViewerActionRail, type ViewerAction, type ViewerProbe } from './viewer-
  * **LOI 4 — UN CONTRÔLE EXISTE S'IL A UN EFFET.** Un bouton n'est rendu que si
  * la loi le dit **et** que l'hôte remet un gestionnaire (`handlers`), **et**
  * qu'un tracé existe. Les actions que la v3.1 ne sait pas encore FAIRE
- * (`repost`, `translations`) n'ont donc pas de gestionnaire, et ne sont pas là
+ * n'ont donc pas de gestionnaire, et ne sont pas là
  * (D-88) ; `views`, `share` et `save` ont rejoint le plan AUTEUR avec #7116.
  *
  * **« RÉPONDRE » N'EST PLUS UN BOUTON DU RAIL** : c'est la capsule « Répondre… »
@@ -66,7 +64,7 @@ type RailGlyphs = { readonly idle: GlyphShape; readonly active?: GlyphShape };
  * `views` (#7116) REJOINT la carte : `eye` est DÉJÀ dans le socle
  * (`glyphs.ts:39`, `extract-glyphs.mjs` le compte comme USED) — importer
  * `GLYPHS` entier coûte 0 octet de PLUS ici, ce fichier l'important déjà pour
- * `save`/`translations`. La remarque de #7112 (« son tracé vivrait dans
+ * `save`. La remarque de #7112 (« son tracé vivrait dans
  * `glyphs-communities.ts`, +0,9 Ko ») décrivait un jeu D'ÉCRAN distinct —
  * périmée, mesurée le 2026-09-24 (`grep -n "  eye:" glyphs.ts`).
  */
@@ -99,7 +97,6 @@ const GLYPH_OF: Partial<Readonly<Record<StoryActionRailControl, RailGlyphs>>> = 
   views: { idle: GLYPHS.eye },
   imager: { idle: THREAD_MENU_GLYPHS.magicWand },
   comments: { idle: FEED_GLYPHS.chatCircle },
-  translations: { idle: GLYPHS.translate },
 };
 
 /**
@@ -120,7 +117,6 @@ type StoryActionLabelKey = Extract<
   | 'story.action.views'
   | 'media.viewer.imager'
   | 'story.action.comments'
-  | 'story.action.translations'
 >;
 
 type StoryActionRailControl = Exclude<StoryActionRailButton, 'save'>;
@@ -141,7 +137,6 @@ const LABEL_OF: Readonly<Record<StoryActionRailControl, StoryActionLabelKey>> = 
   views: 'story.action.views',
   imager: 'media.viewer.imager',
   comments: 'story.action.comments',
-  translations: 'story.action.translations',
 };
 
 /** `save` n'a pas de gestionnaire : le rail n'en montre que l'anneau, que `onCancelSave` arrête (#25787). */
@@ -185,22 +180,6 @@ export type StoryActionRailProps = {
    * bouton (loi 4 : jamais de contrôle inerte). */
   readonly onCancelSave?: (() => void) | undefined;
   /**
-   * **LE BADGE DE CHAQUE BOUTON** (#7114) — `null`/absent ⇒ aucune capsule.
-   * Miroir du badge de code-langue d'iOS (`displayedLanguageCode`,
-   * `StoryViewerView+Sidebar.swift:848-861`) : `aria-hidden`, il ne PORTE
-   * aucune information que le nom accessible du bouton n'a déjà — la vérité
-   * SERVIE reste celle de `PrismPastille` (D-99) et de `lang=`.
-   */
-  readonly badges?: Partial<Record<StoryActionRailButton, string | null>>;
-  /**
-   * **LA SURFACE ANCRÉE À UN BOUTON** (#7114) — la barre rapide des langues,
-   * ancrée au bouton « Traductions » comme le strip de réactions à SON bouton
-   * (`Sidebar.swift:862-903`, « À GAUCHE du bouton, EXACTEMENT comme le strip
-   * de réactions »). Un bouton ABSENT du rail n'ancre jamais rien : l'enveloppe
-   * ne se pose qu'autour d'un bouton RENDU.
-   */
-  readonly anchored?: { readonly action: StoryActionRailButton; readonly node: ReactNode };
-  /**
    * **LES GESTES DÉJÀ FAITS** (directive porteur 2026-10-01) — chaque bouton
    * vrai porte l'ANNEAU du cœur : commenté, envoyé, republié. Le cœur le prend
    * de lui-même quand `pressed.react` est vrai. Lu par l'hôte dans
@@ -242,8 +221,6 @@ export function StoryActionRail({
   hidden,
   saving,
   onCancelSave,
-  badges,
-  anchored,
   participated,
   accent = STORY_PARTICIPATION_ACCENT,
 }: StoryActionRailProps) {
@@ -292,7 +269,6 @@ export function StoryActionRail({
         },
         pressed: isPressed,
         count: counts?.[action],
-        badge: badges?.[action],
         /* Le cœur POSÉ prend le rouge du SDK HORS SCHÉMA (`--ios-error`), comme celui des Réels : même geste, même teinte — `--color-error` tombe à #c81e1e en clair, sous 3:1 sur le verre sombre. */
         ink: action === 'react' && isPressed === true ? 'var(--ios-error)' : undefined,
         glow: glowOf(action, showsActive),
@@ -308,7 +284,6 @@ export function StoryActionRail({
       label={translate(language, 'story.action.rail')}
       actions={actions}
       hidden={hidden === true}
-      {...(anchored === undefined ? {} : { anchored: { action: anchored.action, node: anchored.node } })}
     />
   );
 }

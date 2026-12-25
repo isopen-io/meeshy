@@ -27,6 +27,47 @@ class PublicationKeepingPermissionsTest {
         assertThat(permissions.isAllowed("p1", served = false)).isFalse()
     }
 
+    /** Deux appuis rapides : la première réponse arrive la dernière, le second geste reste celui qui compte. */
+    @Test
+    fun `an older answer never undoes the latest gesture`() = runTest {
+        val answers = listOf(CompletableDeferred<Boolean?>(), CompletableDeferred<Boolean?>())
+        val asked = mutableListOf<Boolean>()
+        val permissions = PublicationKeepingPermissions(KeepingPermissionWriting { _, allowed -> asked += allowed; answers[asked.lastIndex].await() })
+
+        val first = async { permissions.set("p1", allowed = true) }
+        runCurrent()
+        val second = async { permissions.set("p1", allowed = false) }
+        runCurrent()
+        assertThat(permissions.isAllowed("p1", served = true)).isFalse()
+
+        answers[1].complete(false)
+        runCurrent()
+        answers[0].complete(true)
+        assertThat(first.await()).isTrue()
+        assertThat(second.await()).isTrue()
+
+        assertThat(asked).containsExactly(true, false).inOrder()
+        assertThat(permissions.isAllowed("p1", served = true)).isFalse()
+    }
+
+    @Test
+    fun `a refused last gesture gives back what the gateway wrote before it, not what was only tapped`() = runTest {
+        val answers = listOf(CompletableDeferred<Boolean?>(), CompletableDeferred<Boolean?>())
+        var asked = 0
+        val permissions = PublicationKeepingPermissions(KeepingPermissionWriting { _, _ -> answers[asked++].await() })
+        val first = async { permissions.set("p1", allowed = true) }
+        runCurrent()
+        val second = async { permissions.set("p1", allowed = false) }
+        runCurrent()
+
+        answers[0].complete(null)
+        answers[1].complete(null)
+
+        first.await()
+        assertThat(second.await()).isFalse()
+        assertThat(permissions.written.value).isEmpty()
+    }
+
     @Test
     fun `a refusal puts back what was there and says so`() = runTest {
         var refuses = false

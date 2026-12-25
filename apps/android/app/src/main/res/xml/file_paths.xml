@@ -15,7 +15,7 @@
         name="shared-media"
         path="shared-media/" />
     <!-- Composer "Transférer" : the MP4 baked from the scene, handed to the system share sheet
-         (SceneExportCoordinator). Swept at the next export. -->
+         (SceneExportCoordinator). One folder per run, swept at launch and with the account. -->
     <cache-path
         name="scene-exports"
         path="scene-exports/" />

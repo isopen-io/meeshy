@@ -9,7 +9,6 @@ import me.meeshy.sdk.model.story.StoryReplyRules
  */
 data class StoryRailPlan(
     val showsReact: Boolean,
-    val showsLanguage: Boolean,
     /** « Répondre » (#13501) : la réponse privée à la story de quelqu'un d'autre, iOS `showsReply`. */
     val showsReply: Boolean = false,
     /** « Envoyer » dans Meeshy, pour tous (iOS `showsForward`). */
@@ -36,7 +35,6 @@ data class StoryRailPlan(
     companion object {
         fun resolve(
             isOwnStory: Boolean,
-            hasTranslatableContent: Boolean,
             canReply: Boolean = false,
             canCompose: Boolean = false,
             commentCount: Int = 0,
@@ -46,7 +44,6 @@ data class StoryRailPlan(
         ): StoryRailPlan =
             StoryRailPlan(
                 showsReact = !isOwnStory,
-                showsLanguage = hasTranslatableContent,
                 showsReply = StoryReplyRules.railOffersReply(isOwnStory, canReply),
                 showsSend = true,
                 showsRepost = !isOwnStory && isRepublishable,
@@ -61,7 +58,7 @@ data class StoryRailPlan(
 
 /**
  * **Le cadre du rail** (#14394, iOS `sidebarMaxHeight`) : entre le bas de l'en-tête et le haut MESURÉ du composeur
- * épinglé, à [gapPx] de chacun. Le rail défile s'il ne tient pas ; il ne recouvre jamais le ⌄ ni la pastille de langue.
+ * épinglé, à [gapPx] de chacun. Le rail défile s'il ne tient pas ; il ne recouvre jamais le ⌄.
  */
 data class StoryRailFrame(val topPx: Int, val bottomPx: Int) {
     companion object {

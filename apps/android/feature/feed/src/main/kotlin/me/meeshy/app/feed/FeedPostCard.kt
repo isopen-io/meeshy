@@ -16,7 +16,6 @@ internal fun PostCard(
     post: FeedPostPresentation,
     onLike: () -> Unit,
     onBookmark: () -> Unit,
-    onFlagTap: (String) -> Unit,
     onClick: () -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenReel: (String) -> Unit = onOpenPost,
@@ -35,17 +34,18 @@ internal fun PostCard(
     onComments: () -> Unit = onClick,
     onReplyToComment: (String) -> Unit = {},
     onOpenHashtag: (String) -> Unit = {},
-    translatingCodes: Set<String> = emptySet(),
-    onSelectLanguage: (String) -> Unit = onFlagTap,
     pendingSend: PendingSendActions? = null,
     modifier: Modifier = Modifier,
     onToggleComments: (() -> Unit)? = null,
 ) {
+    val reading = rememberPostReading(post)
+    val shown = reading.post
     val reelCover = post.reelCover?.takeIf { post.showsReelCard && pendingSend == null }
     if (reelCover != null) {
         ReelPostCard(
-            post = post,
+            post = shown,
             cover = reelCover,
+            translation = reading.row,
             onOpenReel = onOpenReel,
             modifier = modifier,
             isOwn = isOwn,
@@ -75,7 +75,7 @@ internal fun PostCard(
         ) {
             Column(Modifier.padding(MeeshySpacing.lg)) {
                 FeedPostCardHeader(
-                    post = post,
+                    post = shown,
                     isOwn = isOwn,
                     onShare = onShare,
                     onCopyLink = onCopyLink,
@@ -92,20 +92,18 @@ internal fun PostCard(
                     onToggleComments = onToggleComments,
                 )
                 FeedPostCardBody(
-                    post = post,
-                    onFlagTap = onFlagTap,
+                    post = shown,
+                    translation = reading.row,
                     onOpenHashtag = onOpenHashtag,
                     onOpenProfile = onOpenProfile,
-                    translatingCodes = translatingCodes,
-                    onSelectLanguage = onSelectLanguage,
                 )
-                FeedPostCardMediaSlot(post = post, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
+                FeedPostCardMediaSlot(post = shown, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
                 if (pendingSend != null) {
                     FeedPendingPublicationChip(pendingSend)
                     return@Column
                 }
                 FeedPostCardFooter(
-                    post = post,
+                    post = shown,
                     onLike = onLike,
                     onBookmark = onBookmark,
                     onComments = onComments,
@@ -113,7 +111,7 @@ internal fun PostCard(
                     onQuote = onQuote,
                     onSend = onSend,
                 )
-                post.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
+                shown.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
             }
         }
     }

@@ -23,6 +23,8 @@ import me.meeshy.app.push.NotificationChannelInstaller
 import me.meeshy.app.startup.AppInitializer
 import me.meeshy.sdk.language.InterfaceLanguageStore
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.translation.TranslationDisplaySettings
+import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -67,7 +69,10 @@ class InterfaceLanguageInitializer @Inject constructor(
                 .map { it?.systemLanguage }
                 .filter { it != null }
                 .onStart { emit(UiLanguageBootstrap.savedProfile(context)) },
-            onEffectiveChanged = { ctx, tag -> channels.install(UiLanguageBootstrap.localized(ctx, tag)) },
+            onEffectiveChanged = { ctx, tag ->
+                TranslationDisplaySettings.adoptInterfaceLanguage(tag ?: Locale.getDefault().language)
+                channels.install(UiLanguageBootstrap.localized(ctx, tag))
+            },
         ).start(ProcessLifecycleOwner.get().lifecycleScope)
     }
 }

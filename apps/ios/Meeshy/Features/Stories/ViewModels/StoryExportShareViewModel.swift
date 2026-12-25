@@ -98,8 +98,8 @@ final class StoryExportShareViewModel: ObservableObject {
         availableLanguages = langs
         selectedLanguage = StoryExportLanguageResolver.defaultLanguage(
             available: langs,
-            // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
-            preferred: AuthManager.shared.currentUser?.preferredContentLanguages ?? []
+            // La langue cochée d'avance est celle qui se lit ; les autres restent à choisir (#26318).
+            preferred: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story)
         )
     }
 

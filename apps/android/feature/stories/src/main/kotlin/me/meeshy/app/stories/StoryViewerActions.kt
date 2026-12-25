@@ -2,18 +2,21 @@ package me.meeshy.app.stories
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.app.feed.LocalSocialTranslations
 import me.meeshy.app.feed.rememberContentShareOut
+import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.composer.StoryRepostAudience
-import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.share.ShareCard
 import me.meeshy.sdk.model.share.ShareCards
 import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.sdk.model.story.StoryOptionsMenuEntry
+import me.meeshy.sdk.model.story.StoryRepostDestination
 import me.meeshy.sdk.model.story.StoryTranscriptState
-import me.meeshy.feature.stories.R
 import me.meeshy.ui.component.kernel.KeepingPermissionControl
 import me.meeshy.ui.component.kernel.rememberKeepingPermission
 import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
@@ -73,6 +76,8 @@ internal fun rememberStoryViewerActions(
     val shareOut = rememberContentShareOut()
     val keeper = rememberPublicationKernelKeeper()
     val permission = rememberKeepingPermission(state.currentStoryId.orEmpty(), state.allowsKeeping, offered = state.offersKeepingPermission && state.currentStoryId != null)
+    val translations = LocalSocialTranslations.current
+    val texts by viewModel.translation.content.collectAsStateWithLifecycle()
 
     fun storyCard(): ShareCard? = state.currentStoryId?.let { storyId ->
         ShareCards.story(
@@ -110,6 +115,7 @@ internal fun rememberStoryViewerActions(
         entryHandlers = buildMap {
             put(StoryOptionsMenuEntry.Fullscreen, fullscreenMenuEntry(fullscreen, haptics))
             if (StoryTranscriptState.isAvailable(currentItem?.storyEffects)) put(StoryOptionsMenuEntry.Transcript, transcriptMenuEntry(chrome, haptics))
+            texts?.takeIf { translations.view(it).canExplore }?.let { put(StoryOptionsMenuEntry.Translate, translateMenuEntry(haptics) { translations.openSheet(it) }) }
             imager?.let { put(StoryOptionsMenuEntry.Imager, imagerMenuEntry(it, haptics)) }
             val files = state.kernelKeep?.takeIf(keeper::offers)
             when {
@@ -151,6 +157,17 @@ private fun imagerMenuEntry(imager: () -> Unit, haptics: MeeshyHaptics): StoryMe
         onClick = {
             haptics.light()
             imager()
+        },
+    )
+
+/** « Traduire » du menu ⋮ : la feuille, même quand la story n'a pas de marque (elle est déjà dans une langue du lecteur). */
+private fun translateMenuEntry(haptics: MeeshyHaptics, open: () -> Unit): StoryMenuEntryAction =
+    StoryMenuEntryAction(
+        labelRes = R.string.story_language_translate,
+        icon = MeeshyIcons.Translate,
+        onClick = {
+            haptics.light()
+            open()
         },
     )
 

@@ -53,7 +53,7 @@ class CardSourceTest {
     fun `a message is reread live, and stops imaging the moment it is deleted`() {
         fun bubble(isDeleted: Boolean) = BubbleContent(
             messageId = "507f1f77bcf86cd799439011", text = "Bonjour", isOutgoing = false, isTranslated = false,
-            isShowingOriginal = false, originalText = null, languageStrip = emptyList(), senderName = "Awa",
+            isShowingOriginal = false, originalText = null, senderName = "Awa",
             showSenderName = true, senderUsername = "awa", isEdited = false, isDeleted = isDeleted,
             createdAtIso = "2026-10-27T10:00:00.000Z",
         )
@@ -67,7 +67,7 @@ class CardSourceTest {
     fun `an encrypted exchange is sealed, and so is what someone without an account wrote`() {
         val bubble = BubbleContent(
             messageId = "507f1f77bcf86cd799439011", text = "https://exemple.test", isOutgoing = false, isTranslated = false,
-            isShowingOriginal = false, originalText = null, languageStrip = emptyList(), senderName = "Awa",
+            isShowingOriginal = false, originalText = null, senderName = "Awa",
             showSenderName = true, senderUsername = "awa", isEdited = false, isDeleted = false,
             createdAtIso = "2026-10-27T10:00:00.000Z",
         )

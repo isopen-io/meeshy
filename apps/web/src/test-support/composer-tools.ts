@@ -37,7 +37,7 @@ export async function preloadComposerWandMenu(): Promise<void> {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() => root.render(createElement(Composer, { onSend: () => undefined, preferred: ['fr'] })));
+  act(() => root.render(createElement(Composer, { onSend: () => undefined })));
   openComposerTools(container);
   const settle = async (left: number): Promise<void> => {
     if (left === 0 || container.querySelector(WAND_MENU) !== null) return;

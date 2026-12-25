@@ -12,6 +12,7 @@ import logging
 import asyncio
 import hashlib
 import os
+import string
 import threading
 from collections import OrderedDict
 from typing import Callable, List, Optional, Tuple
@@ -179,6 +180,9 @@ class TranslationRejectedError(TranslationInferenceError):
     """Sortie hallucinée que même les profils de génération plus stricts n'ont
     pas su remplacer (#18716). Sous-classe de `TranslationInferenceError` : elle
     n'est jamais mise en cache ni servie, et l'appelant sert l'original."""
+
+
+_SEPARATORS_AFTER_ENTITY = string.whitespace + "\u00a0\u202f,;:.!?…،؛؟)]»-–—"
 
 
 class TranslatorEngine:
@@ -397,8 +401,10 @@ class TranslatorEngine:
     ) -> str:
         if is_placeholder(part) or not has_translatable_text(part):
             return part
-        core = part.strip()
-        lead = part[:len(part) - len(part.lstrip())]
+        # La ponctuation qui suit une adresse ou un émoji reste où elle est : confiée au
+        # modèle en tête de phrase, elle disparaît et le mot se colle à l'adresse.
+        core = part.lstrip(_SEPARATORS_AFTER_ENTITY).rstrip()
+        lead = part[:len(part) - len(part.lstrip(_SEPARATORS_AFTER_ENTITY))]
         trail = part[len(part.rstrip()):]
         translated = await self._translate_masked_text(core, source_lang, target_lang, model_type)
         return lead + translated.strip() + trail

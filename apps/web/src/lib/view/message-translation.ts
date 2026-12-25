@@ -34,6 +34,9 @@ export const MessageTranslationContext = createContext<MessageTranslationHost | 
 
 export const messageCarriesVoice = (message: Message): boolean => (message.attachments ?? []).some((piece) => kindOf(piece) === 'audio');
 
+/** Un vocal sans texte se lit par sa transcription ; tout autre message par son texte. */
+export const translatedKindOf = (message: Message): TranslatableContentKind => (message.content.trim() === '' && messageCarriesVoice(message) ? 'voice' : 'message');
+
 const isRunning = (request: Pick<TranslationRequest, 'state'>): boolean => request.state === 'pending' || request.state === 'running';
 
 /** L'action d'un contenu quelconque : ce qui est là, ce qui est en route, ce qu'on y a choisi. */

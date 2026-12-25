@@ -15,8 +15,6 @@ extension StoryViewerView {
     /// (cf. `StoryReaderSurfaceRules.hasActiveFeature`).
     var hasActiveReaderFeature: Bool { // internal for cross-file extension access
         StoryReaderSurfaceRules.hasActiveFeature(
-            showLanguageOptions: showLanguageOptions,
-            showFullLanguagePicker: showFullLanguagePicker,
             showEmojiStrip: showEmojiStrip,
             showFullEmojiPicker: showFullEmojiPicker,
             showCommentsOverlay: showCommentsOverlay,
@@ -31,7 +29,6 @@ extension StoryViewerView {
         StoryReaderSurfaceRules.hasScrollableSurface(
             showCommentsOverlay: showCommentsOverlay,
             showFullEmojiPicker: showFullEmojiPicker,
-            showFullLanguagePicker: showFullLanguagePicker,
             isCaptionExpanded: isCaptionExpanded
         )
     }
@@ -41,7 +38,6 @@ extension StoryViewerView {
     var effectiveScrollableSurfaceTopY: CGFloat? { // internal for cross-file extension access
         StoryReaderSurfaceRules.effectiveScrollableSurfaceTopY(
             showFullEmojiPicker: showFullEmojiPicker,
-            showFullLanguagePicker: showFullLanguagePicker,
             measuredTopY: scrollableSurfaceTopY
         )
     }
@@ -51,8 +47,6 @@ extension StoryViewerView {
     func dismissActiveReaderFeature() -> Bool { // internal for cross-file extension access
         guard hasActiveReaderFeature else { return false }
         withAnimation(MeeshyMotion.animation(.rise, reduce: reduceMotion)) {
-            showLanguageOptions = false
-            showFullLanguagePicker = false
             showEmojiStrip = false
             showFullEmojiPicker = false
             showCommentsOverlay = false
@@ -62,20 +56,6 @@ extension StoryViewerView {
     }
 
     // MARK: - Contenu dérivé de la story courante
-
-    /// Drapeaux proposés par le strip « Traductions »
-    /// (cf. `StoryReaderContentRules.availableTranslationLanguages`).
-    var availableTranslationLanguages: [TranslationLanguage] {
-        StoryReaderContentRules.availableTranslationLanguages(of: currentStory)
-    }
-
-    var storyHasTranslatableContent: Bool { // internal for cross-file extension access
-        StoryReaderContentRules.hasTranslatableContent(currentStory)
-    }
-
-    var isContentTranslated: Bool { // internal for cross-file extension access
-        StoryReaderContentRules.isContentTranslated(currentStory, languageChain: resolvedViewerLanguageChain)
-    }
 
     var currentVoiceCaption: String? { // internal for cross-file extension access
         StoryReaderContentRules.voiceCaption(

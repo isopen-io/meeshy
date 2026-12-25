@@ -33,8 +33,7 @@ export const LINE_VERY_LONG_THRESHOLD = 60;
 /** Un palier ne redescend qu'une fois le texte repassé d'au moins ce nombre de caractères sous son seuil : effacer
  * un mot au seuil ne fait pas sauter la ligne (B5). */
 export const LINE_HYSTERESIS = 6;
-/** La pastille de langue part au-delà de ce nombre de mots : la langue est alors figée (A4, H1). Le seuil est CELUI
- * du détecteur, jamais un second littéral. */
+/** La pastille de langue part au-delà de ce nombre de mots (A4, H1) : la question à l'envoi prend le relais. */
 export const LINE_LANGUAGE_WORD_LIMIT = COMPOSE_LOCK_WORDS;
 
 /** Une porte du champ est une cible de 44 pt, comme toute cible touchable (#8418 § 3). */
@@ -123,7 +122,7 @@ export function lineAboveAddRoom(fieldHeight: number): number {
 /** Où une icône se pose. */
 export type LineSpot = 'field' | 'aboveAdd' | 'absent';
 
-/** Ce que porte la fin du champ : la langue avec le focus jusqu'à dix mots (A3, A4). La photo en est sortie (#25394). */
+/** Ce que porte la fin du champ : la langue avec le focus et un texte ou un audio (#26317), jusqu'à dix mots (A3, A4). La photo en est sortie (#25394). */
 export type LineFieldEnd = 'language' | 'none';
 
 export type LineAboveAdd = 'mention' | 'wand';
@@ -143,7 +142,7 @@ export type LinePlacement = {
 
 function fieldEndOf(context: LineContext): LineFieldEnd {
   const { offer } = context;
-  if (!context.fieldFocused || context.recording) return 'none';
+  if (!context.fieldFocused || context.recording || !(context.hasText || context.audioAttached)) return 'none';
   return offer.language && context.wordCount <= LINE_LANGUAGE_WORD_LIMIT ? 'language' : 'none';
 }
 

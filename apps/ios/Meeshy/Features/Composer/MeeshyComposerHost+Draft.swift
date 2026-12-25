@@ -48,7 +48,7 @@ extension MeeshyComposerHost {
                 visibilityUserIds: composerVisibilityUserIds,
                 references: composerReferences,
                 repostOfId: intent.origin.repostedPostId,
-                audioUrl: moodSeed?.audioUrl
+                audioUrl: moodSeed?.audioUrl, originalLanguage: documentLanguage
             )
         case .document:
             let emportes = carriedSceneAssets

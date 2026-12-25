@@ -55,15 +55,15 @@ nonisolated struct StoryViewerParticipation: Equatable, Sendable {
 
 /// Les actions du rail qui portent un contour.
 nonisolated enum StoryRailEmphasisAction: Hashable, Sendable, CaseIterable {
-    case sound, react, forward, repost, comments, translations
+    case sound, react, forward, repost, comments
 }
 
 /// **Le contour d'une action du rail** — et sa teinte, résolue par la vue.
 nonisolated enum StoryRailContour: Equatable, Sendable {
     /// Aucun contour.
     case none
-    /// L'état est EN COURS : le son ouvert, la barre de réactions ouverte, le fil ou
-    /// les langues ouverts — `indigo400`, l'ancien `activeGlow`.
+    /// L'état est EN COURS : le son ouvert, la barre de réactions ou
+    /// le fil ouverts — `indigo400`, l'ancien `activeGlow`.
     case live
     /// Le lecteur a déjà FAIT ce geste — la couleur de l'avatar de l'auteur, l'ancien
     /// `accentOutlineColor` du cœur, désormais porté par chaque action.
@@ -74,13 +74,11 @@ nonisolated enum StoryRailContour: Equatable, Sendable {
         var soundOn: Bool = false
         var reactionBarOpen: Bool = false
         var commentsOpen: Bool = false
-        var languagesOpen: Bool = false
 
-        init(soundOn: Bool = false, reactionBarOpen: Bool = false, commentsOpen: Bool = false, languagesOpen: Bool = false) {
+        init(soundOn: Bool = false, reactionBarOpen: Bool = false, commentsOpen: Bool = false) {
             self.soundOn = soundOn
             self.reactionBarOpen = reactionBarOpen
             self.commentsOpen = commentsOpen
-            self.languagesOpen = languagesOpen
         }
     }
 
@@ -100,8 +98,6 @@ nonisolated enum StoryRailContour: Equatable, Sendable {
             return participation.hasReposted ? .participated : .none
         case .comments:
             return participated(participation.hasCommented, orLive: live.commentsOpen)
-        case .translations:
-            return live.languagesOpen ? .live : .none
         }
     }
 

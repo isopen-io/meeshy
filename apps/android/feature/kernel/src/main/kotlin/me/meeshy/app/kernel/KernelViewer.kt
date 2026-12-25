@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -81,7 +82,8 @@ private sealed interface Viewing {
 /**
  * La visionneuse du Kernel (N10), miroir de `KernelViewerView` d'iOS : l'élément se lit et se déchiffre EN MÉMOIRE sous
  * son nom, sa progression s'affiche, puis une image, un texte, une vidéo, un son ou un PDF s'ouvre (#23873) ; un échec se
- * rejoue, un autre type dit qu'il n'a pas d'aperçu. Le clair s'efface dès que la visionneuse se ferme.
+ * rejoue, un autre type dit qu'il n'a pas d'aperçu. Le clair s'efface dès que la visionneuse se ferme ou quitte l'écran,
+ * verrouillage compris ; au retour, l'élément se relit si le Kernel est encore ouvert.
  */
 @Composable
 internal fun KernelViewer(
@@ -111,10 +113,11 @@ internal fun KernelViewer(
     onSend: ((ByteArray?) -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
-    val holder = remember(id) { KernelPlainHolder() }
-    DisposableEffect(id) { onDispose { holder.wipe() } }
     var attempt by remember(id) { mutableIntStateOf(0) }
-    val viewing by rememberViewing(id, attempt, mimeType, holder, keepsPlain = onSend != null, read)
+    val holder = remember(id, attempt) { KernelPlainHolder() }
+    DisposableEffect(holder) { onDispose { holder.wipe() } }
+    WhileOffScreen(onStopped = holder::wipe, onBack = { attempt += 1 })
+    val viewing by key(id, attempt) { rememberViewing(id, attempt, mimeType, holder, keepsPlain = onSend != null, read) }
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when (val shown = viewing) {
             is Viewing.Reading -> Column(

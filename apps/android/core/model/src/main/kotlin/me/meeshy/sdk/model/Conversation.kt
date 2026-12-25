@@ -335,6 +335,8 @@ data class ApiConversationPreferences(
     val customName: String? = null,
     val categoryId: String? = null,
     val mentionsOnly: Boolean = false,
+    /** `inherit` | `original` | `translated` ; absent = comme le réglage du compte (#26314). */
+    val translationDisplay: String? = null,
     val reaction: String? = null,
     val tags: List<String> = emptyList(),
     /** Position de la conversation dans sa catégorie ; `null` = aucun ordre manuel. */

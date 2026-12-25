@@ -5,7 +5,7 @@ data class LanguageIdentification(val code: String, val confidence: Double)
 
 /**
  * Un identifieur de langue injectable (ML Kit sur l'appareil, rien sans Play Services). Il rend
- * `null` quand il est indisponible ou en échec : l'appelant retombe alors sur l'heuristique JVM.
+ * `null` quand il est indisponible ou en échec : aucune question de langue ne se pose alors.
  * Il ne lève jamais d'erreur visible.
  */
 fun interface LanguageIdentifying {

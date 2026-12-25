@@ -4,6 +4,8 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiRepostOf
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -11,6 +13,9 @@ import org.junit.Test
  * (iOS `RepostChoice.offered`), et « Citer » montre la RACINE d'une republication (iOS `ComposerQuotedPublication`).
  */
 class RepostChoiceTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Test
     fun `a surface that can repost and quote offers both, repost first`() {
