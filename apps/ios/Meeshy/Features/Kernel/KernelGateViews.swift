@@ -345,7 +345,7 @@ enum KernelCategoryLabel {
         case .image: return String(localized: "kernel.category.image", defaultValue: "Images")
         case .video: return String(localized: "kernel.category.video", defaultValue: "Vidéos")
         case .document: return String(localized: "kernel.category.document", defaultValue: "Documents")
-        case .audio: return String(localized: "kernel.category.audio", defaultValue: "Musique")
+        case .audio: return String(localized: "kernel.category.audio", defaultValue: "Audio")
         }
     }
 

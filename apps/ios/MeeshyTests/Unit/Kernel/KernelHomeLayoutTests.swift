@@ -11,6 +11,18 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - K1 · le pavé dans le panneau
 
+    /// #22964 — un vocal n'est pas une musique : le dossier des sons s'appelle « Audio » (planche G6).
+    func test_theSoundsFolder_isCalledAudio_inEveryLanguage() throws {
+        for (language, expected) in ["fr": "Audio", "en": "Audio", "de": "Audio", "es": "Audio", "it": "Audio",
+                                     "pt-BR": "Áudio", "ar": "الصوتيات"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let table = try XCTUnwrap(Bundle(path: path))
+            XCTAssertEqual(table.localizedString(forKey: "kernel.category.audio", value: nil, table: nil), expected, language)
+        }
+        XCTAssertEqual(KernelCategoryLabel.title(.audio),
+                       Bundle.main.localizedString(forKey: "kernel.category.audio", value: nil, table: nil))
+    }
+
     func test_raised_thePadNeedsTheLargePanel_neverLowersIt() {
         XCTAssertEqual(ComposerPanelDetent.compact.raised(to: .large), .large)
         XCTAssertEqual(ComposerPanelDetent.medium.raised(to: .large), .large)

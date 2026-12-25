@@ -166670,43 +166670,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "موسيقى"
+            "value": "الصوتيات"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Musik"
+            "value": "Audio"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Music"
+            "value": "Audio"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Música"
+            "value": "Audio"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Musique"
+            "value": "Audio"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Musica"
+            "value": "Audio"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Música"
+            "value": "Áudio"
           }
         }
       }
