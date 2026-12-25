@@ -101,6 +101,11 @@ function world(options: { randomPicks?: number; fillers?: number } = {}) {
     message: table([], calls),
     participant: table([], calls),
     friendSuggestion: table([], calls),
+    $runCommandRaw: async ({ query }: { query: { conversationId: { $in: { $oid: string }[] }; messageSource: string } }) => {
+      calls.count += 1;
+      const spoken = db.message.rows.filter((row) => row.messageSource === query.messageSource).map((row) => row.conversationId);
+      return { values: query.conversationId.$in.filter(({ $oid }) => spoken.includes($oid)) };
+    },
   };
 
   const user = (n: number, overrides: Row = {}): string => {

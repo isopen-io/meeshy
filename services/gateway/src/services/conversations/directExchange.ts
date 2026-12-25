@@ -1,11 +1,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { readByIds } from '../../utils/read-by-ids';
 
-export type DirectExchangeDb = Pick<PrismaClient, 'participant' | 'message'>;
+export type DirectExchangeDb = Pick<PrismaClient, 'participant' | '$runCommandRaw'>;
 
 /**
  * Ceux des `candidateIds` avec qui `userId` a échangé au moins un message en tête-à-tête, dans un sens ou dans
- * l'autre (#26118). Une conversation ouverte où personne n'a écrit ne compte pas. Quatre lectures au plus, quel que
- * soit le nombre de candidats ; seul le FAIT d'un message est lu, jamais son contenu.
+ * l'autre (#26118). Une conversation ouverte où personne n'a écrit ne compte pas. On part des tête-à-tête du
+ * LECTEUR, pas de toutes les conversations des candidats ; seul le FAIT d'un message est lu, jamais son contenu.
  */
 export async function directlyWrittenAmong(
   prisma: DirectExchangeDb,
@@ -13,22 +14,28 @@ export async function directlyWrittenAmong(
   candidateIds: readonly string[],
 ): Promise<string[]> {
   if (candidateIds.length === 0) return [];
-  const theirs = await prisma.participant.findMany({
-    where: { userId: { in: [...candidateIds] }, conversation: { type: 'direct' } },
-    select: { id: true, userId: true, conversationId: true },
-  });
-  if (theirs.length === 0) return [];
   const mine = await prisma.participant.findMany({
-    where: { userId, conversationId: { in: [...new Set(theirs.map((row) => row.conversationId))] } },
-    select: { id: true, conversationId: true },
+    where: { userId, conversation: { type: 'direct' } },
+    select: { conversationId: true },
   });
-  const shared = new Set(mine.map((row) => row.conversationId));
-  const others = theirs.filter((row) => shared.has(row.conversationId));
-  if (others.length === 0) return [];
-  const written = await prisma.message.groupBy({
-    by: ['conversationId'],
-    where: { senderId: { in: [...mine, ...others].map((row) => row.id) }, messageSource: 'user' },
+  const directIds = [...new Set(mine.map((row) => row.conversationId))];
+  const members = await readByIds(directIds, (part) =>
+    prisma.participant.findMany({ where: { conversationId: { in: part } }, select: { userId: true, conversationId: true } }),
+  );
+  const candidates = new Set(candidateIds);
+  const shared = members.flatMap((row) => (row.userId && candidates.has(row.userId) ? [{ userId: row.userId, conversationId: row.conversationId }] : []));
+  const written = await conversationsWithMessages(prisma, [...new Set(shared.map((row) => row.conversationId))]);
+  return [...new Set(shared.flatMap((row) => (written.has(row.conversationId) ? [row.userId] : [])))];
+}
+
+/** `distinct` s'arrête à la première clé de l'index `[conversationId, messageSource]` : aucun message n'est lu. */
+async function conversationsWithMessages(prisma: DirectExchangeDb, conversationIds: readonly string[]): Promise<ReadonlySet<string>> {
+  if (conversationIds.length === 0) return new Set();
+  const raw = await prisma.$runCommandRaw({
+    distinct: 'Message',
+    key: 'conversationId',
+    query: { conversationId: { $in: conversationIds.map((id) => ({ $oid: id })) }, messageSource: 'user' },
   });
-  const spoken = new Set(written.map((row) => row.conversationId));
-  return [...new Set(others.flatMap((row) => (row.userId && spoken.has(row.conversationId) ? [row.userId] : [])))];
+  const { values } = raw as { values: ReadonlyArray<{ $oid: string }> };
+  return new Set(values.map((value) => value.$oid));
 }
