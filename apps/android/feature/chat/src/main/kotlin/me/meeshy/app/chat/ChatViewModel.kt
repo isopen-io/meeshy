@@ -56,6 +56,7 @@ import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.PinAction
 import me.meeshy.sdk.model.call.HeaderCallEntry
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.app.chat.piece.PieceCapabilities
 import me.meeshy.app.chat.piece.PieceOverlayModel
 import me.meeshy.sdk.net.MeeshyConfig
@@ -669,6 +670,9 @@ class ChatViewModel @Inject constructor(
     /** Un sticker part d'un geste, bulle optimiste d'abord (#14334). */
     fun sendSticker(pick: me.meeshy.ui.component.composer.ComposerStickerPick) =
         composer.sendSticker(pick.file, pick.mimeType, pick.sticker, pick.width, pick.height)
+
+    /** Un GIF ou un sticker de fournisseur part par sa référence (#22993) ; `false` : rien n'est parti. */
+    fun sendStickerReference(media: ProviderMediaRef): Boolean = composer.sendStickerReference(media)
 
     /** Present the composer's message-effects picker sheet. */
     fun openEffectsPicker() = composer.openEffectsPicker()

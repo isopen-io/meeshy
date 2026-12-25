@@ -56,7 +56,20 @@ data class MessageSticker(
     val ifRenderable: MessageSticker?
         get() = if (isRenderable) this else null
 
+    /**
+     * Ce sticker quand il n'est QUE sa référence : il part, et se transfère, sans pièce ni texte. Un sticker ancien (gabarit
+     * ou fichier de bibliothèque) voyage avec son image, dont la passerelle refuse la référence.
+     */
+    val byReference: MessageSticker?
+        get() = ref?.takeIf { templateId.isNullOrEmpty() && stickerId == null && StickerRef.read(it) != null }?.let { MessageSticker(ref = it) }
+
     companion object {
+        /** Le type d'un message qui n'est qu'une référence de sticker. */
+        const val MESSAGE_TYPE: String = "sticker"
+
+        /** Un sticker par sa référence, telle qu'elle part. */
+        fun of(reference: StickerRef): MessageSticker = MessageSticker(ref = reference.toJson())
+
         /** Lecture tolérante d'un élément JSON : tout ce qui n'est pas un objet vaut `null`. */
         fun fromJson(element: JsonElement?): MessageSticker? {
             val obj = element as? JsonObject ?: return null

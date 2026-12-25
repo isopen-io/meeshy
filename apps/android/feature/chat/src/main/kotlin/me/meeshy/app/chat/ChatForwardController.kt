@@ -330,6 +330,8 @@ internal class ChatForwardController(
                 forwardedFromConversationId = post.forwardedFromConversationId,
                 forwardedAttachmentIds = post.forwardedAttachmentIds,
                 effects = MessageEffects(flags = post.effectFlags, ephemeralDuration = post.ephemeralDuration),
+                messageType = post.messageType,
+                sticker = post.sticker,
             )
             alreadyPosted[key] = (alreadyPosted[key] ?: 0) + 1
         }

@@ -52,6 +52,7 @@ import me.meeshy.sdk.model.MentionCandidate
 import me.meeshy.sdk.model.MessageEditability
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.location.ComposerSendEligibility
 import me.meeshy.sdk.model.MessageEffectsEditor
@@ -656,6 +657,44 @@ internal class ChatComposerController(
                 state.update { it.copy(errorMessage = e.message) }
             }
         }
+    }
+
+    /**
+     * Un GIF ou un sticker de fournisseur part d'UN geste, PAR SA RÉFÉRENCE (#22993, iOS `StickerSendRoute.dispatch`) : ni
+     * fichier, ni texte. Sa bulle et sa file hors ligne sont celles d'un texte, protection et réponse armées comprises. Une
+     * conversation chiffrée de bout en bout n'en envoie pas. Rend `false` si rien n'est parti.
+     */
+    fun sendStickerReference(media: ProviderMediaRef): Boolean {
+        val sentAtMillis = clock.nowMillis()
+        val allowed = !state.value.isEndToEnd &&
+            ComposerSendGate.evaluate(ComposerSendKind.IMAGE, state.value.composerAffordances, state.value.slowModeState(sentAtMillis)).allowed
+        val user = sessionRepository.currentUser.value?.takeIf { allowed } ?: return false
+        val replyToId = state.value.replyingToMessageId
+        val effects = state.value.pendingEffects
+        val sentLanguage = state.value.composerLanguageCode
+        state.update { it.copy(replyingToMessageId = null, pendingEffects = MessageEffects(), lastSelfSentAtMillis = sentAtMillis) }
+        stopTypingEmission()
+        val gesture = mediaUploadQueue.ticket()
+        scope.launch(gesture.asCoroutineContext()) {
+            try {
+                messageRepository.sendOptimistic(
+                    conversationId = conversationId,
+                    content = "",
+                    originalLanguage = sentLanguage,
+                    sender = user,
+                    replyToId = replyToId,
+                    effects = effects,
+                    messageType = MessageSticker.MESSAGE_TYPE,
+                    sticker = MessageSticker.of(media),
+                )
+                workManager.enqueue(OutboxFlushWorker.buildRequest())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state.update { it.copy(errorMessage = e.message) }
+            }
+        }
+        return true
     }
 
     /** Les emojis tapés dans le message rejoignent les récents (iOS `RecentEmojiStore.record`). */
