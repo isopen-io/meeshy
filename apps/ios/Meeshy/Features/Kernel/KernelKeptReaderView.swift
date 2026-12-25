@@ -7,6 +7,7 @@ import SwiftUI
 struct KernelKeptReaderView: View {
     @ObservedObject var model: KernelVaultModel
     let entry: KernelKeptEntry
+    var deletes = true
     @State private var opening: KernelKeptOpening?
     @State private var failed = false
     @State private var attempt = 0
@@ -26,7 +27,9 @@ struct KernelKeptReaderView: View {
                         Button(String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() }
                     }
                     ToolbarItem(placement: .destructiveAction) {
-                        Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                        if deletes {
+                            Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                        }
                     }
                 }
         }

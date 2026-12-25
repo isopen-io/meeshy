@@ -54,18 +54,17 @@ extension APIMessageUpsert {
         reply: MessagePersistenceActor.IngestedReply,
         pending: PendingMutations,
         conversationSealed: Bool = false,
-        buried: Bool = false
+        tombstoneStands: Bool = false
     ) -> MessageRecord {
-        // #26403 — la charge ignore la suppression : rien d'elle ne remplit la pierre tombale.
-        guard !buried else {
-            var tombstone = existing
-            tombstone.serverId = api.id
-            tombstone.servedClientMessageId = api.clientMessageId ?? existing.servedClientMessageId
-            return tombstone
-        }
+        guard !tombstoneStands else { return MessageTombstone.kept(existing, api: api) }
         let guards = mergeGuards(
             existing: existing, api: api, columns: columns, pending: pending, conversationSealed: conversationSealed
         )
+        // La charge ne peut pas lever cette suppression : elle n'écrit donc rien dessous (#26403).
+        let deletionIsKept = guards.signalsAreLocal || guards.pendingDelete
+        guard existing.deletedAt == nil || api.deletedAt != nil || !deletionIsKept else {
+            return MessageTombstone.kept(existing, api: api)
+        }
         var record = mergedContent(existing, api: api, columns: columns, guards: guards)
         record = mergedNature(record, api: api, columns: columns, guards: guards)
         record = mergedReferences(record, api: api, columns: columns, reply: reply)
@@ -197,12 +196,13 @@ extension APIMessageUpsert {
     ) throws -> Bool {
         if api.deletedAt != nil {
             try MessagePlaintextErasures.confirmDeletion(of: before.localId, in: db)
-        } else if before.deletedAt != nil, updated.deletedAt == nil {
-            // Jamais acceptée, rattrapée par le serveur : la demande n'existe plus.
-            try MessagePlaintextErasures.cancelDeletion(of: before.localId, now: Date(), in: db)
         }
+        if before.deletedAt != nil, updated.deletedAt == nil {
+            try MessagePlaintextErasures.answerDeletion(of: before.localId, in: db)
+        }
+        let staysDeleted = api.deletedAt == nil && updated.deletedAt != nil
         let rowChanged = !upsertMutatedFieldsEqual(updated, before)
-            || (api.updatedAt != nil && api.updatedAt != before.updatedAt)
+            || (!staysDeleted && api.updatedAt != nil && api.updatedAt != before.updatedAt)
         guard rowChanged else { return false }
         var row = updated
         row.updatedAt = api.updatedAt ?? Date()

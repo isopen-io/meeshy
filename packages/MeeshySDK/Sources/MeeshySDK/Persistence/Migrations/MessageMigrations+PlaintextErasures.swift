@@ -150,13 +150,16 @@ enum MessagePlaintextErasures {
         case viewOnceOpened
         case expired
         case removedForMe
+        /// Une suppression demandée d'ici, en clair ou chiffrée, que le serveur n'a pas encore acceptée (#26403). Jamais
+        /// confirmée : elle n'entre pas dans la file du coffre.
+        case deletionAsked
 
         /// La colonne qui déclare cet effacement sur une ligne gardée.
         var column: String? {
             switch self {
             case .deleted: "deletedAt"
             case .viewOnceOpened: "viewOnceOpenedAt"
-            case .expired, .removedForMe: nil
+            case .expired, .removedForMe, .deletionAsked: nil
             }
         }
     }
@@ -206,10 +209,15 @@ enum MessagePlaintextErasures {
         try awaitingConfirmation ? awaitConfirmation(of: messageKey, in: db) : confirmDeletion(of: messageKey, in: db)
     }
 
-    /// Une suppression lancée ici attend sa confirmation. Elle s'inscrit même pour un message en clair : c'est ce qui
-    /// distingue une demande jamais acceptée d'une suppression acquise (`MessageBurial`, #26403).
+    /// Une suppression lancée ici attend sa confirmation.
     static func awaitConfirmation(of messageKey: String, in db: Database) throws {
-        try record(messageKey, cause: .deleted, in: db)
+        try db.execute(
+            sql: """
+                INSERT OR IGNORE INTO \(table)(messageKey, cause, confirmed)
+                SELECT localId, '\(Cause.deletionAsked.rawValue)', 0 FROM messages WHERE localId = ? OR serverId = ?
+                """,
+            arguments: [messageKey, messageKey]
+        )
         try db.execute(
             sql: """
                 UPDATE \(table) SET confirmed = 0 WHERE cause = '\(Cause.deleted.rawValue)' AND messageKey IN (
@@ -222,8 +230,39 @@ enum MessagePlaintextErasures {
         )
     }
 
+    /// Cette suppression demandée d'ici est-elle restée sans réponse ?
+    static func deletionIsUnanswered(for row: MessageRecord, in db: Database) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM \(table) WHERE cause = '\(Cause.deletionAsked.rawValue)' AND messageKey = ?)",
+            arguments: [row.localId]
+        ) ?? false
+    }
+
+    /// Parmi ces messages, ceux dont le serveur a annoncé la suppression.
+    static func confirmedDeletions(among messageKeys: [String], in db: Database) throws -> Set<String> {
+        guard !messageKeys.isEmpty else { return [] }
+        let places = messageKeys.map { _ in "?" }.joined(separator: ",")
+        return try String.fetchSet(
+            db,
+            sql: "SELECT messageKey FROM \(table) WHERE cause = '\(Cause.deleted.rawValue)' AND confirmed = 1 AND messageKey IN (\(places))",
+            arguments: StatementArguments(messageKeys)
+        )
+    }
+
+    /// Le serveur a répondu, ou sert de nouveau le message : la demande n'attend plus.
+    static func answerDeletion(of messageKey: String, in db: Database) throws {
+        try db.execute(
+            sql: """
+                DELETE FROM \(table) WHERE cause = '\(Cause.deletionAsked.rawValue)'
+                AND messageKey IN (SELECT localId FROM messages WHERE localId = ? OR serverId = ?)
+                """,
+            arguments: [messageKey, messageKey]
+        )
+    }
+
     /// Le serveur a accepté ou annoncé la suppression.
     static func confirmDeletion(of messageKey: String, in db: Database) throws {
+        try answerDeletion(of: messageKey, in: db)
         try db.execute(
             sql: """
                 UPDATE \(table) SET confirmed = 1 WHERE cause = '\(Cause.deleted.rawValue)' AND messageKey IN (
@@ -239,6 +278,7 @@ enum MessagePlaintextErasures {
     /// Une suppression annulée retire sa seule inscription, et pas pour un
     /// message dont la vue unique est ouverte ou l'éphémère échu.
     static func cancelDeletion(of messageKey: String, now: Date, in db: Database) throws {
+        try answerDeletion(of: messageKey, in: db)
         let filter = "(localId = ? OR serverId = ?) AND viewOnceOpenedAt IS NULL AND NOT (expiresAt IS NOT NULL AND expiresAt <= ?)"
         let rowArguments: StatementArguments = [messageKey, messageKey, now]
         guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM messages WHERE \(filter))", arguments: rowArguments) == true else {

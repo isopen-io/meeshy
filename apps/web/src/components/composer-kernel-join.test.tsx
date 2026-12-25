@@ -103,7 +103,7 @@ test('« Réessayer » rouvre la feuille sur ce qui manquait, et le range (#2442
   await typeCode();
   await until('le média gardé', () => (document.body.textContent ?? '').includes('Gardé dans Vidéos'));
   expect([gateway.items.size, session.leftover.store.getState()]).toEqual([2, []]);
+  // La feuille se monte dans sa propre racine : aucun hôte ne la démonte, la fermer est à la charge du témoin.
   await press('[data-kernel-action="keep-close"]');
-  await until('la feuille fermée', () => find('[data-kernel-action="keep-close"]') === null);
-  expect(modalLayersOpen()).toBe(false);
+  await until('la feuille fermée', () => !modalLayersOpen());
 });

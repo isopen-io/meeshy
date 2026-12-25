@@ -204,25 +204,33 @@ const shownUrls = (data: unknown): ReadonlySet<string> => {
 /**
  * LE FIL SERVI FAIT FOI (#24421) — accepté par le serveur, sa réponse perdue avec l'onglet, un envoi revient « non envoyé » alors
  * que son message est dans le fil. Dès que le serveur redit son `clientMessageId`, la file l'oublie.
- * Son aperçu ne se rend que si le fil ne le montre plus : l'accusé précède souvent l'écho.
+ * Son aperçu ne se rend que si le fil ne le montre plus : l'accusé précède souvent l'écho. D'ici là, son adresse est DUE.
  */
-function settleServed(outbox: StoreApi<OutboxState>, data: unknown): void {
+function settleServed(outbox: StoreApi<OutboxState>, data: unknown): readonly string[] {
   const waiting = Object.entries(outbox.getState().entries).flatMap(([conversationId, entries]) => entries.map(({ message }) => ({ conversationId, message })));
-  if (waiting.length === 0) return;
+  if (waiting.length === 0) return [];
   const served = new Set(servedClientIds(data));
   const shown = shownUrls(data);
-  waiting
-    .filter(({ message }) => served.has(message.clientMessageId))
-    .forEach(({ conversationId, message }) => {
-      outbox.getState().remove(conversationId, message.clientMessageId);
-      (message.attachments ?? []).filter(({ fileUrl }) => !shown.has(fileUrl)).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
-    });
+  const settled = waiting.filter(({ message }) => served.has(message.clientMessageId));
+  settled.forEach(({ conversationId, message }) => outbox.getState().remove(conversationId, message.clientMessageId));
+  const previews = settled.flatMap(({ message }) => (message.attachments ?? []).map(({ fileUrl }) => fileUrl));
+  previews.filter((url) => !shown.has(url)).forEach(retirePreviewUrl);
+  return previews.filter((url) => shown.has(url));
 }
 
 function followServedThreads(outbox: StoreApi<OutboxState>, queryClient: QueryClient): () => void {
   const cache = queryClient.getQueryCache();
+  const due = new Map<string, ReadonlySet<string>>();
   return cache.subscribe((event) => {
-    if (event.type === 'updated' && event.action.type === 'success' && isThreadKey(event.query.queryKey)) settleServed(outbox, event.query.state.data);
+    if (event.type !== 'updated' || event.action.type !== 'success' || !isThreadKey(event.query.queryKey)) return;
+    const { queryHash, state } = event.query;
+    const owed = [...(due.get(queryHash) ?? []), ...settleServed(outbox, state.data)];
+    if (owed.length === 0) return;
+    const shown = shownUrls(state.data);
+    owed.filter((url) => !shown.has(url)).forEach(retirePreviewUrl);
+    const left = owed.filter((url) => shown.has(url));
+    if (left.length === 0) due.delete(queryHash);
+    else due.set(queryHash, new Set(left));
   });
 }
 
