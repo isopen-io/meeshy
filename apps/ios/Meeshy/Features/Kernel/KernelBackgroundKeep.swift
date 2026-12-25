@@ -85,6 +85,7 @@ final class KernelBackgroundKeep {
          owner: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
          accounts: AnyPublisher<String?, Never>? = nil,
          sessionEnding: SessionEndingHooks? = .shared,
+         sessionSuspending: SessionEndingHooks? = .suspending,
          revocations: KernelRevocations = .shared,
          retryMessage: @escaping @MainActor (KernelKeptParcel) -> Void = { KernelKeepRetryPresenter.shared.present($0) },
          depositor: KernelDepositor = .shared,
@@ -116,7 +117,7 @@ final class KernelBackgroundKeep {
             },
         ]
         accountWatch = (accounts ?? Self.activeAccounts()).sink { [weak self] account in self?.accountChanged(to: account) }
-        sessionEnding?.add { [weak self] in await self?.endBeforeSignOut() }
+        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.endBeforeSignOut() } }
     }
 
     /// Le compte de la session, à chaque changement : `nil` à la déconnexion, un autre identifiant à la bascule.
@@ -209,7 +210,7 @@ final class KernelBackgroundKeep {
         stopDeposits { $0.owner != account }
     }
 
-    /// La déconnexion attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
+    /// La déconnexion, comme le changement de compte (#23677), attend ce crochet AVANT d'effacer le jeton : la révocation part sous le compte qui sort.
     func endBeforeSignOut() async {
         forgetWaiting(saysDoubts: false)
         for key in Array(runs.keys) { stopSilently(key) }
