@@ -155,7 +155,8 @@ describe('le transport du Kernel', () => {
     expect(calls[0]?.cache).toBe('no-store');
     expect(call(calls[0]).get('authorization')).toBe('Bearer jwt');
     expect(call(calls[0]).get('x-kernel-session')).toBe('s1');
-    expect(call(calls[0]).get('x-kernel-deposits')).toBeNull();
+    expect(call(calls[0]).get('x-kernel-deposits')).toBe('1');
+    expect(call(calls[0]).get('x-kernel-deposit')).toBeNull();
   });
 
   test('une réponse arrivée sous un autre compte ne se rend jamais', async () => {

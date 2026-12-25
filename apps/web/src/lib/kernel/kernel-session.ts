@@ -101,17 +101,28 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
       // Un lot qui finit sans sa feuille tient le coffre ouvert : un écran qui LIT n'en profite pas, il redemande le code.
       if (current !== null && screens === 0 && keeps > 0) void current.leave();
       screens += 1;
+      vaultNow().reads(true);
       return hold((vault) => {
         screens -= 1;
+        if (screens === 0) vault.reads(false);
         void vault.leave();
       });
     },
     keep() {
       keeps += 1;
-      return hold((vault) => {
+      const held = hold((vault) => {
         keeps -= 1;
         if (screens + keeps === 0) void vault.leave();
       });
+      return {
+        vault: held.vault,
+        /** Laisse finir les clés de dépôt en route, pour que le prochain ajout ne redemande pas le code ; tout le reste veille encore. */
+        exit() {
+          const pending = held.vault.deposits?.settling() ?? null;
+          if (pending === null) held.exit();
+          else void pending.finally(held.exit);
+        },
+      };
     },
   };
 }

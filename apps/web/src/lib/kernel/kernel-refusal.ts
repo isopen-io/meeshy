@@ -1,4 +1,6 @@
-import { countOf, dateOf } from './kernel-wire';
+import type { KernelDepositSettingReply } from '@meeshy/shared/types/kernel-deposit';
+
+import { countOf, dateOf, decodeDepositSetting } from './kernel-wire';
 
 export type KernelWrongCode = {
   readonly consecutiveFailures: number;
@@ -26,6 +28,10 @@ export type KernelRefusal =
   | { readonly kind: 'password-not-set' }
   | { readonly kind: 'too-many-attempts' }
   | { readonly kind: 'too-many-code-changes' }
+  /** Les refus de l'ajout sans code (#25160) qui ont une suite à eux ; tout autre mène au code. */
+  | { readonly kind: 'deposit-code-required' }
+  | { readonly kind: 'deposit-token-invalid' }
+  | { readonly kind: 'deposit-setting-conflict'; readonly held: KernelDepositSettingReply }
   | { readonly kind: 'invalid' }
   | { readonly kind: 'server'; readonly status: number };
 
@@ -51,6 +57,8 @@ const CODES: Readonly<Record<string, KernelRefusal>> = {
   PASSWORD_REQUIRED: { kind: 'password' },
   PASSWORD_NOT_SET: { kind: 'password-not-set' },
   KERNEL_TOO_MANY_CODE_CHANGES: { kind: 'too-many-code-changes' },
+  KERNEL_DEPOSIT_CODE_REQUIRED: { kind: 'deposit-code-required' },
+  KERNEL_DEPOSIT_TOKEN_INVALID: { kind: 'deposit-token-invalid' },
 };
 
 export function refusalOf(status: number, body: unknown, options: { readonly erasing: boolean }): KernelRefusal {
@@ -73,6 +81,7 @@ export function refusalOf(status: number, body: unknown, options: { readonly era
       },
     };
   }
+  if (code === 'KERNEL_DEPOSIT_SETTING_CONFLICT') return { kind: 'deposit-setting-conflict', held: decodeDepositSetting(e) };
   const known = CODES[code];
   if (known !== undefined) return known;
   if (status === 410) return { kind: 'destroyed' };

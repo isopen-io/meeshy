@@ -4,8 +4,14 @@ import { currentCredential, sessionRenewal } from '../api/client';
 import { apiConfig } from '../api/config';
 import { sessionIdentityKey, sessionStore } from '../api/session';
 import { watchRealtime } from '../api/watch-realtime';
+import { safeLocalStorage } from '../storage';
 
 import { createKernelAvailability } from './kernel-availability';
+import { loadKernelDepositBox } from './kernel-deposit-box';
+import { createKernelDepositPins } from './kernel-deposit-pin';
+import { createKernelDepositRing } from './kernel-deposit-ring';
+import { createKernelDepositService } from './kernel-deposit-service';
+import { createKernelDepositor, type KernelDepositor } from './kernel-depositor';
 import { createKernelOpenings } from './kernel-openings';
 import { createKernelService } from './kernel-service';
 import { createKernelSession, type KernelSession } from './kernel-session';
@@ -25,6 +31,7 @@ const newsOf = (payload: unknown): KernelStateNews | null => {
 
 const availability = createKernelAvailability();
 const openings = createKernelOpenings();
+const pins = createKernelDepositPins(safeLocalStorage);
 // Des données d'exemple n'ont pas de coffre.
 if (apiConfig.source !== 'gateway') availability.learnAbsent();
 
@@ -33,8 +40,16 @@ const asker = createKernelService({ transport: transportOf(), availability });
 /** Un coffre par compte, et son transport avec lui : il ne parle jamais au nom d'un autre. */
 const vaultOfThisAccount = (): KernelVault => {
   const account = identity();
-  return createKernelVault({ service: createKernelService({ transport: transportOf(account), availability, openings, account }), opaque: createKernelOpaque() });
+  const transport = transportOf(account);
+  return createKernelVault({
+    service: createKernelService({ transport, availability, openings, account }),
+    opaque: createKernelOpaque(),
+    ...(account === null ? {} : { deposits: (host) => createKernelDepositRing({ service: createKernelDepositService(transport), box: loadKernelDepositBox, pins, account }, host) }),
+  });
 };
+
+/** L'ajout sans code d'un compte (#25160). Son transport ne parle que pour lui : le compte changé, plus rien ne part. */
+export const kernelDepositorOf = (account: string): KernelDepositor => createKernelDepositor({ service: createKernelDepositService(transportOf(account)), box: loadKernelDepositBox, pins, account });
 
 /** La porte des réglages : montrée seulement si la passerelle sert le Kernel à CE compte ; ni sans session, ni sur des données d'exemple. */
 export const kernelIsServed = (): Promise<boolean> => {

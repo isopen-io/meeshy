@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { wipe, type Bytes } from './bytes';
 import { doorMode, doorTarget, proveDoor, proveFolders, proveReturned, withKey, wrapDoor, type KernelCodeDoor } from './kernel-code-door';
 import { kek, ownCategoryWrappingKey, randomKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey } from './kernel-crypto';
+import type { KernelDepositHost, KernelDepositRing } from './kernel-deposit-ring';
 import { createKernelKeyRing, type KernelKeys } from './kernel-key-ring';
 import {
   createCategoryGrace,
@@ -45,6 +46,13 @@ export type KernelOwnCodes = ReadonlyMap<KernelCategory, string>;
 export type KernelVault = {
   readonly store: StoreApi<KernelVaultState>;
   readonly library: KernelLibrary;
+  /** L'ajout sans code (#25160) ; `null` là où rien ne le porte. */
+  readonly deposits: KernelDepositRing | null;
+  /** « Demander le code à chaque ajout ». La mémoire du navigateur compte autant que la parole du serveur. */
+  asksCodeOnAdd(): boolean;
+  setCodeOnAdd(required: boolean): Promise<KernelProblem | null>;
+  /** Un écran LIT ce coffre ; faux, il ne sert qu'à garder. */
+  reads(isReading: boolean): void;
   now(): number;
   mode(category: KernelCategory): KernelCategoryMode;
   isReadable(category: KernelCategory): boolean;
@@ -109,14 +117,16 @@ async function unwrapAll(exportKey: Bytes, wrappedMasterKey: string, grant: Kern
  * d'Android. Les clés et tout manifeste déchiffré vivent EN MÉMOIRE et s'effacent dès qu'on sort : écran quitté, onglet
  * masqué, compte changé, session échue, ou `kernel:state` venu d'ailleurs. Il n'y a pas de délai de verrouillage.
  */
-export function createKernelVault(params: { readonly service: KernelService; readonly opaque: KernelOpaque; readonly now?: () => number }): KernelVault {
+export function createKernelVault(params: { readonly service: KernelService; readonly opaque: KernelOpaque; readonly deposits?: (host: KernelDepositHost) => KernelDepositRing; readonly now?: () => number }): KernelVault {
   const { service, opaque } = params;
   const now = params.now ?? Date.now;
   const store = createStore<KernelVaultState>(() => INITIAL);
   const ring = createKernelKeyRing();
   const echoes = createOwnEchoes();
   const grace = createCategoryGrace();
+  const deposits = params.deposits?.({ masterKey: ring.masterKey, categoryKey: ring.categoryKey, readable: ring.readable }) ?? null;
   let isAway = false;
+  let isReading = false;
   let isRetired = false;
   let settling = 0;
   let mustCloseOpaque = false;
@@ -150,6 +160,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       // Détruit ou mis en pause depuis un autre appareil : aucune clé ne survit à un coffre qui n'est plus ouvert.
       if (phase.kind !== 'open' && ring.isOpen()) void leave();
       store.setState((state) => ({ status, statusReads: state.statusReads + 1, phase }));
+      deposits?.read(status);
     } catch (error) {
       if (read !== lastRead) return;
       if (error instanceof KernelRefused && error.refusal.kind === 'unavailable') {
@@ -180,6 +191,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   /** Efface toute clé et tout manifeste déchiffré ; rend le jeton à révoquer. */
   const forgetKeys = (): string | null => {
     const token = ring.forget();
+    deposits?.forget();
     grace.reset();
     library.forget();
     closeOpaque();
@@ -236,6 +248,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     refresh,
     handle,
     working: busy,
+    deposits,
   });
 
   const adopt = (startedAt: number, grant: KernelGrant, keys: KernelKeys): boolean => {
@@ -244,6 +257,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     if (adoption === null) return false;
     if (adoption.previous !== null) void revoke(adoption.previous);
     patch({ readable: ring.readable(), expiresAt: ring.expiresAt(), phase: { kind: 'open' }, createdWhileLeaving: false, creationUnconfirmed: false });
+    deposits?.opened(grant, 'vault');
     return true;
   };
 
@@ -323,7 +337,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       withKey(await ownCategoryWrappingKey(masterKey, exportKey, category), (wrapping) => unwrapCategoryKey(wrapped, wrapping, category)),
     );
     const added = await withKey(key, async (opened) => ring.addCategory(startedAt, category, opened, grant.expiresAt));
-    if (added) publishKeys();
+    if (added) {
+      publishKeys();
+      deposits?.opened(grant, 'folder');
+    }
     return added;
   };
 
@@ -364,6 +381,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       });
       if (opened) orphan = null;
       if (!hasLeft()) await refresh();
+      if (opened) convertDeposits();
       return opened ? { kind: 'opened' } : left;
     } catch (error) {
       if (hasLeft()) return left;
@@ -371,6 +389,13 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     } finally {
       if (orphan !== null) await revoke(orphan);
     }
+  };
+
+  const asksCodeOnAdd = (): boolean => deposits?.store.getState().requiresCode === true || store.getState().status?.deposit?.requiresCode === true;
+
+  /** Une passe par ouverture. Le code exigé à chaque ajout, une garde n'envoie rien de plus : la passe attend un écran. */
+  const convertDeposits = (): void => {
+    if ((store.getState().status?.deposit?.unconverted ?? 0) > 0 && (isReading || !asksCodeOnAdd())) void deposits?.convert();
   };
 
   // Codes
@@ -434,8 +459,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const closeCategories = (categories: readonly KernelCategory[]): void => {
     ring.close(categories);
-    store.setState(({ library: { entries, listing } }) => ({
+    deposits?.followFolders();
+    store.setState(({ library: { entries, listing, unreadable } }) => ({
       library: {
+        unreadable: Object.fromEntries(Object.entries(unreadable).filter(([category]) => !categories.some((closed) => closed === category))),
         entries: Object.fromEntries(Object.entries(entries).filter(([category]) => !categories.some((closed) => closed === category))),
         listing: listing.filter((category) => !categories.includes(category)),
       },
@@ -446,6 +473,25 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   return {
     store,
     library,
+    deposits,
+    asksCodeOnAdd,
+    /** Un autre appareil a tranché entre-temps : son choix s'affiche, celui-ci ne repart pas. */
+    setCodeOnAdd: (required) =>
+      attempt(async () => {
+        if (deposits === null || required === asksCodeOnAdd()) return;
+        session();
+        const origin = newOrigin();
+        echoes.expect('deposit-setting-changed', origin, now());
+        try {
+          await deposits.requireCode(required, store.getState().status?.deposit ?? null, origin);
+        } catch (error) {
+          echoes.cancel(origin);
+          if (!(error instanceof KernelRefused) || error.refusal.kind !== 'deposit-setting-conflict') throw error;
+        }
+      }),
+    reads(isScreen) {
+      isReading = isScreen;
+    },
     now,
     mode,
     isReadable: ring.isReadable,

@@ -4,15 +4,17 @@ import * as opaque from '@serenity-kit/opaque';
 
 import type { KernelRequest, KernelResponse, KernelTransport } from '@/lib/kernel/kernel-transport';
 
+import { createFakeKernelDeposits, type FakeKernelItem } from './fake-kernel-deposits';
+
 /**
  * Une passerelle Kernel en mémoire, OPAQUE compris : le VRAI côté serveur de la bibliothèque, les mêmes routes, les mêmes
  * statuts. Elle garde la trace de tout ce qu'elle a reçu (`seen`) : c'est là que se prouve qu'aucun octet clair ne sort.
  */
 type Json = Readonly<Record<string, unknown>>;
 type Door = { readonly record: string; readonly wrappedKey: string };
-type Item = { readonly id: string; readonly json: Json; readonly parts: Map<number, Uint8Array>; readonly createdAt: string; state: 'PENDING' | 'COMMITTED' };
+type Item = FakeKernelItem;
 
-export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean };
+export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean };
 
 const identifiers = { server: 'meeshy-kernel' };
 const CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
@@ -41,6 +43,9 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
   const no = (status: number, code: string, details: Json = {}): KernelResponse => reply(status, { success: false, error: code, code, ...details });
   const absent = ({ method, path }: KernelRequest): KernelResponse => reply(404, { message: `Route ${method}:${path} not found`, error: 'Not Found', statusCode: 404 });
   const id = (prefix: string): string => `${prefix}${String(++serial)}`;
+
+  const deposits = createFakeKernelDeposits({ items, sessions, ok, no, id, at: () => new Date(now() + serial).toISOString(), active: () => state === 'ACTIVE' });
+  const isKept = ({ state: held }: Item): boolean => held !== 'PENDING';
 
   const register = (target: string, request: unknown): string =>
     opaque.server.createRegistrationResponse({ serverSetup, userIdentifier: `vault:${target}`, registrationRequest: text(request) }).registrationResponse;
@@ -71,8 +76,9 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       categories: CATEGORIES.map((category) => ({
         category,
         mode: doors.has(category) ? 'OWN_CODE' : 'INHERITED',
-        itemCount: [...items.values()].filter((item) => item.state === 'COMMITTED' && item.json.category === category).length,
+        itemCount: [...items.values()].filter((item) => isKept(item) && item.json.category === category).length,
       })),
+      ...(options.deposits === true && state === 'ACTIVE' ? deposits.status() : {}),
     };
   };
 
@@ -109,6 +115,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
         target === 'VAULT'
           ? CATEGORIES.map((category) => (doors.has(category) ? { category, mode: 'OWN_CODE' } : { category, mode: 'INHERITED', wrappedKey: inherited.get(category) }))
           : [{ category: target, mode: 'OWN_CODE', wrappedKey: doors.get(target)?.wrappedKey }],
+      ...(options.deposits === true ? { deposit: deposits.grant() } : {}),
     };
   };
 
@@ -175,13 +182,16 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
   const itemRoute = (request: KernelRequest, rest: string, query: URLSearchParams): KernelResponse => {
     const [itemId = '', verb, index] = rest.split('/').filter(Boolean);
     if (itemId === '' && request.method === 'POST') {
-      const known = [...items.values()].find((item) => item.json.clientItemId === request.json?.clientItemId);
+      const found = [...items.values()].find((item) => item.json.clientItemId === request.json?.clientItemId);
+      const isReplaced = found?.state === 'PENDING' && found.json.depositSeal !== undefined;
+      if (isReplaced) items.delete(found.id);
+      const known = isReplaced ? undefined : found;
       const item = known ?? { id: id('item-'), json: request.json ?? {}, parts: new Map(), createdAt: new Date(now() + serial).toISOString(), state: 'PENDING' as const };
       items.set(item.id, item);
       return ok({ id: item.id, state: item.state });
     }
     if (itemId === '') {
-      const rows = [...items.values()].filter((item) => item.state === 'COMMITTED' && item.json.category === query.get('category')).reverse();
+      const rows = [...items.values()].filter((item) => isKept(item) && item.json.category === query.get('category')).reverse();
       return ok(rows.map((item) => ({ ...item.json, id: item.id, createdAt: item.createdAt })), { pagination: { nextCursor: null, hasMore: false } });
     }
     const item = items.get(itemId);
@@ -211,6 +221,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
       sessions.delete(request.session ?? '');
       return ok({ locked: true });
     }
+    if (head.startsWith('deposit')) return options.deposits === true ? deposits.respond(request, route, url.searchParams) : absent(request);
     if (!sessions.has(request.session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
     if (head === 'code') return code(step, body, request);
     if (head === 'items') return itemRoute(request, route.slice('items'.length), url.searchParams);
@@ -230,6 +241,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     seen,
     sessions,
     items,
+    deposits,
     ok,
     refuse: no,
     /** Remplace la réponse d'une route, jusqu'à `restore`. */

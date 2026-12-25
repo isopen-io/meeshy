@@ -57,9 +57,9 @@ export type KernelService = {
 };
 
 const PAGE_SIZE = 60;
-const KEPT_STATES: ReadonlySet<unknown> = new Set(['COMMITTED', 'DEPOSITED']);
+export const KEPT_STATES: ReadonlySet<unknown> = new Set(['COMMITTED', 'DEPOSITED']);
 
-const jsonOf = (body: Uint8Array): unknown => {
+export const jsonOf = (body: Uint8Array): unknown => {
   try {
     return JSON.parse(new TextDecoder().decode(body)) as unknown;
   } catch {
@@ -67,8 +67,8 @@ const jsonOf = (body: Uint8Array): unknown => {
   }
 };
 
-const dataOf = (response: KernelResponse): unknown => fieldsOf(jsonOf(response.body)).data;
-const isOk = ({ status }: KernelResponse): boolean => status >= 200 && status < 300;
+export const dataOf = (response: KernelResponse): unknown => fieldsOf(jsonOf(response.body)).data;
+export const isOk = ({ status }: KernelResponse): boolean => status >= 200 && status < 300;
 
 /** Finir ou déclarer faux un essai, révoquer, finir une création : cela part même la page fermée, même le compte changé. */
 const CONCLUDES = { keepalive: true, concludes: true } as const;
