@@ -70,6 +70,8 @@ public class KernelVault(
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
+    /** Un temps qui ne recule jamais, même quand l'heure de l'appareil est changée : la minute de grâce se juge dessus (#24595). */
+    private val elapsed: () -> Long = { System.nanoTime() / NANOS_PER_MS },
 ) {
     private val mutable = MutableStateFlow(KernelVaultState())
     public val state: StateFlow<KernelVaultState> = mutable.asStateFlow()
@@ -116,8 +118,8 @@ public class KernelVault(
 
     public fun isReadable(category: KernelCategory): Boolean = ring.isReadable(category)
 
-    /** Le prochain instant où la minute d'un dossier à code propre expire ; l'écran y appelle [expireCategoryGrace]. */
-    public fun nextGraceDeadline(): Long? = grace.nextDeadline()
+    /** Ce qui reste, en millisecondes, avant que la minute d'un dossier à code propre expire ; l'écran appelle alors [expireCategoryGrace]. */
+    public fun graceLeftMs(): Long? = grace.nextDeadline()?.minus(elapsed())
 
     // État
 
@@ -565,12 +567,12 @@ public class KernelVault(
 
     /** On sort d'un dossier à code propre : il reste lisible une minute. Un dossier qui hérite reste ouvert avec le Kernel. */
     public fun categoryLeft(category: KernelCategory) {
-        if (mode(category) == KernelCategoryMode.OWN_CODE && isReadable(category)) grace.left(category, clock())
+        if (mode(category) == KernelCategoryMode.OWN_CODE && isReadable(category)) grace.left(category, elapsed())
     }
 
     /** Les dossiers dont la minute est passée oublient leur clé ; le coffre reste ouvert. */
     public fun expireCategoryGrace() {
-        val expired = grace.expired(clock())
+        val expired = grace.expired(elapsed())
         if (expired.isEmpty()) return
         grace.drop(expired)
         closeCategories(expired)
@@ -725,5 +727,6 @@ public class KernelVault(
     private companion object {
         const val VAULT = "VAULT"
         const val HOUR_MS = 3_600_000L
+        const val NANOS_PER_MS = 1_000_000L
     }
 }

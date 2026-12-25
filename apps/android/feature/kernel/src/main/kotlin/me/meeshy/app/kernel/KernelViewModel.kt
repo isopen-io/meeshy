@@ -62,7 +62,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -73,7 +73,7 @@ class KernelViewModel @Inject constructor(
     /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
     private suspend fun expireGrace(vault: KernelVault) {
         while (viewModelScope.isActive) {
-            val wait = vault.nextGraceDeadline()?.let { (it - clock.now()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            val wait = vault.graceLeftMs()?.coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS)
             delay(wait ?: GRACE_TICK_MS)
             vault.expireCategoryGrace()
         }

@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import android.os.SystemClock
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -46,6 +47,9 @@ class ProcessKernelForeground @Inject constructor() : KernelForeground {
  */
 fun interface KernelClock {
     fun now(): Long
+
+    /** Le temps depuis l'allumage, veille comprise : changer l'heure de l'appareil n'y touche pas (#24595). */
+    fun elapsed(): Long = SystemClock.elapsedRealtime()
 }
 
 class SystemKernelClock @Inject constructor() : KernelClock {
