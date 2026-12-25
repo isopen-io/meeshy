@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import android.media.AudioAttributes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -77,5 +78,10 @@ class KernelViewerOffScreenTest {
             screen.goes(Lifecycle.Event.ON_STOP)
             assertThat(players.single().state).isEqualTo(ShadowMediaPlayer.State.END)
         }
+    }
+
+    @Test
+    fun `no recorder nor other app captures the sound`() {
+        assertThat(kernelSoundAttributes().allowedCapturePolicy).isEqualTo(AudioAttributes.ALLOW_CAPTURE_BY_NONE)
     }
 }

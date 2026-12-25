@@ -2,7 +2,6 @@ package me.meeshy.app.kernel
 
 import android.content.Context
 import android.graphics.SurfaceTexture
-import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaDataSource
@@ -85,7 +84,7 @@ internal class KernelMemoryPlayer(context: Context, plain: ByteArray) {
         private set
 
     private val audio = context.getSystemService(AudioManager::class.java)
-    private val usage = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
+    private val usage = kernelSoundAttributes()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
         .setAudioAttributes(usage)
         .setOnAudioFocusChangeListener { change ->
