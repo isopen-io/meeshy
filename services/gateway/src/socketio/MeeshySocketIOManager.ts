@@ -3,7 +3,7 @@
  * Gestion des connexions, conversations et traductions en temps réel
  */
 
-import { presenceSnapshotContactsWhere } from './presence-snapshot-contacts';
+import { presenceSnapshotEntries, type PresenceSnapshotEntry } from './presenceSnapshotEntries';
 import { Server as SocketIOServer } from 'socket.io';
 // Cycle 107 — le `Socket` vient du contrat, pas de `socket.io`. Ce module
 // CONSTRUIT le serveur (d'où l'import de `Server` ci-dessus, immédiatement
@@ -270,14 +270,11 @@ export class MeeshySocketIOManager {
 
   // Cache immutable identifier → ObjectId (populated on first lookup, bounded to 2000 entries FIFO)
 
-  // Cache presence snapshot par userId — évite 2 queries Prisma par reconnexion (TTL 60s)
   private readonly replayTurns = new ReplayTurns();
-  private presenceSnapshotCache = new Map<string, { users: Array<{ userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }>; cachedAt: number }>();
-  private readonly PRESENCE_SNAPSHOT_CACHE_TTL_MS = 60_000;
 
   // Les `User.id` des ADMIN/BIGBOSS — l'audience PRIVILÉGIÉE de chaque
-  // transition de présence (directive 2026-08-25). Mise en cache pour la même
-  // raison que l'instantané ci-dessus : `_broadcastUserStatus` s'exécute à
+  // transition de présence (directive 2026-08-25), et l'équipe que l'instantané
+  // montre à l'équipe. Mise en cache : `_broadcastUserStatus` s'exécute à
   // CHAQUE connexion, chaque déconnexion, et pour chaque compte que le balayage
   // de maintenance passe hors ligne d'un coup. La requête est bornée par le
   // nombre d'administrateurs (une poignée), jamais par la population connectée.
@@ -1004,15 +1001,11 @@ export class MeeshySocketIOManager {
    * n'en apprend rien. `lastActiveAt` voyage À CÔTÉ d'`isOnline` et tombe avec
    * lui : un gate posé sur le seul drapeau laisserait partir l'horodatage, qui
    * est précisément ce que la directive interdit de révéler.
-   *
-   * Le filtre est appliqué à l'ÉMISSION, jamais au cache : `presenceSnapshotCache`
-   * stocke l'état BRUT, partagé par tous les lecteurs, et la visibilité est par
-   * lecteur.
    */
   private async _applyPresenceVisibility(
     viewer: PresenceViewer,
-    users: { userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }[],
-  ): Promise<{ userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }[]> {
+    users: PresenceSnapshotEntry[],
+  ): Promise<PresenceSnapshotEntry[]> {
     if (users.length === 0) return users;
     const visibility = await this.presenceVisibilityService.resolveForPresenceEvent(
       viewer,
@@ -1029,13 +1022,10 @@ export class MeeshySocketIOManager {
    * présence des contacts du nouvel arrivant, pour que le client amorce son
    * store sans attendre la prochaine transition.
    *
-   * La LISTE des contacts reste dérivée des conversations — c'est la façon la
-   * moins chère de nommer « les gens que ce client va afficher ». Ce n'est PAS
-   * une autorisation : chaque entrée traverse ensuite
-   * `_applyPresenceVisibility`, où un co-participant qui n'est ni ami accepté
-   * ni ADMIN+ ressort HORS LIGNE, sans dernière connexion (directive produit du
-   * 2026-08-25). Ce qui gouverne l'audience est la RELATION ; la conversation
-   * ne fait que fournir des candidats.
+   * La LISTE des candidats vient des liens du lecteur (`presenceSnapshotEntries`),
+   * jamais de ses salons : le salon global contient tous les comptes, et chaque
+   * connexion relisait la plateforme pour répondre « hors ligne » (#26459). Ce
+   * n'est PAS une autorisation : chaque entrée traverse `_applyPresenceVisibility`.
    */
   private async _emitPresenceSnapshot(socket: Socket, userId: string, isAnonymous: boolean): Promise<void> {
     // Vider la file pour une socket fermée la viderait sans lecteur (#26458) : elle attend la suivante.
@@ -1049,65 +1039,15 @@ export class MeeshySocketIOManager {
       .catch(err => logger.warn('Failed to emit unread counts snapshot on reconnect', { userId, isAnonymous, error: err }));
     try {
       const viewer = await this._presenceViewer(userId, isAnonymous);
-      const cached = this.presenceSnapshotCache.get(userId);
-      if (cached && Date.now() - cached.cachedAt < this.PRESENCE_SNAPSHOT_CACHE_TTL_MS) {
-        const users = await this._applyPresenceVisibility(
-          viewer,
-          cached.users.map(u => ({ ...u, isOnline: this.authHandler.isPresent(u.userId) })),
-        );
-        socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { users });
-        logger.info(`📸 [PRESENCE_SNAPSHOT] ${users.length} contacts (cache) sent to ${userId}`);
-      } else {
-        // Trouver toutes les conversations du user/participant
-        const participantRows = isAnonymous
-          ? await this.prisma.participant.findMany({
-              where: { id: userId, isActive: true },
-              select: { conversationId: true }
-            })
-          : await this.prisma.participant.findMany({
-              where: { userId: userId, isActive: true },
-              select: { conversationId: true }
-            });
-
-        if (participantRows.length > 0) {
-          const conversationIds = participantRows.map(p => p.conversationId);
-
-          // Lister tous les autres participants (registered + anonymes) de ces conversations
-          const contacts = await this.prisma.participant.findMany({
-            where: presenceSnapshotContactsWhere({ conversationIds, viewerId: userId, isAnonymous }),
-            select: {
-              id: true,
-              userId: true,
-              displayName: true,
-              type: true,
-              lastActiveAt: true,
-              user: { select: { id: true, username: true, displayName: true, lastActiveAt: true } }
-            }
-          });
-
-          // Dédupliquer par userId (un même user peut être dans plusieurs conversations)
-          const seen = new Set<string>();
-          const users: { userId: string; username: string; isOnline: boolean; lastActiveAt: Date | null }[] = [];
-
-          for (const c of contacts) {
-            const presenceKey = c.userId ?? c.id; // userId pour registered, id pour anonyme
-            if (seen.has(presenceKey)) continue;
-            seen.add(presenceKey);
-
-            const isOnline = this.authHandler.isPresent(presenceKey);
-            const username = c.user?.username ?? c.user?.displayName ?? c.displayName ?? presenceKey;
-            const lastActiveAt = c.user?.lastActiveAt ?? c.lastActiveAt ?? null;
-
-            users.push({ userId: presenceKey, username, isOnline, lastActiveAt });
-          }
-
-          this.presenceSnapshotCache.set(userId, { users, cachedAt: Date.now() });
-          socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, {
-            users: await this._applyPresenceVisibility(viewer, users),
-          });
-          logger.info(`📸 [PRESENCE_SNAPSHOT] ${users.length} contacts sent to ${userId} (${users.filter(u => u.isOnline).length} online)`);
-        }
-      }
+      const entries = await presenceSnapshotEntries({
+        prisma: this.prisma,
+        teamIds: async () => (await Promise.all([this._globalAdminUserIds(), this._moderatorUserIds()])).flat(),
+        connected: () => this.connectedUsers.values(),
+        isPresent: (key) => this.authHandler.isPresent(key),
+      }, viewer);
+      const users = await this._applyPresenceVisibility(viewer, entries);
+      socket.emit(SERVER_EVENTS.PRESENCE_SNAPSHOT, { users });
+      logger.info(`📸 [PRESENCE_SNAPSHOT] ${users.length} contacts sent to ${userId} (${users.filter(u => u.isOnline).length} online)`);
     } catch (error) {
       logger.error('❌ [PRESENCE_SNAPSHOT] Failed to build snapshot', error);
     }
@@ -1694,8 +1634,6 @@ export class MeeshySocketIOManager {
           // without any of those guarantees, producing duplicate and false
           // typing:stop events on multi-device disconnects.
           this.statusHandler.invalidateIdentityCache(disconnectedUserId);
-          // Invalider le snapshot de présence pour forcer un recalcul à la prochaine connexion
-          this.presenceSnapshotCache.delete(disconnectedUserId);
           // Nettoyage du rate limiter in-memory (keyed by userId — purge si dernier socket)
           // Note: socket.id est encore dans userSockets ici (authHandler.handleDisconnection
           // n'a pas encore tourné), donc size === 1 signifie "dernier socket de cet user".
@@ -2234,8 +2172,7 @@ export class MeeshySocketIOManager {
    * La requête est bornée par le nombre d'administrateurs — jamais par la
    * population connectée de la passerelle, la contrainte de coût que ce chemin
    * porte depuis qu'il a cessé d'énumérer `connectedUsers`. Le cache évite de
-   * la rejouer à chaque connexion et déconnexion ; sa TTL est celle de
-   * l'instantané de présence, pour la même raison : le retard maximal d'une
+   * la rejouer à chaque connexion et déconnexion : le retard maximal d'une
    * promotion de rôle sur ce canal est de 60 s, et la porte REST
    * (`PresenceVisibilityService`) n'a, elle, aucun retard.
    *
