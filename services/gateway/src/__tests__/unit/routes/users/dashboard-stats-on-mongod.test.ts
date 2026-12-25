@@ -7,7 +7,7 @@
  * @jest-environment node
  */
 import Fastify, { type FastifyInstance } from 'fastify';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
+import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
 import { getDashboardStats } from '../../../../routes/users/preferences';
 import { userStatsRoutes } from '../../../../routes/user-stats';
 
@@ -31,8 +31,6 @@ const INDEXES: Readonly<Record<string, readonly Record<string, 1>[]>> = {
   Message: [{ conversationId: 1, deletedAt: 1, createdAt: 1 }, { senderId: 1 }],
   CommunityMember: [{ userId: 1 }, { communityId: 1 }],
 };
-
-type Examined = Readonly<Record<string, number>>;
 
 describeWithMongod('le tableau de bord d’une personne', () => {
   let mongo: ReplicaSet;
@@ -87,18 +85,6 @@ describeWithMongod('le tableau de bord d’une personne', () => {
     return reply.json().data;
   };
 
-  /** Les documents que la base examine pour cette lecture, par collection. */
-  const examinedBy = async (url: string): Promise<Examined> => {
-    await get(url);
-    await prisma.$runCommandRaw({ profile: 0 });
-    await prisma.$runCommandRaw({ drop: 'system.profile' }).catch(() => undefined);
-    await prisma.$runCommandRaw({ profile: 2 });
-    await get(url);
-    await prisma.$runCommandRaw({ profile: 0 });
-    const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', batchSize: 5_000 }) as unknown as { cursor: { firstBatch: ReadonlyArray<{ ns: string; docsExamined?: number }> } };
-    return cursor.firstBatch.reduce<Examined>((total, { ns, docsExamined = 0 }) => ({ ...total, [ns.slice(ns.indexOf('.') + 1)]: (total[ns.slice(ns.indexOf('.') + 1)] ?? 0) + docsExamined }), {});
-  };
-
   /** Deux cents conversations d'inconnus, et quatre cents messages, dont la moitié dans le salon que la personne lit. */
   const othersWrite = async (round: number) => {
     const numbers = Array.from({ length: 200 }, (_, n) => 1_000 * round + n);
@@ -124,9 +110,9 @@ describeWithMongod('le tableau de bord d’une personne', () => {
   });
 
   it.each([['/users/me/dashboard-stats', 1], ['/users/me/stats/timeline?days=30', 2]])('%s : ce que les autres écrivent n’y ajoute rien', async (url, round) => {
-    const [answer, before] = [await get(url), await examinedBy(url)];
+    const [answer, before] = [await get(url), await examinedBy(prisma, () => get(url))];
     await othersWrite(round);
-    const [after, examined] = [await get(url), await examinedBy(url)];
+    const [after, examined] = [await get(url), await examinedBy(prisma, () => get(url))];
 
     expect({ ...after, stats: { ...after.stats, lastUpdated: null } }).toEqual({ ...answer, stats: { ...answer.stats, lastUpdated: null } });
     for (const collection of ['Conversation', 'Participant', 'Message']) {

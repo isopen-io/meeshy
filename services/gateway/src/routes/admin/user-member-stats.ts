@@ -47,6 +47,9 @@ import { requireUserViewAccess } from '../../middleware/admin-user-auth.middlewa
 import { permissionsService } from '../../services/admin/permissions.service';
 import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { NOT_DELETED } from '../../services/posts/softDelete';
+import { authoredPostIds } from '../../services/posts/authoredPosts';
+import { seatIdsOf } from '../../services/messaging/authoredMessages';
+import { countByIds } from '../../utils/read-by-ids';
 import { sendNotFound, sendInternalError, sendSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger.js';
 import {
@@ -158,6 +161,7 @@ export function registerUserMemberStatsRoutes(fastify: FastifyInstance): void {
       }
 
       const prisma = fastify.prisma;
+      const [seatIds, postIds] = await Promise.all([seatIdsOf(prisma, userId), authoredPostIds(prisma, { authorId: userId })]);
       const [
         messagesSent,
         conversations,
@@ -178,17 +182,17 @@ export function registerUserMemberStatsRoutes(fastify: FastifyInstance): void {
         activeSessions,
         communities
       ] = await Promise.all([
-        prisma.message.count({ where: { sender: { userId }, deletedAt: null } }),
+        countByIds(seatIds, (ids) => prisma.message.count({ where: { senderId: { in: ids }, deletedAt: null } })),
         prisma.participant.count({ where: { userId, isActive: true } }),
         prisma.post.count({ where: { authorId: userId, deletedAt: NOT_DELETED, type: PostType.POST } }),
         prisma.post.count({ where: { authorId: userId, deletedAt: NOT_DELETED, type: PostType.REEL } }),
         prisma.post.count({ where: { authorId: userId, deletedAt: NOT_DELETED, type: PostType.STORY } }),
         prisma.postComment.count({ where: { authorId: userId, deletedAt: NOT_DELETED } }),
-        prisma.reaction.count({ where: { participant: { userId } } }),
+        countByIds(seatIds, (ids) => prisma.reaction.count({ where: { participantId: { in: ids } } })),
         prisma.postReaction.count({ where: { userId } }),
         prisma.commentReaction.count({ where: { userId } }),
         prisma.messageAttachment.count({ where: { uploadedBy: userId } }),
-        prisma.postMedia.count({ where: { post: { authorId: userId } } }),
+        countByIds(postIds, (ids) => prisma.postMedia.count({ where: { postId: { in: ids } } })),
         prisma.friendRequest.count({
           where: { status: 'accepted', OR: [{ senderId: userId }, { receiverId: userId }] }
         }),

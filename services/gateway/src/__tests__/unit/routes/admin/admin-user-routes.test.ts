@@ -110,6 +110,7 @@ const mockPrisma: Record<string, Record<string, jest.Mock>> = {
   friendRequest: { findMany: jest.fn(), count: jest.fn().mockResolvedValue(0) },
   user: { findUnique: jest.fn() },
   conversation: { findMany: jest.fn(), findUnique: jest.fn(), count: jest.fn() },
+  post: { findMany: jest.fn() },
   postMedia: { findMany: jest.fn(), count: jest.fn() },
   messageAttachment: { findMany: jest.fn(), count: jest.fn() },
   report: { findMany: jest.fn(), count: jest.fn() },
@@ -195,6 +196,7 @@ function resetMocks() {
   mockPrisma.conversation.findMany.mockResolvedValue([]);
   mockPrisma.conversation.findUnique.mockResolvedValue({ id: 'conv123' });
   mockPrisma.conversation.count.mockResolvedValue(0);
+  mockPrisma.post.findMany.mockResolvedValue([{ id: 'post123' }]);
   mockPrisma.postMedia.findMany.mockResolvedValue([]);
   mockPrisma.postMedia.count.mockResolvedValue(0);
   mockPrisma.messageAttachment.findMany.mockResolvedValue([]);
