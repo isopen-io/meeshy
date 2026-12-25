@@ -11,9 +11,10 @@ import MeeshyUI
 /// fichier — c'est le découpage que la directive du 2026-09-02 prescrit, et
 /// `CommentRowView` est une responsabilité entière, pas une tranche.
 ///
-/// Elle se lit en trois étages, dans l'ordre de `CommentRowAnatomy` (#24936) :
-/// l'auteur et « … », puis l'heure · les drapeaux · traduire ; le texte sous
-/// l'avatar ; les réactions à gauche, Répondre et la baguette à droite.
+/// Elle se lit par étages, dans l'ordre de `CommentRowAnatomy` (#24936, #26425) :
+/// l'auteur et « … », l'heure sous le nom ; le texte sous l'avatar ; « Voir en
+/// français » au pied de ce texte quand il se traduit ; les réactions à gauche,
+/// Répondre et la baguette à droite.
 
 struct CommentRowView: View, Equatable {
     let comment: FeedComment
@@ -161,10 +162,11 @@ struct CommentRowView: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            ForEach(CommentRowAnatomy.tiers, id: \.self) { tier in
+            ForEach(CommentRowAnatomy.tiers(showsTranslation: translation.offersMark(for: translatable)), id: \.self) { tier in
                 switch tier {
                 case .identity: identityTier
                 case .body: bodyTier
+                case .translation: translationTier
                 case .actions: actionTier
                 }
             }
@@ -200,12 +202,12 @@ struct CommentRowView: View, Equatable {
     }
 }
 
-// MARK: - Les trois étages (#24936)
+// MARK: - Les étages (#24936, #26425)
 
 extension CommentRowView {
 
     /// L'avatar, le nom (18 caractères) et « … » tout à droite ; sous le nom,
-    /// l'heure · « Voir en français ».
+    /// l'heure.
     private var identityTier: some View {
         CommentIdentityLine(spacing: isReply ? MeeshySpacing.sm : MeeshySpacing.smPlus) {
             CommentAuthorAvatar(
@@ -224,14 +226,10 @@ extension CommentRowView {
             default: EmptyView()
             }
         } meta: {
-            CommentMetaLine(
-                content: translatable, translation: translation,
-                separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted, tint: theme.textMuted,
-                time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                    .foregroundColor(theme.textMuted)
-                    .accessibilityHidden(true)
-            )
+            Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                .foregroundColor(theme.textMuted)
+                .accessibilityHidden(true)
         }
     }
 
@@ -311,6 +309,14 @@ extension CommentRowView {
         .fixedSize(horizontal: false, vertical: true)
         .meeshyMotion(.morph, value: translation.chosen)
         .accessibilityLabel(String(format: String(localized: "a11y.comment.body", defaultValue: "%1$@ : %2$@", bundle: .main), RelativeTimeFormatter.shortString(for: comment.timestamp), effectiveCommentContent))
+    }
+
+    /// « Voir en français » ou « Voir l'original », au pied du texte et avant
+    /// Répondre (#26425) ; l'appui long ouvre la feuille de traduction. Les
+    /// réactions, juste dessous, ne prennent pas le toucher de son verbe.
+    private var translationTier: some View {
+        translatable.map { SocialTranslationMark(content: $0, translation: translation, tint: theme.textMuted) }
+            .padding(.bottom, CommentReactionBar.clearanceAbove)
     }
 
     /// Les quatre réactions à gauche ; Répondre et sa légende, « Voir » quand
