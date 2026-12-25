@@ -161,8 +161,9 @@ public struct KernelItemRow: KernelSealedRow, Decodable, Sendable, Identifiable,
 }
 
 public struct KernelAttemptRow: Decodable, Sendable, Identifiable, Equatable {
-    public var id: String { "\(kind)-\(at.timeIntervalSince1970)" }
-    public let kind: String
+    public var id: String { "\(kind ?? "")-\(at.timeIntervalSince1970)" }
+    /// Le type de l'événement, tel que la passerelle le nomme. Absent : une passerelle plus ancienne.
+    public let kind: String?
     public let success: Bool
     public let at: Date
     public let device: String?
@@ -601,8 +602,12 @@ public final class KernelService: KernelServiceProviding {
         _ = try await send(MeEndpoint.kernelItemsById(id: itemId), method: "DELETE", session: session)
     }
 
+    /// Cette app nomme chaque événement (#24492) : elle demande donc tout le journal, effacements et ouvertures interrompues
+    /// compris (#21623). Une passerelle plus ancienne ignore la demande.
+    static let wholeJournal = [URLQueryItem(name: "all", value: "1")]
+
     public func attempts(session: String) async throws -> [KernelAttemptRow] {
-        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", session: session))
+        try decode([KernelAttemptRow].self, try await send(MeEndpoint.kernelAttempts, method: "GET", query: Self.wholeJournal, session: session))
     }
 
     // MARK: Destruction
