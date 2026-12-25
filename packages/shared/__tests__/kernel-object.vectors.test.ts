@@ -133,27 +133,32 @@ describe('la ligne qui cède est la même quel que soit l’ordre de lecture', (
     });
   });
 
-  /** Un appareil ancien juge douteuse une marque qu'un appareil récent comprend : à eux deux, ils ne retirent jamais tout. */
-  it('deux appareils qui ne comprennent pas la même marque gardent toujours une copie', () => {
+  /** L'un ne comprend pas une marque ou ignore une origine que l'autre connaît : à eux deux, ils ne retirent jamais tout. */
+  it('deux appareils qui ne savent pas la même chose gardent toujours une copie', () => {
     const template = opened(vectors.superseded.find(({ label }) => label === 'une seule ligne, marquée')!.lines[0]!);
     const reading = template.reading!;
-    const kinds = [true, false].flatMap((withCode) => [
-      { withCode, views: ['absent', 'absent'] as const },
-      { withCode, views: ['held', 'held'] as const },
-      { withCode, views: ['held', 'doubtful'] as const },
-      { withCode, views: ['doubtful', 'held'] as const },
-    ]);
-    const triples = kinds.flatMap((a) => kinds.flatMap((b) => kinds.map((c) => [a, b, c])));
+    type View = { readonly withCode: boolean | undefined; readonly mark: KernelObjectReading['mark'] };
+    const pairsOf = <T>(views: readonly T[]) => views.flatMap((first) => views.map((second) => [first, second] as const));
+    const kinds = [true, false].flatMap((withCode) => {
+      const known = (mark: View['mark']): readonly View[] => [{ withCode, mark }, { withCode: undefined, mark }];
+      return [...pairsOf(known('absent')), ...pairsOf([...known('held'), ...known('doubtful')])];
+    });
+    const sets = kinds.flatMap((a) => kinds.map((b) => [a, b]));
 
-    triples.forEach((triple) => {
-      const seenBy = (device: 0 | 1) => triple.map(({ withCode, views }, index): KernelObjectLine => ({
-        ...template, id: `64f0c0ffee0000000000010${index}`, clientItemId: `item-${index}`, withCode, reading: { ...reading, mark: views[device] },
-      }));
+    sets.forEach((set) => {
       const removed = ([0, 1] as const).flatMap((device) => {
-        const lines = seenBy(device);
+        const lines = set.map((views, index): KernelObjectLine => ({
+          ...template, id: `64f0c0ffee0000000000010${index}`, clientItemId: `item-${index}`, withCode: views[device].withCode, reading: { ...reading, mark: views[device].mark },
+        }));
         return lines.filter((line) => supersededBy(line, lines) !== null).map(({ id }) => id);
       });
-      expect(new Set(removed).size).toBeLessThan(triple.length);
+      expect(new Set(removed).size).toBeLessThan(set.length);
     });
   });
+});
+
+it('un manifeste de 1 Mio se juge sans lever', () => {
+  const json = JSON.stringify({ name: 'a\\"'.repeat(50_000), mimeType: 'image/jpeg', plainSize: 1, addedAt: 1, thumbnail: 'A'.repeat(700_000) });
+  expect(kernelObjectOf({ folder: 'IMAGE', json, partCount: 1, contentDigest: 'A'.repeat(43) })?.mark).toBe('absent');
+  expect(kernelObjectOf({ folder: 'IMAGE', json: '['.repeat(500_000), partCount: 1, contentDigest: 'A'.repeat(43) })).toBeNull();
 });
