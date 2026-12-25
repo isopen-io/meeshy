@@ -332,7 +332,7 @@ final class MediaSaveCoordinator: ObservableObject {
         defer { isProcessing = false }
         let now = Date()
         var prepared: [KernelPreparation] = []
-        for asset in assets { prepared.append(await Self.galleryIncoming(asset.payload, at: now)) }
+        for asset in assets { prepared.append(await Self.galleryIncoming(asset, at: now)) }
         let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
         if let failure = prepared.first(where: { if case .success = $0 { false } else { true } }) {
             lastOutcome = .failed(Self.message(for: failure))
@@ -413,19 +413,19 @@ final class MediaSaveCoordinator: ObservableObject {
         }
     }
 
-    @concurrent nonisolated private static func galleryIncoming(_ payload: RecentMediaAsset.Payload,
+    @concurrent nonisolated private static func galleryIncoming(_ asset: RecentMediaAsset,
                                                                 at date: Date) async -> KernelPreparation {
-        switch payload {
+        switch asset.payload {
         case .imageData(let data):
             guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .tooLarge }
-            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
+            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date).coming(from: asset))
         case .video(let file):
             defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
             do {
                 let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
                 let data = try Data(contentsOf: file, options: .alwaysMapped)
-                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
+                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date).coming(from: asset))
             } catch {
                 return .unavailable
             }
