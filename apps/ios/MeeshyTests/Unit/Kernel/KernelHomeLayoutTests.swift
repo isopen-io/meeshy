@@ -368,6 +368,20 @@ final class KernelHomeLayoutTests: XCTestCase {
         screen.dismount()
     }
 
+    /// #22848 — les tuiles gardent la marge des puces ; aucune ne touche le bord de l'écran.
+    func test_grid_keepsItsMargins() throws {
+        let width: CGFloat = 402
+        let entries = try (0..<6).map { try KernelVaultModelTests.entry(id: "tuile-\($0)") }
+        let screen = RenderedScreen(
+            KernelEntryGrid(entries: entries, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in }),
+            size: CGSize(width: width, height: 874))
+        let frames = try entries.map { try XCTUnwrap(screen.frame(labeledPrefix: $0.manifest.name)) }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(frames.map(\.minX).min()), KernelTileGrid.margin - 0.5)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frames.map(\.maxX).max()), width - KernelTileGrid.margin + 0.5)
+        XCTAssertGreaterThan(KernelTileGrid.margin, 0)
+        screen.dismount()
+    }
+
     /// La recette visuelle d'un témoin de disposition : la capture rendue, dans le dossier temporaire de l'hôte.
     private static func keepCapture(of screen: RenderedScreen, named name: String) throws {
         guard let data = screen.snapshotPNG() else { return }

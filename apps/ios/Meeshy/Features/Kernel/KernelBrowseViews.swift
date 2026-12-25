@@ -2,6 +2,13 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
+/// La trame des tuiles du Kernel, chargées ou en attente ; sa marge s'aligne sur les puces au-dessus (#22848).
+enum KernelTileGrid {
+    static let spacing: CGFloat = 2
+    static let margin: CGFloat = MeeshySpacing.lg
+    static let columns = [GridItem(.adaptive(minimum: 96), spacing: spacing)]
+}
+
 /// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre la sélection (#23821).
 /// `onReachEnd` sert la page suivante quand la dernière tuile paraît.
 struct KernelEntryGrid: View {
@@ -12,7 +19,7 @@ struct KernelEntryGrid: View {
     var onReachEnd: () -> Void = {}
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 2)], spacing: 2) {
+        LazyVGrid(columns: KernelTileGrid.columns, spacing: KernelTileGrid.spacing) {
             ForEach(entries) { entry in
                 KernelSealedTile(entry: entry, checked: selection.isActive ? selection.contains(entry.id) : nil)
                     .contentShape(Rectangle())
@@ -23,6 +30,7 @@ struct KernelEntryGrid: View {
                     .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
             }
         }
+        .padding(.horizontal, KernelTileGrid.margin)
     }
 }
 
@@ -138,11 +146,12 @@ struct KernelCheckmark: View {
 /// Avant la première page : des tuiles vides, jamais un indicateur qui tourne.
 struct KernelTilePlaceholders: View {
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 2)], spacing: 2) {
+        LazyVGrid(columns: KernelTileGrid.columns, spacing: KernelTileGrid.spacing) {
             ForEach(0..<12, id: \.self) { _ in
                 Color(.secondarySystemBackground).aspectRatio(1, contentMode: .fit)
             }
         }
+        .padding(.horizontal, KernelTileGrid.margin)
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(KernelHomeCopy.loading)
