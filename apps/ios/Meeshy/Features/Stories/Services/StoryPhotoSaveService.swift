@@ -118,8 +118,8 @@ final class StoryPhotoSaveService: ObservableObject {
         self.photoSaver = photoSaver
         self.toasts = toasts ?? FeedbackToastManager.shared
         self.preferredLanguages = preferredLanguages
-            // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
-            ?? { AuthManager.shared.currentUser?.preferredContentLanguages ?? [] }
+            // Une copie sort comme la story se lit : l'original, sauf réglage contraire (#26318).
+            ?? { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story) }
         self.dressings = StoryExportDressingResolver(viewerIntro: intro, authorIntro: authorIntro,
                                                      timeout: introTimeout)
         self.watermark = watermark ?? { @MainActor handle in MeeshyExportWatermark.make(username: handle) }

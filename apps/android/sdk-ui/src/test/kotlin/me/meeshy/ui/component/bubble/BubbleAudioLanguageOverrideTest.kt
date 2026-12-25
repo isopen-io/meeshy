@@ -7,6 +7,8 @@ import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.TranscriptionSegment
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -14,6 +16,9 @@ import org.junit.Test
  * karaoké en langue B (TrackAndKaraokeCoherence).
  */
 class BubbleAudioLanguageOverrideTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String?,
@@ -101,17 +106,5 @@ class BubbleAudioLanguageOverrideTest {
         val audio = built("fr")
         assertThat(audio.audioLanguage).isEqualTo("fr")
         assertThat(audio.transcriptionSegments.all { it.startTime == null }).isTrue()
-    }
-
-    @Test
-    fun `le panneau secondaire d'un vocal offre l'original et les transcriptions traduites`() {
-        val content = BubbleContentBuilder.build(
-            message = message(),
-            currentUserId = "me",
-            preferences = french,
-            mediaBaseUrl = null,
-        )
-        assertThat(content.secondaryTexts).containsEntry("en", "Hello everyone")
-        assertThat(content.secondaryTexts).containsEntry("es", "Hola a todos")
     }
 }

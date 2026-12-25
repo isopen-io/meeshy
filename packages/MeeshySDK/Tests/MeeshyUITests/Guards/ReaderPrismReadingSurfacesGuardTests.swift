@@ -20,14 +20,11 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     private static let compositionMarker = "Défaut de COMPOSITION"
 
     /// Les seuls sites qui gardent les défauts de composition : ils PROPOSENT
-    /// une langue (composer, réponse, export, document légal) et le disent.
+    /// une langue (composer, réponse, document légal) et le disent.
     private static let compositionSites = [
-        // `+Sidebar` en est sorti avec le « Composer » du rail (#25565) : la seule porte
-        // de composition d'une story est l'entrée du menu, dans `+Header`.
-        "Stories/Views/StoryViewerView+Header.swift", "Stories/Views/StoryViewerSheets.swift",
+        // Les stories en sont sorties : ce qui s'enregistre ou s'exporte porte ce que l'écran MONTRE (#26318).
         "Main/Services/MoodSpotlight/MoodReplySender.swift", "Main/Services/NotificationActionHandler.swift",
         "Main/Views/ConversationView.swift", "Call/Views/CallDeclineSheet.swift",
-        "Stories/Services/StoryPhotoSaveService.swift", "Stories/ViewModels/StoryExportShareViewModel.swift",
         "Settings/Views/PrivacyPolicyView.swift", "Settings/Views/TermsOfServiceView.swift",
     ]
 
@@ -38,7 +35,8 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     ]
     private static let stories = [
         "Stories/Views/StoryViewerView.swift", "Stories/Views/StoryViewerView+PrefetchPipeline.swift",
-        "Stories/Views/MyStoriesView.swift",
+        "Stories/Views/MyStoriesView.swift", "Stories/Views/StoryViewerView+Header.swift", "Stories/Views/StoryViewerSheets.swift",
+        "Stories/Services/StoryPhotoSaveService.swift", "Stories/ViewModels/StoryExportShareViewModel.swift",
     ]
     private static let comments = [
         // La feuille et le détail de post chargent par le fil partagé (`CommentThreadViewModel`, #13133).
@@ -120,10 +118,10 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// la personne sait lire doit PROPOSER une langue, choisir un visuel ou demander une traduction — et figurer ici.
     private static let proposingSites: Set<String> = [
         "Call/Views/CallTranscriptSection.swift", "Call/Views/CallView+Transcript.swift",
-        "LiveActivity/CallLiveActivityCoordinator.swift", "Kernel/KernelVaultModel+Kept.swift",
+        "LiveActivity/CallLiveActivityCoordinator.swift",
         "Main/Components/MeeshyStickerSheet.swift", "Main/Components/StickerCataloguePick.swift",
         "Main/Services/StickerSendRoute.swift", "Main/ViewModels/Conversation/SealedStickerProofs.swift",
-        "Main/Views/Bubble/BubbleContentBuilder.swift", "Main/Views/Bubble/BubbleProfileLinkCard.swift",
+        "Main/Views/Bubble/BubbleContentBuilder.swift",
         "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
         "Main/Views/CommentStickerFace.swift", "Main/Views/ConversationListView.swift",
         "Main/Services/SocialTranslation.swift",

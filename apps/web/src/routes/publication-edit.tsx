@@ -12,7 +12,6 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useParams } from '@/lib/router';
 import { studioEditHydration, type StudioEditHydration } from '@/lib/stories/studio-edit';
-import { useReaderLanguages } from '@/lib/view/use-reader';
 import { href, navigate } from '@/routes/route-table';
 import StoryComposeScreen from '@/routes/story-compose';
 import { StudioShell } from '@/routes/story-compose-shell';
@@ -47,10 +46,9 @@ export function PublicationEditView({ postId }: { readonly postId: string }) {
   const lang = currentInterfaceLanguage();
   const session = useStore(sessionStore, (s) => s.session);
   const viewerId = session.status === 'authenticated' ? session.user.id : null;
-  const reader = useReaderLanguages();
   const query = usePost(postId);
   const hydrate = (post: FeedPost): StudioEditHydration =>
-    studioEditHydration({ post, viewerId, resolveUrl: attachmentSrc, language: reader.languages[0] ?? 'fr' });
+    studioEditHydration({ post, viewerId, resolveUrl: attachmentSrc, language: lang });
   const [hydration, setHydration] = useState<StudioEditHydration | null>(() => (query.data === undefined ? null : hydrate(query.data)));
   useEffect(() => {
     if (hydration === null && query.data !== undefined) setHydration(hydrate(query.data));

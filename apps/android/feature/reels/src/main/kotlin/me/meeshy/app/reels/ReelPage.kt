@@ -3,18 +3,14 @@ package me.meeshy.app.reels
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import me.meeshy.sdk.model.ReelAutostartGate
@@ -33,24 +29,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import me.meeshy.app.stories.SceneFloor
 import me.meeshy.app.stories.StoryScenePlayer
-import me.meeshy.sdk.model.PostReactionPick
 import me.meeshy.sdk.model.ReelContentTap
 import me.meeshy.sdk.model.playback.PipAspect
 import me.meeshy.sdk.model.playback.VideoPresentation
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
-import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
-import me.meeshy.ui.component.fullscreen.FullscreenScrims
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
 import me.meeshy.ui.component.fullscreen.FullscreenPlayPauseButton
 import me.meeshy.ui.component.fullscreen.rememberFullscreenPlayPauseFade
 import me.meeshy.ui.component.video.ReelPlayerHandle
+import me.meeshy.app.feed.rememberSocialTranslation
 import me.meeshy.ui.component.video.ReelVideoSurface
 import me.meeshy.ui.component.video.rememberVideoPictureInPicture
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -70,7 +60,7 @@ import me.meeshy.ui.theme.hexColor
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReelPage(
-    reel: ReelPresentation,
+    source: ReelPresentation,
     isElected: Boolean,
     isEngaged: Boolean,
     loadsMedia: Boolean,
@@ -85,7 +75,10 @@ internal fun ReelPage(
     onChromeHidden: (Boolean) -> Unit,
     onOpenAuthor: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
+    onShownImage: (Int) -> Unit = {},
 ) {
+    val translation = rememberSocialTranslation(source.texts)
+    val reel = remember(source, translation) { source.reading(translation) }
     val haptics = rememberMeeshyHaptics()
     val stage = reel.stage
     val scene = reel.scene
@@ -99,6 +92,10 @@ internal fun ReelPage(
     var resumeAtMs by rememberSaveable(reel.id) { mutableLongStateOf(0L) }
     val imagesState = rememberPagerState(pageCount = { reel.imageUrls.size })
     val showsCarousel = !stage.showsVideoSurface && reel.imageUrls.size > 1
+    val currentOnShownImage by rememberUpdatedState(onShownImage)
+    LaunchedEffect(imagesState, showsCarousel) {
+        if (showsCarousel) snapshotFlow { imagesState.currentPage }.collect { currentOnShownImage(it) }
+    }
     val accent = hexColor(DynamicColorGenerator.colorForName(reel.authorName ?: reel.id), MeeshyPalette.Indigo500)
     val currentChromeHidden by rememberUpdatedState(chromeHidden)
     val currentOnChromeHidden by rememberUpdatedState(onChromeHidden)
@@ -274,6 +271,7 @@ internal fun ReelPage(
                     isOwn = isOwn,
                     onOpenAuthor = reel.authorId?.let { id -> onOpenAuthor?.let { open -> { open(id) } } },
                     modifier = slot,
+                    translation = translation,
                 )
             },
             rail = { ReelRail(reel = reel, quickEmojis = quickEmojis, actions = railActions) },

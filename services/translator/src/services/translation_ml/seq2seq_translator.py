@@ -224,6 +224,11 @@ class Seq2SeqTranslator:
             self.tgt_lang = tgt_lang
             self._setup_translation_strategy()
 
+        # Le tokenizer est partagé par toutes les directions : la dernière créée ou appelée y a laissé
+        # SA langue source. Sans cette remise, le modèle lit du français étiqueté anglais.
+        if self.model_type not in (ModelType.T5, ModelType.MT5):
+            self.tokenizer.src_lang = self.src_lang
+
         # Prétraiter les textes selon le modèle
         preprocessed_texts = self._preprocess_texts(texts)
 

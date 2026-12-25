@@ -1,8 +1,10 @@
 package me.meeshy.app.stories
 
 import androidx.compose.runtime.Immutable
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.audio.BackgroundAudioAnnouncement
 import me.meeshy.sdk.model.EmojiCatalog
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.StoryClipTransition
 import me.meeshy.sdk.model.StoryLocationObject
@@ -286,23 +288,6 @@ data class StorySlideView(
 }
 
 /**
- * One language chip of the story language bar. Pure data.
- *
- * [isTranslatable] marks a language the viewer has configured but which the story
- * has no content for yet — tapping it requests an on-demand translation rather than
- * switching the display. [isTranslating] is true while that request is in flight.
- * A present (content) chip is neither.
- */
-@Immutable
-data class StoryLanguageOption(
-    val code: String,
-    val flag: String,
-    val label: String,
-    val isTranslatable: Boolean = false,
-    val isTranslating: Boolean = false,
-)
-
-/**
  * Viewer state, derived from the cross-group [StoryPlayback] engine. The screen
  * reads the CURRENT group's slides plus the index so its segmented progress and
  * auto-advance stay simple; group roll-over and dismissal are decided by the
@@ -333,12 +318,6 @@ data class StoryViewerUiState(
     val canCompose: Boolean = false,
     val prefetchUrls: List<String> = emptyList(),
     val canAutoAdvance: Boolean = false,
-    val availableLanguages: List<StoryLanguageOption> = emptyList(),
-    val languageOverride: String? = null,
-    /** La langue réellement servie sur le slide (jamais la sentinelle « Original ») : puce et texte la partagent. */
-    val activeLanguageCode: String? = null,
-    /** L'explorateur de langues ouvert (feuille), `null` tant qu'il est fermé. */
-    val languageExplorer: StoryLanguageExplorer? = null,
     /**
      * Ni le cache ni le réseau n'ont de story jouable pour l'auteur demandé : le lecteur
      * propose Réessayer et Fermer au lieu de se refermer seul ou d'ouvrir un autre auteur.
@@ -369,6 +348,15 @@ data class StoryViewerUiState(
     val commentsDisabled: Boolean = false,
     /** Fermés par elle ou par sa source : le composeur épinglé cède la place au bandeau, le fil reste lisible. */
     val commentsClosed: Boolean = false,
+    /** Ce que la story courante laisse entrer dans le Kernel : les miennes seules (#24654). */
+    val kernelKeep: PublicationKernelKeep? = null,
+    /** L'auteur laisse garder le RENDU de cette story (#22821) : l'offre quand ses fichiers ne se gardent pas. */
+    val keepsRendered: Boolean = false,
+    /** MA story : son menu porte la coche « Autoriser à garder dans le Kernel », avec l'état servi. */
+    val offersKeepingPermission: Boolean = false,
+    val allowsKeeping: Boolean = false,
+    /** De qui vient cette story, et de quand : dit sous le rendu avant de le garder (#24654). */
+    val kernelProvenance: KeepProvenance? = null,
 ) {
     val hasNextGroup: Boolean get() = groupIndex < groupCount - 1
     val hasPreviousGroup: Boolean get() = groupIndex > 0

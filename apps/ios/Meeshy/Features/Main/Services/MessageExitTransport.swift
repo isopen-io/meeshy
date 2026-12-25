@@ -25,7 +25,7 @@ enum MessageExitTransport {
     /// si l'image n'est pas lisible.
     @discardableResult
     static func copySticker(_ message: Message, to pasteboard: UIPasteboard = .general) async -> Bool {
-        guard message.exitOffer.offers(.copy), let source = StickerClipboard.source(of: message) else { return false }
+        guard message.exitOffer.offers(.copy), !message.exitOffer.holdsUnknownProtection, let source = StickerClipboard.source(of: message) else { return false }
         let image: UIImage?
         switch source {
         case .emoji(let glyph):

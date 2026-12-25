@@ -1,7 +1,7 @@
 import XCTest
 @testable import MeeshySDK
 
-/// Pendant sonore de `StoryTextLanguageAvailability` : quelle transcription
+/// Pendant sonore de `StoryTextObject.resolvedText` : quelle transcription
 /// afficher, et quelle variante audio JOUER, pour une chaîne de langues donnée.
 ///
 /// La règle du Prisme diffère entre texte et son, et c'est délibéré :

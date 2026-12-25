@@ -10,6 +10,7 @@ import java.io.File
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.translation.ComposeLanguagePrompt
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -32,11 +33,17 @@ public data class UniversalComposerSpec(
     val languageCode: String = "fr",
     val hasPendingAttachments: Boolean = false,
     val pendingAttachmentCount: Int = 0,
+    /** Un vocal est joint : la pastille de langue paraît même sans texte (#26317). */
+    val audioAttached: Boolean = false,
     val focusTrigger: Int = 0,
     val onAttachUris: ((List<Uri>) -> Unit)? = null,
     val onAttachFile: ((file: File, fileName: String, mimeType: String?) -> Unit)? = null,
     val topSlot: (@Composable () -> Unit)? = null,
     val onPickLanguage: ((String) -> Unit)? = null,
+    /** #26317 — « Ce texte semble être en anglais. » : l'envoi de la surface attend la réponse. */
+    val languageQuestion: ComposeLanguagePrompt? = null,
+    val onAnswerLanguage: (String) -> Unit = {},
+    val onDismissLanguageQuestion: () -> Unit = {},
     val onQuickEmoji: ((String) -> Unit)? = null,
     val foldable: Boolean = false,
     val effects: MessageEffects = MessageEffects(),

@@ -32,7 +32,7 @@ class CallCaptionsViewModel @Inject constructor(
     val reader: CallCaptionReader get() = captions.reader
     val peerName: String get() = captions.peerDisplayName
 
-    private val _journalView = MutableStateFlow(CallJournalView())
+    private val _journalView = MutableStateFlow(CallJournalView(showsOriginal = captions.journalOpensOnOriginal))
 
     /** The journal's own reading (its switch, its touched sentences): the band never reads it (P13.5, law 7). */
     val journalView: StateFlow<CallJournalView> = _journalView.asStateFlow()

@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.ready",
+          "androidName": "kit_translation_pill_ready",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.partial",
+          "androidName": "kit_translation_pill_partial",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.failed",
+          "androidName": "kit_translation_pill_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.many_ready",
+          "androidName": "kit_translation_pill_many_ready",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.many_failed",
+          "androidName": "kit_translation_pill_many_failed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.see",
+          "androidName": "kit_translation_pill_see",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_pill.reported",
+          "androidName": "kit_translation_pill_reported",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.see_in",
+          "androidName": "kit_translation_mark_see_in",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.pending",
+          "androidName": "kit_translation_mark_pending",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_mark.explore",
+          "androidName": "kit_translation_mark_explore",
+          "status": "adopted"
+        },
+        {
+          "catalog": "ui",
+          "iosKey": "kit.translation_sheet.configure_voice",
+          "androidName": "kit_translation_sheet_configure_voice",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

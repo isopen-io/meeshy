@@ -37,7 +37,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
-import me.meeshy.ui.component.bubble.ViewOnceConsumer
+import me.meeshy.ui.lifecycle.rememberIsChangingConfigurations
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -53,8 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.ZoneId
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -73,7 +71,6 @@ import me.meeshy.app.chat.river.RiverScreen
 import me.meeshy.sdk.model.reading.river.RiverModeGate
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.app.chat.appearance.TrackThreadBackdropDrift
-import me.meeshy.sdk.model.reading.focal.ScrollTimePillLaw
 import me.meeshy.ui.component.location.LiveLocationBadge
 import me.meeshy.ui.component.location.LocationFullscreen
 import me.meeshy.ui.theme.MeeshySpacing
@@ -324,11 +321,10 @@ internal fun ChatListHost(
                 OpenedPlace.of(messageId, location)?.let { media.open(MediaPresentation.Place(it.messageId, it.place)) }
             },
             onReplyPreviewClick = { messageId -> actions.onReplyPreviewTap(messageId) },
-            onFlagTap = { messageId, code -> actions.onFlagTap(messageId, code) },
-            onGroupFlagTap = { messageId, code ->
-                actions.onGroupFlagTap(messageId, ChatGroupBearers.members(currentMessages, messageId), code)
+            onShowLanguage = { messageId, language -> actions.showLanguage(messageId, language) },
+            onShowGroupLanguage = { messageId, language ->
+                actions.showGroupLanguage(ChatGroupBearers.members(currentMessages, messageId), language)
             },
-            onAudioLanguage = { messageId, code -> actions.onAudioLanguage(messageId, code) },
             onReplyCountTap = { messageId -> actions.onReplyCountTap(messageId) },
             onReplyCountLongPress = { messageId -> actions.openReplyThread(messageId) },
             onRetry = { messageId -> actions.retryMessage(messageId) },
@@ -368,7 +364,7 @@ internal fun ChatListHost(
                 if (quick == null) actions.openEmojiPicker(messageId) else actions.toggleReaction(messageId, quick)
             },
             onOpenReactPicker = { messageId -> actions.openEmojiPicker(messageId) },
-            onTranslationDetail = { messageId -> actions.openLanguageExplorer(messageId) },
+            onTranslate = { messageId -> actions.openTranslationSheet(messageId) },
             onBubbleFramed = { messageId, frame -> bubbleFrames[messageId] = frame },
             onStoryCitationOpen = { postId -> host.navigation.onOpenCitedPost(postId) },
             onOpenConversation = { conversationId -> host.navigation.onOpenConversation(conversationId) },
@@ -412,8 +408,10 @@ internal fun ChatListHost(
             .distinctUntilChanged()
             .collect { ids -> actions.noteDisplayed(ids) }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { actions.consumeAfterReadOnExit() }
-    val viewOnceConsumer = remember(actions) { ViewOnceConsumer { id -> actions.consumeViewOnce(id) } }
+    DisposableEffect(actions) { onDispose { actions.noteDisplayed(emptyList()) } }
+    val isChangingConfigurations = rememberIsChangingConfigurations()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!isChangingConfigurations()) actions.consumeAfterReadOnExit() }
+    val viewOnceConsumer = remember(actions) { actions.viewOnceConsumer() }
 
     // ROULEAU : l'ancien est demandé à 4 hauteurs d'écran du bord chargé — on ne le frappe jamais.
     // Le nombre de rangées est dans la clé : une page arrivée trop courte relance la demande.
@@ -513,9 +511,9 @@ internal fun ChatListHost(
             download = state.fileDownload,
             onDismissDownload = actions.dismissFileDownload,
             onRetryDownload = actions.retryFileDownload,
-            languages = remember(actions.onAudioLanguage, actions.attachmentsOf, state.encryptionMode) {
-                ChatAudioFullscreenLanguages(actions.onAudioLanguage, actions.attachmentsOf, state.encryptionMode)
-            },
+            onShowLanguage = actions.showLanguage,
+            onTranslate = actions.openTranslationSheet,
+            translationSheet = { ChatTranslationSheetHost(state, actions) },
             actions = me.meeshy.app.chat.audio.rememberChatAudioFullscreenActions(
                 replies = actions.audioFullscreenReplies,
                 actions = actions,
@@ -527,6 +525,8 @@ internal fun ChatListHost(
         )
         else -> Unit
     }
+    // Le plein écran audio porte la sienne : une feuille vit dans la fenêtre qui l'a ouverte.
+    if (media.active !is MediaPresentation.Audio) ChatTranslationSheetHost(state, actions)
     val fileTransfers = remember(state.fileDownload, host.downloadedFileIds) { bubbleFileTransfersOf(state.fileDownload, host.downloadedFileIds) }
     // #19790 — une carte d'appel ne propose « Rejoindre » que si le serveur confirme son appel ; une carte « en cours »
     // qu'il ne confirme pas fait relire l'appel actif (une fois par ensemble, jamais en boucle).
@@ -618,7 +618,6 @@ internal fun ChatListHost(
                         focalScale = scale,
                         selecting = host.selection.isActive,
                         selectedIds = host.selection.ids,
-                        translatingLanguages = state.translatingLanguages,
                         overlayMessageId = state.actionMessageId,
                     ) }
                     val framed: @Composable (Boolean, Float) -> Unit = { elected, scale ->

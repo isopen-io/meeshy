@@ -17,9 +17,6 @@ import me.meeshy.sdk.model.PlainSignalAdmission
 enum class MessageAction {
     Reply,
     Forward,
-    ShowOriginal,
-    ShowTranslation,
-    ExploreLanguages,
     Copy,
     /** Downloads (if needed) and opens the message's FILE attachment via `ACTION_VIEW`.
      * Android's counterpart to iOS's `.saveMedia` for `saveableAttachmentCount == 1` —
@@ -79,8 +76,6 @@ data class MessageActionContext(
     val isPending: Boolean,
     val isFailed: Boolean,
     val isOutgoing: Boolean,
-    val isTranslated: Boolean,
-    val isShowingOriginal: Boolean,
     val isStarred: Boolean,
     val canEdit: Boolean,
     val canDeleteForEveryone: Boolean,
@@ -181,10 +176,6 @@ object MessageActionMenu {
         addEntry(MessageAction.PollResults)
         if (ctx.offersForward) add(MessageAction.Forward)
         addEntry(MessageAction.Thread)
-        if (ctx.isTranslated) {
-            add(if (ctx.isShowingOriginal) MessageAction.ShowTranslation else MessageAction.ShowOriginal)
-            add(MessageAction.ExploreLanguages)
-        }
         addEntry(MessageAction.Translate)
         if (ctx.hasText && !ctx.isDeleted && !ctx.isEndToEndSealed && ctx.exitOffer.offers(MessageExit.COPY)) {
             add(MessageAction.Copy)

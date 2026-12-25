@@ -1,5 +1,6 @@
 package me.meeshy.core.kernel.vault
 
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -125,19 +126,20 @@ public class KernelLibrary internal constructor(
 
     /**
      * Chiffre sur l'appareil, envoie les parts, valide. La passerelle ne reçoit que des octets scellés. La garde tient SA
-     * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus.
+     * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus. L'élément paraît aussitôt ; [relists] faux laisse
+     * à l'appelant d'un lot UNE relecture à la fin ([relist]), au lieu d'une par élément (#24641).
      */
-    public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
+    public suspend fun add(incoming: KernelIncoming, relists: Boolean = true): Boolean = vault.working {
         val plain = incoming.hold() ?: return@working false
         try {
             val itemKey = incoming.itemKey.copy() ?: return@working false
-            itemKey.use { add(incoming, plain, it) }
+            itemKey.use { add(incoming, plain, it, relists) }
         } finally {
             plain.letGo()
         }
     }
 
-    private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray): Boolean {
+    private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray, relists: Boolean): Boolean {
         val startedAt = vault.epoch
         return try {
             if (incoming.size > KernelCrypto.MAX_PLAIN_SIZE) throw KernelServiceError.Unavailable
@@ -161,8 +163,19 @@ public class KernelLibrary internal constructor(
                 commit(incoming, created.id, token)
             }
             if (vault.epoch != startedAt) return true
-            loadEntries(incoming.category)
-            vault.refresh()
+            show(
+                startedAt,
+                KernelEntry(
+                    created.id,
+                    KernelItemRow(
+                        id = created.id, clientItemId = incoming.clientItemId, category = incoming.category,
+                        cipherSize = KernelCrypto.cipherSize(incoming.size), partCount = partCount, encryptedManifest = sealedManifest,
+                        wrappedDek = wrappedDek, createdAt = Instant.ofEpochMilli(vault.now()).toString(),
+                    ),
+                    manifest,
+                ),
+            )
+            if (relists) relist(setOf(incoming.category))
             true
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -170,6 +183,24 @@ public class KernelLibrary internal constructor(
             if (vault.epoch == startedAt) vault.handle(error)
             false
         }
+    }
+
+    /** En tête de son dossier s'il est déjà lu ; un dossier jamais lu reste à lire, sans se faire passer pour complet. */
+    private fun show(startedAt: Int, entry: KernelEntry) {
+        val category = entry.row.category
+        vault.publishIfInside(startedAt, category) {
+            entries(category)?.let { listed ->
+                setEntries(category, listOf(entry) + listed.filter { it.id != entry.id }, state.value.unreadable[category].orEmpty(), emptySet())
+            }
+        }
+    }
+
+    /** Après un ajout ou un lot (#24641) : chaque dossier touché relu UNE fois, puis l'état du coffre. Rien si l'on est sorti. */
+    public suspend fun relist(categories: Set<KernelCategory>) {
+        val open = KernelCategory.entries.filter { it in categories && vault.isReadable(it) }
+        if (open.isEmpty()) return
+        open.forEach { loadEntries(it) }
+        vault.refresh()
     }
 
     /** Une part scellée à la fois : la mémoire reste bornée à une part, quelle que soit la source. */

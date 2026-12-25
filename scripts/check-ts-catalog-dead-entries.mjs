@@ -581,6 +581,7 @@ const PENDING_CLIENT_ENTRIES = {
   // Stories « à la une » servies par la passerelle (#19394, chantier #18857) : les clients liront le rail
   // « À la une » de la Vitrine (K20) et l'auteur composera ses albums.
   'admin.translationDisplay': { issue: 26319, reason: 'GET · PUT /admin/translation-display — l’ouverture d’une paire de langues se règle une fois sa qualité mesurée' },
+  'admin.translationQuality': { issue: 26319, reason: 'GET /admin/translation-quality — les nombres par paire de langues, à lire avant d’ouvrir une paire' },
   'users.byIdHighlights': { issue: 19394, reason: 'GET /users/:id/highlights — le rail « À la une » de la fiche, chaque story sous sa propre audience' },
   'users.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (lecture, création)' },
   'users.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id — modifier ou supprimer un album à la une' },
@@ -707,7 +708,9 @@ const PENDING_CLIENT_ENTRIES = {
 // `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
 // 265 -> 264 (2026-12-22) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
 // (run 51088554298, job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE »), confirmé en local sur l'arbre fusionné.
-const BASELINE_DEAD_ENTRIES = 264;
+// 264 -> 265 (#26318) : `attachments.byAttachmentIdTranslate` perd son appelant web : la voix se demande par
+// `/translation-requests`. La route reste servie aux versions déjà ouvertes et aux applications installées.
+const BASELINE_DEAD_ENTRIES = 265;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

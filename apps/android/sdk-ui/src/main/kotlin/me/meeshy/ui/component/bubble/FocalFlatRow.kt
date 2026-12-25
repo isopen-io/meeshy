@@ -19,16 +19,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,25 +49,22 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.chat.ThreadSettleCurve
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.translation.TranslationAction
+import me.meeshy.ui.component.kit.TranslationActionMark
 import me.meeshy.ui.component.focal.ElectedMetrics
 import me.meeshy.ui.component.focal.FocalElectedFrame
 import me.meeshy.ui.component.focal.FocalGlassBlock
 import me.meeshy.ui.component.focal.FocalIdentityChip
 import me.meeshy.sdk.model.reading.focal.LongMessageExcerpt
-import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.HeldPresence
@@ -103,7 +97,6 @@ import me.meeshy.ui.component.contentcard.ContentLinkCard
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-import me.meeshy.ui.theme.hexColor
 
 /**
  * La rangée PLATE du fil — port d'iOS `FocalRow`, rendu des modes Script (et Focal au repos).
@@ -271,10 +264,10 @@ private fun FlatStandardBody(
         // leur place, sans tenir de hauteur, pendant que ceux du nouveau porteur attendent la fin de la pose.
         val bottomLine = FlatBottomLineContent.of(content)
         val rowSettle = LocalThreadRowSettle.current
-        val groupFlags = rememberHeldPresence(bottomLine.flags.takeIf { it.isNotEmpty() }, animateFirstAppearance = rowSettle.arrives)
+        val groupTranslation = rememberHeldPresence(bottomLine.translation.takeIf { it != TranslationAction.None }, animateFirstAppearance = rowSettle.arrives)
         val addPresence = rememberAddButtonPresence(bottomLine.showsAdd)
-        val keepsBottomLine = bottomLine.mountsReactions || bottomLine.flags.isNotEmpty()
-        val leavesInPlace = !keepsBottomLine && (groupFlags.isLeaving || addPresence.isLeaving)
+        val keepsBottomLine = bottomLine.mountsReactions || bottomLine.translation != TranslationAction.None
+        val leavesInPlace = !keepsBottomLine && (groupTranslation.isLeaving || addPresence.isLeaving)
         Column(
             verticalArrangement = Arrangement.spacedBy(FlatRowMetrics.paddingVertical),
         ) {
@@ -316,7 +309,7 @@ private fun FlatStandardBody(
             // En focus, la bande du cadre la remplace, et elle garde sa place.
             if (keepsBottomLine) {
                 Box(Modifier.graphicsLayer { alpha = election.chromeAlpha() }) {
-                    FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
+                    FlatBottomLine(bottomLine, groupTranslation, addPresence, accentColor, callbacks)
                 }
             }
         }
@@ -327,7 +320,7 @@ private fun FlatStandardBody(
                     .leavingInPlace(gap = FlatRowMetrics.paddingVertical, traveled = rowSettle.traveled)
                     .graphicsLayer { alpha = election.chromeAlpha() },
             ) {
-                FlatBottomLine(bottomLine, groupFlags, addPresence, accentColor, callbacks)
+                FlatBottomLine(bottomLine, groupTranslation, addPresence, accentColor, callbacks)
             }
         }
         } }
@@ -523,27 +516,23 @@ private fun FlatFailedRetry(failure: BubbleFailure, onRetry: (() -> Unit)?) {
 }
 
 /**
- * Ce que porte la ligne basse (iOS `mountsBottomLine`) : les drapeaux (trois au plus, sur le dernier
- * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne les emporte pas, #24663)
+ * Ce que porte la ligne basse (iOS `mountsBottomLine`) : le geste de traduction (sur le dernier
+ * message TRADUISIBLE du groupe — un sticker ou un emoji qui ferme la suite ne l'emporte pas, #24663)
  * puis les réactions et le (+) du dernier message
  * reçu. Quand elle ne porte rien, elle ne se monte pas, et ne réserve aucune place.
  */
 private class FlatBottomLineContent(
     val content: BubbleContent,
-    val flags: List<LanguageChip>,
+    val translation: TranslationAction,
     val showsAdd: Boolean,
     val mountsReactions: Boolean,
 ) {
     companion object {
         fun of(content: BubbleContent): FlatBottomLineContent {
-            val flags = if (content.bearsGroupFlags && content.offersLanguageFlags) {
-                content.languageStrip.take(FocalMetrics.FocusStrip.FLAG_LIMIT_PLAIN)
-            } else {
-                emptyList()
-            }
+            val translation = if (content.bearsGroupTranslation) content.translation else TranslationAction.None
             val showsAdd = !content.isOutgoing && content.isLastReceivedMessage
             val mountsReactions = content.reactions.isNotEmpty() || showsAdd
-            return FlatBottomLineContent(content, flags, showsAdd, mountsReactions)
+            return FlatBottomLineContent(content, translation, showsAdd, mountsReactions)
         }
     }
 }
@@ -551,7 +540,7 @@ private class FlatBottomLineContent(
 @Composable
 private fun FlatBottomLine(
     line: FlatBottomLineContent,
-    groupFlags: HeldPresence<List<LanguageChip>>,
+    groupTranslation: HeldPresence<TranslationAction>,
     addPresence: HeldPresence<Unit>,
     accentColor: Color,
     callbacks: BubbleCallbacks,
@@ -564,8 +553,9 @@ private fun FlatBottomLine(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
         modifier = Modifier.padding(start = FlatRowMetrics.indent),
     ) {
-        if (!groupFlags.isGone) {
-            GroupFlagChips(groupFlags, callbacks.onGroupFlagTap ?: callbacks.onFlagTap)
+        val onShowLanguage = callbacks.onShowGroupLanguage ?: callbacks.onShowLanguage
+        if (!groupTranslation.isGone && onShowLanguage != null) {
+            GroupTranslation(groupTranslation, onShowLanguage, callbacks.onTranslate)
         }
         if (mountsReactions || !addPresence.isGone) {
             ReactionStrip(
@@ -584,15 +574,14 @@ private fun FlatBottomLine(
 }
 
 /**
- * Les drapeaux de la suite, qui se TÉLÉPORTENT quand leur porteur change (#25181) : ils s'effacent sur les
- * 40 premiers % de la pose et paraissent sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
+ * Le geste de traduction de la suite, qui se TÉLÉPORTE quand son porteur change (#25181) : il s'efface sur les
+ * 40 premiers % de la pose et paraît sur les 40 derniers, en fondu seul — aucune taille ne s'anime.
  */
 @Composable
-private fun GroupFlagChips(groupFlags: HeldPresence<List<LanguageChip>>, onFlagTap: ((String) -> Unit)?) {
+private fun GroupTranslation(presence: HeldPresence<TranslationAction>, onShowLanguage: (String?) -> Unit, onExplore: (() -> Unit)?) {
     val reduce = LocalReduceMotion.current
-    val chips = groupFlags.value.orEmpty()
     AnimatedVisibility(
-        visibleState = groupFlags.visibleState,
+        visibleState = presence.visibleState,
         enter = meeshyEnter(
             reduce,
             fadeIn(
@@ -604,18 +593,18 @@ private fun GroupFlagChips(groupFlags: HeldPresence<List<LanguageChip>>, onFlagT
             ),
         ),
         exit = meeshyExit(reduce, fadeOut(tween(durationMillis = ThreadSettleCurve.LEAVE_MILLIS, easing = LinearEasing))),
-        label = "group-flags",
+        label = "group-translation",
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
-        ) {
-            chips.forEach { chip -> CompactFlagChip(chip, MeeshyTheme.tokens.textPrimary, onFlagTap) }
-        }
+        TranslationActionMark(
+            action = presence.value ?: TranslationAction.None,
+            onToggle = onShowLanguage,
+            tint = MeeshyTheme.tokens.textSecondary,
+            onExplore = onExplore,
+        )
     }
 }
 
-/** Les drapeaux qui partent restent où ils étaient : aucune hauteur, et le chemin de la rangée rendu à rebours. */
+/** Le geste qui part reste où il était : aucune hauteur, et le chemin de la rangée rendu à rebours. */
 private fun Modifier.leavingInPlace(gap: Dp, traveled: () -> Float): Modifier =
     this
         .layout { measurable, constraints ->

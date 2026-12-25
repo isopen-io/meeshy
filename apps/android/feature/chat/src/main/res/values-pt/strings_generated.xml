@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">Escolher o idioma de envio da mensagem</string>
     <string name="add_participant_add_button">Adicionar</string>
     <string name="add_participant_close">Fechar</string>
     <string name="add_participant_member_badge">Membro</string>
@@ -16,7 +15,6 @@
     <string name="attachment_stage_loading">Carregando</string>
     <string name="attachment_stage_thumbnailing">Prévia</string>
     <string name="attachment_sticker">Figurinha</string>
-    <string name="audio_fullscreen_language_choose">Traduzir o áudio</string>
     <string name="banned_members_lift">Remover banimento</string>
     <string name="banned_members_title">Banidos (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d de %3$d</string>
@@ -61,7 +59,6 @@
     <string name="chat_clipboard_title">Conteúdo da área de transferência</string>
     <string name="chat_composer_closed">Esta conversa foi encerrada</string>
     <string name="chat_composer_edit_title">Editar a mensagem</string>
-    <string name="chat_composer_language">Idioma da mensagem</string>
     <string name="chat_composer_minor_global">O Global abre para escrita quando você fizer 18 anos</string>
     <string name="chat_composer_reply_a11y">Resposta a %1$s: %2$s</string>
     <string name="chat_composer_reply_file">Arquivo</string>
@@ -104,11 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">A mensagem original não está mais disponível.</string>
     <string name="chat_exit_blocked_title">Esta mensagem fica no Meeshy</string>
     <string name="chat_exit_blocked_understood">Entendi</string>
-    <string name="chat_explorer_original_banner">Original • %1$s</string>
-    <string name="chat_explorer_retranslate">Traduzir novamente</string>
-    <string name="chat_explorer_retranslate_a11y">Traduzir novamente</string>
-    <string name="chat_explorer_title">Idiomas</string>
-    <string name="chat_explorer_translate">Traduzir</string>
     <plurals name="chat_forward_members">
         <item quantity="one">%1$d membro</item>
         <item quantity="many">%1$d membros</item>
@@ -212,8 +204,12 @@
     <string name="composer_files_filter_documents">Documentos</string>
     <string name="composer_files_filter_media">Mídias</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">Publicações</string>
     <string name="composer_files_filter_recents">Recentes</string>
+    <string name="composer_files_filter_reels">Reels</string>
     <string name="composer_files_filter_row">Filtrar arquivos</string>
+    <string name="composer_files_filter_scenes">Cenas</string>
+    <string name="composer_files_filter_stories">Stories</string>
     <string name="composer_files_marks">Rolar por data</string>
     <string name="composer_files_offline">Sem conexão</string>
     <string name="composer_files_preparing">Preparando o arquivo</string>
@@ -222,6 +218,16 @@
     <string name="composer_files_search">Buscar um arquivo</string>
     <string name="composer_files_sent">Enviado</string>
     <string name="composer_files_yesterday">ontem</string>
+    <string name="composer_gallery_density_standard">Tamanho original</string>
+    <string name="composer_gallery_density_value">%1$d por linha</string>
+    <string name="composer_gallery_deselect">Desmarcar</string>
+    <string name="composer_gallery_fewerImages">Menos imagens</string>
+    <string name="composer_gallery_moreImages">Mais imagens</string>
+    <string name="composer_gallery_search_placeholder">Data, álbum, vídeos…</string>
+    <string name="composer_gallery_video_back">Voltar 10 segundos</string>
+    <string name="composer_gallery_video_forward">Avançar 10 segundos</string>
+    <string name="composer_gallery_video_pause">Pausar</string>
+    <string name="composer_gallery_video_play">Reproduzir vídeo</string>
     <string name="composer_mention_door">Mencionar</string>
     <string name="composer_panel_attach_a11y_hint">Lo anexa à mensagem</string>
     <string name="composer_panel_joined_rank">Anexado, número %1$d</string>
@@ -241,6 +247,9 @@
     <string name="composer_recent_alreadyAttached">Já está nos anexos</string>
     <string name="composer_recent_cancelSelection">Cancelar</string>
     <string name="composer_recent_edit">Editar</string>
+    <string name="composer_recent_filter_favorites">Favoritos</string>
+    <string name="composer_recent_filter_images">Imagens</string>
+    <string name="composer_recent_filter_videos">Vídeos</string>
     <string name="composer_recent_grantAccess">Permitir acesso às fotos</string>
     <string name="composer_recent_grantAccess_hint">Para encontrar suas mídias recentes aqui</string>
     <string name="composer_recent_keepSelection">Kernel</string>
@@ -249,6 +258,14 @@
     <string name="composer_recording_placeholder">Escrever…</string>
     <string name="composer_reduce">Reduzir</string>
     <string name="composer_save_edit">Salvar as alterações</string>
+    <string name="composer_scenes_empty">Nenhuma mídia em suas Cenas</string>
+    <string name="composer_scenes_error">Não foi possível carregar suas mídias</string>
+    <string name="composer_scenes_kind_post">Publicação</string>
+    <string name="composer_scenes_kind_reel">Reel</string>
+    <string name="composer_scenes_kind_story">Story</string>
+    <string name="composer_scenes_no_match">Nenhuma publicação contém “%1$s”</string>
+    <string name="composer_scenes_position">%1$d de %2$d</string>
+    <string name="composer_scenes_search">Buscar nas minhas publicações</string>
     <string name="composer_text_emojis_insert">Inserir %1$s</string>
     <string name="composer_text_emojis_row">Emojis sugeridos</string>
     <string name="composer_wand_appearance">Aparição</string>
@@ -355,6 +372,10 @@
     <string name="conversation_options_tag_placeholder">Adicionar uma tag…</string>
     <string name="conversation_options_tag_remove">Remover a tag %1$s</string>
     <string name="conversation_options_tags">Tags</string>
+    <string name="conversation_options_translation">Tradução</string>
+    <string name="conversation_options_translation_inherit">Como a configuração geral</string>
+    <string name="conversation_options_translation_original">Sempre o original</string>
+    <string name="conversation_options_translation_translated">Sempre traduzir</string>
     <string name="conversation_options_unarchive">Desarquivar</string>
     <string name="conversation_options_unarchive_title">Desarquivar a conversa?</string>
     <string name="conversation_settings_announcement">Modo de anúncio</string>
@@ -677,7 +698,6 @@
     <string name="message_detail_views_read_empty">Ninguém leu esta mensagem</string>
     <string name="message_detail_views_sent">Enviado</string>
     <string name="message_menu_more">Mais…</string>
-    <string name="message_translation_e2ee_serverRefused">Criptografada de ponta a ponta: traduzida no seu aparelho, nunca pelo servidor.</string>
     <string name="participant_profile_capabilities">Nesta conversa</string>
     <string name="participant_profile_entry_link_expires">Expira a</string>
     <string name="participant_profile_entry_link_inactive">Esta ligação foi desativada</string>
@@ -859,7 +879,6 @@
     <string name="transcription_fiche_speakers">%1$d falantes detectados</string>
     <string name="transcription_fiche_transcribe">Transcrever</string>
     <string name="transcription_fiche_translations">Traduções de áudio</string>
-    <string name="translation_audio_error">A tradução do áudio falhou. Tente novamente.</string>
     <string name="unban_withheld_community_admission_failed">A entrada na comunidade falhou: a pessoa não volta. Tente novamente.</string>
     <string name="unban_withheld_community_budget">Muitas adições recentes na comunidade: a pessoa ainda não volta.</string>
     <string name="unban_withheld_community_invite_forbidden">Só admins desta comunidade privada podem trazer alguém de volta.</string>

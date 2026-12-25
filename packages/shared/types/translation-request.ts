@@ -49,7 +49,7 @@ export const TranslationTargetSchema = z
   .object({
     kind: z.enum(TRANSLATION_TARGET_KINDS),
     id: identifier,
-    /** Une partie que `id` ne suffit pas à nommer. */
+    /** Une partie que `id` ne suffit pas à nommer. Aucun contenu ne s'en sert encore : le serveur l'ignore. */
     part: identifier.optional(),
   })
   .strict();

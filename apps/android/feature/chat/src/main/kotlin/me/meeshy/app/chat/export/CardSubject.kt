@@ -89,8 +89,8 @@ object CardSubjects {
     /** Les langues où la réponse EXISTE : son original d'abord, puis la traduction servie. Vide : une seule. */
     fun languages(bubble: BubbleContent): List<CardLanguage> {
         if (!bubble.isTranslated) return emptyList()
-        val original = bubble.languageStrip.firstOrNull { it.isOriginal }?.code?.lowercase()
-        val served = bubble.languageStrip.firstOrNull { it.isActive && !it.isOriginal }?.code?.lowercase()
+        val original = bubble.originalLanguage
+        val served = bubble.displayedLanguage
         val originalText = CardText.nonBlank(bubble.originalText)
         return buildList {
             if (original != null && originalText != null) add(CardLanguage(original, originalText))

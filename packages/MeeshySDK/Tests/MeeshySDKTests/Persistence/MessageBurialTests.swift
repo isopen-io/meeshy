@@ -17,7 +17,7 @@ final class MessageBurialTests: XCTestCase {
         var json: [String: Any] = [
             "id": id, "conversationId": "conv", "senderId": "sender_1", "content": "SECRET",
             "createdAt": "2026-12-25T08:00:00.000Z", "updatedAt": "2026-12-25T08:00:00.000Z",
-            "translations": [["id": "t", "messageId": id, "sourceLanguage": "fr", "targetLanguage": "en", "translatedContent": "SECRET-EN"]],
+            "translations": [["id": "t-\(id)", "messageId": id, "sourceLanguage": "fr", "targetLanguage": "en", "translatedContent": "SECRET-EN"]],
         ]
         json["deletedAt"] = deletedAt
         return try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: JSONSerialization.data(withJSONObject: json))

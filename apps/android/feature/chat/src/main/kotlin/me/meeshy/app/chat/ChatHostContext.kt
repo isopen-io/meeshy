@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.ui.component.bubble.ViewOnceConsumer
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -280,9 +281,10 @@ internal class ChatHostActions(
     val onHubFileOpen: (String, ApiMessageAttachment) -> Unit,
     val onFileAttachmentShare: (String, String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
-    val onFlagTap: (String, String) -> Unit,
-    /** #24663 — le porteur des drapeaux de la suite, ses membres, la langue touchée. */
-    val onGroupFlagTap: (String, List<String>, String) -> Unit = { _, _, _ -> },
+    /** Le message et la langue à montrer ; `null` : l'original (#26314). */
+    val showLanguage: (String, String?) -> Unit = { _, _ -> },
+    /** #24663 — le même geste pour toute une suite. */
+    val showGroupLanguage: (List<String>, String?) -> Unit = { _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,
@@ -293,6 +295,8 @@ internal class ChatHostActions(
     val greetArrivals: (messageId: String) -> Unit = {},
     val onDraftChange: (String) -> Unit,
     val onComposerLanguagePicked: (String) -> Unit,
+    val answerLanguageQuestion: (String) -> Unit = {},
+    val dismissLanguageQuestion: () -> Unit = {},
     val send: () -> Unit,
     val openEffectsPicker: () -> Unit,
     val cancelEdit: () -> Unit,
@@ -312,8 +316,7 @@ internal class ChatHostActions(
     val openForward: (String) -> Unit,
     val togglePin: (String) -> Unit,
     val toggleStar: (String) -> Unit,
-    val toggleShowOriginal: (String) -> Unit,
-    val openLanguageExplorer: (String) -> Unit,
+    val openTranslationSheet: (String) -> Unit = {},
     val openReport: (String) -> Unit,
     val dismissMessageActions: () -> Unit,
     val dismissFileDownload: () -> Unit,
@@ -325,9 +328,8 @@ internal class ChatHostActions(
     val cancelReportConfirmation: () -> Unit,
     val addReactionFromDetails: (String, String) -> Unit,
     val dismissReport: () -> Unit,
-    val onExplorerRetranslate: (String, String) -> Unit,
-    val onExplorerRowTap: (String, String) -> Unit,
-    val dismissLanguageExplorer: () -> Unit,
+    val closeTranslationSheet: () -> Unit = {},
+    val incorrectTranslationReport: (String) -> (() -> Unit)? = { null },
     val dismissEmojiPicker: () -> Unit,
     val closeReactionDetails: () -> Unit,
     val selectReactionTab: (Int) -> Unit,
@@ -343,6 +345,8 @@ internal class ChatHostActions(
     val consumeAfterReadOnExit: () -> Unit = {},
     /** #13995 — la vue unique lue et refermée consomme son compteur serveur. */
     val consumeViewOnce: (String) -> Unit = {},
+    val noteViewOnceRevealed: (String) -> Unit = {},
+    val leaveViewOnce: (String) -> Boolean = { true },
     val clearEffects: () -> Unit,
     val clearPanelEffects: () -> Unit = {},
     val closeReplyThread: () -> Unit,
@@ -387,8 +391,6 @@ internal class ChatHostActions(
     val deleteSelectionForEveryone: (List<String>) -> Unit = {},
     val deleteSelectionForMe: (List<String>) -> Unit = {},
     val toggleStars: (List<String>) -> Unit = {},
-    /** Le drapeau d'une langue de piste d'un vocal : voix, texte et karaoké basculent ensemble. */
-    val onAudioLanguage: (String, String) -> Unit = { _, _ -> },
     /** Réagir, répondre et transférer depuis le plein écran d'un vocal (#16176). */
     val audioFullscreenReplies: me.meeshy.app.chat.audio.AudioFullscreenReplyController? = null,
     /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
@@ -433,8 +435,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onHubFileOpen = this::onHubFileOpen,
     onFileAttachmentShare = this::onFileAttachmentShare,
     onReplyPreviewTap = this::onReplyPreviewTap,
-    onFlagTap = this::onFlagTap,
-    onGroupFlagTap = this::onGroupFlagTap,
+    showLanguage = translation::show,
+    showGroupLanguage = translation::showGroup,
     onReplyCountTap = this::onReplyCountTap,
     openReplyThread = this::openReplyThread,
     retryMessage = this::retryMessage,
@@ -444,6 +446,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     greetArrivals = this::greetArrivals,
     onDraftChange = this::onDraftChange,
     onComposerLanguagePicked = this::onComposerLanguagePicked,
+    answerLanguageQuestion = this::answerLanguageQuestion,
+    dismissLanguageQuestion = this::dismissLanguageQuestion,
     send = this::send,
     openEffectsPicker = this::openEffectsPicker,
     cancelEdit = this::cancelEdit,
@@ -474,7 +478,11 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     trayNotices = controllers.find<ComposerTrayController>()?.notices ?: emptyFlow(),
     composerMinimized = controllers.find<ComposerFoldController>()?.minimized,
     setComposerMinimized = { minimized -> controllers.find<ComposerFoldController>()?.setMinimized(minimized) },
-    dismissImageViewer = this::dismissImageViewer,
+    dismissImageViewer = {
+        val shown = state.value.imageViewer?.viewOnceMessageIds.orEmpty()
+        dismissImageViewer()
+        controllers.find<AfterReadController>()?.let { reader -> shown.forEach(reader::consumeViewOnce) }
+    },
     openEmojiPicker = this::openEmojiPicker,
     startEdit = this::startEdit,
     deleteForEveryone = this::deleteForEveryone,
@@ -482,8 +490,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     openForward = this::openForward,
     togglePin = this::togglePin,
     toggleStar = this::toggleStar,
-    toggleShowOriginal = this::toggleShowOriginal,
-    openLanguageExplorer = this::openLanguageExplorer,
+    openTranslationSheet = translation::openSheet,
     openReport = this::openReport,
     dismissMessageActions = this::dismissMessageActions,
     dismissFileDownload = this::dismissFileDownload,
@@ -495,9 +502,8 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     cancelReportConfirmation = this::cancelReportConfirmation,
     addReactionFromDetails = this::addReactionFromDetails,
     dismissReport = this::dismissReport,
-    onExplorerRetranslate = this::onExplorerRetranslate,
-    onExplorerRowTap = this::onExplorerRowTap,
-    dismissLanguageExplorer = this::dismissLanguageExplorer,
+    closeTranslationSheet = translation::closeSheet,
+    incorrectTranslationReport = translation::incorrectReport,
     dismissEmojiPicker = this::dismissEmojiPicker,
     closeReactionDetails = this::closeReactionDetails,
     selectReactionTab = this::selectReactionTab,
@@ -507,9 +513,14 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     toggleEffect = this::toggleEffect,
     selectEphemeralDuration = this::selectEphemeralDuration,
     selectEphemeralChoice = this::selectEphemeralChoice,
-    noteDisplayed = { ids -> controllers.find<AfterReadController>()?.noteDisplayed(ids) },
-    consumeAfterReadOnExit = { controllers.find<AfterReadController>()?.consumeOnExit() },
+    noteDisplayed = { ids ->
+        translation.noteShown(ids)
+        controllers.find<AfterReadController>()?.noteDisplayed(ids)
+    },
+    consumeAfterReadOnExit = { if (controllers.find<AfterReadController>()?.consumeOnExit() == true) dismissImageViewer() },
     consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
+    noteViewOnceRevealed = { id -> controllers.find<AfterReadController>()?.noteViewOnceRevealed(id) },
+    leaveViewOnce = { id -> controllers.find<AfterReadController>()?.leaveViewOnce(id) ?: true },
     clearEffects = this::clearEffects,
     clearPanelEffects = this::clearPanelEffects,
     closeReplyThread = this::closeReplyThread,
@@ -527,12 +538,18 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     deleteSelectionForEveryone = this::deleteSelectionForEveryone,
     deleteSelectionForMe = this::deleteSelectionForMe,
     toggleStars = this::toggleStars,
-    onAudioLanguage = this::selectAudioLanguage,
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
     voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
     voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
     takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
+
+/** Les trois portes d'une vue unique lue dans sa bulle : révélée, refermée, quittée (#26446). */
+internal fun ChatHostActions.viewOnceConsumer(): ViewOnceConsumer = object : ViewOnceConsumer {
+    override fun consume(messageId: String) = consumeViewOnce(messageId)
+    override fun revealed(messageId: String) = noteViewOnceRevealed(messageId)
+    override fun leave(messageId: String): Boolean = leaveViewOnce(messageId)
+}
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */
 private const val EDITED_AUDIO_MIME = "audio/mp4"

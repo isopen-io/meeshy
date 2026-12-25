@@ -1,6 +1,5 @@
 package me.meeshy.app.feed
 
-import androidx.compose.foundation.background
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.positionInRoot
@@ -9,18 +8,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,14 +35,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +45,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -70,11 +56,9 @@ import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -85,11 +69,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.FeedMediaType
-import me.meeshy.sdk.model.PostReactionPaletteState
 import me.meeshy.sdk.model.PostReactionPick
-import me.meeshy.ui.component.reaction.PostReactionPalette
-import me.meeshy.ui.component.reaction.PostReactionPaletteAnchor
-import me.meeshy.ui.modifier.reactionPaletteTrigger
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.bubble.RichMessageText
@@ -97,7 +77,6 @@ import me.meeshy.ui.component.contentcard.PostTextContentCard
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.sdk.model.PostAbsenceReason
 import me.meeshy.ui.component.MeeshySkeletonBox
-import me.meeshy.ui.component.bubble.LanguageChip
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.chrome.leadingNavigationIcon
 import me.meeshy.ui.component.chrome.leadingNavigationLabel
@@ -105,13 +84,10 @@ import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
 import me.meeshy.ui.format.shortDateTimeLabel
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.component.bubble.RichMessageText
-import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
-import me.meeshy.ui.theme.hexColor
 import java.time.ZoneId
 import java.util.Locale
 
@@ -170,6 +146,7 @@ fun PostDetailScreen(
         onDispose { viewModel.endDwellSession() }
     }
 
+    ProvidePostShownMedia(state.post?.id.orEmpty()) {
     MeeshyBackground {
         Scaffold(
             topBar = {
@@ -231,13 +208,8 @@ fun PostDetailScreen(
                         onBack = onBack,
                     )
                     else -> PostDetailContent(
-                        post = state.post!!,
+                        source = state.post!!,
                         isReposted = state.isReposted,
-                        secondaryTranslation = state.secondaryTranslation,
-                        detailLanguageStrip = state.detailLanguageStrip,
-                        translatingCodes = state.translatingLanguages,
-                        onFlagTap = viewModel::onFlagTap,
-                        onSelectLanguage = viewModel::onLanguageSelected,
                         onOpenPost = onOpenPost,
                         onOpenReel = onOpenReel,
                         onOpenProfile = onOpenProfile,
@@ -257,6 +229,7 @@ fun PostDetailScreen(
             }
         }
     }
+    }
 
     state.quoteComposer?.let { composer ->
         QuoteComposerSheet(
@@ -270,13 +243,8 @@ fun PostDetailScreen(
 
 @Composable
 internal fun PostDetailContent(
-    post: FeedPostPresentation,
+    source: FeedPostPresentation,
     isReposted: Boolean,
-    secondaryTranslation: PostSecondaryTranslation?,
-    detailLanguageStrip: List<LanguageChip>,
-    translatingCodes: Set<String>,
-    onFlagTap: (String) -> Unit,
-    onSelectLanguage: (String) -> Unit,
     onOpenPost: (String) -> Unit,
     onOpenReel: (String) -> Unit,
     onOpenProfile: ((String) -> Unit)?,
@@ -289,11 +257,13 @@ internal fun PostDetailContent(
     onReact: (PostReactionPick) -> Unit,
     onBookmark: () -> Unit,
     onCommentNotice: suspend (CommentNotice) -> Unit,
-    commentsSection: @Composable () -> Unit = { PostCommentsSection(onNotice = onCommentNotice, support = post.commentCardSupport) },
+    commentsSection: @Composable () -> Unit = { PostCommentsSection(onNotice = onCommentNotice, support = source.commentCardSupport) },
     commentComposer: @Composable () -> Unit = { PostCommentsComposerBar() },
     snackbarHost: @Composable () -> Unit = {},
     onAuthorChipReveal: (Boolean) -> Unit = {},
 ) {
+    val reading = rememberPostReading(source)
+    val post = reading.post
     var viewportTop by remember { mutableFloatStateOf(0f) }
     var viewportBottom by remember { mutableFloatStateOf(0f) }
     val pageScroll = rememberScrollState()
@@ -305,15 +275,6 @@ internal fun PostDetailContent(
     val revealChip by rememberUpdatedState(onAuthorChipReveal)
     val unknownAuthor = stringResource(R.string.feed_unknown_author)
     var gallery by remember(post.id) { mutableStateOf<FeedGallery?>(null) }
-    var explorerOpen by rememberSaveable(post.id) { mutableStateOf(false) }
-    post.languageExplorer?.takeIf { explorerOpen }?.let { explorer ->
-        PostTranslationSheet(
-            explorer = explorer,
-            translating = translatingCodes,
-            onSelectLanguage = onSelectLanguage,
-            onDismiss = { explorerOpen = false },
-        )
-    }
     gallery?.let { opened -> FeedImageViewerHost(gallery = opened, onDismiss = { gallery = null }) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned {
@@ -389,15 +350,9 @@ internal fun PostDetailContent(
                             PostTextContentCard(text = post.content, postId = post.id)
                         }
 
-                        PostSecondaryTranslationPanel(secondaryTranslation)
-
-                        if (detailLanguageStrip.isNotEmpty() || post.languageExplorer != null) {
+                        reading.row?.takeIf { it.hasAction && !post.showsReelCard }?.let { translation ->
                             Spacer(Modifier.height(MeeshySpacing.sm))
-                            DetailLanguageStrip(
-                                chips = detailLanguageStrip,
-                                onChipTap = onFlagTap,
-                                onOpenExplorer = post.languageExplorer?.let { { explorerOpen = true } },
-                            )
+                            SocialTranslationMark(translation)
                         }
 
                         val scenes = post.scenes
@@ -433,6 +388,7 @@ internal fun PostDetailContent(
                                 onOpenReel = onOpenReel,
                                 showsActions = false,
                                 captionLines = DETAIL_CAPTION_LINES,
+                                translation = reading.row,
                                 onOpenProfile = onOpenProfile,
                             )
                         } ?: FeedPostQuoteAndReel(post = post, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
@@ -532,50 +488,6 @@ private fun PostReachLine(post: FeedPostPresentation) {
             }
             Icon(icon, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(14.dp))
             Text(text = figure, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DetailLanguageStrip(
-    chips: List<LanguageChip>,
-    onChipTap: (String) -> Unit,
-    onOpenExplorer: (() -> Unit)? = null,
-) {
-    FlowRow(
-        verticalArrangement = Arrangement.Center,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        PostTranslationsBadge(onOpenExplorer)
-        chips.forEach { chip ->
-            val info = chip.info
-            val accent = info?.colorHex
-                ?.let(::hexColor)
-                ?.takeIf { it != Color.Unspecified }
-                ?: MeeshyTheme.tokens.textSecondary
-            val flag = info?.flag ?: chip.code.uppercase()
-            val label = info?.name ?: chip.code
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(if (chip.isActive) accent.copy(alpha = 0.16f) else Color.Transparent)
-                    .clickable { onChipTap(chip.code) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                    .semantics(mergeDescendants = true) { contentDescription = label },
-            ) {
-                Text(text = flag, style = MaterialTheme.typography.labelSmall)
-                if (chip.isActive && info != null) {
-                    Text(
-                        text = info.nativeName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 3.dp),
-                    )
-                }
-            }
         }
     }
 }

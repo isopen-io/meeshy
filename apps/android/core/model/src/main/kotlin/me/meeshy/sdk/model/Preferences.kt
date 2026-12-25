@@ -375,6 +375,10 @@ data class ApplicationPreferences(
     val betaFeaturesEnabled: Boolean = false,
     // #4578 — gardée par un consentement : jamais vraie par défaut.
     val telemetryEnabled: Boolean = false,
+    /** `original` | `translated` ; absent = la personne n'a rien choisi, et l'original s'affiche (#26314). */
+    val translationDisplay: String? = null,
+    /** La langue vers laquelle ce mode traduit : celle de l'interface au moment du réglage. */
+    val translationLanguage: String? = null,
     val dataProcessingConsentAt: String? = null,
     val voiceDataConsentAt: String? = null,
     val voiceProfileConsentAt: String? = null,

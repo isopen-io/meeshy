@@ -6,9 +6,14 @@ import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostMedia
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class CommentPresentationAudioTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(override val systemLanguage: String?) : LanguageResolver.ContentLanguagePreferences {
         override val regionalLanguage: String? = null

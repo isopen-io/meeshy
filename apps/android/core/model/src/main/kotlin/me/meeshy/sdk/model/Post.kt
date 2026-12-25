@@ -5,7 +5,9 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.PrismCandidate
 import me.meeshy.sdk.lang.PrismTranslationResolver
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.lang.resolveLastMessagePreview
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** A post author — port of APIAuthor (PostModels.swift). */
 @Serializable
@@ -146,6 +148,10 @@ data class ApiRepostOf(
     val expiresAt: String? = null,
     /** Le post SOURCE a fermé ses commentaires (#16541) : une republication hérite de la fermeture. Absent = ouverts. */
     val commentsDisabled: Boolean = false,
+    /** L'auteur du post SOURCE laisse garder son rendu dans le Kernel d'un autre (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean = false,
+    /** La publication SOURCE est elle-même la copie d'une source éphémère d'un autre ; absent d'une vieille passerelle = non. */
+    val copiesEphemeralSource: Boolean = false,
 )
 
 /** A comment on a post — port of APIPostComment (PostModels.swift). */
@@ -274,6 +280,15 @@ data class ApiPost(
     val rankingSource: String? = null,
     /** L'auteur (ou la modération) a fermé les commentaires de CE post (#16541) ; absent d'une vieille passerelle = ouverts. */
     val commentsDisabled: Boolean = false,
+    /** L'auteur laisse les autres garder le RENDU de cette œuvre dans leur Kernel (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean = false,
+    /** La source d'un repartage ; servie sans [repostOf], elle a été retirée. */
+    val repostOfId: String? = null,
+    /**
+     * La COPIE d'une source éphémère : ses médias et sa scène viennent d'un autre auteur, même quand la source a été détachée
+     * (iOS `APIPost.copiesEphemeralSource`). La passerelle ne le sert que vrai : absent vaut faux.
+     */
+    val copiesEphemeralSource: Boolean = false,
 )
 
 /** Les liens suivis servis : la carte hissée si non vide, sinon celle de `metadata`. */
@@ -290,12 +305,13 @@ val ApiPost.servedTrackingLinks: List<TrackedLink>?
 internal fun Map<String, ApiPostTranslationEntry>?.preferredEntry(
     prefs: LanguageResolver.ContentLanguagePreferences,
     originalLanguage: String?,
+    kind: ContentKind,
 ): ApiPostTranslationEntry? {
     val translations = this?.takeIf { it.isNotEmpty() } ?: return null
     return PrismTranslationResolver.resolve(
         originalLanguage = originalLanguage,
         candidates = translations.map { (language, entry) -> PrismCandidate(language = language, value = entry) },
-        preferredLanguages = ReaderPrism.resolve(prefs),
+        preferredLanguages = ReaderPrism.displayed(prefs, kind),
         isServable = { it.text.isNotBlank() },
     )?.value
 }
@@ -305,11 +321,11 @@ internal fun Map<String, ApiPostTranslationEntry>?.preferredEntry(
  * or the original [content] when no translation targets a preferred language.
  */
 fun ApiPost.displayContent(prefs: LanguageResolver.ContentLanguagePreferences): String =
-    translations.preferredEntry(prefs, originalLanguage)?.text ?: content.orEmpty()
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.POST)?.text ?: content.orEmpty()
 
 /** True when the displayed content is a translation rather than the original. */
 fun ApiPost.isTranslated(prefs: LanguageResolver.ContentLanguagePreferences): Boolean =
-    translations.preferredEntry(prefs, originalLanguage) != null
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.POST) != null
 
 /**
  * Content to display for a reposted/quoted post under the Prisme Linguistique:
@@ -318,7 +334,7 @@ fun ApiPost.isTranslated(prefs: LanguageResolver.ContentLanguagePreferences): Bo
  * — the embedded post is prism-translated like any other post.
  */
 fun ApiRepostOf.displayContent(prefs: LanguageResolver.ContentLanguagePreferences): String =
-    translations.preferredEntry(prefs, originalLanguage)?.text ?: content.orEmpty()
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.POST)?.text ?: content.orEmpty()
 
 /**
  * La langue dans laquelle [displayContent] est servi : celle de la traduction élue par le Prisme, sinon la langue d'origine du
@@ -329,7 +345,7 @@ fun ApiRepostOf.servedLanguage(prefs: LanguageResolver.ContentLanguagePreference
     val served = PrismTranslationResolver.resolve(
         originalLanguage = originalLanguage,
         candidates = translations.map { (language, entry) -> PrismCandidate(language = language, value = entry) },
-        preferredLanguages = ReaderPrism.resolve(prefs),
+        preferredLanguages = ReaderPrism.displayed(prefs, ContentKind.POST),
         isServable = { it.text.isNotBlank() },
     )
     return served?.language ?: originalLanguage
@@ -337,7 +353,7 @@ fun ApiRepostOf.servedLanguage(prefs: LanguageResolver.ContentLanguagePreference
 
 /** True when the reposted post's displayed content is a translation, not the original. */
 fun ApiRepostOf.isTranslated(prefs: LanguageResolver.ContentLanguagePreferences): Boolean =
-    translations.preferredEntry(prefs, originalLanguage) != null
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.POST) != null
 
 /**
  * Content to display for a comment under the Prisme Linguistique: the preferred
@@ -346,11 +362,11 @@ fun ApiRepostOf.isTranslated(prefs: LanguageResolver.ContentLanguagePreferences)
  * prism-translated like any other content.
  */
 fun ApiPostComment.displayContent(prefs: LanguageResolver.ContentLanguagePreferences): String =
-    translations.preferredEntry(prefs, originalLanguage)?.text ?: content
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.COMMENT)?.text ?: content
 
 /** True when the comment's displayed content is a translation, not the original. */
 fun ApiPostComment.isTranslated(prefs: LanguageResolver.ContentLanguagePreferences): Boolean =
-    translations.preferredEntry(prefs, originalLanguage) != null
+    translations.preferredEntry(prefs, originalLanguage, ContentKind.COMMENT) != null
 
 /** A viewer of a post — port of APIPostViewer (PostModels.swift). */
 @Serializable

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.google.common.truth.Truth.assertThat
-import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.StoryComment
 import me.meeshy.sdk.model.StoryCommentStatus
 import me.meeshy.sdk.model.StoryCommentsState
@@ -43,7 +42,6 @@ class StoryCommentsOverlayComposeTest {
         row = StoryCommentRowCallbacks(
             onReply = { replied += it.id },
             onReact = { id, emoji -> reacted += id to emoji },
-            onToggleOriginal = {},
             onCommitEdit = { _, _ -> },
             onDelete = {},
             onRequestRemove = {},
@@ -140,7 +138,7 @@ class StoryCommentsOverlayComposeTest {
 
     @Test
     fun `an emoji-only comment grows like a message bubble`() {
-        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(comment("a").copy(content = "🎉🎉")), hasLoaded = true)))
+        show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(comment("a").copy(originalContent = "🎉🎉")), hasLoaded = true)))
 
         compose.onNodeWithTag(StoryCommentEmojiTag, useUnmergedTree = true).assertIsDisplayed()
         compose.onAllNodesWithTag(StoryCommentTextTag, useUnmergedTree = true).assertCountEquals(0)

@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">Choisir la langue d\'envoi du message</string>
     <string name="add_participant_add_button">Ajouter</string>
     <string name="add_participant_close">Fermer</string>
     <string name="add_participant_member_badge">Membre</string>
@@ -16,7 +15,6 @@
     <string name="attachment_stage_loading">Chargement en cours</string>
     <string name="attachment_stage_thumbnailing">Aperçu</string>
     <string name="attachment_sticker">Sticker</string>
-    <string name="audio_fullscreen_language_choose">Traduire l\'audio</string>
     <string name="banned_members_lift">Lever le bannissement</string>
     <string name="banned_members_title">Bannis (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d sur %3$d</string>
@@ -61,7 +59,6 @@
     <string name="chat_clipboard_title">Contenu du presse-papiers</string>
     <string name="chat_composer_closed">Cette conversation a été fermée</string>
     <string name="chat_composer_edit_title">Modifier le message</string>
-    <string name="chat_composer_language">Langue du message</string>
     <string name="chat_composer_minor_global">Global s\'ouvre à l\'écriture à tes 18 ans</string>
     <string name="chat_composer_reply_a11y">Réponse à %1$s : %2$s</string>
     <string name="chat_composer_reply_file">Fichier</string>
@@ -104,11 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">Le message d’origine n’est plus disponible.</string>
     <string name="chat_exit_blocked_title">Ce message ne sort pas de Meeshy</string>
     <string name="chat_exit_blocked_understood">Compris</string>
-    <string name="chat_explorer_original_banner">Original • %1$s</string>
-    <string name="chat_explorer_retranslate">Retraduire</string>
-    <string name="chat_explorer_retranslate_a11y">Retraduire</string>
-    <string name="chat_explorer_title">Langues</string>
-    <string name="chat_explorer_translate">Traduire</string>
     <plurals name="chat_forward_members">
         <item quantity="one">%1$d membre</item>
         <item quantity="many">%1$d membres</item>
@@ -212,8 +204,12 @@
     <string name="composer_files_filter_documents">Documents</string>
     <string name="composer_files_filter_media">Médias</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">Publications</string>
     <string name="composer_files_filter_recents">Récents</string>
+    <string name="composer_files_filter_reels">Réels</string>
     <string name="composer_files_filter_row">Filtrer les fichiers</string>
+    <string name="composer_files_filter_scenes">Scènes</string>
+    <string name="composer_files_filter_stories">Stories</string>
     <string name="composer_files_marks">Défiler par date</string>
     <string name="composer_files_offline">Pas de connexion</string>
     <string name="composer_files_preparing">Préparation du fichier</string>
@@ -222,6 +218,16 @@
     <string name="composer_files_search">Rechercher un fichier</string>
     <string name="composer_files_sent">Envoyé</string>
     <string name="composer_files_yesterday">hier</string>
+    <string name="composer_gallery_density_standard">Taille d\'origine</string>
+    <string name="composer_gallery_density_value">%1$d par rangée</string>
+    <string name="composer_gallery_deselect">Désélectionner</string>
+    <string name="composer_gallery_fewerImages">Moins d\'images</string>
+    <string name="composer_gallery_moreImages">Plus d\'images</string>
+    <string name="composer_gallery_search_placeholder">Date, album, vidéos…</string>
+    <string name="composer_gallery_video_back">Reculer de 10 secondes</string>
+    <string name="composer_gallery_video_forward">Avancer de 10 secondes</string>
+    <string name="composer_gallery_video_pause">Pause</string>
+    <string name="composer_gallery_video_play">Lire la vidéo</string>
     <string name="composer_mention_door">Mentionner</string>
     <string name="composer_panel_attach_a11y_hint">Le joint au message</string>
     <string name="composer_panel_joined_rank">Joint, numéro %1$d</string>
@@ -241,6 +247,9 @@
     <string name="composer_recent_alreadyAttached">Déjà dans les pièces jointes</string>
     <string name="composer_recent_cancelSelection">Annuler</string>
     <string name="composer_recent_edit">Éditer</string>
+    <string name="composer_recent_filter_favorites">Favoris</string>
+    <string name="composer_recent_filter_images">Images</string>
+    <string name="composer_recent_filter_videos">Vidéos</string>
     <string name="composer_recent_grantAccess">Autoriser l\'accès aux photos</string>
     <string name="composer_recent_grantAccess_hint">Pour retrouver vos médias récents ici</string>
     <string name="composer_recent_keepSelection">Kernel</string>
@@ -249,6 +258,14 @@
     <string name="composer_recording_placeholder">Écrire…</string>
     <string name="composer_reduce">Réduire</string>
     <string name="composer_save_edit">Enregistrer les modifications</string>
+    <string name="composer_scenes_empty">Aucun média dans tes Scènes</string>
+    <string name="composer_scenes_error">Impossible de charger tes médias</string>
+    <string name="composer_scenes_kind_post">Publication</string>
+    <string name="composer_scenes_kind_reel">Réel</string>
+    <string name="composer_scenes_kind_story">Story</string>
+    <string name="composer_scenes_no_match">Aucune publication ne contient « %1$s »</string>
+    <string name="composer_scenes_position">%1$d sur %2$d</string>
+    <string name="composer_scenes_search">Chercher dans mes publications</string>
     <string name="composer_text_emojis_insert">Insérer %1$s</string>
     <string name="composer_text_emojis_row">Emojis suggérés</string>
     <string name="composer_wand_appearance">Apparition</string>
@@ -355,6 +372,10 @@
     <string name="conversation_options_tag_placeholder">Ajouter un tag…</string>
     <string name="conversation_options_tag_remove">Retirer le tag %1$s</string>
     <string name="conversation_options_tags">Étiquettes</string>
+    <string name="conversation_options_translation">Traduction</string>
+    <string name="conversation_options_translation_inherit">Comme le réglage général</string>
+    <string name="conversation_options_translation_original">Toujours l’original</string>
+    <string name="conversation_options_translation_translated">Toujours traduire</string>
     <string name="conversation_options_unarchive">Désarchiver</string>
     <string name="conversation_options_unarchive_title">Désarchiver la conversation ?</string>
     <string name="conversation_settings_announcement">Mode annonce</string>
@@ -677,7 +698,6 @@
     <string name="message_detail_views_read_empty">Personne n\'a lu ce message</string>
     <string name="message_detail_views_sent">Envoyé</string>
     <string name="message_menu_more">Plus…</string>
-    <string name="message_translation_e2ee_serverRefused">Chiffrée de bout en bout : traduite sur votre appareil, jamais par le serveur.</string>
     <string name="participant_profile_capabilities">Dans cette conversation</string>
     <string name="participant_profile_entry_link_expires">Expire le</string>
     <string name="participant_profile_entry_link_inactive">Ce lien a été désactivé</string>
@@ -859,7 +879,6 @@
     <string name="transcription_fiche_speakers">%1$d locuteurs détectés</string>
     <string name="transcription_fiche_transcribe">Transcrire</string>
     <string name="transcription_fiche_translations">Traductions audio</string>
-    <string name="translation_audio_error">La traduction audio a échoué. Réessayez.</string>
     <string name="unban_withheld_community_admission_failed">L\'entrée dans la communauté a échoué : la personne n\'y revient pas. Réessayez.</string>
     <string name="unban_withheld_community_budget">Trop d\'ajouts récents dans la communauté : la personne n\'y revient pas encore.</string>
     <string name="unban_withheld_community_invite_forbidden">Seuls les admins de cette communauté privée peuvent y faire revenir quelqu\'un.</string>

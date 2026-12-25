@@ -33,6 +33,7 @@ import me.meeshy.ui.icons.MeeshyIcons
 internal fun ComposerMoreMenu(
     entries: List<ComposerMoreEntry>,
     animated: Boolean,
+    keepingAllowed: Boolean,
     exportEnabled: Boolean,
     anchor: @Composable (expanded: Boolean, open: () -> Unit) -> Unit = { expanded, open ->
         SceneRoundButton(MeeshyIcons.MoreHorizontal, stringResource(R.string.stories_scene_overflow_menu), open, active = expanded)
@@ -45,14 +46,18 @@ internal fun ComposerMoreMenu(
         anchor(expanded) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             entries.forEach { entry ->
-                val checked = entry == ComposerMoreEntry.ANIMATION && animated
+                val checked = when (entry) {
+                    ComposerMoreEntry.ANIMATION -> animated
+                    ComposerMoreEntry.ALLOW_KEEPING -> keepingAllowed
+                    else -> null
+                }
                 val tint = if (entry.isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 DropdownMenuItem(
                     text = { Text(stringResource(entry.labelRes()), color = tint) },
                     leadingIcon = { Icon(entry.glyph(), contentDescription = null, tint = tint) },
-                    trailingIcon = if (checked) ({ Icon(MeeshyIcons.Check, contentDescription = null) }) else null,
+                    trailingIcon = if (checked == true) ({ Icon(MeeshyIcons.Check, contentDescription = null) }) else null,
                     enabled = entry.export == null || exportEnabled,
-                    modifier = Modifier.semantics { if (entry == ComposerMoreEntry.ANIMATION) selected = checked },
+                    modifier = Modifier.semantics { checked?.let { selected = it } },
                     onClick = {
                         expanded = false
                         onPick(entry)
@@ -78,6 +83,7 @@ internal fun ComposerMoreEntry.glyph(): ImageVector = when (this) {
     ComposerMoreEntry.HASHTAGS -> MeeshyIcons.Tag
     ComposerMoreEntry.SAVE_TO_PHOTOS -> MeeshyIcons.Download
     ComposerMoreEntry.SHARE -> MeeshyIcons.Share
+    ComposerMoreEntry.ALLOW_KEEPING -> MeeshyIcons.Lock
 }
 
 internal fun ComposerMoreEntry.labelRes(): Int = when (this) {
@@ -95,4 +101,5 @@ internal fun ComposerMoreEntry.labelRes(): Int = when (this) {
     ComposerMoreEntry.HASHTAGS -> R.string.composer_rail_hashtag
     ComposerMoreEntry.SAVE_TO_PHOTOS -> R.string.stories_scene_overflow_save
     ComposerMoreEntry.SHARE -> R.string.composer_more_share
+    ComposerMoreEntry.ALLOW_KEEPING -> R.string.composer_more_allowKeeping
 }

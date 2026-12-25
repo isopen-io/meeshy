@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { VOICE_RECORDING_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
+import { ComposeLanguageSheet } from './compose-language-control';
 import { ComposerLanguagePill } from './composer-language-pill';
 import { ComposerLine, type ComposerLineRight } from './composer-line';
 import { ComposerWandButton } from './composer-wand-button';
@@ -56,6 +57,7 @@ import { useDraftPieces, type DraftPiecesPort } from '@/lib/view/use-draft-piece
 import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
+import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
 import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
@@ -86,7 +88,6 @@ import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request
  * `ComposerTray` ci-dessous : elle ne pèse sur le chunk du fil que si un
  * lecteur touche la pastille.
  */
-const LanguageSheet = lazy(() => import('./language-sheet').then((m) => ({ default: m.LanguageSheet })));
 
 /**
  * LE COMPOSEUR.
@@ -120,13 +121,6 @@ const ComposerEmojiRail = lazy(() => loadEmojiRail().then((m) => ({ default: m.C
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
-/** IDENTITÉ STABLE pour l'appelant qui omet `preferred` (les témoins, surtout)
- * — un `[]` littéral en valeur par défaut serait reconstruit à CHAQUE rendu
- * et invaliderait le `useMemo` de `useComposeLanguage` en boucle (CLAUDE.md §
- * Prisme, cycle 123 : « son IDENTITÉ change à chaque rendu chez tout hôte qui
- * le construit en ligne »). */
-const NO_PREFERRED_LANGUAGES: readonly string[] = [];
-
 type DraftNow = {
   readonly text: string;
   readonly pending: readonly PendingAttachment[];
@@ -146,7 +140,6 @@ const EMPTY_DRAFT: DraftNow = { text: '', pending: [], place: null };
  * motif que les 40+ écrans à venir copieront, il doit être juste ICI.
  */
 export const Composer = memo(function Composer({
-  preferred = NO_PREFERRED_LANGUAGES,
   onSend,
   onTextChange,
   replyTo,
@@ -163,12 +156,6 @@ export const Composer = memo(function Composer({
   voicemail,
   draftPieces,
 }: {
-  /** LE PRISME DU LECTEUR (#5828) — repli de la langue d'écriture quand
-   * aucune détection ne tranche : `useComposeLanguage` lit `preferred[0]`,
-   * jamais `preferred` en bloc. Un tableau MÉMOÏSÉ côté hôte
-   * (`useReaderLanguages`, `thread.tsx`), jamais reconstruit en ligne
-   * (CLAUDE.md § Prisme, cycle 123). */
-  preferred?: readonly string[];
   onSend: (payload: {
     text: string;
     attachments: readonly PendingAttachment[];
@@ -311,16 +298,9 @@ export const Composer = memo(function Composer({
   const hasReply = replyTo !== undefined;
   const isRecording = recorder.state.status === 'recording';
 
-  /**
-   * LA LANGUE D'ÉCRITURE (#5828) — décide ce qui PART, jamais le rang 1 du
-   * Prisme du LECTEUR. `compose.language` est LA valeur envoyée ; la pastille
-   * n'affiche jamais autre chose (loi 4 : elle ne ment pas).
-   *
-   * `initialLanguage: draft?.language` (#6175) — le brouillon restauré pose
-   * la langue COURANTE au montage, jamais ÉPINGLÉE : une détection franche
-   * la déplace encore (§ T7 de la spécification).
-   */
-  const compose = useComposeLanguage({ preferred, ...(draft?.language === undefined ? {} : { initialLanguage: draft.language }) });
+  /* LA LANGUE D'ÉCRITURE (#26317) : l'interface, ou le choix de l'auteur ; la pastille dit ce qui partira. */
+  const compose = useComposeLanguage({ initialLanguage: draft?.language });
+  const gate = useComposeLanguageQuestion(compose, 'message');
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const languagePillRef = useRef<HTMLButtonElement>(null);
 
@@ -490,7 +470,7 @@ export const Composer = memo(function Composer({
     draftNow.current = EMPTY_DRAFT;
     setText('');
     onTextChange?.('');
-    compose.setText(''); // Le vidage réinitialise la détection (miroir `TextAnalyzer` texte vidé).
+    compose.setText('');
     setPending([]);
     setPanelOpen(false);
     setAboveAddRoom(0);
@@ -511,22 +491,18 @@ export const Composer = memo(function Composer({
     locator.clear();
   };
 
-  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending, textScaleStep = 0) => {
+  const send = (value: string, attachments: readonly PendingAttachment[], textScaleStep: number, language: string) => {
     const own = value.trim();
     const { place } = draftNow.current;
     if (!own && attachments.length === 0 && place === null) return;
     const keepFocus = document.activeElement === field.current;
-    // LA VALEUR AFFICHÉE EST CELLE QUI PART (#5828, Q2) — capturée AVANT
-    // `resetAfterSend`, qui vide le texte et donc changerait ce que
-    // `compose.language` rendrait si on le relisait après.
-    const language = compose.language;
     const origin = textOrigin.current;
     /* LE PALIER DE TAILLE (#23153) décrit CE message : il part seul s'il le faut, et ne survit pas à l'envoi. */
     const protection = textScaleStep === 0 ? effective : { ...effective, textScaleStep };
     onSend({ text: own, attachments, language, protection, place, ...(origin === undefined ? {} : { origin }) });
     scale.preview(0);
     wand.recordSent();
-    compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
+    compose.noteSent();
     resetAfterSend({ keepFocus });
   };
 
@@ -690,18 +666,28 @@ export const Composer = memo(function Composer({
      la prise emporte TOUT (texte + tiroir + ce vocal), lu au retour de l'arrêt : le brouillon tel qu'il est alors. */
   const sendLatest = useRef(send);
   sendLatest.current = send;
+  const askLatest = useRef(gate.ask);
+  askLatest.current = gate.ask;
   const voice = useComposerVoice({
     recorder,
     attach: (attachment) => setPending((prev) => addPendingAttachment(prev, attachment)),
     sendWith: (attachment) => {
       const { text: now, pending: pieces } = draftNow.current;
-      sendLatest.current(now, attachment === null ? pieces : addPendingAttachment(pieces, attachment));
+      askLatest.current(
+        now,
+        (language) => sendLatest.current(now, attachment === null ? pieces : addPendingAttachment(pieces, attachment), 0, language),
+        () => {
+          if (attachment !== null) setPending((prev) => addPendingAttachment(prev, attachment));
+        },
+      );
     },
   });
   /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. Le
    * brouillon part TEL QU'IL EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
   const submit = (textScaleStep: number | null = null) =>
-    isRecording ? voice.sendNow() : send(draftNow.current.text, draftNow.current.pending, textScaleStep ?? 0);
+    isRecording
+      ? voice.sendNow()
+      : gate.ask(draftNow.current.text, (language) => sendLatest.current(draftNow.current.text, draftNow.current.pending, textScaleStep ?? 0, language));
 
   /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
   const [observeRow, rowSize] = useElementSize();
@@ -798,22 +784,15 @@ export const Composer = memo(function Composer({
         ) : null}
       </ComposerBand>
 
+      {gate.question}
       {languageSheetOpen ? (
-        <Suspense fallback={null}>
-          <LanguageSheet
-            title={translate(currentInterfaceLanguage(), 'languageSheet.title.write')}
-            selected={compose.language}
-            onSelect={(code) => {
-              compose.choose(code);
-              setLanguageSheetOpen(false);
-              field.current?.focus();
-            }}
-            onClose={() => {
-              setLanguageSheetOpen(false);
-              field.current?.focus();
-            }}
-          />
-        </Suspense>
+        <ComposeLanguageSheet
+          compose={compose}
+          onClose={() => {
+            setLanguageSheetOpen(false);
+            field.current?.focus();
+          }}
+        />
       ) : null}
 
       {emojiSheetOpen ? (

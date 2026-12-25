@@ -12,8 +12,8 @@ import me.meeshy.core.kernel.service.KernelCategory
 
 /**
  * L'assistant de création, tenu par le coffre et donc par le ViewModel (#23918), miroir de `KernelVaultModel+Setup`
- * d'iOS. Ses codes ne vivent qu'en mémoire : une recréation de l'écran le retrouve à la même étape, la fin du processus
- * l'oublie. La création court sur la portée du coffre, qui survit à l'écran.
+ * d'iOS. Ses codes ne vivent qu'en mémoire : une recréation de l'écran le retrouve à la même étape, une sortie du Kernel
+ * ([pageLeft]) et la fin du processus l'oublient. La création court sur la portée du coffre, qui survit à l'écran.
  */
 public class KernelSetupAssistant internal constructor(private val vault: KernelVault) {
     private val mutable = MutableStateFlow(KernelSetupFlow())
@@ -32,6 +32,12 @@ public class KernelSetupAssistant internal constructor(private val vault: Kernel
     public fun finish() {
         mutable.value = KernelSetupFlow()
     }
+
+    /** On a quitté le Kernel, ou sa session a pris fin : un assistant pas encore créé repart de zéro, sans aucun code. */
+    internal fun pageLeft() = update(KernelSetupFlow::pageLeft)
+
+    /** Le pavé qui reprend les codes en attente paraît ([KernelVault.codePadShown]). */
+    public suspend fun codePadShown(): Unit = vault.codePadShown()
 
     /** « Prêt » n'a de sens que dans le Kernel ouvert : refermé, on rend sa porte. */
     public fun settle() {

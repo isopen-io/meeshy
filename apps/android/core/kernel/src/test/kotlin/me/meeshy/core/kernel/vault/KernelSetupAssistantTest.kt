@@ -18,8 +18,8 @@ import me.meeshy.core.kernel.service.KernelCategoryMode
 import org.junit.Test
 
 /**
- * #23918 — l'assistant vit avec le coffre, donc avec le ViewModel : ni une recréation de l'écran ni une sortie ne
- * perdent l'étape ou la création en cours. Rien n'en passe par un Bundle ni par le disque.
+ * #23918 — l'assistant vit avec le coffre, donc avec le ViewModel : une recréation de l'écran ne perd pas l'étape, une
+ * sortie ne perd que ce qui n'est pas encore en création. Rien n'en passe par un Bundle ni par le disque.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class KernelSetupAssistantTest {
@@ -44,7 +44,7 @@ class KernelSetupAssistantTest {
         vault.refresh()
         vault.setup.update(::toConfirm)
 
-        vault.screenLeft()
+        vault.screenLeft(isRecreating = true)
         advanceUntilIdle()
 
         assertThat(vault.step).isEqualTo(KernelSetupStep.ConfirmCode)
@@ -213,5 +213,73 @@ class KernelSetupAssistantTest {
     private companion object {
         const val CODE = "849273"
         const val OWN = "975318"
+    }
+
+    @Test
+    fun `quitter le Kernel oublie le code choisi, a chaque etape d'avant la creation`() = runTest {
+        val steps: List<(KernelSetupFlow) -> KernelSetupFlow> = listOf(::toConfirm, ::toCategories, { toCategories(it).toggle(KernelCategory.VIDEO).finishCategories() })
+        steps.forEach { step ->
+            val vault = vault(FakeGateway())
+            vault.setup.update(step)
+
+            vault.leave().join()
+
+            assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
+        }
+    }
+
+    @Test
+    fun `changer d'onglet oublie le code choisi, seule une recreation de l'ecran le garde`() = runTest {
+        val vault = vault(FakeGateway())
+        vault.setup.update(::toConfirm)
+
+        vault.screenLeft(isRecreating = false).join()
+
+        assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
+    }
+
+    /** Aucune clé ni aucun travail en vol : l'arrière-plan n'avait rien à verrouiller, et gardait le code tapé. */
+    @Test
+    fun `l'arriere-plan oublie le code choisi, meme sans rien a verrouiller`() = runTest {
+        val vault = vault(FakeGateway())
+        vault.setup.update(::toCategories)
+
+        assertThat(vault.wentToBackground()).isNull()
+
+        assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
+    }
+
+    @Test
+    fun `une session finie oublie l'assistant, une creation manquee ne garde pas son code`() = runTest {
+        val vault = vault(FakeGateway())
+        vault.setup.update { toCategories(it).finishCategories().creationFailed() }
+
+        vault.forgetKeys()
+
+        assertThat(vault.setup.flow.value.code).isNull()
+        assertThat(vault.setup.inProgress).isFalse()
+    }
+
+    @Test
+    fun `une creation en vol et des codes a poser survivent a la sortie`() = runTest {
+        val creating = vault(FakeGateway())
+        creating.setup.update { withVideoCode(it) }
+        creating.leave().join()
+        assertThat(creating.step).isEqualTo(KernelSetupStep.Creating)
+
+        creating.setup.update { it.created(remaining = it.categoryCodes) }
+        creating.leave().join()
+        assertThat(creating.step).isEqualTo(KernelSetupStep.OwnCodesPending)
+        assertThat(creating.setup.flow.value.categoryCodes).containsKey(KernelCategory.VIDEO)
+    }
+
+    @Test
+    fun `revenir jusqu'a la presentation ne garde aucun code`() {
+        var flow = toConfirm(KernelSetupFlow())
+        repeat(3) { flow = flow.back() }
+        assertThat(flow.step).isEqualTo(KernelSetupStep.Welcome)
+        assertThat(flow.code).isNull()
+        assertThat(flow.draft).isEmpty()
+        assertThat(flow.kind).isEqualTo(KernelCodeKind.DIGITS)
     }
 }

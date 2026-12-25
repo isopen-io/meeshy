@@ -90,7 +90,7 @@ class KernelKeepRetriesTest {
 
         override fun unconfirmed() = Unit
 
-        override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) = Unit
+        override fun refused(reason: KernelKeepRefusal, name: String?, forget: () -> Unit, retry: () -> Unit) = Unit
 
         override fun retryWithdrawn() {
             offered?.let(center::dismiss)

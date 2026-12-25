@@ -286,6 +286,23 @@ export function createSharedWriteRateLimitPreHandler() {
   };
 }
 
+/** `POST /translation-quality` : un geste, un compteur ; assez large pour lire vite. La part d'une personne sur une paire se borne par jour, dans la route (#26319). */
+export function createTranslationQualityRateLimitConfig(): object {
+  return withUserKeyedFailClosed({
+    max: 60,
+    timeWindow: '1 minute',
+    keyGenerator: (request: FastifyRequest) => {
+      const authContext = (request as UnifiedAuthRequest).authContext;
+      return `translation-quality:${authContext?.userId ?? `ip:${request.ip}`}`;
+    },
+    errorResponseBuilder: () => ({
+      success: false,
+      error: 'Trop de signalements. Veuillez patienter.',
+      statusCode: 429,
+    }),
+  });
+}
+
 /** `GET /translation-requests` relit jusqu'à 50 contenus : une app le lit à son retour, pas en boucle (#26312). */
 export function createTranslationRequestsReadRateLimitConfig(): object {
   return withUserKeyedFailClosed({

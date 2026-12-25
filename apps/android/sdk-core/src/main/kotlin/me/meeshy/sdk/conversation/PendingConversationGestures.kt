@@ -91,6 +91,7 @@ private fun ApiConversation.replayingPrefs(queued: List<ConversationPrefsPayload
             isMuted = snapshot.isMuted,
             isArchived = snapshot.isArchived,
             mentionsOnly = snapshot.mentionsOnly,
+            translationDisplay = snapshot.translationDisplay ?: prefs.translationDisplay,
             categoryId = if (snapshot.clearCategory) null else snapshot.categoryId ?: prefs.categoryId,
             customName = snapshot.customName ?: prefs.customName,
             reaction = snapshot.reaction ?: prefs.reaction,

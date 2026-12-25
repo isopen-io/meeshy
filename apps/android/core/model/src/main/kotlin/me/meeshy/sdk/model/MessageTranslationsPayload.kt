@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /**
  * `data` de `GET /messages/{id}/translations` : un OBJET qui range la liste sous `translations` à côté des métadonnées du
- * message — pas un tableau nu (miroir de `TranslationsPayload` de `MessageLanguageDetailView`, iOS). Seuls les deux champs
+ * message — pas un tableau nu. Seuls les deux champs
  * lus sont déclarés : une ligne sans langue ou sans texte est écartée, jamais une erreur de décodage.
  */
 @Serializable

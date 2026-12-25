@@ -898,6 +898,7 @@ await checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' })
  * la bulle d'un vocal ouvre la page audio, servie au Prisme du lecteur ; lecture,
  * pause, vocal suivant et Échap, sur les vraies pistes décodées par Chromium.
  */
+await checkAudioFullscreen({ browser, BASE, expect, setScheme, scheme: 'light' });
 await checkAudioFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' });
 /* #21668 — à 360 × 740, au repos, aucun contrôle de la page audio n'est coupé ni recouvert, dans les deux sens d'écriture. */
 await checkAudioFullscreenNarrow({ browser, BASE, expect, setScheme, scheme: 'dark', locale: 'fr-FR' });

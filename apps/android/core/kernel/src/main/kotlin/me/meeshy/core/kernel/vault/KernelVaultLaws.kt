@@ -91,6 +91,16 @@ public object KernelPhases {
         }
     }
 
+    /** La pause que porte un refus, en heure de l'appareil ; `null` s'il n'en porte pas, ou qu'elle est passée. */
+    public fun servedPause(error: KernelServiceError, now: Long): KernelPhase.PausedUntil? {
+        val (until, failures) = when (error) {
+            is KernelServiceError.WrongCode -> error.failure.takeIf { !it.destroyed }?.let { it.lockedUntil to it.consecutiveFailures }
+            is KernelServiceError.Locked -> error.until to error.failures
+            else -> null
+        } ?: return null
+        return epochMs(until)?.takeIf { it > now }?.let { KernelPhase.PausedUntil(it, failures) }
+    }
+
     public fun lockInfo(status: KernelStatus): KernelLockInfo = KernelLockInfo(
         failures = status.consecutiveFailures ?: 0,
         attemptsBeforeNextConsequence = status.attemptsBeforeNextConsequence ?: 0,

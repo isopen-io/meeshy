@@ -10,7 +10,6 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
 import java.io.IOException
@@ -24,7 +23,7 @@ import java.io.IOException
 class CommunityPostsPageTest {
 
     private val api: PostApi = mockk(relaxed = true)
-    private val repo = PostRepository(api, mockk<TranslationApi>(relaxed = true), mockk<OutboxRepository>(relaxed = true))
+    private val repo = PostRepository(api, mockk<OutboxRepository>(relaxed = true))
 
     @Test
     fun `une page de la communaute porte ses publications et son curseur`() = runTest {

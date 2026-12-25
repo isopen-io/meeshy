@@ -62,7 +62,6 @@ internal fun ListedPostCard(
         post = post,
         onLike = { actions.toggleLike(post.id) },
         onBookmark = { actions.toggleBookmark(post.id) },
-        onFlagTap = { code -> actions.onFlagTap(post.id, code) },
         onClick = open,
         onOpenPost = onOpenPost,
         onOpenReel = onOpenReel,

@@ -61,7 +61,8 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
         return
     }
     var closed by remember { mutableStateOf(false) }
-    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft() } }
+    val isRecreating = rememberIsRecreating()
+    DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
     val close = {
         if (!closed) {
             closed = true
@@ -157,6 +158,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
             hint = hint,
+            onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))
     }

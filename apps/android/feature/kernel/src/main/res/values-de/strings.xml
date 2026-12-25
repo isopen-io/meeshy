@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kernel_attempt_succeeded">Erfolgreich</string>
-    <string name="kernel_attempt_failed">Fehlgeschlagen</string>
-    <string name="kernel_journal_loading">Versuchsprotokoll wird geladen</string>
     <string name="kernel_keep_device_memory">Dieses Telefon hat gerade zu wenig freien Speicher für diese Datei.</string>
     <string name="kernel_error_password_not_set">Dein Konto hat noch kein Passwort. Erstelle eines, um deinen Kernel zu löschen.</string>
     <string name="kernel_error_too_many_attempts">Zu viele Versuche. Versuche es in einer Stunde erneut.</string>
@@ -10,7 +7,6 @@
     <string name="kernel_keep_line_preview">Vorschau</string>
     <string name="kernel_keep_line_remove">Entfernen</string>
     <string name="kernel_keep_line_removeNamed">%1$s entfernen</string>
-    <string name="kernel_attempt_interrupted">Öffnen unterbrochen</string>
     <string name="kernel_pause_interrupted">Das Öffnen wurde mehrmals unterbrochen. Deine verbleibenden Versuche ändern sich nicht.</string>
     <string name="kernel_error_interrupted">Das Öffnen wurde unterbrochen. Versuche es etwas später erneut.</string>
     <string name="kernel_error_in_progress">Es läuft bereits ein anderer Öffnungsvorgang. Versuche es etwas später erneut.</string>

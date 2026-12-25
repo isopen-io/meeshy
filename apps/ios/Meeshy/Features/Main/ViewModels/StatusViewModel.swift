@@ -238,7 +238,7 @@ class StatusViewModel: ObservableObject {
     ///   l'attribution** : il n'y a pas de `viaUsername` sur le fil, le gateway
     ///   ne l'a jamais lu. Le bandeau « Status de @X » du composer reste, mais
     ///   c'est un fait local d'affichage, pas une écriture.
-    func setStatus(emoji: String, content: String?, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil) async {
+    func setStatus(emoji: String, content: String?, originalLanguage: String? = nil, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, audioUrl: String? = nil, repostOfId: String? = nil, mentions: [PostMentionInput]? = nil) async {
         // Offline: persist the mood durably through the SAME `.createPost` outbox
         // row as posts/reels (type STATUS) so it is not lost, and survives an app
         // kill. Aucune entrée optimiste n'est insérée ici : le mood est
@@ -266,7 +266,7 @@ class StatusViewModel: ObservableObject {
                 content: content ?? "",
                 attachmentIds: [],
                 visibility: visibility,
-                originalLanguage: DefaultComposerLanguage.resolve(),
+                originalLanguage: originalLanguage ?? DefaultComposerLanguage.resolve(),
                 type: "STATUS",
                 moodEmoji: emoji,
                 // La VOIX et la SOURCE, que cette branche laissait tomber
@@ -292,7 +292,7 @@ class StatusViewModel: ObservableObject {
         }
 
         do {
-            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: DefaultComposerLanguage.resolve(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions, originPosition: await originLocator.origin())
+            let post = try await statusService.create(moodEmoji: emoji, content: content, originalLanguage: originalLanguage ?? DefaultComposerLanguage.resolve(), visibility: visibility, visibilityUserIds: visibilityUserIds, audioUrl: audioUrl, repostOfId: repostOfId, mentions: mentions, originPosition: await originLocator.origin())
 
             if let entry = post.toStatusEntry() {
                 myStatus = entry

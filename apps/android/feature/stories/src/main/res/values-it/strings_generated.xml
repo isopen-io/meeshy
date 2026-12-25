@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Da File</string>
     <string name="composer_media_from_library">Libreria foto</string>
     <string name="composer_more_addSlide">Aggiungi una slide</string>
+    <string name="composer_more_allowKeeping">Consenti di conservare nel Kernel</string>
     <string name="composer_more_background">Sfondo</string>
     <string name="composer_more_clear_all">Cancella tutto</string>
     <string name="composer_more_legend">Didascalia</string>
@@ -236,7 +237,6 @@
     <string name="stories_action_send">Invia</string>
     <string name="stories_action_share">Condividi</string>
     <string name="stories_action_sound">Audio</string>
-    <string name="stories_action_translations">Traduzioni</string>
     <string name="stories_action_unbookmark">Rimuovi dai preferiti</string>
     <string name="stories_action_views">Visualizzazioni</string>
     <string name="stories_add">Aggiungi</string>
@@ -336,7 +336,6 @@
     <string name="stories_scene_overflow_menu">Altre opzioni</string>
     <string name="stories_scene_overflow_save">Salva</string>
     <string name="stories_scene_overflow_share">Inoltra</string>
-    <string name="stories_translated">Traduzione disponibile</string>
     <string name="stories_tray_add_story">Aggiungi una storia</string>
     <string name="stories_tray_manage">Gestisci le mie storie</string>
     <string name="stories_tray_view_my_story">Vedi la mia storia</string>
@@ -428,11 +427,6 @@
     <string name="story_group_intro_offline">Non in linea</string>
     <string name="story_group_intro_online">In linea</string>
     <string name="story_group_intro_skip_hint">Tocca per passare alla storia</string>
-    <string name="story_language_close">Chiudi</string>
-    <string name="story_language_original">Originale</string>
-    <string name="story_language_original_hint">Ogni testo nella sua lingua</string>
-    <string name="story_language_retranslate">Ritraduci</string>
-    <string name="story_language_title">Lingue</string>
     <string name="story_language_translate">Traduci</string>
     <string name="story_media_accessibility">Accessibilità</string>
     <string name="story_media_alt_a11yHint">Descrive questo contenuto alle persone che usano VoiceOver.</string>

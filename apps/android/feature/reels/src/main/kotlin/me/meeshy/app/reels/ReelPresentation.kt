@@ -1,6 +1,15 @@
 package me.meeshy.app.reels
 
+import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.app.feed.SocialTexts
+import me.meeshy.app.feed.SocialTranslationRow
+import me.meeshy.app.feed.versionOf
+import me.meeshy.app.feed.voice
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslatableContent
+import me.meeshy.sdk.translation.TranslationRequest
 import me.meeshy.sdk.model.trackedLinkMap
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.sdk.util.resolveServedImageUrl
 import me.meeshy.sdk.model.ApiPost
@@ -9,7 +18,10 @@ import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
-import me.meeshy.sdk.model.isTranslated
+import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.RenderedKeepWork
+import me.meeshy.sdk.model.renderedKeep
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
@@ -39,11 +51,9 @@ data class ReelPresentation(
     val authorAvatarUrl: String?,
     /** The caption in the reader's language (Prisme), or the original when none is preferred. */
     val caption: String?,
-    val isCaptionTranslated: Boolean = false,
-    /** La légende d'origine et ses traductions : les drapeaux de langue changent la légende lue. */
-    val captionOriginalLanguage: String? = null,
     val captionOriginal: String? = null,
-    val captionTranslations: Map<String, String> = emptyMap(),
+    /** Sa légende et sa voix, telles que servies : ce qui se lit dans une autre langue. */
+    val texts: SocialTexts? = null,
     /** `adresse écrite -> jeton` servi avec la légende : l'adresse s'ouvre par le lien suivi. */
     val trackedLinks: Map<String, String> = emptyMap(),
     val createdAtIso: String? = null,
@@ -75,10 +85,32 @@ data class ReelPresentation(
     val commentsDisabled: Boolean = false,
     /** Fermés par ce réel ou par celui qu'il republie : la feuille se lit, son composeur cède la place au bandeau. */
     val commentsClosed: Boolean = false,
+    /** Ce que le réel laisse entrer dans le Kernel de ce lecteur (#24654), et le média qu'il montre quand il n'y en a qu'un à l'image. */
+    val kernelKeep: PublicationKernelKeep? = null,
+    /** Mon œuvre composée porte la coche « Autoriser à garder dans le Kernel » (#22821), avec l'état servi. */
+    val offersKeepingPermission: Boolean = false,
+    val allowsKeeping: Boolean = false,
+    /** L'auteur laisse garder le RENDU : l'offre quand les fichiers ne se gardent pas. */
+    val renderedKeep: RenderedKeepWork? = null,
+    /** De qui vient l'œuvre, et de quand : dit sous le rendu avant de le garder (#24654). */
+    val kernelProvenance: KeepProvenance? = null,
+    /** Les identifiants des images de [imageUrls], au même rang : la page montrée dit lequel est « ce média ». */
+    val imageIds: List<String> = emptyList(),
 ) {
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
         copy(commentsDisabled = disabled, commentsClosed = disabled || repostOf?.commentsDisabled == true)
+}
+
+/** Ce réel dans la version lue : sa légende, et sa voix quand il n'est qu'un son. */
+internal fun ReelPresentation.reading(row: SocialTranslationRow?): ReelPresentation {
+    if (row == null) return this
+    val voice = row.voice()
+    return copy(
+        caption = row.versionOf(TranslationRequest.Kind.POST, id)?.text ?: caption,
+        audioUrl = voice ?: audioUrl,
+        videoUrl = if (voice != null && videoUrl == audioUrl) voice else videoUrl,
+    )
 }
 
 object ReelBuilder {
@@ -94,6 +126,7 @@ object ReelBuilder {
         posts: List<ApiPost>,
         mediaBaseUrl: String?,
         preferences: LanguageResolver.ContentLanguagePreferences? = null,
+        viewerId: String? = null,
     ): List<ReelPresentation> =
         posts.asSequence()
             .filter { it.type?.uppercase() == "REEL" }
@@ -105,13 +138,13 @@ object ReelBuilder {
                 val scene = ReelScene.project(post, mediaBaseUrl, preferences)
                 if (layout is ReelMediaLayout.Empty && scene == null) return@mapNotNull null
                 val resolve = { url: String -> resolveMediaUrl(url, mediaBaseUrl) }
-                val images = feedMedia.filter { it.type == FeedMediaType.IMAGE }.mapNotNull { it.url?.let(resolve) }
+                val images = feedMedia.filter { it.type == FeedMediaType.IMAGE && it.url != null }
                 val audioMedia = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }
                     .firstOrNull { it.mimeType.orEmpty().startsWith("audio/") && !it.fileUrl.isNullOrBlank() }
                 val audio = audioMedia?.servedAudioUrl(
                     surface = SocialAudioSurface.REEL,
                     carrierLanguage = post.originalLanguage,
-                    preferredLanguages = preferences?.let { ReaderPrism.resolve(it) }.orEmpty(),
+                    preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
                     resolveUrl = resolve,
                 )
                 val video = (layout as? ReelMediaLayout.Video)?.media
@@ -121,7 +154,8 @@ object ReelBuilder {
                     posterUrl = (video?.thumbnailUrl ?: feedMedia.firstOrNull()?.thumbnailUrl)?.let(resolve),
                     posterThumbHash = (video?.thumbHash ?: feedMedia.firstOrNull()?.thumbHash)?.takeIf { it.isNotBlank() },
                     layout = layout,
-                    imageUrls = images,
+                    imageUrls = images.mapNotNull { it.url?.let(resolve) },
+                    imageIds = images.map { it.id },
                     audioUrl = audio,
                     username = post.author?.username?.takeIf { it.isNotBlank() },
                     authorId = post.author?.id,
@@ -129,12 +163,8 @@ object ReelBuilder {
                         ?.takeIf { it.isNotBlank() },
                     authorAvatarUrl = resolveServedImageUrl(post.author?.avatar, mediaBaseUrl),
                     caption = (preferences?.let(post::displayContent) ?: post.content)?.takeIf { it.isNotBlank() },
-                    isCaptionTranslated = preferences?.let(post::isTranslated) == true,
-                    captionOriginalLanguage = post.originalLanguage,
                     captionOriginal = post.content?.takeIf { it.isNotBlank() },
-                    captionTranslations = post.translations.orEmpty()
-                        .mapNotNull { (language, entry) -> entry.text.takeIf { it.isNotBlank() }?.let { language to it } }
-                        .toMap(),
+                    texts = SocialTexts.of(TranslatableContent.of(post), post.media, mediaBaseUrl),
                     trackedLinks = post.trackedLinkMap,
                     createdAtIso = post.createdAt,
                     viewCount = post.viewCount ?: 0,
@@ -153,6 +183,11 @@ object ReelBuilder {
                     backdrop = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }.firstNotNullOfOrNull { MediaChromeBackdrop.postMedia(it) },
                     commentsDisabled = post.commentsDisabled,
                     commentsClosed = post.commentsClosed,
+                    offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
+                    allowsKeeping = post.allowKeeping,
+                    renderedKeep = post.renderedKeep,
+                    kernelProvenance = KeepProvenance.of(post),
+                    kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )
             }
             .toList()

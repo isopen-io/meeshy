@@ -63,7 +63,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -153,9 +153,9 @@ class KernelViewModel @Inject constructor(
         vault?.leave()
     }
 
-    /** L'écran a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
-    fun screenLeft() {
-        vault?.screenLeft()
+    /** L'écran a quitté la composition sans la croix (onglet, recréation de l'activité) : sortir, puis relire la porte. */
+    fun screenLeft(isRecreating: Boolean) {
+        vault?.screenLeft(isRecreating)
     }
 
     override fun onCleared() {

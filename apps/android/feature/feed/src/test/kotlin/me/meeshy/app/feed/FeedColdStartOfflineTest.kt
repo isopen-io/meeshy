@@ -91,7 +91,7 @@ class FeedColdStartOfflineTest {
     }
 
     private fun openFeed(disk: FeedDiskCache, online: Boolean): FeedViewModel = FeedViewModel(
-        PostRepository(gateway(online), mockk(relaxed = true), mockk(relaxed = true), feedDisk = disk),
+        PostRepository(gateway(online), mockk(relaxed = true), feedDisk = disk),
         session, socialSocket, MeeshyConfig(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         publications, InMemoryNetworkMonitor(initialOnline = online),
     )
@@ -122,7 +122,7 @@ class FeedColdStartOfflineTest {
     fun `online, a feed that cannot load keeps its load error`() = runTest {
         val disk = DeviceDisk()
         val failing = FeedViewModel(
-            PostRepository(gateway(online = false), mockk(relaxed = true), mockk(relaxed = true), feedDisk = disk),
+            PostRepository(gateway(online = false), mockk(relaxed = true), feedDisk = disk),
             session, socialSocket, MeeshyConfig(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             publications, InMemoryNetworkMonitor(initialOnline = true),
         ).state.value

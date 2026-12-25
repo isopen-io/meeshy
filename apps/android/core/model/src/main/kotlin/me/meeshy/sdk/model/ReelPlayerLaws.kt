@@ -33,7 +33,7 @@ public object ReelScrub {
  * juste après « Partager », l'export : Enregistrer, Partager et Imager la vidéo (#13896). « Modifier » (rang iOS : après Épingler) n'est offert que si l'hôte sait ouvrir l'édition.
  */
 public object ReelMenu {
-    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, DELETE, REPORT }
+    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, KEEP_IN_KERNEL, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, ALLOW_KEEPING, DELETE, REPORT }
 
     /**
      * Fermer ou rouvrir les commentaires (#16541) s'offre à l'auteur, avant « Supprimer », et à la modération de la
@@ -47,53 +47,25 @@ public object ReelMenu {
         commentsDisabled: Boolean = false,
         viewerRole: String? = null,
         canToggleComments: Boolean = false,
+        canKeepInKernel: Boolean = false,
+        canAllowKeeping: Boolean = false,
     ): List<Action> = buildList {
         add(Action.OPEN)
         if (hasText) add(Action.COPY_TEXT)
         add(Action.SHARE)
         if (exportable) add(Action.EXPORT)
+        if (canKeepInKernel) add(Action.KEEP_IN_KERNEL)
         val toggle = (if (commentsDisabled) Action.ENABLE_COMMENTS else Action.DISABLE_COMMENTS)
             .takeIf { canToggleComments && PostCommentSettings.mayToggle(isOwn, viewerRole) }
         if (isOwn) {
             add(Action.PIN)
             if (canEdit) add(Action.EDIT)
             toggle?.let(::add)
+            if (canAllowKeeping) add(Action.ALLOW_KEEPING)
             add(Action.DELETE)
         } else {
             toggle?.let(::add)
             add(Action.REPORT)
         }
     }
-}
-
-/** La légende d'un réel et ses drapeaux de langue (iOS `ReelMetaRow` + `displayedDescription`). */
-public object ReelCaption {
-    private const val MAX_FLAGS: Int = 4
-
-    public fun codes(original: String?, translationLanguages: Collection<String>): List<String> {
-        val seen = mutableSetOf<String>()
-        val ordered = mutableListOf<String>()
-        fun add(raw: String?) {
-            val code = raw?.takeIf { it.isNotEmpty() } ?: return
-            if (seen.add(code.lowercase())) ordered.add(code)
-        }
-        add(original)
-        translationLanguages.sorted().forEach(::add)
-        return ordered.take(MAX_FLAGS)
-    }
-
-    public fun displayed(
-        selected: String?,
-        originalLanguage: String?,
-        original: String?,
-        translations: Map<String, String>,
-        served: String?,
-    ): String? {
-        val chosen = selected?.lowercase() ?: return served
-        if (chosen == originalLanguage?.lowercase()) return original ?: served
-        return translations.entries.firstOrNull { it.key.lowercase() == chosen }?.value ?: served
-    }
-
-    public fun toggled(current: String?, tapped: String): String? =
-        if (current?.lowercase() == tapped.lowercase()) null else tapped
 }

@@ -44,6 +44,8 @@ data class MessageExitOffer(
     val quotesProtectedContent: Boolean = false,
     /** Une pièce chiffrée de bout en bout est ouverte sur l'appareil : elle ne s'emporte pas, son texte se copie (#13047). */
     val holdsOpenedPiece: Boolean = false,
+    /** Une pièce ouverte dont l'auteur n'a pas dit la protection (client antérieur, #26446) : elle ne se garde pas. */
+    val holdsUnknownProtection: Boolean = false,
 ) {
     val nature: ContentExitLaw.Nature get() = law.nature
 
@@ -61,7 +63,7 @@ data class MessageExitOffer(
 
     fun offers(exit: MessageExit): Boolean {
         if (exit == MessageExit.FORWARD) return law.forward.isAllowed && !isEncrypted
-        if (holdsBlur || (holdsOpenedPiece && exit != MessageExit.COPY)) return false
+        if (holdsBlur || ((holdsOpenedPiece || holdsUnknownProtection) && exit != MessageExit.COPY)) return false
         return when (exit) {
             MessageExit.FORWARD -> false
             MessageExit.COPY, MessageExit.SAVE, MessageExit.SHARE -> law.exportable
@@ -74,7 +76,7 @@ data class MessageExitOffer(
      * Ce message laisse-t-il garder sa pièce dans le Kernel ? La garde d'« Enregistrer », sans le refus d'une pièce
      * chiffrée OUVERTE ici : le coffre la rescelle, son clair ne quitte pas l'application (#24618).
      */
-    val mayBeKept: Boolean get() = law.exportable && !holdsBlur
+    val mayBeKept: Boolean get() = law.exportable && !holdsBlur && !holdsUnknownProtection
 
     /** « Ce message peut-il être transféré ? » */
     val isForwardable: Boolean get() = offers(MessageExit.FORWARD)
@@ -89,23 +91,29 @@ data class MessageExitOffer(
         fun selectionOffersForward(offers: List<MessageExitOffer>): Boolean =
             offers.isEmpty() || offers.any { it.offers(MessageExit.FORWARD) }
 
-        /** Les pièces qu'une visionneuse peut laisser sortir : seules celles d'un message qui offre l'enregistrement. */
+        /** Les pièces qu'une visionneuse peut laisser sortir : seules celles qu'aucune copie du message ne retient (#26446). */
         fun savablePieceIds(messages: List<Pair<MessageExitOffer, List<String>>>): Set<String> =
-            messages.filter { it.first.offers(MessageExit.SAVE) }.flatMap { it.second }.toSet()
+            piecesNoCopyRefuses(messages) { it.offers(MessageExit.SAVE) }
 
         /**
          * Les pièces qu'une visionneuse rend dans la couche sécurisée : toutes, SAUF celles d'un
-         * message que la règle « annoncé OU noir » laisse en clair. Une pièce inconnue est protégée.
+         * message que la règle « annoncé OU noir » laisse en clair. Une pièce inconnue est protégée,
+         * comme celle dont une seule copie du message porte la protection.
          */
         fun captureShieldScope(
             messages: List<Pair<MessageExitOffer, List<String>>>,
             surfaceAnnounces: Boolean = false,
         ): CaptureShieldScope = CaptureShieldScope.allExcept(
-            messages
-                .filter { !it.first.capture.shieldsCapture(surfaceAnnounces) }
-                .flatMap { it.second }
-                .toSet(),
+            piecesNoCopyRefuses(messages) { !it.capture.shieldsCapture(surfaceAnnounces) },
         )
+
+        private fun piecesNoCopyRefuses(
+            messages: List<Pair<MessageExitOffer, List<String>>>,
+            allows: (MessageExitOffer) -> Boolean,
+        ): Set<String> {
+            val (free, held) = messages.partition { allows(it.first) }
+            return free.flatMap { it.second }.toSet() - held.flatMap { it.second }.toSet()
+        }
     }
 }
 
@@ -201,4 +209,5 @@ fun ApiMessage.exitOffer(conversationIsEncrypted: Boolean = false): MessageExitO
     isEncrypted = conversationIsEncrypted || isEncrypted == true || attachments.any { it.isCipher() },
     quotesProtectedContent = quotesProtectedContent,
     holdsOpenedPiece = attachments.any { it.openedOnDevice },
+    holdsUnknownProtection = attachments.any { it.sealedProtectionUnknown },
 )

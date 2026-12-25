@@ -5,10 +5,13 @@ import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.isAudio
 import me.meeshy.sdk.model.ImageVariantPicker
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageTranscriptionSegment
+import me.meeshy.sdk.model.declaresBlur
+import me.meeshy.sdk.model.declaresViewOnce
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.piece.PieceSealing
 import me.meeshy.sdk.model.isProtected
@@ -171,13 +174,6 @@ internal object BubbleAttachmentBuilder {
             }
     }
 
-    /** Le flou déclaré par la pièce : son drapeau booléen OU le bit du bitfield (les canaux sont un OU). */
-    private val ApiMessageAttachment.declaresBlur: Boolean
-        get() = isBlurred == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.BLURRED)
-
-    private val ApiMessageAttachment.declaresViewOnce: Boolean
-        get() = isViewOnce == true || MessageEffectFlags.has(effectFlags ?: 0L, MessageEffectFlags.VIEW_ONCE)
-
     /** Une pièce à vue unique, floutée ou à effets ne montre rien d'elle, réactions comprises. */
     private fun ApiMessageAttachment.showsItsContent(): Boolean =
         isViewOnce != true && isBlurred != true && (effectFlags ?: 0L) == 0L && isEncrypted != true
@@ -305,7 +301,4 @@ internal object BubbleAttachmentBuilder {
             (originalName ?: fileName)?.lowercase()?.endsWith(".vcf") == true
 
     private val VCARD_MIMES = setOf("text/vcard", "text/x-vcard", "text/directory")
-
-    private val ApiMessageAttachment.isAudio: Boolean
-        get() = mimeType?.startsWith("audio/") == true
 }

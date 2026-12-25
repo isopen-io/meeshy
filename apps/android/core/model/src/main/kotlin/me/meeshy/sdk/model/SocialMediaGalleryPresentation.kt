@@ -2,6 +2,8 @@ package me.meeshy.sdk.model
 
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.lang.ReaderPrism
+import me.meeshy.sdk.lang.displayed
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /** La nature d'une page de la galerie sociale : image, vidéo du pool, ou scène (emplacement branchable). */
 enum class GalleryPageKind { IMAGE, VIDEO, SCENE }
@@ -104,7 +106,7 @@ object SocialMediaGalleryPresentation {
         prefs: LanguageResolver.ContentLanguagePreferences,
         scenes: List<GalleryScenePage> = emptyList(),
     ): SocialMediaGallery {
-        val reader = ReaderPrism.resolve(prefs)
+        val reader = ReaderPrism.displayed(prefs, ContentKind.CAPTION)
         val publication = if (scenes.isEmpty()) mediaPages(post, prefs, reader) else scenePages(post, scenes)
         return following(publication, comments, prefs)
     }
@@ -118,7 +120,7 @@ object SocialMediaGalleryPresentation {
         comments: List<ApiPostComment>,
         prefs: LanguageResolver.ContentLanguagePreferences,
     ): SocialMediaGallery {
-        val reader = ReaderPrism.resolve(prefs)
+        val reader = ReaderPrism.displayed(prefs, ContentKind.CAPTION)
         val seen = HashSet<String>()
         val pages = publication + comments.flatMap { commentPages(it, prefs, reader) }
         return SocialMediaGallery(pages.filter { seen.add(it.id) })

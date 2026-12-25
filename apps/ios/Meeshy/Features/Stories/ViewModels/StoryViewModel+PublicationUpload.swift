@@ -416,10 +416,10 @@ extension StoryViewModel {
             }
 
             let media = buildFeedMedia(from: post, fallback: uploadResult)
-            let newItem = StoryItem(
-                id: post.id, content: post.content, media: media,
-                storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
+            var newItem = StoryItem(
+                id: post.id, content: post.content, media: media, storyEffects: updatedEffects, createdAt: post.createdAt, isViewed: true
             )
+            newItem.originalLanguage = post.originalLanguage
             onPublishedSlide(PublishedSlide(post: post, item: newItem))
             onProgress(Double(slideIdx + 1) * slideShare)
             onPhase(.uploading)

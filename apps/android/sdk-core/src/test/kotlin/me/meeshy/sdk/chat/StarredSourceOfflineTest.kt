@@ -16,7 +16,7 @@ class StarredSourceOfflineTest {
     private class CacheOnlySource(var message: ApiMessage?, var prism: List<String> = listOf("fr", "es")) : StarredSource {
         override suspend fun message(messageId: String) = message
         override suspend fun conversation(conversationId: String): ApiConversation? = null
-        override suspend fun readerPrism() = prism
+        override suspend fun readerPrism(conversationId: String?) = prism
     }
 
     private fun message(

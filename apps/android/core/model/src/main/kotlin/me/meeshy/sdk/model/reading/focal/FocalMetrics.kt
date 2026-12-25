@@ -87,8 +87,6 @@ object FocalMetrics {
         const val IDENTITY_AVATAR_SIZE: Double = 26.0
         const val IDENTITY_CHIP_HEIGHT: Double = 34.0
         const val IDENTITY_NAME_SIZE: Double = 13.5
-        const val FLAG_LIMIT_PLAIN: Int = 3
-        const val FLAG_LIMIT_MAGNIFIED: Int = 5
         const val STRIP_GAP: Double = Row.PADDING_VERTICAL
 
         fun contentLift(isFirstInGroup: Boolean): Double =

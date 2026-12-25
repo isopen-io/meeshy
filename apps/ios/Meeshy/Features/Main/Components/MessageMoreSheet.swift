@@ -164,7 +164,7 @@ struct MessageMoreSheet: View {
     // MARK: - Close Button (Liquid Glass, haut-droite)
 
     /// Bouton de fermeture en cercle Liquid Glass, aligné en HAUT À DROITE —
-    /// même chrome que le « X » des vues de détail (`MessageLanguageDetailView`,
+    /// même chrome que le « X » des vues de détail (`MessageTranscriptionDetailView`,
     /// composer story) et le « Close » du sheet réactions. Glyphe nu dans un
     /// cercle verre. Remplace l'ancienne capsule « Annuler » du bas. Ferme la feuille.
     private var closeButton: some View {

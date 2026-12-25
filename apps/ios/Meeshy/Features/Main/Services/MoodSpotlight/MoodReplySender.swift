@@ -6,8 +6,8 @@ import MeeshySDK
 /// DIRECTE avec son auteur — la dernière qui existe, sinon une neuve
 /// (`DirectConversationResolver`, la cascade de la réponse amorcée).
 protocol MoodReplySending: Sendable {
-    /// Rend l'identifiant de la conversation où la réponse est partie.
-    func sendReply(_ text: String, to entry: StatusEntry) async throws -> String
+    /// Rend l'identifiant de la conversation où la réponse est partie. `language` : celle confirmée par l'auteur.
+    func sendReply(_ text: String, in language: String?, to entry: StatusEntry) async throws -> String
 }
 
 /// La même réponse, pour toute publication citée : story, humeur (#21950).
@@ -19,7 +19,7 @@ protocol StoryReplySending: Sendable {
 /// Des mots envoyés depuis un autre écran que la conversation, et ce à quoi ils répondent : une publication, ou un Bring.
 nonisolated struct DirectReply: Sendable {
     let text: String
-    /// `nil` : la langue se lit dans le texte.
+    /// `nil` : la langue de l'interface (#26317).
     var language: String?
     var storyId: String?
     var bringLink: BringLink?
@@ -42,7 +42,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     private let injectedPrepareReplyQueue: (@MainActor () async -> Void)?
     // `@concurrent` écrit : sans isolement, sous NonisolatedNonsendingByDefault ce type devient
     // `nonisolated(nonsending)`, dont les métadonnées manquent au runtime d'iOS 16 et 17 (#8182).
-    private let composingLanguages: @concurrent @Sendable () async -> [String]
+    private let composingLanguage: @Sendable () -> String
     /// La loi du fil : mémoire du compte, mode servi, cache (#12641, #12985).
     private let destinationGuard: EndToEndDestinationGuard
 
@@ -65,10 +65,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         currentUserId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id },
         writingAccount: @escaping @MainActor () -> String? = PushTapAddressee.writingAccountId,
         prepareReplyQueue: (@MainActor () async -> Void)? = nil,
-        composingLanguages: @escaping @concurrent @Sendable () async -> [String] = {
-            // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
-            await MainActor.run { AuthManager.shared.currentUser?.preferredContentLanguages ?? [] }
-        },
+        composingLanguage: @escaping @Sendable () -> String = { DefaultComposerLanguage.resolve() },
         destinationGuard: EndToEndDestinationGuard = EndToEndDestinationGuard()
     ) {
         self.destinationGuard = destinationGuard
@@ -80,11 +77,11 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
         self.currentUserId = currentUserId
         self.writingAccount = writingAccount
         self.injectedPrepareReplyQueue = prepareReplyQueue
-        self.composingLanguages = composingLanguages
+        self.composingLanguage = composingLanguage
     }
 
-    func sendReply(_ text: String, to entry: StatusEntry) async throws -> String {
-        try await sendReply(text, postId: entry.id, authorId: entry.userId)
+    func sendReply(_ text: String, in language: String?, to entry: StatusEntry) async throws -> String {
+        try await send(DirectReply(text: text, language: language, storyId: entry.id), to: entry.userId)
     }
 
     func sendReply(_ text: String, postId: String, authorId: String) async throws -> String {
@@ -95,8 +92,7 @@ final class MoodReplySender: MoodReplySending, StoryReplySending {
     func send(_ reply: DirectReply, to authorId: String, onlyIfSealed: Bool = false) async throws -> String {
         let conversation = try await DirectConversationResolver.resolve(with: authorId, conversations: conversations,
                                                                         ledger: destinationGuard.ledger)
-        let detected = ConversationViewModel.composeLanguage(for: reply.text, preferred: await composingLanguages())
-        let language = reply.language ?? detected
+        let language = reply.language ?? composingLanguage()
         let isSealed = await destinationGuard.seals(conversation.id, served: [conversation.encryptionMode])
         try requireAuthor(of: reply)
         guard isSealed else {

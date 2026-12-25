@@ -12,7 +12,6 @@ internal class RecordingCardActions : ListedPostCardActions {
     override fun toggleBookmark(postId: String) { calls += "bookmark:$postId" }
     override fun repost(postId: String) { calls += "repost:$postId" }
     override fun beginQuote(postId: String) { calls += "quote:$postId" }
-    override fun onFlagTap(postId: String, code: String) { calls += "flag:$postId:$code" }
     override fun onQuoteTextChange(text: String) = Unit
     override fun cancelQuote() = Unit
     override fun submitQuote() = Unit

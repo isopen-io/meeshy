@@ -12,7 +12,6 @@ import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import me.meeshy.sdk.session.AccountTicket
 import org.junit.Test
@@ -25,7 +24,6 @@ import java.io.IOException
 class PostRepositoryFeedDiskTest {
 
     private val api: PostApi = mockk(relaxed = true)
-    private val translationApi: TranslationApi = mockk(relaxed = true)
     private val outbox: OutboxRepository = mockk(relaxed = true)
     private val clock = object : CacheClock {
         override fun nowMillis(): Long = NOW
@@ -41,7 +39,7 @@ class PostRepositoryFeedDiskTest {
         }
     }
 
-    private fun repository(disk: FeedDiskCache) = PostRepository(api, translationApi, outbox, clock, null, disk)
+    private fun repository(disk: FeedDiskCache) = PostRepository(api, outbox, clock, null, disk)
 
     private fun offline() {
         coEvery { api.getFeed(any(), any()) } throws IOException("offline")

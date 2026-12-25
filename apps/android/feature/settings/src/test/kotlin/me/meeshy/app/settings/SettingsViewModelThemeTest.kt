@@ -56,6 +56,7 @@ class SettingsViewModelThemeTest {
             interfaceLanguageStore = InMemoryInterfaceLanguageStore(),
             workManager = mockk(relaxed = true),
             applicationSync = mockk(relaxed = true),
+            translationDisplay = mockk(relaxed = true),
         )
     }
 

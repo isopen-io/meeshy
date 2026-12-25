@@ -42,33 +42,6 @@ final class StoryInteractionService {
         self.participation = participation ?? StoryViewerParticipationStore.shared
     }
 
-    /// Requests a server-side translation of the story (title + slide
-    /// texts) into `targetLanguage`. Used by the per-story language
-    /// picker (sidebar + canvas). Fire-and-forget: the actual translated
-    /// payload arrives via the social socket, not via the response of
-    /// this POST.
-    /// `force` rejoue une langue DÉJÀ traduite — ce que demande le bouton
-    /// « Retraduire » de la feuille des langues. Sans lui, la gateway sortait
-    /// aussitôt sur ses gardes de cache et le bouton ne faisait rien.
-    func requestTranslation(storyId: String, targetLanguage: String, force: Bool = false) async {
-        let body = StoryTranslationRequestBody(targetLanguage: targetLanguage, force: force ? true : nil)
-        do {
-            let _: APIResponse<AnyCodable> = try await api.post(
-                PostsEndpoint.byPostIdTranslate(postId: storyId),
-                body: body
-            )
-        } catch {
-            Self.logger.error("Failed to request translation for story \(storyId, privacy: .public) → \(targetLanguage, privacy: .public): \(error.localizedDescription)")
-        }
-    }
-
-    /// Corps de `POST /posts/:id/translate`. `force` est omis quand il est faux :
-    /// la route le lit comme optionnel, inutile de l'envoyer pour rien.
-    private struct StoryTranslationRequestBody: Encodable {
-        let targetLanguage: String
-        let force: Bool?
-    }
-
     /// Le lecteur vient de commenter cette story : sa participation se note
     /// AU DÉPART, comme la ligne optimiste — un envoi qui échoue part en file,
     /// le commentaire reste le sien.

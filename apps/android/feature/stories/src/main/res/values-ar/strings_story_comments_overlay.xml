@@ -13,8 +13,6 @@
     <string name="stories_comments_overlay_editing">تعديل التعليق</string>
     <string name="stories_comments_overlay_like">إعجاب</string>
     <string name="stories_comments_overlay_unlike">إلغاء الإعجاب</string>
-    <string name="stories_comments_overlay_show_original">عرض الأصل</string>
-    <string name="stories_comments_overlay_show_translated">عرض الترجمة</string>
     <string name="stories_comments_overlay_show_replies">عرض الردود</string>
     <string name="stories_comments_overlay_hide_replies">إخفاء الردود</string>
     <string name="stories_comments_overlay_more_replies">تحميل المزيد من الردود</string>

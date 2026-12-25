@@ -127,6 +127,28 @@ final class KernelKeepListTests: XCTestCase {
         }
     }
 
+    /// La place change : le coffre l'absorbe dans la même passe, le pavé garde sa hauteur sans en prendre une autre au
+    /// passage. iOS 26.1 gardait cette hauteur passagère : des touches de 47,7 au lieu de 50, et un vide sous elles.
+    func test_unlock_whenItsPlaceChanges_theKeypadNeverTakesAPassingHeight() async throws {
+        let model = try await closed()
+        let screen = RenderedScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
+            .environment(\.kernelUnlockIsForKeeping, true).environment(\.scenePhase, .active), size: CGSize(width: 335, height: 503), hostSafeArea: false)
+        defer { screen.dismount() }
+        try await settle()
+        let pad = try XCTUnwrap(Self.scrollViews(in: screen.root).max { $0.bounds.height < $1.bounds.height })
+        let before = pad.bounds.height
+        var heights: [CGFloat] = []
+        let watch = pad.observe(\.bounds) { pad, _ in MainActor.assumeIsolated { heights.append(pad.bounds.height) } }
+        defer { watch.invalidate() }
+        screen.root.frame.size.height -= 10
+        screen.root.layoutIfNeeded()
+        XCTAssertEqual(pad.bounds.height, before, accuracy: 1, "dans la même passe")
+        try await settle()
+        XCTAssertEqual(pad.bounds.height, before, accuracy: 1, "ensuite")
+        XCTAssertEqual(heights.filter { abs($0 - before) > 1 }, [], "hauteurs passagères")
+        XCTAssertNotNil(screen.frame(labeled: KernelVaultDoor.closed.spoken), "le coffre absorbe la place, il ne disparaît pas")
+    }
+
     /// Le premier ajout d'un appareil neuf : la phrase de plus tient au-dessus des points, touches et liste restent.
     func test_sheet_onANewDevice_saysTheCodeServesOnce_andKeepsItsPlace() async throws {
         let gateway = KernelGatewayDouble()

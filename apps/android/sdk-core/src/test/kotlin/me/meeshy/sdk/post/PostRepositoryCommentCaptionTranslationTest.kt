@@ -11,7 +11,6 @@ import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.net.api.PostApi
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.outbox.OutboxRepository
 import org.junit.Test
 
@@ -20,7 +19,6 @@ import org.junit.Test
 class PostRepositoryCommentCaptionTranslationTest {
 
     private val api: PostApi = mockk(relaxed = true)
-    private val translationApi: TranslationApi = mockk(relaxed = true)
     private val outbox: OutboxRepository = mockk(relaxed = true)
 
     private fun media(id: String) = ApiPostMedia(id = id, caption = "Bonjour", captionLanguage = "fr")
@@ -34,7 +32,7 @@ class PostRepositoryCommentCaptionTranslationTest {
 
     private suspend fun seeded(): PostRepository {
         coEvery { api.getFeed(any(), any()) } returns ApiResponse(success = true, data = listOf(post))
-        return PostRepository(api, translationApi, outbox).also { it.refresh() }
+        return PostRepository(api, outbox).also { it.refresh() }
     }
 
     private val entry = ApiMediaCaptionTranslationEntry(text = "Hello", translationModel = "nllb", confidenceScore = 0.9)

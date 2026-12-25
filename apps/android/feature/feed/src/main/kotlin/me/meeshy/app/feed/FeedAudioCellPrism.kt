@@ -22,7 +22,8 @@ internal object FeedAudioCellPrism {
      * qui annonce une langue rend le texte de cette langue.
      */
     fun serve(item: FeedMediaItem, carrierLanguage: String?, preferredLanguages: List<String>): FeedAudioCell {
-        val served = item.servedAudio(SocialAudioSurface.FEED_POST_CARD, carrierLanguage, preferredLanguages)
+        val languages = item.voice?.let { listOfNotNull(it.language) } ?: preferredLanguages
+        val served = item.servedAudio(SocialAudioSurface.FEED_POST_CARD, carrierLanguage, languages)
         val translated = served.language?.let { code ->
             item.translatedAudios.firstOrNull { it.targetLanguage.equals(code, ignoreCase = true) }
         }

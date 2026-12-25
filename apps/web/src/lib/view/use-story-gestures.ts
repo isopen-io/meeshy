@@ -31,9 +31,6 @@ type GestureState = {
   holdTimer: number | null;
   holdFired: boolean;
   resumedThisGesture: boolean;
-  /** Le geste a été AVALÉ par `dismissLayer` (#7114) — ni pause, ni
-   * navigation, ni balayage ne doit en sortir au relâchement. */
-  dismissedThisGesture: boolean;
   /** Le geste a ouvert la loupe d'un objet (#23000) — le relâchement ne navigue pas. */
   zoomedThisGesture: boolean;
   /** La scène touchée, relevée au toucher : React remet `currentTarget` à nul
@@ -74,16 +71,6 @@ export function useStoryGestures(params: {
    * de gestionnaires. */
   readonly swipe: ViewerSwipeBinding['handlers'];
   /**
-   * **« UN TOUCHER N'IMPORTE OÙ LES REFERME »** (`StoryViewerView.swift:1582-1592`,
-   * miroir `dismissActiveReaderFeature()`) — appelé AVANT toute
-   * classification de zone. Rend `true` ⇒ le geste est AVALÉ (ni pause, ni
-   * navigation, aucun minuteur d'appui long, aucun balayage) : c'est le cas
-   * de la barre rapide des langues (#7114), qui n'est pas une couche de
-   * SAISIE (`layerOpen` ne la couvre pas) mais doit tout de même absorber le
-   * tap qui la ferme.
-   */
-  readonly dismissLayer: () => boolean;
-  /**
    * **LA LOUPE** (#23000) — un appui long ou un pincement sur un objet posé
    * l'ouvre en grand, la story en pause. Rend `true` ⇒ un objet zoomable était
    * sous le doigt et la loupe s'ouvre : ni pause d'appui long, ni chrome
@@ -91,7 +78,7 @@ export function useStoryGestures(params: {
    */
   readonly zoomAt?: (request: StoryZoomRequest) => boolean;
 }): StoryGestureHandlers {
-  const { paused, pause, resume, advance, layerOpen, swipe, dismissLayer } = params;
+  const { paused, pause, resume, advance, layerOpen, swipe } = params;
   const latest = useRef(params);
   latest.current = params;
 
@@ -102,7 +89,6 @@ export function useStoryGestures(params: {
     holdTimer: null,
     holdFired: false,
     resumedThisGesture: false,
-    dismissedThisGesture: false,
     zoomedThisGesture: false,
     root: null,
     down: null,
@@ -149,11 +135,6 @@ export function useStoryGestures(params: {
     g.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     g.root = e.currentTarget;
     g.down = e;
-    if (dismissLayer()) {
-      g.dismissedThisGesture = true;
-      return;
-    }
-    g.dismissedThisGesture = false;
     swipe.onPointerDown(e);
     const rect = e.currentTarget.getBoundingClientRect();
     const zone = classifyTapZone((e.clientX - rect.left) / rect.width);
@@ -189,10 +170,6 @@ export function useStoryGestures(params: {
     g.pointers.delete(e.pointerId);
     if (yields(e)) return;
     if (g.zoomedThisGesture) return;
-    if (g.dismissedThisGesture) {
-      g.dismissedThisGesture = false;
-      return;
-    }
     swipe.onPointerUp(e);
     if (g.holdFired || g.resumedThisGesture) return;
 

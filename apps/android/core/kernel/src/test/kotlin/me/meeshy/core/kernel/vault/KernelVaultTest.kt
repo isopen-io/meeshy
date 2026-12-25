@@ -109,7 +109,7 @@ class KernelVaultTest {
         val vault = vault(gateway)
         vault.create("1234")
 
-        vault.screenLeft().join()
+        vault.screenLeft(isRecreating = true).join()
 
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
         assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
@@ -332,5 +332,35 @@ class KernelVaultTest {
     private companion object {
         /** 3000-01-01, après l'échéance que [FakeGateway] accorde. */
         const val AFTER_EXPIRY = 32_503_680_000_000L
+    }
+
+    /** #24641 : un lot ne relit chaque dossier et l'état qu'une fois, à la fin ; un dossier déjà lu voit chaque élément paraître. */
+    @Test
+    fun `un lot montre chaque ajout aussitôt et ne relit qu'à la fin`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        val reads = mutableListOf<KernelCategory?>()
+        gateway.onItems = { reads += it }
+        gateway.onStatus = { reads += null }
+        fun shown(category: KernelCategory) = vault.library.state.value.entries[category]?.map { it.manifest.name }
+
+        assertThat(vault.library.add(incoming(ByteArray(8), name = "a.jpg"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.IMAGE)).containsExactly("a.jpg")
+        assertThat(vault.library.add(incoming(ByteArray(8), name = "b.jpg"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.IMAGE)).containsExactly("b.jpg", "a.jpg").inOrder()
+        assertThat(vault.library.add(incoming(ByteArray(8), KernelCategory.VIDEO, "v.mp4"), relists = false)).isTrue()
+        assertThat(shown(KernelCategory.VIDEO)).isNull()
+        assertThat(reads).isEmpty()
+
+        vault.library.relist(setOf(KernelCategory.VIDEO, KernelCategory.IMAGE))
+        assertThat(reads).containsExactly(KernelCategory.IMAGE, KernelCategory.VIDEO, null)
+        assertThat(shown(KernelCategory.VIDEO)).containsExactly("v.mp4")
+
+        reads.clear()
+        vault.leave().join()
+        vault.library.relist(setOf(KernelCategory.IMAGE))
+        assertThat(reads).doesNotContain(KernelCategory.IMAGE)
     }
 }

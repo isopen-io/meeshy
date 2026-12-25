@@ -334,7 +334,7 @@ private fun ReelsPager(
             }
         }
         ReelPage(
-            reel = reel,
+            source = reel,
             isElected = isElected,
             isEngaged = ReelSwitchWork.engages(isElected = isElected, isSettled = isSettled),
             loadsMedia = loadsMedia,
@@ -348,6 +348,7 @@ private fun ReelsPager(
             railActions = railActions,
             onChromeHidden = onChromeHidden,
             onOpenAuthor = onOpenAuthor,
+            onShownImage = { rank -> viewModel.shownMedia.note(reel.id, reel.imageIds.getOrNull(rank)) },
         )
     }
 }

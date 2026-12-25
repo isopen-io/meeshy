@@ -6,6 +6,7 @@ import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-transl
 import type { TranslatableContentKind } from '@meeshy/shared/utils/translation-display';
 
 import type { FeedMedia, FeedPost, FeedRepostOf } from '@/lib/api/feed-pages';
+import { served } from '@/lib/api/prism';
 import type { PostComment } from '@/lib/api/publication-comments';
 import type { TranslationPlace } from '@/lib/translation/request-store';
 
@@ -76,6 +77,16 @@ export function translatableComment(params: {
     parts: hasText ? [{ target: { kind: 'comment', id: comment.id }, originalLanguage, languages }] : [],
   };
 }
+
+/** La langue servie à qui lit dans ces langues, dans l'ordre. */
+export const displayedLanguageOf = (content: TranslatableContent, languages: readonly string[]): string =>
+  served({
+    preferredLanguages: languages,
+    originalLanguage: content.originalLanguage,
+    translations: Object.fromEntries(content.languages.map((language) => [language, language])),
+    original: content.originalLanguage,
+    ...(content.kind === 'comment' ? { kind: 'comment' as const } : { kind: 'post' as const }),
+  }).language;
 
 /** Meeshy connaît la langue de ce morceau : il peut se demander. */
 export const canAskFor = (part: TranslatablePart): boolean => isServerTranslatableLanguage(part.originalLanguage);

@@ -6692,6 +6692,35 @@ model TranslationRequest {
   @@index([updatedAt])
 }
 
+/// La qualité d'une paire de langues, jour par jour (#26319) : des nombres, jamais un
+/// contenu, une personne ni un identifiant. Compteurs déclarés par
+/// `TRANSLATION_PAIR_COUNTERS` (`@meeshy/shared/types/translation-quality`), oubliés
+/// après un an.
+model TranslationPairDay {
+  id             String @id @default(auto()) @map("_id") @db.ObjectId
+  /// Jour UTC, `AAAA-MM-JJ`.
+  day            String
+  sourceLanguage String
+  targetLanguage String
+  engine         String
+  kind           String
+  requested      Int    @default(0)
+  ready          Int    @default(0)
+  partial        Int    @default(0)
+  failed         Int    @default(0)
+  within1s       Int    @default(0)
+  within3s       Int    @default(0)
+  within10s      Int    @default(0)
+  within30s      Int    @default(0)
+  within60s      Int    @default(0)
+  over60s        Int    @default(0)
+  incorrect      Int    @default(0)
+  shown          Int    @default(0)
+  returned       Int    @default(0)
+
+  @@unique([day, sourceLanguage, targetLanguage, engine, kind])
+}
+
 /// Ce qu'une conversation a rapporté à UN utilisateur (#8906) — « N (M) 🔥 »
 /// de l'en-tête et de la rangée focale. Un document par (utilisateur,
 /// conversation), écrit UNIQUEMENT par `EngagementService` au crédit d'un geste

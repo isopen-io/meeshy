@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ContentFetchFailure
 import me.meeshy.sdk.model.EngagementSessions
@@ -39,8 +40,6 @@ import me.meeshy.sdk.model.PostCommentSettings
 import me.meeshy.sdk.privacy.PrivacyPreferencesStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
-import me.meeshy.ui.component.bubble.LanguageChip
-import me.meeshy.ui.component.bubble.LanguageFlagTapResolver
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -81,7 +80,6 @@ data class PostDetailUiState(
     val errorMessage: String? = null,
     /** Cause typee de l'echec du chargement (null = aucun echec) ; pilote [PostAbsenceReason]. */
     val loadFailure: ContentFetchFailure? = null,
-    val translatingLanguages: Set<String> = emptySet(),
     /** Le lecteur peut ouvrir la liste de qui a vu ce contenu (iOS `PublicationViewersAccess`). */
     val canListViewers: Boolean = false,
     /**
@@ -98,10 +96,6 @@ data class PostDetailUiState(
     val isReposted: Boolean = false,
     /** A one-shot localized feedback of a repost (« Repartage » / « Erreur lors du repost »), cleared by [PostDetailViewModel.consumeNotice]. */
     val notice: FeedNotice? = null,
-    /** The inline secondary translation under the post text (iOS `PostDetailSecondaryTranslationPanel`). */
-    val secondaryTranslation: PostSecondaryTranslation? = null,
-    /** The detail's flag strip (iOS `buildAvailableFlags`): without the language read, marking the secondary one. */
-    val detailLanguageStrip: List<LanguageChip> = emptyList(),
 )
 
 @HiltViewModel
@@ -157,7 +151,6 @@ class PostDetailViewModel @Inject constructor(
     private var sessions = EngagementSessions()
 
     private val rawPost = MutableStateFlow<ApiPost?>(null)
-    private val activeCode = MutableStateFlow<String?>(null)
     private val status = MutableStateFlow(PostDetailStatus())
 
     /**
@@ -180,9 +173,9 @@ class PostDetailViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(rawPost, sessionRepository.currentUser, activeCode, status, liveOverlay) {
-                post, user, active, st, overlay ->
-                project(post, user, active, st, overlay)
+            combine(rawPost, sessionRepository.currentUser.followingTranslationDisplay(), status, liveOverlay) {
+                post, user, st, overlay ->
+                project(post, user, st, overlay)
             }.collect { projected -> _state.value = projected }
         }
         observeRealtime()
@@ -437,76 +430,6 @@ class PostDetailViewModel @Inject constructor(
     }
 
     /**
-     * Tap on the post's Prisme language-flag chip: switch the displayed language, revert to
-     * the default resolution when the chip is already active, or translate a configured-but-absent
-     * language on demand and switch to it once it lands. Inert until the post has loaded. The pure
-     * [LanguageFlagTapResolver] owns the decision — one rule shared with the feed and chat.
-     */
-    fun onFlagTap(code: String) {
-        val post = rawPost.value ?: return
-        val preferences: LanguageResolver.ContentLanguagePreferences =
-            sessionRepository.currentUser.value ?: EmptyContentPreferences
-        val result = LanguageFlagTapResolver.resolve(
-            tappedCode = code,
-            activeCode = FeedPostBuilder.resolveActiveCode(post, preferences, activeCode.value),
-            originalLanguage = post.originalLanguage,
-            translations = post.translations.toTranslationRows(),
-        )
-        when (result) {
-            is LanguageFlagTapResolver.Result.Activate -> activateFromFlag(post, result.code)
-            LanguageFlagTapResolver.Result.Revert -> {
-                activeCode.value = null
-                status.update { it.copy(secondaryCode = null) }
-            }
-            is LanguageFlagTapResolver.Result.RequestTranslation ->
-                requestOnDemandTranslation(result.targetLanguage)
-            LanguageFlagTapResolver.Result.None -> Unit
-        }
-    }
-
-    /**
-     * iOS `PostDetailView.handleFlagTap`: the original language becomes the displayed text; any
-     * other translation opens (or closes, on a second tap) the inline secondary panel under the
-     * unchanged text, so two languages can be read side by side.
-     */
-    private fun activateFromFlag(post: ApiPost, code: String) {
-        val original = post.originalLanguage?.trim()?.lowercase()
-        if (code == original) {
-            activeCode.value = code
-            status.update { it.copy(secondaryCode = null) }
-            return
-        }
-        status.update { it.copy(secondaryCode = if (it.secondaryCode == code) null else code) }
-    }
-
-    /**
-     * Pick in the language explorer sheet (iOS `PostTranslationSheet.onSelectLanguage`): the chosen
-     * language becomes the displayed text and closes the secondary panel — a pick never toggles
-     * back to the default, unlike a flag chip. A language the post has no content for is
-     * translated on demand and displayed once it lands.
-     */
-    fun onLanguageSelected(code: String) {
-        val post = rawPost.value ?: return
-        val preferences: LanguageResolver.ContentLanguagePreferences =
-            sessionRepository.currentUser.value ?: EmptyContentPreferences
-        val result = LanguageFlagTapResolver.resolve(
-            tappedCode = code,
-            activeCode = FeedPostBuilder.resolveActiveCode(post, preferences, activeCode.value),
-            originalLanguage = post.originalLanguage,
-            translations = post.translations.toTranslationRows(),
-        )
-        when (result) {
-            is LanguageFlagTapResolver.Result.Activate -> {
-                activeCode.value = result.code
-                status.update { it.copy(secondaryCode = null) }
-            }
-            is LanguageFlagTapResolver.Result.RequestTranslation ->
-                requestOnDemandTranslation(result.targetLanguage)
-            LanguageFlagTapResolver.Result.Revert, LanguageFlagTapResolver.Result.None -> Unit
-        }
-    }
-
-    /**
      * Tap on the detail's heart (iOS `PostDetailView+Heart`): flips the like and its count
      * instantly through the live overlay, then hands the mutation to the durable outbox via
      * [PostRepository.setLiked] — which works even when the post is absent from the feed cache
@@ -721,45 +644,15 @@ class PostDetailViewModel @Inject constructor(
         }
     }
 
-    /**
-     * The viewer tapped a configured language the post has no content for yet: translate it on
-     * demand, swap the freshly-merged post into [rawPost] (so the strip's translatable chip becomes
-     * a live content chip), and point [activeCode] at it so the reader lands on the translation. A
-     * failed or inert translation leaves the strip untouched to retry; a second tap while the request
-     * is in flight is ignored via [PostDetailStatus.translating]. Mirror of the feed card's
-     * `requestOnDemandTranslation`, scoped to the single open post.
-     */
-    private fun requestOnDemandTranslation(targetLanguage: String) {
-        val post = rawPost.value ?: return
-        if (targetLanguage in status.value.translating) return
-        status.update { it.copy(translating = it.translating + targetLanguage) }
-        viewModelScope.launch {
-            try {
-                val merged = postRepository.translatePost(post, targetLanguage)
-                if (merged != null) {
-                    rawPost.value = merged
-                    activeCode.value = targetLanguage
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                status.update { it.copy(error = e.message) }
-            } finally {
-                status.update { it.copy(translating = it.translating - targetLanguage) }
-            }
-        }
-    }
-
     private fun project(
         post: ApiPost?,
         user: MeeshyUser?,
-        active: String?,
         st: PostDetailStatus,
         overlay: LiveOverlay,
     ): PostDetailUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = post?.let(st.reposts::applyTo)?.let {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, activeLanguageCode = active, currentUserId = user?.id, viewerRole = user?.role)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id, viewerRole = user?.role)
         }?.let { presentation ->
             presentation.copy(
                 commentCount = overlay.commentCount?.coerceAtLeast(0) ?: presentation.commentCount,
@@ -770,7 +663,6 @@ class PostDetailViewModel @Inject constructor(
             )
         }
         val showSkeleton = st.isLoading && post == null && !st.notFound && st.error == null
-        val displayedCode = post?.let { FeedPostBuilder.resolveActiveCode(it, prefs, active) }
         return PostDetailUiState(
             post = projected,
             isLoading = st.isLoading,
@@ -779,16 +671,11 @@ class PostDetailViewModel @Inject constructor(
             notFound = st.notFound,
             errorMessage = st.error,
             loadFailure = st.failure ?: if (st.notFound) ContentFetchFailure.NOT_FOUND else null,
-            translatingLanguages = st.translating,
             canListViewers = post != null &&
                 PublicationViewersAccess.mayList(post.type, projected?.isAuthor == true, user?.role),
             quoteComposer = st.quoteComposer,
             isReposted = projected?.isReposted == true,
             notice = st.notice,
-            secondaryTranslation = post?.let { PostSecondaryTranslation.of(it, st.secondaryCode, displayedCode) },
-            detailLanguageStrip = projected?.let {
-                PostDetailLanguageStrip.of(it.languageStrip, displayedCode, post?.originalLanguage, st.secondaryCode)
-            }.orEmpty(),
         )
     }
 
@@ -807,9 +694,7 @@ private data class PostDetailStatus(
     val notFound: Boolean = false,
     val error: String? = null,
     val failure: ContentFetchFailure? = null,
-    val translating: Set<String> = emptySet(),
     val quoteComposer: QuoteComposerState? = null,
     val reposts: RepostMarks = RepostMarks(),
     val notice: FeedNotice? = null,
-    val secondaryCode: String? = null,
 )

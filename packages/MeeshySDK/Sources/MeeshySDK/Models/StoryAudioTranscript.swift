@@ -3,7 +3,7 @@ import Foundation
 /// Source de vérité unique du **son parlé** d'une story : quelle transcription
 /// afficher, et quelle variante audio jouer, pour une chaîne de langues donnée.
 ///
-/// Pendant sonore de `StoryTextLanguageAvailability`. Les deux appliquent le
+/// Pendant sonore de `StoryTextObject.resolvedText`. Les deux appliquent le
 /// Prisme Linguistique, mais leur règle de repli diffère — et c'est délibéré :
 ///
 /// - Le **texte** sans traduction correspondante s'affiche dans son original,

@@ -72,6 +72,7 @@ import me.meeshy.sdk.composer.SessionComposerFiles
 import me.meeshy.sdk.friend.SessionComposerFriends
 import me.meeshy.sdk.inactivity.InactivitySettingsGateway
 import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.kernel.KernelSceneSources
 import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
 import me.meeshy.sdk.localtime.LocalTimeStore
 import me.meeshy.sdk.sleep.SleepReporting
@@ -122,6 +123,7 @@ import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
 import me.meeshy.sdk.relation.AvatarCircleStore
 import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
 import me.meeshy.ui.component.composer.LocalComposerFiles
+import me.meeshy.ui.component.composer.LocalComposerScenes
 import me.meeshy.ui.component.composer.LocalComposerFriends
 import me.meeshy.ui.component.fall.LocalFallSettings
 import me.meeshy.ui.component.fall.LocalFallStore
@@ -327,6 +329,10 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var composerFiles: SessionComposerFiles
 
+    /** Mes stories, réels et publications, pour l'onglet Meeshy du panneau d'ajout (#24446). */
+    @Inject
+    lateinit var composerScenes: KernelSceneSources
+
     /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
     @Inject
     lateinit var batteryAskTap: BatteryAskTapRoute
@@ -465,6 +471,7 @@ class MainActivity : ComponentActivity() {
                         LocalAvatarCircleStore provides avatarCircles,
                         LocalComposerFriends provides composerFriends,
                         LocalComposerFiles provides composerFiles,
+                        LocalComposerScenes provides composerScenes::source,
                         LocalBatterySettings provides batterySettings,
                         LocalBatteryAsk provides batteryAsk,
                         LocalBatteryConsentLedger provides batteryConsent,

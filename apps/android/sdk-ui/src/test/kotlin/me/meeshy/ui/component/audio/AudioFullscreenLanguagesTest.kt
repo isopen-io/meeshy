@@ -1,21 +1,21 @@
 package me.meeshy.ui.component.audio
 
+import me.meeshy.ui.R
+import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.playback.AudioPlaybackState
-import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
-import me.meeshy.ui.R
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -24,8 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Les langues du vocal au pied du plein écran (iOS `inlineLanguageFlags`) : le bandeau « Original » + les pistes traduites, le
- * disque « Traduire l'audio », et ce que choisir une langue fait — changer la piste jouée sans perdre ni la page ni la file.
+ * Les langues du vocal au pied du plein écran (iOS `inlineLanguageFlags`) : le même geste que dans le fil, l'appui long
+ * pour la feuille, et ce que choisir une langue fait — changer la piste jouée sans perdre ni la page ni la file.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -52,88 +52,55 @@ class AudioFullscreenLanguagesTest {
         }
     }
 
-    private fun selected(code: String): Boolean =
-        compose.onNodeWithTag(audioLanguagePillTag(code)).fetchSemanticsNode().config[SemanticsProperties.Selected]
-
     @Test
-    fun `le bandeau montre l original puis une pastille par piste traduite`() {
+    fun `le geste du fil est au pied du plein ecran, avec la langue proposee`() {
         showStrip(voice(), FakeTranscriptPort())
 
-        compose.onNodeWithTag(audioLanguagePillTag(AudioLanguageStripLaw.ORIGINAL)).assertExists()
-        compose.onNodeWithTag(audioLanguagePillTag("en")).assertExists()
-        compose.onNodeWithTag(audioLanguagePillTag("es")).assertExists()
+        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).assertExists()
+        compose.onNodeWithText("See in English", useUnmergedTree = true).assertExists()
     }
 
     @Test
-    fun `la piste jouee est la pastille choisie, l original sinon`() {
-        showStrip(voice(playing = "en"), FakeTranscriptPort())
-
-        assertThat(selected("en")).isTrue()
-        assertThat(selected(AudioLanguageStripLaw.ORIGINAL)).isFalse()
-        assertThat(selected("es")).isFalse()
-    }
-
-    @Test
-    fun `sur la voix d origine c est l original qui est choisi`() {
-        showStrip(voice(), FakeTranscriptPort())
-
-        assertThat(selected(AudioLanguageStripLaw.ORIGINAL)).isTrue()
-        assertThat(selected("en")).isFalse()
-    }
-
-    @Test
-    fun `choisir une langue passe par l hote et relance l effacement du chrome`() {
+    fun `voir une langue passe par l hote et relance l effacement du chrome`() {
         val port = FakeTranscriptPort()
         val interactions = mutableListOf<Unit>()
-        val source = voice()
-        showStrip(source, port, interactions)
-
-        compose.onNodeWithTag(audioLanguagePillTag("es")).performClick()
-        compose.onNodeWithTag(audioLanguagePillTag(AudioLanguageStripLaw.ORIGINAL)).performClick()
-
-        assertThat(port.selected).containsExactly("a" to "es", "a" to AudioLanguageStripLaw.ORIGINAL).inOrder()
-        assertThat(interactions).hasSize(2)
-    }
-
-    @Test
-    fun `le disque Traduire l audio ouvre la feuille des langues`() {
-        val port = FakeTranscriptPort()
-        showStrip(voice(), port)
+        showStrip(voice(), port, interactions)
 
         compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).performClick()
 
+        assertThat(port.shown).containsExactly("a" to "en")
+        assertThat(interactions).hasSize(1)
+    }
+
+    @Test
+    fun `sur une piste traduite le geste rend la voix d origine`() {
+        val port = FakeTranscriptPort(translation = TranslationAction.ShowOriginal)
+        showStrip(voice(playing = "en"), port)
+
+        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).performClick()
+
+        assertThat(port.shown).containsExactly("a" to null)
+    }
+
+    @Test
+    fun `l appui long ouvre la feuille des langues`() {
+        val port = FakeTranscriptPort()
+        showStrip(voice(), port)
+
+        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).performSemanticsAction(SemanticsActions.OnLongClick)
+
         assertThat(port.opened).containsExactly("a")
+        assertThat(port.shown).isEmpty()
     }
 
     @Test
-    fun `sans piste traduite le disque reste offert pour en demander une`() {
-        showStrip(voice(translated = emptyList()), FakeTranscriptPort())
-
-        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).assertExists()
-        compose.onNodeWithTag(audioLanguagePillTag(AudioLanguageStripLaw.ORIGINAL)).assertExists()
-    }
-
-    @Test
-    fun `un hote qui n offre pas la traduction n a pas de disque`() {
-        showStrip(voice(), FakeTranscriptPort(translatable = false))
-
+    fun `sans rien a traduire, ou sans hote, il n y a pas de geste`() {
+        val port = mutableStateOf<AudioFullscreenTranscriptPort?>(FakeTranscriptPort(translation = TranslationAction.None))
+        compose.setContent { MeeshyTheme { AudioFullscreenLanguages(voice(), port.value, Color.Magenta, onInteraction = {}) } }
         compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).assertDoesNotExist()
-        compose.onNodeWithTag(audioLanguagePillTag("en")).assertExists()
-    }
 
-    @Test
-    fun `sans piste ni offre la ligne n existe pas`() {
-        showStrip(voice(translated = emptyList()), FakeTranscriptPort(translatable = false))
-
-        compose.onNodeWithTag(AUDIO_LANGUAGE_STRIP_TAG).assertDoesNotExist()
+        compose.runOnIdle { port.value = null }
         compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).assertDoesNotExist()
-    }
-
-    @Test
-    fun `sans hote le bandeau n existe pas`() {
-        showStrip(voice(), port = null)
-
-        compose.onNodeWithTag(AUDIO_LANGUAGE_STRIP_TAG).assertDoesNotExist()
     }
 
     private fun showPage(source: MutableState<AudioFullscreenSource>, player: FakeAudioFullscreenPlayer, port: AudioFullscreenTranscriptPort?) {
@@ -231,33 +198,32 @@ class AudioFullscreenLanguagesTest {
         showPage(source, player, port)
         compose.waitForIdle()
 
-        compose.onNodeWithTag(audioLanguagePillTag("en")).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle { source.value = source.value.copy(url = "https://cdn.meeshy.me/a-en.m4a", trackLanguage = "en", isTranslatedTrack = true) }
         compose.waitForIdle()
 
-        assertThat(port.selected).containsExactly("a" to "en")
+        assertThat(port.shown).containsExactly("a" to "en")
         assertThat(player.switched).containsExactly("https://cdn.meeshy.me/a-en.m4a")
     }
 
     @Test
-    fun `retoucher la langue deja jouee n arme aucune relance`() {
+    fun `une version demandee ne part pas toute seule a son arrivee`() {
         val player = FakeAudioFullscreenPlayer().apply { switchReloads = true }
         player.mutablePlayback.value = AudioPlaybackState(attachmentId = "a", isPlaying = false, durationMs = 4_000L)
-        val source = mutableStateOf(voice())
-        showPage(source, player, FakeTranscriptPort())
+        val source = mutableStateOf(voice(translated = emptyList()))
+        val port = FakeTranscriptPort(translation = TranslationAction.Translate("en", TranslationAction.State.REQUEST))
+        showPage(source, player, port)
         compose.waitForIdle()
 
-        compose.onNodeWithTag(audioLanguagePillTag(AudioLanguageStripLaw.ORIGINAL)).performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG).performSemanticsAction(SemanticsActions.OnClick)
         compose.runOnIdle { source.value = source.value.copy(url = "https://cdn.meeshy.me/a-en.m4a", trackLanguage = "en", isTranslatedTrack = true) }
         compose.waitForIdle()
 
+        assertThat(port.shown).containsExactly("a" to "en")
         assertThat(player.switched).isEmpty()
+        assertThat(player.toggles).isEqualTo(0)
     }
 
-    /**
-     * Une page qui JOUE anime son cadran à chaque image ; l'horloge qui avance seule ne trouve donc jamais le repos. Les témoins
-     * d'écoute pilotent l'horloge à la main, image par image, comme ceux de l'écran (masquage du chrome, rail d'actions).
-     */
     private fun elapse(millis: Long) {
         val until = compose.mainClock.currentTime + millis
         while (compose.mainClock.currentTime < until) compose.mainClock.advanceTimeByFrame()
@@ -267,12 +233,11 @@ class AudioFullscreenLanguagesTest {
         ApplicationProvider.getApplicationContext<Context>().getString(R.string.media_playAudio)
 
     @Test
-    fun `la page porte le bandeau, le disque et l etat vide de la transcription`() {
+    fun `la page porte le geste et l etat vide de la transcription`() {
         val source = mutableStateOf(voice())
         showPage(source, FakeAudioFullscreenPlayer(), FakeTranscriptPort())
         compose.waitForIdle()
 
-        compose.onNodeWithTag(AUDIO_LANGUAGE_STRIP_TAG, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSLATE_TAG, useUnmergedTree = true).assertExists()
         compose.onNodeWithTag(AUDIO_FULLSCREEN_TRANSCRIPT_EMPTY_TAG, useUnmergedTree = true).assertExists()
     }

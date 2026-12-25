@@ -113,7 +113,7 @@ class PostCommentsComposerDoorsTest {
 
     @Test
     fun `la pastille montre d'abord la langue du lecteur`() {
-        assertThat(viewModel().state.value.composerLanguageCode).isEqualTo("pt")
+        assertThat(viewModel().state.value.composerLanguageCode).isEqualTo("fr")
     }
 
     @Test
@@ -125,7 +125,7 @@ class PostCommentsComposerDoorsTest {
         vm.onDraftChange("Bonjour")
         vm.submit()
         coVerify(exactly = 1) { repository.addComment("p1", "Bonjour", null, null, any(), "es", any()) }
-        assertThat(vm.state.value.composerLanguageCode).isEqualTo("pt")
+        assertThat(vm.state.value.composerLanguageCode).isEqualTo("es")
     }
 
     @Test

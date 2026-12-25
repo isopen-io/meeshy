@@ -90,16 +90,18 @@ const setup = () => {
   const clock = { now: START };
   const launch = jest.fn<LaunchTranslation>(async () => true);
   const notify = jest.fn<(requesterId: string, request: TranslationRequest) => void>();
+  const onSettled = jest.fn<(request: TranslationRequest) => void>();
   const build = () =>
     new TranslationRequestService({
       prisma: { translationRequest: table.delegate, messageAttachment: { findMany: async () => pieces } } as unknown as PrismaClient,
       launch,
       notify,
+      onSettled,
       onError: (error) => { throw error; },
       now: () => new Date((clock.now += 1)),
       wait: async () => undefined,
     });
-  return { table, pieces, clock, launch, notify, service: build(), restart: build };
+  return { table, pieces, clock, launch, notify, onSettled, service: build(), restart: build };
 };
 
 const accepted = async (service: TranslationRequestService, who = ALICE) => {
@@ -144,6 +146,27 @@ describe('demander', () => {
     const { service, launch } = setup();
     expect((await accepted(service)).request.state).toBe('ready');
     expect(launch).not.toHaveBeenCalled();
+  });
+
+  it('une conclusion se mesure une fois, qu’elle soit immédiate ou attendue', async () => {
+    const { service, onSettled } = setup();
+    await accepted(service);
+    expect(onSettled).not.toHaveBeenCalled();
+    mockLoad.mockResolvedValue(content('ready'));
+    await service.list(ALICE);
+    await service.list(ALICE);
+    await accepted(service);
+    expect(onSettled.mock.calls.map(([{ state }]) => state)).toEqual(['ready']);
+    await accepted(service, BOB);
+    expect(onSettled).toHaveBeenCalledTimes(2);
+  });
+
+  it('une partie inventée ne rouvre pas la même demande', async () => {
+    const { service, table, launch } = setup();
+    await accepted(service);
+    await service.request(ALICE, { ...INPUT, target: { ...INPUT.target, part: 'inventée' } });
+    expect(table.rows).toHaveLength(1);
+    expect(launch).toHaveBeenCalledTimes(1);
   });
 
   it('échoue tout de suite quand personne ne peut faire le travail, et « Réessayer » relance', async () => {
