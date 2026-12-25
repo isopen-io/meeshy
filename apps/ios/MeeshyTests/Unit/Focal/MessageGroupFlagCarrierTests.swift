@@ -12,6 +12,9 @@ import GRDB
 final class MessageGroupFlagCarrierTests: XCTestCase {
 
     private static let base = Date(timeIntervalSince1970: 1_700_000_000)
+    /// Une conversation que seule cette suite ouvre : le régime de bout en bout retenu par le processus pour un id
+    /// partagé (« c1 ») fermerait la traduction du serveur et ferait mentir ces témoins.
+    private static let threadId = "000000000000000000026424"
 
     // MARK: - Le porteur des drapeaux
 
@@ -205,7 +208,7 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         let viewModel = ConversationViewModel(
-            conversationId: "c1", authManager: auth, messageService: MockMessageService(),
+            conversationId: Self.threadId, authManager: auth, messageService: MockMessageService(),
             conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
             messageSocket: MockMessageSocket(), dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool))
         )
@@ -220,7 +223,7 @@ final class MessageGroupFlagCarrierTests: XCTestCase {
     }
 
     private static func message(_ id: String, language: String) -> Message {
-        Message(id: id, conversationId: "c1", senderId: "A", content: "message \(id)", originalLanguage: language)
+        Message(id: id, conversationId: threadId, senderId: "A", content: "message \(id)", originalLanguage: language)
     }
 
     private static func translation(of id: String, from source: String, to target: String) -> MessageTranslation {
