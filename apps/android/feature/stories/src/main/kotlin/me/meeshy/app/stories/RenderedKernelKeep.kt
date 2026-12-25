@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import java.io.File
+import me.meeshy.sdk.media.scene.SceneExportFiles
 import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.composer.scene.SceneExportPlan
@@ -28,7 +29,7 @@ fun rememberRenderedKernelKeep(): (KeepProvenance?) -> (File?) -> Unit {
             val receive: (File?) -> Unit = { file ->
                 if (file != null) {
                     val address = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                    keep(address.toString(), SceneExportPlan.mimeType(file.path)) { file.delete() }
+                    keep(address.toString(), SceneExportPlan.mimeType(file.path)) { SceneExportFiles.discard(file) }
                 }
             }
             receive

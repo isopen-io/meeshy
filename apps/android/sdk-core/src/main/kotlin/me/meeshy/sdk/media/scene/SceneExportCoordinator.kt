@@ -1,6 +1,7 @@
 package me.meeshy.sdk.media.scene
 
 import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -56,12 +57,11 @@ public class SceneExportCoordinator(
     }
 
     private suspend fun bake(destination: SceneExportDestination, prepare: suspend (File, File) -> SceneExportJob) {
-        sweepStale()
-        tempDirectory.mkdirs()
+        val runDirectory = File(tempDirectory, UUID.randomUUID().toString()).apply { mkdirs() }
         val stamp = nowMillis()
-        val output = File(tempDirectory, SceneExportPlan.fileName(stamp))
-        val image = File(tempDirectory, SceneExportPlan.stillFileName(stamp))
-        val workDirectory = File(tempDirectory, "work-$stamp")
+        val output = File(runDirectory, SceneExportPlan.fileName(stamp))
+        val image = File(runDirectory, SceneExportPlan.stillFileName(stamp))
+        val workDirectory = File(runDirectory, "work")
         var kept = false
         var job: SceneExportJob? = null
         try {
@@ -87,18 +87,9 @@ public class SceneExportCoordinator(
         } finally {
             withContext(NonCancellable) {
                 job?.release?.invoke()
-                workDirectory.deleteRecursively()
-                if (!kept) {
-                    output.delete()
-                    image.delete()
-                }
+                (if (kept) workDirectory else runDirectory).deleteRecursively()
             }
         }
-    }
-
-    /** Ce qu'un export précédent a laissé (fichier remis à une autre appli, session tuée) : un seul bake à la fois, donc plus de lecteur. */
-    private fun sweepStale() {
-        tempDirectory.listFiles()?.forEach { it.deleteRecursively() }
     }
 
     /** `true` quand le fichier doit survivre (partage : la feuille le lit PENDANT sa présentation). */
@@ -145,7 +136,7 @@ public class SceneExportCoordinator(
 
     /**
      * Le fichier est parti vers une autre appli (feuille de partage système) : on ne peut pas savoir quand elle l'aura lu,
-     * donc il n'est PAS effacé ici — le prochain export balaie le dossier.
+     * donc il n'est PAS effacé ici — [SceneExportFiles] le balaie au lancement suivant ou avec le compte.
      */
     public fun handedOver() {
         mutableState.update { if (it is SceneExportState.Ready) SceneExportState.Idle else it }
@@ -157,6 +148,6 @@ public class SceneExportCoordinator(
     }
 
     private fun discardReadyFile() {
-        SceneExportReducer.leftoverFile(state.value)?.let { File(it).delete() }
+        SceneExportReducer.leftoverFile(state.value)?.let { SceneExportFiles.discard(File(it)) }
     }
 }

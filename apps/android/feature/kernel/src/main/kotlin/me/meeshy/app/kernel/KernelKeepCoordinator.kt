@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
@@ -250,9 +251,18 @@ class KernelKeepCoordinator @Inject constructor(
         val lot = RefusedLot(requests)
         synchronized(lock) { refusedLots += lot }
         announcer.refused(refused.reason, refused.name, forget = { if (settle(lot)) release(requests) }) {
-            if (settle(lot) && !(account.current() == owner && prepare(requests, fetch))) release(requests)
+            if (settle(lot)) appScope.launch(start = CoroutineStart.UNDISPATCHED) { resume(requests, owner, fetch) }
         }
         if (account.current() != owner && settle(lot)) release(requests)
+    }
+
+    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti, il s'oublie. */
+    private suspend fun resume(requests: List<KernelKeepRequest>, owner: String?, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch) {
+        while (account.current() == owner && isAvailable.value) {
+            if (prepare(requests, fetch)) return
+            preparing.first { !it }
+        }
+        release(requests)
     }
 
     private fun settle(lot: RefusedLot): Boolean = synchronized(lock) { refusedLots.remove(lot) }

@@ -2,7 +2,6 @@ package me.meeshy.sdk.media.scene
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -45,14 +44,10 @@ public class SceneExportCoordinatorFactory @Inject constructor(
     public fun create(scope: CoroutineScope): SceneExportCoordinator = SceneExportCoordinator(
         runner = Media3SceneTransformRunner(context, Dispatchers.Main),
         gallery = gallery,
-        tempDirectory = File(context.cacheDir, EXPORT_DIRECTORY),
+        tempDirectory = SceneExportFiles.directory(context.cacheDir),
         scope = scope,
         proof = RenderedContentProof(),
     )
-
-    private companion object {
-        const val EXPORT_DIRECTORY = "scene-exports"
-    }
 }
 
 /**

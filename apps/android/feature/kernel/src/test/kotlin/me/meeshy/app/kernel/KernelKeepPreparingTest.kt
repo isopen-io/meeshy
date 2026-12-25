@@ -2,7 +2,9 @@ package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -286,6 +288,37 @@ class KernelKeepPreparingTest {
         parts.announcer.forgets.single().invoke()
 
         assertThat(fetcher.urls).hasSize(2)
+        assertThat(released).isEqualTo(1)
+    }
+
+    /** Un appui sur « Réessayer » pendant qu'une autre garde lit ses médias : la reprise attend, elle ne se perd pas. */
+    @Test
+    fun `a new try asked while another keep prepares starts once that one ends`() = runBlocking {
+        var released = 0
+        val gate = CompletableDeferred<Unit>()
+        val urls = CopyOnWriteArrayList<String>()
+        val fetcher = object : KernelKeepFetching {
+            override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
+                urls += request.url
+                if (request.url.startsWith("https")) gate.await()
+                return if (urls.size == 1) KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE) else KernelKeepFetch.Read(bytes(8))
+            }
+        }
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.keep(listOf(lent { released++ }))
+        withTimeout(2_000) { while (parts.announcer.retries.isEmpty()) delay(5) }
+        preparingEnds(parts)
+
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        withTimeout(2_000) { while (urls.size < 2) delay(5) }
+        parts.announcer.retries.single().invoke()
+        assertThat(released).isEqualTo(0)
+
+        gate.complete(Unit)
+        withTimeout(2_000) { while (released == 0) delay(5) }
+        assertThat(urls).hasSize(3)
+        assertThat(parts.coordinator.take()?.items).hasSize(2)
         assertThat(released).isEqualTo(1)
     }
 
