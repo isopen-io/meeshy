@@ -2,6 +2,7 @@ package me.meeshy.app.kernel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.text.format.Formatter
 import android.util.LruCache
 import java.text.NumberFormat
 import java.util.concurrent.atomic.AtomicReference
@@ -11,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,9 +27,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,14 +44,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,6 +90,9 @@ private val TILE_CORNER = RoundedCornerShape(8.dp)
 private const val PLACEHOLDER_TILES = 12
 private const val THUMBNAIL_BUDGET_BYTES = 16 * 1024 * 1024
 private const val BYTES_PER_PIXEL = 4
+
+/** Une tuile qu'on n'a pas cochée s'efface un peu devant celles qu'on a choisies. */
+private const val UNPICKED_ALPHA = 0.75f
 
 /**
  * Les vignettes DÉCHIFFRÉES du Kernel, en mémoire seulement et bornées : elles vivent le temps d'une ouverture
@@ -244,6 +257,7 @@ private fun KernelTile(
     val label = entry.manifest.name
     Box(
         modifier = Modifier
+            .alpha(if (selecting && !selected) UNPICKED_ALPHA else 1f)
             .aspectRatio(1f)
             .clip(TILE_CORNER)
             .background(MeeshyTheme.tokens.surfaceFill)
@@ -258,55 +272,109 @@ private fun KernelTile(
         } else {
             Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.align(Alignment.Center))
         }
-        if (duration != null) {
-            Text(
-                text = KernelDuration.label(duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(MeeshySpacing.xs)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = MeeshySpacing.xs),
-            )
-        }
+        if (duration != null) VideoDuration(duration, Modifier.align(Alignment.BottomStart).padding(MeeshySpacing.xs))
         if (selecting) SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs))
     }
 }
 
-/** Documents et musique, en liste : le nom seul, sans métadonnée de plus. */
-@OptIn(ExperimentalFoundationApi::class)
+/** ▶ et la durée, au coin de début : ce qui dit « vidéo » d'une vignette. */
+@Composable
+private fun VideoDuration(durationMs: Long, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+            .padding(horizontal = MeeshySpacing.xs),
+    ) {
+        Icon(MeeshyIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+        Text(text = KernelDuration.label(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+    }
+}
+
+/** Documents et musique, en liste : le nom, puis la taille ; un balayage vers la fin demande à supprimer. */
 @Composable
 internal fun KernelEntryList(
     entries: List<KernelEntry>,
     selection: KernelSelection,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onDelete: (KernelEntry) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(MeeshySpacing.md)) {
         items(entries, key = { it.id }) { entry ->
-            val selected = entry.id in selection
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
-                    .padding(vertical = MeeshySpacing.md)
-                    .semantics { if (selection.isActive) this.selected = selected },
-            ) {
-                Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
-                Text(
-                    text = entry.manifest.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selection.isActive) SelectionMark(selected)
+            SweptToDelete(onDelete = { onDelete(entry) }) {
+                KernelEntryRow(entry, entry.id in selection, selection.isActive, onTouch, onHold, onDelete)
             }
         }
+    }
+}
+
+/** Le balayage ne supprime rien : la ligne revient en place et la question se pose. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val ask by rememberUpdatedState(onDelete)
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            if (target == SwipeToDismissBoxValue.EndToStart) ask()
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier.fillMaxSize().background(MeeshyPalette.Error).padding(horizontal = MeeshySpacing.xl),
+                ) {
+                    Icon(MeeshyIcons.DeleteFilled, contentDescription = null, tint = Color.White)
+                }
+            }
+        },
+    ) { content() }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KernelEntryRow(
+    entry: KernelEntry,
+    selected: Boolean,
+    selecting: Boolean,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+    onDelete: (KernelEntry) -> Unit,
+) {
+    val deleteLabel = stringResource(R.string.kernel_delete)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
+            .padding(vertical = MeeshySpacing.md)
+            .semantics {
+                if (selecting) this.selected = selected
+                customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(entry); true })
+            },
+    ) {
+        Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.manifest.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MeeshyTheme.tokens.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = Formatter.formatShortFileSize(LocalContext.current, entry.manifest.plainSize),
+                style = MaterialTheme.typography.bodySmall,
+                color = MeeshyTheme.tokens.textSecondary,
+            )
+        }
+        if (selecting) SelectionMark(selected)
     }
 }
 
