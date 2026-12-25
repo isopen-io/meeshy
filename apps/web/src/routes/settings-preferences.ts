@@ -18,7 +18,7 @@ const notices = {
   refused: 'settings.save.error',
 } as const satisfies Readonly<Record<string, InterfaceCatalogKey>>;
 
-export type PreferenceOutcome = { readonly status: keyof typeof notices | 'saved' };
+export type PreferenceOutcome = { readonly status: keyof typeof notices | 'saved' | 'superseded' };
 
 const togglePatch = (key: BooleanPreference, value: boolean): PreferencesPatch => ({ [key]: value });
 
@@ -45,7 +45,7 @@ export function useSettingsPreferences(language: InterfaceLanguage) {
     query.data !== undefined ? { kind: 'ready', preferences: withPreferenceDefaults(query.data) } : query.status === 'error' ? { kind: 'error' } : { kind: 'loading' };
 
   const reportOutcome = (outcome: PreferenceOutcome) => {
-    if (outcome.status !== 'saved') setNotice(translate(language, notices[outcome.status]));
+    if (outcome.status !== 'saved' && outcome.status !== 'superseded') setNotice(translate(language, notices[outcome.status]));
   };
 
   const edit = (patch: PreferencesPatch) => {

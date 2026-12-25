@@ -9,8 +9,9 @@ import { conversationQueryKey, findCachedConversation, type ConversationsDeps } 
 import { outcomeOf } from './outcome';
 import type { ConversationPreferencePatch } from './preferences';
 import { pushConversationFlags, pushRead, pushUnread } from './preference-ports';
-import { beginRowGesture, confirmPreferences, confirmRead, confirmUnread, replayRowGestures, type RowGesture, type RowGestureQueue } from './row-gestures';
+import { beginRowGesture, confirmPreferences, confirmRead, confirmUnread, replayRowGestures, rowGestureKeyOf, type RowGesture, type RowGestureQueue } from './row-gestures';
 import type { Conversation } from './types';
+import { takeWriteTurn } from './write-turns';
 
 /**
  * LES MUTATIONS DE RANGÉE (#5650, F4) — miroir `ConversationStore.apply`
@@ -168,8 +169,8 @@ function replayParked(deps: ConversationActionDeps): Promise<void> {
   return gestures == null ? Promise.resolve() : replayRowGestures({ ...deps, gestures });
 }
 
-/** `held` : la passerelle n'a pas répondu, le choix reste sur l'appareil et repartira. */
-export type PreferenceActionOutcome = 'applied' | 'held' | 'refused';
+/** `held` : la passerelle n'a pas répondu, le choix reste sur l'appareil et repartira. `superseded` : un geste plus récent a pris la suite. */
+export type PreferenceActionOutcome = 'applied' | 'held' | 'refused' | 'superseded';
 
 /**
  * `performPreferenceAction` (#10593) — favori, catégorie, nom personnel, par
@@ -191,23 +192,28 @@ export async function performPreferenceAction(params: {
 
   const gestures: readonly RowGesture[] = keys.map((field) => ({ kind: 'preference', conversationId, field, value: patch[field] ?? null }));
   const parks = gestures.map((gesture) => beginRowGesture(deps.gestures, gesture));
-  const park = (): void => parks.forEach((parkOne) => parkOne());
-  let result: unknown;
-  try {
-    result = await pushConversationFlags(deps.transport, conversationId, patch);
-  } catch {
-    park();
-    return 'held';
+  const turn = takeWriteTurn(deps.store, keys.map((key) => rowGestureKeyOf(conversationId, key)));
+  if (turn.before !== null) await turn.before;
+  const mine = (): readonly PreferenceKey[] => keys.filter((key) => turn.stillMine().includes(rowGestureKeyOf(conversationId, key)));
+  if (mine().length === 0) {
+    turn.end({});
+    return 'superseded';
   }
 
-  const outcome = outcomeOf(result);
+  const result = await pushConversationFlags(deps.transport, conversationId, patch).catch(() => null);
+  const outcome = result === null ? 'transient' : outcomeOf(result);
+  const settled = mine();
+  turn.end({});
   if (outcome === 'transient') {
-    park();
+    parks.forEach((park) => park());
     return 'held';
   }
+  /* Un geste plus récent tient encore l'écran : cette réponse n'écrit que sous lui. */
   if (outcome === 'success') confirmPreferences(deps.queryClient, conversationId, { ...patch, ...successDataOf(result) });
-  deps.store.getState().clearOverride(conversationId, keys);
-  if (outcome !== 'success') return 'refused';
-  await replayParked(deps);
-  return 'applied';
+  deps.store.getState().clearOverride(conversationId, settled);
+  if (outcome === 'success') {
+    await replayParked(deps);
+    return 'applied';
+  }
+  return settled.length === 0 ? 'superseded' : 'refused';
 }

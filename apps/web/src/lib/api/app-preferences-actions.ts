@@ -9,6 +9,7 @@ import {
   type AppPreferencesDeps,
   type PreferencesPatch,
 } from './app-preferences';
+import { takeWriteTurn } from './write-turns';
 
 /**
  * **UN RÉGLAGE SE BASCULE EN OPTIMISTE** (#5563) — CLAUDE.md § Optimistic
@@ -33,6 +34,8 @@ export type PreferenceActionDeps = AppPreferencesDeps & {
 export type PreferenceEditOutcome =
   | { readonly status: 'saved' }
   | { readonly status: 'offline' }
+  /** Un geste plus récent sur les mêmes réglages a pris la suite : lui seul parlera. */
+  | { readonly status: 'superseded' }
   | { readonly status: 'refused'; readonly error: string };
 
 /** Le choix de traduire part avec la langue vers laquelle traduire : le serveur s'en sert pour ce qu'il écrit lui-même (#26314). */
@@ -65,20 +68,24 @@ export async function performPreferenceEdit(params: {
   const { patch, deps } = params;
   if (!deps.isOnline()) return { status: 'offline' };
 
+  const turn = takeWriteTurn<PreferencesPatch>(deps.queryClient, Object.keys(patch));
   await deps.queryClient.cancelQueries({ queryKey: KEY });
   const snapshot = deps.queryClient.getQueryData<AppPreferences>(KEY);
   if (snapshot !== undefined) deps.queryClient.setQueryData<AppPreferences>(KEY, { ...snapshot, ...patch });
-
-  const result = await patchAppPreferences(deps, patch);
-  const current = deps.queryClient.getQueryData<AppPreferences>(KEY);
-
-  if (!result.ok) {
-    if (snapshot !== undefined && current !== undefined) {
-      deps.queryClient.setQueryData<AppPreferences>(KEY, { ...current, ...restoredKeys(snapshot, patch) });
-    }
-    return { status: 'refused', error: result.error };
+  const before = { ...(snapshot === undefined ? {} : restoredKeys(snapshot, patch)), ...(turn.before === null ? {} : await turn.before) };
+  if (turn.stillMine().length === 0) {
+    turn.end(before);
+    return { status: 'superseded' };
   }
 
-  if (current !== undefined) deps.queryClient.setQueryData<AppPreferences>(KEY, { ...current, ...retainedKeys(result.data, patch) });
-  return { status: 'saved' };
+  const result = await patchAppPreferences(deps, patch);
+  const mine = turn.stillMine();
+  const settled = result.ok ? retainedKeys(result.data, patch) : before;
+  turn.end(result.ok ? { ...patch, ...settled } : before);
+  const current = deps.queryClient.getQueryData<AppPreferences>(KEY);
+  if (current !== undefined) {
+    deps.queryClient.setQueryData<AppPreferences>(KEY, { ...current, ...Object.fromEntries(Object.entries(settled).filter(([key]) => mine.includes(key))) });
+  }
+  if (result.ok) return { status: 'saved' };
+  return mine.length === 0 ? { status: 'superseded' } : { status: 'refused', error: result.error };
 }
