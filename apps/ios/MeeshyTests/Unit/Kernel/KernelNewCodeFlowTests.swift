@@ -2,7 +2,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import Meeshy
-import MeeshySDK
+@testable import MeeshySDK
 
 /// #22695 — choisir puis confirmer un code au pavé, comme le fait l'utilisateur.
 /// La création du coffre (`KernelCreateView`) et les réglages (« Nouveau code »,

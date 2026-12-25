@@ -38,7 +38,7 @@ struct ConversationTranslationDisplayMenu: View {
 
     var body: some View {
         Menu {
-            Picker(ConversationTranslationChoice.title, selection: Binding(get: { choice }, set: onSelect)) {
+            Picker(ConversationTranslationChoice.title, selection: Binding(get: { choice }, set: { onSelect($0) })) {
                 ForEach(ConversationTranslationChoice.allCases) { Text(verbatim: $0.label).tag($0) }
             }
         } label: {
