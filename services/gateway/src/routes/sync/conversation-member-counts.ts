@@ -5,8 +5,9 @@ import {
   presentMemberCount,
   type PresentedMemberCount,
 } from '@meeshy/shared/utils/member-visibility';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { conversationActiveMemberCountSelect } from '../conversations/utils/active-member-count';
-import { idParts } from '../../services/conversations/memberConversations';
+import { idParts } from '../../utils/read-by-ids';
 
 /**
  * L'effectif de ces conversations tel que CE compte a le droit de le lire : la
@@ -36,4 +37,19 @@ export async function memberCountsServedTo(
   return (conversationId) => presentMemberCount(counts.get(conversationId) ?? 0, {
     viewerSeesExactCount: seesExact(conversationId, account?.role ?? null),
   });
+}
+
+/** {@link memberCountsServedTo} pour un appelant qui n'a pas encore lu le rang du compte dans ces conversations. */
+export async function memberCountsServedToAccount(
+  prisma: FastifyInstance['prisma'],
+  userId: string,
+  conversationIds: readonly string[],
+): Promise<(conversationId: string) => PresentedMemberCount> {
+  const ids = [...new Set(conversationIds)];
+  const seats = (await Promise.all(idParts(ids).map((part) => prisma.participant.findMany({
+    where: { userId, conversationId: { in: part }, ...PARTICIPATION_VIVANTE },
+    select: { conversationId: true, role: true },
+    take: part.length,
+  })))).flat();
+  return memberCountsServedTo(prisma, { userId, conversationRoles: new Map(seats.map((seat) => [seat.conversationId, seat.role ?? null])) }, ids);
 }
