@@ -112,8 +112,9 @@ class KernelBackgroundKeep @Inject constructor(
             var kept = from
             try {
                 KernelKeepRun.resume(items, from) { item ->
-                    isActive && account.current() == owner && vault.library.add(item).also { added -> if (added) kept++ }
+                    isActive && account.current() == owner && vault.library.add(item, relists = false).also { added -> if (added) kept++ }
                 }
+                if (vault.state.value.lastError == null) vault.library.relist(items.subList(from, kept).map { it.category }.toSet())
                 vault.deposits.settled()
             } finally {
                 withContext(NonCancellable) {

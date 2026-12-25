@@ -143,7 +143,19 @@ internal class KeepGateway(
     private val failFrom: Int = Int.MAX_VALUE,
 ) : KernelServiceProviding by inner {
     val created = CopyOnWriteArrayList<String>()
+    /** Chaque relecture : le dossier listé, ou `null` pour l'état du coffre. */
+    val reads = CopyOnWriteArrayList<KernelCategory?>()
     @Volatile var hold: CompletableDeferred<Unit>? = null
+
+    override suspend fun status(): KernelStatus {
+        reads += null
+        return inner.status()
+    }
+
+    override suspend fun items(category: KernelCategory, cursor: String?, session: String): KernelService.ItemPage {
+        reads += category
+        return inner.items(category, cursor, session)
+    }
 
     override suspend fun createItem(
         clientItemId: String,
