@@ -381,7 +381,9 @@ struct ConversationView: View {
     /// Surlignage demandé par le routeur (`ConversationHighlightConsumer`).
     private func consumePendingHighlightMessage() async {
         await ConversationHighlightConsumer(
-            router: router, conversationId: conversation?.id, viewModel: viewModel,
+            router: router, conversationId: conversation?.id,
+            isLoaded: { id in viewModel.messages.contains { $0.id == id } },
+            loadAround: { await viewModel.loadMessagesAround(messageId: $0) },
             scrollTo: { scrollState.scrollToMessageId = $0; scrollState.scrollToMessageTrigger += 1 }
         ).consume()
     }
