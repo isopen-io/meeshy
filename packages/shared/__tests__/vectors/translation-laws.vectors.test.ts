@@ -8,7 +8,7 @@ import {
   trackLanguageForDisplay,
   translationAction,
   translationDisplayMode,
-  type TranslationDisplayInput,
+  type TranslationActionInput,
 } from '../../utils/translation-display.js';
 import { resolveTranslationEngine, translationPrivacyNote, type TranslationEngineInput } from '../../utils/translation-engine.js';
 import {
@@ -23,7 +23,7 @@ import {
 import { resolveTranslationSheet, type TranslationSheetInput } from '../../utils/translation-sheet.js';
 import { runVectors } from './harness.js';
 
-type DisplayVector = TranslationDisplayInput & { readonly canRequest: boolean; readonly trackLanguages: readonly string[] };
+type DisplayVector = TranslationActionInput & { readonly trackLanguages: readonly string[] };
 
 runVectors('translation-display', (input: DisplayVector) => {
   const display = resolveTranslationDisplay(input);

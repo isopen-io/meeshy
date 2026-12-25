@@ -1,5 +1,7 @@
+import type { TranslationRequest, TranslationStageKind } from '../types/translation-request.js';
 import { resolvePrismTranslation } from './conversation-helpers.js';
-import { normalizeLanguageForDedup } from './language-normalize.js';
+import { isSameLanguage, normalizeLanguageForDedup } from './language-normalize.js';
+import { isTranslationFailureFinal, isTranslationRequestSettled } from './translation-request.js';
 
 /**
  * LA LOI D'AFFICHAGE (#26311) — quelle version d'un contenu on montre.
@@ -202,10 +204,78 @@ export function resolveTranslationDisplay(input: TranslationDisplayInput): Trans
   return { version: 'original', reason: mode === 'translated' ? reason : 'default', awaiting: null };
 }
 
+export type TranslationActionState = 'ready' | 'request' | 'pending' | 'waiting' | 'failed' | 'unavailable';
+
 export type TranslationAction =
   | { readonly action: 'none' }
   | { readonly action: 'show-original' }
-  | { readonly action: 'translate'; readonly language: string; readonly state: 'ready' | 'request' | 'pending' };
+  | {
+      readonly action: 'translate';
+      readonly language: string;
+      readonly state: TranslationActionState;
+      /** L'étape qui court, quand la demande la dit. */
+      readonly stage?: TranslationStageKind;
+      /** 0..1, quand le moteur la mesure. */
+      readonly progress?: number;
+    };
+
+/** Une demande telle que le registre de l'appareil la garde ; la marque n'en lit jamais le contenu. */
+export type RequestedTranslation = {
+  readonly request: Pick<TranslationRequest, 'targetLanguage' | 'state' | 'stages' | 'failure' | 'engine'>;
+  /** Le serveur ne l'a pas encore, et peut la recevoir. */
+  readonly isUnsent: boolean;
+};
+
+export type TranslationActionInput = TranslationDisplayInput & {
+  readonly canRequest: boolean;
+  /**
+   * Les demandes de CE contenu, dans sa version courante. Sans elles, la marque
+   * ne dit que `ready`, `request` et `pending`.
+   */
+  readonly requests?: readonly RequestedTranslation[] | null;
+  /** Le réseau de l'appareil. Absent : joignable. */
+  readonly isOnline?: boolean;
+};
+
+type RequestedMark = Pick<Extract<TranslationAction, { readonly action: 'translate' }>, 'state' | 'stage' | 'progress'>;
+
+/** Une langue choisie qui n'est pas encore là, et dont aucune demande ne dit plus. */
+const AWAITED: RequestedMark = { state: 'pending' };
+
+/**
+ * Entre plusieurs demandes vers la même langue : ce qui court, puis ce qui
+ * attend le réseau, l'échec à retenter, l'indisponible.
+ */
+const REQUESTED_STATES: readonly TranslationActionState[] = ['pending', 'waiting', 'failed', 'unavailable'];
+
+/**
+ * Ce qu'une demande fait dire à la marque, ou `null` : conclue sans échec, elle
+ * n'ajoute rien et la marque suit le texte. « En attente du réseau » veut les
+ * trois : pas partie, à servir par Meeshy, appareil hors ligne. `isUnsent` seul
+ * est vrai aussi pendant l'envoi, et pour ce que l'appareil traduit lui-même.
+ */
+const requestedMark = (
+  { request, isUnsent }: RequestedTranslation,
+  input: TranslationActionInput,
+): RequestedMark | null => {
+  if (request.state === 'failed') {
+    const isFinal = request.failure !== null && isTranslationFailureFinal(request.failure);
+    return { state: input.canRequest && !isFinal ? 'failed' : 'unavailable' };
+  }
+  if (isTranslationRequestSettled(request.state)) return null;
+  if (isUnsent && request.engine === 'meeshy' && input.isOnline === false) return { state: 'waiting' };
+  const running = request.stages.find((stage) => stage.state === 'running');
+  if (running === undefined) return { state: 'pending' };
+  const measured = running.progress === undefined ? {} : { progress: running.progress };
+  return { state: 'pending', stage: running.kind, ...measured };
+};
+
+const requestedMarkFor = (input: TranslationActionInput, language: string): RequestedMark | null => {
+  const marks = (input.requests ?? [])
+    .filter(({ request }) => isSameLanguage(request.targetLanguage, language))
+    .flatMap((entry) => requestedMark(entry, input) ?? []);
+  return REQUESTED_STATES.flatMap((state) => marks.filter((mark) => mark.state === state))[0] ?? null;
+};
 
 /**
  * L'action unique posée sous un contenu : « Voir en français », « Voir
@@ -215,17 +285,24 @@ export type TranslationAction =
  * (la feuille reste au menu), ni quand rien n'est prêt et qu'aucun moteur n'a le
  * droit de traduire. Un lecteur qui vient de demander l'original garde le chemin
  * du retour, même sur une langue qu'il lit.
+ *
+ * Tant que la version visée n'est pas là, la demande qui la vise dit ce qui se
+ * passe (#26426) : elle court (`pending`, avec son étape), elle attend le réseau
+ * (`waiting`), elle a échoué et se retente (`failed`), ou elle n'aboutira pas
+ * (`unavailable`). Elle se dit même quand plus aucun moteur n'a le droit de
+ * demander : ce que la personne a demandé ne disparaît pas sans un mot.
  */
-export function translationAction(
-  input: TranslationDisplayInput & { readonly canRequest: boolean },
-): TranslationAction {
+export function translationAction(input: TranslationActionInput): TranslationAction {
   const display = resolveTranslationDisplay(input);
   if (display.version === 'translation') return { action: 'show-original' };
   if (!input.originalLanguage || !input.interfaceLanguage) return { action: 'none' };
 
   const source = normalizeLanguageForDedup(input.originalLanguage);
   const target = normalizeLanguageForDedup(input.interfaceLanguage);
-  if (display.awaiting) return { action: 'translate', language: display.awaiting, state: 'pending' };
+  if (display.awaiting) {
+    const awaited = requestedMarkFor(input, display.awaiting) ?? AWAITED;
+    return { action: 'translate', language: display.awaiting, ...awaited };
+  }
   if (source === target) return { action: 'none' };
 
   const reads = automaticLanguages(input.interfaceLanguage, input.readerLanguages);
@@ -235,6 +312,8 @@ export function translationAction(
     ([language, value]) => normalizeLanguageForDedup(language) === target && value.text.trim() !== '',
   );
   if (ready) return { action: 'translate', language: target, state: 'ready' };
+  const requested = requestedMarkFor(input, target);
+  if (requested !== null) return { action: 'translate', language: target, ...requested };
   return input.canRequest ? { action: 'translate', language: target, state: 'request' } : { action: 'none' };
 }
 

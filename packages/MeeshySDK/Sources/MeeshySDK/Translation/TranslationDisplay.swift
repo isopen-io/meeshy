@@ -214,21 +214,37 @@ public enum TranslationDisplay: Equatable, Sendable {
 /// Rien sur un contenu que le lecteur sait lire, ni quand sa langue est inconnue
 /// (la feuille reste au menu), ni quand rien n'est prêt et qu'aucun moteur n'a le
 /// droit de traduire. Qui vient de demander l'original garde le chemin du retour.
+///
+/// Tant que la version visée n'est pas là, la demande qui la vise dit ce qui se passe
+/// (#26426) : elle court (`pending`, avec son étape), elle attend le réseau (`waiting`),
+/// elle a échoué et se retente (`failed`), ou elle n'aboutira pas (`unavailable`). Elle
+/// se dit même quand plus aucun moteur n'a le droit de demander.
 public enum TranslationAction: Equatable, Sendable {
     case none
     case showOriginal
-    case translate(language: String, state: State)
+    /// `stage` : l'étape qui court, quand la demande la dit. `progress` : 0...1, quand le moteur la mesure.
+    case translate(language: String, state: State, stage: TranslationRequest.Stage.Kind? = nil, progress: Double? = nil)
 
     public enum State: String, Sendable {
-        case ready, request, pending
+        case ready, request, pending, waiting, failed, unavailable
     }
 
-    public static func resolve(_ input: TranslationDisplay.Input, canRequest: Bool) -> TranslationAction {
+    /// - Parameters:
+    ///   - requests: les entrées du registre pour CE contenu, dans sa version courante. Sans elles, la marque ne dit
+    ///     que `ready`, `request` et `pending`.
+    ///   - isOnline: le réseau de l'appareil.
+    public static func resolve(
+        _ input: TranslationDisplay.Input, canRequest: Bool,
+        requests: [TranslationRequestLedger.Entry] = [], isOnline: Bool = true
+    ) -> TranslationAction {
         let display = TranslationDisplay.resolve(input)
         guard case .original(_, let awaiting) = display else { return .showOriginal }
         guard let original = input.originalLanguage, !original.isEmpty,
               let interface = input.interfaceLanguage, !interface.isEmpty else { return .none }
-        if let awaiting { return .translate(language: awaiting, state: .pending) }
+        if let awaiting {
+            return requestedAction(toward: awaiting, among: requests, canRequest: canRequest, isOnline: isOnline)
+                ?? .translate(language: awaiting, state: .pending)
+        }
 
         let source = MeeshyUser.normalizeLanguageForDedup(original)
         let target = MeeshyUser.normalizeLanguageForDedup(interface)
@@ -242,6 +258,50 @@ public enum TranslationAction: Equatable, Sendable {
                 && !stored.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         if isReady { return .translate(language: target, state: .ready) }
+        if let requested = requestedAction(toward: target, among: requests, canRequest: canRequest, isOnline: isOnline) {
+            return requested
+        }
         return canRequest ? .translate(language: target, state: .request) : .none
+    }
+
+    /// Entre plusieurs demandes vers la même langue : ce qui court, puis ce qui attend le réseau, l'échec à retenter,
+    /// l'indisponible.
+    private static let requestedStates: [State] = [.pending, .waiting, .failed, .unavailable]
+
+    /// Ce que les demandes vers `language` font dire à la marque ; `nil` : aucune ne court, n'attend ni n'a échoué.
+    private static func requestedAction(
+        toward language: String, among requests: [TranslationRequestLedger.Entry], canRequest: Bool, isOnline: Bool
+    ) -> TranslationAction? {
+        let marks = requests
+            .filter { MeeshyUser.isSameLanguage($0.request.targetLanguage, language) }
+            .compactMap { RequestedMark($0, canRequest: canRequest, isOnline: isOnline) }
+        guard let mark = requestedStates.compactMap({ state in marks.first { $0.state == state } }).first else { return nil }
+        return .translate(language: language, state: mark.state, stage: mark.running?.kind, progress: mark.running?.progress)
+    }
+}
+
+/// Ce qu'une demande fait dire à la marque : son état, et l'étape qui court.
+private struct RequestedMark {
+    let state: TranslationAction.State
+    let running: TranslationRequest.Stage?
+
+    /// `nil` : conclue sans échec, la demande n'ajoute rien et la marque suit le texte. « En attente du réseau » veut
+    /// les trois : pas partie, à servir par Meeshy, appareil hors ligne. `isUnsent` seul est vrai aussi pendant
+    /// l'envoi, et pour ce que l'appareil traduit lui-même.
+    init?(_ entry: TranslationRequestLedger.Entry, canRequest: Bool, isOnline: Bool) {
+        let request = entry.request
+        if request.state == .failed {
+            let isFinal = request.failure?.isFinal ?? false
+            state = canRequest && !isFinal ? .failed : .unavailable
+            running = nil
+        } else if request.state.isSettled {
+            return nil
+        } else if entry.isUnsent, request.engine == .meeshy, !isOnline {
+            state = .waiting
+            running = nil
+        } else {
+            state = .pending
+            running = request.stages.first { $0.state == .running }
+        }
     }
 }
