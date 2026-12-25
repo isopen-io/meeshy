@@ -121,9 +121,9 @@ export async function graveEtAnnonce(params: {
 }
 
 /** Un succès gravé avant que la Gloire existe (#9390) n'est pas payé après coup : il ne repasse pas par le crédit. */
-async function clesGravees(prisma: PrismaClient, userId: string, milestoneKeys: readonly string[]): Promise<ReadonlySet<string>> {
+async function clesGravees(prisma: PrismaClient, userId: string, milestoneKeys: string[]): Promise<ReadonlySet<string>> {
   const rows = await prisma.engagementMilestone.findMany({
-    where: { userId, milestoneType: 'achievement', milestoneKey: { in: [...milestoneKeys] } },
+    where: { userId, milestoneType: 'achievement', milestoneKey: { in: milestoneKeys } },
     select: { milestoneKey: true },
   });
   return new Set(rows.map((row) => row.milestoneKey));
