@@ -29,6 +29,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +55,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.BlurRevealLifecycle
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.lifecycle.rememberIsChangingConfigurations
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
@@ -114,6 +117,7 @@ public fun BubbleBlurReveal(
     spec: BubbleBlurRevealSpec,
     modifier: Modifier = Modifier,
     shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(0.dp),
+    isChangingConfigurations: () -> Boolean = rememberIsChangingConfigurations(),
     content: @Composable () -> Unit,
 ) {
     // A view-once text is read in place until it is retouched or leaves the screen; it
@@ -128,7 +132,14 @@ public fun BubbleBlurReveal(
     // The transient fog spike that plays during the re-conceal (0 → 1 → 0).
     val fog = remember(spec) { Animatable(0f) }
     var revealToken by remember(spec) { mutableIntStateOf(0) }
-    var stage by remember(messageId) { mutableStateOf(BlurRevealLifecycle.ViewOnceStage.Sealed) }
+    val latestIsChanging = rememberUpdatedState(isChangingConfigurations)
+    val stageSaver = remember {
+        Saver<BlurRevealLifecycle.ViewOnceStage, String>(
+            save = { BlurRevealLifecycle.stageToKeep(it, isRecreating = latestIsChanging.value()).name },
+            restore = { BlurRevealLifecycle.ViewOnceStage.valueOf(it) },
+        )
+    }
+    var stage by rememberSaveable(messageId, stateSaver = stageSaver) { mutableStateOf(BlurRevealLifecycle.ViewOnceStage.Sealed) }
     val consumer = LocalViewOnceConsumer.current
     val reduce = LocalReduceMotion.current
     val latestStage = rememberUpdatedState(stage)
@@ -149,14 +160,14 @@ public fun BubbleBlurReveal(
     // Second door: the bubble leaves the screen (scroll-out, conversation exit, any skin).
     DisposableEffect(messageId, isViewOnceText) {
         onDispose {
-            if (!isViewOnceText) return@onDispose
+            if (!isViewOnceText || latestIsChanging.value()) return@onDispose
             BlurRevealLifecycle.leave(latestStage.value) { latestConsumer.value?.leave(messageId) ?: true }
         }
     }
 
-    // Third door (#26446) : l'app part en arrière-plan ; balayée ensuite, `onDispose` ne courra jamais.
+    // Third door (#26446) : l'app part en arrière-plan ; balayée ensuite, `onDispose` ne courra jamais. Se recréer n'est pas partir.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (isViewOnceText) stage = BlurRevealLifecycle.leave(stage) { latestConsumer.value?.leave(messageId) ?: true }
+        if (isViewOnceText && !latestIsChanging.value()) stage = BlurRevealLifecycle.leave(stage) { latestConsumer.value?.leave(messageId) ?: true }
     }
 
     androidx.compose.runtime.LaunchedEffect(stage) {

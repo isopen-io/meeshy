@@ -84,6 +84,13 @@ object BlurRevealLifecycle {
         else -> ViewOnceStage.Sealed
     }
 
+    /**
+     * L'étape qu'un état sauvegardé retient : la lecture en cours ne traverse que la recréation de l'activité. Rendue au
+     * défilement ou au retour d'un processus tué, elle rouvrirait un texte déjà consommé (#26446).
+     */
+    fun stageToKeep(stage: ViewOnceStage, isRecreating: Boolean): ViewOnceStage =
+        if (stage == ViewOnceStage.Revealed && !isRecreating) ViewOnceStage.Sealed else stage
+
     /** A view-once text is read until closed; only a plain blurred message re-conceals on a timer. */
     fun reconcealsOnTimeout(isViewOnce: Boolean): Boolean = !isViewOnce
 
