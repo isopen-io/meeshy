@@ -69,7 +69,8 @@ internal fun KernelSetup(assistant: KernelSetupAssistant, state: KernelVaultStat
     val reduce = LocalReduceMotion.current
     LaunchedEffect(flow.step) { assistant.startCreation(actions.create) }
     val previousPage = flow.introPage.previous.takeIf { flow.step == KernelSetupStep.Welcome }
-    BackHandler(enabled = flow.canGoBack || previousPage != null) {
+    // Pendant la création, le retour est intercepté sans effet : sortir perdrait les codes de dossier pas encore posés.
+    BackHandler(enabled = flow.canGoBack || previousPage != null || flow.step == KernelSetupStep.Creating) {
         assistant.update { current -> previousPage?.let(current::showIntroPage) ?: current.back() }
     }
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {

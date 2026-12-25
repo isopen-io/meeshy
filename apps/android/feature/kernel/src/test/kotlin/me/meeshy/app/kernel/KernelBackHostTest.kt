@@ -22,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.screen.KernelIntroPage
+import me.meeshy.core.kernel.screen.KernelSetupStep
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
@@ -148,5 +151,50 @@ class KernelBackHostTest {
 
         settle { shows("Your Kernel has been destroyed") }
         assertThat(compose.activity.isFinishing).isFalse()
+    }
+
+    @Test
+    fun `back undoes the assistant one step at a time without losing the choices, then leaves from its first page`() {
+        val vault = screen(HostGateway())
+        settle { shows("Skip") }
+        compose.runOnIdle { vault.setup.update { it.continueIntro().start().chooseKind(KernelCodeKind.DIGITS).continueFromKind() } }
+        settle { shows("Create your code") }
+
+        pressBack()
+        assertThat(vault.setup.flow.value.step).isEqualTo(KernelSetupStep.CodeKind)
+        assertThat(vault.setup.flow.value.kind).isEqualTo(KernelCodeKind.DIGITS)
+
+        pressBack()
+        assertThat(vault.setup.flow.value.step).isEqualTo(KernelSetupStep.Welcome)
+        assertThat(vault.setup.flow.value.introPage).isEqualTo(KernelIntroPage.ADDING)
+
+        pressBack()
+        assertThat(vault.setup.flow.value.introPage).isEqualTo(KernelIntroPage.PURPOSE)
+        assertThat(compose.activity.isFinishing).isFalse()
+
+        pressBack()
+        assertThat(compose.activity.isFinishing).isTrue()
+    }
+
+    @Test
+    fun `back does nothing while the Kernel is being created`() {
+        val gateway = HostGateway()
+        val vault = screen(gateway)
+        settle { shows("Skip") }
+        gateway.holdNextStatus()
+        compose.runOnIdle {
+            vault.setup.update {
+                it.start().chooseKind(KernelCodeKind.DIGITS).continueFromKind().typed("849273").submitCode(emptyList())
+                    .confirm("849273").accept(true).acceptConsent().finishCategories()
+            }
+        }
+        settle { gateway.statusHeld }
+
+        pressBack()
+
+        assertThat(compose.activity.isFinishing).isFalse()
+        assertThat(vault.setup.flow.value.step).isEqualTo(KernelSetupStep.Creating)
+        gateway.releaseStatus()
+        settle { shows("Your Kernel is ready") }
     }
 }
