@@ -88,4 +88,16 @@ final class TranslationActionMarkStatusTests: XCTestCase {
         XCTAssertEqual(shown, ["fr"])
         XCTAssertEqual(explored, 1)
     }
+
+    /// Sur une bulle à soi ou un média, ni l'encre du texte ni le rouge d'un échec ne se lisent : l'hôte remet la sienne,
+    /// entière.
+    func test_hostsOnAColorOrAMedia_handTheirOwnInkForTheStates() throws {
+        for path in ["Main/Views/Bubble/BubbleFooter.swift", "Main/Views/ConversationMediaGalleryView+SceneCaption.swift",
+                     "Main/Views/ReelPageChrome.swift", "Stories/Views/StoryViewerView+Translation.swift",
+                     "Stories/Views/StoryCommentRowView.swift"] {
+            let url = AppSourceGuard.appRoot.appendingPathComponent("Meeshy/Features/\(path)")
+            let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+            XCTAssertTrue(code.contains("statusInk: "), path)
+        }
+    }
 }
