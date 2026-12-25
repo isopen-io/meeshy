@@ -162,6 +162,11 @@ extension View {
     func mediaSaveFlow(_ coordinator: MediaSaveCoordinator) -> some View {
         modifier(MediaSaveFlowModifier(coordinator: coordinator))
     }
+
+    /// Le même flux sur une publication : le code du Kernel prend sa couleur (#23088).
+    func mediaSaveFlow(_ coordinator: MediaSaveCoordinator, accentColor: String?) -> some View {
+        mediaSaveFlow(coordinator).environment(\.composerPanelTint, accentColor.map { Color(hex: $0) })
+    }
 }
 
 extension View {

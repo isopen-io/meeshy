@@ -855,7 +855,7 @@ final class KernelKeepEverywhereTests: XCTestCase {
         }
     }
 
-    /// #23088 — chaque écran d'une conversation, et le compositeur, donnent leur couleur à la feuille du code.
+    /// #23088 — chaque écran d'une conversation ou d'une publication, et le compositeur, donnent leur couleur à la feuille du code.
     func test_hostSurfaces_giveTheirColourToTheCode() throws {
         let surfaces = [
             ("Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift", ".environment(\\.composerPanelTint, Color(hex: accentColor))"),
@@ -863,6 +863,11 @@ final class KernelKeepEverywhereTests: XCTestCase {
             ("Features/Main/Views/AudioFullscreenPage.swift", ".mediaSaveFlow(saveCoordinator).environment(\\.composerPanelTint, accent)"),
             ("Features/Kernel/KernelKeepSheet.swift", ".mediaSaveFlow(coordinator).environment(\\.composerPanelTint, Color(hex: sheet.accentColor))"),
             ("Features/Composer/MeeshyComposerHost+Pickers.swift", "accentColor: ComposerAddPanelSeed.accentColor(of: selectedFormat"),
+            ("Features/Main/Views/FeedPostCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelFeedCard.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentHex)"),
+            ("Features/Main/Views/PostDetailView+Presentations.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: accentColor)"),
+            ("Features/Main/Views/ReelsPlayerView.swift", ".mediaSaveFlow(mediaSaveCoordinator, accentColor: currentReel?.authorColor)"),
+            ("Features/Stories/Views/StoryViewerSheets.swift", ".mediaSaveFlow(kernelKeep, accentColor: currentGroup?.avatarColor)"),
         ]
         for (path, marker) in surfaces {
             let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
