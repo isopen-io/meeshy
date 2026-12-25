@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -17,7 +17,7 @@ import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedPostCard } from './feed-post-card';
-import type { PostMenuHost } from './feed-post-menu';
+import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 
 /**
  * LE « ⋯ » EN HAUT À DROITE DES CARTES DU FIL (#7533, directive porteur du
@@ -141,6 +141,15 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
     } finally {
       Object.assign(kernelOffer, { prepare, keepsLinks });
     }
+  });
+
+  test('le lien gardé dit le genre servi : une humeur ou une story enregistrée ne devient pas un post (#26059)', () => {
+    const { menu } = host('u-me');
+    const kindOf = (type: string): string | undefined => {
+      const model = resolveFeedCardModel(post({ type }), { preferredLanguages: ['fr'], now: new Date('2026-09-13T12:00:00.000Z') });
+      return (ModelPostMenu({ model, isDetail: true, tone: 'card', menu }) as ReactElement<{ readonly postType?: string }>).props.postType;
+    };
+    expect(['POST', 'REEL', 'STATUS', 'STORY'].map(kindOf)).toEqual(['POST', 'REEL', 'STATUS', 'STORY']);
   });
 
   test('« Retirer » (#11150) : la modération demande le motif, puis remet la publication et le motif nettoyé', async () => {

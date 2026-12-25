@@ -336,7 +336,7 @@ export function ModelPostMenu({
   return (
     <FeedPostMenu
       postId={model.id}
-      postType={model.isReel ? 'REEL' : 'POST'}
+      postType={model.otherType ?? (model.isReel ? 'REEL' : 'POST')}
       authorId={model.author.id}
       authorName={model.author.name}
       text={model.text?.full}
