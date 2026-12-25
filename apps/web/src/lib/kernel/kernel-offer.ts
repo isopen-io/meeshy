@@ -54,9 +54,12 @@ export const kernelOffer = createKernelOffer({
 /** D'où vient ce qu'on garde, scellé dans son manifeste : le mot des apps (`KernelKeepSource`). */
 export type KernelKeepSource = 'conversation' | 'publication';
 
+/** Un média, ou ceux d'une publication ; `shown` : celui qu'on a touché, la feuille demande alors lequel garder. */
+export type KernelKeepLot = { readonly medias: readonly SavableMedia[]; readonly shown?: number };
+
 /** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
-export const keepMediaInKernel = async (media: SavableMedia, source: KernelKeepSource): Promise<void> => {
+export const keepMediaInKernel = async (lot: KernelKeepLot, source: KernelKeepSource): Promise<void> => {
   const owner = registeredAccount();
   const { openKernelKeep } = await import('@/components/kernel/kernel-keep-door');
-  await openKernelKeep({ media, source, owner });
+  await openKernelKeep({ lot, source, owner });
 };

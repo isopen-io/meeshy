@@ -9,7 +9,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
 
-import { KernelKeepSheet } from './kernel-keep-sheet';
+import { KernelKeepSheet, type KernelKeepItem } from './kernel-keep-sheet';
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -26,7 +26,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
-}, initially = 'u:lea') {
+}, initially = 'u:lea', more: readonly KernelKeepItem[] = []) {
   const bench = await kernelBench();
   await prepare(bench);
   let who = initially;
@@ -47,8 +47,8 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
     <KernelKeepSheet
       session={session}
       owner="u:lea"
-      name="plage.jpg"
-      read={read}
+      items={[{ id: 'm1', name: 'plage.jpg', read }, ...more]}
+      {...(more.length === 0 ? {} : { shown: 0 })}
       text={kernelTextOf('fr')}
       names={['lea']}
       sendPasswordLink={async () => true}
@@ -166,6 +166,37 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(signal?.aborted).toBe(false);
     await mounter.unmountAll();
     expect(signal?.aborted).toBe(true);
+  });
+
+  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', read }];
+
+  test('une publication : on demande quoi garder, et le lot ne se dit qu’une fois (#24422)', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', second());
+    await s.says('Ce média · 1 sur 2');
+    await s.press('[data-kernel-action="keep-whole"]');
+    await s.typeCode(CODE);
+    await s.says('2 médias gardés dans le Kernel');
+    expect([...s.bench.gateway.items.values()].map(({ json }) => json.category)).toEqual(['IMAGE', 'VIDEO']);
+  });
+
+  test('« ce média » : lui seul', async () => {
+    const s = await sheet(async () => photo(), undefined, 'u:lea', second());
+    await s.press('[data-kernel-action="keep-shown"]');
+    await s.typeCode(CODE);
+    await s.says('Gardé dans Images');
+    expect(s.bench.gateway.items.size).toBe(1);
+  });
+
+  test('un média du lot échoue : ce qui est gardé le reste, l’échec se dit et se reprend', async () => {
+    let turn = 0;
+    const s = await sheet(async () => photo(), undefined, 'u:lea', second(async () => (turn++ === 0 ? 'offline' : secretFile({ name: 'mer.mp4', mimeType: 'video/mp4' }))));
+    await s.press('[data-kernel-action="keep-whole"]');
+    await s.typeCode(CODE);
+    await s.says('Pas de connexion');
+    expect(s.host.textContent).toContain('1 sur 2 déjà gardés');
+    await s.press('[data-kernel-action="keep-retry"]');
+    await s.says('2 médias gardés dans le Kernel');
+    expect(s.bench.gateway.items.size).toBe(2);
   });
 
   test('les octets arrivés après la fermeture sont jetés', async () => {

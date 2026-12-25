@@ -63,6 +63,10 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
   return { held, send };
 }
 
+/** Ce qu'on tape dans un champ, la zone de saisie comprise, n'est jamais un essai de code. */
+const isEditable = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+
 function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const [code, setCode] = useState('');
@@ -81,7 +85,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   latest.current = tap;
   useEffect(() => {
     const typed = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) return;
       if (/^\d$/.test(event.key)) latest.current(event.key);
       else if (event.key === 'Backspace') latest.current('delete');
     };
@@ -90,7 +94,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   }, []);
 
   return (
-    <div role="group" aria-label={label} aria-describedby={describedBy} className="grid justify-items-center gap-6">
+    <div role="group" aria-label={label} aria-describedby={describedBy} className="kernel-pad grid justify-items-center gap-6">
       <div key={refusals} className={`flex h-6 items-center gap-4 ${refusals > 0 ? 'kernel-refused' : ''} ${waiting ? 'kernel-wave' : ''}`} data-kernel-dots={filled} aria-hidden="true">
         {Array.from({ length: PIN_LENGTH }, (_, index) => (
           <span key={index} className="kernel-dot" data-filled={index < filled ? '' : undefined} />
@@ -99,12 +103,12 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
       <p role="status" className="sr-only">
         {waiting ? text.say('kernel.pin.working') : text.count('kernel.pin.count', code.length)}
       </p>
-      <div dir="ltr" className="grid grid-cols-3 gap-x-6 gap-y-3">
+      <div dir="ltr" className="kernel-keys">
         {KEYS.map((key) =>
           key === '' ? (
             <span key="blank" />
           ) : (
-            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onClick={() => tap(key)} className={`btn-press grid size-18 place-items-center rounded-full text-section font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
+            <button key={key} type="button" data-kernel-key={key} aria-disabled={waiting} aria-label={key === 'delete' ? text.say('kernel.pin.delete') : `${text.say('kernel.pin.digit')} ${key}`} onClick={() => tap(key)} className={`kernel-key btn-press grid place-items-center rounded-full font-medium tabular-nums ${FOCUS}`} style={key === 'delete' ? INK : { ...CARD, ...INK }}>
               {key === 'delete' ? <GlyphSvg glyph={KERNEL_GLYPHS.backspace} size={26} /> : key}
             </button>
           ),

@@ -133,6 +133,22 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     expect(entriesOf(outbox.getState(), 'c-a')[0]?.delivery).toBe('failed');
   });
 
+  test('un envoi qui porte une pièce du Kernel ne s’écrit pas sur l’appareil ; ceux d’à côté, si (#24421)', async () => {
+    const { impl } = gatedFetch();
+    const records = memoryDeviceRecords();
+    const outbox = createOutboxStore();
+    const writer = createOutboxDurability({ outbox, records, activeViewer: () => 'u-viewer', deps: () => depsOf(impl, outbox, false) });
+    await writer.start();
+    const send = (content: string, attachments: readonly ReturnType<typeof pendingAttachmentOf>[]) =>
+      performSend({ conversationId: 'c-a', draft: { content, originalLanguage: 'fr', attachments }, viewerId: 'u-viewer', deps: depsOf(impl, outbox, false) });
+    await send('à côté', [pendingAttachmentOf(video())]);
+    await send('du coffre', [pendingAttachmentOf(video()), pendingAttachmentOf(video(), { memoryOnly: true })]);
+    await writer.settled();
+    const stored = (await records.load(outboxRecordKey('u-viewer'))) as Readonly<Record<string, readonly { readonly message: { readonly content: string } }[]>>;
+    expect(stored['c-a']?.map(({ message }) => message.content)).toEqual(['à côté']);
+    expect(entriesOf(outbox.getState(), 'c-a')).toHaveLength(2);
+  });
+
   test('la file survit au redémarrage : relue pour son compte, la pièce et son aperçu reviennent, puis elle part', async () => {
     const { impl, calls, gates } = gatedFetch();
     const records = memoryDeviceRecords();

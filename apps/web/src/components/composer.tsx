@@ -23,6 +23,7 @@ import {
   removePendingAttachment,
   replacePendingAttachment,
   type PendingAttachment,
+  type PendingMark,
   type PendingProvenance,
 } from '@/lib/send/attachments';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
@@ -76,6 +77,7 @@ import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
 import { handleComposerPaste } from './composer-paste';
+import { useOwnMedia } from './composer-own-media';
 import { usePollComposer } from './composer-poll';
 import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request';
 
@@ -537,7 +539,7 @@ export const Composer = memo(function Composer({
    * seconde pièce, jamais un remplacement silencieux. Ce qui est ÉCARTÉ (droit,
    * taille, nombre) est DIT (`acceptPendingFiles`, `send/attachments.ts`) :
    * un fichier qui disparaît sans un mot est le pire des deux mondes. */
-  const addFiles = (files: FileList | readonly File[] | null, origin?: PendingProvenance['origin']) => {
+  const addFiles = (files: FileList | readonly File[] | null, origin?: PendingProvenance['origin'], markOf?: (file: File) => PendingMark) => {
     if (files === null || files.length === 0) return;
     /* `draftNow` et non `pending` : une carte de contact arrive APRÈS un
        sélecteur asynchrone, quand l'état capturé par ce rendu a pu vieillir. */
@@ -547,11 +549,14 @@ export const Composer = memo(function Composer({
       ...(rights === undefined ? {} : { rights }),
       ...(guestAttachments === undefined ? {} : { guest: { kinds: guestAttachments.kinds, language: uiLanguage } }),
       ...(origin === undefined ? {} : { origin }),
+      ...(markOf === undefined ? {} : { markOf }),
       language: uiLanguage,
     });
     setFileRefusal(outcome.refusal ?? null);
     setPending(outcome.list);
   };
+
+  const ownMedia = useOwnMedia({ isOpen: panelOpen, pending, onJoin: (files, markOf) => addFiles(files, 'imported', markOf), onLeave: (localId) => { releasePreviewUrl(localId); setPending((list) => removePendingAttachment(list, localId)); } });
 
   /* LE (+) PORTE LE NOMBRE DE PIÈCES (#21965, iOS `ComposerPlusBadge`, #22110) : le tiroir reste ouvert pendant
      qu'on choisit, la pastille dit ce qui est déjà pris et l'étiquette le dit au lecteur d'écran. */
@@ -965,7 +970,7 @@ export const Composer = memo(function Composer({
 
       {/* SOUS la rangée, à la place du clavier — `attachmentCarouselPanel`
           (`+Layout.swift:254-258`). */}
-      {panelOpen ? (
+      {panelOpen && ownMedia.panel !== null ? ownMedia.panel : panelOpen ? (
         <Suspense fallback={null}>
           <ComposerTray
             variant="panel"
@@ -994,6 +999,7 @@ export const Composer = memo(function Composer({
             }}
             contact={contact}
             {...(poll.tile === undefined ? {} : { poll: poll.tile })}
+            {...(ownMedia.tile === undefined ? {} : { ownMedia: ownMedia.tile })}
             canLocate={canLocate}
             {...(rights === undefined ? {} : { rights })}
             {...(guestAttachments === undefined ? {} : { guest: guestAttachments })}

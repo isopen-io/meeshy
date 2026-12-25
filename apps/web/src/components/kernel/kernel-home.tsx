@@ -12,21 +12,25 @@ import { recentsOf, type KernelEntry } from '@/lib/kernel/kernel-library';
 import { clockOf, isGrid, KERNEL_TABS, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
+import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { KernelFolderDoor } from './kernel-gate';
 import { CARD, FOCUS, INK, INK_2, problemText, TAB_NAMES, TextButton, useBlobUrl, useKernelText } from './kernel-parts';
+import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelViewer } from './kernel-viewer';
 
 const GLYPH_OF: Readonly<Record<KernelCategory, GlyphShape>> = { IMAGE: GLYPHS.image, VIDEO: KERNEL_GLYPHS.videoCamera, DOCUMENT: KERNEL_GLYPHS.fileText, AUDIO: KERNEL_GLYPHS.musicNote };
 
-function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
+export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
   const { thumbnail } = entry.manifest;
   const picture = useMemo(() => (thumbnail === undefined ? null : new Blob([thumbnail], { type: 'image/jpeg' })), [thumbnail]);
   const url = useBlobUrl(picture);
   return url === null ? <GlyphSvg glyph={GLYPH_OF[entry.category]} size={26} /> : <img src={url} alt="" draggable={false} />;
 }
 
-type CellProps = { readonly entry: KernelEntry; readonly selected: boolean | null; readonly onPress: () => void };
+type CellProps = { readonly entry: KernelEntry; readonly selected: boolean | null; readonly onPress: () => void; /** L'appui long, le clic droit ou la touche Menu ouvre la sélection en cochant l'élément. */ readonly onHold?: () => void };
+
+const usePress = ({ onPress, onHold }: CellProps) => useHoldOrTap<HTMLButtonElement>({ onTap: onPress, onHold: onHold ?? null });
 
 const facts = (entry: KernelEntry, language: string): string => {
   const { durationMs, plainSize, addedAtMs } = entry.manifest;
@@ -42,10 +46,12 @@ const SelectionMark = ({ selected }: { readonly selected: boolean }) => (
   </span>
 );
 
-function GridCell({ entry, selected, onPress }: CellProps) {
+export function GridCell(cell: CellProps) {
+  const { entry, selected } = cell;
+  const press = usePress(cell);
   const { name, durationMs } = entry.manifest;
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} onClick={onPress} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
       {durationMs === undefined ? null : (
         <span className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
@@ -61,10 +67,12 @@ function GridCell({ entry, selected, onPress }: CellProps) {
   );
 }
 
-function RowCell({ entry, selected, onPress }: CellProps) {
+export function RowCell(cell: CellProps) {
+  const { entry, selected } = cell;
+  const press = usePress(cell);
   const text = useKernelText();
   return (
-    <button type="button" data-kernel-entry={entry.id} aria-pressed={selected ?? undefined} onClick={onPress} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
+    <button type="button" data-kernel-entry={entry.id} aria-pressed={selected ?? undefined} {...press} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
       {selected === null ? (
         <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
           <GlyphSvg glyph={GLYPH_OF[entry.category]} size={22} />
@@ -110,14 +118,14 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
   );
 }
 
-function Tabs({ tab, onTab }: { readonly tab: KernelTab; readonly onTab: (tab: KernelTab) => void }) {
+export function KernelTabs({ tab, onTab }: { readonly tab: KernelTab; readonly onTab: (tab: KernelTab) => void }) {
   const text = useKernelText();
   const chips = KERNEL_TABS.map((id) => ({ id, title: text.say(TAB_NAMES[id]), probe: { 'data-kernel-tab': id } as const }));
   return <MeeshyChipRow chips={chips} selection={[tab]} label={text.say('kernel.home.chips')} surface="theme" onChange={(_, tapped) => onTab(KERNEL_TABS.find((id) => id === tapped) ?? 'RECENTS')} />;
 }
 
 /** Entrer dans un dossier à code propre et en sortir : sa clé reste une minute, puis il se referme. */
-function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
+export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
   const readable = useStore(vault.store, (state) => state.readable);
   useEffect(() => {
     void vault.library.loadReadable();
@@ -178,8 +186,10 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
     setSelection(null);
   };
 
-  const cells = entries.map((entry) => {
-    const cell = { entry, selected: selection === null ? null : selection.has(entry.id), onPress: () => press(entry) };
+  const hold = (entry: KernelEntry): void => setSelection(new Set([...(selection ?? []), entry.id]));
+  const { shown: windowed, more } = useKernelWindow(entries, tab);
+  const cells = windowed.map((entry) => {
+    const cell = { entry, selected: selection === null ? null : selection.has(entry.id), onPress: () => press(entry), onHold: () => hold(entry) };
     return isGrid(tab) ? <GridCell key={entry.id} {...cell} /> : <RowCell key={entry.id} {...cell} />;
   });
 
@@ -198,7 +208,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 py-2" data-kernel-home={tab}>
-      <Tabs tab={tab} onTab={change} />
+      <KernelTabs tab={tab} onTab={change} />
       <AddingList adding={adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
@@ -235,6 +245,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
             )}
           </div>
           <div className={isGrid(tab) ? 'grid grid-cols-3 gap-1.5 sm:grid-cols-4 lg:grid-cols-6' : 'grid gap-2'}>{cells}</div>
+          {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
         </>
       )}
       {confirmation}

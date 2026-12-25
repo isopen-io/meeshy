@@ -206,6 +206,19 @@ describe('dedans', () => {
     expect(s.bench.gateway.items.size).toBe(0);
   });
 
+  test('un clic droit ouvre la sélection en cochant l’élément, un toucher en coche un autre (#24423)', async () => {
+    const s = await opened();
+    await act(async () => s.session.adding.add([secretFile({ name: 'a.pdf' }), secretFile({ name: 'b.pdf' })], 'u:lea'));
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.until('deux fichiers', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    const [first, second] = [...s.host.querySelectorAll('[data-kernel-entry]')];
+    await act(async () => void first?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect([...s.host.querySelectorAll('[aria-pressed="true"]')]).toEqual([first]);
+    expect(s.host.querySelector('[data-kernel-viewer]')).toBeNull();
+    await mounter.click(second as HTMLElement);
+    expect(s.host.querySelectorAll('[aria-pressed="true"]').length).toBe(2);
+  });
+
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {
     const live = new Set<string>();
     const { createObjectURL, revokeObjectURL } = URL;
@@ -339,6 +352,10 @@ describe('un secret en cours de saisie s’oublie quand l’onglet se masque', (
       gateway.answer('/api/v1/me/kernel', () => gateway.refuse(502, 'BAD_GATEWAY'));
       return gateway.refuse(502, 'BAD_GATEWAY');
     });
+    const message = document.body.appendChild(document.createElement('textarea'));
+    for (const digit of FOLDER_DIGITS) await act(async () => void message.dispatchEvent(new KeyboardEvent('keydown', { key: digit, bubbles: true })));
+    message.remove();
+    expect(s.host.querySelector('[data-kernel-dots]')?.getAttribute('data-kernel-dots')).toBe('0');
     for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
     await s.shows('[data-kernel-setup="folder-confirm"]');
     for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
