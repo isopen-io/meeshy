@@ -79,7 +79,10 @@ function store(only: 'spoken' | 'silent') {
       count: async (args: RequeteTriee) => (await read(args)).length,
       update: async (args: never) => touch(args), updateMany: async (args: never) => touch(args),
     },
-    participant: { findMany: async (args: never) => pick(args), findFirst: async (args: never) => pick(args)[0] ?? null, count: async (args: never) => pick(args).length },
+    participant: {
+      findMany: async (args: never) => pick(args), findFirst: async (args: never) => pick(args)[0] ?? null, count: async (args: never) => pick(args).length,
+      groupBy: async (args: never) => [...new Set(pick(args).map((row) => row.conversationId))].map((conversationId) => ({ conversationId, _count: { _all: pick(args).filter((row) => row.conversationId === conversationId).length } })),
+    },
     message: { ...none, create: async ({ data }: { data: MongoDocument }) => { const row = { id: `m-${messages.length}`, createdAt: NOW, ...data }; messages.push(row); return row; }, deleteMany: async () => ({ count: 0 }) },
     ownConversationClock: {
       upsert: async ({ create }: { create: MongoDocument }) => { clocks.push({ lineAt: null, activityAt: null, reactionAt: null, reactionId: null, ...create, updatedAt: NOW }); },
