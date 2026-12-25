@@ -262,8 +262,9 @@ export async function endGuestSession(params: GuestSessionParams & GuestDepartur
   // échouer — l'invité rejouerait un geste qui a pris effet.
   await announceGuestDeparture(params, participant);
 
-  // #10468 — la place se libère sur le lien qui l'a comptée, lu comme aux
-  // autres portes : la colonne d'abord, la session embarquée en repli.
+  // #10468 — le compteur AFFICHÉ baisse sur le lien qui l'a compté, lu comme
+  // aux autres portes : la colonne d'abord, la session embarquée en repli.
+  // L'admission, elle, recompte les invités présents (#26473).
   const shareLinkId = guestShareLinkId(participant);
   if (shareLinkId) {
     await prisma.conversationShareLink.updateMany({
