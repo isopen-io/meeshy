@@ -265,7 +265,10 @@ struct ConversationMediaHubView: View {
                 CardBounceReader { bounce in
                     DocumentViewerView(attachment: attachment, context: .messageBubble,
                                        accentColor: accentColor, isMe: item.isMe,
-                                       openGate: { CardBounceAction.perform($0, through: bounce) })
+                                       openGate: { CardBounceAction.perform($0, through: bounce) },
+                                       fullSheet: {
+                                           KernelKeepableDocument(sheet: $0, provenance: KernelProvenance(author: item.senderName, date: item.sentAt))
+                                       })
                 }
                 .modifier(ElasticPress())
             }

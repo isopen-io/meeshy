@@ -455,6 +455,38 @@ struct KernelKeepMenuEntry: View {
     }
 }
 
+/// **« Ajouter au Kernel » dans la fiche plein écran d'un document** (#22602) : la fiche ne connaît qu'une action ; l'app
+/// porte le verdict du « ⋯ », la copie, et la feuille du code posée SUR la fiche.
+struct KernelKeepableDocument: View {
+    let sheet: DocumentFullSheet
+    let provenance: KernelProvenance?
+    var context = KernelKeepContext(isRegistered: KernelEntryAvailability.accountIsRegistered)
+    var kernelAvailable = KernelEntryAvailability.isAvailable()
+    @StateObject private var coordinator = MediaSaveCoordinator()
+    @Environment(\.contentExitGate) private var exitGate
+
+    var body: some View {
+        sheet.offering(action).mediaSaveFlow(coordinator)
+    }
+
+    /// Ce qui se garde de ce document ; `nil` : rien ne s'offre.
+    var request: MediaSaveRequest? {
+        let request = MessageExitTransport.pieceRequest(for: sheet.attachment).from(provenance?.author, at: provenance?.date)
+        guard !sheet.attachment.fileUrl.isEmpty,
+              context.offers(request, sheet.attachment, kernelAvailable: kernelAvailable) else { return nil }
+        return request
+    }
+
+    private var action: DocumentHostAction? {
+        guard let request else { return nil }
+        return DocumentHostAction(title: MessageActionVerb.keepInKernel.label,
+                                  systemImage: MessageActionVerb.keepInKernel.symbol) {
+            coordinator.exitGate = exitGate
+            Task { await context.keep(request, through: coordinator) }
+        }
+    }
+}
+
 /// **Qui regarde un plein écran** (#22453) : un compte ou non — un invité n'a
 /// pas de Kernel — et d'où viennent ses pièces, pour la note de la feuille.
 /// L'hôte le DIT par l'environnement, à l'intérieur de son cover ; un hôte

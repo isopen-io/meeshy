@@ -193,7 +193,7 @@ enum MessageExitTransport {
 
     /// La requête qui résout le fichier d'une pièce transmise — enregistrer et
     /// partager la composent de la même façon.
-    private static func pieceRequest(for attachment: MessageAttachment) -> MediaSaveRequest {
+    static func pieceRequest(for attachment: MessageAttachment) -> MediaSaveRequest {
         MediaSaveRequest(
             kind: attachment.kind,
             origin: .transmitted,

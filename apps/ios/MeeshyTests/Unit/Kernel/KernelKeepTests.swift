@@ -1,6 +1,7 @@
 import XCTest
 import UIKit
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 private final class StubKeepResolver: MediaSaveSourceResolving, @unchecked Sendable {
@@ -845,11 +846,30 @@ final class KernelKeepEverywhereTests: XCTestCase {
             ("Features/Main/Components/ComposerFilesPage.swift", "KernelKeepMenuButton("),
             ("Features/Main/Views/ConversationPendingAttachmentTile.swift", "KernelKeepMenuButton(action: onKeepInKernel)"),
             ("Features/Main/Views/ConversationView+ComposerAttachments.swift", "onKeepInKernel:"),
+            ("Features/Main/Views/Bubble/BubbleAttachmentView.swift", "KernelKeepableDocument("),
+            ("Features/Main/Components/MediaHub/ConversationMediaHubView.swift", "KernelKeepableDocument("),
         ]
         for (path, marker) in surfaces {
             let source = try String(contentsOf: Self.app.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains(marker), "\(path) n'offre pas « Ajouter au Kernel »")
         }
+    }
+
+    /// #22602 — la fiche plein écran d'un document offre « Ajouter au Kernel », sous le verdict du « ⋯ ».
+    func test_documentFullSheet_keepsWhatTheMenuKeeps_withItsAuthorAndDate() {
+        let sentAt = Date(timeIntervalSince1970: 1_796_000_000)
+        func kept(isBlurred: Bool = false, isRegistered: Bool = true, served: Bool = true, fileUrl: String = "https://staging.meeshy.me/note.pdf") -> MediaSaveRequest? {
+            let document = MessageAttachment(id: "d1", messageId: "m1", fileName: "note.pdf", mimeType: "application/pdf", fileUrl: fileUrl, isBlurred: isBlurred)
+            return KernelKeepableDocument(sheet: DocumentFullSheet(attachment: document, docType: .detect(from: document), accentColor: "6366F1"),
+                                          provenance: KernelProvenance(author: "Awa", date: sentAt),
+                                          context: KernelKeepContext(isRegistered: isRegistered), kernelAvailable: served).request
+        }
+        XCTAssertEqual(kept()?.attachmentId, "d1")
+        XCTAssertEqual(kept()?.provenance, KernelProvenance(author: "Awa", date: sentAt))
+        XCTAssertNil(kept(isBlurred: true), "une pièce protégée ne se garde pas")
+        XCTAssertNil(kept(isRegistered: false), "un invité n'a pas de Kernel")
+        XCTAssertNil(kept(served: false))
+        XCTAssertNil(kept(fileUrl: ""), "rien à copier")
     }
 
     /// Une scène se garde quel que soit son genre : publication, réel, story passent par la même porte.
