@@ -3,9 +3,10 @@ import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
 
-/// A comment reads in three tiers (#24936): the author and « … », then the time ·
-/// « Voir en français »; the text under the avatar; then the reactions on the
-/// leading edge and Reply, its legend, then the wand on the trailing edge.
+/// A comment reads tier by tier (#24936, #26425): the author and « … », the time
+/// under the name; the text under the avatar; « Voir en français » at the foot of
+/// that text when it translates; then the reactions on the leading edge and Reply,
+/// its legend, then the wand on the trailing edge.
 @MainActor
 final class CommentRowAnatomyTests: XCTestCase {
 
@@ -41,20 +42,55 @@ final class CommentRowAnatomyTests: XCTestCase {
 
     // MARK: - The tiers
 
-    func test_tiers_identityThenBodyThenActions() {
-        XCTAssertEqual(CommentRowAnatomy.tiers, [.identity, .body, .actions])
+    func test_tiers_withATranslationToOffer_theMarkFollowsTheBody_beforeTheActions() {
+        XCTAssertEqual(CommentRowAnatomy.tiers(showsTranslation: true), [.identity, .body, .translation, .actions])
+    }
+
+    func test_tiers_nothingToTranslate_identityThenBodyThenActions_withoutAnEmptyTier() {
+        XCTAssertEqual(CommentRowAnatomy.tiers(showsTranslation: false), [.identity, .body, .actions])
     }
 
     func test_nameLine_nameThenTheMoreMenuAtTheTrailingEdge() {
         XCTAssertEqual(CommentRowAnatomy.nameLine, [.name, .spacer, .more])
     }
 
-    func test_metaLine_withATranslationToOffer_timeDotThenTheMark() {
-        XCTAssertEqual(CommentRowAnatomy.metaLine(showsTranslation: true), [.time, .dot, .translate])
+    // MARK: - What gives a comment its translation tier (#26425)
+
+    private static func makeTranslation() -> SocialTranslation {
+        let reader = MeeshyUser(id: "lecteur", username: "lecteur", systemLanguage: "fr")
+        return SocialTranslation(
+            center: .isolated(),
+            store: TranslationDisplayStore(suiteName: "meeshy.tests.comment-anatomy.\(UUID().uuidString)"),
+            socket: MockSocialSocket(), reader: { reader }, interfaceLanguage: { "fr" }, reread: { _, _ in nil }
+        )
     }
 
-    func test_metaLine_nothingAfterTheTime_timeAloneWithoutDot() {
-        XCTAssertEqual(CommentRowAnatomy.metaLine(showsTranslation: false), [.time])
+    private func tiers(of comment: FeedComment) -> [CommentRowAnatomy.Tier] {
+        let content = TranslatableContent(comment: comment, postId: "p1")
+        return CommentRowAnatomy.tiers(showsTranslation: Self.makeTranslation().offersMark(for: content))
+    }
+
+    func test_aCommentInALanguageTheReaderDoesNotRead_carriesTheMarkUnderItsText() {
+        let comment = FeedComment(id: "c1", author: "Lucía", authorId: "u1", content: "Hola a todos", originalLanguage: "es")
+
+        XCTAssertEqual(tiers(of: comment), [.identity, .body, .translation, .actions])
+    }
+
+    func test_aVoiceCommentWithoutText_carriesNoOrphanMark() {
+        let voice = FeedComment(id: "c2", author: "Lucía", authorId: "u1", content: "", originalLanguage: "es",
+                                media: [FeedMedia(id: "m1", type: .audio)])
+
+        XCTAssertEqual(tiers(of: voice), [.identity, .body, .actions])
+    }
+
+    func test_aCommentTheReaderAlreadyReads_carriesNoMark() {
+        let comment = FeedComment(id: "c3", author: "Awa", authorId: "u2", content: "Salut à tous", originalLanguage: "fr")
+
+        XCTAssertEqual(tiers(of: comment), [.identity, .body, .actions])
+    }
+
+    func test_aRowWithNothingTranslatable_offersNoMark() {
+        XCTAssertFalse(Self.makeTranslation().offersMark(for: nil))
     }
 
     func test_actions_reactionsLead() {
@@ -80,15 +116,13 @@ final class CommentRowAnatomyTests: XCTestCase {
     func test_bothRows_layTheirTiersAndLinesThroughTheAnatomy() throws {
         for row in Self.rows {
             let text = try source(row)
-            XCTAssertTrue(text.contains("ForEach(CommentRowAnatomy.tiers"), "\(row) : les étages suivent la loi")
+            XCTAssertTrue(text.contains("ForEach(CommentRowAnatomy.tiers(showsTranslation:"), "\(row) : les étages suivent la loi")
             XCTAssertTrue(text.contains("CommentIdentityLine("), "\(row) : l'auteur et « … » sur une ligne")
-            XCTAssertTrue(text.contains("CommentMetaLine("), "\(row) : l'heure et la marque de traduction sous le nom")
             XCTAssertTrue(text.contains("CommentActionLine("), "\(row) : réactions à gauche, Répondre et la baguette à droite")
             XCTAssertTrue(text.contains("CommentRowAnatomy.displayName(comment.author)"), "\(row) : le nom est tronqué à 18")
         }
         let parts = try source("CommentRowParts.swift")
         XCTAssertTrue(parts.contains("ForEach(CommentRowAnatomy.nameLine"))
-        XCTAssertTrue(parts.contains("ForEach(CommentRowAnatomy.metaLine(showsTranslation:"))
         XCTAssertTrue(parts.contains("ForEach(CommentRowAnatomy.trailingActions(showsSeeReplies:"))
     }
 
@@ -96,7 +130,29 @@ final class CommentRowAnatomyTests: XCTestCase {
         for row in Self.rows {
             XCTAssertTrue(try source(row).contains(".modifier(SocialTranslated("), "\(row) : la rangée suit et porte sa feuille")
         }
-        XCTAssertTrue(try source("CommentRowParts.swift").contains("SocialTranslationMark("), "la marque est celle du kit")
+    }
+
+    /// #26425 — la marque est au pied du texte, avant « Répondre » : la ligne de l'auteur ne la porte plus.
+    func test_bothRows_mountTheOneMarkInItsOwnTier_neverUnderTheName() throws {
+        for row in Self.rows {
+            let text = try source(row)
+            XCTAssertEqual(AppSourceGuard.occurrences(ofIdentifier: "SocialTranslationMark", in: text), 1,
+                           "\(row) : une seule marque par commentaire, celle du kit")
+            XCTAssertTrue(text.contains("case .translation: translationTier"), "\(row) : la marque a son étage")
+            let tier = try XCTUnwrap(text.range(of: "var translationTier: some View"), "\(row) : l'étage de la marque")
+            let mark = try XCTUnwrap(text.range(of: "SocialTranslationMark("))
+            XCTAssertLessThan(tier.lowerBound, mark.lowerBound, "\(row) : la marque n'est montée que par son étage")
+            XCTAssertTrue(text.contains("translation.offersMark(for: translatable)"),
+                          "\(row) : sans rien à traduire, l'étage n'existe pas")
+        }
+        let parts = try source("CommentRowParts.swift")
+        XCTAssertFalse(parts.contains("SocialTranslationMark("), "la ligne de l'auteur ne porte plus la marque")
+        XCTAssertFalse(parts.contains("CommentMetaLine"), "sous le nom, il ne reste que l'heure")
+    }
+
+    /// Le texte d'un commentaire de story en cours de modification n'est plus à l'écran : pas de marque sous l'éditeur.
+    func test_storyRow_hidesTheMarkWhileItsTextIsBeingEdited() throws {
+        XCTAssertTrue(try source("StoryCommentRowView.swift").contains("!isEditing && translation.offersMark(for: translatable)"))
     }
 
     func test_bothRows_repaintWhenATranslationArrives() throws {
