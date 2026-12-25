@@ -350,6 +350,8 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'routes/conversations/utils/list-rows.ts#0': 'apercu-de-membres-servi',
   'routes/conversations/utils/list-rows.ts#1': 'apercu-de-membres-servi',
   'routes/me/export.ts#0': 'apercu-de-membres-servi',
+  // #26457 — l'effectif que sert la synchronisation : la clause d'`active-member-count.ts`, celle de la liste.
+  'routes/sync/conversation-member-counts.ts#0': 'apercu-de-membres-servi',
   'routes/users/preferences.ts#0': 'apercu-de-membres-servi',
   'services/search/globalMessageSearch.ts#0': 'apercu-de-membres-servi',
   'services/calls/callHistoryList.ts#0': 'apercu-de-membres-servi',
