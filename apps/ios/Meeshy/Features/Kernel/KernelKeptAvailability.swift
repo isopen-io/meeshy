@@ -49,13 +49,14 @@ nonisolated final class KernelKeptAvailability: Sendable {
     }
 
     /// À l'ouverture d'une conversation : l'état du coffre se lit une fois si l'on ne sait pas encore, pour que
-    /// l'entrée soit là au premier appui long. Jamais pour un invité, ni sans Kernel.
+    /// l'entrée soit là au premier appui long. Le Kernel lui-même peut n'être pas connu : tant que personne n'a ouvert ses
+    /// réglages, cette lecture l'apprend aussi. Jamais pour un invité, ni sur un serveur connu pour ne pas l'avoir.
     @MainActor
-    func learnIfUnknown(isRegistered: Bool, kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+    func learnIfUnknown(isRegistered: Bool, kernel: GatewayCapabilityVerdict = KernelEntryAvailability.known(),
                         origin: String = GatewayCapabilityMemory.currentOrigin,
                         readStatus: @MainActor () async -> KernelStatus? = { try? await KernelService.shared.status() }) async {
-        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
+        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernel != .absent, isRegistered: isRegistered),
+              kernel == .unknown || verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
         learn(status, origin: origin)
     }
 }

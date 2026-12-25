@@ -332,8 +332,8 @@ struct ConversationMessageListLayer: View {
         // l'écran par le bord, exactement comme en haut. La réserve du
         // composeur est portée par `bottomInset` (le contrôleur la
         // compose dans `contentInset.top`), compensée de
-        // `safeAreaBottom` au site d'appel. Le fil court aussi DERRIÈRE le clavier (#26168, `keyboardCover`).
-        .ignoresSafeArea(.container, edges: .top).ignoresSafeArea(.all, edges: .bottom)
+        // `safeAreaBottom` au site d'appel. Le fil court aussi DERRIÈRE le clavier (#26168, `keyboardCover`), flouté sous lui.
+        .ignoresSafeArea(.container, edges: .top).ignoresSafeArea(.all, edges: .bottom).overlay { MeeshyKeyboardUnderlay(cover: insets.keyboard) }
     }
 
     /// Anneau story d'un avatar de bulle (conversations de groupe) → story de

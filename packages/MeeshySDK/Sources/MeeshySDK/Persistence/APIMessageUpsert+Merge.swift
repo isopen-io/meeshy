@@ -53,11 +53,18 @@ extension APIMessageUpsert {
         columns: IncomingColumns,
         reply: MessagePersistenceActor.IngestedReply,
         pending: PendingMutations,
-        conversationSealed: Bool = false
+        conversationSealed: Bool = false,
+        tombstoneStands: Bool = false
     ) -> MessageRecord {
+        guard !tombstoneStands else { return MessageTombstone.kept(existing, api: api) }
         let guards = mergeGuards(
             existing: existing, api: api, columns: columns, pending: pending, conversationSealed: conversationSealed
         )
+        // La charge ne peut pas lever cette suppression : elle n'écrit donc rien dessous (#26403).
+        let deletionIsKept = guards.signalsAreLocal || guards.pendingDelete
+        guard existing.deletedAt == nil || api.deletedAt != nil || !deletionIsKept else {
+            return MessageTombstone.kept(existing, api: api)
+        }
         var record = mergedContent(existing, api: api, columns: columns, guards: guards)
         record = mergedNature(record, api: api, columns: columns, guards: guards)
         record = mergedReferences(record, api: api, columns: columns, reply: reply)
@@ -190,8 +197,12 @@ extension APIMessageUpsert {
         if api.deletedAt != nil {
             try MessagePlaintextErasures.confirmDeletion(of: before.localId, in: db)
         }
+        if before.deletedAt != nil, updated.deletedAt == nil {
+            try MessagePlaintextErasures.answerDeletion(of: before.localId, in: db)
+        }
+        let staysDeleted = api.deletedAt == nil && updated.deletedAt != nil
         let rowChanged = !upsertMutatedFieldsEqual(updated, before)
-            || (api.updatedAt != nil && api.updatedAt != before.updatedAt)
+            || (!staysDeleted && api.updatedAt != nil && api.updatedAt != before.updatedAt)
         guard rowChanged else { return false }
         var row = updated
         row.updatedAt = api.updatedAt ?? Date()

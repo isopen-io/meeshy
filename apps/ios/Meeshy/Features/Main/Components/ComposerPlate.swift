@@ -20,15 +20,9 @@ nonisolated enum ComposerPlateLaw {
         context.recording || context.panelOpen || context.quoted || context.attached || context.bandOpen
     }
 
-    /// Le panneau ouvert floute le fil : translucide ou opaque, jamais transparent. Ses
-    /// couleurs se devinent, aucun mot ni aucune forme ne se lit.
-    static func blurs(panelOpen: Bool) -> Bool { panelOpen }
-
-    /// Le voile posé sur ce flou (#26168) : un seul fond du titre aux images, plus dense vers le bas, jamais opaque.
-    static func veil(panelOpen: Bool) -> [(opacity: Double, location: CGFloat)] {
-        guard panelOpen else { return [(0, 0), (0, 1)] }
-        return [(MeeshyOpacity.light, 0), (MeeshyOpacity.medium, 0.2), (MeeshyOpacity.strong, 1)]
-    }
+    /// Le voile posé sur le flou du panneau (#26168) : un seul fond du titre aux images, à peine plus dense vers le bas.
+    /// Le flou cache les mots, le voile ne fait qu'adoucir les couleurs : trop dense, le panneau redevient mat.
+    static let panelVeil: [(opacity: Double, location: CGFloat)] = [(MeeshyOpacity.subtle, 0), (MeeshyOpacity.light, 1)]
 }
 
 /// Ce que la bande au-dessus de la ligne dit à la plaque : elle seule sait qui l'occupe (`ComposerFieldBandOccupant`).
@@ -60,19 +54,30 @@ struct ComposerPlate<S: Shape>: ViewModifier {
         content
             .onPreferenceChange(ComposerBandOpenKey.self) { bandOpen = $0 }
             .background {
-                shape.fill(Color.clear)
-                    .meeshyGlass(in: shape, tone: .theme, tint: tint)
-                    .overlay { if ComposerPlateLaw.blurs(panelOpen: served.panelOpen) { shape.fill(.ultraThinMaterial) } }
-                    .overlay { veil }
+                ground
                     .opacity(ComposerPlateLaw.isShown(served) ? 1 : 0)
                     .allowsHitTesting(false)
             }
             .meeshyMotion(.rise, value: served)
     }
 
+    /// Sous une bande, le verre du kit. Sous le panneau, UN flou et son voile : translucide ou opaque, jamais
+    /// transparent. Le verre du système s'y ajoutait, et deux matières empilées rendaient une plaque mate.
+    @ViewBuilder
+    private var ground: some View {
+        if served.panelOpen {
+            shape.fill(.ultraThinMaterial)
+                .overlay { shape.fill(tint ?? .clear) }
+                .overlay { veil }
+        } else {
+            shape.fill(Color.clear)
+                .meeshyGlass(in: shape, tone: .theme, tint: tint)
+        }
+    }
+
     private var veil: some View {
         let ink = MeeshyColors.backgroundPrimary(isDark: colorScheme == .dark)
-        let stops = ComposerPlateLaw.veil(panelOpen: served.panelOpen)
+        let stops = ComposerPlateLaw.panelVeil
             .map { Gradient.Stop(color: ink.opacity($0.opacity), location: $0.location) }
         return shape.fill(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom))
     }

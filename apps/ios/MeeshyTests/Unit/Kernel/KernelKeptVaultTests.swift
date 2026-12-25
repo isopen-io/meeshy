@@ -665,7 +665,7 @@ final class KernelKeptVaultTests: XCTestCase {
         let none = try Self.bareStatus("NONE", keeps: false)
         var asked = 0
         let ask: @MainActor (Bool) async -> Void = { registered in
-            await availability.learnIfUnknown(isRegistered: registered, kernelAvailable: true, origin: "a", readStatus: { asked += 1; return none })
+            await availability.learnIfUnknown(isRegistered: registered, kernel: .served, origin: "a", readStatus: { asked += 1; return none })
         }
 
         await ask(false)
@@ -673,6 +673,35 @@ final class KernelKeptVaultTests: XCTestCase {
         await ask(true)
         await ask(true)
         XCTAssertEqual(asked, 1, "chaque conversation ouverte ne redemande pas l'état")
+    }
+
+    /// Personne n'a ouvert Réglages › Sécurité ni la page My Kernel : la première conversation ouverte l'apprend quand même.
+    func test_availability_kernelNotYetKnown_isAskedToo_neverWhereItIsAbsent() async throws {
+        let status = try Self.bareStatus("NONE", keeps: true)
+        let cases: [(kernel: GatewayCapabilityVerdict, asks: Int, learned: GatewayCapabilityVerdict)] = [
+            (.unknown, 1, .served), (.served, 1, .served), (.absent, 0, .unknown)
+        ]
+        for wanted in cases {
+            let availability = Self.availability()
+            var asked = 0
+
+            await availability.learnIfUnknown(isRegistered: true, kernel: wanted.kernel, origin: "a", readStatus: { asked += 1; return status })
+
+            XCTAssertEqual(asked, wanted.asks, "\(wanted.kernel)")
+            XCTAssertEqual(availability.verdict(origin: "a"), wanted.learned, "\(wanted.kernel)")
+        }
+    }
+
+    /// L'absence du Kernel a expiré alors qu'on sait déjà qu'il garde les messages : sans relire, l'entrée resterait cachée.
+    func test_availability_kernelForgotten_isAskedAgain() async throws {
+        let availability = Self.availability()
+        let status = try Self.bareStatus("NONE", keeps: true)
+        availability.learn(status, origin: "a")
+        var asked = 0
+
+        await availability.learnIfUnknown(isRegistered: true, kernel: .unknown, origin: "a", readStatus: { asked += 1; return status })
+
+        XCTAssertEqual(asked, 1)
     }
 
     func test_shelf_isEmpty_onlyOnceEverythingWasRead() {
@@ -695,8 +724,65 @@ final class KernelKeptVaultTests: XCTestCase {
 
     func test_homeChips_showMessagesOnlyWhenServed() {
         XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: false).contains(.messages))
-        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true).last, .messages)
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .images, .videos, .documents, .music],
+                       "au bout de la rangée, la puce n'était pas à l'écran à l'ouverture")
         XCTAssertNil(KernelHomeChip.messages.folder)
+    }
+
+    /// #26081 : ouvert depuis le (+) d'une conversation, le Kernel montre aussi les messages gardés. Ils s'y lisent, sans
+    /// rien supprimer : dans le panneau on choisit, on ne range pas.
+    func test_addPanel_readsTheKeptMessages_withoutOfferingToDeleteThem() async throws {
+        let (screen, line) = try await keptFolderOnScreen(mode: .pick { _ in })
+        defer { screen.dismount() }
+
+        XCTAssertNotNil(screen.frame(labeled: line), "le message gardé se lit dans le panneau")
+        XCTAssertFalse(screen.perform(action: KernelHomeCopy.delete, on: line))
+    }
+
+    /// La lecture elle-même n'offre la corbeille que là où l'on range son Kernel.
+    func test_reader_showsTheBin_onlyWhereTheKernelIsManaged() async throws {
+        let (model, gateway) = try await openedModel()
+        try await fill(gateway, model: model, count: 1, content: "Bonjour toi")
+        await model.openShelf()
+        let entry = try XCTUnwrap(model.keptShelf.entries?.first)
+        let close = String(localized: "kernel.close", defaultValue: "Fermer")
+
+        for deletes in [true, false] {
+            let screen = RenderedScreen(KernelKeptReaderView(model: model, entry: entry, deletes: deletes), size: CGSize(width: 402, height: 874))
+            // La barre d'outils se pose après le texte : « Fermer » dit qu'elle est là.
+            await waitUntil { screen.says("Bonjour toi") && screen.says(close) && screen.says(KernelHomeCopy.delete) == deletes }
+            XCTAssertTrue(screen.says("Bonjour toi") && screen.says(close))
+            XCTAssertEqual(screen.says(KernelHomeCopy.delete), deletes)
+            screen.dismount()
+        }
+    }
+
+    func test_kernelOpenedFromSettings_stillDeletesAKeptMessage() async throws {
+        let (screen, line) = try await keptFolderOnScreen(mode: .browse)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.perform(action: KernelHomeCopy.delete, on: line))
+    }
+
+    /// Le Kernel ouvert, sa puce « Conversations » touchée, et la ligne du message gardé.
+    private func keptFolderOnScreen(mode: KernelRootView.Mode) async throws -> (RenderedScreen, String) {
+        let (model, gateway) = try await openedModel()
+        try await fill(gateway, model: model, count: 1, content: "Bonjour toi")
+        let mount = { RenderedScreen(KernelRootView(model: model, mode: mode, onLeave: {}), size: CGSize(width: 402, height: 874)) }
+        var screen = mount()
+        // Le premier écran d'un processus tait sa rangée défilante (#25765) : un second montage tranche.
+        if screen.frame(labeled: KernelKeptCopy.folder) == nil {
+            screen.dismount()
+            screen = mount()
+        }
+        XCTAssertTrue(screen.activate(labeled: KernelKeptCopy.folder), "la puce « Conversations » est dans la rangée")
+        await waitUntil { model.keptShelf.entries?.isEmpty == false && screen.says("Bonjour toi") }
+        let entry = try XCTUnwrap(model.keptShelf.entries?.first)
+        return (screen, ["Awa", "Bonjour toi", KernelKeptRowView.shortDay(entry.createdAt)].joined(separator: ", "))
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async {
+        for _ in 0..<100 where !condition() { try? await Task.sleep(nanoseconds: 50_000_000) }
     }
 
     // MARK: - Fabrique
@@ -785,13 +871,14 @@ final class KernelKeptVaultTests: XCTestCase {
     }
 
     /// Des messages déjà dans le coffre, scellés sous la clé que CE modèle ouvre.
-    private func fill(_ gateway: FakeKeptGateway, model: KernelVaultModel, count: Int, file: Data? = nil) async throws {
+    private func fill(_ gateway: FakeKeptGateway, model: KernelVaultModel, count: Int, file: Data? = nil,
+                      content: String = "Bonjour") async throws {
         let master = try XCTUnwrap(model.masterKeyIfOpen)
         let folder = KernelKeptFolder(account: KernelKeptVaultTests.account, key: try await KernelKeptFolder.ensureKey(masterKey: master, session: "s", service: gateway, isInside: { true }),
                                       session: "s", service: gateway, isInside: { true })
         for _ in 0..<count {
             let pieces = file.map { _ in [KernelKeptPiece(mimeType: "application/octet-stream", name: "a.bin")] } ?? []
-            _ = try await folder.keep(try Self.parcel(Self.message(pieces: pieces), files: file.map { [$0] } ?? []).draft, recheck: { nil })
+            _ = try await folder.keep(try Self.parcel(Self.message(content, pieces: pieces), files: file.map { [$0] } ?? []).draft, recheck: { nil })
         }
     }
 }

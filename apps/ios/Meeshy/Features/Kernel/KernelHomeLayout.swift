@@ -20,8 +20,11 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
 
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
-    /// « Conversations » n'est là que si ce serveur sait en garder, et jamais quand on choisit une pièce à envoyer.
-    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] { servesMessages ? scrolling + [.messages] : scrolling }
+    /// « Conversations » n'est là que si ce serveur sait en garder. Quand on choisit une pièce à envoyer, elle se lit seulement.
+    /// Elle suit « Récents » : au bout de la rangée, elle resterait hors de l'écran à l'ouverture.
+    static func scrolling(servesMessages: Bool) -> [KernelHomeChip] {
+        servesMessages ? [.recents, .messages] + scrolling.dropFirst() : scrolling
+    }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
     /// Le Kernel s'ouvre sur ses Récents.
