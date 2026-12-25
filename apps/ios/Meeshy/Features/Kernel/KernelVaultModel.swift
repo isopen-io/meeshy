@@ -242,7 +242,8 @@ final class KernelVaultModel: ObservableObject {
 
     // MARK: - Création (N1)
 
-    func create(code: String) async -> KernelCreateOutcome {
+    /// `kind` : la forme choisie, pour que le pavé s'ouvre dedans la prochaine fois (#22929).
+    func create(code: String, kind: KernelCodeKind? = nil) async -> KernelCreateOutcome {
         guard let opaque, !isAway else { return .failed }
         isWorking = true
         defer { isWorking = false }
@@ -264,7 +265,7 @@ final class KernelVaultModel: ObservableObject {
                 wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
             }
             let proposal = KernelSetupProposal(registrationRecord: fin.record, wrappedMasterKey: try door.wrap(exportKey: exportKey),
-                                               categories: wrapped, epoch: started.epoch)
+                                               categories: wrapped, epoch: started.epoch, codeKind: kind)
             let login = try await opaque.startLogin(code: code)
             let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
             let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)

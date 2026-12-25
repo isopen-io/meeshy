@@ -517,6 +517,17 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(targets, ["VAULT"])
     }
 
+    /// #22929 — un changement qui ne dit pas sa forme l'efface : elle part avec le code. Un dossier n'en a pas.
+    func test_changeVaultCode_saysTheKindOfTheCode_aFolderSaysNone() async throws {
+        let (model, service, _) = try await openedModel()
+
+        _ = await model.changeVaultCode(to: "nouveau-code-7", kind: .alphanumeric)
+        _ = await model.setOwnCode("284917", for: .video)
+
+        let kinds = await service.codeKinds
+        XCTAssertEqual(kinds, [.alphanumeric, nil])
+    }
+
     func test_changeVaultCode_opensOnceBeforePosingTheCode() async throws {
         let (model, service, _) = try await openedModel()
 
@@ -1099,6 +1110,7 @@ actor MockKernelService: KernelServiceProviding {
         origins.append(origin)
         proofs.append(proof)
         finishedEpochs.append(proposal.epoch)
+        codeKinds.append(proposal.codeKind)
         await pass(.setupFinish)
         if let setupFinishError { throw setupFinishError }
         guard let grant else { throw KernelServiceError.server(status: 500) }
@@ -1193,8 +1205,11 @@ actor MockKernelService: KernelServiceProviding {
         codeTargets.append(target)
         return "reg-response"
     }
+    /// Les formes de code reçues à la création et aux changements, dans l'ordre (#22929).
+    private(set) var codeKinds: [KernelCodeKind?] = []
     func codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?,
-                    proof: KernelCodeProof?) async throws -> KernelStatus {
+                    proof: KernelCodeProof?, codeKind: KernelCodeKind?) async throws -> KernelStatus {
+        codeKinds.append(codeKind)
         origins.append(origin)
         proofs.append(proof)
         await pass(.codeFinish)
