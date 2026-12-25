@@ -116,7 +116,8 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
           destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
         });
-        // Une adresse jamais prouvée ne reçoit rien (#8238), comme un compte sans adresse : réessayer n'y change rien.
+        // Une adresse jamais prouvée ne reçoit rien (#8238), comme un compte sans adresse : réessayer n'y
+        // change rien. Une adresse qu'on n'a pas pu LIRE se réessaie.
         if (!success && error !== RECIPIENT_ADDRESS_UNVERIFIED) throw new Error(error ?? 'email not sent');
         return true;
       } catch (error) {

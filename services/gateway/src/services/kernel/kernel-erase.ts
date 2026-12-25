@@ -104,6 +104,14 @@ export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: strin
   });
 }
 
+/** Le code d'un dossier vient de changer : les autres appareils, qui l'avaient ouvert avec l'ancien, le redemandent. */
+export async function closeFolderElsewhere(tx: KernelTx, session: { readonly id: string; readonly vaultId: string }, folder: string): Promise<void> {
+  const others = await tx.kernelSession.findMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } }, select: { id: true, openedCategories: true } });
+  for (const { id, openedCategories } of others.filter((other) => other.openedCategories.includes(folder))) {
+    await tx.kernelSession.updateMany({ where: { id }, data: { openedCategories: openedCategories.filter((opened) => opened !== folder) } });
+  }
+}
+
 /**
  * Tout ce qui reste d'une époque en DESTROYING, puis DESTROYED. Rejouable : c'est aussi la reprise d'un effacement
  * interrompu. Rend l'annonce due à celui qui l'a CLOS, et à lui seul : elle naît dans la même transaction, donc

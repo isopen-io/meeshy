@@ -7,11 +7,18 @@
 import * as opaque from '@serenity-kit/opaque';
 import { KERNEL_CATEGORIES, KernelVaultService, type KernelPrisma, type KernelSideEffects } from '../KernelVaultService';
 import { KERNEL_OPAQUE_SERVER_IDENTIFIER, serenityKernelOpaqueServer } from '../KernelOpaqueServer';
+import { kernelNotices } from '../kernel-effects';
 import { withdrawAttempt } from '../kernel-erase';
+import { resumeErasureNotices } from '../kernel-erasure-notice';
+import { EmailService } from '../../EmailService';
+import type { RecipientAddressState } from '../../email/recipient-policy';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { KERNEL_CONTACT_SUGGESTION_INDEXES } from '../../../migrations/named/kernel-contact-alias-friend-suggestion-indexes';
 import { fakeKernelPrisma } from './kernel-fake-prisma';
 import { sealedKey } from './kernel-sealed-fixtures';
+
+const mockSendViaBrevo = jest.fn(async () => ({ success: true, messageId: 'm' }));
+jest.mock('../../email/providers', () => ({ sendViaBrevo: () => mockSendViaBrevo(), sendViaSendGrid: jest.fn(), sendViaMailgun: jest.fn() }));
 
 jest.setTimeout(120_000);
 
@@ -175,6 +182,31 @@ describe('le code qui ouvre est celui en vigueur', () => {
     expect(h.prisma.kernelCategoryKey.rows.find(({ category }) => category === 'IMAGE')!.mode).toBe('INHERITED');
   });
 
+  it('le code qu’un autre appareil vient de poser sur un dossier ne s’écrase pas', async () => {
+    const h = await setup();
+    const grant = await (await h.prove(OLD))();
+    if (!grant?.ok) throw new Error('ouverture refusée');
+    const other = await h.change(grant.grant.sessionToken, NEW, 'IMAGE');
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => { h.prisma.$transaction = run; await other(); return run(write); };
+    await expect(h.service.finishCodeChange(h.user, h.sessionToken, { target: 'IMAGE', mode: 'INHERITED', wrappedKey: sealedKey('a') }))
+      .rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    expect(h.prisma.kernelCategoryKey.rows.find(({ category }) => category === 'IMAGE')!.mode).toBe('OWN_CODE');
+  });
+
+  it('changer le code d’un dossier le referme sur les autres appareils', async () => {
+    const h = await setup();
+    const grant = await (await h.prove(OLD))();
+    if (!grant?.ok) throw new Error('ouverture refusée');
+    const other = grant.grant.sessionToken;
+    await (await h.change(h.sessionToken, OLD, 'IMAGE'))();
+    expect(await h.opens(OLD, 'IMAGE', h.sessionToken)).toBe(true);
+    expect(await h.opens(OLD, 'IMAGE', other)).toBe(true);
+    await (await h.change(h.sessionToken, NEW, 'IMAGE'))();
+    await expect(h.service.requireCategoryAccess(h.user, other, 'IMAGE')).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    await expect(h.service.requireCategoryAccess(h.user, h.sessionToken, 'IMAGE')).resolves.toBeDefined();
+  });
+
   it('retirer un essai écrit toujours une valeur neuve, sinon MongoDB n’y verrait aucun conflit', async () => {
     const h = await setup();
     const before = new Date(Date.now() + 60_000);
@@ -252,6 +284,65 @@ describeWithMongod('ouvrir et changer le code ensemble, sur un MongoDB réel', (
       return { state: vault.state, sessions: await prisma.kernelSession.count({ where: { vaultId: vault.id } }) };
     });
     expect(left).toEqual(left.map(() => ({ state: 'DESTROYED', sessions: 0 })));
+  });
+
+  it('un nœud d’avant change le code pendant l’ouverture : aucune session de l’ancien ne reste', async () => {
+    const outcomes = await waves(24, async (n) => {
+      const k = kernel(prisma as never, userAt(400 + n));
+      const { sessionToken } = await k.create(OLD);
+      const vault = await prisma.kernelVault.findUniqueOrThrow({ where: { userId: k.user } });
+      const mine = await prisma.kernelSession.findFirstOrThrow({ where: { vaultId: vault.id } });
+      await k.service.requireSession(k.user, sessionToken);
+      const open = await k.prove(OLD);
+      const legacy = () => prisma.$transaction(async (tx) => {
+        await tx.kernelVault.updateMany({ where: { id: vault.id, opaqueRecord: vault.opaqueRecord }, data: { opaqueRecord: `${vault.opaqueRecord!.slice(0, -2)}AA` } });
+        await tx.kernelSession.deleteMany({ where: { vaultId: vault.id, NOT: { id: mine.id } } });
+      });
+      const [changed] = await Promise.allSettled([pause(n).then(legacy), open()]);
+      return { changed: changed.status, sessions: await prisma.kernelSession.count({ where: { vaultId: vault.id } }) };
+    });
+    const landed = outcomes.filter(({ changed }) => changed === 'fulfilled');
+    expect(landed.length).toBeGreaterThan(0);
+    expect(landed.map(({ sessions }) => sessions)).toEqual(landed.map(() => 1));
+  });
+
+  it('une adresse qu’on n’a pas pu lire ne perd pas l’annonce : le courriel part au passage suivant', async () => {
+    const k = kernel(prisma as never, userAt(101));
+    await k.create(OLD);
+    let readable = false;
+    const recipientLookup = async (): Promise<RecipientAddressState> => {
+      if (!readable) throw new Error('base muette');
+      return 'verified';
+    };
+    const previousKey = process.env.BREVO_API_KEY;
+    process.env.BREVO_API_KEY = 'cle-de-test';
+    const mails = new EmailService({ recipientLookup });
+    if (previousKey === undefined) delete process.env.BREVO_API_KEY; else process.env.BREVO_API_KEY = previousKey;
+    const people = {
+      securityEvent: { create: async () => ({ id: 'e' }) },
+      user: { findUnique: async () => ({ email: 'awa@example.com', firstName: 'Awa', displayName: null, systemLanguage: 'fr', timezone: null }) },
+    };
+    const notices = kernelNotices(people as never, mails);
+    const service = new KernelVaultService({ prisma: prisma as never, opaque: serenityKernelOpaqueServer(serverSetup), effects: { ...notices, emitState() {}, async removeBlobs() {} } });
+    const due = () => prisma.kernelErasureNotice.count({ where: { userId: k.user } });
+    await service.destroy(k.user, 'USER_REQUEST', null);
+    expect(await due()).toBe(1);
+    expect(mockSendViaBrevo).not.toHaveBeenCalled();
+    readable = true;
+    await resumeErasureNotices(prisma as never, notices, () => new Date(Date.now() + 2 * 3600_000));
+    expect(mockSendViaBrevo).toHaveBeenCalledTimes(1);
+    expect(await due()).toBe(0);
+  });
+
+  it('une annonce impossible ne fait pas échouer un effacement abouti', async () => {
+    const k = kernel(prisma as never, userAt(102));
+    await k.create(OLD);
+    const service = new KernelVaultService({
+      prisma: prisma as never, opaque: serenityKernelOpaqueServer(serverSetup),
+      effects: { async sendAlert() {}, async recordSecurityEvent() { throw new Error('coupure'); }, emitState() {}, async removeBlobs() {} },
+    });
+    await expect(service.destroy(k.user, 'USER_REQUEST', null)).resolves.toBeUndefined();
+    expect(await prisma.kernelErasureNotice.count({ where: { userId: k.user } })).toBe(1);
   });
 
   it('l’annonce d’un effacement naît avec sa clôture, et une seule fois', async () => {

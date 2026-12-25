@@ -17,8 +17,9 @@ const logger = enhancedLogger.child({ module: 'KernelErasureNotice' });
 const MINUTE_MS = 60 * 1000;
 /** Le temps laissé à la requête qui a clos l'effacement pour prévenir elle-même. */
 export const KERNEL_NOTICE_LEASE_MS = 10 * MINUTE_MS;
-/** L'attente après un envoi manqué, doublée à chaque fois. */
+/** L'attente après un envoi manqué, quintuplée à chaque fois : 1 h, 6 h, 31 h puis 156 h, une panne de six jours se rattrape. */
 export const KERNEL_NOTICE_RETRY_MS = 60 * MINUTE_MS;
+const RETRY_GROWTH = 5;
 /** Un fournisseur peut livrer sans le confirmer : le propriétaire ne reçoit jamais plus de courriels que cela. */
 export const KERNEL_NOTICE_TRIES = 5;
 /** Au-delà, l'adresse ne répondra plus : l'annonce s'arrête, le journal de sécurité garde l'effacement. */
@@ -40,8 +41,10 @@ export type KernelErasureNotice = {
 type Announcement = { readonly context: KernelAttemptContext | null; readonly destroyAt: number; readonly now: Date };
 
 /** Réserve cet envoi : `false`, un autre l'a pris. */
-async function reserve(prisma: KernelPrisma, { id, dueAt, tries }: KernelErasureNotice, now: Date): Promise<boolean> {
-  const next = new Date(now.getTime() + KERNEL_NOTICE_RETRY_MS * 2 ** tries);
+async function reserve(prisma: KernelPrisma, { id, dueAt, tries, erasedAt }: KernelErasureNotice, now: Date): Promise<boolean> {
+  // Jamais au-delà de l'abandon : la ligne ne dort pas un mois après le dernier envoi.
+  const wait = now.getTime() + KERNEL_NOTICE_RETRY_MS * RETRY_GROWTH ** tries;
+  const next = new Date(Math.max(now.getTime() + MINUTE_MS, Math.min(wait, erasedAt.getTime() + KERNEL_NOTICE_GIVE_UP_MS + MINUTE_MS)));
   return (await settledWrite(prisma, (tx) => tx.kernelErasureNotice.updateMany({ where: { id, dueAt }, data: { dueAt: next, tries: tries + 1 } }))) === 1;
 }
 
@@ -67,6 +70,15 @@ export async function announceErased(
   })) !== false;
   if (mailed && !mailedAt) await mark({ mailedAt: now });
   if (journaled && mailed) await prisma.kernelErasureNotice.deleteMany({ where: { id } });
+}
+
+/** Un échec est journalisé, et l'annonce reste due : la reprise l'enverra. */
+export async function announceErasedOrLater(prisma: KernelPrisma, notices: KernelNotices, notice: KernelErasureNotice, announcement: Announcement): Promise<void> {
+  try {
+    await announceErased(prisma, notices, notice, announcement);
+  } catch (error) {
+    logger.error('Kernel erasure notice still due', error, { vaultId: notice.vaultId, epoch: notice.epoch });
+  }
 }
 
 /** Reprend les annonces restées dues, une par une : celle qui échoue ne retient pas les autres. */

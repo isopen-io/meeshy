@@ -11,7 +11,7 @@ import { PAGE_TERMS } from './terms';
  * LE CHIFFREMENT DE BOUT EN BOUT SE CHOISIT PAR CONVERSATION (#9224, #12949, #26113) : aucun texte public ne le présente
  * comme acquis. Toute phrase qui le cite parle d'une conversation donnée ou d'un choix ; seul un titre peut le nommer nu.
  */
-const ROOT = join(import.meta.dir, '../../../..');
+const ROOT = join(import.meta.dirname, '../../../..');
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 
 const NAMED = /bout en bout|end-to-end|extremo a extremo|ponta a ponta|Ende-zu-Ende|طرف إلى طرف/i;

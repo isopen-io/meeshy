@@ -151,12 +151,13 @@ describe('la reprise d’un effacement interrompu', () => {
     it('toujours manqué, il s’espace puis s’arrête à cinq courriels', async () => {
       const h = await due({ mail: Array.from({ length: 200 }, () => false) });
       const sent: number[] = [];
-      for (let hour = 0; hour < 6 * 24; hour += 1) {
+      for (let hour = 0; hour < 8 * 24; hour += 1) {
         const before = h.told.length;
         await h.pass(at(hour * HOUR + 1));
         if (h.told.length > before) sent.push(hour);
       }
-      expect(sent).toEqual([0, 1, 3, 7, 15]);
+      // Une panne de six jours se rattrape encore.
+      expect(sent).toEqual([0, 1, 6, 31, 156]);
       expect(h.rows).toEqual([]);
     });
 

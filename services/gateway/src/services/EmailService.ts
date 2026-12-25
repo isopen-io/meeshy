@@ -39,7 +39,7 @@ import { sendViaBrevo, sendViaMailgun, sendViaSendGrid, type EmailSender } from 
 import { emailBaseStyles } from './email/base-styles';
 import { formatInTimeZone, safeTimeZone } from '../utils/time-zone-format';
 import { claimWarningFor } from './email/claim-warning';
-import { emailMayLeave, RECIPIENT_ADDRESS_UNVERIFIED, registeredEmailRecipientLookup, type RecipientAddressLookup } from './email/recipient-policy';
+import { emailHold, registeredEmailRecipientLookup, type RecipientAddressLookup } from './email/recipient-policy';
 import { invitationOptOutParts } from './email/invitationOptOut';
 
 const logger = enhancedLogger.child({ module: 'EmailService' });
@@ -348,9 +348,10 @@ export class EmailService {
   private async sendEmail(input: EmailData): Promise<EmailResult> {
     // #8238 — la garde CENTRALE : une adresse non vérifiée ne reçoit que ce qui la prouve.
     const lookup = this.recipientLookup ?? registeredEmailRecipientLookup();
-    if (!(await emailMayLeave({ to: input.to, kind: input.trackingType, lookup }))) {
-      logger.info(`[EmailService] ⛔ adresse non vérifiée — e-mail « ${input.trackingType ?? 'sans famille'} » non envoyé`);
-      return { success: false, error: RECIPIENT_ADDRESS_UNVERIFIED };
+    const hold = await emailHold({ to: input.to, kind: input.trackingType, lookup });
+    if (hold) {
+      logger.info(`[EmailService] ⛔ ${hold} — e-mail « ${input.trackingType ?? 'sans famille'} » non envoyé`);
+      return { success: false, error: hold };
     }
     const data = markForEnvironment({ ...input }, this.staging);
     if (data.trackingType) {

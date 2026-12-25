@@ -52,6 +52,7 @@ import {
   KERNEL_DESTROY_TOKEN_TTL_MS,
   NO_PENDING_ATTEMPT,
   KERNEL_PENDING_ATTEMPT_MS,
+  closeFolderElsewhere,
   destroyTokenEpoch,
   eraseKernelEpoch,
   kernelPartKeys,
@@ -60,7 +61,7 @@ import {
   withdrawAttempt,
   type KernelErasure,
 } from './kernel-erase';
-import { announceErased } from './kernel-erasure-notice';
+import { announceErasedOrLater } from './kernel-erasure-notice';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
 import type { KernelEventType } from './kernel-journal';
@@ -817,13 +818,16 @@ export class KernelVaultService {
       const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: new Date(session.expiresAt.getTime() + 1) } });
       if (alive.count !== 1) throw new KernelServiceError('SESSION_REQUIRED');
       const written = await tx.kernelCategoryKey.updateMany({
-        where: { id: key.id },
+        // Le code LU, pas seulement la ligne : celui qu'un autre appareil vient de poser ne s'écrase pas.
+        where: { id: key.id, mode: key.mode, AND: [key.opaqueRecord ? { opaqueRecord: key.opaqueRecord } : unset('opaqueRecord')] },
         data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
       });
-      if (written.count === 1) await withdrawAttempt(tx, session.vaultId, input.target);
+      if (written.count !== 1) return written;
+      await withdrawAttempt(tx, session.vaultId, input.target);
+      await closeFolderElsewhere(tx, session, input.target);
       return written;
     });
-    if (recoded !== 1) throw new KernelServiceError('NO_VAULT');
+    if (recoded !== 1) throw new KernelServiceError('SESSION_REQUIRED', { category: input.target });
     this.effects.emitState(userId, 'category-code-changed', session.epoch, kernelOrigin(input.origin));
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_CATEGORY_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
@@ -855,7 +859,9 @@ export class KernelVaultService {
     if (!erasure) return;
     this.effects.emitState(userId, 'destroyed', erasure.epoch);
     const notice = await eraseKernelEpoch(this.prisma, erasure, (keys) => this.effects.removeBlobs(keys), this.now);
-    if (notice) await announceErased(this.prisma, this.effects, notice, { context, destroyAt: this.destroyAt, now: this.now() });
+    if (!notice) return;
+    // Le Kernel EST effacé : une annonce qui échoue reste due, elle ne fait pas échouer la demande.
+    await announceErasedOrLater(this.prisma, this.effects, notice, { context, destroyAt: this.destroyAt, now: this.now() });
   }
 
   /** L'effacement cryptographique, conditionné à l'époque. `null` : il n'y a plus rien à effacer de cette époque. */
