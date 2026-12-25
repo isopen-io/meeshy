@@ -475,6 +475,13 @@ Cela vaut pour le panneau du Kernel ET pour la feuille d'ajout, qui ouvre sans l
 
 **Message gardé puis supprimé (`KEPT`).** Le contrôle « ce message peut-il encore être gardé ? » se fait juste AVANT la route E, comme il se fait aujourd'hui avant `commitItem` ; refus → route F. Si la réponse de E se perd et que le message est supprimé entre-temps, l'élément est `DEPOSITED` et rien ne le retire sans le code : l'appareil note un retrait dû (l'`id` de la passerelle, dans l'épingle du compte, sans secret) et l'exécute par `DELETE /me/kernel/items/:id` à la prochaine ouverture où la clé `KEPT` est en mémoire, avant de lister. Limite écrite en § 11.
 
+**Le même objet ajouté deux fois** (#26484, #26485). Sans code, l'app dit « Gardé », que l'objet soit déjà là ou non : dire « déjà là » révélerait le contenu sans le code. À une ouverture suivante, la copie en trop part, selon « Un objet, une copie » (D2 de la conception du 2026-12-23, loi `packages/shared/types/kernel-object.ts`) :
+
+- la nouvelle copie porte la marque `object`, au premier niveau du manifeste scellé ; seule une copie marquée peut partir. Mal typée, la marque vaut absente pour la lecture et ne provoque aucun retrait. Elle s'omet si elle seule faisait dépasser 1 Mio au manifeste ;
+- reste l'ajout avec code, sinon la copie sans marque, sinon le plus petit `_id`. « Avec code » se prouve par l'ouverture sous l'AAD `dek:`, jamais par l'`origin` servie. Convertir un dépôt ne change donc rien à l'ordre ;
+- un ajout avec code ne part jamais au profit d'un dépôt : un ancien client ne voit pas les dépôts ;
+- le déposant n'est pas authentifié (§ 11.1). Si la copie qui reste est un dépôt, rien ne part dès qu'elle contredit ou ajoute quelque chose que la version ne compare pas (nom affiché, traduction, transcription, nom de fichier…) : #26487 le vérifie en relisant les deux copies en entier.
+
 Retirer, envoyer, voir : sous session, inchangé.
 
 ## 9. Flux iOS et Android
