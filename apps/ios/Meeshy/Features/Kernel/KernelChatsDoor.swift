@@ -174,7 +174,7 @@ struct KernelChatsDoor {
 struct KernelOpenConversationButton: View {
     let origin: KernelKeptOrigin
     /// Ferme ce message et l'écran du Kernel, puis ouvre la conversation.
-    let onReachable: () -> Void
+    let onReachable: @MainActor () -> Void
     var door = KernelChatsDoor()
     @StateObject private var request = KernelConversationRequest()
 
