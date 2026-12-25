@@ -95,6 +95,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
 import { MentionService, MentionSuggestion, MentionValidationResult, resolveMentionedUsers, resolveUsernamesToIds } from '../../../services/MentionService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../../../services/CacheStore';
+import { seatMembers } from '../../helpers/mention-members';
 import { findUniqueIn } from '../../helpers/mongo-where';
 
 describe('MentionService', () => {
@@ -471,7 +472,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -486,13 +487,10 @@ describe('MentionService', () => {
       const member = { id: 'user-1', username: 'member', firstName: 'Member', lastName: 'User', displayName: null, avatar: null };
       const friend = { id: 'user-2', username: 'friend', firstName: 'Friend', lastName: 'User', displayName: null, avatar: null };
 
-      prisma.participant.findMany.mockResolvedValue([{ user: member }]);
+      seatMembers(prisma, [{ user: member }], [friend]);
       prisma.friendRequest.findMany.mockResolvedValue([
         { senderId: currentUserId, receiverId: friend.id, status: 'accepted', sender: null, receiver: friend },
       ]);
-      prisma.user.findMany.mockImplementation(async ({ where }: { where: { id?: { in?: string[] } } }) =>
-        where.id?.in ? [friend].filter((u) => where.id?.in?.includes(u.id)) : []
-      );
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -526,7 +524,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'jo');
 
@@ -548,7 +546,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'johnny');
 
@@ -570,7 +568,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId, 'doe');
 
@@ -603,11 +601,11 @@ describe('MentionService', () => {
         },
       }));
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
-      expect(result.length).toBeLessThanOrEqual(10);
+      expect(result).toHaveLength(10);
     });
 
     it('should handle null user in conversation member', async () => {
@@ -625,7 +623,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -665,7 +663,7 @@ describe('MentionService', () => {
         },
       ];
 
-      prisma.participant.findMany.mockResolvedValue(mockMembers);
+      seatMembers(prisma, mockMembers);
       prisma.friendRequest.findMany.mockResolvedValue(mockFriendships);
 
       const result = await service.getUserSuggestionsForConversation(conversationId, currentUserId);
@@ -705,13 +703,13 @@ describe('MentionService', () => {
     });
 
     it('does not request lastActiveAt nor isOnline in the member select — presence never leaves the row', async () => {
+      seatMembers(prisma, [{ user: { id: 'user-1', username: 'john', displayName: null } }]);
       await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
-      const [[query]] = prisma.participant.findMany.mock.calls;
-      const userSelect = query.include.user.select;
-      expect(userSelect).not.toHaveProperty('lastActiveAt');
-      expect(userSelect).not.toHaveProperty('isOnline');
-      expect(query.include.user).not.toHaveProperty('include');
+      const [[query]] = prisma.user.findMany.mock.calls;
+      expect(query).toMatchObject({ where: { id: { in: ['user-1'] } }, select: { username: true } });
+      expect(query.select).not.toHaveProperty('lastActiveAt');
+      expect(query.select).not.toHaveProperty('isOnline');
     });
 
     describe('member ranking — activity IN the conversation, never global presence', () => {
@@ -735,7 +733,7 @@ describe('MentionService', () => {
 
       it('ranks by the last message written in the conversation, not by lastActiveAt', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-present', 'present', new Date(now)),
           member('user-writer', 'writer', new Date(now - 3_600_000)),
         ]);
@@ -763,7 +761,7 @@ describe('MentionService', () => {
 
       it('falls back to alphabetical order (displayName, then username) when the conversation has no stats', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-z', 'zoe', new Date(now)),
           member('user-b', 'zulu', new Date(now - 1_000), 'Bob'),
           member('user-a', 'amara', new Date(now - 2_000)),
@@ -777,7 +775,7 @@ describe('MentionService', () => {
 
       it('places members who never wrote after those who did, alphabetically among themselves', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-silent-z', 'zed', new Date(now)),
           member('user-silent-a', 'anna', new Date(now - 1_000)),
           member('user-writer', 'writer', new Date(now - 7_200_000)),
@@ -797,7 +795,7 @@ describe('MentionService', () => {
           member(`user-${i}`, `writer${i}`, new Date(now - (i + 2) * 60_000))
         );
         const lurker = member('user-lurker', 'aaa_lurker', new Date(now));
-        prisma.participant.findMany.mockResolvedValue([lurker, ...writers]);
+        seatMembers(prisma, [lurker, ...writers]);
         prisma.conversationMessageStats.findUnique.mockResolvedValue(
           statsRow(
             Object.fromEntries(
@@ -815,7 +813,7 @@ describe('MentionService', () => {
 
       it('accepts participantStats persisted as a JSON string', async () => {
         const now = Date.now();
-        prisma.participant.findMany.mockResolvedValue([
+        seatMembers(prisma, [
           member('user-present', 'present', new Date(now)),
           member('user-writer', 'writer', new Date(now - 3_600_000)),
         ]);
@@ -836,7 +834,7 @@ describe('MentionService', () => {
           member('user-z', 'zoe', new Date(now - 1_000)),
           member('user-a', 'amara', new Date(now)),
         ];
-        prisma.participant.findMany.mockResolvedValue(rows);
+        seatMembers(prisma, rows);
 
         await service.getUserSuggestionsForConversation(conversationId, currentUserId);
 
@@ -1460,7 +1458,7 @@ describe('MentionService', () => {
       mockRedis.get.mockResolvedValue(null);
       mockRedis.set.mockRejectedValue(new Error('Cache write error'));
 
-      prisma.participant.findMany.mockResolvedValue([
+      seatMembers(prisma, [
         {
           user: {
             id: 'user-1',

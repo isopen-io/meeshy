@@ -98,7 +98,7 @@ function fakePrisma(world: World) {
     conversation: { findUnique: jest.fn(async () => ({ id: 'c1', type: world.conversationType ?? 'group' })) },
     participant: {
       findFirst: jest.fn(async () => ({ id: 'p-me' })),
-      findMany: jest.fn(async () => (world.members ?? []).map((m) => ({ user: PEOPLE[m] }))),
+      findMany: jest.fn(async () => (world.members ?? []).map((userId) => ({ userId }))),
     },
     conversationMessageStats: { findUnique: jest.fn(async () => null) },
     user: withBlockRawRead({

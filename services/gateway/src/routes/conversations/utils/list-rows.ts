@@ -13,8 +13,8 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { MEMBER_COUNT_DISPLAY_CAP } from '@meeshy/shared/utils/member-visibility';
-import { idParts } from '../../../services/conversations/memberConversations';
 import { withOrphanedSenderRepair } from '../../../services/messaging/withOrphanedSenderRepair';
+import { idParts } from '../../../utils/read-by-ids';
 import { conversationListQuerySelect, type ConversationListRow } from '../core-selects';
 
 type Identified = { readonly id: string };

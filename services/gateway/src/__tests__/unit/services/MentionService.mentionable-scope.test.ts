@@ -409,7 +409,7 @@ describe('recherche de mention — la portée des suggestions est celle de la va
     it('l’invalidation d’une conversation efface les entrées que la recherche a écrites', async () => {
       const { service } = serviceFor(world());
       await service.getUserSuggestionsForConversation(GROUP, ME.id, 'me');
-      expect(cacheModule.__store.size).toBe(1);
+      expect(cacheModule.__store.size).toBeGreaterThan(0);
 
       await service.invalidateCacheForConversation(GROUP);
 

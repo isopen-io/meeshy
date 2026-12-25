@@ -4,8 +4,9 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
-import { conversationIdsWith, idAmong, idParts, rolesByConversation } from '../../../services/conversations/memberConversations';
+import { conversationIdsWith, idAmong, rolesByConversation } from '../../../services/conversations/memberConversations';
 import { viewerRequestClause, type MessageRequestListMode } from '../../../services/messaging/messageRequests';
+import { idParts } from '../../../utils/read-by-ids';
 import { PARTICIPATION_VIVANTE } from './access-control';
 
 /**
