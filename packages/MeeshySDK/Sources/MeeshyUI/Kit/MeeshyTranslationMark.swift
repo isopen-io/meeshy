@@ -127,7 +127,7 @@ public struct MeeshyTranslationMark: View {
             .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
+        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, hold: $hold))
         .padding(.vertical, -MeeshyTranslationMarkRecipe.actionOverflow)
         .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
@@ -174,7 +174,7 @@ public struct MeeshyTranslationMark: View {
                 .foregroundStyle(accent)
                 .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
         }
-        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
+        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, hold: $hold))
         .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
         .accessibilityValue(MeeshyTranslationMarkWords.toggleValue(mode: mode, locale: locale))
@@ -188,21 +188,27 @@ private struct MeeshyTranslationMarkWidthKey: PreferenceKey {
     static func reduce(value: inout Double, nextValue: () -> Double) { value = nextValue() }
 }
 
-/// À l'appui seule la bascule répond : échelle et encre ; le glyphe et la mention ne bougent pas.
+/// À l'appui seule la bascule répond : échelle et encre ; le glyphe et la mention ne bougent pas. L'état pressé dit
+/// aussi au loquet qu'un appui commence, comme le bouton de verre : sous iOS 18 l'appui long ne dit pas son début.
 struct MeeshyTranslationMarkToggleStyle: ButtonStyle {
     let recipe: MeeshyTranslationMarkRecipe
     let reduceMotion: Bool
+    let hold: Binding<MeeshyHoldLatch>
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? MeeshyTranslationMarkRecipe.pressedScale : 1)
             .opacity(configuration.isPressed ? MeeshyTranslationMarkRecipe.pressedInkOpacity : 1)
+            .adaptiveOnChange(of: configuration.isPressed) { _, pressed in
+                if pressed { hold.wrappedValue.pressBegan() }
+            }
     }
 }
 
 /// Tenir la bascule ouvre la feuille des langues de l'hôte, au seuil qu'il donne, doublé d'une action nommée. Le geste
 /// est simultané : posé sur un bouton, un appui long ordinaire ne gagne jamais, le bouton garde le doigt (#25984). Le
-/// bouton reçoit donc aussi le relâcher : le loquet le lui fait ignorer, et le début d'un nouvel appui le réarme.
+/// bouton reçoit donc aussi le relâcher : le loquet le lui fait ignorer, et le début d'un nouvel appui le réarme, que
+/// le geste le dise ou que le style du bouton le dise.
 struct MeeshyTranslationMarkExplore: ViewModifier {
     let onExplore: (() -> Void)?
     let holdDuration: Double
