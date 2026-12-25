@@ -1616,9 +1616,8 @@ export class MessageReadStatusService {
    * Rend AUSSI les deux dates de seuil `deliveredToAllAt` / `readByAllAt` —
    * l'instant où le DERNIER destinataire a été servi, `null` tant qu'il en
    * manque un. Les colonnes homonymes de la ligne `Message` n'ont aucun
-   * écrivain (`updateMessageComputedStatus` est un no-op assumé depuis le
-   * passage aux curseurs) : les routes qui les lisaient servaient donc `null`
-   * en permanence, y compris quand toute la conversation avait lu. Les dates se
+   * écrivain depuis le passage aux curseurs : les routes qui les lisaient
+   * servaient donc `null` en permanence, y compris quand toute la conversation avait lu. Les dates se
    * dérivent ici de la MÊME union curseur/reçu figé que les compteurs, et
    * respectent donc le même retrait des opt-out `showReadReceipts`.
    */
@@ -1746,9 +1745,9 @@ export class MessageReadStatusService {
       const cursorByParticipant = new Map(cursors.map(c => [c.participantId, c]));
 
       // UNION des participants ayant un curseur ET de ceux ayant un reçu figé
-      // survivant (cf. getMessageReadStatus) : un curseur supprimé par
-      // `cleanupObsoleteCursors` ne doit pas effacer un reçu de livraison/lecture
-      // figé. Les rows participant sont résolues sur l'union — pas seulement sur
+      // survivant (cf. getMessageReadStatus) : un curseur absent ne doit pas
+      // effacer un reçu de livraison/lecture figé.
+      // Les rows participant sont résolues sur l'union — pas seulement sur
       // les ids de curseurs — sinon l'info d'affichage (displayName/avatar) du
       // participant figé-seul manquerait. L'expéditeur est exclu DES DEUX
       // sources (curseurs filtrés ci-dessus, entrées figées filtrées ici) :
@@ -2235,61 +2234,6 @@ export class MessageReadStatusService {
     } catch (error) {
       logger.error('[MessageReadStatus] Error computing summary:', error);
       return { totalMembers: 0, deliveredCount: 0, readCount: 0 };
-    }
-  }
-
-  // No-op method replacing legacy implementation
-  async updateMessageComputedStatus(_messageId: string): Promise<void> {
-    // Legacy: Computed fields are no longer stored on Message to improve write performance.
-    // Read statuses are computed dynamically via cursors.
-    return;
-  }
-
-  async cleanupObsoleteCursors(conversationId: string): Promise<number> {
-    try {
-      const cursors = await this.prisma.conversationReadCursor.findMany({
-        where: { conversationId },
-        select: { id: true, lastReadMessageId: true },
-      });
-
-      if (cursors.length === 0) {
-        return 0;
-      }
-
-      const messageIds = cursors
-        .map((c) => c.lastReadMessageId)
-        .filter((id): id is string => id !== null);
-
-      const existingMessages = await this.prisma.message.findMany({
-        where: {
-          id: { in: messageIds },
-          deletedAt: null,
-        },
-        select: { id: true },
-      });
-
-      const existingMessageIds = new Set(existingMessages.map((m) => m.id));
-
-      const obsoleteCursorIds = cursors
-        .filter(
-          (c) =>
-            c.lastReadMessageId && !existingMessageIds.has(c.lastReadMessageId)
-        )
-        .map((c) => c.id);
-
-      if (obsoleteCursorIds.length > 0) {
-        await this.prisma.conversationReadCursor.deleteMany({
-          where: { id: { in: obsoleteCursorIds } },
-        });
-      }
-
-      logger.info(
-        `✅ [MessageReadStatus] Cleaned up ${obsoleteCursorIds.length} obsolete cursors in conversation ${conversationId}`
-      );
-      return obsoleteCursorIds.length;
-    } catch (error) {
-      logger.error("[MessageReadStatus] Error cleaning up cursors", error);
-      throw error;
     }
   }
 }
