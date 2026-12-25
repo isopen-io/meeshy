@@ -60,7 +60,8 @@ const mockLink = {
   maxUses: 100,
   expiresAt: null,
   createdAt: new Date('2025-01-01'),
-  conversation: { id: 'conv-1', title: 'Test Chat', type: 'group', description: 'Desc', memberCount: 8 },
+  // La colonne `memberCount` : 0 pour toute conversation, personne ne l'écrit.
+  conversation: { id: 'conv-1', title: 'Test Chat', type: 'group', description: 'Desc', memberCount: 0 },
   creator: { id: OTHER_USER_ID, username: 'creator1', firstName: 'C', lastName: 'R', displayName: null, avatar: null },
   description: 'Un lien de test',
   maxConcurrentUsers: 10,
@@ -108,8 +109,11 @@ function makePrisma(overrides: any = {}) {
     // témoins globaux, sans `conversationId`, ne l'appellent jamais).
     participant: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
+      findMany: jest.fn<any>().mockResolvedValue([]),
+      groupBy: jest.fn<any>().mockResolvedValue([{ conversationId: 'conv-1', _count: { _all: 8 } }]),
       ...participant,
     },
+    user: { findUnique: jest.fn<any>().mockResolvedValue({ role: 'USER' }) },
     ...rest,
   };
 }
@@ -490,29 +494,38 @@ describe('GET /links — expand=conversation,creator', () => {
     );
   });
 
-  // #19283 — « Mène à Studio · 8 membres » : l'effectif de la conversation
-  // cible part avec son expansion, compté par la colonne dénormalisée, jamais
-  // par une lecture de ses membres.
-  it('avec expand=conversation : l’effectif de la conversation est servi et chargé, sans lire ses membres', async () => {
-    const findMany = jest.fn<any>().mockResolvedValue([mockLink]);
-    const local = await buildApp({ registeredUser: { id: USER_ID, role: 'USER' } }, makePrisma({ conversationShareLink: { findMany } }));
+  // #19283 — « Mène à Studio · 8 membres » : l'effectif part avec l'expansion, compté dans les membres présents.
+  it("l'effectif servi est celui des membres présents, jamais la colonne que personne n'écrit", async () => {
+    const prisma = makePrisma();
+    const local = await buildApp({ registeredUser: { id: USER_ID, role: 'USER' } }, prisma);
 
-    const res = await local.inject({ method: 'GET', url: '/links?expand=conversation' });
-
-    expect(res.json().data[0].conversation.memberCount).toBe(8);
-    const select = (findMany.mock.calls[0]?.[0] as { select: { conversation: { select: Record<string, unknown> } } }).select;
-    expect(select.conversation.select).toEqual(expect.objectContaining({ memberCount: true }));
-    expect(select.conversation.select).not.toHaveProperty('participants');
+    expect((await local.inject({ method: 'GET', url: '/links?expand=conversation' })).json().data[0].conversation.memberCount).toBe(8);
+    expect(prisma.participant.groupBy).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ isActive: true }) }));
     await local.close();
   });
 
-  it('un lien dont la conversation n’a pas d’effectif lu rend 0, jamais un champ absent', async () => {
-    const findMany = jest.fn<any>().mockResolvedValue([{ ...mockLink, conversation: { id: 'conv-1', title: 'T', type: 'group', description: null } }]);
-    const local = await buildApp({ registeredUser: { id: USER_ID, role: 'USER' } }, makePrisma({ conversationShareLink: { findMany } }));
+  it("un simple membre lit « 199+ », un responsable l'effectif entier, comme dans la liste des conversations", async () => {
+    const servedTo = async (role: string) => {
+      const local = await buildApp({ registeredUser: { id: USER_ID, role: 'USER' } }, makePrisma({ participant: {
+        groupBy: jest.fn<any>().mockResolvedValue([{ conversationId: 'conv-1', _count: { _all: 640 } }]),
+        findMany: jest.fn<any>().mockResolvedValue([{ conversationId: 'conv-1', role }]),
+      } }));
+      const { conversation } = (await local.inject({ method: 'GET', url: '/links?expand=conversation' })).json().data[0];
+      await local.close();
+      return { memberCount: conversation.memberCount, memberCountCapped: conversation.memberCountCapped };
+    };
 
-    const res = await local.inject({ method: 'GET', url: '/links?expand=conversation' });
+    expect(await servedTo('member')).toEqual({ memberCount: 199, memberCountCapped: true });
+    expect(await servedTo('admin')).toEqual({ memberCount: 640, memberCountCapped: undefined });
+  });
 
-    expect(res.json().data[0].conversation.memberCount).toBe(0);
+  it('sans expand=conversation, aucun membre ne se compte', async () => {
+    const prisma = makePrisma();
+    const local = await buildApp({ registeredUser: { id: USER_ID, role: 'USER' } }, prisma);
+
+    await local.inject({ method: 'GET', url: '/links' });
+
+    expect(prisma.participant.groupBy).not.toHaveBeenCalled();
     await local.close();
   });
 

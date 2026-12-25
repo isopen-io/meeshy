@@ -54,6 +54,7 @@ const makePrisma = () => ({
   participant: {
     findMany: jest.fn(async (args: { where?: { OR?: unknown } }) =>
       args.where?.OR ? [] : [{ id: 'p-direct', conversationId: DIRECT_ID }, { id: 'p-external', conversationId: EXTERNAL_ID }]),
+    groupBy: jest.fn(async () => []),
   },
   conversation: { findMany: conversationStore() },
   reaction: { findMany: jest.fn(async () => []) },

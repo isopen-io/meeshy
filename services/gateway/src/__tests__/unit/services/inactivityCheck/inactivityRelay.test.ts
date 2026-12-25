@@ -50,10 +50,14 @@ const LIENS: readonly CircleLink[] = [
 ];
 const ROLE: Readonly<Record<string, string>> = { [ANALYSTE]: 'ANALYST', [ADMIN]: 'ADMIN' };
 
-function monde(options: { readonly role?: string; readonly delai?: number | null; readonly coupee?: boolean; readonly settings?: readonly Row[] } = {}) {
+/** D'autres personnes suivies, chacune avec le même Sang. */
+const autrePersonne = (n: number): string => `65000000000000000000${String(n).padStart(4, '0')}`;
+
+function monde(options: { readonly role?: string; readonly delai?: number | null; readonly coupee?: boolean; readonly settings?: readonly Row[]; readonly autres?: number } = {}) {
+  const autres = Array.from({ length: options.autres ?? 0 }, (_, n) => autrePersonne(n));
   const world = messagingWorld({
-    links: LIENS,
-    users: [PERSONNE, SANG, SANG_REFUSE, PROCHE, PROCHE_CONSENTI, BLOQUEUR, ANALYSTE, ADMIN].map((id) => ({
+    links: [...LIENS, ...autres.map((id): CircleLink => [id, SANG, 'BLOOD'])],
+    users: [...autres, PERSONNE, SANG, SANG_REFUSE, PROCHE, PROCHE_CONSENTI, BLOQUEUR, ANALYSTE, ADMIN].map((id) => ({
       id,
       birthDate: ADULT_BIRTH,
       role: id === PERSONNE ? (options.role ?? 'USER') : (ROLE[id] ?? 'USER'),
@@ -76,6 +80,7 @@ function monde(options: { readonly role?: string; readonly delai?: number | null
   let connecte = false;
   let batterieServie = true;
   let pendantLaQuestion: (() => Promise<unknown>) | null = null;
+  const nonLivres = new Set<string>();
   const deps: InactivityRelayDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as PrismaClient,
     cache: batteryCacheInMemory(),
@@ -93,7 +98,7 @@ function monde(options: { readonly role?: string; readonly delai?: number | null
     },
     push: async (push) => {
       pushes.push(push);
-      return true;
+      return !nonLivres.has(push.readerId);
     },
     retractAlerts: async (pairs) => {
       retraits.push(...pairs);
@@ -134,6 +139,12 @@ function monde(options: { readonly role?: string; readonly delai?: number | null
     },
     pendantLaQuestion: (action: (() => Promise<unknown>) | null) => {
       pendantLaQuestion = action;
+    },
+    nonLivreA: (userId: string) => {
+      nonLivres.add(userId);
+    },
+    livreA: (userId: string) => {
+      nonLivres.delete(userId);
     },
     poser: (otherId: string, inactivityShared: boolean) => {
       const row = settings.rows.find((r) => r.ownerId === PERSONNE && r.otherId === otherId);
@@ -296,6 +307,151 @@ describe('sans réponse en 30 min, les Sangs sont prévenus', () => {
     m.avancer(12 * HOUR);
     await m.balayer();
     expect(m.questions).toEqual([]);
+  });
+});
+
+describe('l\'alerte qui n\'est pas partie repart (#26472)', () => {
+  const alertes = (m: ReturnType<typeof monde>, userId: string) => m.vers(userId).filter((e) => e.event === SERVER_EVENTS.INACTIVITY_ALERT);
+
+  it('la passerelle arrêtée entre l\'état rangé et l\'envoi : la suivante envoie l\'alerte, une seule fois', async () => {
+    const m = monde();
+    await m.actif();
+    m.avancer(12 * HOUR);
+    await m.balayer();
+    m.avancer(30 * MIN);
+    void sweepInactivity({ ...m.deps, lastPositionFor: () => new Promise(() => undefined) });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(m.pousses(SANG)).toEqual([]);
+    m.avancer(MIN);
+    await m.balayer();
+    m.avancer(MIN);
+    await m.balayer();
+    expect(m.pousses(SANG)).toEqual(['alert']);
+    expect(alertes(m, SANG)).toHaveLength(1);
+    expect(alertes(m, SANG)[0].data.announcement).toMatchObject({ kind: 'alert', at: new Date(T0 + 12 * HOUR + 30 * MIN).toISOString() });
+  });
+
+  it('une notification refusée repart, de plus en plus espacée, puis plus jamais une fois partie', async () => {
+    const m = monde({ role: 'ANALYST' });
+    m.nonLivreA(SANG);
+    await m.alerter();
+    for (let minute = 1; minute <= 20; minute += 1) {
+      m.avancer(MIN);
+      await m.balayer();
+    }
+    // À 1, 2, 4, 8 et 16 minutes, après l'alerte elle-même.
+    expect(m.pousses(SANG)).toHaveLength(6);
+    expect(m.pousses(ADMIN)).toEqual(['alert']);
+    m.livreA(SANG);
+    m.avancer(20 * MIN);
+    await m.balayer();
+    m.avancer(3 * HOUR);
+    await m.balayer();
+    expect(m.pousses(SANG)).toHaveLength(7);
+    expect(alertes(m, SANG)).toHaveLength(1);
+  });
+
+  it('un jour sans succès : l\'alerte ne se renvoie plus', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    for (let heure = 1; heure <= 24; heure += 1) {
+      m.avancer(HOUR);
+      await m.balayer();
+    }
+    const envois = m.pousses(SANG).length;
+    m.avancer(20 * HOUR);
+    await m.balayer();
+    expect(m.pousses(SANG)).toHaveLength(envois);
+  });
+
+  it('la personne a répondu entre-temps : rien ne repart', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    await m.actif();
+    m.livreA(SANG);
+    m.avancer(5 * MIN);
+    await m.balayer();
+    expect(m.pousses(SANG)).toEqual(['alert', 'responded']);
+  });
+
+  it('son téléphone est revenu : le retour part à la place de l\'alerte', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    m.livreA(SANG);
+    m.connecter(true);
+    m.avancer(2 * MIN);
+    await m.balayer();
+    expect(m.pousses(SANG)).toEqual(['alert', 'responded']);
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.INACTIVITY_CLEARED);
+  });
+
+  it('le Sang qui n\'y a plus droit ne reçoit que l\'effacement', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    m.livreA(SANG);
+    m.poser(SANG, false);
+    m.avancer(2 * MIN);
+    await m.balayer();
+    expect(m.pousses(SANG)).toEqual(['alert']);
+    expect(m.vers(SANG).at(-1)).toEqual({ room: ROOMS.user(SANG), event: SERVER_EVENTS.INACTIVITY_CLEARED, data: { userId: PERSONNE } });
+    expect(m.retraits).toContainEqual({ emitterId: PERSONNE, readerId: SANG });
+  });
+
+  it('le Sang entré pendant l\'alerte la voit, sans jamais en recevoir la notification', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    m.poser(SANG_REFUSE, true);
+    await refreshInactivityBetween(m.deps, { userA: PERSONNE, userB: SANG_REFUSE });
+    m.avancer(2 * MIN);
+    await m.balayer();
+    expect(m.pousses(SANG)).toEqual(['alert', 'alert']);
+    expect(alertes(m, SANG_REFUSE)).toHaveLength(1);
+    expect(m.pousses(SANG_REFUSE)).toEqual([]);
+  });
+
+  it('deux passerelles qui balaient ensemble n\'envoient qu\'une fois', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    m.avancer(2 * MIN);
+    await Promise.all([m.balayer(), m.balayer()]);
+    expect(m.pousses(SANG)).toEqual(['alert', 'alert']);
+  });
+
+  it('la vérification coupée pendant l\'alerte : rien ne repart, et la coupure efface chez le Sang', async () => {
+    const m = monde();
+    m.nonLivreA(SANG);
+    await m.alerter();
+    m.couper();
+    m.avancer(2 * MIN);
+    await m.balayer();
+    await refreshInactivityAudience(m.deps, PERSONNE);
+    expect(m.pousses(SANG)).toEqual(['alert']);
+    expect(m.vers(SANG).at(-1)?.event).toBe(SERVER_EVENTS.INACTIVITY_CLEARED);
+  });
+});
+
+describe('la passe tient quand une personne échoue (#26472)', () => {
+  it('une lecture impossible sur la première des 120 : les 119 autres sont alertées', async () => {
+    const m = monde({ autres: 120 });
+    for (let n = 0; n < 120; n += 1) await noteInactivityActivity(m.deps, { userId: autrePersonne(n), sessionId: 's1' });
+    const deps: InactivityRelayDeps = {
+      ...m.deps,
+      trackedSession: async (userId) => {
+        if (userId === autrePersonne(0)) throw new Error('lecture impossible');
+        return 's1';
+      },
+    };
+    m.avancer(12 * HOUR);
+    await sweepInactivity(deps);
+    m.avancer(30 * MIN);
+    expect(await sweepInactivity(deps)).toBe(119);
+    expect(m.pousses(SANG)).toHaveLength(119);
   });
 });
 
