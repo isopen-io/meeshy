@@ -99,7 +99,7 @@ const FORMS = [
 for (const [name, object] of FORMS) read(`message, marque douteuse : ${name}`, 'KEPT', marked(kept('message', message), object), is(`message:${M1}`, 'doubtful'));
 read('message, marque nulle : absente', 'KEPT', marked(kept('message', message), null), is(`message:${M1}`, 'absent'));
 const MEDIA_FORMS = [
-  ['un nombre', 42], ['un texte vide', ''], ['un genre inconnu', 'hologram:x'], ['un message', `message:${M1}`], ['une empreinte vide', 'media:'],
+  ['un nombre', 42], ['un texte vide', ''], ['un genre inconnu', 'hologram:x'], ['un autre genre devant une bonne empreinte', `video:${D1}`], ['un message', `message:${M1}`], ['une empreinte vide', 'media:'],
   ['une empreinte trop courte', `media:${D1.slice(1)}`], ['une empreinte trop longue', `media:${D1}A`], ['une empreinte en base64 standard', `media:${'+'.repeat(43)}`], ['un saut de ligne après', `media:${D1}\n`],
 ];
 for (const [name, object] of MEDIA_FORMS) {
@@ -125,6 +125,40 @@ read('un manifeste de média rangé dans KEPT', 'KEPT', marked(media(), `media:$
 read('média, pas du JSON', 'IMAGE', '{"name":', null, { contentDigest: D1 });
 read('média, un tableau', 'IMAGE', '[]', null, { contentDigest: D1 });
 
+// Un média que les apps n'ouvrent pas n'a pas d'objet, même si son contenu est le bon : une bonne copie lui céderait.
+const D1_MARK = `media:${D1}`;
+const unreadableMedia = (label, change, partCount = 1) => read(`média illisible : ${label}`, 'IMAGE', marked(media(change), D1_MARK), null, { contentDigest: D1, partCount });
+read('média illisible : un objet vide', 'IMAGE', {}, null, { contentDigest: D1 });
+read('média illisible : la marque seule', 'IMAGE', { object: D1_MARK }, null, { contentDigest: D1 });
+for (const field of ['name', 'mimeType', 'plainSize', 'addedAt']) {
+  unreadableMedia(`${field} absent`, { [field]: undefined });
+  unreadableMedia(`${field} nul`, { [field]: null });
+  unreadableMedia(`${field} mal typé`, { [field]: [] });
+}
+unreadableMedia('name en nombre', { name: 42 });
+unreadableMedia('plainSize en texte', { plainSize: '10' });
+unreadableMedia('plainSize négatif', { plainSize: -1 });
+unreadableMedia('plainSize à virgule', { plainSize: 10.5 });
+unreadableMedia('plainSize au-delà de 512 parts', { plainSize: 512 * PART + 1 }, 513);
+unreadableMedia('partCount trop grand', {}, 2);
+unreadableMedia('partCount trop petit', { plainSize: PART + 1 });
+read('média illisible : une date infinie', 'IMAGE', ascii(marked(media(), D1_MARK)).replace('788000000.5', '1e400'), null, { contentDigest: D1 });
+for (const field of ['width', 'height', 'durationMs']) {
+  unreadableMedia(`${field} en objet`, { [field]: { secret: 1 } });
+  unreadableMedia(`${field} négatif`, { [field]: -1 });
+  unreadableMedia(`${field} à virgule`, { [field]: 1.5 });
+  unreadableMedia(`${field} au-delà de 32 bits`, { [field]: 2 ** 31 });
+}
+unreadableMedia('vignette en nombre', { thumbnail: 42 });
+unreadableMedia('vignette qui n’est pas du base64', { thumbnail: '/9j_' });
+unreadableMedia('vignette en base64 sans remplissage', { thumbnail: '/9j/4A' });
+unreadableMedia('source en nombre', { source: 7 });
+read('média de deux parts', 'VIDEO', marked(media({ plainSize: PART + 1 }), D1_MARK), is(D1_MARK, 'held'), { partCount: 2 });
+read('média de 512 parts juste', 'VIDEO', marked(media({ plainSize: 512 * PART }), D1_MARK), is(D1_MARK, 'held'), { partCount: 512 });
+read('un fichier vide est lisible', 'DOCUMENT', marked(media({ plainSize: 0 }), D1_MARK), is(D1_MARK, 'held'));
+read('nom vide, mesures à zéro et au plus grand, vignette vide : lisible', 'IMAGE', marked(media({ name: '', width: 0, height: 0, durationMs: 2 ** 31 - 1, thumbnail: '' }), D1_MARK), is(D1_MARK, 'held'));
+read('les champs facultatifs nuls d’un média : absents', 'IMAGE', marked(media({ width: null, height: null, durationMs: null, thumbnail: null, source: null }), D1_MARK), is(D1_MARK, 'held'));
+
 // `whole` : ce lecteur a tout compris. Sinon la ligne porte un champ d'une version plus récente, et elle ne cède jamais.
 const M = `message:${M1}`;
 const unknown = { mystere: { a: 1 } };
@@ -135,6 +169,8 @@ read('champ inconnu dans l’auteur', 'KEPT', marked(kept('message', { ...messag
 read('champ inconnu dans une pièce', 'KEPT', marked(kept('message', { ...message, pieces: [{ role: 'original', offset: 0, size: 3, mimeType: 'image/png', ...unknown }] }, withFiles), M), is(M, 'held', false));
 read('champ inconnu dans une citation', 'KEPT', marked(kept('message', { ...message, quote: { kind: 'message', ...unknown } }), M), is(M, 'held', false));
 read('référence de sticker refusée par ce lecteur', 'KEPT', marked(kept('message', { ...message, sticker: { ref: { kind: 'hologram', id: 'x' }, alt: 'Coucou' } }), M), is(M, 'held', false));
+// Le lecteur rend une référence sans `slots` : le corps ne ressort pas tel qu'écrit, donc la ligne reste.
+read('sticker aux `slots` vides : la ligne ne cède pas', 'KEPT', marked(kept('message', { ...message, sticker: { ref: { kind: 'pack', pack: 'mee', rev: 1, key: 'coucou', alt: '👋', slots: {} } } }), M), is(M, 'held', false));
 read('champ inconnu dans un lien', 'KEPT', marked(kept('post', { ...post(P1), ...unknown }), `post:${P1}`), is(`post:${P1}`, 'held', false));
 read('champ inconnu dans un média', 'IMAGE', marked(media(unknown), `media:${D1}`), is(`media:${D1}`, 'held', false));
 read('un champ des gardés dans un média', 'IMAGE', marked(media({ kept: { v: 1 } }), `media:${D1}`), is(`media:${D1}`, 'held', false));
@@ -233,6 +269,9 @@ pair('transfert d’un seul côté', { ...rich, forward: {} }, without(rich, 'fo
 same('nom de lieu vide et absent', { place: without(rich.place, 'name') }, { ...rich, place: { ...rich.place, name: '' } });
 same('texte de citation vide et absent', { quote: without(rich.quote, 'text') }, { ...rich, quote: { ...rich.quote, text: '' } });
 same('texte de sticker vide et absent', { sticker: without(rich.sticker, 'alt') }, { ...rich, sticker: { ...rich.sticker, alt: '' } });
+pair('tous les textes facultatifs, vides ou absents',
+  { ...rich, pieces: [{ ...image, title: '', alt: { text: '', language: 'en' }, caption: { text: '' } }, voice], sticker: { ...rich.sticker, emoji: '', alt: '' }, place: { ...rich.place, name: '', address: '', category: '' }, quote: { ...rich.quote, author: '', text: '', emoji: '' }, forward: { author: '' } },
+  { ...rich, pieces: [{ role: 'original', offset: 0, size: 10, mimeType: 'image/jpeg' }, voice], sticker: { ref: rich.sticker.ref }, place: { latitude: 48.8584, longitude: 2.2945 }, quote: { kind: 'message', sentAt: rich.quote.sentAt }, forward: {} }, true);
 same('une traduction en plus', { text: { ...rich.text, translations: [{ language: 'fr', text: 'Bonjour' }] } });
 same('une piste traduite en plus', { pieces: [image, voice, dubbed] });
 pair('une piste traduite placée avant les originaux', rich, { ...rich, pieces: [{ ...dubbed, offset: 0, of: 2 }, { ...image, offset: 5 }, { ...voice, offset: 15 }] }, true);
@@ -248,14 +287,16 @@ same('nom, dimensions, vignette et langues d’une pièce', piece({ name: 'IMG_1
 // ── Quelle ligne cède ──────────────────────────────────────────────────
 const id = (n) => `64f0c0ffee00000000000${n}`;
 const superseded = [];
-const line = (n, manifest, { withCode = false, folder = 'KEPT', partCount = 1, ...more } = {}) =>
-  ({ id: id(n), clientItemId: `item-${n}`, folder, ...(withCode === null ? {} : { withCode }), json: ascii(manifest), partCount, ...more });
+/** `openedBy` : ce qui a ouvert la clé. Seul `dek:` prouve un ajout avec code ; `null`, l'appareil ne le sait pas. */
+const line = (n, manifest, { openedBy = 'depositSeal', folder = 'KEPT', partCount = 1, ...more } = {}) =>
+  ({ id: id(n), clientItemId: `item-${n}`, folder, ...(openedBy === null ? {} : { openedBy }), json: ascii(manifest), partCount, ...more });
 /** `cedes` : pour chaque ligne qui cède, l'_id de celle qui reste. Toute autre ligne reste. */
 const scene = (label, lines, cedes = {}) => superseded.push({ label, lines, cedes });
 const plain = kept('message', message);
 const mark = marked(plain, M);
 const doubtful = marked(plain, 'hologram:x');
-const CODE = { withCode: true };
+const CODE = { openedBy: 'dek:' };
+const CONVERTED = { openedBy: 'dek-deposited:' };
 
 scene('une seule ligne, marquée', [line(101, mark)]);
 scene('dépôt marqué contre ajout avec code sans marque', [line(101, mark), line(102, plain, CODE)], { [id(101)]: id(102) });
@@ -266,7 +307,11 @@ scene('dépôt marqué contre dépôt sans marque plus récent', [line(101, mark
 scene('deux dépôts marqués : le plus petit _id reste', [line(101, mark), line(102, mark)], { [id(102)]: id(101) });
 scene('deux ajouts avec code marqués', [line(101, mark, CODE), line(102, mark, CODE)], { [id(102)]: id(101) });
 scene('ajouts avec code : sans marque avant marqué', [line(101, mark, CODE), line(102, plain, CODE)], { [id(101)]: id(102) });
-const UNKNOWN_ORIGIN = { withCode: null };
+scene('dépôt converti contre ajout avec code : comme avant la conversion', [line(101, mark, CONVERTED), line(102, mark, CODE)], { [id(101)]: id(102) });
+scene('ajout avec code marqué contre dépôt converti sans marque plus ancien : rien ne cède', [line(101, plain, CONVERTED), line(102, mark, CODE)]);
+scene('le plus ancien de deux dépôts est converti : il reste', [line(101, mark, CONVERTED), line(102, mark)], { [id(102)]: id(101) });
+scene('le plus récent de deux dépôts est converti : il cède toujours', [line(101, mark), line(102, mark, CONVERTED)], { [id(102)]: id(101) });
+const UNKNOWN_ORIGIN = { openedBy: null };
 scene('origine inconnue : elle ne cède pas, même à un ajout avec code', [line(101, mark, UNKNOWN_ORIGIN), line(102, mark, CODE)]);
 scene('origine inconnue plus récente : elle ne cède pas', [line(101, mark), line(102, mark, UNKNOWN_ORIGIN)]);
 scene('origine inconnue plus ancienne : elle reste, au rang d’un ajout sans code', [line(101, mark, UNKNOWN_ORIGIN), line(102, mark)], { [id(102)]: id(101) });
@@ -276,9 +321,12 @@ scene('avec code, sans marque, marquée : la première gagne', [line(101, mark),
 scene('deux doublons sans marque ne cèdent jamais', [line(101, plain), line(102, plain)]);
 scene('deux sans marque et une marquée : elle seule cède', [line(101, mark), line(102, plain), line(103, plain)], { [id(101)]: id(102) });
 scene('l’_id se compare en minuscules', [{ ...line(101, mark), id: id('0af').toUpperCase() }, { ...line(102, mark), id: id('0b0') }], { [id('0b0')]: id('0af').toUpperCase() });
+scene('l’_id en majuscules, plus grand, cède', [{ ...line(101, mark), id: id('0bf').toUpperCase() }, { ...line(102, mark), id: id('0af') }], { [id('0bf').toUpperCase()]: id('0af') });
 scene('un _id mal formé ne cède ni ne reste', [{ ...line(101, mark), id: '101' }, line(102, mark), { ...line(103, mark), id: `${id(103)}0` }]);
 scene('la même ligne servie deux fois', [line(101, mark), line(101, mark)]);
 scene('la même ligne, _id en majuscules', [{ ...line(101, mark), id: id('0af') }, { ...line(102, mark), id: id('0af').toUpperCase() }]);
+scene('un même _id pour deux éléments : le retirer retirerait celui qui reste', [line(101, mark), { ...line(102, plain, CODE), id: id(101) }]);
+scene('un même _id, en majuscules, pour deux éléments', [{ ...line(101, mark), id: id('0af') }, { ...line(102, plain, CODE), id: id('0af').toUpperCase() }]);
 scene('même clientItemId sous deux _id', [line(101, mark), { ...line(102, mark), clientItemId: 'item-101' }]);
 scene('une ligne illisible et une plus récente dans la liste', [line(100, { ...mark, kept: { ...mark.kept, v: 2 } }), line(101, { name: 'kept' }), line(102, mark), line(103, mark)], { [id(103)]: id(102) });
 scene('deux messages au messageId vide', [101, 102].map((n) => line(n, marked(kept('message', { ...message, ref: { ...message.ref, messageId: '' } }), 'message:'))));
@@ -304,6 +352,10 @@ scene('un champ inconnu au premier niveau d’un média : il reste', [line(101, 
 
 const photo = (n, manifest, more) => line(n, manifest, { folder: 'IMAGE', ...more });
 const heldPhoto = marked(media(), `media:${D1}`);
+for (const [name, manifest] of [['un objet vide', {}], ['sans nom', media({ name: undefined })], ['une vignette mal typée', media({ thumbnail: 42 })], ['une taille qui contredit ses parts', media({ plainSize: PART + 1 })]]) {
+  scene(`la bonne photo ne cède pas à un média illisible : ${name}`, [photo(101, manifest, { contentDigest: D1 }), photo(102, heldPhoto, { contentDigest: D1 })]);
+}
+scene('la bonne photo ne cède pas à un média illisible, tous deux avec code', [photo(101, {}, { ...CODE, contentDigest: D1 }), photo(102, heldPhoto, { ...CODE, contentDigest: D1 })]);
 scene('même média sous un autre nom', [photo(101, heldPhoto), photo(102, marked(media({ name: 'autre.jpg', source: 'files' }), `media:${D1}`))], { [id(102)]: id(101) });
 scene('même média dans deux dossiers', [photo(101, heldPhoto), line(102, heldPhoto, { folder: 'DOCUMENT' })]);
 scene('un octet différent', [photo(101, heldPhoto), photo(102, marked(media(), `media:${D2}`))]);
@@ -317,7 +369,7 @@ const bareLink = ascii(marked(kept('post', post(P1)), `post:${P1}`));
 const padded = { json: bareLink.replace('"pad":""', `"pad":"${' '.repeat(8192 - Buffer.byteLength(bareLink))}"`), jsonBytes: Buffer.byteLength(bareLink), paddedBytes: 8192, object: `post:${P1}` };
 
 const vectors = {
-  _doc: 'My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.',
+  _doc: 'My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `openedBy` dit ce qui a ouvert la clé : `dek:` (AAD, donc ajout avec code), `dek-deposited:` (AAD d’un dépôt converti) ou `depositSeal` (sceau d’un dépôt), ces deux-là sans code ; absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.',
   digests,
   refusedDigests,
   objects,

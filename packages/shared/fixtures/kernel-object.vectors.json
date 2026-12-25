@@ -1,5 +1,5 @@
 {
-  "_doc": "My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `withCode` absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.",
+  "_doc": "My Kernel — deux éléments sont le même objet (#26485). Généré par packages/shared/scripts/generate-kernel-object-vectors.mjs, verdicts écrits à la main. `json` : le manifeste DÉCHIFFRÉ. `digests` : chaque part est `longueur` fois le même `octet`. `objects` : ce que rend la lecture d’une ligne, ou null sans objet. `versions` : deux messages gardés, `same` dans les deux sens. `superseded` : `cedes` donne, pour chaque ligne qui cède, l’_id de celle qui reste, quel que soit l’ordre des lignes ; `openedBy` dit ce qui a ouvert la clé : `dek:` (AAD, donc ajout avec code), `dek-deposited:` (AAD d’un dépôt converti) ou `depositSeal` (sceau d’un dépôt), ces deux-là sans code ; absent = origine inconnue : la ligne peut rester, au rang sans code, jamais céder. Les textes se comparent en octets UTF-8, jamais par le `==` de String de Swift.",
   "digests": [
     {
       "label": "une petite part",
@@ -560,6 +560,25 @@
       }
     },
     {
+      "label": "média, marque douteuse : un autre genre devant une bonne empreinte",
+      "folder": "DOCUMENT",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"video:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": null
+    },
+    {
+      "label": "média, marque douteuse : un autre genre devant une bonne empreinte, empreinte recalculée",
+      "folder": "DOCUMENT",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"video:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "doubtful",
+        "whole": true
+      }
+    },
+    {
       "label": "média, marque douteuse : un message",
       "folder": "DOCUMENT",
       "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
@@ -785,6 +804,365 @@
       "expected": null
     },
     {
+      "label": "média illisible : un objet vide",
+      "folder": "IMAGE",
+      "json": "{}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : la marque seule",
+      "folder": "IMAGE",
+      "json": "{\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : name absent",
+      "folder": "IMAGE",
+      "json": "{\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : name nul",
+      "folder": "IMAGE",
+      "json": "{\"name\":null,\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : name mal typé",
+      "folder": "IMAGE",
+      "json": "{\"name\":[],\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : mimeType absent",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : mimeType nul",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":null,\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : mimeType mal typé",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":[],\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize absent",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize nul",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":null,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize mal typé",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":[],\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : addedAt absent",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : addedAt nul",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":null,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : addedAt mal typé",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":[],\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : name en nombre",
+      "folder": "IMAGE",
+      "json": "{\"name\":42,\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize en texte",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":\"10\",\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize négatif",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":-1,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize à virgule",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10.5,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : plainSize au-delà de 512 parts",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":3758096385,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 513,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : partCount trop grand",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 2,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : partCount trop petit",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":7340033,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : une date infinie",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":1e400,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : width en objet",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":{\"secret\":1},\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : width négatif",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":-1,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : width à virgule",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":1.5,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : width au-delà de 32 bits",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":2147483648,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : height en objet",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":{\"secret\":1},\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : height négatif",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":-1,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : height à virgule",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":1.5,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : height au-delà de 32 bits",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":2147483648,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : durationMs en objet",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":{\"secret\":1},\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : durationMs négatif",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":-1,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : durationMs à virgule",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":1.5,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : durationMs au-delà de 32 bits",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":2147483648,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : vignette en nombre",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"thumbnail\":42,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : vignette qui n’est pas du base64",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"thumbnail\":\"/9j_\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : vignette en base64 sans remplissage",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"thumbnail\":\"/9j/4A\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média illisible : source en nombre",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":7,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+      "expected": null
+    },
+    {
+      "label": "média de deux parts",
+      "folder": "VIDEO",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":7340033,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 2,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "média de 512 parts juste",
+      "folder": "VIDEO",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":3758096384,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 512,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "un fichier vide est lisible",
+      "folder": "DOCUMENT",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":0,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "nom vide, mesures à zéro et au plus grand, vignette vide : lisible",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":0,\"height\":0,\"addedAt\":788000000.5,\"source\":\"gallery\",\"durationMs\":2147483647,\"thumbnail\":\"\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
+      "label": "les champs facultatifs nuls d’un média : absents",
+      "folder": "IMAGE",
+      "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":null,\"height\":null,\"addedAt\":788000000.5,\"source\":null,\"durationMs\":null,\"thumbnail\":null,\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU",
+        "mark": "held",
+        "whole": true
+      }
+    },
+    {
       "label": "champ inconnu au premier niveau",
       "folder": "KEPT",
       "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"mystere\":{\"a\":1},\"object\":\"message:64f0c0ffee0000000000a001\"}",
@@ -854,6 +1232,17 @@
       "label": "référence de sticker refusée par ce lecteur",
       "folder": "KEPT",
       "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"hologram\",\"id\":\"x\"},\"alt\":\"Coucou\"}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+      "partCount": 1,
+      "expected": {
+        "object": "message:64f0c0ffee0000000000a001",
+        "mark": "held",
+        "whole": false
+      }
+    },
+    {
+      "label": "sticker aux `slots` vides : la ligne ne cède pas",
+      "folder": "KEPT",
+      "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\",\"slots\":{}}}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
       "partCount": 1,
       "expected": {
         "object": "message:64f0c0ffee0000000000a001",
@@ -1309,6 +1698,12 @@
       "same": true
     },
     {
+      "label": "tous les textes facultatifs, vides ou absents",
+      "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"\",\"alt\":{\"text\":\"\",\"language\":\"en\"},\"caption\":{\"text\":\"\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\",\"alt\":\"\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"\",\"address\":\"\",\"category\":\"\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"\",\"emoji\":\"\"},\"forward\":{\"author\":\"\"}}},\"pad\":\"\"}",
+      "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\"},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"}},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"sentAt\":\"2026-12-20T08:00:00.000Z\"},\"forward\":{}}},\"pad\":\"\"}",
+      "same": true
+    },
+    {
       "label": "une traduction en plus",
       "a": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
       "b": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}},{\"role\":\"original\",\"offset\":10,\"size\":20,\"mimeType\":\"audio/mp4\",\"durationMs\":900,\"language\":\"en\"}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-20T08:31:00.000Z\",\"sticker\":{\"ref\":{\"kind\":\"pack\",\"pack\":\"mee\",\"rev\":1,\"key\":\"coucou\",\"alt\":\"\\ud83d\\udc4b\"},\"emoji\":\"\\ud83d\\udc4b\",\"alt\":\"Coucou\"},\"place\":{\"latitude\":48.8584,\"longitude\":2.2945,\"name\":\"Tour Eiffel\",\"address\":\"Paris\",\"category\":\"monument\"},\"poll\":{\"question\":\"On part quand ?\",\"options\":[{\"text\":\"Samedi\",\"votes\":3,\"mine\":true},{\"text\":\"Dimanche\",\"votes\":1,\"mine\":false}]},\"quote\":{\"kind\":\"message\",\"author\":\"Moussa\",\"sentAt\":\"2026-12-20T08:00:00.000Z\",\"text\":\"Tu viens ?\"},\"forward\":{\"author\":\"Moussa\"}}},\"pad\":\"\"}",
@@ -1383,7 +1778,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1397,7 +1792,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1405,7 +1800,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -1421,7 +1816,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1429,7 +1824,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1445,7 +1840,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -1453,7 +1848,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1467,7 +1862,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -1475,7 +1870,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1491,7 +1886,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1499,7 +1894,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -1515,7 +1910,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1523,7 +1918,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1539,7 +1934,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1547,7 +1942,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1563,7 +1958,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1571,13 +1966,107 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
       ],
       "cedes": {
         "64f0c0ffee00000000000101": "64f0c0ffee00000000000102"
+      }
+    },
+    {
+      "label": "dépôt converti contre ajout avec code : comme avant la conversion",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "dek-deposited:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "dek:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {
+        "64f0c0ffee00000000000101": "64f0c0ffee00000000000102"
+      }
+    },
+    {
+      "label": "ajout avec code marqué contre dépôt converti sans marque plus ancien : rien ne cède",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "dek-deposited:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "dek:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "le plus ancien de deux dépôts est converti : il reste",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "dek-deposited:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {
+        "64f0c0ffee00000000000102": "64f0c0ffee00000000000101"
+      }
+    },
+    {
+      "label": "le plus récent de deux dépôts est converti : il cède toujours",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "dek-deposited:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {
+        "64f0c0ffee00000000000102": "64f0c0ffee00000000000101"
       }
     },
     {
@@ -1594,7 +2083,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1608,7 +2097,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1636,7 +2125,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1659,7 +2148,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1673,7 +2162,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1681,7 +2170,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1689,7 +2178,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1706,7 +2195,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1714,7 +2203,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -1722,7 +2211,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1738,7 +2227,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -1746,7 +2235,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -1760,7 +2249,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1768,7 +2257,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -1776,7 +2265,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -1792,7 +2281,7 @@
           "id": "64F0C0FFEE000000000000AF",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1800,7 +2289,7 @@
           "id": "64f0c0ffee000000000000b0",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1810,13 +2299,37 @@
       }
     },
     {
+      "label": "l’_id en majuscules, plus grand, cède",
+      "lines": [
+        {
+          "id": "64F0C0FFEE000000000000BF",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee000000000000af",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {
+        "64F0C0FFEE000000000000BF": "64f0c0ffee000000000000af"
+      }
+    },
+    {
       "label": "un _id mal formé ne cède ni ne reste",
       "lines": [
         {
           "id": "101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1824,7 +2337,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1832,7 +2345,7 @@
           "id": "64f0c0ffee000000000001030",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1846,7 +2359,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1854,7 +2367,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1868,7 +2381,7 @@
           "id": "64f0c0ffee000000000000af",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1876,8 +2389,52 @@
           "id": "64F0C0FFEE000000000000AF",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "un même _id pour deux éléments : le retirer retirerait celui qui reste",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "dek:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
+          "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "un même _id, en majuscules, pour deux éléments",
+      "lines": [
+        {
+          "id": "64f0c0ffee000000000000af",
+          "clientItemId": "item-101",
+          "folder": "KEPT",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
+          "partCount": 1
+        },
+        {
+          "id": "64F0C0FFEE000000000000AF",
+          "clientItemId": "item-102",
+          "folder": "KEPT",
+          "openedBy": "dek:",
+          "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
       ],
@@ -1890,7 +2447,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1898,7 +2455,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1912,7 +2469,7 @@
           "id": "64f0c0ffee00000000000100",
           "clientItemId": "item-100",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":2,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1920,7 +2477,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\"}",
           "partCount": 1
         },
@@ -1928,7 +2485,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1936,7 +2493,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -1952,7 +2509,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:\"}",
           "partCount": 1
         },
@@ -1960,7 +2517,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:\"}",
           "partCount": 1
         }
@@ -1974,7 +2531,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -1982,7 +2539,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a002\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a002\"}",
           "partCount": 1
         }
@@ -1996,7 +2553,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2004,7 +2561,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-25T10:00:00.000Z\"}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2018,7 +2575,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2026,7 +2583,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-25T10:00:00.000Z\"}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2040,7 +2597,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2048,7 +2605,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-25T10:00:00.000Z\"}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2056,7 +2613,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"editedAt\":\"2026-12-25T10:00:00.000Z\"}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2072,7 +2629,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2080,7 +2637,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[{\"language\":\"fr\",\"text\":\"Bonjour\"}]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2096,7 +2653,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2104,7 +2661,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"x\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -2118,7 +2675,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2126,7 +2683,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"quote\":{\"kind\":\"message\",\"text\":\"Oui\"}}},\"pad\":\"\"}",
           "partCount": 1
         }
@@ -2140,7 +2697,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"STORY\"}}},\"pad\":\"\",\"object\":\"post:64f0c0ffee0000000000b001\"}",
           "partCount": 1
         },
@@ -2148,7 +2705,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"post\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"ref\":{\"postId\":\"64f0c0ffee0000000000b001\",\"type\":\"REEL\"}}},\"pad\":\"\",\"object\":\"post:64f0c0ffee0000000000b001\"}",
           "partCount": 1
         }
@@ -2164,7 +2721,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"ref\":{\"communityId\":\"64f0c0ffee0000000000d001\"}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -2172,7 +2729,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"community\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"ref\":{\"communityId\":\"64f0c0ffee0000000000d001\"}}},\"pad\":\"\",\"object\":\"community:64f0c0ffee0000000000d001\"}",
           "partCount": 1
         }
@@ -2188,7 +2745,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         },
@@ -2196,7 +2753,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2210,7 +2767,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2218,7 +2775,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         }
@@ -2232,7 +2789,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2240,7 +2797,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         }
@@ -2256,7 +2813,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2264,7 +2821,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         }
@@ -2278,7 +2835,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         },
@@ -2286,7 +2843,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": true,
+          "openedBy": "dek:",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2300,7 +2857,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\"}",
           "partCount": 1
         },
@@ -2308,7 +2865,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         }
@@ -2322,7 +2879,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"hologram:x\"}",
           "partCount": 1
         },
@@ -2330,7 +2887,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2338,7 +2895,7 @@
           "id": "64f0c0ffee00000000000103",
           "clientItemId": "item-103",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2354,7 +2911,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2362,7 +2919,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"mystere\":{\"a\":1}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2376,7 +2933,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false},\"mystere\":{\"a\":1}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         },
@@ -2384,7 +2941,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":4096,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1
         }
@@ -2400,7 +2957,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2408,9 +2965,129 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"mystere\":{\"a\":1},\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à un média illisible : un objet vide",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à un média illisible : sans nom",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à un média illisible : une vignette mal typée",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"thumbnail\":42}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à un média illisible : une taille qui contredit ses parts",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":7340033,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "depositSeal",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        }
+      ],
+      "cedes": {}
+    },
+    {
+      "label": "la bonne photo ne cède pas à un média illisible, tous deux avec code",
+      "lines": [
+        {
+          "id": "64f0c0ffee00000000000101",
+          "clientItemId": "item-101",
+          "folder": "IMAGE",
+          "openedBy": "dek:",
+          "json": "{}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
+        },
+        {
+          "id": "64f0c0ffee00000000000102",
+          "clientItemId": "item-102",
+          "folder": "IMAGE",
+          "openedBy": "dek:",
+          "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
+          "partCount": 1,
+          "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
         }
       ],
       "cedes": {}
@@ -2422,7 +3099,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2430,7 +3107,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"autre.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"files\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         }
@@ -2446,7 +3123,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2454,7 +3131,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "DOCUMENT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         }
@@ -2468,7 +3145,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2476,7 +3153,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:njyKTjOya3HQC6AKtIYnRZ8MkVnE8afW_qYc2xPIrng\"}",
           "partCount": 1
         }
@@ -2490,7 +3167,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2498,7 +3175,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\"}",
           "partCount": 1,
           "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
@@ -2515,7 +3192,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\"}",
           "partCount": 1
         },
@@ -2523,7 +3200,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         }
@@ -2537,7 +3214,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:njyKTjOya3HQC6AKtIYnRZ8MkVnE8afW_qYc2xPIrng\"}",
           "partCount": 1
         },
@@ -2545,7 +3222,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:njyKTjOya3HQC6AKtIYnRZ8MkVnE8afW_qYc2xPIrng\"}",
           "partCount": 1,
           "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
@@ -2560,7 +3237,7 @@
           "id": "64f0c0ffee00000000000101",
           "clientItemId": "item-101",
           "folder": "IMAGE",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"plage.jpg\",\"mimeType\":\"image/jpeg\",\"plainSize\":10,\"width\":4032,\"height\":3024,\"addedAt\":788000000.5,\"source\":\"gallery\",\"object\":\"media:AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU\"}",
           "partCount": 1
         },
@@ -2568,7 +3245,7 @@
           "id": "64f0c0ffee00000000000102",
           "clientItemId": "item-102",
           "folder": "KEPT",
-          "withCode": false,
+          "openedBy": "depositSeal",
           "json": "{\"name\":\"kept\",\"mimeType\":\"application/vnd.meeshy.kept\",\"plainSize\":65536,\"addedAt\":788000000.5,\"kept\":{\"v\":1,\"kind\":\"message\",\"body\":{\"keptAt\":\"2026-12-25T10:00:00.000Z\",\"sentAt\":\"2026-12-20T08:30:00.000Z\",\"messageType\":\"text\",\"text\":{\"content\":\"Hello\",\"language\":\"en\",\"translations\":[]},\"author\":{\"displayName\":\"Awa\",\"userId\":\"64f0c0ffee0000000000e001\",\"username\":\"awa\"},\"pieces\":[{\"role\":\"original\",\"offset\":0,\"size\":10,\"mimeType\":\"image/jpeg\",\"name\":\"plage.jpg\",\"width\":10,\"height\":10,\"preview\":\"/9j/4AAQ+w==\",\"title\":\"Plage\",\"alt\":{\"text\":\"A beach\",\"language\":\"en\"},\"caption\":{\"text\":\"Hier\"}}],\"ref\":{\"conversationId\":\"64f0c0ffee0000000000c001\",\"messageId\":\"64f0c0ffee0000000000a001\",\"wasE2EE\":false}}},\"pad\":\"\",\"object\":\"message:64f0c0ffee0000000000a001\"}",
           "partCount": 1,
           "contentDigest": "AbgibI6ue_AQC8YdAnjdMX4IjxCkf4y7cf_3D5mAltU"
