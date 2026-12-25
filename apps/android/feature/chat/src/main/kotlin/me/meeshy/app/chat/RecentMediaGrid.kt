@@ -2,9 +2,6 @@ package me.meeshy.app.chat
 
 import java.io.File
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,6 +86,7 @@ internal fun ComposerRecentMedia(
     onPickUri: ((Uri) -> Unit)? = null,
     onEdit: ((PickedAttachment) -> Unit)? = null,
     selectDoor: RecentMediaSelectDoor? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     if (!canCapture) return
     RecentMediaGrid(
@@ -97,7 +95,8 @@ internal fun ComposerRecentMedia(
         modifier = modifier,
         onEdit = onEdit,
         selectDoor = selectDoor,
-        onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem?, uri: Uri -> stage(uri) } },
+        onPickUri = onPickUri?.let { stage -> { _: RecentMediaItem, uri: Uri -> stage(uri) } },
+        onOpenLibrary = onOpenLibrary,
     )
 }
 
@@ -105,7 +104,7 @@ internal fun ComposerRecentMedia(
  * Four-column grid of the 40 most recent photos/videos — port of iOS `RecentMediaStrip`.
  * Tap adds; long press opens the quick look with Ajouter / Sélectionner / Éditer; the
  * multi-selection numbers picks in tap order and confirms with « Ajouter (n) »; the last
- * cell opens the full library. Without access the grid is replaced by an invitation tile
+ * cell opens the full library, the host's own ([onOpenLibrary], #23118): without it the cell is absent. Without access the grid is replaced by an invitation tile
  * (ask, or open the settings once refused); under Android 14 partial access it works and
  * offers to extend the selection. [attachedAssetIds] are the assets already in the
  * attachment zone, derived by the host through [RecentMediaAttachmentLink]: their tile is
@@ -115,13 +114,14 @@ internal fun ComposerRecentMedia(
 @Composable
 internal fun RecentMediaGrid(
     accentColor: Color,
-    onPick: (item: RecentMediaItem?, picked: PickedAttachment) -> Unit,
+    onPick: (item: RecentMediaItem, picked: PickedAttachment) -> Unit,
     modifier: Modifier = Modifier,
     attachedAssetIds: Set<String> = emptySet(),
     onEdit: ((PickedAttachment) -> Unit)? = null,
     onSelectionChanged: ((List<String>) -> Unit)? = null,
-    onPickUri: ((item: RecentMediaItem?, uri: Uri) -> Unit)? = null,
+    onPickUri: ((item: RecentMediaItem, uri: Uri) -> Unit)? = null,
     selectDoor: RecentMediaSelectDoor? = null,
+    onOpenLibrary: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -229,25 +229,11 @@ internal fun RecentMediaGrid(
         }
     }
 
-    val libraryPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(RecentMediaSource.HEAD_SAMPLE_COUNT),
-    ) { uris ->
-        scope.launch {
-            var failed = 0
-            uris.forEach { uri ->
-                onPickUri?.let { stage ->
-                    stage(null, uri)
-                    return@forEach
-                }
-                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) }
-                if (picked != null) onPick(null, picked) else failed += 1
-            }
-            if (failed > 0) failures = failed
+    val openLibrary: (() -> Unit)? = onOpenLibrary?.let { open ->
+        {
+            haptics.light()
+            open()
         }
-    }
-    fun openLibrary() {
-        haptics.light()
-        libraryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
     }
 
     val offersSelection = !selection.isActive && canRead && items.isNotEmpty()
@@ -310,7 +296,7 @@ internal fun RecentMediaGrid(
                     resolvingId = resolvingId,
                     onClick = ::onCellClick,
                     onLongClick = { previewItem = it },
-                    onOpenLibrary = ::openLibrary,
+                    onOpenLibrary = openLibrary,
                 )
             }
             if (failures > 0) {
@@ -366,7 +352,7 @@ private fun MediaGrid(
     resolvingId: String?,
     onClick: (RecentMediaItem) -> Unit,
     onLongClick: (RecentMediaItem) -> Unit,
-    onOpenLibrary: () -> Unit,
+    onOpenLibrary: (() -> Unit)?,
 ) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -382,8 +368,10 @@ private fun MediaGrid(
             ),
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "open-library", contentType = "open-library") {
-                OpenLibraryTile(accentColor, onOpenLibrary, Modifier.size(cell))
+            if (onOpenLibrary != null) {
+                item(key = "open-library", contentType = "open-library") {
+                    OpenLibraryTile(accentColor, onOpenLibrary, Modifier.size(cell))
+                }
             }
             items(items, key = { it.id }, contentType = { "media" }) { item ->
                 LaunchedEffect(item.id, pixelSide) { thumbnails.cacheAround(item.id, items, pixelSide) }

@@ -188,8 +188,10 @@ internal fun ChatComposer(
         if (uris.isEmpty()) return@receive
         if (onPickUris != null) return@receive onPickUris(uris)
         ioScope.launch {
-            val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uris.first()) } ?: return@launch
-            onPickFile(picked.file, picked.fileName, picked.mimeType)
+            uris.forEach { uri ->
+                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) } ?: return@forEach
+                onPickFile(picked.file, picked.fileName, picked.mimeType)
+            }
         }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents(), receivePicked)
@@ -634,6 +636,7 @@ internal fun ChatComposer(
                         selectDoor = selectDoor,
                         onPickFile = onPickFile,
                         onPickUri = onPickUris?.let { stage -> { uri: Uri -> stage(listOf(uri)) } },
+                        onOpenLibrary = openPhotos,
                         onEdit = { picked ->
                             dock.closePanels()
                             ioScope.launch {
