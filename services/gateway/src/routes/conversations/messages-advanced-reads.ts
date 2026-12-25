@@ -19,6 +19,7 @@ import {
 } from '../../services/historyFloor';
 import { validatePagination } from '../../utils/pagination';
 import type { ConversationParams } from './types';
+import { conversationReactionPage } from '../../services/reactions/conversationReactionPage';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { sendSuccess, sendInternalError } from '../../utils/response';
 
@@ -126,18 +127,8 @@ export function registerMessagesAdvancedReadRoutes(
         reader: historyReaderFromAuthContext(authRequest.authContext)
       });
 
-      const reactionsWhere = {
-        message: applyHistoryFloor({ conversationId: conversationId, deletedAt: null }, reactionsFloor)
-      };
-
-      // BORNÉ (#4165) — c'était le PIRE cas nommé par l'audit : `findMany` sur
-      // TOUTE la conversation, sans `take` ni pagination, une jointure
-      // participant par ligne. Un fil actif de plusieurs dizaines de milliers
-      // de réactions payait cette charge à CHAQUE ouverture de l'écran de
-      // détail. `take`/`skip` posent la borne DANS la requête Prisma (pas un
-      // slice après coup) ; `total` reste le VRAI compte (via `.count()`, sur
-      // le MÊME `where` — un aller-retour indexé, sans commune mesure avec le
-      // `findMany` qu'il remplace) pour que `hasMore` et l'affichage d'un
+      // BORNÉ (#4165) : une page de réactions, jamais toute la conversation.
+      // `total` reste le VRAI compte, pour que `hasMore` et l'affichage d'un
       // total exact restent corrects malgré la troncature de la page.
       const { offset, limit } = validatePagination(
         request.query.offset,
@@ -145,26 +136,26 @@ export function registerMessagesAdvancedReadRoutes(
         { defaultLimit: 100, maxLimit: 100 }
       );
 
-      const [reactions, total] = await Promise.all([
-        prisma.reaction.findMany({
-          where: reactionsWhere,
-          include: {
-            participant: {
-              select: {
-                id: true,
-                displayName: true,
-                avatar: true,
-                type: true,
-                user: { select: { username: true } }
-              }
+      const { ids, total } = await conversationReactionPage(prisma, { conversationId, floor: reactionsFloor, offset, limit });
+      const reactions = ids.length === 0 ? [] : await prisma.reaction.findMany({
+        where: {
+          id: { in: [...ids] },
+          message: applyHistoryFloor({ conversationId: conversationId, deletedAt: null }, reactionsFloor)
+        },
+        include: {
+          participant: {
+            select: {
+              id: true,
+              displayName: true,
+              avatar: true,
+              type: true,
+              user: { select: { username: true } }
             }
-          },
-          orderBy: { createdAt: 'desc' },
-          skip: offset,
-          take: limit
-        }),
-        prisma.reaction.count({ where: reactionsWhere })
-      ]);
+          }
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit
+      });
 
       // Grouper les réactions par messageId et emoji
       const reactionsByMessage = new Map<string, any>();
@@ -200,7 +191,7 @@ export function registerMessagesAdvancedReadRoutes(
       return sendSuccess(reply, {
         reactions: reactionsArray,
         total,
-        hasMore: offset + reactions.length < total
+        hasMore: offset + ids.length < total
       });
 
     } catch (error) {

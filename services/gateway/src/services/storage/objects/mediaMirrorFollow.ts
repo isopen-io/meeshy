@@ -35,6 +35,8 @@ const BATCH_SIZE = 500;
  */
 export async function followMediaMirrorOnce(params: {
   readonly sources: readonly MirrorRowSource[];
+  /** Tout ce qui nomme un objet du seau (`bucketSweepSources`) : le balayage efface ce qu'elles taisent. */
+  readonly sweepSources: readonly MirrorRowSource[];
   readonly local: LocalObjectStore;
   readonly mirror: MediaObjectStore & ObjectLister;
   readonly uploadRoot: string;
@@ -60,7 +62,7 @@ export async function followMediaMirrorOnce(params: {
 
   const sweepDue = params.lastSweepAt === null || params.now.getTime() - params.lastSweepAt.getTime() >= SWEEP_EVERY_MS;
   if (!sweepDue) return { lastSweepAt: params.lastSweepAt, lastFullScanAt };
-  const referenced = await collectReferencedKeys({ sources: params.sources, uploadRoot: params.uploadRoot, pageSize: BATCH_SIZE });
+  const referenced = await collectReferencedKeys({ sources: params.sweepSources, uploadRoot: params.uploadRoot, pageSize: BATCH_SIZE });
   const report = await sweepBucket({ lister: params.mirror, remover: params.mirror, referenced, now: params.now, graceMs: SWEEP_GRACE_MS, apply: params.apply, log: params.log });
   params.log(`balayage du seau : ${JSON.stringify(report)}`);
   params.onSweepReport?.(report);

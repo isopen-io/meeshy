@@ -15,6 +15,13 @@ export type SweepReport =
 /** Au-delà de cette part du seau, un passage est une configuration fausse plus probablement qu'une purge. */
 const MAX_REMOVAL_SHARE = 0.5;
 
+/** Les images d'aperçu : un cache recomposé à la demande, qu'aucune ligne ne nomme. */
+const REGENERATED_PREFIX = 'og-images/';
+
+/** Une clé nommée par une ligne, ou rangée dans le dossier qu'une ligne nomme (les parts d'un élément du Kernel). */
+const isNamed = (key: string, referenced: ReadonlySet<string>): boolean =>
+  referenced.has(key) || referenced.has(key.slice(0, Math.max(0, key.lastIndexOf('/'))));
+
 /**
  * Toutes les clés que les lignes vivantes nomment. Une page en échec fait
  * échouer la collecte : un ensemble PARTIEL ferait effacer des copies vivantes.
@@ -64,14 +71,16 @@ export async function sweepBucket(params: {
 
   const cutoff = params.now.getTime() - params.graceMs;
   const isYoung = (object: ListedObject) => object.lastModified === null || object.lastModified.getTime() > cutoff;
-  const isDoomed = (object: ListedObject) => !params.referenced.has(object.key) && !isYoung(object);
+  const isJudged = (object: ListedObject) => !object.key.startsWith(REGENERATED_PREFIX);
+  const isDoomed = (object: ListedObject) => isJudged(object) && !isNamed(object.key, params.referenced) && !isYoung(object);
 
   let listed = 0;
   let unreferenced = 0;
   let doomed = 0;
   for await (const object of params.lister.list()) {
+    if (!isJudged(object)) continue;
     listed += 1;
-    if (params.referenced.has(object.key)) continue;
+    if (isNamed(object.key, params.referenced)) continue;
     unreferenced += 1;
     if (!isYoung(object)) doomed += 1;
   }

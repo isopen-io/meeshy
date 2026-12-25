@@ -94,6 +94,7 @@ function buildApp(): { app: FastifyInstance; prisma: any } {
     },
     message: {
       count: jest.fn().mockResolvedValue(1),
+      findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([
         {
           id: MESSAGE_ID,
