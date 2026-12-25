@@ -69,7 +69,7 @@ function makePrisma() {
       findMany: jest.fn<any>().mockResolvedValue([{ communityId: COMMUNITY }]),
     },
     conversation: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    message: { count: jest.fn<any>().mockResolvedValue(0), findFirst: jest.fn<any>().mockResolvedValue(null) },
+    message: { count: jest.fn<any>().mockResolvedValue(0), findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
     participant: { count: jest.fn<any>().mockResolvedValue(0), findMany: jest.fn<any>().mockResolvedValue([]) },
     userConversationPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
     userMessageDeletion: { findMany: jest.fn<any>().mockResolvedValue([]) },
