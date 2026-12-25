@@ -94,6 +94,10 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     "Décidé large (#26356) : qui a envoyé le fichier d'un fond de conversation lit TOUJOURS son propre fichier, parti ou banni compris. La clause n'autorise que lui, puisqu'elle exige `userId: file.uploadedBy`, et rend le siège que l'adresse signée doit nommer. Tout autre lecteur passe par `memberReading`, qui épelle la loi.",
   ],
   [
+    'services/evidence/LapsedMessageSettlementService.ts#clause:id: row.senderId',
+    "Aucun APPELANT : un passage périodique lit l'AUTEUR d'un message échu pour l'écrire sur la copie scellée (#26336). La lecture n'autorise rien. Parti ou banni depuis, il reste celui qui a écrit : resserrer rendrait anonyme la preuve de ce qu'un banni a envoyé.",
+  ],
+  [
     'routes/conversations/sharing-invite.ts#clause:id: verdict.participantId',
     "Aucun APPELANT : `POST …/invite` relit, par sa clé primaire, la ligne que `admitConversationMember` VIENT d'écrire pour la personne ajoutée (#4557) — l'identifiant sort du verdict de l'admission, jamais de la requête. La lecture n'autorise rien : l'appartenance de l'inviteur, son rang et l'entrée de la cible sont jugés en amont, et elle ne sert qu'à composer la réponse par `serializeConversationParticipant`.",
   ],
