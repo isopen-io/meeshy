@@ -14,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelBack
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
@@ -25,7 +26,7 @@ import me.meeshy.feature.kernel.R
 
 /** Ce que le parcours du coffre demande à son hôte : les écritures vont au bout sur la portée du coffre. */
 internal class KernelFlowActions(
-    val create: suspend (String) -> KernelCreateOutcome,
+    val create: suspend (String, KernelCodeKind?) -> KernelCreateOutcome,
     val unlock: suspend (String) -> KernelUnlockOutcome?,
     val destroy: suspend (String) -> Boolean,
     val createPassword: () -> Unit,
@@ -96,6 +97,7 @@ internal fun KernelVaultFlow(
             door = state.door,
             padModifier = padModifier,
             hint = hint,
+            codeKind = state.status?.codeKind,
         )
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,

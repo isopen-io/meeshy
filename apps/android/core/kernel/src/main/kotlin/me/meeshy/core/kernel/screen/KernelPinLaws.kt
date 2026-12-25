@@ -35,6 +35,23 @@ public data class KernelPinEntry(val code: String = "", val held: Int = 0) {
     }
 }
 
+/**
+ * Quelle forme le pavé montre (#22929) : celle que la passerelle dit, sinon celle qu'on a choisie à la bascule. Une forme
+ * servie en cours de saisie ne perd rien : un code commencé au champ y finit s'il ne tient pas sur les touches, et la
+ * bascule reste alors, pour en sortir.
+ */
+public object KernelPinKindLaw {
+    public fun shown(served: KernelCodeKind?, chosen: KernelCodeKind, typed: String): KernelCodeKind = when {
+        served == null -> chosen
+        served == KernelCodeKind.DIGITS && chosen == KernelCodeKind.ALPHANUMERIC && !fitsTheKeys(typed) -> KernelCodeKind.ALPHANUMERIC
+        else -> served
+    }
+
+    public fun offersSwitch(served: KernelCodeKind?, shown: KernelCodeKind): Boolean = served != shown
+
+    private fun fitsTheKeys(typed: String): Boolean = typed.length < KernelPinEntry.PIN_LENGTH && typed.all { it in '0'..'9' }
+}
+
 /** Pourquoi un nouveau code est refusé ; l'écran le dit dans la langue de l'appareil. */
 public enum class KernelCodeRejection { TOO_SHORT, REPEATED, SEQUENCE, DATE, MISMATCH }
 

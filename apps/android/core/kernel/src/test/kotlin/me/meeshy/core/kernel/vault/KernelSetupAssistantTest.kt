@@ -59,7 +59,7 @@ class KernelSetupAssistantTest {
         vault.setup.update { toCategories(it).finishCategories() }
         val network = CompletableDeferred<Unit>()
 
-        val screen = launch { vault.setup.startCreation { code -> network.await(); vault.create(code) } }
+        val screen = launch { vault.setup.startCreation { code, kind -> network.await(); vault.create(code, kind) } }
         runCurrent()
         screen.cancel()
         assertThat(vault.step).isEqualTo(KernelSetupStep.Creating)
@@ -72,12 +72,24 @@ class KernelSetupAssistantTest {
     }
 
     @Test
+    fun `la creation declare la forme de code choisie`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.setup.update { toCategories(it).finishCategories() }
+
+        vault.setup.startCreation(vault::create)
+        advanceUntilIdle()
+
+        assertThat(gateway.codeKinds).containsExactly("VAULT" to KernelCodeKind.DIGITS)
+    }
+
+    @Test
     fun `l'ecran recree pendant la creation n'en lance pas une seconde`() = runTest {
         val vault = vault(FakeGateway())
         vault.setup.update { toCategories(it).finishCategories() }
         val network = CompletableDeferred<Unit>()
         var created = 0
-        val create: suspend (String) -> KernelCreateOutcome = { code -> created += 1; network.await(); vault.create(code) }
+        val create: suspend (String, KernelCodeKind?) -> KernelCreateOutcome = { code, kind -> created += 1; network.await(); vault.create(code, kind) }
 
         vault.setup.startCreation(create)
         runCurrent()
@@ -93,9 +105,9 @@ class KernelSetupAssistantTest {
         val vault = vault(FakeGateway())
         var created = 0
 
-        vault.setup.startCreation { created += 1; KernelCreateOutcome.CREATED }
+        vault.setup.startCreation { _, _ -> created += 1; KernelCreateOutcome.CREATED }
         vault.setup.update(::toConfirm)
-        vault.setup.startCreation { created += 1; KernelCreateOutcome.CREATED }
+        vault.setup.startCreation { _, _ -> created += 1; KernelCreateOutcome.CREATED }
         advanceUntilIdle()
 
         assertThat(created).isEqualTo(0)
@@ -106,7 +118,7 @@ class KernelSetupAssistantTest {
         val gateway = FakeGateway()
         val vault = vault(gateway)
         vault.setup.update { toCategories(it).finishCategories() }
-        vault.setup.startCreation { KernelCreateOutcome.FAILED }
+        vault.setup.startCreation { _, _ -> KernelCreateOutcome.FAILED }
         advanceUntilIdle()
         assertThat(vault.step).isEqualTo(KernelSetupStep.Interrupted)
 
@@ -123,14 +135,14 @@ class KernelSetupAssistantTest {
         val gateway = FakeGateway()
         val created = vault(gateway)
         created.setup.update { toCategories(it).finishCategories() }
-        created.setup.startCreation { created.create(it); created.leave(); KernelCreateOutcome.UNCONFIRMED }
+        created.setup.startCreation { code, kind -> created.create(code, kind); created.leave(); KernelCreateOutcome.UNCONFIRMED }
         advanceUntilIdle()
         assertThat(created.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
         assertThat(created.setup.inProgress).isFalse()
 
         val absent = vault(FakeGateway())
         absent.setup.update { toCategories(it).finishCategories() }
-        absent.setup.startCreation { KernelCreateOutcome.UNCONFIRMED }
+        absent.setup.startCreation { _, _ -> KernelCreateOutcome.UNCONFIRMED }
         advanceUntilIdle()
         assertThat(absent.step).isEqualTo(KernelSetupStep.Interrupted)
         assertThat(absent.state.value.creationUnconfirmed).isFalse()
@@ -155,7 +167,7 @@ class KernelSetupAssistantTest {
     fun `sorti pendant la creation, le code du dossier attend l'ouverture puis se pose`() = runTest {
         val vault = vault(FakeGateway())
         vault.setup.update(::withVideoCode)
-        vault.setup.startCreation { code -> vault.leave(); vault.create(code).also { vault.leave() }; KernelCreateOutcome.CREATED_BUT_LOCKED }
+        vault.setup.startCreation { code, kind -> vault.leave(); vault.create(code, kind).also { vault.leave() }; KernelCreateOutcome.CREATED_BUT_LOCKED }
         advanceUntilIdle()
         assertThat(vault.step).isEqualTo(KernelSetupStep.OwnCodesPending)
         vault.setup.applyPendingCodes()

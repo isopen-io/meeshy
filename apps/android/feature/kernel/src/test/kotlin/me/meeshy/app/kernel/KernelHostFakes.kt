@@ -10,6 +10,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
 import me.meeshy.core.kernel.opaque.KernelOpaqueRegistered
 import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -57,6 +58,8 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var statusFailure: Exception? = null
     /** Posée, aucun code de dossier ne s'enregistre (#23876). */
     @Volatile var codeFailure: Exception? = null
+    /** La forme du code du coffre que la passerelle sert (#22929). */
+    @Volatile var codeKind: KernelCodeKind? = null
     /** Posée, la création échoue avant d'arriver au serveur. */
     @Volatile var setupFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
@@ -84,6 +87,7 @@ internal class HostGateway : KernelServiceProviding {
         statusFailure?.let { throw it }
         return when {
             hasVault -> KernelStatus(
+                codeKind = codeKind,
                 state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil, unlockRetryAt = unlockRetryAt,
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
@@ -106,6 +110,7 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
         hasVault = true
+        codeKind = proposal.codeKind
         record = proposal.registrationRecord
         wrappedMasterKey = proposal.wrappedMasterKey
         proposal.categories.forEach { wrapped[it.category] = it.wrappedKey }
@@ -130,8 +135,9 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
         codeFailure?.let { throw it }
+        this.codeKind = codeKind
         return status()
     }
 

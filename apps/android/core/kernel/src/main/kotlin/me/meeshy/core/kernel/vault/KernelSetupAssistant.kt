@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelSetupFlow
 import me.meeshy.core.kernel.screen.KernelSetupStep
 import me.meeshy.core.kernel.service.KernelCategory
@@ -38,13 +39,13 @@ public class KernelSetupAssistant internal constructor(private val vault: Kernel
     }
 
     /** Crée le Kernel, UNE fois, quand l'assistant en est là ; un écran recréé peut rappeler sans en lancer une seconde. */
-    public fun startCreation(create: suspend (String) -> KernelCreateOutcome) {
+    public fun startCreation(create: suspend (String, KernelCodeKind?) -> KernelCreateOutcome) {
         val asked = flow.value
         val code = asked.code
         if (asked.step != KernelSetupStep.Creating || code == null) return
         once {
             val chosen = asked.categoryCodes
-            when (create(code)) {
+            when (create(code, asked.kind)) {
                 KernelCreateOutcome.CREATED -> posed(chosen, vault.applyOwnCodes(chosen))
                 KernelCreateOutcome.CREATED_BUT_LOCKED -> posed(chosen, chosen)
                 KernelCreateOutcome.UNCONFIRMED -> {

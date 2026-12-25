@@ -145,7 +145,7 @@ class KernelConfirmGatesTest {
                 .confirm("849273").accept(true).acceptConsent()
         }
         val actions = KernelFlowActions(
-            create = { created.incrementAndGet(); vault.create(it) },
+            create = { code, kind -> created.incrementAndGet(); vault.create(code, kind) },
             unlock = { null },
             destroy = { false },
             createPassword = {},

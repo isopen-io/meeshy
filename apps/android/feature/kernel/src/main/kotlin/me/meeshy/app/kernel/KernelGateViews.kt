@@ -41,6 +41,7 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelCreatedNotice
 import me.meeshy.core.kernel.screen.KernelDuration
@@ -77,6 +78,7 @@ private const val RESERVED_LINE = "\u00A0"
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
  * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
+ * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre garde la bascule (#22929).
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -91,6 +93,7 @@ internal fun KernelUnlockGate(
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
     hint: String? = null,
+    codeKind: KernelCodeKind? = null,
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -130,7 +133,8 @@ internal fun KernelUnlockGate(
                 isWorking = submitting || isWorking,
                 rejection = rejection,
                 modifier = padModifier,
-                onSubmit = { code ->
+                kind = codeKind.takeIf { category == null },
+                onSubmit = { code, _ ->
                     submitting = true
                     hasSubmitted = true
                     scope.launch {

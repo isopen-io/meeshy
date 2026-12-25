@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelAttemptRow
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.service.KernelCodeProof
@@ -60,6 +61,20 @@ class KernelVaultSettingsTest {
         vault.setOwnCode("112233", KernelCategory.VIDEO)
 
         assertThat(gateway.proofs).containsExactly(PROOF, PROOF, PROOF)
+    }
+
+    @Test
+    fun `le nouveau code du coffre dit sa forme, celui d'un dossier jamais`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.changeVaultCode("k7m2p9xa", KernelCodeKind.ALPHANUMERIC)
+        vault.setOwnCode("112233", KernelCategory.VIDEO)
+        vault.removeOwnCode(KernelCategory.VIDEO)
+
+        assertThat(gateway.codeKinds).containsExactly(
+            "VAULT" to null, "VAULT" to KernelCodeKind.ALPHANUMERIC, "VIDEO" to null, "VIDEO" to null,
+        ).inOrder()
     }
 
     @Test

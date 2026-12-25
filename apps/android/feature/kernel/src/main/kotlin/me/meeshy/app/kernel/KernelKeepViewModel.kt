@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -139,7 +140,7 @@ class KernelKeepViewModel @Inject constructor(
 
     suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
 
-    suspend fun create(code: String): KernelCreateOutcome = mine?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
     /**
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code

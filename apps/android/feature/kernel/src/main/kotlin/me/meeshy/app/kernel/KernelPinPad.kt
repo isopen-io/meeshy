@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -70,7 +72,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelPinEntry
+import me.meeshy.core.kernel.screen.KernelPinKindLaw
 import me.meeshy.core.kernel.screen.KernelPinPadLook
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.AccessibilityAnnouncer
@@ -104,9 +108,10 @@ private fun padAccent(): Color = LocalKernelHostTint.current ?: MeeshyPalette.In
 private class PinPadState(private val scope: CoroutineScope) {
     var entry by mutableStateOf(KernelPinEntry())
         private set
-    var alphanumeric by mutableStateOf(false)
-        private set
+    private var chosen by mutableStateOf(KernelCodeKind.DIGITS)
     private var beat by mutableStateOf<Job?>(null)
+
+    fun shown(served: KernelCodeKind?): KernelCodeKind = KernelPinKindLaw.shown(served, chosen, entry.code)
 
     val isBeating: Boolean get() = beat != null
 
@@ -114,19 +119,19 @@ private class PinPadState(private val scope: CoroutineScope) {
         entry = KernelPinEntry(text)
     }
 
-    fun tap(key: String, minimumLength: Int, onSubmit: (String) -> Unit) {
+    fun tap(key: String, minimumLength: Int, onSubmit: (String, KernelCodeKind) -> Unit) {
         val tap = entry.tap(key, minimumLength)
         entry = tap.entry
-        tap.submitted?.let { submitAfterTheLastDot(it, onSubmit) }
+        tap.submitted?.let { submitAfterTheLastDot(it, KernelCodeKind.DIGITS, onSubmit) }
     }
 
-    fun submit(minimumLength: Int, onSubmit: (String) -> Unit) {
-        entry.submit(minimumLength).submitted?.let { submitAfterTheLastDot(it, onSubmit) }
+    fun submit(minimumLength: Int, onSubmit: (String, KernelCodeKind) -> Unit) {
+        entry.submit(minimumLength).submitted?.let { submitAfterTheLastDot(it, KernelCodeKind.ALPHANUMERIC, onSubmit) }
     }
 
-    fun switchKind() {
+    fun switchFrom(shown: KernelCodeKind) {
         clear()
-        alphanumeric = !alphanumeric
+        chosen = if (shown == KernelCodeKind.DIGITS) KernelCodeKind.ALPHANUMERIC else KernelCodeKind.DIGITS
     }
 
     fun clear() {
@@ -140,12 +145,12 @@ private class PinPadState(private val scope: CoroutineScope) {
         clear()
     }
 
-    private fun submitAfterTheLastDot(code: String, onSubmit: (String) -> Unit) {
+    private fun submitAfterTheLastDot(code: String, kind: KernelCodeKind, onSubmit: (String, KernelCodeKind) -> Unit) {
         beat?.cancel()
         beat = scope.launch {
             delay(KernelPinPadLook.LAST_DOT_BEAT_MS)
             beat = null
-            onSubmit(code)
+            onSubmit(code, kind)
         }
     }
 }
@@ -155,12 +160,13 @@ private class PinPadState(private val scope: CoroutineScope) {
  * surface leur donne et rebondissent, chaque point rempli grossit, le DERNIER se remplit sous les yeux avant que le code
  * parte, et les points pleins ondulent tant que l'hôte vérifie le code puis déchiffre ce qu'il ouvre. TalkBack entend
  * « chiffre saisi », jamais le chiffre. Un code ne part jamais d'un pavé quitté : le battement s'annule si l'écran part
- * ou si l'app passe en arrière-plan.
+ * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; le pavé s'ouvre
+ * dedans, sans bascule. [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
  */
 @Composable
 internal fun KernelPinPad(
     title: String,
-    onSubmit: (String) -> Unit,
+    onSubmit: (String, KernelCodeKind) -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     warning: String? = null,
@@ -168,6 +174,7 @@ internal fun KernelPinPad(
     rejection: Int = 0,
     minimumLength: Int = KernelPinEntry.PIN_LENGTH,
     allowsAlphanumeric: Boolean = true,
+    kind: KernelCodeKind? = null,
     announcer: AccessibilityAnnouncer = rememberPadAnnouncer(),
 ) {
     val scope = rememberCoroutineScope()
@@ -189,8 +196,11 @@ internal fun KernelPinPad(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.mdPlus),
         ) {
             PinHeader(title, subtitle)
-            PinEntryArea(state, side, warning, isWorking, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
-            if (allowsAlphanumeric) PinKindSwitch(state, enabled = !state.isBeating && !isWorking)
+            val shown = state.shown(kind)
+            PinEntryArea(state, shown, side, warning, isWorking, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
+            if (allowsAlphanumeric && KernelPinKindLaw.offersSwitch(kind, shown)) {
+                PinKindSwitch(shown, enabled = !state.isBeating && !isWorking) { state.switchFrom(shown) }
+            }
         }
     }
 }
@@ -199,19 +209,23 @@ internal fun KernelPinPad(
 @Composable
 private fun PinEntryArea(
     state: PinPadState,
+    shown: KernelCodeKind,
     side: Dp,
     warning: String?,
     isWorking: Boolean,
     minimumLength: Int,
     onDigit: () -> Unit,
-    onSubmit: (String) -> Unit,
+    onSubmit: (String, KernelCodeKind) -> Unit,
 ) {
     val holding = state.isBeating || isWorking
-    if (state.alphanumeric) {
+    if (shown == KernelCodeKind.ALPHANUMERIC) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
         MeeshyPasswordField(
             value = state.entry.code,
             onValueChange = { if (!holding) state.type(it) },
             placeholder = stringResource(R.string.kernel_pin_placeholder),
+            modifier = Modifier.focusRequester(focus),
             role = MeeshyPasswordRole.Secret,
             enabled = !holding,
             onImeAction = { state.submit(minimumLength, onSubmit) },
@@ -245,10 +259,10 @@ private fun rememberPadAnnouncer(): AccessibilityAnnouncer {
 }
 
 @Composable
-private fun PinKindSwitch(state: PinPadState, enabled: Boolean) {
-    TextButton(enabled = enabled, onClick = state::switchKind) {
+private fun PinKindSwitch(shown: KernelCodeKind, enabled: Boolean, onSwitch: () -> Unit) {
+    TextButton(enabled = enabled, onClick = onSwitch) {
         Text(
-            text = stringResource(if (state.alphanumeric) R.string.kernel_pin_useDigits else R.string.kernel_pin_useAlphanumeric),
+            text = stringResource(if (shown == KernelCodeKind.ALPHANUMERIC) R.string.kernel_pin_useDigits else R.string.kernel_pin_useAlphanumeric),
             style = MaterialTheme.typography.bodySmall,
         )
     }

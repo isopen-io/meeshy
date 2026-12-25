@@ -106,6 +106,28 @@ class KernelScreenLawsTest {
     }
 
     @Test
+    fun `le pave suit la forme servie, sinon la bascule`() {
+        val digits = KernelCodeKind.DIGITS
+        val letters = KernelCodeKind.ALPHANUMERIC
+
+        assertThat(KernelPinKindLaw.shown(null, digits, "")).isEqualTo(digits)
+        assertThat(KernelPinKindLaw.shown(null, letters, "")).isEqualTo(letters)
+        assertThat(KernelPinKindLaw.shown(letters, digits, "")).isEqualTo(letters)
+        assertThat(KernelPinKindLaw.shown(digits, letters, "123")).isEqualTo(digits)
+        assertThat(KernelPinKindLaw.offersSwitch(null, digits)).isTrue()
+        assertThat(KernelPinKindLaw.offersSwitch(letters, letters)).isFalse()
+    }
+
+    @Test
+    fun `une forme servie en cours de saisie ne perd pas un code qui ne tient pas sur les touches`() {
+        val letters = KernelCodeKind.ALPHANUMERIC
+        listOf("ab1", "1234567").forEach { typed ->
+            assertThat(KernelPinKindLaw.shown(KernelCodeKind.DIGITS, letters, typed)).isEqualTo(letters)
+        }
+        assertThat(KernelPinKindLaw.offersSwitch(KernelCodeKind.DIGITS, letters)).isTrue()
+    }
+
+    @Test
     fun `les puces filtrent un seul contenu, Réglages ouvre une feuille et reste épinglée`() {
         assertThat(KernelHomeChip.scrolling).containsExactly(
             KernelHomeChip.RECENTS, KernelHomeChip.IMAGES, KernelHomeChip.VIDEOS, KernelHomeChip.DOCUMENTS, KernelHomeChip.MUSIC,

@@ -1,11 +1,17 @@
 package me.meeshy.core.kernel.screen
 
 import java.time.LocalDate
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
-/** Le type du code du Kernel (N1a) : l'alphanumérique est recommandé. [sample] est un exemple qui respecte sa règle. */
+/**
+ * Le type du code du Kernel (N1a) : l'alphanumérique est recommandé. Déclaré par l'appareil qui pose le code du coffre, il
+ * dit au pavé dans quelle forme s'ouvrir (#22929). [sample] est un exemple qui respecte sa règle.
+ */
+@Serializable
 public enum class KernelCodeKind(public val minimumLength: Int, public val sample: String) {
-    ALPHANUMERIC(8, "k7m2p9xa"),
-    DIGITS(KernelPinEntry.PIN_LENGTH, "849273"),
+    @SerialName("alphanumeric") ALPHANUMERIC(8, "k7m2p9xa"),
+    @SerialName("digits") DIGITS(KernelPinEntry.PIN_LENGTH, "849273"),
     ;
 
     public val sampleStrength: Int get() = KernelCodeChecklist.evaluate(sample, this, emptyList()).strength

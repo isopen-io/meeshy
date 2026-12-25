@@ -15,6 +15,7 @@ import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
 import me.meeshy.core.kernel.scenes.SceneKind
 import me.meeshy.core.kernel.scenes.SceneMedia
 import me.meeshy.core.kernel.scenes.ScenePage
+import me.meeshy.core.kernel.screen.KernelCodeKind
 
 /** Les appels du Kernel dont l'orchestration de l'app a besoin ; ses témoins en injectent une doublure. */
 public interface KernelServiceProviding {
@@ -30,7 +31,8 @@ public interface KernelServiceProviding {
     public suspend fun unlockAbort(loginId: String): KernelServiceError
     public suspend fun lock(session: String)
     public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
-    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus
+    /** `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `null` pour un dossier. */
+    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind? = null): KernelStatus
     public suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem
     public suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String)
     public suspend fun commitItem(itemId: String, session: String)
@@ -58,7 +60,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         data(KernelSetupStarted.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest)))
 
     override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
-        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, origin, proposal.epoch, proof))
+        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, origin, proposal.epoch, proof, proposal.codeKind))
         return data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body))
     }
 
@@ -101,8 +103,8 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun codeStart(target: String, registrationRequest: String, session: String): String =
         data(RegistrationResponse.serializer(), send("POST", KernelRoute.CODE_START.path(), json = obj("target" to target, "registrationRequest" to registrationRequest), session = session)).registrationResponse
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
-        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof))
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
+        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof, codeKind))
         return data(KernelStatus.serializer(), send("POST", KernelRoute.CODE_FINISH.path(), json = body, session = session))
     }
 
@@ -325,10 +327,10 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
     @Serializable
-    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null)
+    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
 
     @Serializable
-    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null)
+    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
 
     @Serializable
     private data class SetupTrialBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?, val startLoginRequest: String)

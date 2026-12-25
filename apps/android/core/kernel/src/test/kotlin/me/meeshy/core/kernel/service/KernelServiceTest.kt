@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import org.junit.Test
 
 class KernelServiceTest {
@@ -64,6 +65,29 @@ class KernelServiceTest {
 
         assertThat(bodyFor(""","epoch":2""").getValue("epoch").jsonPrimitive.content).isEqualTo("2")
         assertThat(bodyFor("").containsKey("epoch")).isFalse()
+    }
+
+    @Test
+    fun `la forme du code du coffre se lit, et une valeur inconnue ne vaut rien`() = runTest {
+        suspend fun kind(served: String) = KernelService(FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE"$served}}""") }).status().codeKind
+
+        assertThat(kind(""","codeKind":"digits"""")).isEqualTo(KernelCodeKind.DIGITS)
+        assertThat(kind(""","codeKind":"alphanumeric"""")).isEqualTo(KernelCodeKind.ALPHANUMERIC)
+        assertThat(kind(""","codeKind":"pattern"""")).isNull()
+        assertThat(kind("")).isNull()
+    }
+
+    @Test
+    fun `la forme declaree part avec le code du coffre, et rien ne part sans elle`() = runTest {
+        suspend fun sent(call: suspend (KernelService) -> Unit): String? {
+            val transport = FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE","sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""") }
+            call(KernelService(transport))
+            return Json.parseToJsonElement(transport.requests.single().json!!).jsonObject["codeKind"]?.jsonPrimitive?.content
+        }
+
+        assertThat(sent { it.setupFinish(KernelSetupProposal("rec", "w", emptyList(), 1, KernelCodeKind.ALPHANUMERIC), null, null) }).isEqualTo("alphanumeric")
+        assertThat(sent { it.codeFinish("VAULT", KernelCategoryMode.INHERITED, "rec", "w", "ks", null, null, KernelCodeKind.DIGITS) }).isEqualTo("digits")
+        assertThat(sent { it.codeFinish("IMAGE", KernelCategoryMode.OWN_CODE, "rec", "w", "ks", null, null) }).isNull()
     }
 
     @Test

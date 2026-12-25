@@ -53,7 +53,7 @@ class KernelPinPadSurfaceTest {
             MeeshyTheme {
                 host {
                     Box(Modifier.size(surface)) {
-                        KernelPinPad(title = "Code", onSubmit = {}, modifier = Modifier.fillMaxSize(), announcer = announcer)
+                        KernelPinPad(title = "Code", onSubmit = { _, _ -> }, modifier = Modifier.fillMaxSize(), announcer = announcer)
                     }
                 }
             }

@@ -86,7 +86,7 @@ private fun CreateDigits(personalWords: List<String>, assistant: KernelSetupAssi
         rejection = refusals,
         allowsAlphanumeric = false,
         modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
+        onSubmit = { code, _ ->
             broken = KernelCodeChecklist.evaluate(code, KernelCodeKind.DIGITS, personalWords).firstBrokenRule
             if (broken == null) assistant.update { it.typed(code).submitCode(personalWords) } else refusals += 1
         },
@@ -143,7 +143,7 @@ private fun ConfirmDigits(mismatch: Boolean, assistant: KernelSetupAssistant) {
             rejection = refusals,
             allowsAlphanumeric = false,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            onSubmit = { code ->
+            onSubmit = { code, _ ->
                 assistant.update { it.confirm(code) }
                 if (assistant.flow.value.mismatch) refusals += 1
             },
@@ -168,7 +168,7 @@ internal fun KernelSetupCategoryCode(category: KernelCategory, mismatch: Boolean
         warning = refusal?.let { rejectionLine(it) } ?: if (mismatch) stringResource(R.string.kernel_setup_mismatch) else null,
         rejection = refusals,
         modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
+        onSubmit = { code, _ ->
             refusal = assistant.flow.value.categoryRejection(code)
             if (refusal == null) assistant.update { it.submitCategoryCode(code) } else refusals += 1
         },
@@ -180,7 +180,7 @@ internal fun KernelSetupCategoryConfirm(category: KernelCategory, assistant: Ker
     KernelPinPad(
         title = stringResource(R.string.kernel_setup_categoryConfirm, categoryTitle(category)),
         modifier = Modifier.fillMaxSize(),
-        onSubmit = { code -> assistant.update { it.confirmCategoryCode(code) } },
+        onSubmit = { code, _ -> assistant.update { it.confirmCategoryCode(code) } },
     )
 }
 

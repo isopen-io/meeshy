@@ -6,6 +6,7 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
 import me.meeshy.core.kernel.opaque.KernelOpaqueRegistered
 import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -100,6 +101,9 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var onItems: suspend (KernelCategory) -> Unit = {}
     val proofs = mutableListOf<KernelCodeProof?>()
 
+    /** La forme déclarée avec chaque code posé (#22929), dans l'ordre. */
+    val codeKinds = mutableListOf<Pair<String, KernelCodeKind?>>()
+
     /** Vrai : seule une clé de dossier arrive altérée à la création (#26438). */
     var altersOneFolder = false
 
@@ -131,6 +135,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         origins += origin
         records["VAULT"] = proposal.registrationRecord
         wrappedMasterKey = proposal.wrappedMasterKey
+        codeKinds += "VAULT" to proposal.codeKind
         proposal.categories.forEach { this.categories[it.category] = KernelCategoryMode.INHERITED to it.wrappedKey }
         return grant("VAULT", keys(), wrappedMasterKey)
     }
@@ -160,10 +165,11 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
         onCodeFinish()
         proofs += proof
         origins += origin
+        codeKinds += target to codeKind
         if (target == "VAULT") {
             records["VAULT"] = registrationRecord!!
             wrappedMasterKey = wrappedKey

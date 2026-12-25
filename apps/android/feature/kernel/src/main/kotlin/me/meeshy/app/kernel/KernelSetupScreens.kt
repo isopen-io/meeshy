@@ -301,6 +301,7 @@ internal fun KernelSetupOwnCodesPending(
                 creationUnconfirmed = state.creationUnconfirmed,
                 onUnlock = { code -> onUnlock(code).also { if (it == KernelUnlockOutcome.Opened) assistant.applyPendingCodes() } },
                 onCancel = keep.onClick,
+                codeKind = state.status?.codeKind,
                 door = state.door,
             )
         }

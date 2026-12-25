@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelNewCodeEntry
 import me.meeshy.core.kernel.screen.KernelOwnCodeToggle
 import me.meeshy.core.kernel.screen.KernelSettingsLaw
@@ -98,7 +99,7 @@ internal data class KernelSettingsFacts(
  * [requestDestroy] la confie à l'écran racine, qui l'héberge au-dessus de toute phase (relecture de la PR #24478).
  */
 internal class KernelSettingsActions(
-    val changeVaultCode: suspend (String) -> Boolean,
+    val changeVaultCode: suspend (String, KernelCodeKind) -> Boolean,
     val setOwnCode: suspend (String, KernelCategory) -> Boolean,
     val removeOwnCode: suspend (KernelCategory) -> Boolean,
     val attempts: suspend () -> KernelAttemptsRead,
@@ -188,7 +189,7 @@ private fun SettingsPage(
         is KernelSettingsPage.OwnCode -> NewCodePad(
             title = stringResource(R.string.kernel_settings_categoryCode, categoryTitle(page.category)),
             facts = facts,
-            save = { code -> actions.setOwnCode(code, page.category) },
+            save = { code, _ -> actions.setOwnCode(code, page.category) },
             work = work,
             onSaved = toMain,
         )
@@ -356,7 +357,7 @@ private fun SettingProblem(problem: KernelProblem?) {
 private fun NewCodePad(
     title: String,
     facts: KernelSettingsFacts,
-    save: suspend (String) -> Boolean,
+    save: suspend (String, KernelCodeKind) -> Boolean,
     work: (suspend () -> Unit) -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -370,14 +371,14 @@ private fun NewCodePad(
         isWorking = facts.isWorking,
         rejection = entry.rejections + failures,
         modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
+        onSubmit = { code, kind ->
             if (!facts.isWorking) {
                 failed = false
                 val next = entry.receive(code)
                 entry = next.entry
                 next.saved?.let { chosen ->
                     work {
-                        if (save(chosen)) {
+                        if (save(chosen, kind)) {
                             onSaved()
                         } else {
                             failed = true
