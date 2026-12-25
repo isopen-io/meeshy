@@ -86,4 +86,11 @@ internal interface ClientIntegrationsModule {
 
     @Binds
     fun bindKlipy(access: KlipyAccess): KlipyProviding
+
+    @Binds
+    fun bindMedia(resolver: KlipyMediaResolver): ProviderMediaResolving
+
+    @Binds
+    @IntoSet
+    fun bindMediaCache(resolver: KlipyMediaResolver): PerAccountCache
 }

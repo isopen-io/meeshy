@@ -566,9 +566,11 @@
     <string name="sticker_flat_search_empty">Aucun sticker ne répond à cette recherche</string>
     <string name="sticker_flat_search_prompt">Chercher : un mot, une humeur</string>
     <string name="sticker_flat_shop_more">Plus de stickers</string>
+    <string name="sticker_gif_item">GIF</string>
     <string name="sticker_instant_field_heure">Heure</string>
     <string name="sticker_instant_field_lieu">Lieu</string>
     <string name="sticker_instant_field_meteo">Météo</string>
+    <string name="sticker_ref_media_unavailable">GIF indisponible</string>
     <string name="sticker_sheet_close">Fermer</string>
     <string name="sticker_sheet_instants_hint">Ce que vous écrivez s’affiche sur le sticker</string>
     <string name="sticker_sheet_instants_lieu">Lieux</string>

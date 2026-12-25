@@ -1,12 +1,21 @@
 package me.meeshy.ui.component.bubble
 
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import java.util.Base64
+import kotlinx.coroutines.CompletableDeferred
+import me.meeshy.sdk.integrations.ProviderMediaResolving
 import me.meeshy.sdk.model.BubbleStickerSpec
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.StickerPicture
 import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
+import me.meeshy.ui.R
+import me.meeshy.ui.sticker.LocalProviderMedia
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -52,11 +61,53 @@ class BubbleStickerRobolectricTest {
         compose.onNodeWithContentDescription(me.meeshy.sdk.model.sticker.MeeStickerCatalog.stickerById("mee-coucou")!!.title).assertExists()
     }
 
+    private fun gif(title: String): BubbleContent {
+        val media = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-qui-danse", title, 320, 240))!!
+        return content(MessageSticker(ref = media.toJson())).copy(images = emptyList(), sticker = BubbleStickerSpec(MessageSticker(ref = media.toJson()), null))
+    }
+
+    private fun show(content: BubbleContent, resolver: ProviderMediaResolving) = compose.setContent {
+        MeeshyTheme { CompositionLocalProvider(LocalProviderMedia provides resolver) { MessageBubble(content = content) } }
+    }
+
+    private class Resolver(private val kept: ByteArray? = null, private val found: suspend () -> ByteArray? = { null }) : ProviderMediaResolving {
+        override fun stored(media: ProviderMediaRef): ByteArray? = kept
+        override suspend fun resolve(media: ProviderMediaRef): ByteArray? = found()
+    }
+
+    private val unavailable: String
+        get() = ApplicationProvider.getApplicationContext<Context>().getString(R.string.sticker_ref_media_unavailable)
+
     @Test
     fun `un GIF de fournisseur se dit par son titre, jamais une bulle vide`() {
-        val media = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-qui-danse", "Chat qui danse", 320, 240))!!
-        val gif = content(MessageSticker(ref = media.toJson())).copy(images = emptyList(), sticker = BubbleStickerSpec(MessageSticker(ref = media.toJson()), null))
-        compose.setContent { MeeshyTheme { MessageBubble(content = gif) } }
+        compose.setContent { MeeshyTheme { MessageBubble(content = gif("Chat qui danse")) } }
         compose.onNodeWithContentDescription("Chat qui danse").assertExists()
+    }
+
+    @Test
+    fun `un GIF sans titre se dit GIF`() {
+        show(gif(""), Resolver())
+        compose.onNodeWithContentDescription("GIF").assertExists()
+    }
+
+    @Test
+    fun `un GIF en attente montre sa carte sans se dire indisponible, un GIF qui manque le dit`() {
+        val answer = CompletableDeferred<ByteArray?>()
+        show(gif("Chat qui danse"), Resolver(found = { answer.await() }))
+        compose.onNodeWithText(unavailable, useUnmergedTree = true).assertDoesNotExist()
+        answer.complete(null)
+        compose.waitForIdle()
+        compose.onNodeWithText(unavailable, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `un GIF deja resolu se peint sans rien redemander`() {
+        show(gif("Chat qui danse"), Resolver(kept = Base64.getDecoder().decode(ONE_PIXEL_GIF), found = { error("rien à redemander") }))
+        compose.waitForIdle()
+        compose.onNodeWithText(unavailable, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val ONE_PIXEL_GIF = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
     }
 }

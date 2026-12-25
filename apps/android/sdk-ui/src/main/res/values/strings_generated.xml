@@ -560,9 +560,11 @@
     <string name="sticker_flat_search_empty">No sticker matches this search</string>
     <string name="sticker_flat_search_prompt">Search: a word, a mood</string>
     <string name="sticker_flat_shop_more">More stickers</string>
+    <string name="sticker_gif_item">GIF</string>
     <string name="sticker_instant_field_heure">Time</string>
     <string name="sticker_instant_field_lieu">Place</string>
     <string name="sticker_instant_field_meteo">Weather</string>
+    <string name="sticker_ref_media_unavailable">GIF unavailable</string>
     <string name="sticker_sheet_close">Close</string>
     <string name="sticker_sheet_instants_hint">What you type appears on the sticker</string>
     <string name="sticker_sheet_instants_lieu">Places</string>

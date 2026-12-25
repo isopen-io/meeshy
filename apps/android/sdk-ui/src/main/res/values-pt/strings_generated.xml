@@ -566,9 +566,11 @@
     <string name="sticker_flat_search_empty">Nenhuma figurinha corresponde a esta busca</string>
     <string name="sticker_flat_search_prompt">Buscar: uma palavra, um humor</string>
     <string name="sticker_flat_shop_more">Mais figurinhas</string>
+    <string name="sticker_gif_item">GIF</string>
     <string name="sticker_instant_field_heure">Hora</string>
     <string name="sticker_instant_field_lieu">Local</string>
     <string name="sticker_instant_field_meteo">Clima</string>
+    <string name="sticker_ref_media_unavailable">GIF indisponível</string>
     <string name="sticker_sheet_close">Fechar</string>
     <string name="sticker_sheet_instants_hint">O que você escreve aparece no sticker</string>
     <string name="sticker_sheet_instants_lieu">Lugares</string>

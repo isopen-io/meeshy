@@ -10,6 +10,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -22,6 +23,7 @@ import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.sdk.model.sticker.MeeStickerCatalog
 import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
+import me.meeshy.ui.R
 import me.meeshy.ui.component.bubble.largeEmojiTextStyle
 import me.meeshy.ui.component.game.MeeFigure
 
@@ -64,7 +66,7 @@ public fun MessageStickerArtwork(
             modifier = framed.size(side),
         )
         is StickerRenderSource.Provider -> StickerBoxLaw.providerBox(source.media.width, source.media.height, side.value).let { box ->
-            ProviderMediaCard(title = source.media.title, modifier = framed.size(box.width.dp, box.height.dp))
+            ProviderMediaArtwork(source.media, animates, framed.size(box.width.dp, box.height.dp))
         }
         is StickerRenderSource.Emoji -> Box(framed, contentAlignment = Alignment.Center) {
             Text(source.emoji, style = largeEmojiTextStyle(with(LocalDensity.current) { StickerBoxLaw.EMOJI_GLYPH_DP.dp.toSp() }))
@@ -76,7 +78,7 @@ public fun MessageStickerArtwork(
 @Composable
 private fun messageStickerLabel(spec: BubbleStickerSpec): String {
     val sticker = spec.sticker
-    sticker.providerMedia?.let { return it.title }
+    sticker.providerMedia?.let { return it.title.ifEmpty { stringResource(R.string.sticker_gif_item) } }
     MeeStickerCatalog.sticker(sticker.templateId)?.let { return it.title }
     MeeInstantCatalog.instant(sticker.templateId)?.let { instant ->
         val words = sticker.slots.values.filter { it.isNotBlank() }

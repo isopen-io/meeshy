@@ -584,9 +584,11 @@
     <string name="sticker_flat_search_empty">لا يوجد ملصق يطابق هذا البحث</string>
     <string name="sticker_flat_search_prompt">ابحث: كلمة أو مزاج</string>
     <string name="sticker_flat_shop_more">المزيد من الملصقات</string>
+    <string name="sticker_gif_item">صورة GIF</string>
     <string name="sticker_instant_field_heure">الساعة</string>
     <string name="sticker_instant_field_lieu">المكان</string>
     <string name="sticker_instant_field_meteo">الطقس</string>
+    <string name="sticker_ref_media_unavailable">GIF غير متاح</string>
     <string name="sticker_sheet_close">إغلاق</string>
     <string name="sticker_sheet_instants_hint">ما تكتبه يظهر على الملصق</string>
     <string name="sticker_sheet_instants_lieu">أماكن</string>

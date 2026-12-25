@@ -2,6 +2,7 @@ package me.meeshy.ui.sticker
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -18,28 +19,39 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * La carte d'un média de fournisseur qui ne se montre pas (encore) — miroir d'iOS `ProviderMediaCard` (#22993) : son
- * titre, aux proportions que la référence porte, jamais une bulle vide. Ce qu'elle dit à TalkBack, l'oeuvre le dit.
+ * titre, et [unavailable] quand il manque. Son titre, l'oeuvre le dit déjà à TalkBack.
  */
 @Composable
-internal fun ProviderMediaCard(title: String, modifier: Modifier = Modifier) {
+internal fun ProviderMediaCard(title: String, unavailable: String?, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
     Box(
         modifier = modifier
             .background(ink.copy(alpha = CARD_ALPHA), RoundedCornerShape(MeeshyRadius.smPlus))
-            .padding(MeeshySpacing.sm)
-            .clearAndSetSemantics {},
+            .padding(MeeshySpacing.sm),
         contentAlignment = Alignment.Center,
     ) {
-        if (title.isNotEmpty()) {
-            Text(
-                text = title,
-                color = ink,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                maxLines = TITLE_LINES,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (title.isNotEmpty()) {
+                Text(
+                    text = title,
+                    color = ink,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = TITLE_LINES,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            if (unavailable != null) {
+                Text(
+                    text = unavailable,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
         }
     }
 }

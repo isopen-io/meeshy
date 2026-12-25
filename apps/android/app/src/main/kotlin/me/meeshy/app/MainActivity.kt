@@ -164,6 +164,8 @@ import me.meeshy.sdk.media.NetworkConditionMonitor
 import me.meeshy.ui.component.bubble.BubbleMediaAutoDownload
 import me.meeshy.ui.component.viewer.AlreadyInPhoneHost
 import me.meeshy.ui.component.bubble.LocalBubbleMediaAutoDownload
+import me.meeshy.sdk.integrations.ProviderMediaResolving
+import me.meeshy.ui.sticker.LocalProviderMedia
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -174,6 +176,10 @@ class MainActivity : ComponentActivity() {
      */
     @Inject
     lateinit var floatingButtonPositions: FloatingButtonPositionStore
+
+    /** Les GIF et stickers KLIPY, résolus chez le lecteur (#22993) : [LocalProviderMedia] le fournit à toute bulle. */
+    @Inject
+    lateinit var providerMedia: ProviderMediaResolving
 
     /** La base d'API configuree : [LocalMediaBaseUrl] la fournit a tous les avatars (#12569). */
     @Inject
@@ -511,6 +517,7 @@ class MainActivity : ComponentActivity() {
                         LocalProfileGameSlot provides gameSlot,
                         LocalVideoPictureInPicture provides videoPictureInPicture,
                         LocalBubbleMediaAutoDownload provides bubbleMediaPolicy,
+                        LocalProviderMedia provides providerMedia,
                     ) {
                         accessibilityLocals.Provide {
                             ProvideRootSplash {
