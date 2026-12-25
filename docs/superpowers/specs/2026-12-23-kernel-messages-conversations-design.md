@@ -119,7 +119,8 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 - **La marque** est le champ facultatif `object`, au premier niveau du manifeste scellé (§ 3). Seule une copie marquée peut partir. Deux doublons d'avant cette version restent, visibles, jusqu'à un geste.
 - **Celle qui reste** : l'ajout avec code, sinon la copie sans marque, sinon le plus petit `_id`.
 - **Un message modifié entre deux gardes** est le même objet dans une autre version : les deux copies restent. Une traduction, une piste traduite, une transcription ou des votes en plus ne font pas une autre version ; ceux que seule la copie retirée portait partent avec elle.
-- **Au moindre doute, les deux restent** : marque douteuse, clé écrite deux fois, champ d'une version plus récente, pièce de rôle inconnu, octets différents, relecture incomplète.
+- **Au moindre doute, les deux restent** : média illisible, clé écrite deux fois, champ d'une version plus récente sur la copie qui partirait, pièce de rôle inconnu, octets différents, relecture incomplète.
+- **Une copie à marque douteuse ne part jamais et n'en fait partir aucune, à une exception près** : ajoutée avec code, elle fait partir la copie marquée ajoutée sans code. Le code prouve d'où elle vient ; sa marque n'y ajoute rien.
 
 **Un code propre sur Images ne couvre pas une photo gardée dans un message.** Défaut choisi : elle s'ouvre avec le code du Kernel, comme le reste du message. Garder ce message est un autre geste, et le code d'un dossier protège ce qui est dans ce dossier. L'app le dit aux deux endroits : dans le réglage du code propre, **« Les photos gardées dans un message s'ouvrent avec le code du Kernel »** ; et au moment de garder, si Images, Vidéos, Documents ou Audio a son code.
 Écarté : demander le code d'Images pour garder un message qui porte une photo. C'est la seule fermeture réelle, mais elle impose deux codes pour un geste courant.
@@ -386,8 +387,9 @@ object    : "message:<messageId>" | "post:<postId>" | "community:<communityId>" 
 ```
 
 **La marque `object`** (#26485) vaut pour les éléments gardés et pour les médias. Elle ne figure que dans le manifeste scellé, et `kept.v` reste à 1.
-- **Mal typée, elle vaut absente pour la lecture** : l'élément reste lisible. Swift doit donc la décoder sans échouer. Pour la loi, elle est « douteuse » : elle ne provoque aucun retrait.
+- **Mal typée, elle vaut absente pour la lecture** : l'élément reste lisible. Swift doit donc la décoder sans échouer. Pour la loi, elle est « douteuse » : sa ligne ne part jamais, et ne fait partir une copie marquée sans code que si elle-même fut ajoutée avec code (D2).
 - L'identité d'un élément gardé se lit dans `body.ref`, jamais dans la marque. Celle d'un média est l'empreinte recalculée, sinon la marque.
+- Un média sans nom, type, taille ou date valide, dont un champ facultatif est mal typé, ou dont la taille contredit le nombre de parts, est illisible : il n'a pas d'objet, et aucune copie ne lui cède.
 - L'empreinte d'un média : SHA-256 de la suite des SHA-256 de ses parts en clair de 7 Mio, en base64url sans remplissage.
 - Le bourrage la compte. Si elle seule faisait dépasser 1 Mio, elle s'omet : l'élément se garde sans marque.
 

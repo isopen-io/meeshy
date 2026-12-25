@@ -48,6 +48,19 @@ Audit d'`auditeur-adversarial` du même jour, « bloquant », corrigé dans le l
 | Aucun manifeste complet dans les vecteurs | **Corrigé.** Message complet, sticker, photo avec vignette et vidéo avec durée. |
 | Règles sans vecteur | **Corrigé.** Choix en plus, sondage ou sticker d'un seul côté, latitude seule. |
 
+### Ce que les deux relectures suivantes ont changé
+
+Relectures indépendantes du même jour, « bloquant » sur le premier point.
+
+| Point | Réponse |
+|---|---|
+| Un média illisible (`{}`, nom en nombre, taille qui contredit ses parts) recevait un objet : une bonne photo lui cédait | **Corrigé.** Un média que les apps n'ouvrent pas n'a pas d'objet. La loi valide son manifeste, comme `readKernelKept` valide un gardé. |
+| Les specs disaient qu'une marque douteuse ne provoque aucun retrait | **Corrigé dans les textes.** Une exception, voulue : ajoutée avec code, la ligne douteuse fait partir une copie marquée ajoutée sans code. |
+| Même `_id`, deux `clientItemId` : retirer l'une retirait celle qui reste | **Corrigé.** Une ligne ne cède jamais à une ligne de même `_id`. |
+| « Vide vaut absent » et le genre de la marque d'un média sans vecteur | **Corrigé** : un vecteur pour chaque règle. |
+| Conversion d'un dépôt sans vecteur | **Corrigé.** Les lignes des vecteurs disent ce qui a ouvert la clé (`openedBy`) ; chaque plateforme en tire « avec code ». |
+| Un sticker aux `slots: {}` | Verdict écrit : la ligne ne cède jamais. Un double reste, rien ne se perd. |
+
 ### Conséquences
 
 - **Une réponse peut rester en double.** Le texte de sa citation est celui que l'app affichait, donc parfois traduit entre deux gardes, et sa date manque quand le message cité n'était pas en mémoire. Un double visible vaut mieux qu'une perte.
