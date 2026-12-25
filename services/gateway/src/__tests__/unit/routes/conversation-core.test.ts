@@ -2050,7 +2050,7 @@ describe('registerCoreRoutes', () => {
     // ── Régime STRICT (2026-08-25) — mêmes témoins que la liste ─────────────
     describe('présence des participants sur le détail (régime strict)', () => {
       const LAST_SEEN = new Date('2026-08-22T10:00:00.000Z');
-      const servedParticipant = () => makeDetailParticipant({ isOnline: true, lastActiveAt: LAST_SEEN });
+      const servedParticipant = () => makeDetailParticipant({ user: { id: OTHER_USER_ID, username: 'bob', isOnline: true, lastActiveAt: LAST_SEEN } });
       const anonymousParticipant = () =>
         makeDetailParticipant({ id: 'participant-anon', userId: null, type: 'anonymous', displayName: 'Anon', user: null, isOnline: true, lastActiveAt: LAST_SEEN });
 

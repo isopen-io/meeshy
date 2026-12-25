@@ -11,7 +11,7 @@ import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from 
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { logWarn } from '../../utils/logger';
-import { participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
+import { participantActivity, participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
 import {
@@ -36,7 +36,6 @@ import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils
 import { resolveListCursor } from './list-cursor';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceFor, viewerFromRequest } from '../users/presence-gate';
-import { participantActivity } from './participant-activity';
 import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagination';
 import { sendWithETag } from '../../utils/etag';
 import { resolveVisibleLastMessages } from '../../services/resolveVisibleLastMessage';

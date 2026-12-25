@@ -8,6 +8,10 @@
  * lit deux fois — en Ami (le témoin) et en Proche (le contrôle, qui prouve que
  * la donnée du fixture ARRIVE au porteur et que son absence n'est pas vide).
  *
+ * Les lignes portent la forme RÉELLE d'un compte inscrit (#26479) : son activité
+ * vit sur `User`, et sa ligne `Participant` en reste au jour de son arrivée. Le
+ * double ne rend du compte que les colonnes que la route DEMANDE.
+ *
  * L'assertion porte sur TOUTE la charge : la date de dernière activité de
  * l'ami, sous quelque clé qu'elle voyage, n'en sort pas.
  *
@@ -177,7 +181,20 @@ const friendUser = (extra: Record<string, unknown> = {}) => ({
   firstName: 'Bob',
   lastName: 'Jones',
   avatar: null,
+  isOnline: true,
+  lastActiveAt: LAST_SEEN,
   ...extra,
+});
+
+/** Ce que la base rend d'un participant : du compte, les seules colonnes demandées. */
+const askedOf = (row: any, participantArgs: any) => {
+  const asked = (participantArgs?.include ?? participantArgs?.select)?.user?.select;
+  if (!asked || !row.user) return row;
+  return { ...row, user: Object.fromEntries(Object.entries(row.user).filter(([column]) => asked[column])) };
+};
+const rosterAsked = (conversation: any, args: any) => ({
+  ...conversation,
+  participants: conversation.participants.map((row: any) => askedOf(row, (args.include ?? args.select).participants)),
 });
 
 describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les routes de conversation', () => {
@@ -211,8 +228,8 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
         {
           id: FRIEND_PARTICIPANT_ID, userId: FRIEND_ID, conversationId: CONV_ID, type: 'user', displayName: 'Bob',
           avatar: null, role: 'member', language: 'fr', nickname: null, joinedAt: JOINED, isActive: true,
-          isOnline: true, lastActiveAt: LAST_SEEN,
-          user: friendUser({ isOnline: true, lastActiveAt: LAST_SEEN }),
+          isOnline: false, lastActiveAt: JOINED,
+          user: friendUser(),
         },
       ],
       messages: [
@@ -221,8 +238,8 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
           isBlurred: false, isViewOnce: false, effectFlags: 0, expiresAt: null, attachments: [], _count: { attachments: 0 },
           sender: {
             id: FRIEND_PARTICIPANT_ID, userId: FRIEND_ID, displayName: 'Bob', avatar: null, type: 'user',
-            isOnline: true, lastActiveAt: LAST_SEEN,
-            user: friendUser({ isOnline: true, lastActiveAt: LAST_SEEN }),
+            isOnline: false, lastActiveAt: JOINED,
+            user: friendUser(),
           },
         },
       ],
@@ -279,18 +296,18 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
   describe('GET /conversations/:id — participants du détail', () => {
     const friendDetailParticipant = () => ({
       id: FRIEND_PARTICIPANT_ID, userId: FRIEND_ID, type: 'user', displayName: 'Bob', avatar: null, role: 'member',
-      permissions: null, isActive: true, isOnline: true, lastActiveAt: LAST_SEEN, joinedAt: JOINED,
+      permissions: null, isActive: true, isOnline: false, lastActiveAt: JOINED, joinedAt: JOINED,
       user: friendUser(),
     });
 
     const detail = async () => {
       const prisma: any = {
         conversation: {
-          findFirst: jest.fn<any>().mockResolvedValue({
+          findFirst: jest.fn<any>(async (args: any) => rosterAsked({
             id: CONV_ID, type: 'group', title: 'Le salon', identifier: 'mee_salon', isActive: true,
             createdAt: JOINED, updatedAt: JOINED, lastMessageAt: JOINED, banner: null, avatar: null, communityId: null,
             participants: [friendDetailParticipant()], userPreferences: [], _count: { participants: 2 },
-          }),
+          }, args)),
         },
         participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: VIEWER_PARTICIPANT_ID, role: 'member' }) },
         user: { findUnique: jest.fn<any>().mockResolvedValue({ birthDate: null }) },
@@ -323,7 +340,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
     const updatedConversation = () => ({
       id: CONV_ID, identifier: 'mee_salon', type: 'group', title: 'Nouveau titre', avatar: null, banner: null,
       participants: [
-        { id: FRIEND_PARTICIPANT_ID, userId: FRIEND_ID, isActive: true, isOnline: true, lastActiveAt: LAST_SEEN, user: friendUser() },
+        { id: FRIEND_PARTICIPANT_ID, userId: FRIEND_ID, isActive: true, isOnline: false, lastActiveAt: JOINED, user: friendUser() },
       ],
     });
 
@@ -334,7 +351,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
             id: VIEWER_PARTICIPANT_ID, userId: VIEWER_ID, role: 'admin', isActive: true, conversation: { type: 'group' },
           }),
         },
-        conversation: { update: jest.fn<any>().mockResolvedValue(updatedConversation()), findUnique: jest.fn<any>() },
+        conversation: { update: jest.fn<any>(async (args: any) => rosterAsked(updatedConversation(), args)), findUnique: jest.fn<any>() },
         conversationShareLink: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
         message: { create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: 'sys-1', ...data })) },
         $transaction: jest.fn((ops: any) => Promise.all(ops)),
@@ -364,9 +381,9 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
 
   const friendRow = (extra: Record<string, unknown> = {}) => ({
     id: FRIEND_PARTICIPANT_ID, conversationId: CONV_ID, userId: FRIEND_ID, type: 'user', displayName: 'Bob', avatar: null,
-    role: 'member', language: 'fr', isActive: true, isOnline: true, lastActiveAt: LAST_SEEN, joinedAt: JOINED,
+    role: 'member', language: 'fr', isActive: true, isOnline: false, lastActiveAt: JOINED, joinedAt: JOINED,
     permissions: { canSendMessages: true, canSendFiles: true, canSendImages: true },
-    user: friendUser({ role: 'USER', isOnline: true, lastActiveAt: LAST_SEEN, isActive: true, deactivatedAt: null, createdAt: JOINED, updatedAt: JOINED }),
+    user: friendUser({ role: 'USER', isActive: true, deactivatedAt: null, createdAt: JOINED, updatedAt: JOINED }),
     ...extra,
   });
 
@@ -375,7 +392,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
       const prisma: any = {
         participant: {
           findFirst: jest.fn<any>().mockResolvedValue({ id: VIEWER_PARTICIPANT_ID, role: 'admin', userId: VIEWER_ID }),
-          findMany: jest.fn<any>().mockResolvedValue([friendRow()]),
+          findMany: jest.fn<any>(async (args: any) => [askedOf(friendRow(), args)]),
           count: jest.fn<any>().mockResolvedValue(2),
         },
         conversation: { findUnique: jest.fn<any>().mockResolvedValue({ communityId: null }) },
@@ -408,7 +425,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
       const prisma: any = {
         participant: {
           findFirst: jest.fn<any>()
-            .mockResolvedValueOnce(friendRow({ user: friendUser({ deactivatedAt: null }) }))
+            .mockImplementationOnce(async (args: any) => askedOf(friendRow({ user: friendUser({ deactivatedAt: null }) }), args))
             .mockResolvedValueOnce({ role: 'member' }),
         },
         conversationShareLink: { findUnique: jest.fn<any>().mockResolvedValue(null) },
@@ -447,7 +464,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
             .mockResolvedValueOnce({ id: VIEWER_PARTICIPANT_ID, userId: VIEWER_ID, role: 'creator', isActive: true, user: { id: VIEWER_ID, role: 'USER' } })
             .mockResolvedValueOnce(friendRow({ role: 'member' })),
           update: jest.fn<any>().mockResolvedValue({}),
-          findUnique: jest.fn<any>().mockResolvedValue(friendRow({ role: 'admin' })),
+          findUnique: jest.fn<any>(async (args: any) => askedOf(friendRow({ role: 'admin' }), args)),
         },
         conversation: { findUnique: jest.fn<any>().mockResolvedValue({ isActive: true, closedAt: null }) },
       };
@@ -492,7 +509,7 @@ describe('#13928 — un Ami voit « en ligne », jamais lastActiveAt, sur les ro
           findMany: jest.fn<any>().mockResolvedValue([]),
           create: jest.fn<any>().mockResolvedValue(friendRow({ user: friendUser() })),
           // #4557 — l'invitation relit la ligne écrite par l'admission partagée.
-          findUnique: jest.fn<any>().mockResolvedValue({ anonymousSession: null, ...friendRow({ user: friendUser() }) }),
+          findUnique: jest.fn<any>(async (args: any) => askedOf({ anonymousSession: null, ...friendRow({ user: friendUser() }) }, args)),
           update: jest.fn<any>(),
         },
         message: { create: jest.fn<any>().mockImplementation(async ({ data }: any) => ({ id: 'sys-1', ...data })) },

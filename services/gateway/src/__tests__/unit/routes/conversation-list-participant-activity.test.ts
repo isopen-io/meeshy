@@ -48,7 +48,7 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
   },
 }));
 
-import { participantActivity } from '../../../routes/conversations/participant-activity';
+import { participantActivity } from '@meeshy/shared/utils/participant-helpers';
 import { registerConversationListRoute } from '../../../routes/conversations/core-list';
 
 const entree = new Date('2026-10-01T17:32:40.000Z');

@@ -36,7 +36,7 @@ import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { viewerFromRequest } from '../users/presence-gate';
-import { gateParticipantsPresence } from './participants-presence';
+import { gateParticipantsPresence, type ServedParticipation } from './participants-presence';
 import {
   generateConversationIdentifier,
   generateCompactConversationIdentifier,
@@ -772,7 +772,9 @@ export function registerUpdateConversationRoute(
                 username: true,
                 displayName: true,
                 avatar: true,
-                banner: true
+                banner: true,
+                isOnline: true,
+                lastActiveAt: true
               }
             }
           }
@@ -791,7 +793,7 @@ export function registerUpdateConversationRoute(
       // sorties ci-dessous, car une porte posée sur une seule n'est pas une
       // porte, et la branche « rien à écrire » rend les mêmes lignes.
       const updatePresenceViewer = viewerFromRequest(request);
-      const gatePresence = <P extends { userId: string | null; isOnline: boolean | null; lastActiveAt: Date | null }>(
+      const gatePresence = <P extends ServedParticipation>(
         participants: P[]
       ) => gateParticipantsPresence({ prisma, viewer: updatePresenceViewer }, participants);
 
