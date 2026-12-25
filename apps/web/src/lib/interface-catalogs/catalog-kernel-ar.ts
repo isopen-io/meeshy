@@ -206,6 +206,10 @@ const arKernel = {
   'kernel.web.space.tile': 'وسائط من {0}',
   'kernel.web.space.attached': 'مرفق، رقم {0}',
   'kernel.web.space.more': 'عرض المزيد',
+  'kernel.web.space.tabs': 'ما لديّ في Meeshy',
+  'kernel.web.space.join': 'إرفاق ({0})',
+  'kernel.export.warning': 'تخرج النسخة من الـ Kernel: لم تعد محمية.',
+  'kernel.web.exportReadable': 'سيتمكن خادم Meeshy من قراءتها.',
   'kernel.web.space.joinFailed': 'تعذّر إرفاق هذا الملف',
 } as const satisfies KernelCatalog;
 

@@ -21,7 +21,7 @@ afterAll(() => releaseHappyDomIfRegistered());
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType: 'image/jpeg', fileUrl: `/uploads/${id}.jpg`, thumbnailUrl: null, originalName: `${id}.jpg`, origin: { createdAt: '2026-12-02T10:00:00.000Z' }, ...over });
 
-async function panel(options: { readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown> } = {}) {
+async function panel(options: { readonly hasKernel?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown> } = {}) {
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
@@ -35,6 +35,7 @@ async function panel(options: { readonly attached?: readonly string[]; readonly 
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
+    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
   };
   const host = await mounter.mount(
     <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => undefined} />,
@@ -76,6 +77,15 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     await s.press('[data-scene-kind="reel"]');
     await s.until('les réels', () => s.asked.some((path) => path.includes('kind=reel')));
     expect(s.asked[1]).toContain('cursor=c2');
+  });
+
+  test('sans Kernel servi, pas d’onglet ; servi, il s’ouvre et en sortir rend Meeshy', async () => {
+    expect((await panel()).host.querySelector('[data-own-tab]')).toBeNull();
+    const s = await panel({ hasKernel: true });
+    await s.press('[data-own-tab="kernel"]');
+    expect(s.host.querySelector('[data-scene-kind]')).toBeNull();
+    await s.press('[data-page]');
+    expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-scene-kind]') === null]).toEqual([null, false]);
   });
 
   test('un média qui ne descend pas le dit, une liste en panne se redemande', async () => {

@@ -9,12 +9,22 @@ import type { PendingAttachment, PendingMark } from '@/lib/send/attachments';
 
 import type { ComposerAttachmentPanelProps } from './composer-attachment-panel';
 
+const LazyKernelPage = lazy(async () => {
+  const [{ default: Page }, { kernelSession }, { useKernelAccount }] = await Promise.all([import('./composer-kernel-page'), import('@/lib/kernel/kernel'), import('./kernel/use-kernel-account')]);
+  return {
+    default: function AccountKernelPage(props: Omit<Parameters<typeof Page>[0], 'session' | 'names' | 'sendPasswordLink'>) {
+      const { names, sendPasswordLink } = useKernelAccount();
+      return <Page {...props} session={kernelSession} names={names} sendPasswordLink={sendPasswordLink} />;
+    },
+  };
+});
+
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
   const language = currentInterfaceLanguage();
-  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client')]);
+  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { kernelOffer }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
   await loadKernelCatalog(language);
-  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece };
+  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, Page: LazyKernelPage } };
   const text = kernelTextOf(language);
   return { default: (props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) => <Panel {...props} deps={deps} text={text} /> };
 });

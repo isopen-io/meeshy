@@ -194,6 +194,10 @@ const deKernel = {
   'kernel.web.space.tile': 'Medium vom {0}',
   'kernel.web.space.attached': 'Angehängt, Nummer {0}',
   'kernel.web.space.more': 'Mehr anzeigen',
+  'kernel.web.space.tabs': 'Was ich in Meeshy habe',
+  'kernel.web.space.join': 'Anhängen ({0})',
+  'kernel.export.warning': 'Die Kopie verlässt den Kernel: Sie ist nicht mehr geschützt.',
+  'kernel.web.exportReadable': 'Der Meeshy-Server kann sie lesen.',
   'kernel.web.space.joinFailed': 'Diese Datei konnte nicht angehängt werden',
 } as const satisfies KernelCatalog;
 

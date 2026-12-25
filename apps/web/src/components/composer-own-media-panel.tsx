@@ -1,11 +1,12 @@
 import { useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
 import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import type { HttpTransport } from '@/lib/api/http';
 import { mediaLibraryQueryOptions, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -20,6 +21,14 @@ export type OwnMediaDeps = {
   readonly client: QueryClient;
   readonly transport: Pick<HttpTransport, 'request'>;
   readonly fetchPiece: (media: SceneMedia) => ReturnType<typeof fetchPiece>;
+  readonly kernel: OwnKernel;
+};
+
+/** My Kernel, s'il est servi à ce compte ; sa page et son moteur ne se chargent qu'en ouvrant l'onglet. */
+export type OwnKernel = {
+  readonly isOffered: () => boolean;
+  readonly prepare: () => Promise<void>;
+  readonly Page: ComponentType<PageProps & { readonly onExit: () => void }>;
 };
 
 export type OwnMediaPanelProps = {
@@ -157,16 +166,47 @@ function NextPage({ isLoading, onReach }: { readonly isLoading: boolean; readonl
   );
 }
 
+/** Une passerelle sans Kernel ⇒ pas d'onglet ; la réponse peut arriver pendant que le panneau est ouvert. */
+function useKernelOffered({ isOffered, prepare }: OwnKernel): boolean {
+  const [offered, setOffered] = useState(isOffered);
+  useEffect(() => {
+    let isHere = true;
+    void prepare().then(() => isHere && setOffered(isOffered()));
+    return () => {
+      isHere = false;
+    };
+  }, [isOffered, prepare]);
+  return offered;
+}
+
+type Tab = 'meeshy' | 'kernel';
+/** Deux noms de marque : les mêmes dans toutes les langues. */
+const TABS: readonly { readonly id: Tab; readonly title: string; readonly marker: { readonly name: 'data-own-tab'; readonly value: string } }[] = [
+  { id: 'meeshy', title: 'Meeshy', marker: { name: 'data-own-tab', value: 'meeshy' } },
+  { id: 'kernel', title: 'My Kernel', marker: { name: 'data-own-tab', value: 'kernel' } },
+];
+
 /** Ce que j'ai déjà dans Meeshy, sous la barre de saisie : le panneau reste ouvert pendant qu'on choisit. */
 export default function OwnMediaPanel({ text, onBack, ...page }: OwnMediaPanelProps) {
+  const { Page } = page.deps.kernel;
+  const isOffered = useKernelOffered(page.deps.kernel);
+  const [tab, setTab] = useState<Tab>('meeshy');
+  const shown = isOffered ? tab : 'meeshy';
   return (
     <KernelTextProvider value={text}>
       <section data-own-media className="flex flex-col" style={{ maxHeight: 'min(56dvh, 520px)' }}>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
-          <MeeshyPage {...page} />
+          {shown === 'kernel' ? (
+            <Suspense fallback={null}>
+              <Page {...page} onExit={() => setTab('meeshy')} />
+            </Suspense>
+          ) : (
+            <MeeshyPage {...page} />
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2 px-2 pb-2">
           <HeaderButton glyph={GLYPHS.caretLeft} mirrored label={text.say('kernel.setup.back')} onClick={onBack} data="own-media-back" />
+          {isOffered ? <MeeshySegmented label={text.say('kernel.web.space.tabs')} role="tabs" tone="theme" value={shown} onChange={setTab} options={TABS} className="flex-1" /> : null}
         </div>
       </section>
     </KernelTextProvider>

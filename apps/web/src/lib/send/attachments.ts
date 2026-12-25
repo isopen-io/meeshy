@@ -102,6 +102,8 @@ export function pendingAttachmentOf(
   };
 }
 
+export const isMemoryOnly = ({ memoryOnly }: PendingMark): boolean => memoryOnly === true;
+
 const markOf = (source: PendingMark | undefined): PendingMark => ({
   ...(source?.sourceKey === undefined ? {} : { sourceKey: source.sourceKey }),
   ...(source?.memoryOnly === undefined ? {} : { memoryOnly: source.memoryOnly }),

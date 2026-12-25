@@ -23,7 +23,7 @@ afterAll(() => releaseHappyDomIfRegistered());
 const Probe = () => <output>{useOwnMedia({ isOpen: true, pending: [], onJoin: () => undefined, onLeave: () => undefined }).tile === undefined ? 'absente' : 'offerte'}</output>;
 
 const shown = async (status: 'authenticated' | 'anonymous'): Promise<string | null> => {
-  sessionStore.setState({ session: { status } as never });
+  sessionStore.setState({ session: { status, user: { id: 'u1' } } as never });
   return (await mounter.mount(<Probe />)).textContent;
 };
 

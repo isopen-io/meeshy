@@ -194,6 +194,10 @@ const esKernel = {
   'kernel.web.space.tile': 'Contenido del {0}',
   'kernel.web.space.attached': 'Adjuntado, número {0}',
   'kernel.web.space.more': 'Ver más',
+  'kernel.web.space.tabs': 'Lo que tengo en Meeshy',
+  'kernel.web.space.join': 'Adjuntar ({0})',
+  'kernel.export.warning': 'La copia sale del Kernel: ya no está protegida.',
+  'kernel.web.exportReadable': 'El servidor de Meeshy podrá leerla.',
   'kernel.web.space.joinFailed': 'No se pudo adjuntar este archivo',
 } as const satisfies KernelCatalog;
 

@@ -1,0 +1,141 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+
+import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import { createKernelSession } from '@/lib/kernel/kernel-session';
+import type { PendingMark } from '@/lib/send/attachments';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
+
+import KernelPage from './composer-kernel-page';
+import { KernelTextProvider } from './kernel/kernel-parts';
+
+const mounter = createActMounter();
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await loadKernelCatalog('fr');
+});
+afterEach(() => mounter.unmountAll());
+afterAll(() => releaseHappyDomIfRegistered());
+
+async function page(attached: readonly string[] = [], folderCode?: string) {
+  const bench = await kernelBench();
+  const maker = bench.another();
+  await maker.create(CODE, 'alphanumeric');
+  await maker.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' }));
+  await maker.library.add(secretFile({ name: 'mer.jpg', mimeType: 'image/jpeg', text: 'vague' }));
+  await maker.library.add(secretFile({ name: 'page.html', mimeType: 'text/html', text: '<script>' }));
+  if (folderCode !== undefined) await maker.setOwnCode(folderCode, 'DOCUMENT');
+  await maker.leave();
+  let heard = (): void => undefined;
+  let who = 'u:lea';
+  const session = createKernelSession({ createVault: () => bench.vault, identity: () => who, watchIdentity: (listener) => { heard = listener; return () => undefined; }, watchState: () => () => undefined, document, window });
+  const joined: { readonly name: string; readonly type: string; readonly text: string; readonly mark: PendingMark }[] = [];
+  const seen = { left: [] as string[], exits: 0 };
+  const host = await mounter.mount(
+    <KernelTextProvider value={kernelTextOf('fr')}>
+      <KernelPage
+        session={session}
+        names={['lea']}
+        sendPasswordLink={async () => true}
+        attached={attached}
+        onJoin={(files, markOf) => void Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, text: await file.text(), mark: markOf(file) }))).then((list) => joined.push(...list))}
+        onLeave={(key) => void seen.left.push(key)}
+        onExit={() => void (seen.exits += 1)}
+      />
+    </KernelTextProvider>,
+  );
+  const until = async (fact: string, holds: () => boolean): Promise<void> => {
+    for (let turn = 0; turn < 400 && !holds(); turn += 1) await act(() => settle(5));
+    if (!holds()) throw new Error(`jamais vu : ${fact} — ${host.textContent}`);
+  };
+  const press = async (selector: string): Promise<void> => {
+    await until(selector, () => host.querySelector(selector) !== null);
+    await act(async () => host.querySelector<HTMLElement>(selector)?.click());
+  };
+  const open = async (code = CODE): Promise<void> => {
+    await until('le code', () => host.querySelector('[data-kernel-code-form] input') !== null);
+    mounter.type(host, '[data-kernel-code-form] input', code);
+    await act(async () => host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  };
+  const phase = (): string => bench.vault.store.getState().phase.kind;
+  const become = (next: string): Promise<void> => act(async () => { who = next; heard(); });
+  return { bench, host, joined, seen, until, press, open, phase, become };
+}
+
+const tile = (name: string): string => `[aria-label="${name}"]`;
+
+describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
+  test('avant le code, rien ne transparaît : ni nombre, ni nom, ni vignette', async () => {
+    const s = await page();
+    await s.until('la porte', () => s.host.querySelector('[data-kernel-code-form]') !== null);
+    expect(s.host.querySelector('[data-kernel-entry], [data-kernel-tab], img')).toBeNull();
+    expect(s.host.textContent).not.toMatch(/plage|mer\.jpg|\b[23]\b/);
+  });
+
+  test('on choisit, l’avertissement précède « Joindre », et chaque pièce porte sa source et son interdit de disque', async () => {
+    const s = await page();
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    await s.press(tile('mer.jpg'));
+    const bar = s.host.querySelector('[data-kernel-export]');
+    expect(bar?.textContent).toContain('La copie sort du Kernel : elle n’est plus protégée. Le serveur Meeshy pourra la lire.');
+    expect(bar?.textContent).toContain('Joindre (2)');
+    expect(s.joined).toEqual([]);
+    await s.press('[data-kernel-action="export"]');
+    await s.until('deux pièces', () => s.joined.length === 2);
+    expect(s.joined.map(({ name, type, text, mark }) => [name, type, text, mark.memoryOnly, mark.sourceKey?.startsWith('kernel:')])).toEqual([
+      ['plage.jpg', 'image/jpeg', 'sable', true, true],
+      ['mer.jpg', 'image/jpeg', 'vague', true, true],
+    ]);
+    expect(s.host.querySelector('[data-kernel-export]')).toBeNull();
+  });
+
+  test('un document actif part comme un fichier quelconque', async () => {
+    const s = await page();
+    await s.open();
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.press('[data-kernel-entry]');
+    await s.press('[data-kernel-action="export"]');
+    await s.until('la pièce', () => s.joined.length === 1);
+    expect([s.joined[0]?.name, s.joined[0]?.type]).toEqual(['page.html', 'application/octet-stream']);
+  });
+
+  test('un dossier à code propre demande le sien', async () => {
+    const s = await page([], FOLDER_CODE);
+    await s.open();
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.until('sa porte', () => s.host.textContent?.includes('Saisis le code du dossier') === true);
+    expect(s.host.querySelector('[data-kernel-entry]')).toBeNull();
+  });
+
+  test('quitter l’onglet verrouille tout et oublie ce qui était déchiffré', async () => {
+    const s = await page();
+    await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    await mounter.unmountAll();
+    await settle(20);
+    expect(s.phase()).not.toBe('open');
+    expect(s.bench.vault.store.getState().library.entries).toEqual({});
+    expect(s.bench.gateway.sessions.size).toBe(0);
+  });
+
+  test('une lecture refusée le dit, et rien n’est joint', async () => {
+    const s = await page();
+    await s.open();
+    await s.press(tile('plage.jpg'));
+    [...s.bench.gateway.items.keys()].forEach((id) => s.bench.gateway.answer(`/api/v1/me/kernel/items/${id}/parts/0`, () => s.bench.gateway.refuse(502, 'BAD_GATEWAY')));
+    await s.press('[data-kernel-action="export"]');
+    await s.until('l’alerte', () => s.host.querySelector('[role="alert"]') !== null);
+    expect(s.joined).toEqual([]);
+  });
+
+  test('un autre compte sort de l’onglet', async () => {
+    const s = await page();
+    await s.open();
+    await s.become('u:tom');
+    expect(s.seen.exits).toBe(1);
+  });
+});

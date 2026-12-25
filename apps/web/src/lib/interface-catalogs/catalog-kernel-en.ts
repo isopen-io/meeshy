@@ -194,6 +194,10 @@ const enKernel = {
   'kernel.web.space.tile': 'Media from {0}',
   'kernel.web.space.attached': 'Attached, number {0}',
   'kernel.web.space.more': 'Show more',
+  'kernel.web.space.tabs': 'What I have in Meeshy',
+  'kernel.web.space.join': 'Attach ({0})',
+  'kernel.export.warning': 'The copy leaves the Kernel: it is no longer protected.',
+  'kernel.web.exportReadable': 'The Meeshy server will be able to read it.',
   'kernel.web.space.joinFailed': 'Couldn’t attach this file',
 } as const satisfies KernelCatalog;
 

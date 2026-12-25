@@ -63,6 +63,10 @@ function useBeat(onSubmit: (code: string) => void, clear: () => void) {
   return { held, send };
 }
 
+/** Ce qu'on tape dans un champ, la zone de saisie comprise, n'est jamais un essai de code. */
+const isEditable = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || target.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])'));
+
 function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: CodeEntryProps) {
   const text = useKernelText();
   const [code, setCode] = useState('');
@@ -81,7 +85,7 @@ function PinPad({ busy = false, refusals = 0, label, describedBy, onSubmit }: Co
   latest.current = tap;
   useEffect(() => {
     const typed = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) return;
       if (/^\d$/.test(event.key)) latest.current(event.key);
       else if (event.key === 'Backspace') latest.current('delete');
     };

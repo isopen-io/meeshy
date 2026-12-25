@@ -194,6 +194,10 @@ const ptKernel = {
   'kernel.web.space.tile': 'Mídia de {0}',
   'kernel.web.space.attached': 'Anexado, número {0}',
   'kernel.web.space.more': 'Ver mais',
+  'kernel.web.space.tabs': 'O que tenho no Meeshy',
+  'kernel.web.space.join': 'Anexar ({0})',
+  'kernel.export.warning': 'A cópia sai do Kernel: não está mais protegida.',
+  'kernel.web.exportReadable': 'O servidor do Meeshy poderá lê-la.',
   'kernel.web.space.joinFailed': 'Não foi possível anexar este arquivo',
 } as const satisfies KernelCatalog;
 

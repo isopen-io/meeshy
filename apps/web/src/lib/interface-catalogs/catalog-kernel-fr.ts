@@ -192,6 +192,10 @@ const frKernel = {
   'kernel.web.space.tile': 'Média du {0}',
   'kernel.web.space.attached': 'Joint, numéro {0}',
   'kernel.web.space.more': 'Voir la suite',
+  'kernel.web.space.tabs': 'Ce que j’ai dans Meeshy',
+  'kernel.web.space.join': 'Joindre ({0})',
+  'kernel.export.warning': 'La copie sort du Kernel : elle n’est plus protégée.',
+  'kernel.web.exportReadable': 'Le serveur Meeshy pourra la lire.',
   'kernel.web.space.joinFailed': 'Impossible de joindre ce fichier',
 } as const;
 

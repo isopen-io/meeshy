@@ -2,7 +2,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
-import { attachmentPreviewOf } from './attachments';
+import { attachmentPreviewOf, isMemoryOnly } from './attachments';
 import type { DeviceRecords } from './device-records';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
@@ -113,11 +113,15 @@ const revived = (entry: OutboxEntry): OutboxEntry => ({
   message: entry.upload === undefined ? entry.message : { ...entry.message, attachments: entry.upload.files.map(attachmentPreviewOf) },
 });
 
+/** Un envoi qui porte une pièce du Kernel ne s'écrit pas sur l'appareil (#24421) : il part tant que l'onglet vit. */
+const staysInMemory = (entry: OutboxEntry): boolean => entry.upload?.files.some(isMemoryOnly) === true;
+
 const storedOf = (state: OutboxState, mayPersist: (conversationId: string) => boolean): StoredOutbox | undefined => {
   const rows = Object.fromEntries(
     Object.entries(state.entries)
-      .filter(([conversationId, entries]) => entries.length > 0 && mayPersist(conversationId))
-      .map(([conversationId, entries]) => [conversationId, entries.map(withoutLocalPreviews)]),
+      .filter(([conversationId]) => mayPersist(conversationId))
+      .map(([conversationId, entries]) => [conversationId, entries.filter((entry) => !staysInMemory(entry)).map(withoutLocalPreviews)] as const)
+      .filter(([, entries]) => entries.length > 0),
   );
   return Object.keys(rows).length === 0 ? undefined : rows;
 };

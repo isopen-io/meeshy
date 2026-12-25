@@ -42,7 +42,7 @@ const SelectionMark = ({ selected }: { readonly selected: boolean }) => (
   </span>
 );
 
-function GridCell({ entry, selected, onPress }: CellProps) {
+export function GridCell({ entry, selected, onPress }: CellProps) {
   const { name, durationMs } = entry.manifest;
   return (
     <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} onClick={onPress} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
@@ -61,7 +61,7 @@ function GridCell({ entry, selected, onPress }: CellProps) {
   );
 }
 
-function RowCell({ entry, selected, onPress }: CellProps) {
+export function RowCell({ entry, selected, onPress }: CellProps) {
   const text = useKernelText();
   return (
     <button type="button" data-kernel-entry={entry.id} aria-pressed={selected ?? undefined} onClick={onPress} className={`btn-press-fade flex w-full items-center gap-3 rounded-card px-4 py-3 text-start ${FOCUS}`} style={{ ...CARD, minHeight: 60, outlineColor: 'var(--color-ios-brand)' }}>
@@ -110,14 +110,14 @@ function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
   );
 }
 
-function Tabs({ tab, onTab }: { readonly tab: KernelTab; readonly onTab: (tab: KernelTab) => void }) {
+export function KernelTabs({ tab, onTab }: { readonly tab: KernelTab; readonly onTab: (tab: KernelTab) => void }) {
   const text = useKernelText();
   const chips = KERNEL_TABS.map((id) => ({ id, title: text.say(TAB_NAMES[id]), probe: { 'data-kernel-tab': id } as const }));
   return <MeeshyChipRow chips={chips} selection={[tab]} label={text.say('kernel.home.chips')} surface="theme" onChange={(_, tapped) => onTab(KERNEL_TABS.find((id) => id === tapped) ?? 'RECENTS')} />;
 }
 
 /** Entrer dans un dossier à code propre et en sortir : sa clé reste une minute, puis il se referme. */
-function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
+export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
   const readable = useStore(vault.store, (state) => state.readable);
   useEffect(() => {
     void vault.library.loadReadable();
@@ -198,7 +198,7 @@ export function KernelHome({ vault, adding, landing, onAdd, onProblem, onViewing
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-4 py-2" data-kernel-home={tab}>
-      <Tabs tab={tab} onTab={change} />
+      <KernelTabs tab={tab} onTab={change} />
       <AddingList adding={adding} />
       {isClosed ? (
         <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />

@@ -194,6 +194,10 @@ const itKernel = {
   'kernel.web.space.tile': 'Contenuto del {0}',
   'kernel.web.space.attached': 'Allegato, numero {0}',
   'kernel.web.space.more': 'Mostra altro',
+  'kernel.web.space.tabs': 'Ciò che ho in Meeshy',
+  'kernel.web.space.join': 'Allega ({0})',
+  'kernel.export.warning': 'La copia esce dal Kernel: non è più protetta.',
+  'kernel.web.exportReadable': 'Il server di Meeshy potrà leggerla.',
   'kernel.web.space.joinFailed': 'Impossibile allegare questo file',
 } as const satisfies KernelCatalog;
 

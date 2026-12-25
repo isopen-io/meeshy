@@ -337,6 +337,10 @@ describe('un secret en cours de saisie s’oublie quand l’onglet se masque', (
       gateway.answer('/api/v1/me/kernel', () => gateway.refuse(502, 'BAD_GATEWAY'));
       return gateway.refuse(502, 'BAD_GATEWAY');
     });
+    const message = document.body.appendChild(document.createElement('textarea'));
+    for (const digit of FOLDER_DIGITS) await act(async () => void message.dispatchEvent(new KeyboardEvent('keydown', { key: digit, bubbles: true })));
+    message.remove();
+    expect(s.host.querySelector('[data-kernel-dots]')?.getAttribute('data-kernel-dots')).toBe('0');
     for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
     await s.shows('[data-kernel-setup="folder-confirm"]');
     for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
