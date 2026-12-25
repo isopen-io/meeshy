@@ -18,7 +18,8 @@ import { sendSuccess, sendBadRequest, sendUnauthorized, sendInternalError } from
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceFor, viewerFromRequest } from '../users/presence-gate';
 import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
-import { participantAccountClosure } from '@meeshy/shared/utils/participant-helpers';
+import { participantAccountClosure, participantActivity } from '@meeshy/shared/utils/participant-helpers';
+import { withoutAccountActivity } from './participants-presence';
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import type { ConversationParams } from './types';
 import { conversationDetailWithEngagementResponseSchema, loadViewerEngagementsOrEmpty } from './engagement';
@@ -530,7 +531,7 @@ export function registerConversationDetailRoute(
       // fast-json-stringify le strippait du wire : calcul DB coûteux
       // (message.groupBy plein scan à froid, TTL 1h) pour un résultat jeté.
       // Les clients consomment les stats via l'event Socket.IO
-      // `conversation:stats`, qui se recompute seul (updateOnNewMessage).
+      // `conversation:stats`, émis à l'ouverture.
       // Même régime strict que la liste : self/ADMIN+/ami (cf. GET /conversations).
       const chargedParticipants: any[] | undefined = conversation.participants;
       /**
@@ -561,6 +562,7 @@ export function registerConversationDetailRoute(
             return chargedParticipants.map((m: any) => {
               const liveOnline = fastify.presenceChecker?.isOnline(m.userId ?? m.id);
               const vis = presenceFor(detailPresenceViewer, presenceVis, m.userId);
+              const activity = participantActivity(m);
               const profileDecor = participantProfileDecor(startupPackIndex(), m.user);
               /**
                * #20277 — les droits servis sont ceux que la passerelle
@@ -571,10 +573,11 @@ export function registerConversationDetailRoute(
                */
               return {
                 ...participantRowWithServedRights<ConversationDetailParticipantRow>(m),
+                user: withoutAccountActivity(m.user),
                 ...(profileDecor === undefined ? {} : { profileDecor }),
                 ...participantAccountClosure(m),
-                isOnline: vis.showOnline ? (liveOnline === undefined ? m.isOnline : liveOnline) : false,
-                lastActiveAt: vis.showLastSeenTimestamp ? m.lastActiveAt : null
+                isOnline: vis.showOnline ? (liveOnline === undefined ? activity.isOnline : liveOnline) : false,
+                lastActiveAt: vis.showLastSeenTimestamp ? activity.lastActiveAt : null
               };
             });
           })();

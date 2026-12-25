@@ -362,7 +362,7 @@ services:
     environment:
       - GATEWAY_DRAIN_MS=20000
       - DATABASE_TYPE=${DATABASE_TYPE:-MONGODB}
-      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true
+      - DATABASE_URL=mongodb://database-staging:27017/${MONGODB_DATABASE:-meeshy}?replicaSet=rs0&directConnection=true&serverSelectionTimeoutMS=3000
       - REDIS_URL=redis://redis-staging:6379
       - TRANSLATOR_URL=http://translator-staging:8000
       - ZMQ_PUSH_URL=tcp://translator-staging:5555

@@ -10,6 +10,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PostCommentService } from '../../../../services/PostCommentService';
@@ -86,10 +87,10 @@ const makeStore = (options: {
       },
     },
     commentReaction: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findMany: async () => failOr((options.blockersOfViewer ?? []).map((id) => ({ id }))),
       findUnique: async () => failOr({ blockedUserIds: [...(options.blockedByViewer ?? [])] }),
-    },
+    }),
   };
   return new PostCommentService(prisma as unknown as PrismaClient);
 };

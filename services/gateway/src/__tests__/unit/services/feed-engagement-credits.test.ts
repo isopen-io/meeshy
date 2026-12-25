@@ -169,14 +169,14 @@ describe('tool.comment_like — un like, un crédit, par l’un ou l’autre che
     return {
       postComment: {
         findFirst: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID, postId: POST_ID, authorId: AUTHOR_ID }),
-        update: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID, likeCount: 1, reactionSummary: {} }),
+        findUnique: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID, likeCount: 1, reactionSummary: {} }),
       },
       commentReaction: {
         findFirst: jest.fn<any>().mockResolvedValue(alreadyHasThisEmoji ? { id: 'reaction-1' } : null),
         count: jest.fn<any>().mockResolvedValue(0),
-        upsert: jest.fn<any>().mockResolvedValue({ id: 'comment-reaction-rest' }),
-        groupBy: jest.fn<any>().mockResolvedValue([]),
+        create: jest.fn<any>().mockResolvedValue({ id: 'comment-reaction-rest' }),
       },
+      $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
     };
   }
 

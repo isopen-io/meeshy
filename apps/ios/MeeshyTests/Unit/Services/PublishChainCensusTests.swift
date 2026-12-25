@@ -251,7 +251,10 @@ final class PublishChainCensusTests: XCTestCase {
         // DURABLE : `PublicationOriginLocator.cachedOrigin()` le relève sans attente à la mise en file, le
         // dispatcher le recopie (`OutboxDispatcher+Publications`, `PublicationOriginRule.resolved`) et, si la
         // ligne n'en portait pas (médias, lignes anciennes), le relève au départ. `CreatePostBody.originPosition`.
-        XCTAssertEqual(champs(voieEnLigne()).count, 21,
+        // **22 depuis #22821 : `allowKeeping`.** Il traverse la voie DURABLE et naît en amont : le ⋯ du meuble
+        // → `ComposerDocumentDraft.allowingKeeping` → `PublishIntent.allowingKeeping` → `enqueuePostMedia` →
+        // `CreatePostPayload.allowKeeping`, recopié par `withUploadedMedia`.
+        XCTAssertEqual(champs(voieEnLigne()).count, 22,
                        "`CreatePostRequest` (voie EN LIGNE) a changé de taille — ce champ neuf "
                        + "traverse-t-il la voie DURABLE ?")
         // 17 depuis le 2026-09-05 : `mediaAlt`. Il ne NAÎT pas ici — il vient
@@ -288,7 +291,8 @@ final class PublishChainCensusTests: XCTestCase {
         // republiait ouvert sous un nouvel identifiant.
         // **21 depuis le 2026-12-06 : `originPosition`** — la réponse est la même que celle de la voie en ligne
         // juste au-dessus : il vient de la mise en file (`cachedOrigin`) ou du départ (dispatcher), jamais d'ici.
-        XCTAssertEqual(champs(voieDurable()).count, 21,
+        // **22 depuis #22821 : `allowKeeping`** — il vient des quatre maillons nommés juste au-dessus.
+        XCTAssertEqual(champs(voieDurable()).count, 22,
                        "`CreatePostBody` (voie DURABLE) a changé de taille — ce champ neuf "
                        + "vient-il des quatre maillons amont, ou naît-il ici ?")
     }

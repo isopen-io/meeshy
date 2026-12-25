@@ -114,7 +114,8 @@ final class KernelDepositor {
     // MARK: - Envoyer
 
     /// Les éléments l'un après l'autre, jusqu'au premier qui résiste.
-    func deposit(_ items: [KernelIncoming], under pin: KernelDepositPin, for account: String) async -> Ending {
+    func deposit(_ items: [KernelIncoming], under pin: KernelDepositPin, for account: String,
+                 kept: @MainActor (KernelIncoming) -> Void = { _ in }) async -> Ending {
         var ending = Ending()
         for item in items {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
@@ -126,6 +127,7 @@ final class KernelDepositor {
                     started: { _ in isCommitSent.withLock { $0 = false } },
                     mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
                 ending.kept += 1
+                kept(item)
             } catch {
                 ending.error = error
                 ending.isUnsure = isCommitSent.withLock { $0 } && (item.mayBeKept || KernelDepositObstacle.leavesADoubt(error))

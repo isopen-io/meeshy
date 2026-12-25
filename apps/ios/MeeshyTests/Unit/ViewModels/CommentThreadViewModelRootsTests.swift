@@ -168,6 +168,17 @@ final class CommentThreadViewModelRootsTests: XCTestCase {
         XCTAssertEqual(sut.roots.map(\.id), ["c1"])
     }
 
+    /// #26059 — un écran quitté annule sa page : ce n'est ni une panne à dire, ni la fin de la liste.
+    func test_loadMoreRoots_cancelled_isNotAFailure_andKeepsThePagination() async {
+        let (sut, mock, _) = makeSUT(.post("p1"))
+        mock.getCommentsResult = .failure(CancellationError())
+
+        let outcome = await sut.loadMoreRoots()
+
+        XCTAssertEqual(outcome, .skipped)
+        XCTAssertNotEqual(sut.rootsHasMore, false)
+    }
+
     func test_loadRoots_pageSize_isFiftyForAStory_andTwentyForAPostOrAReel() async {
         for (entity, size) in [(CommentThreadEntity.story("s1"), 50), (.post("p1"), 20), (.reel("r1"), 20)] {
             let (sut, mock, _) = makeSUT(entity)

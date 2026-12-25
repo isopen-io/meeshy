@@ -288,6 +288,7 @@ class ConversationLivePatcher @Inject constructor(
             if (conversationDao.find(conversationId) != null) return
             val fetched = conversationApi.getById(conversationId).data ?: return
             val now = System.currentTimeMillis()
+            if (!EndToEndRegime.isEndToEnd(fetched.encryptionMode)) regime.confirmClear(listOf(conversationId))
             database.withTransaction {
                 if (conversationDao.find(conversationId) == null) {
                     conversationDao.upsertAll(listOf(entityOf(fetched, now, previous = null)))

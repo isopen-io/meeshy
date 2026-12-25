@@ -9,6 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { findCachedConversation } from '@/lib/api/conversations';
+import { kernelOffer, keepMediaInKernel } from '@/lib/kernel/kernel-offer';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { conversationEncrypted } from '@/lib/send/share-entry';
 
@@ -118,7 +119,7 @@ export function usePieceMenu(params: {
       return {
         pieces: target.pieces,
         index: target.index,
-        items: pieceMenuItems({ offers, deletable: pieceDeletable({ verdicts: actionsOf(message).verdicts, piece, viewerId }) }),
+        items: pieceMenuItems({ offers, deletable: pieceDeletable({ verdicts: actionsOf(message).verdicts, piece, viewerId }), keeps: kernelOffer.isOffered() }),
         canReact: offers.react,
         positionLabel: piecePositionLabel(piece, target.index, target.pieces.length),
       };
@@ -174,6 +175,11 @@ export function usePieceMenu(params: {
         openSendSheet(
           attachmentSendRequest({ attachment: piece, message, now: Date.now(), sourceEncrypted: conversationEncrypted(findCachedConversation(queryClient, conversationId)) }),
         );
+        return;
+      }
+      if (id === 'pieceKeep') {
+        if (!offers.save || !kernelOffer.isOffered()) return;
+        void keepMediaInKernel({ medias: [piece] }, 'conversation').catch(() => announce(translate(lang, 'media.viewer.offline')));
         return;
       }
       if (id === 'pieceSave') {

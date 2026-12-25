@@ -18,6 +18,9 @@ struct KernelViewerView: View {
     @State private var failed = false
     @State private var attempt = 0
     @State private var progress: Double?
+    @State private var exporting: KernelExport?
+    @State private var confirmsDelete = false
+    @State private var refusal: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -37,12 +40,36 @@ struct KernelViewerView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button(KernelHomeCopy.send) { onSend(data) }
                     }
+                } else {
+                    ToolbarItemGroup(placement: .bottomBar) { actions }
                 }
             }
+        }
+        .modifier(KernelExportFlow(asked: $exporting))
+        .alert(KernelHomeCopy.deleteQuestion(1), isPresented: $confirmsDelete) {
+            Button(KernelHomeCopy.delete, role: .destructive) { Task { await delete() } }
+            Button(KernelHomeCopy.cancel, role: .cancel) {}
+        }
+        .alert(refusal ?? "", isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } })) {
+            Button(String(localized: "kernel.close", defaultValue: "Fermer"), role: .cancel) {}
         }
         .task(id: attempt) { await load() }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())
+    }
+
+    /// Gérer (#22775) : exporter une copie, ou supprimer pour de bon. En mode choisir, « Envoyer » est la seule action.
+    @ViewBuilder private var actions: some View {
+        Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") { exporting = KernelExport([entry], from: model, data: data) }
+        Spacer()
+        Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }
+            .tint(MeeshyColors.error)
+    }
+
+    /// Supprimé, la visionneuse se ferme ; refusé, elle reste et dit pourquoi.
+    private func delete() async {
+        guard await model.deletes(entry) else { return refusal = model.lastError }
+        dismiss()
     }
 
     /// La lecture se lit sur UN contrôle du kit (règle 9) : l'anneau qui avance, puis ↻ qui la rejoue, la taille
@@ -69,7 +96,10 @@ struct KernelViewerView: View {
         failed = false
         progress = nil
         do {
-            data = try await model.content(of: entry) { progress = $0 }
+            let content = try await model.content(of: entry) { progress = $0 }
+            data = content
+            await model.drawMissingPoster(of: entry, from: content)
+            await model.readMissingDuration(of: entry, from: content)
         } catch {
             guard !Task.isCancelled else { return }
             failed = true

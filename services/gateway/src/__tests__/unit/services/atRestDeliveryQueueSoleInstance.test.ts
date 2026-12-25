@@ -257,3 +257,38 @@ describe('#19947 — la déclaration de répliques se lit dans GATEWAY_INSTANCES
     expect(declaredGatewayInstances({ GATEWAY_INSTANCES: '1' })).toBe(1);
   });
 });
+
+describe('#26452 — le premier recensement attend que Redis réponde', () => {
+  const connectingRedis = (clock: { now: number }) => {
+    const { commands: _commands, ...client } = sharedRedis(clock);
+    const listeners: Array<() => void> = [];
+    const link = { ready: false };
+    const guarded = <A extends unknown[], R>(command: (...args: A) => Promise<R>) => (...args: A): Promise<R> =>
+      link.ready ? command(...args) : Promise.reject(new Error("Stream isn't writeable and enableOfflineQueue options is false"));
+    return {
+      becomesReady: () => { link.ready = true; listeners.splice(0).forEach((listener) => listener()); },
+      client: {
+        ...Object.fromEntries(Object.entries(client).map(([name, command]) => [name, guarded(command as never)])),
+        get status() { return link.ready ? 'ready' : 'connecting'; },
+        once: (_event: 'ready', listener: () => void) => { listeners.push(listener); },
+      } as unknown as InstanceCensusClient,
+    };
+  };
+
+  it('atteste l’instance unique dès que Redis est prêt, sans attendre le battement suivant', async () => {
+    const clock = { now: 1_000 };
+    const redis = connectingRedis(clock);
+    const census = new GatewayInstanceCensus({ client: () => redis.client, now: () => clock.now }).start();
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(census.isSoleInstance()).toBe(false);
+
+      redis.becomesReady();
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(census.isSoleInstance()).toBe(true);
+    } finally {
+      await census.stop();
+    }
+  });
+});

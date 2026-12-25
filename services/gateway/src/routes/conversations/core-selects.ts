@@ -278,7 +278,10 @@ export const conversationDetailInclude = {
           // #10713 — chargé, jamais servi tel quel : composé en `profileDecor`.
           equippedAvatarRing: true,
           // #15717 — l'état du COMPTE : composé en `accountClosed`, jamais servi tel quel.
-          isActive: true
+          isActive: true,
+          // #26479 — l'activité du COMPTE : lue par `participantActivity`, jamais servie tel quel.
+          isOnline: true,
+          lastActiveAt: true
         }
       }
     }

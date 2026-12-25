@@ -145,4 +145,20 @@ class MeeshyPasswordFieldTest {
 
         assertThat(tree.children.values.flatMap { it.autofillTypes }).isEmpty()
     }
+
+    /**
+     * Depuis Compose UI 1.8, un champ se déclare au gestionnaire par la sémantique `ContentType`, hors de l'`AutofillTree`.
+     * Lue par son NOM : la clé n'est pas publique dans la version épinglée.
+     */
+    @Test
+    fun `a secret code declares no content type in its semantics either`() {
+        compose.setContent { Host(role = MeeshyPasswordRole.Secret) }
+
+        val declared = compose.onAllNodes(SemanticsMatcher("any node") { true }, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap { node -> node.config.map { it.key.name } }
+
+        assertThat(declared).contains(SemanticsProperties.Password.name)
+        assertThat(declared).doesNotContain("ContentType")
+    }
 }

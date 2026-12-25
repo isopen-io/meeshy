@@ -7,6 +7,7 @@ import { conversationRefusesPlainSignal, E2eeSignalChannelRequiredError } from '
 import { recordConversationActivity } from './conversations/conversationActivity';
 import { advanceOwnClock } from './conversations/ownClock';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
+import { EMOJI_TOTALS, totalsInOrder } from './reactions/reactionBreakdown';
 
 export interface AddAttachmentReactionOptions {
   attachmentId: string;
@@ -216,13 +217,8 @@ export class AttachmentReactionService {
 
   /** Comptes agrégés par emoji pour une pièce jointe. */
   async getReactionSummary(attachmentId: string): Promise<Record<string, number>> {
-    const rows = await this.prisma.attachmentReaction.findMany({
-      where: { attachmentId },
-      select: { emoji: true },
-    });
-    const summary: Record<string, number> = {};
-    for (const r of rows) summary[r.emoji] = (summary[r.emoji] ?? 0) + 1;
-    return summary;
+    const groups = await this.prisma.attachmentReaction.groupBy({ ...EMOJI_TOTALS, where: { attachmentId } });
+    return Object.fromEntries(totalsInOrder(groups).map(({ emoji, count }) => [emoji, count]));
   }
 
   /** Emojis posés par un participant donné sur une pièce jointe. */

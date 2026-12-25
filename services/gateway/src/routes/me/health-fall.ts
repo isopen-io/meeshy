@@ -5,6 +5,7 @@ import { fallRelayDepsOf } from '../../services/fallDetection/fallDeps';
 import { reportFall, respondFall, withdrawFallConsent } from '../../services/fallDetection/fallRelay';
 import { isFallLockBusy } from '../../services/fallDetection/fallStore';
 import { readFallConsentSettings, writeFallConsent } from '../../services/fallDetection/fallSettings';
+import { ensureAlertResendSweep } from '../../socketio/handlers/AlertResendHandler';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
@@ -48,6 +49,7 @@ export default async function healthFallMeRoutes(fastify: FastifyInstance): Prom
     const parsed = fallReportSchema.safeParse(request.body);
     if (!parsed.success) return sendBadRequest(reply, 'Rapport illisible');
     try {
+      ensureAlertResendSweep({ prisma: fastify.prisma, io: relationIoOf(fastify) });
       const outcome = await reportFall(relayOf(), { userId: request.user!.userId, detectedAt: parsed.data.detectedAt });
       if (outcome.kind === 'recorded' || outcome.kind === 'deduplicated') return sendSuccess(reply, { recorded: outcome.kind === 'recorded' });
       const refusal = REFUSAL[outcome.kind];

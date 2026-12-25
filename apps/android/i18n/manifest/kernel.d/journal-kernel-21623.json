@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.opened",
+          "androidName": "kernel_journal_opened",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.openFailed",
+          "androidName": "kernel_journal_openFailed",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.paused",
+          "androidName": "kernel_journal_paused",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.created",
+          "androidName": "kernel_journal_created",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.codeChanged",
+          "androidName": "kernel_journal_codeChanged",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.folderCodeChanged",
+          "androidName": "kernel_journal_folderCodeChanged",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.erased",
+          "androidName": "kernel_journal_erased",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.erasedByOwner",
+          "androidName": "kernel_journal_erasedByOwner",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.erasureBlocked",
+          "androidName": "kernel_journal_erasureBlocked",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.journal.other",
+          "androidName": "kernel_journal_other",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

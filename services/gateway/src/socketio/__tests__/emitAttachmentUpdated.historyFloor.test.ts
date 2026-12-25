@@ -137,12 +137,12 @@ function monde(options: {
 }) {
   const emissions: Emission[] = [];
   const chain = (rooms: string[], excepts: string[]): any => ({
-    to: (room: string) => chain([...rooms, room], excepts),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excepts),
     except: (room: string | string[]) =>
       chain(rooms, [...excepts, ...(Array.isArray(room) ? room : [room])]),
     emit: (event: string, payload: unknown) => { emissions.push({ rooms, excepts, event, payload }); },
   });
-  const io = { to: (room: string) => chain([room], []) };
+  const io = { to: (room: string | string[]) => chain([room].flat(), []) };
 
   const enfile: Array<{ userId: string; entry: any }> = [];
   let audienceReads = 0;

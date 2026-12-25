@@ -419,3 +419,21 @@ describe('acceptPendingFiles — un refus traduit (#22103)', () => {
     expect(capped.refusal).not.toContain('pièces jointes');
   });
 });
+
+describe('une pièce prise dans mon espace Meeshy (#21489, #24421)', () => {
+  const file = new File(['x'], 'passeport.pdf', { type: 'application/pdf' });
+
+  test('elle garde d’où elle vient et son interdit de disque, retouche comprise', () => {
+    const { list } = acceptPendingFiles({ current: [], files: [file], markOf: () => ({ sourceKey: 'kernel:k1', memoryOnly: true }) });
+    expect(list[0]).toMatchObject({ sourceKey: 'kernel:k1', memoryOnly: true });
+    const retouched = replacePendingAttachment(list, list[0]?.localId ?? '', new File(['y'], 'passeport.pdf', { type: 'application/pdf' }));
+    expect(retouched[0]).toMatchObject({ sourceKey: 'kernel:k1', memoryOnly: true });
+    expect(Object.keys(attachmentPreviewOf(retouched[0] ?? pendingAttachmentOf(file)))).not.toContain('sourceKey');
+  });
+
+  test('sans marque, rien ne change', () => {
+    const { list } = acceptPendingFiles({ current: [], files: [file] });
+    expect(Object.keys(list[0] ?? {})).not.toContain('memoryOnly');
+    expect(Object.keys(list[0] ?? {})).not.toContain('sourceKey');
+  });
+});

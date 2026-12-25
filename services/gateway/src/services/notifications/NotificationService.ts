@@ -71,7 +71,7 @@ import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentOrder';
 import { pushCategoryForNotificationType, buildPushHeader, dedupePushSubtitle, pushThreadFields } from './push-header';
 import { contentDetailCategory, contentDetailPushFields } from './content-detail';
 import { servedBannerBody } from './served-banner-body';
-import type { MessageNotificationParams } from './message-notification-params';
+import { MESSAGE_NOTIFICATION_CONVERSATION_SELECT, type MessageNotificationParams } from './message-notification-params';
 import { reactedMessageSynthesis, reactionBody } from './reaction-body';
 import {
   messageLivenessOf,
@@ -820,6 +820,8 @@ export class NotificationService {
      * déclarer.
      */
     liveProtection?: MessageProtectionRow | null;
+    /** Les préférences déjà lues en lot par l'éventail (#26453) ; absentes, elles se lisent ici. */
+    preferences?: NotifPrefs;
   }): Promise<Notification | null> {
     try {
       // SECURITY: Validate notification type
@@ -847,7 +849,7 @@ export class NotificationService {
       // Vérifier les préférences utilisateur avant création — chargées UNE
       // fois et réutilisées par les substitutions showPreview/showSenderName
       // du push (GW7).
-      const notifPrefs = await this.loadNotificationPrefs(params.userId);
+      const notifPrefs = params.preferences ?? (await this.loadNotificationPrefs(params.userId));
       const allowed = await this.shouldCreateNotification(params.userId, params.type, notifPrefs);
       if (!allowed) {
         return null;
@@ -1036,13 +1038,6 @@ export class NotificationService {
             : null;
           const pushBody = banner ? truncateByCodePoints(banner.body, 200) : notificationString(await recipientLang(), 'push.private');
 
-          // F1/D-L1 (#7218) — badge d'icône = CONVERSATIONS non lues (hors
-          // muettes), comme iOS/web-v2 ; `computeConversationUnreadBadge`.
-          // La cloche (`notification:counts`) reste sur les notifications.
-          // `data.unreadCount` alimente le miroir App Group de la NSE.
-          // Best-effort : échec ⇒ push sans badge (comportement historique).
-          const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(this.prisma, params.userId, params.context.conversationId);
-
           notificationLogger.debug('push (APNs/FCM) sending', { userId: params.userId, type: params.type, conversationId: params.context.conversationId ?? 'none' });
           // GW4 — native grouping + actionable banner set by the producer:
           // threadId groups by conversation on iOS; category selects the
@@ -1075,7 +1070,6 @@ export class NotificationService {
               collapseId: params.collapseId,
               ...pushThreadFields({ type: params.type, conversationId: params.context.conversationId }),
               ...(pushCategory ? { category: pushCategory } : {}),
-              ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
               data: {
                 // Identité de la ligne créée : SEULE clé permettant au client
                 // de marquer lu au tap (POST /notifications/:id/read). Sans
@@ -1083,9 +1077,6 @@ export class NotificationService {
                 // login_new_device, password_changed, two_factor_*,
                 // friend_request) restaient non lus à vie après un tap push.
                 notificationId: formatted.id,
-                ...(unreadBadge !== undefined ? { unreadCount: String(unreadBadge) } : {}),
-                // #18910 — le non-lu de CETTE conversation, que le registre Android indexe par conversation.
-                ...(conversationUnread !== undefined ? { conversationUnread: String(conversationUnread) } : {}),
                 type: params.type,
                 conversationId: params.context.conversationId || '',
                 conversationTitle: params.context.conversationTitle || '',
@@ -1191,6 +1182,10 @@ export class NotificationService {
             // pushes are dispatched separately from CallEventsHandler with types: ['voip'].
             types: ['apns', 'fcm'],
             payload: boundedPayload,
+            // F1/D-L1 (#7218) — le badge d'icône compte les CONVERSATIONS non lues (hors muettes), comme
+            // iOS et le web ; la cloche (`notification:counts`) reste sur les notifications.
+            unread: () => conversationUnreadOf(this.prisma, params.userId, params.context.conversationId),
+            ...(notifPrefs ? { preferences: notifPrefs } : {}),
           }).then(async (results) => {
             await this.markPushDelivered(notification.id, results);
           }).catch(err => {
@@ -1420,9 +1415,9 @@ export class NotificationService {
             where: { id: params.senderId },
             select: { username: true, displayName: true, avatar: true },
           }),
-      this.prisma.conversation.findUnique({
+      params.conversation ?? this.prisma.conversation.findUnique({
         where: { id: params.conversationId },
-        select: { title: true, type: true, avatar: true, encryptionMode: true },
+        select: MESSAGE_NOTIFICATION_CONVERSATION_SELECT,
       }),
     ]);
     const sender = resolvedSender;
@@ -1434,7 +1429,7 @@ export class NotificationService {
       return null;
     }
 
-    const recipientPrism = await resolveRecipientPrism(this.prisma, params.recipientUserId, params.conversationId);
+    const recipientPrism = params.recipientContext?.prism ?? (await resolveRecipientPrism(this.prisma, params.recipientUserId, params.conversationId));
     const recipientLang = recipientPrism.lang;
 
     // Cycle 121 — Prisme : DESCENDRE les langues du destinataire dans l'ordre,
@@ -1503,6 +1498,7 @@ export class NotificationService {
     return this.createNotification({
       userId: params.recipientUserId,
       type: params.notificationType ?? 'new_message',
+      preferences: params.recipientContext?.preferences,
       priority: 'normal',
       content,
       collapseId: `conv-${params.conversationId}`,
@@ -3355,10 +3351,10 @@ export class NotificationService {
     // D-L1 (#7218) — même projection que le push de création (conversations
     // non lues, hors muettes) ; voir `computeConversationUnreadBadge`.
     const rowConversationId = (row.context as { conversationId?: unknown } | null)?.conversationId;
-    const { badge: unreadBadge, conversationUnread } = await conversationUnreadOf(
+    const unread = () => conversationUnreadOf(
       this.prisma, userId, typeof rowConversationId === 'string' ? rowConversationId : undefined);
 
-    const data = reproducedPushData({ row, showSenderName, unreadBadge, conversationUnread });
+    const data = reproducedPushData({ row, showSenderName });
     const { conversationId, messageId } = data;
     const link = conversationId
       ? (messageId ? `/conversations/${conversationId}?messageId=${messageId}` : `/conversations/${conversationId}`)
@@ -3387,9 +3383,10 @@ export class NotificationService {
         collapseId: row.id as string,
         ...pushThreadFields({ type: row.type as NotificationType, conversationId }),
         ...(category ? { category } : {}),
-        ...(unreadBadge !== undefined ? { badge: unreadBadge } : {}),
         data,
       },
+      unread,
+      ...(prefs ? { preferences: prefs } : {}),
     });
 
     // Une ligne dont le premier push avait été bloqué (DND, préférences) porte

@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
-import { isBlockedBetween, getBlockedUserIdsAmong, getBlockRelatedUserIds } from '../blocking';
+import { findBlockerIds, isBlockedBetween, getBlockedUserIdsAmong, getBlockRelatedUserIds } from '../blocking';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 function createMockPrisma(findFirstImpl: (args: unknown) => unknown) {
@@ -125,47 +125,71 @@ describe('getBlockedUserIdsAmong', () => {
   });
 });
 
+/** La lecture brute de « qui a bloqué A ? », telle que Mongo la rend. */
+const rawIds = (ids: readonly string[]) => ids.map((id) => ({ _id: { $oid: id } }));
+
+describe('findBlockerIds', () => {
+  it('lit les bloqueurs par une égalité sur le tableau, la seule forme que l\'index sert', async () => {
+    const findRaw = jest.fn(async (_args: unknown) => rawIds(['B', 'C']));
+    const prisma = { user: { findRaw } } as unknown as PrismaClient;
+
+    await expect(findBlockerIds(prisma, 'A')).resolves.toEqual(['B', 'C']);
+    expect(findRaw.mock.calls).toEqual([[{ filter: { blockedUserIds: { $oid: 'A' } }, options: { projection: { _id: 1 } } }]]);
+  });
+
+  it('une lecture en panne LÈVE : jamais une liste vide, qui ouvrirait le blocage', async () => {
+    const findRaw = jest.fn(async () => { throw new Error('mongo down'); });
+    const prisma = { user: { findRaw } } as unknown as PrismaClient;
+
+    await expect(findBlockerIds(prisma, 'A')).rejects.toThrow('mongo down');
+  });
+});
+
 describe('getBlockRelatedUserIds', () => {
   function createMockPrisma(opts: {
-    findManyResult?: Array<{ id: string }>;
+    blockers?: readonly string[];
     findUniqueResult?: { blockedUserIds: string[] } | null;
   }) {
-    const findMany = jest.fn(async (_args: unknown) => opts.findManyResult ?? []);
+    const findRaw = jest.fn(async (_args: unknown) => rawIds(opts.blockers ?? []));
+    const findMany = jest.fn(async (_args: unknown) => []);
     const findUnique = jest.fn(async (_args: unknown) => opts.findUniqueResult ?? null);
-    const prisma = { user: { findMany, findUnique } } as unknown as PrismaClient;
-    return { prisma, findMany, findUnique };
+    const prisma = { user: { findRaw, findMany, findUnique } } as unknown as PrismaClient;
+    return { prisma, findRaw, findMany, findUnique };
   }
 
   it('unions both directions of the block relation', async () => {
     const { prisma } = createMockPrisma({
-      findManyResult: [{ id: 'B' }],
+      blockers: ['B'],
       findUniqueResult: { blockedUserIds: ['C'] },
     });
 
     await expect(getBlockRelatedUserIds(prisma, 'A')).resolves.toEqual(new Set(['B', 'C']));
   });
 
-  it('asks for who-blocked-me WITHOUT an id filter — the whole point of this helper', async () => {
-    // `getBlockedUserIdsAmong` narrows this query with `id: { in: candidateIds }`,
-    // which is correct only while the candidate list is bounded by the audience.
+  it('asks for who-blocked-me WITHOUT an id filter, and never through a full read of the accounts', async () => {
     // This helper exists for the callers whose only candidate list would be the
     // entire connected population, so it must not carry an `id` filter at all.
-    const { prisma, findMany } = createMockPrisma({});
+    // `findMany({ blockedUserIds: { has } })` reads the whole User collection:
+    // Prisma turns it into an `$expr` that no index serves.
+    const { prisma, findRaw, findMany } = createMockPrisma({});
 
     await getBlockRelatedUserIds(prisma, 'A');
 
-    expect(findMany).toHaveBeenCalledTimes(1);
-    const arg = findMany.mock.calls[0][0] as {
-      where: { blockedUserIds: { has: string }; id?: unknown };
-      select: { id: boolean };
-    };
-    expect(arg.where).toEqual({ blockedUserIds: { has: 'A' } });
-    expect(arg.select).toEqual({ id: true });
+    expect(findRaw).toHaveBeenCalledTimes(1);
+    expect((findRaw.mock.calls[0][0] as { filter: unknown }).filter).toEqual({ blockedUserIds: { $oid: 'A' } });
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it.each([['the blockers', 'findRaw'], ['the blocked list', 'findUnique']] as const)('a failed read of %s throws — the caller decides, it is never « no block »', async (_name, method) => {
+    const mock = createMockPrisma({ blockers: ['B'], findUniqueResult: { blockedUserIds: ['C'] } });
+    mock[method].mockRejectedValue(new Error('mongo down') as never);
+
+    await expect(getBlockRelatedUserIds(mock.prisma, 'A')).rejects.toThrow('mongo down');
   });
 
   it('never reports the user as blocking themselves', async () => {
     const { prisma } = createMockPrisma({
-      findManyResult: [{ id: 'A' }],
+      blockers: ['A'],
       findUniqueResult: { blockedUserIds: ['A'] },
     });
 
@@ -182,5 +206,40 @@ describe('getBlockRelatedUserIds', () => {
     const { prisma } = createMockPrisma({ findUniqueResult: { blockedUserIds: [] } });
 
     await expect(getBlockRelatedUserIds(prisma, 'A')).resolves.toEqual(new Set());
+  });
+});
+
+describe('getBlockedUserIdsAmong — au-delà de 50 candidats, la liste n\'est plus envoyée à la base', () => {
+  const crowd = (size: number) => Array.from({ length: size }, (_, i) => `candidate-${i}`);
+  const world = (blockers: readonly string[], blocked: readonly string[]) => {
+    const findRaw = jest.fn(async (_args: unknown) => rawIds(blockers));
+    const findMany = jest.fn(async (args: unknown) => {
+      const { where } = args as { where: { id: { in: string[] } } };
+      return blockers.filter((id) => where.id.in.includes(id)).map((id) => ({ id }));
+    });
+    const findUnique = jest.fn(async (_args: unknown) => ({ blockedUserIds: [...blocked] }));
+    return { prisma: { user: { findRaw, findMany, findUnique } } as unknown as PrismaClient, findRaw, findMany, findUnique };
+  };
+
+  it.each([50, 51, 400])('%i candidats : les deux sens, et rien qui ne soit candidat', async (size) => {
+    const { prisma } = world(['candidate-3', 'outsider'], ['candidate-7', 'stranger']);
+
+    await expect(getBlockedUserIdsAmong(prisma, 'A', [...crowd(size), 'A'])).resolves.toEqual(new Set(['candidate-3', 'candidate-7']));
+  });
+
+  it('51 candidats : aucune lecture ne porte leur liste', async () => {
+    const { prisma, findMany, findRaw } = world([], []);
+
+    await getBlockedUserIdsAmong(prisma, 'A', crowd(51));
+
+    expect(findMany).not.toHaveBeenCalled();
+    expect(findRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('une lecture en panne lève encore', async () => {
+    const { prisma, findRaw } = world([], []);
+    findRaw.mockRejectedValue(new Error('mongo down') as never);
+
+    await expect(getBlockedUserIdsAmong(prisma, 'A', crowd(51))).rejects.toThrow('mongo down');
   });
 });

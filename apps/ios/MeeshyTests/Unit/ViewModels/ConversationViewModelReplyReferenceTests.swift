@@ -76,7 +76,7 @@ final class ConversationViewModelReplyReferenceTests: XCTestCase {
             reportService: MockReportService(),
             messageSocket: MockMessageSocket(),
             dependencies: ConversationDependencies(
-                persistence: MessagePersistenceActor(dbWriter: pool)
+                persistence: MessagePersistenceActor(dbWriter: pool), interfaceLanguages: PinnedInterfaceLanguage(nil)
             )
         )
         sut.start()

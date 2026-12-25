@@ -8,6 +8,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -67,7 +68,7 @@ function fakePrisma(world: World) {
     friendRequest: { findMany: jest.fn(async () => []) },
     userContact: { findMany: jest.fn(async () => []) },
     participant: { findFirst: jest.fn(async () => null), findMany: jest.fn(async () => []) },
-    user: {
+    user: withBlockRawRead({
       // `findUnique` PORTE les blocages du monde (`blockedByMe`) : il gagne sur
       // le délégué, qui n'apporte ici que le `findFirst` du verdict unitaire de
       // la porte du post (#20717).
@@ -78,7 +79,7 @@ function fakePrisma(world: World) {
         return [];
       }),
       findUnique: jest.fn(async () => ({ blockedUserIds: [...(world.blockedByMe ?? [])] })),
-    },
+    }),
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
   };

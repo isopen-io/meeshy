@@ -345,6 +345,8 @@ export function purgeAccountLocalData({
     /* Ses gestes de rangée en attente (#18917) — `rowGesturesStorageKey`. */
     `meeshy.row-gestures.${scope}`,
     `meeshy.search.recent.${scope}`,
+    /* L'épingle de l'ajout au Kernel sans code (#25160) — `kernelDepositPinKey`. */
+    `meeshy.kernel-deposit-pin.${scope}`,
   ]);
   keys
     .filter((key) => exact.has(key) || prefixes.some((prefix) => key.startsWith(prefix)))

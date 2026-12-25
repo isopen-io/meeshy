@@ -5,6 +5,15 @@
  * single CTA is a one-click magic-login link (MagicLinkService) deep-linking
  * into the most-recent conversation. Marks processed notifications with
  * delivery.emailSent = true.
+ *
+ * Un compte à la fois, par identifiant : la mémoire suit une page de notifications, jamais leur total.
+ *
+ * AU PLUS UN PAR PERSONNE ET PAR JOUR (#26478). Les notifications se marquent AVANT l'envoi : un arrêt ou une panne
+ * pendant l'envoi laisse un doute, et le doute n'écrit pas deux fois. Un refus du fournisseur les remet à annoncer.
+ *
+ * LE JOUR SE FAIT UNE FOIS. Il se réserve dans le magasin partagé (`digest:<jour>`) pour quinze minutes, renouvelées
+ * tant que l'envoi avance. Un processus arrêté rend la réservation, un processus tué la laisse expirer : le suivant
+ * reprend, et ceux déjà écrits aujourd'hui sont passés. Un magasin muet ne donne pas la réservation : on réessaie.
  */
 
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -14,14 +23,29 @@ import { isPushOnlyNotificationType } from '../services/notifications/push-only-
 import { visibleNotificationsWhere } from '../services/notifications/visibleNotificationsWhere';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { guardedInterval, guardedTimeout } from '../utils/guarded-timer';
+import { guardedInterval } from '../utils/guarded-timer';
 import { EMAIL_LINK_PATHS, emailSecretLink } from '../utils/email-secret-link';
+import { getCacheStore, type CacheStore } from '../services/CacheStore';
+import { mergeNotificationDelivery } from './notification-delivery';
 
 const logger = enhancedLogger.child({ module: 'NotificationDigestJob' });
 
 const TARGET_HOUR_UTC = 18;
 const BATCH_SIZE = 50;
 const BATCH_DELAY_MS = 1000;
+const ACCOUNTS_PER_PAGE = 200;
+const NOTIFICATIONS_PER_PAGE = 100;
+
+export const DIGEST_CHECK_MS = 5 * 60 * 1000;
+export const DIGEST_LEASE_SECONDS = 15 * 60;
+const LEASE_RENEW_MS = 60 * 1000;
+/** Plus qu'un jour, pour couvrir le jour entier ; borné, pour que le magasin ne garde pas l'historique. */
+const DIGEST_DONE_TTL_SECONDS = 36 * 60 * 60;
+
+export type DigestClaims = Pick<CacheStore, 'setnxStrict' | 'set' | 'del'>;
+
+const claimKeyOf = (day: string): string => `digest:${day}`;
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
 
 type PendingNotification = { context?: unknown };
 
@@ -32,7 +56,7 @@ function conversationIdOf(n: PendingNotification): string | null {
 }
 
 /** Internal deep-link path: most-recent notification's conversation, else list. */
-function resolveDeepLinkPath(pending: PendingNotification[]): string {
+function resolveDeepLinkPath(pending: readonly PendingNotification[]): string {
   const convId = pending.map(conversationIdOf).find((id): id is string => id !== null);
   return convId ? `/conversations/${convId}` : '/conversations';
 }
@@ -52,67 +76,67 @@ function buildMagicUrl(frontendUrl: string, returnPath: string, token: string | 
   return emailSecretLink({ base: frontendUrl, path: EMAIL_LINK_PATHS.magicLink, secret: { token }, query: { returnUrl: returnPath } });
 }
 
-function getMillisecondsUntilNextRun(targetHourUTC: number): number {
-  const now = new Date();
-  const next = new Date(now);
-  next.setUTCHours(targetHourUTC, 0, 0, 0);
-  if (next.getTime() <= now.getTime()) {
-    next.setUTCDate(next.getUTCDate() + 1);
-  }
-  return next.getTime() - now.getTime();
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 interface DeliveryField {
   emailSent?: boolean;
-  emailSentAt?: string;
+  emailSentAt?: string | null;
   pushSent?: boolean;
 }
 
-function isNotYetEmailed(delivery: unknown): boolean {
-  if (!delivery) return true;
-  const d = delivery as DeliveryField;
-  return !d.emailSent;
-}
+type DigestCandidate = PendingNotification & { readonly id: string; readonly type: string; readonly delivery: unknown };
+
+const isToAnnounce = ({ delivery, type }: DigestCandidate): boolean =>
+  !(delivery as DeliveryField | null)?.emailSent && !isPushOnlyNotificationType(type);
+
+const wasEmailedOn = (day: string, { delivery }: DigestCandidate): boolean => {
+  const { emailSent, emailSentAt } = (delivery ?? {}) as DeliveryField;
+  return emailSent === true && typeof emailSentAt === 'string' && emailSentAt.startsWith(day);
+};
+
+/** `nothing` : rien à annoncer, aucun envoi tenté. */
+type AccountOutcome = 'sent' | 'failed' | 'nothing';
 
 export class NotificationDigestJob {
-  private timeoutId: NodeJS.Timeout | null = null;
   private intervalId: NodeJS.Timeout | null = null;
+
+  private lastRunDay: string | null = null;
+
+  private running = false;
+
+  private stopping = false;
+
+  private leaseRenewedAt = 0;
 
   constructor(
     private prisma: PrismaClient,
     private emailService: EmailService,
     private magicLinkService: MagicLinkService,
+    private readonly claimsOverride?: DigestClaims,
   ) {}
 
+  private claims(): DigestClaims {
+    return this.claimsOverride ?? getCacheStore();
+  }
+
   start(): void {
-    if (this.timeoutId || this.intervalId) {
+    if (this.intervalId) {
       logger.warn('[NotificationDigestJob] Job already running');
       return;
     }
 
-    const delayMs = getMillisecondsUntilNextRun(TARGET_HOUR_UTC);
-    const delayHours = (delayMs / 3600000).toFixed(1);
-    logger.info(`[NotificationDigestJob] Starting — first run in ${delayHours}h (${TARGET_HOUR_UTC}:00 UTC)`);
-
-    this.timeoutId = guardedTimeout({ name: 'notification-digest-first-run', afterMs: delayMs, logger, run: () => {
-      this.timeoutId = null;
-      this.doWork();
-      // Then every 24h
-      this.intervalId = guardedInterval({ name: 'notification-digest', everyMs: 24 * 60 * 60 * 1000, logger, run: () => this.doWork() });
-      this.intervalId.unref?.();
+    logger.info(`[NotificationDigestJob] Starting — once a day after ${TARGET_HOUR_UTC}:00 UTC`);
+    this.stopping = false;
+    this.intervalId = guardedInterval({ name: 'notification-digest', everyMs: DIGEST_CHECK_MS, logger, run: () => {
+      this.runIfDue().catch(/* istanbul ignore next -- runIfDue() never rejects */ (err) => logger.error('[NotificationDigestJob] Check failed', err));
     } });
-    this.timeoutId.unref?.();
+    this.intervalId.unref?.();
   }
 
   stop(): void {
-    if (this.timeoutId) {
-      clearTimeout(this.timeoutId);
-      this.timeoutId = null;
-    }
+    this.stopping = true;
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;
@@ -120,68 +144,128 @@ export class NotificationDigestJob {
     logger.info('[NotificationDigestJob] Stopped');
   }
 
+  /** Le résumé, sans regarder l'heure ni la réservation du jour. */
   async runNow(): Promise<void> {
-    await this.doWork();
+    this.stopping = false;
+    await this.doWork(dayOf(new Date()));
   }
 
-  private async doWork(): Promise<void> {
+  /** Fait le résumé du jour si l'heure est passée et que personne ne l'a fait. `true` quand il a été mené à bout ici. */
+  async runIfDue(now: Date = new Date()): Promise<boolean> {
+    const day = dayOf(now);
+    if (now.getUTCHours() < TARGET_HOUR_UTC || this.lastRunDay === day || this.running) return false;
+    this.running = true;
     try {
-      logger.info('[NotificationDigestJob] Starting digest run...');
-
-      // Find distinct userIds with unread notifications. Une ligne expirée ne
-      // relance personne : le contenu qu'elle annonçait n'existe plus, et
-      // l'e-mail ramènerait l'utilisateur sur une inbox qui ne la montre pas.
-      const unreadNotifs = await this.prisma.notification.findMany({
-        where: visibleNotificationsWhere({ unreadOnly: true }),
-        select: { userId: true, type: true, delivery: true },
-      });
-
-      // Group by userId, filtering out already-emailed notifications in application code
-      const userCounts = new Map<string, number>();
-      for (const n of unreadNotifs) {
-        if (isNotYetEmailed(n.delivery) && !isPushOnlyNotificationType(n.type)) {
-          userCounts.set(n.userId, (userCounts.get(n.userId) || 0) + 1);
-        }
+      if (!(await this.claim(day))) return false;
+      const done = await this.doWork(day, () => this.renewClaim(day));
+      if (!done) {
+        await this.claims().del(claimKeyOf(day));
+        return false;
       }
-
-      if (userCounts.size === 0) {
-        logger.info('[NotificationDigestJob] No users with pending notifications — skipping');
-        return;
-      }
-
-      logger.info(`[NotificationDigestJob] Found ${userCounts.size} users with pending notifications`);
-
-      let emailsSent = 0;
-      let usersSkipped = 0;
-      const userEntries = Array.from(userCounts.entries());
-
-      // Process in batches
-      for (let i = 0; i < userEntries.length; i += BATCH_SIZE) {
-        const batch = userEntries.slice(i, i + BATCH_SIZE);
-
-        for (const [userId] of batch) {
-          try {
-            const sent = await this.processUser(userId);
-            if (sent) emailsSent++;
-            else usersSkipped++;
-          } catch (err) {
-            logger.error(`[NotificationDigestJob] Error processing user ${userId}:`, err);
-          }
-        }
-
-        // Rate limiting between batches
-        if (i + BATCH_SIZE < userEntries.length) {
-          await sleep(BATCH_DELAY_MS);
-        }
-      }
-
-      logger.info(`[NotificationDigestJob] Done — ${emailsSent} emails sent, ${usersSkipped} users skipped`);
+      this.lastRunDay = day;
+      await this.claims().set(claimKeyOf(day), 'done', DIGEST_DONE_TTL_SECONDS);
+      return true;
     } catch (err) {
-      logger.error('[NotificationDigestJob] Fatal error during digest run:', err);
+      logger.error('[NotificationDigestJob] Day claim not settled, it expires by itself', err);
+      return false;
+    } finally {
+      this.running = false;
     }
   }
 
-  private async processUser(userId: string): Promise<boolean> {
+  private async claim(day: string): Promise<boolean> {
+    try {
+      this.leaseRenewedAt = Date.now();
+      return await this.claims().setnxStrict(claimKeyOf(day), 'running', DIGEST_LEASE_SECONDS);
+    } catch (err) {
+      logger.warn('[NotificationDigestJob] Day claim unavailable, retrying at the next check', err);
+      return false;
+    }
+  }
+
+  private async renewClaim(day: string): Promise<void> {
+    if (Date.now() - this.leaseRenewedAt < LEASE_RENEW_MS) return;
+    this.leaseRenewedAt = Date.now();
+    await this.claims().set(claimKeyOf(day), 'running', DIGEST_LEASE_SECONDS);
+  }
+
+  /** Parcourt les comptes actifs. `true` quand il n'en reste plus, `false` sur un arrêt demandé ou une base illisible. */
+  private async doWork(day: string, renew: () => Promise<void> = async () => undefined): Promise<boolean> {
+    let emailsSent = 0;
+    let attempts = 0;
+    let lastId: string | null = null;
+    try {
+      logger.info('[NotificationDigestJob] Starting digest run...');
+      for (;;) {
+        const accounts: ReadonlyArray<{ id: string }> = await this.prisma.user.findMany({
+          where: { isActive: true, ...(lastId === null ? {} : { id: { gt: lastId } }) },
+          select: { id: true },
+          orderBy: { id: 'asc' },
+          take: ACCOUNTS_PER_PAGE,
+        });
+
+        for (const { id } of accounts) {
+          if (this.stopping) {
+            logger.info(`[NotificationDigestJob] Stopped on the way — ${emailsSent} emails sent, the rest is left to the next process`);
+            return false;
+          }
+          await renew();
+          const outcome = await this.processAccount(id, day);
+          if (outcome === 'nothing') continue;
+          if (outcome === 'sent') emailsSent += 1;
+          attempts += 1;
+          if (attempts % BATCH_SIZE === 0) await sleep(BATCH_DELAY_MS);
+        }
+
+        if (accounts.length < ACCOUNTS_PER_PAGE) break;
+        lastId = accounts[accounts.length - 1].id;
+      }
+      logger.info(`[NotificationDigestJob] Done — ${emailsSent} emails sent, ${attempts - emailsSent} failed`);
+      return true;
+    } catch (err) {
+      logger.error('[NotificationDigestJob] Fatal error during digest run:', err);
+      return false;
+    }
+  }
+
+  private async processAccount(userId: string, day: string): Promise<AccountOutcome> {
+    try {
+      return await this.processUser(userId, day);
+    } catch (err) {
+      logger.error(`[NotificationDigestJob] Error processing user ${userId}:`, err);
+      return 'failed';
+    }
+  }
+
+  private async unreadPage(userId: string, after?: string): Promise<readonly DigestCandidate[]> {
+    return this.prisma.notification.findMany({
+      where: visibleNotificationsWhere({ userId, unreadOnly: true }),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, type: true, context: true, delivery: true },
+      take: NOTIFICATIONS_PER_PAGE,
+      ...(after === undefined ? {} : { cursor: { id: after }, skip: 1 }),
+    });
+  }
+
+  /**
+   * Tout ce qui reste à annoncer à ce compte, depuis sa première page. S'arrête à la première page qui n'apporte rien :
+   * plus loin, les résumés précédents sont déjà passés.
+   */
+  private async allPending(userId: string, first: readonly DigestCandidate[]): Promise<readonly DigestCandidate[]> {
+    const pending: DigestCandidate[] = [];
+    let page = first;
+    for (;;) {
+      const fresh = page.filter(isToAnnounce);
+      pending.push(...fresh);
+      if (fresh.length === 0 || page.length < NOTIFICATIONS_PER_PAGE) return pending;
+      page = await this.unreadPage(userId, page[page.length - 1].id);
+    }
+  }
+
+  private async processUser(userId: string, day: string): Promise<AccountOutcome> {
+    const firstPage = await this.unreadPage(userId);
+    if (!firstPage.some(isToAnnounce) || firstPage.some((n) => wasEmailedOn(day, n))) return 'nothing';
+
     // Check user preferences — source unique : UserPreferences.notification (JSON)
     const prefs = await this.prisma.userPreferences.findFirst({
       where: { userId },
@@ -189,9 +273,7 @@ export class NotificationDigestJob {
     });
 
     const notifPrefs = prefs?.notification as Record<string, unknown> | null;
-    if (notifPrefs?.emailEnabled === false) {
-      return false;
-    }
+    if (notifPrefs?.emailEnabled === false) return 'nothing';
 
     // Get user info
     const user = await this.prisma.user.findUnique({
@@ -200,19 +282,9 @@ export class NotificationDigestJob {
     });
 
     // Never re-engage a deactivated/banned account (don't email it, don't mint a token).
-    if (!user?.email || !user.isActive) return false;
+    if (!user?.email || !user.isActive) return 'nothing';
 
-    // Get recent unread notifications not yet emailed
-    const allUnread = await this.prisma.notification.findMany({
-      where: visibleNotificationsWhere({ userId, unreadOnly: true }),
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, type: true, context: true, createdAt: true, delivery: true },
-    });
-
-    // Filter out already emailed in app code
-    const pending = allUnread.filter(n => isNotYetEmailed(n.delivery) && !isPushOnlyNotificationType(n.type));
-    if (pending.length === 0) return false;
-
+    const pending = await this.allPending(userId, firstPage);
     const frontendUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
     const lang = recipientLanguage(user, 'en');
 
@@ -224,41 +296,23 @@ export class NotificationDigestJob {
     // truth). On failure we still send, falling back to a plain (unauthenticated)
     // deep-link rather than dropping the re-engagement email entirely.
     const token = await this.magicLinkService.issueLoginTokenForUser(userId);
-    const magicUrl = buildMagicUrl(frontendUrl, returnPath, token);
 
     const digestData: NotificationDigestEmailData = {
       to: user.email,
       name: user.displayName || user.username || 'there',
       language: lang,
       unreadCount: pending.length,
-      magicUrl,
+      magicUrl: buildMagicUrl(frontendUrl, returnPath, token),
       settingsUrl: `${frontendUrl}/settings#notifications`,
     };
 
+    const ids = pending.map(({ id }) => id);
+    await mergeNotificationDelivery(this.prisma, ids, { emailSent: true, emailSentAt: new Date().toISOString() });
     const result = await this.emailService.sendNotificationDigestEmail(digestData);
+    if (result.success) return 'sent';
 
-    if (result.success) {
-      // Mark these specific notifications as emailed, PRESERVING each
-      // document's existing delivery state (pushSent is flipped by the push
-      // pipeline — a blanket write would reset it to false and corrupt the
-      // multi-channel tracking).
-      const emailSentAt = new Date().toISOString();
-      await Promise.all(pending.map(n =>
-        this.prisma.notification.update({
-          where: { id: n.id },
-          data: {
-            delivery: {
-              ...((n.delivery ?? {}) as Record<string, unknown>),
-              emailSent: true,
-              emailSentAt,
-            },
-          },
-        })
-      ));
-      return true;
-    }
-
-    logger.warn(`[NotificationDigestJob] Failed to send digest to ${user.email}: ${result.error}`);
-    return false;
+    logger.warn(`[NotificationDigestJob] Failed to send digest to user ${userId}: ${result.error}`);
+    await mergeNotificationDelivery(this.prisma, ids, { emailSent: false, emailSentAt: null });
+    return 'failed';
   }
 }

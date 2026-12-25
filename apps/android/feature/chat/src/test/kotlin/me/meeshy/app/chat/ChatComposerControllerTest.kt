@@ -32,8 +32,11 @@ import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.ParticipantPermissions
+import me.meeshy.sdk.model.ConversationClearance
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
@@ -75,6 +78,7 @@ class ChatComposerControllerTest {
         drafts: Map<String, ConversationDraft> = emptyMap(),
         identifier: LanguageIdentifying = LanguageIdentifying.Unavailable,
         endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
+        clearance: ConversationClearance = ConversationClearance.CLEAR,
     ): Rig {
         val flow = MutableStateFlow(initial)
         val messages = MutableStateFlow(loaded)
@@ -113,6 +117,7 @@ class ChatComposerControllerTest {
             recentEmojis = recents,
             languageIdentifier = identifier,
             endToEnd = endToEnd,
+            clearance = { clearance },
         )
         return Rig(controller, flow, messages, repo, socket, workManager, draftStore, uploads, holder, recents)
     }
@@ -726,6 +731,64 @@ class ChatComposerControllerTest {
 
         coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
         verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+    }
+
+    // --- GIF par référence (#22993) --------------------------------------------------------------
+
+    private val gif = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!
+
+    @Test
+    fun `#22993 a GIF leaves at once by its reference, with no file, the armed reply and protection with it`() = runTest {
+        val armed = MessageEffects(flags = MessageEffectFlags.BLURRED)
+        val r = rig(initial = ChatUiState(conversationId = "c1", replyingToMessageId = "r1", pendingEffects = armed))
+
+        assertThat(r.controller.sendStickerReference(gif)).isTrue()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            r.repo.sendOptimistic(
+                conversationId = "c1", content = "", originalLanguage = "fr", sender = me, replyToId = "r1",
+                storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = armed,
+                messageType = "sticker", attachmentUploadCmids = emptyList(), attachments = emptyList(),
+                location = any(), forwardedAttachmentIds = any(), sticker = MessageSticker.of(gif), origin = any(),
+            )
+        }
+        coVerify(exactly = 0) { r.uploads.enqueue(any(), any(), any(), provenance = any()) }
+        assertThat(r.state.replyingToMessageId).isNull()
+        assertThat(r.state.pendingEffects).isEqualTo(MessageEffects())
+        verify(exactly = 1) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+    }
+
+    @Test
+    fun `#22993 an end-to-end conversation sends no GIF`() = runTest {
+        val r = rig(initial = ChatUiState(conversationId = "c1", encryptionMode = "e2ee", replyingToMessageId = "r1"))
+
+        assertThat(r.controller.sendStickerReference(gif)).isFalse()
+        advanceUntilIdle()
+
+        verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+        assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+    }
+
+    @Test
+    fun `#22993 a conversation whose mode is unknown, or learned end-to-end, sends no GIF and asks nothing`() = runTest {
+        listOf(ConversationClearance.UNKNOWN, ConversationClearance.END_TO_END).forEach { clearance ->
+            val r = rig(initial = ChatUiState(conversationId = "c1", replyingToMessageId = "r1"), clearance = clearance)
+
+            assertThat(r.controller.sendStickerReference(gif)).isFalse()
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) {
+                r.repo.sendOptimistic(
+                    conversationId = any(), content = any(), originalLanguage = any(), sender = any(), replyToId = any(),
+                    storyReplyToId = any(), forwardedFromId = any(), forwardedFromConversationId = any(), effects = any(),
+                    messageType = any(), attachmentUploadCmids = any(), attachments = any(),
+                    location = any(), forwardedAttachmentIds = any(), sticker = any(), origin = any(),
+                )
+            }
+            verify(exactly = 0) { r.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
+            assertThat(r.state.replyingToMessageId).isEqualTo("r1")
+        }
     }
 
     // --- shared place (#13316) -----------------------------------------------------------------

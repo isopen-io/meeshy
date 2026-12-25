@@ -91,6 +91,12 @@ const TEXTES_NON_LITTERAUX: ReadonlyArray<{ readonly cle: string; readonly raiso
       "« Erreur lors de la vérification. ».",
   },
   {
+    cle: "routes/call-error-reply.ts|error|fallback",
+    raison:
+      "`sendCallError` ne sert le texte de l'erreur que derrière un code déclaré, donc hors du 500. " +
+      "Ici c'est le message de repli, une chaîne littérale écrite par chacun des six appelants (`calls-lifecycle.ts`, `calls-consultation.ts`).",
+  },
+  {
     cle: "routes/conversations/receipts.ts|error|servi",
     raison:
       "`servi` est un paramètre de `guarded()`, le `try/catch` des SEPT portes d'accusé écrit " +

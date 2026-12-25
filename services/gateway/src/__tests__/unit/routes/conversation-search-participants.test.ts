@@ -25,6 +25,7 @@
  */
 import Fastify, { FastifyInstance } from 'fastify';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
+import { servingRowRelations } from '../../helpers/row-relations-double';
 
 jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn() }) },
@@ -97,7 +98,9 @@ function makePrisma(opts: { conversations?: unknown[]; memberships?: unknown[] }
 function membershipCalls(prisma: ReturnType<typeof makePrisma>): any[] {
   return (prisma.participant.findMany as any).mock.calls
     .map(([args]: any[]) => args)
-    .filter((args: any) => args?.where?.userId !== undefined || args?.where?.id !== undefined);
+    // Le périmètre de la recherche lit aussi les participations du lecteur, sans nommer de conversation (#26456).
+    .filter((args: any) => args?.where?.conversationId?.in !== undefined && args.where.role === undefined)
+    .filter((args: any) => args.where.userId !== undefined || args.where.id !== undefined);
 }
 
 async function buildApp(
@@ -108,7 +111,7 @@ async function buildApp(
   const requiredAuth = async (req: any) => {
     req.authContext = authContext;
   };
-  registerSearchRoutes(app, prisma as any, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(prisma) as any, requiredAuth);
   await app.ready();
   return app;
 }

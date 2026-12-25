@@ -34,7 +34,7 @@ jest.mock('../../../../services/messaging/messageReadAccess', () => ({
   readerParticipationForMessage: async () => ({ id: 'p-reader' }),
 }));
 
-import { admitAttachmentReply } from '../../../../services/messaging/attachmentReplySnapshot';
+import { admitAttachmentReply } from '../../../../services/messaging/attachmentReplyAdmission';
 import { admitMessageForward } from '../../../../services/messaging/forwardAdmission';
 import { MessageStarWriter } from '../../../../services/messaging/messageStars/MessageStarWriter';
 

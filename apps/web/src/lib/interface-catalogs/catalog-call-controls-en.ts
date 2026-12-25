@@ -66,7 +66,6 @@ const en = {
   'callControls.error.gone': '{name} is no longer in the call',
   'callControls.record.title': 'Record the call',
   'callControls.record.consent': 'Everyone must accept. Recording stops if someone joins.',
-  'callControls.record.sealed': 'No recording: end-to-end encryption is on or could not be verified',
   'callControls.record.audio': 'Audio',
   'callControls.record.video': 'Video',
   'callControls.capture': 'Capture',

@@ -84,7 +84,13 @@ private enum class SaveState { IDLE, SAVING, SAVED, FAILED }
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DocumentViewerSheet(request: FileViewerRequest, isPdf: Boolean, accent: Color, onDismiss: () -> Unit) {
+internal fun DocumentViewerSheet(
+    request: FileViewerRequest,
+    isPdf: Boolean,
+    accent: Color,
+    onKeepInKernel: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val haptics = rememberMeeshyHaptics()
     val scope = rememberCoroutineScope()
@@ -137,6 +143,7 @@ internal fun DocumentViewerSheet(request: FileViewerRequest, isPdf: Boolean, acc
                         }
                     }
                     if (policy.mayLeave) BarButton(MeeshyIcons.Share, shareLabel, accent) { share(context, request) }
+                    KeepInKernelBarButton(accent, onKeepInKernel)
                 },
             )
             when (plan) {

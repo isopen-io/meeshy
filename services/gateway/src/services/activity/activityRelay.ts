@@ -24,6 +24,7 @@ import { activityDayVerdict, activityPublication, activityStep, isActivityLive, 
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
+import { sharedReads } from '../relations/sharedReads';
 import { activityAllowedAmong, activityConsentGiven, type ActivityDb } from './activityAccess';
 import { clearActivity, readActivity, storeActivity, withActivityLock, type ActivityCache, type StoredActivity } from './activityStore';
 
@@ -177,9 +178,10 @@ export async function reconcileActivityOfAccount(deps: ActivityRelayDeps, userId
  * ne range le lecteur à son registre que s'il lui sert un état ; un verrou resté pris le tait.
  */
 export async function activitySnapshotFor(deps: ActivityRelayDeps, readerId: string): Promise<ActivitySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await activityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const allowed = [...(await activityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   const items = await Promise.all(allowed.map(async (emitterId): Promise<ActivityState | null> => {
     try {
       return await withActivityLock(deps.cache, emitterId, async () => {

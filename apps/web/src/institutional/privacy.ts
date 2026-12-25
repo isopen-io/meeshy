@@ -21,7 +21,7 @@ import type { ContentPage } from './type';
  */
 export const PAGE_PRIVACY: ContentPage = {
   title: 'Politique de confidentialité',
-  mention: 'Dernière mise à jour : 15 décembre 2026',
+  mention: 'Dernière mise à jour : 25 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -217,11 +217,11 @@ export const PAGE_PRIVACY: ContentPage = {
           cards: [
             {
               title: 'Chiffrement de vos conversations',
-              body: 'Meeshy propose plusieurs niveaux de protection selon vos besoins : chiffrement de bout en bout (personne, même pas nous, ne peut lire vos messages), chiffrement serveur (vos messages sont protégés sur nos serveurs), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission sur Internet.',
+              body: 'Trois niveaux : chiffrement de bout en bout, choisi conversation par conversation et irréversible (nous ne pouvons pas lire vos messages, traduits sur votre appareil), chiffrement serveur (messages protégés sur nos serveurs, qui peuvent les traiter), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission.',
             },
             {
               title: 'Utilisateurs sans compte',
-              body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour une protection maximale, créez un compte et activez le chiffrement de bout en bout.',
+              body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour le chiffrement de bout en bout, conversation par conversation, créez un compte.',
             },
             {
               title: 'Stockage sécurisé',

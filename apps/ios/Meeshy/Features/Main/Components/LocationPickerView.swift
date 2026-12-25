@@ -603,7 +603,6 @@ struct LocationPickerView: View {
             precision: precision,
             onConfirm: { place in
                 onSelect(place)
-                HapticFeedback.success()
                 close()
             }
         )

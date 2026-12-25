@@ -27,7 +27,7 @@ class KernelPinPadKeyLifeTest {
     private fun show(reduceMotion: Boolean) {
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides reduceMotion) {
-                MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}) }
+                MeeshyTheme { KernelPinPad(title = "Code", onSubmit = { _, _ -> }) }
             }
         }
     }
@@ -71,7 +71,7 @@ class KernelPinPadKeyLifeTest {
     @Test
     fun `a reserved second line keeps its room and says nothing to TalkBack`() {
         var subtitle by mutableStateOf("\u00A0")
-        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}, subtitle = subtitle) } }
+        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = { _, _ -> }, subtitle = subtitle) } }
         fun keyTop() = compose.onNodeWithContentDescription("5").fetchSemanticsNode().boundsInRoot.top
         val reserved = keyTop()
         compose.onNodeWithText("\u00A0").assertDoesNotExist()
@@ -86,7 +86,7 @@ class KernelPinPadKeyLifeTest {
     @Test
     fun `a refusal leaves the keys under the finger`() {
         var warning by mutableStateOf<String?>(null)
-        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = {}, warning = warning) } }
+        compose.setContent { MeeshyTheme { KernelPinPad(title = "Code", onSubmit = { _, _ -> }, warning = warning) } }
         fun keyTop() = compose.onNodeWithContentDescription("5").fetchSemanticsNode().boundsInRoot.top
         val before = keyTop()
 

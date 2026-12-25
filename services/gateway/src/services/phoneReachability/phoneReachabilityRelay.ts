@@ -22,9 +22,12 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { batteryReaderInConversation } from '@meeshy/shared/utils/battery-episode';
 import { phoneReachabilityReaderChannel, phoneReachabilityStep, type PhoneReachabilityInput } from '@meeshy/shared/utils/phone-reachability';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
 import {
   clearReachability,
@@ -73,6 +76,9 @@ export type PhoneReachabilityRelayDeps = {
   /** Retire chez chaque lecteur les notifications d'injoignabilité d'un émetteur qu'il ne voit plus. */
   readonly retractPushes?: (pairs: readonly PhoneReachabilityPair[]) => Promise<void>;
 };
+
+const logger = enhancedLogger.child({ module: 'phoneReachabilityRelay' });
+const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
 
 const safely = (send: () => void): void => {
   try {
@@ -284,19 +290,28 @@ async function stillDeclared(deps: PhoneReachabilityRelayDeps, served: PhoneReac
   return servedPhoneReachability(served.userId, await readReachability(deps.cache, served.userId))?.unreachableSince === served.unreachableSince;
 }
 
+/** Combien d'émetteurs un balayage fait avancer à la fois. */
+const SWEEPS_IN_FLIGHT = 50;
+
+/** Un pas du balayage pour UN émetteur. */
+async function sweepOne(deps: PhoneReachabilityRelayDeps, emitterId: string): Promise<TickOutcome> {
+  const step = await withReachabilityLock(deps.cache, emitterId, () => tickLocked(deps, emitterId));
+  await step.fanOut?.();
+  return step.outcome;
+}
+
 /**
  * Le BALAYAGE : chaque émetteur surveillé reçoit un `tick`. Idempotent — un téléphone déjà déclaré
  * injoignable ne ré-annonce rien, et un téléphone dont la socket est ouverte n'est jamais sondé.
- * Rend le nombre de téléphones déclarés injoignables par cette passe.
+ * L'échec d'un émetteur se dit au journal et ne retient pas les autres. Rend le nombre de téléphones
+ * déclarés injoignables par cette passe.
  */
 export async function sweepPhoneReachability(deps: PhoneReachabilityRelayDeps): Promise<number> {
-  const emitters = await watchedReachability(deps.cache);
-  const outcomes = await Promise.all(emitters.map(async (emitterId) => {
-    const step = await withReachabilityLock(deps.cache, emitterId, () => tickLocked(deps, emitterId));
-    await step.fanOut?.();
-    return step.outcome;
-  }));
-  return outcomes.filter((outcome) => outcome === 'unreachable').length;
+  const outcomes = await settleWithConcurrency(await watchedReachability(deps.cache), SWEEPS_IN_FLIGHT, (emitterId) => sweepOne(deps, emitterId));
+  outcomes.forEach((outcome) => {
+    if (outcome.status === 'rejected') logger.warn('phone reachability sweep step failed, retried on the next pass', { error: failureMessage(outcome.reason) });
+  });
+  return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value === 'unreachable').length;
 }
 
 /** Ce que `readerId` voit, à la connexion : les téléphones injoignables de ceux qui le lui partagent. */
@@ -306,9 +321,10 @@ export async function sweepPhoneReachability(deps: PhoneReachabilityRelayDeps): 
  * lien est injoignable (aucun oracle de durée).
  */
 export async function phoneReachabilitySnapshotFor(deps: PhoneReachabilityRelayDeps, readerId: string): Promise<PhoneReachabilitySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
+  const allowed = await phoneReachabilityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
   const states = await Promise.all([...allowed].map(async (id) => servedPhoneReachability(id, await readReachability(deps.cache, id))));
   return { items: states.filter((state): state is PhoneReachabilityState => state !== null) };
 }

@@ -509,8 +509,8 @@ describe('UploadProcessor – extra coverage', () => {
         makeFile({ filename: 'b.jpg', mimeType: 'image/jpeg' }),
       ];
       const metadataMap = new Map<number, any>([[0, { thumbHash: 'abc' }], [1, { thumbHash: 'def' }]]);
-      const results = await processor.uploadMultiple(files, USER_ID, false, MSG_ID, metadataMap);
-      expect(results).toHaveLength(2);
+      const { uploaded } = await processor.uploadMultiple(files, USER_ID, false, MSG_ID, metadataMap);
+      expect(uploaded).toHaveLength(2);
     });
   });
 });

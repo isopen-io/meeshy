@@ -123,11 +123,12 @@ describe('AttachmentTranslateService — clonage vocal gardé par la voix en jeu
     expect(sentClone(translateSync)).toBe(false);
   });
 
-  it('cherche le profil vocal de l’auteur par son compte, pas par sa place dans la conversation', async () => {
+  it.each([[false, translateSync], [true, translateAsync]] as const)('ne lit ni ne joint l’empreinte vocale : le translator la tient (async=%s, #26467)', async (async, sent) => {
     const { service, prisma } = setup({ requester: ADULT, sender: ADULT });
-    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'] });
+    await service.translate(REQUESTER, 'att-1', { targetLanguages: ['fr'], async });
 
-    expect(prisma.userVoiceModel.findUnique).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: SENDER_USER } }));
+    expect(prisma.userVoiceModel.findUnique).not.toHaveBeenCalled();
+    expect(sent.mock.calls[0]?.[1]).not.toHaveProperty('existingVoiceProfile');
   });
 
   it('un clone refusé par l’appelant reste refusé', async () => {

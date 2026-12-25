@@ -46,6 +46,8 @@ import { registerUserPublicationRoutes } from './user-publications';
 import { registerUserMemberStatsRoutes } from './user-member-stats';
 import { registerUserMemberPreferencesRoutes } from './user-member-preferences';
 import { registerUserProfileImageRoutes } from './user-profile-images';
+import { countByIds, newestByIds } from '../../utils/read-by-ids';
+import { authoredPostIds } from '../../services/posts/authoredPosts';
 import { authVerificationSender, registerUserVerificationRequestRoutes } from './user-verification-requests';
 import { evaluerLoiDesChamps } from './user-field-law';
 import { userListFilters, type UserListQuery } from './user-list-filters';
@@ -859,7 +861,7 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
       // within the first (offset + limit) of each source, so taking that many
       // from each is sufficient for a correct slice after merge.
       const window = offsetNum + limitNum;
-      const postWhere = { post: { authorId: userId } };
+      const postIds = await authoredPostIds(fastify.prisma, { authorId: userId });
       const attWhere = { uploadedBy: userId };
       const mediaSelect = {
         id: true, originalName: true, mimeType: true, fileUrl: true, thumbnailUrl: true,
@@ -872,12 +874,12 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
       // schéma) : un post n'est pas éphémère, seul le versant
       // `messageAttachment` les demande.
       const [postMedia, attachments, postCount, attCount] = await Promise.all([
-        fastify.prisma.postMedia.findMany({
-          where: postWhere,
+        newestByIds(postIds, window, (ids) => fastify.prisma.postMedia.findMany({
+          where: { postId: { in: ids } },
           select: { ...mediaSelect, postId: true },
           orderBy: { createdAt: 'desc' },
           take: window
-        }),
+        })),
         fastify.prisma.messageAttachment.findMany({
           where: attWhere,
           select: {
@@ -889,7 +891,7 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
           orderBy: { createdAt: 'desc' },
           take: window
         }),
-        fastify.prisma.postMedia.count({ where: postWhere }),
+        countByIds(postIds, (ids) => fastify.prisma.postMedia.count({ where: { postId: { in: ids } } })),
         fastify.prisma.messageAttachment.count({ where: attWhere })
       ]);
 

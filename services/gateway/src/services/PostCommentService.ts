@@ -24,6 +24,7 @@ import { EngagementService } from './engagement/EngagementService';
 import { creditPostEngagement, creditSource, reclaimContentCredits, removalReclaimsAuthorCredits, type PostEngagementRecorder } from './posts/postEngagementCredits';
 import { creditEngagedReaderView } from './posts/postViewCredit';
 import { separatedCommentAuthors, withoutSeparatedAuthors } from './posts/separatedCommentAuthors';
+import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
 const log = enhancedLogger.child({ module: 'PostCommentService' });
 
@@ -48,6 +49,16 @@ const CREATED_COMMENT_SELECT = {
   postId: true,
   author: { select: postAuthorSelect },
 } as const;
+
+type ReplyAuthor = { readonly id: string; readonly authorId: string };
+
+/** `parentId` absent : ce geste n'a rien décompté, le client n'a rien à refléter. */
+export type CommentRemoval = {
+  readonly success: true;
+  readonly postId: string;
+  readonly deletedCommentIds: string[];
+  readonly parentId?: string | null;
+};
 
 export class PostCommentService {
   private readonly trackingLinkService: TrackingLinkService;
@@ -616,7 +627,7 @@ export class PostCommentService {
     // (`canModerateContent`, hiérarchie), et la reprise des crédits suit la règle
     // `removalReclaimsAuthorCredits` sous modération.
     options: { readonly byModeration?: boolean } = {},
-  ) {
+  ): Promise<CommentRemoval | null> {
     const byModeration = options.byModeration === true;
     const comment = await this.prisma.postComment.findFirst({
       where: { id: commentId, deletedAt: NOT_DELETED },
@@ -634,50 +645,40 @@ export class PostCommentService {
     // `getReplies` is never called for them — and (b) permanently over-count
     // `commentCount` by the number of surviving descendants. Collect the subtree
     // breadth-first and remove it atomically-in-count.
-    const descendantIds: string[] = [];
-    const descendantAuthors: Array<{ readonly id: string; readonly authorId: string }> = [];
-    let frontier = [commentId];
-    while (frontier.length > 0) {
-      const children = await this.prisma.postComment.findMany({
-        where: { parentId: { in: frontier }, deletedAt: NOT_DELETED },
-        select: { id: true, authorId: true },
-      });
-      if (children.length === 0) break;
-      const childIds = children.map((c) => c.id);
-      descendantIds.push(...childIds);
-      descendantAuthors.push(...children);
-      frontier = childIds;
-    }
+    const descendants = await this.liveRepliesUnder([commentId]);
 
     // La liste est calculée UNE fois et sert partout : soft-delete, décompte,
     // retrait des notifications, et — rendue à l'appelant — annonce Socket.IO.
     // Une seconde dérivation dériverait : après le soft-delete, la reconstruire
     // demanderait de relire des lignes que `NOT_DELETED` masque désormais.
-    const deletedCommentIds = [commentId, ...descendantIds];
+    const deletedCommentIds = [commentId, ...descendants.map(({ id }) => id)];
 
-    const deletedAt = new Date();
-    await this.prisma.postComment.updateMany({
-      where: { id: { in: deletedCommentIds } },
-      data: { deletedAt },
-    });
+    const { removedCount, removedTarget } = await this.markRemoved(deletedCommentIds);
+    // Un autre retrait du même commentaire est passé pendant la lecture : lui
+    // seul compte, reprend et retire les notifications. L'auteur obtient ce
+    // qu'il demandait — la réponse d'un rejeu, sans `parentId` à décompter — ;
+    // un modérateur n'a rien retiré, et son geste ne se consigne pas.
+    if (removedCount === 0) {
+      return byModeration ? null : { success: true as const, postId: comment.postId, deletedCommentIds: [commentId] };
+    }
 
     // Ce que chaque commentaire retiré a rapporté à SON auteur se reprend
     // selon `removalReclaimsAuthorCredits` (#9584) : la cible, retirée par son
     // auteur, oui ; les réponses des AUTRES qu'elle emporte, non. Une
     // suppression rejouée ne reprend rien.
-    [{ id: commentId, authorId: comment.authorId }, ...descendantAuthors]
+    [...(removedTarget ? [{ id: commentId, authorId: comment.authorId }] : []), ...descendants]
       .filter(({ authorId }) => removalReclaimsAuthorCredits({ removedBy: userId, authorId, byModeration }))
       .forEach(({ id, authorId }) => reclaimContentCredits(this.prisma, authorId, creditSource.comment(id), this.engagement));
 
     await this.prisma.post.update({
       where: { id: comment.postId },
-      data: { commentCount: { decrement: 1 + descendantIds.length } },
+      data: { commentCount: { decrement: removedCount } },
     });
 
     // Only the direct parent's `replyCount` moves: it counts direct children, and
     // exactly one direct child (this comment) disappears. Descendant reply counts
     // are irrelevant once their rows are soft-deleted.
-    if (comment.parentId) {
+    if (removedTarget && comment.parentId) {
       await this.prisma.postComment.update({
         where: { id: comment.parentId },
         data: { replyCount: { decrement: 1 } },
@@ -718,8 +719,35 @@ export class PostCommentService {
       success: true as const,
       postId: comment.postId,
       deletedCommentIds,
-      parentId: comment.parentId ?? null,
+      ...(removedTarget ? { parentId: comment.parentId ?? null } : {}),
     };
+  }
+
+  /** Les réponses vivantes sous ces commentaires, à toute profondeur, niveau par niveau. */
+  private async liveRepliesUnder(parentIds: string[]): Promise<readonly ReplyAuthor[]> {
+    const replies = await this.prisma.postComment.findMany({
+      where: { parentId: { in: parentIds }, deletedAt: NOT_DELETED },
+      select: { id: true, authorId: true },
+    });
+    if (replies.length === 0) return [];
+    return [...replies, ...(await this.liveRepliesUnder(replies.map(({ id }) => id)))];
+  }
+
+  /**
+   * Retire la cible et ses réponses par UNE écriture : une coupure retire tout le
+   * fil ou rien, et un nouvel essai aboutit. Rend ce que CE geste a retiré ; la
+   * date de l'écriture dit si la cible en fait partie quand un autre retrait est
+   * passé au même moment.
+   */
+  private async markRemoved(ids: readonly string[]): Promise<{ readonly removedCount: number; readonly removedTarget: boolean }> {
+    const deletedAt = new Date();
+    const { count } = await this.prisma.postComment.updateMany({
+      where: { id: { in: [...ids] }, deletedAt: NOT_DELETED },
+      data: { deletedAt },
+    });
+    if (count === 0 || count === ids.length) return { removedCount: count, removedTarget: count > 0 };
+    const target = await this.prisma.postComment.findFirst({ where: { id: ids[0], deletedAt }, select: { id: true } });
+    return { removedCount: count, removedTarget: target !== null };
   }
 
   async likeComment(commentId: string, userId: string, emoji: string = '❤️') {
@@ -772,19 +800,14 @@ export class PostCommentService {
     // (confirmer ne consomme pas de place, c'est juste), et la purge partait
     // quand même : cinq réactions, quatre détruites.
     //
-    // L'upsert reste idempotent (❤️ sur ❤️ ne change rien), donc le REST demeure
-    // un FALLBACK sûr du socket, sans double-comptage si les deux se
-    // déclenchent sur le même geste.
-    const like = await this.prisma.commentReaction.upsert({
-      where: { comment_user_reaction_unique: { commentId, userId, emoji } },
-      create: { commentId, userId, emoji },
-      update: {},
-      select: { id: true },
-    });
-    // `tool.comment_like` (#8959) — seulement quand CET emoji n'était pas déjà
-    // posé : reconfirmer (ou passer en repli derrière le socket, qui l'a déjà
-    // écrit et crédité) ne recrédite pas.
-    if (!alreadyHasThisEmoji) {
+    // Reconfirmer un emoji posé n'écrit rien (❤️ sur ❤️ ne change rien), donc le
+    // REST demeure un FALLBACK sûr du socket, sans double-comptage si les deux
+    // se déclenchent sur le même geste.
+    const like = alreadyHasThisEmoji ? null : await this.writeLike({ commentId, userId, emoji });
+    // `tool.comment_like` (#8959) — seulement quand CE geste a écrit la ligne :
+    // reconfirmer (ou passer en repli derrière le socket, qui l'a déjà écrit et
+    // crédité) ne recrédite pas.
+    if (like) {
       creditPostEngagement(
         this.prisma,
         userId,
@@ -795,7 +818,21 @@ export class PostCommentService {
       // Les cercles (#13932) : réagir au commentaire de l'autre compte pour la paire.
       notePairInteraction(this.prisma, { actorId: userId, otherId: comment.authorId, nature: 'reaction' });
     }
-    return this.syncCommentLikeCounters(commentId);
+    return this.readLikedComment(commentId);
+  }
+
+  /** La ligne écrite par CE geste ; `null` quand le même geste l'a écrite ailleurs au même instant. */
+  private async writeLike(row: { readonly commentId: string; readonly userId: string; readonly emoji: string }): Promise<{ readonly id: string } | null> {
+    try {
+      return await writeCountedReaction(
+        this.prisma,
+        { collection: 'PostComment', id: row.commentId, emoji: row.emoji },
+        () => this.prisma.commentReaction.create({ data: row, select: { id: true } }),
+      );
+    } catch (error) {
+      if (isAlreadyWritten(error)) return null;
+      throw error;
+    }
   }
 
   /**
@@ -831,45 +868,31 @@ export class PostCommentService {
     });
     const cible = pile[0]?.emoji ?? null;
     if (!cible) {
-      const inchange = await this.syncCommentLikeCounters(commentId);
-      return { ...inchange, removedEmoji: null };
+      const inchange = await this.readLikedComment(commentId);
+      return inchange && { ...inchange, removedEmoji: null };
     }
 
-    await this.prisma.commentReaction.deleteMany({ where: { commentId, userId, emoji: cible } });
-    // Retirer le like reprend ce qu'il a rapporté (#9584).
-    reclaimContentCredits(this.prisma, userId, creditSource.commentReaction(pile[0]!.id), this.engagement);
+    const erased = await eraseCountedReactions(
+      this.prisma,
+      { collection: 'PostComment', id: commentId, emoji: cible },
+      () => this.prisma.commentReaction.deleteMany({ where: { commentId, userId, emoji: cible } }),
+    );
+    // Retirer le like reprend ce qu'il a rapporté (#9584) — une fois : le même
+    // retrait, passé ailleurs au même instant, l'a déjà repris et annoncé.
+    if (erased > 0) reclaimContentCredits(this.prisma, userId, creditSource.commentReaction(pile[0]!.id), this.engagement);
     // `removedEmoji` voyage AVEC le commentaire, exactement comme sur le chemin
     // des publications (`PostService.unlikePost`). La route diffuse ce que le
     // serveur a FAIT, jamais ce que le client a DEMANDÉ : sans lui, un retrait
     // non désigné annonçait `undefined`, et un client optimiste ne savait quel
     // compteur décrémenter — il se désynchronisait sur un geste RÉUSSI.
-    const apres = await this.syncCommentLikeCounters(commentId);
-    return { ...apres, removedEmoji: cible };
+    const apres = await this.readLikedComment(commentId);
+    return apres && { ...apres, removedEmoji: erased > 0 ? cible : null };
   }
 
-  /// Recalcule les compteurs dénormalisés du commentaire DEPUIS la table (source de
-  /// vérité) : `likeCount` = `reactionCount` = nombre total de réactions, et
-  /// `reactionSummary` = comptes par emoji. Identique au chemin socket (CS1) → REST
-  /// et socket restent parfaitement cohérents, ce qui autorise le REST comme fallback.
-  private async syncCommentLikeCounters(commentId: string) {
-    const grouped = await this.prisma.commentReaction.groupBy({
-      by: ['emoji'],
-      where: { commentId },
-      _count: { emoji: true },
-    });
-    const summary: Record<string, number> = {};
-    let total = 0;
-    for (const g of grouped) {
-      summary[g.emoji] = g._count.emoji;
-      total += g._count.emoji;
-    }
-    return this.prisma.postComment.update({
+  /** Le commentaire et ses compteurs, relus après le geste : la réponse et la diffusion portent l'état de la base. */
+  private readLikedComment(commentId: string) {
+    return this.prisma.postComment.findUnique({
       where: { id: commentId },
-      data: {
-        likeCount: total,
-        reactionCount: total,
-        reactionSummary: summary as Prisma.InputJsonValue,
-      },
       select: {
         id: true,
         postId: true,

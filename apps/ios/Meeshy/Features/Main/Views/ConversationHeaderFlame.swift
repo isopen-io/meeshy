@@ -440,6 +440,8 @@ struct HeaderFlameDecoration: ViewModifier {
                 HeaderFlameCount(text: CompactCountLabel.text(heldPoints ?? shown.todayPoints))
                     .equatable()
             }
+            // Elle pend dans un coin de l'en-tête ; la carte qu'elle ouvre, elle, suit le texte entier.
+            .modifier(DiscGlyphScale())
             .contentShape(Rectangle())
         }
         .accessibilityLabel(ConversationEngagementPill.accessibilityText(for: shown))

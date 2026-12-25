@@ -21,6 +21,7 @@ const lazyCache: TogetherRelayDeps['cache'] = {
   get: (key) => getCacheStore().get(key),
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
+  setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
 };
 
 /** Le client Redis natif PRÊT ; `null` sans Redis configuré ; LÈVE quand Redis est configuré mais mort. */

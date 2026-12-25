@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.send", "androidName": "kernel_send", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.addPanel.verb.send", "androidName": "kernel_selection_send", "status": "adopted" }
+      ]
+    },
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "kernel.search", "androidName": "kernel_search", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.piece.onlineOnly", "androidName": "kernel_piece_onlineOnly", "status": "adopted" }
+      ]
+    }
+  }
+}

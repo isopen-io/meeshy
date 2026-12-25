@@ -227,4 +227,14 @@ final class MessageTombstoneStandsTests: XCTestCase {
 
         XCTAssertEqual(ids, [Self.messageId])
     }
+
+    /// Socket coupé un instant : la suppression arrive, jamais le message. Son dépôt ne doit pas se repeindre.
+    func test_tombstones_nameAMessageWhoseDeletionCameWithoutIt() async throws {
+        let (actor, db) = try makeActor()
+        try await actor.markDeleted(localId: Self.messageId, deletedAt: Date())
+
+        let ids = try await MessageTombstones(reading: db).ids(among: [Self.messageId, "inconnu"])
+
+        XCTAssertEqual(ids, [Self.messageId])
+    }
 }

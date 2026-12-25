@@ -47,6 +47,7 @@ struct ComposerAttachmentChip: View {
                 )
         )
         .foregroundColor(isDarkStyle ? .white : theme.textPrimary)
+        .modifier(KernelPieceKeepMenu(file: attachment.kernelFile))
         .task(id: attachment.url) {
             guard attachment.type == .image || attachment.type == .video, let url = attachment.url, url.isFileURL else { return }
             preview = await ComposerSceneIntakePreview.thumbnail(at: url, maxPixel: Self.previewSide * 3)

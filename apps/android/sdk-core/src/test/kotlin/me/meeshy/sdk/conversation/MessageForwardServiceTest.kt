@@ -8,7 +8,9 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.share.OutgoingShare
+import me.meeshy.sdk.model.sticker.ref.EmojiStickerRef
 import org.junit.Test
 
 class MessageForwardServiceTest {
@@ -42,6 +44,22 @@ class MessageForwardServiceTest {
                 conversationId = "c1", content = "salut", originalLanguage = "pt", sender = sender,
                 forwardedFromId = "m1", forwardedFromConversationId = "src", forwardedAttachmentIds = listOf("a1"),
                 effects = MessageEffects(flags = 0L, ephemeralDuration = null), clientMessageId = null,
+            )
+        }
+    }
+
+    @Test
+    fun `a sticker by its reference leaves as a sticker message`() = runTest {
+        val repo = repository()
+        val sticker = MessageSticker.of(EmojiStickerRef.ofGlyph("🔥")!!)
+
+        MessageForwardService(repo).post(share(content = "").copy(sticker = sticker), "c1", sender)
+
+        coVerify {
+            repo.sendOptimistic(
+                conversationId = "c1", content = "", originalLanguage = "pt", sender = sender, forwardedFromId = null,
+                forwardedFromConversationId = null, forwardedAttachmentIds = null, effects = any(), messageType = "sticker",
+                sticker = sticker, clientMessageId = null,
             )
         }
     }

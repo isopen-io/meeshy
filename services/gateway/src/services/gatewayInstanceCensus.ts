@@ -38,6 +38,9 @@ export type InstanceCensusClient = {
   smembers(key: string): Promise<string[]>;
   srem(key: string, ...members: string[]): Promise<unknown>;
   del(key: string): Promise<unknown>;
+  /** ioredis : `ready` quand une commande peut partir. Absent d'un double : prêt. */
+  readonly status?: string;
+  once?(event: 'ready', listener: () => void): unknown;
 };
 
 export type GatewayInstanceCensusOptions = {
@@ -98,9 +101,19 @@ export class GatewayInstanceCensus implements SoleInstanceWitness {
     }
   }
 
+  /**
+   * `server.ts` démarre le recensement avant que Redis ne soit connecté : un
+   * battement immédiat échouait à chaque démarrage, et l'instance unique
+   * restait non attestée dix secondes (#26452).
+   */
   start(): this {
     const beat = (): Promise<void> => this.beat();
-    beat().catch((error: unknown) => logger.warn('Gateway instance census first beat rejected', { error }));
+    const firstBeat = (): void => {
+      beat().catch((error: unknown) => logger.warn('Gateway instance census first beat rejected', { error }));
+    };
+    const client = this.options.client();
+    if (client?.once && client.status !== undefined && client.status !== 'ready') client.once('ready', firstBeat);
+    else firstBeat();
     this.timer = guardedInterval({ name: 'gateway-instance-census', run: beat, everyMs: BEAT_EVERY_MS, logger });
     this.timer.unref?.();
     return this;

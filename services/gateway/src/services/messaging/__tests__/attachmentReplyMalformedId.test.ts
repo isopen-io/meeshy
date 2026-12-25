@@ -32,7 +32,7 @@ import { OPEN_HISTORY_READER, openHistoryPrisma } from '../../../__tests__/helpe
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { admitAttachmentReply } from '../attachmentReplySnapshot';
+import { admitAttachmentReply } from '../attachmentReplyAdmission';
 
 const CONVERSATION = '507f1f77bcf86cd799439011';
 const MESSAGE = '507f1f77bcf86cd799439022';

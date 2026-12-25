@@ -52,7 +52,7 @@ export function expiredSessionRetentionWhere(now: Date): Prisma.UserSessionWhere
   const cutoff = daysBefore(now, RETENTION.closedSessionDays);
   return {
     OR: [
-      { isValid: false, invalidatedAt: { lt: cutoff } },
+      { isValid: false, invalidatedAt: { not: null, lt: cutoff } },
       { isValid: false, AND: [CLOSED_WITHOUT_DATE, { lastActivityAt: { lt: cutoff } }] },
       { expiresAt: { lt: cutoff }, lastActivityAt: { lt: cutoff } },
     ],

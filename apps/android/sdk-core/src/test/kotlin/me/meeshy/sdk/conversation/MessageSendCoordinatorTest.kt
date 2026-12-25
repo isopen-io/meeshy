@@ -15,6 +15,8 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
 import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.net.MeeshyApi
@@ -114,6 +116,19 @@ class MessageSendCoordinatorTest {
         harness.outbox.discard(cid)
         coordinator.retrySend(cid)
         assertThat(harness.queuedRequest().sticker).isEqualTo(sticker)
+    }
+
+    @Test
+    fun `#22993 a GIF by its reference is queued offline as it is drawn, with no piece to wait for`() = runHarnessTest { harness ->
+        val gif = MessageSticker.of(ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-roux", "Chat roux", 480, 350))!!)
+        val coordinator = coordinator(harness)
+        val cid = coordinator.sendOptimistic("c1", "", "fr", sender, messageType = MessageSticker.MESSAGE_TYPE, sticker = gif)
+
+        assertThat(harness.cachedMessage(cid).servedSticker).isEqualTo(gif)
+        assertThat(harness.queuedRequest().sticker).isEqualTo(gif)
+        assertThat(harness.queuedRequest().messageType).isEqualTo("sticker")
+        assertThat(harness.queuedRequest().attachmentIds).isNull()
+        assertThat(harness.outbox.deliverable("message:c1").single().payload).doesNotContain("http")
     }
 
     @Test

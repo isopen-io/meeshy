@@ -988,6 +988,7 @@ const de = {
   'send.failure.offline': 'Netzwerk nicht verfügbar',
   'send.failure.timeout': 'der Server hat nicht geantwortet',
   'send.failure.uploadPartial': 'ein Anhang konnte nicht hochgeladen werden',
+  'send.failure.pieceMissing': 'der Anhang ist nicht mehr auf diesem Gerät: verwerfen und erneut anhängen',
   'send.failure.cancelled': 'Senden abgebrochen',
   'transfer.upload.cancel': 'Senden abbrechen',
   'transfer.download.label': 'Wird gespeichert',

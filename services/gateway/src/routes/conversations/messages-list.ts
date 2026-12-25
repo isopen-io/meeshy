@@ -90,6 +90,7 @@ import {
   withQuotedMessages,
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
+import { idAmong } from '../../services/conversations/memberConversations';
 import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
 import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
@@ -458,14 +459,10 @@ export function registerMessagesListRoute(
       const searchTerm = vue.searchTerm;
       const searchMode = searchTerm !== undefined;
       if (searchTerm !== undefined) {
-        whereClause.id = {
-          in: await resolveSearchMessageIds(prisma, {
-            base: whereClause,
-            hiding: personalHiding,
-            term: searchTerm,
-            wanted: offset + limit + 1
-          })
-        };
+        const found = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1 });
+        // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
+        const first = before ? 0 : offset;
+        whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));
       }
 
       const messageSelect: Prisma.MessageSelect = buildMessageListSelect({ includeTranslations, includeReplies });
@@ -521,7 +518,7 @@ export function registerMessagesListRoute(
           // FINAL page from a truncated one — every backfill that landed on the
           // boundary claimed more and cost the client a round trip to disprove.
           take: (before || isAroundMode || afterMode || searchMode) ? limit + 1 : limit,
-          skip: (before || isAroundMode || afterMode) ? 0 : offset
+          skip: (before || isAroundMode || afterMode || searchMode) ? 0 : offset
         })),
         // 3. Récupérer les préférences linguistiques (si authentifié)
         shouldFetchUserPrefs

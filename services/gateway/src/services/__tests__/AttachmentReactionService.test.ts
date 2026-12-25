@@ -1,3 +1,4 @@
+import { storedRows } from '../../__tests__/helpers/stored-rows';
 import { AttachmentReactionService } from '../AttachmentReactionService';
 
 const makePrismaMock = () => {
@@ -18,6 +19,7 @@ const makePrismaMock = () => {
       findMany: jest.fn(async ({ where }: any) =>
         rows.filter(r => r.attachmentId === where.attachmentId
           && (where.participantId ? r.participantId === where.participantId : true))),
+      groupBy: jest.fn(async (query: any) => storedRows(rows).groupBy(query)),
       // Plafond des cinq réactions (2026-08-20) : décompte des réactions déjà
       // posées par CE participant sur CETTE pièce jointe, tous emojis
       // confondus — c'est ce que `addAttachmentReaction` interroge avant une

@@ -71,13 +71,13 @@ const recordingPrisma = (touched: string[]): PrismaClient =>
 
 const recordingSocket = (emitted: { rooms: string[]; event: string; payload: unknown }[]): MeeshySocket => {
   const chain = (rooms: string[]) => ({
-    to: (room: string) => chain([...rooms, room]),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()]),
     emit: (event: string, payload: unknown) => {
       emitted.push({ rooms, event, payload });
       return true;
     },
   });
-  return { to: (room: string) => chain([room]) } as unknown as MeeshySocket;
+  return { to: (room: string | string[]) => chain([room].flat()) } as unknown as MeeshySocket;
 };
 
 const relayDeps = (zmq: CaptionZmq): CallTranscriptionRelayDeps => ({

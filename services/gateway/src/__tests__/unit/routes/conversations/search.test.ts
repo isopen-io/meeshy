@@ -7,7 +7,8 @@
 
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
-import { matchesMongoWhere } from '../../../helpers/mongo-where';
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
+import { relationReadsOf, servingRowRelations } from '../../../helpers/row-relations-double';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -125,7 +126,7 @@ async function buildApp(opts: {
   const app = Fastify({ logger: false });
   const requiredAuth = makePreValidationAuth(authenticated, registeredUser);
 
-  registerSearchRoutes(app, prisma as any, requiredAuth);
+  registerSearchRoutes(app, servingRowRelations(prisma) as any, requiredAuth);
   await app.ready();
   return app;
 }
@@ -345,21 +346,20 @@ describe('GET /conversations/search — service error', () => {
 });
 
 describe('GET /conversations/search — last-message preview excludes soft-deleted messages', () => {
-  it('gates the nested messages preview with deletedAt: null (mirror of conversations/core.ts)', async () => {
-    const findMany = jest.fn<any>().mockResolvedValue([mockConversation]);
+  it('gates the messages preview with deletedAt: null (mirror of conversations/core.ts)', async () => {
     const prisma = makePrisma({
       user: { findMany: jest.fn<any>().mockResolvedValue([{ id: USER_ID }]) },
-      conversation: { findMany },
+      conversation: { findMany: jest.fn<any>().mockResolvedValue([mockConversation]) },
     });
     const app = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: '/conversations/search?q=alice' });
     expect(res.statusCode).toBe(200);
 
-    const queryArg = findMany.mock.calls[0][0];
-    const where = queryArg.include.messages.where;
-    expect(where).toMatchObject({ deletedAt: null });
+    const preview = relationReadsOf(prisma).find((read) => read.model === 'message' && read.method === 'findFirst');
+    const where = preview?.args.where as MongoDocument;
     // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne de recherche.
-    const row = { deletedAt: null, messageSource: 'system', messageType: 'system' };
+    const row = { conversationId: mockConversation.id, deletedAt: null, messageSource: 'system', messageType: 'system' };
+    expect(matchesMongoWhere({ ...row, deletedAt: new Date() }, where)).toBe(false);
     expect(matchesMongoWhere({ ...row, expiresAt: new Date() }, where)).toBe(false);
     expect(matchesMongoWhere(row, where)).toBe(true);
     await app.close();

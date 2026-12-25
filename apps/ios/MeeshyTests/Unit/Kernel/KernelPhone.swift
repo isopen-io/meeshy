@@ -18,7 +18,7 @@ final class KernelPhone {
         private(set) var kept: [FeedbackToast] = []
         private(set) var stops: [String] = []
         private(set) var refusals: [String] = []
-        fileprivate var retry: (() -> Void)?
+        private(set) var retry: (() -> Void)?
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) {
             stops.append(message)
@@ -36,6 +36,8 @@ final class KernelPhone {
         var isUnlocked = true
         var isAway = false
         var now = Date()
+        /// Combien de fois les écrans du Kernel ont été refermés.
+        fileprivate(set) var screensClosed = 0
         /// Les lots pour lesquels le pavé s'est ouvert, dans l'ordre.
         fileprivate(set) var asked: [KernelKeepBatch] = []
         fileprivate var again: KernelKeepBatch?
@@ -49,22 +51,28 @@ final class KernelPhone {
     let tasks = RecordingBackgroundTasks()
     var asked: [KernelKeepBatch] { around.asked }
     let service: KernelService
-    private let revocations = KernelRevocations()
+    /// Le compte part sans crochet de sortie : session close par le serveur, compte retiré.
+    let losses = PassthroughSubject<Void, Never>()
+    private let revocations: KernelRevocations
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
-    init(_ gateway: KernelGatewayDouble) {
+    init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
+        revocations = KernelRevocations(losses: losses.eraseToAnyPublisher(), closeScreens: { [around] in around.screensClosed += 1 })
         service = gateway.service()
         depositor = KernelDepositor(status: { [service] in try await service.status() }, service: service, box: KernelDepositBox(), pins: pins,
                                     account: { [around] in around.account }, isUnlocked: { [around] in around.isUnlocked }, center: center,
                                     now: { [around] in around.now })
         keeper = KernelBackgroundKeep(
-            announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true) }, center: center,
+            announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true, owner: around.account) }, center: center,
             owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
-            retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true) }, depositor: depositor,
-            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway })
+            retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
+            askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
+            released: released)
     }
+
+    var hasRetried: Bool { around.again != nil }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }
 
@@ -76,8 +84,8 @@ final class KernelPhone {
         await depositsAreOver()
     }
 
-    func add(_ items: [KernelIncoming]) async { await add(KernelKeepBatch(items: items)) }
-    func add(_ parcel: KernelKeptParcel) async { await add(KernelKeepBatch(items: [], message: parcel)) }
+    func add(_ items: [KernelIncoming]) async { await add(KernelKeepBatch(items: items, owner: around.account)) }
+    func add(_ parcel: KernelKeptParcel) async { await add(KernelKeepBatch(items: [], message: parcel, owner: around.account)) }
 
     func depositsAreOver() async {
         while let run = keeper.depositRuns.values.first { await run.task?.value }

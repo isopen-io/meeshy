@@ -65,7 +65,7 @@ import me.meeshy.ui.theme.MeeshySpacing
  * leurs tuiles.
  *
  * [onImageTap] `null` ⇒ aucune tuile n'est cliquable. Un hôte sans visionneuse
- * n'expose pas un contrôle qui ne ferait rien.
+ * n'expose pas un contrôle qui ne ferait rien. La tuile ouverte est « ce média » de « Ajouter au Kernel » (#24654).
  */
 @Composable
 internal fun PostImageLayout(
@@ -73,11 +73,13 @@ internal fun PostImageLayout(
     layout: MosaicLayoutMode,
     onImageTap: ((Int) -> Unit)?,
 ) {
+    val shownMedia = LocalPostShownMedia.current
+    val openTile = onImageTap?.let { open -> { rank: Int -> shownMedia?.mediaId = images.getOrNull(rank)?.id; open(rank) } }
     when (val arrangement = MosaicLayout.arrange(images.size, layout)) {
         MosaicArrangement.Empty -> Unit
         MosaicArrangement.Single -> SingleFeedImage(image = images.first(), onImageTap = onImageTap)
         is MosaicArrangement.Paged -> FeedMediaCarousel(images = images, onImageTap = onImageTap)
-        is MosaicArrangement.Tiled -> FeedMediaMosaic(images = images, arrangement = arrangement, onImageTap = onImageTap)
+        is MosaicArrangement.Tiled -> FeedMediaMosaic(images = images, arrangement = arrangement, onImageTap = openTile)
     }
 }
 

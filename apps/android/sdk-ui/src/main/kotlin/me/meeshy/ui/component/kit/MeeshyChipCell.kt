@@ -73,6 +73,7 @@ internal fun <T> MeeshyChipCell(
     forcedPressed: Boolean,
     onActivate: (MeeshyChip<T>) -> Unit,
     modifier: Modifier = Modifier,
+    glide: ChipGlide<T>? = null,
     chipLabel: (@Composable (chip: MeeshyChip<T>, ink: Color) -> Unit)? = null,
 ) {
     val isEnabled = enabled && chip.isEnabled
@@ -96,13 +97,14 @@ internal fun <T> MeeshyChipCell(
     val isFocused = source.collectIsFocusedAsState()
 
     val fade: AnimationSpec<Color> = if (reduceMotion) snap() else tween(durationMillis = MeeshyChipRecipe.TONE_FADE_MILLIS)
+    val wearsPill = glide != null && isSelected
     val fillColor = animateColorAsState(
-        targetValue = rest.fillColor(themeInk, chip.tint).copy(alpha = rest.fillOpacity),
+        targetValue = rest.fillColor(themeInk, chip.tint).copy(alpha = if (wearsPill) 0f else rest.fillOpacity),
         animationSpec = fade,
         label = "meeshyChipFill",
     )
     val ink = animateColorAsState(targetValue = rest.inkColor(themeInk, themeInverse), animationSpec = fade, label = "meeshyChipInk")
-    val respondingColor = responding.fillColor(themeInk, chip.tint).copy(alpha = responding.fillOpacity)
+    val respondingColor = responding.fillColor(themeInk, chip.tint).copy(alpha = if (wearsPill) 0f else responding.fillOpacity)
     val ringColor = if (surface == MeeshyChipRowSurface.Theme) themeInk else MeeshyMediaChromeColors.OnMedia
 
     val density = LocalDensity.current
@@ -140,6 +142,7 @@ internal fun <T> MeeshyChipCell(
                 .then(if (rest.opacity < 1f) Modifier.alpha(rest.opacity) else Modifier)
                 .defaultMinSize(minHeight = capsuleHeight)
                 .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
+                .then(glide?.let { remember(it, chip.id) { it.measured(chip.id) } } ?: Modifier)
                 .drawBehind {
                     val live = if (rest.respondsToTouch && (forcedPressed || isPressed.value || isHovered.value)) respondingColor else fillColor.value
                     drawRoundRect(live, cornerRadius = CornerRadius(this.size.height / 2f))

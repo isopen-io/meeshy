@@ -1,18 +1,22 @@
 package me.meeshy.app.kernel
 
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.deposit.KernelDepositDecision
@@ -27,9 +31,13 @@ import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelStateEvent
 
-/** Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés. */
-class KernelKeepBatch(val items: List<KernelIncoming>)
+/**
+ * Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés, et le
+ * compte qui l'a demandé — aucun autre ne le range (#26073).
+ */
+class KernelKeepBatch(val items: List<KernelIncoming>, val owner: String?)
 
 /** Où l'application mène l'utilisateur pour une garde : la feuille G6, ou le Kernel (« Ouvrir » du toast vert). */
 enum class KernelKeepNavigation { SHEET, KERNEL }
@@ -72,7 +80,7 @@ object KernelKeepPreparation {
     sealed interface Outcome {
         class Ready(val items: List<KernelIncoming>) : Outcome
 
-        data class Refused(val reason: KernelKeepRefusal) : Outcome
+        data class Refused(val reason: KernelKeepRefusal, val name: String? = null) : Outcome
     }
 
     suspend fun prepare(
@@ -82,15 +90,46 @@ object KernelKeepPreparation {
     ): Outcome {
         val items = mutableListOf<KernelIncoming>()
         for (request in requests) {
-            when (val fetched = fetch(request)) {
-                is KernelKeepFetch.Read -> items += build(fetched.source, request, items.map { it.name }.toSet())
-                is KernelKeepFetch.Refused -> {
+            val read = try {
+                fetch(request)
+            } catch (cancelled: CancellationException) {
+                KernelKeepRun.discard(items)
+                throw cancelled
+            }
+            when (val fetched = read) {
+                is KernelKeepFetch.Read -> items += try {
+                    val refusal = permissionRefusal(request)
+                    if (refusal != null) {
+                        (fetched.source as? AutoCloseable)?.close()
+                        return refused(items, refusal, request)
+                    }
+                    build(fetched.source, request, items.map { it.name }.toSet())
+                } catch (_: IOException) {
+                    (fetched.source as? AutoCloseable)?.close()
+                    return refused(items, KernelKeepRefusal.UNREADABLE, request)
+                } catch (cancelled: CancellationException) {
+                    (fetched.source as? AutoCloseable)?.close()
                     KernelKeepRun.discard(items)
-                    return Outcome.Refused(fetched.reason)
+                    throw cancelled
                 }
+                is KernelKeepFetch.Refused -> return refused(items, fetched.reason, request)
             }
         }
         return Outcome.Ready(items.toList())
+    }
+
+    /** La permission relue une fois le média tenu (#22821) : retirée, c'est fini ; illisible, la garde se réessaie. */
+    private suspend fun permissionRefusal(request: KernelKeepRequest): KernelKeepRefusal? = try {
+        KernelKeepRefusal.UNREADABLE.takeIf { request.isStillPermitted?.invoke() == false }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        KernelKeepRefusal.UNREACHABLE
+    }
+
+    private fun refused(read: List<KernelIncoming>, reason: KernelKeepRefusal, request: KernelKeepRequest): Outcome {
+        KernelKeepRun.discard(read)
+        return Outcome.Refused(reason, request.name?.takeIf { it.isNotBlank() })
     }
 }
 
@@ -108,9 +147,12 @@ class KernelKeepCoordinator @Inject constructor(
     private val account: KernelKeepAccount,
     private val fetcher: KernelKeepFetching,
     private val labels: KernelKeepLabels,
+    private val thumbnails: KernelKeepThumbnails,
     private val announcer: KernelKeepAnnouncing,
+    private val retries: KernelKeepRetries,
     private val navigator: KernelKeepNavigator,
     private val clock: KernelClock,
+    private val stateEvents: KernelStateEvents,
     @KernelAppScope private val appScope: CoroutineScope,
 ) : KernelKeeping {
 
@@ -120,10 +162,23 @@ class KernelKeepCoordinator @Inject constructor(
     private val preparing = MutableStateFlow(false)
     private val lock = Any()
     private var showing = false
+
+    /** Les médias qui se lisent : le compte qui les a demandés sort, leur lecture s'arrête. */
+    @Volatile
+    private var preparation: Job? = null
     private var pending: KernelKeepBatch? = null
 
     /** Les médias que la feuille à l'écran tient, jusqu'à ce qu'elle les remette à la garde. */
     private var shown: List<KernelIncoming> = emptyList()
+
+    /** Les lots refusés dont un nouvel essai se propose : leurs fichiers de travail vivent jusqu'à lui, ou jusqu'à l'abandon (#22821). */
+    private val refusedLots = mutableSetOf<RefusedLot>()
+
+    /** Combien de fois le Kernel s'est fermé : une reprise en attente demandée avant ne repart pas après. */
+    private val closings = MutableStateFlow(0)
+
+    /** Comparé par IDENTITÉ : le même média refusé deux fois fait deux lots, chacun avec son nouvel essai. */
+    private class RefusedLot(val requests: List<KernelKeepRequest>)
 
     override val isAvailable: StateFlow<Boolean> =
         combine(account.owners, served, hasClient) { owner, verdict, client -> KernelKeepOffer.isAvailable(verdict, client, owner != null) }
@@ -132,11 +187,11 @@ class KernelKeepCoordinator @Inject constructor(
     override val isPreparing: StateFlow<Boolean> = preparing.asStateFlow()
 
     /**
-     * La reprise d'une garde arrêtée, telle que la garde en arrière-plan la tient : elle ne capture que ce coordinateur,
-     * jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
+     * La reprise d'une garde arrêtée de [owner], telle que la garde en arrière-plan la tient : elle ne capture que ce
+     * coordinateur, jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
      */
-    val resumer: (List<KernelIncoming>) -> Unit = { rest ->
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest), account.current()) }
+    fun resumerFor(owner: String?): (List<KernelIncoming>) -> Unit = { rest ->
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest, owner)) }
     }
 
     // Un lot n'appartient qu'au compte qui l'a demandé : seul un compte qui CHANGE le jette, jamais la première lecture du même.
@@ -146,11 +201,24 @@ class KernelKeepCoordinator @Inject constructor(
             var known = first
             account.owners.collectLatest { owner ->
                 served.value = KernelServed.UNKNOWN
-                if (owner != known) drop()
+                if (owner != known) {
+                    preparation?.cancel()
+                    drop()
+                    synchronized(lock) { refusedLots.toList().also { refusedLots.clear() } }.forEach { release(it.requests) }
+                }
                 known = owner
                 if (owner != null) probe(owner)
             }
         }
+        appScope.launch { stateEvents.events.collect(::stateChanged) }
+    }
+
+    /** Le Kernel est verrouillé ou effacé : ce qui attendait la feuille ou un nouvel essai ne reste pas en mémoire. */
+    private fun stateChanged(event: KernelStateEvent) {
+        if (event.reason !in FORGETTING) return
+        closings.update { it + 1 }
+        drop()
+        retries.withdraw()
     }
 
     override fun refresh() {
@@ -186,8 +254,42 @@ class KernelKeepCoordinator @Inject constructor(
      * un second appui pendant ce temps est sans effet (comme iOS, `guard !isProcessing`), et l'indicateur le montre.
      */
     override fun keep(requests: List<KernelKeepRequest>) {
-        prepare(requests, fetcher::fetch)
+        if (!prepare(requests, fetcher::fetch)) release(requests)
     }
+
+    override fun gesture(): (List<KernelKeepRequest>) -> Unit {
+        val owner = account.current()
+        return { requests -> if (owner != null && account.current() == owner) keep(requests) else release(requests) }
+    }
+
+    private fun release(requests: List<KernelKeepRequest>) = requests.forEach { it.release() }
+
+    /** Un refus garde les fichiers du lot tant qu'un nouvel essai est offert ; le premier des deux gestes les prend, une fois. */
+    private fun refuse(
+        refused: KernelKeepPreparation.Outcome.Refused,
+        requests: List<KernelKeepRequest>,
+        owner: String?,
+        fetch: suspend (KernelKeepRequest) -> KernelKeepFetch,
+    ) {
+        val lot = RefusedLot(requests)
+        synchronized(lock) { refusedLots += lot }
+        announcer.refused(refused.reason, refused.name, forget = { if (settle(lot)) release(requests) }) {
+            if (settle(lot)) appScope.launch(start = CoroutineStart.UNDISPATCHED) { resume(requests, owner, fetch) }
+        }
+        if (account.current() != owner && settle(lot)) release(requests)
+    }
+
+    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti ou le Kernel fermé, il s'oublie. */
+    private suspend fun resume(requests: List<KernelKeepRequest>, owner: String?, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch) {
+        val asked = closings.value
+        while (account.current() == owner && isAvailable.value && closings.value == asked) {
+            if (prepare(requests, fetch)) return
+            combine(preparing, closings) { busy, closed -> !busy || closed != asked }.first { it }
+        }
+        release(requests)
+    }
+
+    private fun settle(lot: RefusedLot): Boolean = synchronized(lock) { refusedLots.remove(lot) }
 
     /**
      * Ce qu'une autre app partage vers Meeshy (#26192) : ses fichiers déjà copiés, puis son texte ou son lien en document.
@@ -202,23 +304,39 @@ class KernelKeepCoordinator @Inject constructor(
         if (requests.isEmpty() || !isAvailable.value) return false
         if (!preparing.compareAndSet(expect = false, update = true)) return false
         val owner = account.current()
-        appScope.launch {
+        val refused = AtomicBoolean(false)
+        val job = appScope.launch {
             val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
-                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items), owner)
+                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items, owner))
                 account.current() != owner -> Unit
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { prepare(requests, fetch) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> {
+                    refused.set(true)
+                    refuse(prepared, requests, owner, fetch)
+                }
             }
-        }.invokeOnCompletion { preparing.value = false }
+        }
+        preparation = job
+        if (account.current() != owner) job.cancel()
+        job.invokeOnCompletion {
+            if (!refused.get()) release(requests)
+            preparing.value = false
+        }
         return true
     }
 
     /** Où passe un lot (#25158, § 9.1) : gardé sans code, sans feuille, ou présenté à la feuille du code. */
-    private suspend fun route(batch: KernelKeepBatch, owner: String?) {
-        val decision = owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
+    private suspend fun route(batch: KernelKeepBatch) {
+        val owner = batch.owner
+        val decision = try {
+            owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
+        } catch (cancelled: CancellationException) {
+            KernelKeepRun.discard(batch.items)
+            throw cancelled
+        }
         when {
-            decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
-            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it)) })
+            owner == null || decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
+            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumerFor(owner), askCode = { present(KernelKeepBatch(it, owner)) })
             else -> present(batch)
         }
     }
@@ -229,23 +347,29 @@ class KernelKeepCoordinator @Inject constructor(
      * lot en attente en accueille un autre ; aucun média ne se perd, et un média que la feuille tient ne se redemande pas.
      */
     fun present(batch: KernelKeepBatch) {
+        if (batch.owner == null || batch.owner != account.current()) return KernelKeepRun.discard(batch.items)
         val presents = synchronized(lock) {
-            val waiting = pending?.items.orEmpty()
+            pending?.takeIf { it.owner != batch.owner }?.let { KernelKeepRun.discard(it.items) }
+            val waiting = pending?.takeIf { it.owner == batch.owner }?.items.orEmpty()
             val added = batch.items.filter { item -> (waiting + shown).none { it === item } }
             if (added.isEmpty()) return
-            pending = KernelKeepBatch(waiting + added)
+            pending = KernelKeepBatch(waiting + added, batch.owner)
             !showing
         }
         if (presents) navigator.sheet()
     }
 
-    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas. */
+    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas, un autre compte non plus. */
     fun take(): KernelKeepBatch? = synchronized(lock) {
         showing = true
-        pending.also { batch ->
-            pending = null
-            if (batch != null) shown = batch.items
+        val batch = pending
+        pending = null
+        if (batch != null && batch.owner != account.current()) {
+            KernelKeepRun.discard(batch.items)
+            return null
         }
+        shown = batch?.items.orEmpty()
+        batch
     }
 
     /** La feuille a remis ses médias à la garde : une garde arrêtée peut les redemander, même avant qu'elle ne parte. */
@@ -265,10 +389,22 @@ class KernelKeepCoordinator @Inject constructor(
 
     /** Oublie le lot en attente ; celui que la feuille a pris est à elle. */
     private fun drop() {
-        val dropped = synchronized(lock) { pending.also { pending = null } }
-        KernelKeepRun.discard(dropped?.items.orEmpty())
+        val dropped = synchronized(lock) { pending.also { pending = null } } ?: return
+        navigator.presented(KernelKeepNavigation.SHEET)
+        retries.discard(dropped.items, dropped.owner)
     }
 
     private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
-        KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
+        KernelKeepIncoming.of(
+            source, request,
+            stamp = KernelKeepCapture.stamp(source, request) ?: labels.stamp(clock.now()),
+            untitled = labels::untitled,
+            thumbnail = thumbnails.make(source, source.mimeType(request)),
+            taken = taken,
+        )
+
+    private companion object {
+        /** Ce que `kernel:state` annonce quand le Kernel se ferme pour tous les appareils du compte. */
+        val FORGETTING = setOf("locked", "destroyed")
+    }
 }

@@ -7,35 +7,47 @@ import {
   type PersonalHistoryHiding,
 } from './personalHistoryFilter';
 import {
-  FLOORED_FOLD_PAGE,
+  FOLD_PAGE,
   mergeFoldedStats,
   type FoldedMessageStats,
   countCharacters,
   countWords,
   foldMessageStats,
   FOLDABLE_MESSAGE_SELECT,
-  pruneDailyActivity,
   shapeMessageStats,
   type FoldableMessage,
-  type ParticipantStatEntry,
 } from './conversations/messageStatsAggregate';
+import { writeMessageStatsChange } from './conversations/messageStatsChange';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 
+type ServedStats = Record<string, unknown>;
+
 interface CacheEntry {
-  data: Record<string, unknown>;
+  data: ServedStats;
   expiresAt: number;
+}
+
+const settled = (): void => undefined;
+
+/** Pose l'entrée, et laisse partir la plus ancienne au-delà de `most` : une `Map` garde l'ordre d'arrivée. */
+function keepRecent<Value>(entries: Map<string, Value>, key: string, value: Value, most: number): void {
+  entries.delete(key);
+  entries.set(key, value);
+  if (entries.size <= most) return;
+  const oldest = entries.keys().next();
+  if (!oldest.done) entries.delete(oldest.value);
 }
 
 // Maps an attachment token (derived from a message's MIME types) to its
 // conversation-level counter. Location is NOT here: it is a `messageType`,
 // never an attachment token, so it is counted by `messageType === 'location'`
 // on both the incremental path AND recompute() — see isLocationMessageStat.
-const ATTACHMENT_TYPE_FIELDS: Record<string, string> = {
-  image: 'imageCount',
-  audio: 'audioCount',
-  video: 'videoCount',
-  file: 'fileCount',
-};
+const ATTACHMENT_TYPE_FIELDS: ReadonlyMap<string, 'imageCount' | 'audioCount' | 'videoCount' | 'fileCount'> = new Map([
+  ['image', 'imageCount'],
+  ['audio', 'audioCount'],
+  ['video', 'videoCount'],
+  ['file', 'fileCount'],
+]);
 
 // A message counts as "text" for stats iff it has no attachments AND its
 // messageType is 'text'. This mirrors the authoritative recompute()
@@ -44,7 +56,7 @@ const ATTACHMENT_TYPE_FIELDS: Record<string, string> = {
 // deliberately NOT checked: recompute counts a blank-content text message
 // (e.g. a whitespace-only `' '`, which the gateway's `min(1)` schema allows),
 // so adding a `content.trim()` gate here would undercount contentTypes.text
-// incrementally and let it jump up on the next periodic recompute.
+// incrementally and let it jump up on the next recompute.
 function isTextMessageStat(
   attachmentTypes: string[],
   messageType?: string,
@@ -61,12 +73,29 @@ function isLocationMessageStat(messageType?: string): boolean {
   return messageType === 'location';
 }
 
-function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function currentHour(): string {
-  return String(new Date().getUTCHours());
+/**
+ * Ce qu'UN message pèse : `sign` vaut 1 à son arrivée, −1 à sa suppression. Une colonne qu'il ne touche pas n'est pas
+ * nommée, et le compteur `file` n'existe que pour la conversation : un membre n'en a pas.
+ */
+function weightOf(sign: 1 | -1, content: string, attachmentTypes: string[], messageType: string) {
+  const words = sign * countWords(content);
+  const characters = sign * countCharacters(content);
+  const fields = attachmentTypes.flatMap((type) => ATTACHMENT_TYPE_FIELDS.get(type) ?? []);
+  const attachments = Object.fromEntries(
+    [...new Set(fields)].map((field) => [field, sign * fields.filter((other) => other === field).length]),
+  );
+  const { fileCount: _perConversationOnly, ...perMember } = attachments;
+  return {
+    totals: {
+      totalMessages: sign,
+      totalWords: words,
+      totalCharacters: characters,
+      ...(isTextMessageStat(attachmentTypes, messageType) ? { textMessages: sign } : {}),
+      ...(isLocationMessageStat(messageType) ? { locationCount: sign } : {}),
+      ...attachments,
+    },
+    counters: { messageCount: sign, wordCount: words, characterCount: characters, ...perMember },
+  };
 }
 
 export class ConversationMessageStatsService {
@@ -89,8 +118,13 @@ export class ConversationMessageStatsService {
    */
   private readonly flooredCache = new Map<string, Map<string, CacheEntry>>();
   private readonly ttlMs = 5 * 60 * 1000;
+  /** Conversations gardées en mémoire, dans chacune des deux cartes : l'entrée d'un grand salon pèse près de 90 Ko. */
+  private readonly maxConversations = 1000;
   /** Fenêtres distinctes gardées par conversation — cf. `getStatsUnderFloor`. */
   private readonly maxFlooredWindows = 32;
+  /** Le recalcul en cours d'une conversation, et celui qui le suivra. */
+  private readonly running = new Map<string, Promise<ServedStats>>();
+  private readonly queued = new Map<string, Promise<ServedStats>>();
 
   private constructor() {}
 
@@ -111,17 +145,15 @@ export class ConversationMessageStatsService {
   }
 
   private setCache(conversationId: string, data: Record<string, unknown>): void {
-    this.cache.set(conversationId, { data, expiresAt: Date.now() + this.ttlMs });
+    keepRecent(this.cache, conversationId, { data, expiresAt: Date.now() + this.ttlMs }, this.maxConversations);
   }
 
-  // NOTE: scalar counters (totalMessages, totalWords, attachment counts, …) are
-  // written with atomic { increment } / { decrement } across onNewMessage /
-  // onMessageEdited / onMessageDeleted so concurrent edits/deletes never clobber
-  // one another (no lost update). The DB-level Math.max(0, …) floor is intentionally
-  // dropped in favour of atomicity: balanced operations never go negative, and any
-  // residual drift on the denormalized JSON fields (participantStats, dailyActivity,
-  // …), which still use non-atomic read-modify-write, is corrected by periodic
-  // recompute().
+  /**
+   * Un message ARRIVE. Sans ligne, elle se bâtit entière, exacte. Les trois écritures ci-dessous sont chacune une seule
+   * commande jugée par la base : deux envois simultanés comptent tous les deux ({@link writeMessageStatsChange}).
+   *
+   * Les totaux ne sont pas ramenés à zéro, les compteurs d'un membre le sont : c'est la règle d'avant, gardée.
+   */
   async onNewMessage(
     prisma: PrismaClient,
     conversationId: string,
@@ -131,98 +163,33 @@ export class ConversationMessageStatsService {
     originalLanguage: string | null,
     messageType: string = 'text',
   ): Promise<void> {
-    const existing = await prisma.conversationMessageStats.findUnique({
-      where: { conversationId },
+    const { totals, counters } = weightOf(1, content, attachmentTypes, messageType);
+    const written = await writeMessageStatsChange(prisma, {
+      conversationId,
+      totals,
+      author: { key: senderId, counters },
+      arrival: { at: new Date(), language: originalLanguage },
     });
-
-    if (!existing) {
+    if (!written) {
       await this.recompute(prisma, conversationId);
       return;
     }
-
-    const words = countWords(content);
-    const chars = countCharacters(content);
-    const day = todayKey();
-    const hour = currentHour();
-    const now = new Date().toISOString();
-
-    const attachmentIncrements: Record<string, number> = {};
-    for (const t of attachmentTypes) {
-      const field = ATTACHMENT_TYPE_FIELDS[t];
-      if (field) {
-        attachmentIncrements[field] = (attachmentIncrements[field] || 0) + 1;
-      }
-    }
-
-    const isTextMessage = isTextMessageStat(attachmentTypes, messageType);
-    const isLocationMessage = isLocationMessageStat(messageType);
-
-    const participantStats = (typeof existing.participantStats === 'string'
-      ? JSON.parse(existing.participantStats)
-      : existing.participantStats) as Record<string, ParticipantStatEntry>;
-
-    const entry = participantStats[senderId] || {
-      messageCount: 0,
-      wordCount: 0,
-      characterCount: 0,
-      imageCount: 0,
-      audioCount: 0,
-      videoCount: 0,
-      firstMessageAt: null,
-      lastMessageAt: null,
-    };
-
-    entry.messageCount += 1;
-    entry.wordCount += words;
-    entry.characterCount += chars;
-    for (const t of attachmentTypes) {
-      if (t === 'image') entry.imageCount += 1;
-      if (t === 'audio') entry.audioCount += 1;
-      if (t === 'video') entry.videoCount += 1;
-    }
-    if (!entry.firstMessageAt) entry.firstMessageAt = now;
-    entry.lastMessageAt = now;
-    participantStats[senderId] = entry;
-
-    const dailyActivity = (typeof existing.dailyActivity === 'string'
-      ? JSON.parse(existing.dailyActivity)
-      : existing.dailyActivity) as Record<string, number>;
-    dailyActivity[day] = (dailyActivity[day] || 0) + 1;
-    const prunedDaily = pruneDailyActivity(dailyActivity);
-
-    const hourlyDistribution = (typeof existing.hourlyDistribution === 'string'
-      ? JSON.parse(existing.hourlyDistribution)
-      : existing.hourlyDistribution) as Record<string, number>;
-    hourlyDistribution[hour] = (hourlyDistribution[hour] || 0) + 1;
-
-    const languageDistribution = (typeof existing.languageDistribution === 'string'
-      ? JSON.parse(existing.languageDistribution)
-      : existing.languageDistribution) as Record<string, number>;
-    if (originalLanguage) {
-      languageDistribution[originalLanguage] = (languageDistribution[originalLanguage] || 0) + 1;
-    }
-
-    await prisma.conversationMessageStats.update({
-      where: { conversationId },
-      data: {
-        totalMessages: { increment: 1 },
-        totalWords: { increment: words },
-        totalCharacters: { increment: chars },
-        textMessages: isTextMessage ? { increment: 1 } : undefined,
-        locationCount: isLocationMessage ? { increment: 1 } : undefined,
-        ...Object.fromEntries(
-          Object.entries(attachmentIncrements).map(([field, count]) => [field, { increment: count }]),
-        ),
-        participantStats: participantStats as unknown as Prisma.InputJsonValue,
-        dailyActivity: prunedDaily as unknown as Prisma.InputJsonValue,
-        hourlyDistribution: hourlyDistribution as unknown as Prisma.InputJsonValue,
-        languageDistribution: languageDistribution as unknown as Prisma.InputJsonValue,
-      },
-    });
-
     this.invalidate(conversationId);
   }
 
+  // Pas de ligne, rien à corriger — et surtout PAS de `recompute()` ici.
+  // C'est la position d'`onMessageDeleted`, et l'édition a encore moins de
+  // raisons de s'en écarter : elle ne crée aucun message, donc l'absence de
+  // ligne ne rend rien périmé. La ligne sera bâtie, exacte, à la première
+  // lecture (`getStats` recalcule quand elle manque).
+  //
+  // La différence n'est pas théorique : `recompute()` balaie TOUS les
+  // messages vivants de la conversation, et les quatre transports d'édition
+  // l'attendent AVANT d'acquitter le client. Éditer un message dans une
+  // longue conversation dont personne n'a jamais lu les statistiques aurait
+  // bloqué l'accusé de réception derrière un scan complet. Le comptage à
+  // l'envoi peut se le permettre — il est fire-and-forget, hors du chemin de
+  // l'ACK ; l'ajustement d'édition, non.
   async onMessageEdited(
     prisma: PrismaClient,
     conversationId: string,
@@ -230,53 +197,13 @@ export class ConversationMessageStatsService {
     oldContent: string,
     newContent: string,
   ): Promise<void> {
-    const existing = await prisma.conversationMessageStats.findUnique({
-      where: { conversationId },
+    const words = countWords(newContent) - countWords(oldContent);
+    const characters = countCharacters(newContent) - countCharacters(oldContent);
+    await writeMessageStatsChange(prisma, {
+      conversationId,
+      totals: { totalWords: words, totalCharacters: characters },
+      author: { key: senderId, counters: { wordCount: words, characterCount: characters } },
     });
-
-    // Pas de ligne, rien à corriger — et surtout PAS de `recompute()` ici.
-    // C'est la position d'`onMessageDeleted`, et l'édition a encore moins de
-    // raisons de s'en écarter : elle ne crée aucun message, donc l'absence de
-    // ligne ne rend rien périmé. La ligne sera bâtie, exacte, à la première
-    // lecture (`getStats` recalcule quand elle manque).
-    //
-    // La différence n'est pas théorique : `recompute()` balaie TOUS les
-    // messages vivants de la conversation, et les quatre transports d'édition
-    // l'attendent AVANT d'acquitter le client. Éditer un message dans une
-    // longue conversation dont personne n'a jamais lu les statistiques aurait
-    // bloqué l'accusé de réception derrière un scan complet. Le comptage à
-    // l'envoi peut se le permettre — il est fire-and-forget, hors du chemin de
-    // l'ACK ; l'ajustement d'édition, non.
-    if (!existing) return;
-
-    const oldWords = countWords(oldContent);
-    const newWords = countWords(newContent);
-    const oldChars = countCharacters(oldContent);
-    const newChars = countCharacters(newContent);
-
-    const wordDiff = newWords - oldWords;
-    const charDiff = newChars - oldChars;
-
-    const participantStats = (typeof existing.participantStats === 'string'
-      ? JSON.parse(existing.participantStats)
-      : existing.participantStats) as Record<string, ParticipantStatEntry>;
-
-    const entry = participantStats[senderId];
-    if (entry) {
-      entry.wordCount = Math.max(0, entry.wordCount + wordDiff);
-      entry.characterCount = Math.max(0, entry.characterCount + charDiff);
-      participantStats[senderId] = entry;
-    }
-
-    await prisma.conversationMessageStats.update({
-      where: { conversationId },
-      data: {
-        totalWords: { increment: wordDiff },
-        totalCharacters: { increment: charDiff },
-        participantStats: participantStats as unknown as Prisma.InputJsonValue,
-      },
-    });
-
     this.invalidate(conversationId);
   }
 
@@ -288,66 +215,8 @@ export class ConversationMessageStatsService {
     attachmentTypes: string[],
     messageType: string = 'text',
   ): Promise<void> {
-    const existing = await prisma.conversationMessageStats.findUnique({
-      where: { conversationId },
-    });
-
-    if (!existing) return;
-
-    const words = countWords(content);
-    const chars = countCharacters(content);
-    const isTextMessage = isTextMessageStat(attachmentTypes, messageType);
-    const isLocationMessage = isLocationMessageStat(messageType);
-
-    const decrements: Record<string, number> = {};
-    for (const t of attachmentTypes) {
-      const field = ATTACHMENT_TYPE_FIELDS[t];
-      if (field) {
-        decrements[field] = (decrements[field] || 0) + 1;
-      }
-    }
-
-    const participantStats = (typeof existing.participantStats === 'string'
-      ? JSON.parse(existing.participantStats)
-      : existing.participantStats) as Record<string, ParticipantStatEntry>;
-
-    const entry = participantStats[senderId];
-    if (entry) {
-      entry.messageCount = Math.max(0, entry.messageCount - 1);
-      entry.wordCount = Math.max(0, entry.wordCount - words);
-      entry.characterCount = Math.max(0, entry.characterCount - chars);
-      for (const t of attachmentTypes) {
-        if (t === 'image') entry.imageCount = Math.max(0, entry.imageCount - 1);
-        if (t === 'audio') entry.audioCount = Math.max(0, entry.audioCount - 1);
-        if (t === 'video') entry.videoCount = Math.max(0, entry.videoCount - 1);
-      }
-      participantStats[senderId] = entry;
-    }
-
-    const updateData: Record<string, unknown> = {
-      totalMessages: { decrement: 1 },
-      totalWords: { decrement: words },
-      totalCharacters: { decrement: chars },
-      participantStats: participantStats as unknown as Prisma.InputJsonValue,
-    };
-
-    if (isTextMessage) {
-      updateData.textMessages = { decrement: 1 };
-    }
-
-    if (isLocationMessage) {
-      updateData.locationCount = { decrement: 1 };
-    }
-
-    for (const [field, count] of Object.entries(decrements)) {
-      updateData[field] = { decrement: count };
-    }
-
-    await prisma.conversationMessageStats.update({
-      where: { conversationId },
-      data: updateData,
-    });
-
+    const { totals, counters } = weightOf(-1, content, attachmentTypes, messageType);
+    await writeMessageStatsChange(prisma, { conversationId, totals, author: { key: senderId, counters } });
     this.invalidate(conversationId);
   }
 
@@ -362,8 +231,7 @@ export class ConversationMessageStatsService {
     });
 
     if (!row) {
-      const recomputed = await this.recompute(prisma, conversationId);
-      return this.shapeResponse(recomputed);
+      return this.repairing(prisma, conversationId, () => this.joinOrStart(prisma, conversationId));
     }
 
     const shaped = this.shapeResponse(row);
@@ -412,14 +280,9 @@ export class ConversationMessageStatsService {
     // Le seau est BORNÉ. Sans plafond, une conversation sans nouveau message
     // garderait une entrée par fenêtre distincte pour la vie du processus,
     // chacune portant un `participantStats` complet — et `invalidate` est le
-    // seul chemin de sortie. La plus ancienne part : l'ordre d'insertion d'une
-    // `Map` est celui de l'arrivée.
-    if (!target.has(windowKey) && target.size >= this.maxFlooredWindows) {
-      const oldest = target.keys().next();
-      if (!oldest.done) target.delete(oldest.value);
-    }
-    target.set(windowKey, { data: shaped, expiresAt: Date.now() + this.ttlMs });
-    this.flooredCache.set(conversationId, target);
+    // seul chemin de sortie. La plus ancienne part.
+    keepRecent(target, windowKey, { data: shaped, expiresAt: Date.now() + this.ttlMs }, this.maxFlooredWindows);
+    keepRecent(this.flooredCache, conversationId, target, this.maxConversations);
     return shaped;
   }
 
@@ -445,10 +308,6 @@ export class ConversationMessageStatsService {
    *    qu'elle est le chemin AUTORITATIF ; ici un orphelin retombe sur
    *    `senderId` — un `Participant.id` que l'enrichissement nominal de la route
    *    ne trouvera pas — exactement comme une réparation qui échoue.
-   *
-   * La pagination est par `id` croissant plutôt que par `createdAt` : deux
-   * messages peuvent partager une date à la milliseconde, et un curseur sur une
-   * valeur non unique saute ou répète une ligne à chaque frontière de page.
    */
   private async foldFlooredWindow(
     prisma: PrismaClient,
@@ -461,28 +320,44 @@ export class ConversationMessageStatsService {
       hiding,
     );
 
-    const pages: FoldedMessageStats[] = [];
-    let cursor: string | null = null;
+    return shapeMessageStats({
+      conversationId,
+      ...(await this.foldByPages(prisma, where, FOLDABLE_MESSAGE_SELECT)),
+      updatedAt: new Date(),
+    });
+  }
+
+  /**
+   * Le pli d'une fenêtre, page par page. Le tri suit l'index `(conversationId, deletedAt, createdAt)` ; trier par `id`
+   * ferait relire à chaque page tout le reste de la conversation. Deux messages peuvent partager une date : la page
+   * suivante reprend à la dernière date lue et écarte ceux déjà comptés.
+   */
+  private async foldByPages(
+    prisma: PrismaClient,
+    window: Prisma.MessageWhereInput,
+    select: Prisma.MessageSelect,
+  ): Promise<FoldedMessageStats> {
+    let folded: FoldedMessageStats = mergeFoldedStats([]);
+    let where = window;
+    let lastRead: readonly { readonly id: string; readonly createdAt: Date }[] = [];
 
     for (;;) {
       const page = await prisma.message.findMany({
         where,
-        select: { id: true, ...FOLDABLE_MESSAGE_SELECT },
-        orderBy: { id: 'asc' },
-        take: FLOORED_FOLD_PAGE,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { ...select, id: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+        take: FOLD_PAGE,
       });
-      if (page.length === 0) break;
-      pages.push(foldMessageStats(page as unknown as readonly FoldableMessage[]));
-      if (page.length < FLOORED_FOLD_PAGE) break;
-      cursor = (page[page.length - 1] as { id: string }).id;
-    }
+      folded = mergeFoldedStats([
+        folded,
+        foldMessageStats(page.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]),
+      ]);
+      if (page.length < FOLD_PAGE) return folded;
 
-    return shapeMessageStats({
-      conversationId,
-      ...mergeFoldedStats(pages),
-      updatedAt: new Date(),
-    });
+      const resumeAt = page[page.length - 1].createdAt;
+      lastRead = [...lastRead, ...page].filter((line) => line.createdAt.getTime() === resumeAt.getTime());
+      where = { AND: [window, { createdAt: { gte: resumeAt }, id: { notIn: lastRead.map((line) => line.id) } }] };
+    }
   }
 
   /**
@@ -509,16 +384,51 @@ export class ConversationMessageStatsService {
     await this.recompute(prisma, conversationId);
   }
 
-  async recompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
-    const messages = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
-      where: { conversationId, deletedAt: null },
-      select: { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
-    }));
+  /**
+   * Le recalcul demandé par une ÉCRITURE. Celui qui court a peut-être déjà lu sa dernière page : le rejoindre perdrait
+   * le message qui motive cet appel. On relit donc après lui, une seule fois pour tous ceux qui attendent.
+   */
+  async recompute(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
+    return this.repairing(prisma, conversationId, () => {
+      const running = this.running.get(conversationId);
+      if (!running) return this.joinOrStart(prisma, conversationId);
+      const queued = this.queued.get(conversationId);
+      if (queued) return queued;
+      const next = running.then(settled, settled).then(() => {
+        this.queued.delete(conversationId);
+        return this.joinOrStart(prisma, conversationId);
+      });
+      this.queued.set(conversationId, next);
+      return next;
+    });
+  }
 
+  /**
+   * La réparation reste HORS du recalcul partagé : elle recompte elle-même la conversation qu'elle répare, et
+   * attendrait sinon un recalcul qui l'attend.
+   */
+  private repairing(prisma: PrismaClient, conversationId: string, read: () => Promise<ServedStats>): Promise<ServedStats> {
+    return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, read);
+  }
+
+  /** Une LECTURE rejoint le recalcul en cours : dix lecteurs simultanés ne relisent la conversation qu'une fois. */
+  private joinOrStart(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
+    const running = this.running.get(conversationId);
+    if (running) return running;
+    const started = this.scan(prisma, conversationId).finally(() => { this.running.delete(conversationId); });
+    this.running.set(conversationId, started);
+    return started;
+  }
+
+  private async scan(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
     // Le PLI est partagé avec la fenêtre planchéisée (#17076) : c'est lui qui
     // définit ce que chaque compteur veut dire, et la fenêtre de 90 jours de
     // `dailyActivity` en fait partie. Ce chemin-ci est le seul qui ÉCRIT.
-    const folded = foldMessageStats(messages.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]);
+    const folded = await this.foldByPages(
+      prisma,
+      { conversationId, deletedAt: null },
+      { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
+    );
 
     const columns = {
       totalMessages: folded.totalMessages,

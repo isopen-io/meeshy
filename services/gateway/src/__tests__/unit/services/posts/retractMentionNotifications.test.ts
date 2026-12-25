@@ -18,8 +18,8 @@ import { retractMentionNotifications } from '../../../../services/posts/retractM
  * appareil que là où un push nominal est parti (`retractedNotificationOf`).
  */
 const ROWS = [
-  { id: 'n-1', userId: 'u-bob', delivery: { pushSent: true } },
-  { id: 'n-2', userId: 'u-carol', delivery: { pushSent: false } },
+  { _id: { $oid: 'n-1' }, userId: { $oid: 'u-bob' }, delivery: { pushSent: true } },
+  { _id: { $oid: 'n-2' }, userId: { $oid: 'u-carol' }, delivery: { pushSent: false } },
 ];
 
 const ANNOUNCED = [
@@ -27,10 +27,10 @@ const ANNOUNCED = [
   { id: 'n-2', userId: 'u-carol', pushSent: false },
 ];
 
-function makePrisma(rows: ReadonlyArray<{ id: string; userId: string; delivery?: unknown }> = ROWS) {
+function makePrisma(rows: ReadonlyArray<unknown> = ROWS) {
   return {
     notification: {
-      findMany: jest.fn<any>().mockResolvedValue([...rows]),
+      findRaw: jest.fn<any>().mockResolvedValue([...rows]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: rows.length }),
     },
   } as any;
@@ -47,7 +47,7 @@ describe('retractMentionNotifications', () => {
 
     await retractMentionNotifications({ prisma, postId: 'post-1', departedUserIds: [], announcer });
 
-    expect(prisma.notification.findMany).not.toHaveBeenCalled();
+    expect(prisma.notification.findRaw).not.toHaveBeenCalled();
     expect(prisma.notification.deleteMany).not.toHaveBeenCalled();
     expect(announcer.announceNotificationsRetracted).not.toHaveBeenCalled();
   });
@@ -59,17 +59,13 @@ describe('retractMentionNotifications', () => {
       prisma, postId: 'post-1', departedUserIds: ['u-bob', 'u-carol'], announcer: makeAnnouncer(),
     });
 
-    expect(prisma.notification.findMany).toHaveBeenCalledWith({
-      where: {
-        userId: { in: ['u-bob', 'u-carol'] },
-        type: { in: ['user_mentioned', 'mention'] },
-        OR: [
-          { context: { path: ['postId'], equals: 'post-1' } },
-          { metadata: { path: ['postId'], equals: 'post-1' } },
-        ],
+    expect(prisma.notification.findRaw).toHaveBeenCalledWith(expect.objectContaining({
+      filter: {
+        userId: { $in: [{ $oid: 'u-bob' }, { $oid: 'u-carol' }] },
+        type: { $in: ['user_mentioned', 'mention'] },
+        $or: [{ 'context.postId': 'post-1' }, { 'metadata.postId': 'post-1' }],
       },
-      select: { id: true, userId: true, delivery: true },
-    });
+    }));
   });
 
   it('supprime les ids RELUS, jamais le prédicat — l\'annoncé et le supprimé sont le même ensemble', async () => {
@@ -126,7 +122,7 @@ describe('retractMentionNotifications', () => {
   it('ne lève jamais — une notification survivante ne doit pas défaire une édition', async () => {
     const prisma = {
       notification: {
-        findMany: jest.fn<any>().mockRejectedValue(new Error('mongo down')),
+        findRaw: jest.fn<any>().mockRejectedValue(new Error('mongo down')),
         deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
       },
     } as any;

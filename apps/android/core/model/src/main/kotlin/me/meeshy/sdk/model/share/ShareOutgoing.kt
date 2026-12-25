@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.share
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.MessageEffectFlags
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.contentExitSubject
 import me.meeshy.sdk.model.piece.PieceSealing
 
@@ -17,7 +18,11 @@ data class OutgoingShare(
     val ephemeralDuration: Int?,
     /** Les seules pièces de [forwardedFromId] à recopier (#9914) ; nul ⇒ tout le lot. Une pièce seule part SANS le texte de son message. */
     val forwardedAttachmentIds: List<String>? = null,
-)
+    /** Un sticker qui n'est que sa référence (#22993) : un envoi neuf, sans origine ni texte. */
+    val sticker: MessageSticker? = null,
+) {
+    val messageType: String get() = if (sticker == null) "text" else MessageSticker.MESSAGE_TYPE
+}
 
 /** Ce que le partage va poster, ou pourquoi il ne poste rien. */
 sealed interface ShareOutgoingResult {
@@ -38,6 +43,8 @@ sealed interface ShareOutgoingResult {
  *   protection de ce qu'elle légende.
  * - Une PIÈCE seule part comme un transfert de son message, limité à elle (`forwardedAttachmentIds`) et sans le
  *   texte du message ; scellée, chiffrée ou hors de son message, elle ne part jamais (échec fermé).
+ * - **Un sticker qui n'est que sa référence** (un GIF, #22993) n'a aucune pièce à recopier, et la passerelle ignore une
+ *   référence posée sur un transfert : il part comme un NOUVEL envoi de la même référence (`ForwardCopy`, iOS).
  * - Un texte, un lien ou une carte part comme UN message de texte (légende jointe).
  */
 object ShareOutgoingBuilder {
@@ -118,10 +125,12 @@ object ShareOutgoingBuilder {
         }
         if (copies.isEmpty()) return ShareOutgoingResult.Refused(ShareFailure.NOTHING_TO_SEND)
         val posts = copies.map { (source, protection) ->
+            val sticker = source.servedSticker?.byReference?.takeIf { source.attachments.isEmpty() }
             OutgoingShare(
-                content = source.content, originalLanguage = source.originalLanguage, forwardedFromId = source.id,
-                forwardedFromConversationId = sourceConversationId, effectFlags = protection.effectFlags,
-                ephemeralDuration = protection.ephemeralDuration,
+                content = if (sticker == null) source.content else "", originalLanguage = source.originalLanguage,
+                forwardedFromId = source.id.takeIf { sticker == null },
+                forwardedFromConversationId = sourceConversationId.takeIf { sticker == null }, effectFlags = protection.effectFlags,
+                ephemeralDuration = protection.ephemeralDuration, sticker = sticker,
             )
         }
         val trimmed = caption.trim()

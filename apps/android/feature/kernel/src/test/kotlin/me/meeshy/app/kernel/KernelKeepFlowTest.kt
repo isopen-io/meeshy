@@ -10,15 +10,18 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceError
+import me.meeshy.core.kernel.vault.KernelStateEvent
 import org.junit.After
 import org.junit.Test
 
@@ -251,7 +254,7 @@ class KernelKeepFlowTest {
         parts.coordinator.take()
         val sheet = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(200) { parts.navigator.navigation.filterNotNull().first() } }
 
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("late.jpg")), owner = "me"))
 
         assertThat(sheet.await()).isNull()
     }
@@ -262,8 +265,8 @@ class KernelKeepFlowTest {
         parts.coordinator.take()
         val late = keptMedia("late.jpg")
         val later = keptMedia("later.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(late)))
-        parts.coordinator.present(KernelKeepBatch(listOf(later)))
+        parts.coordinator.present(KernelKeepBatch(listOf(late), owner = "me"))
+        parts.coordinator.present(KernelKeepBatch(listOf(later), owner = "me"))
 
         parts.coordinator.sheetClosed()
 
@@ -275,7 +278,7 @@ class KernelKeepFlowTest {
     fun `a keep stopped before its sheet has left is asked again once it has`() {
         val parts = KeepParts(HostGateway(), appScope)
         val item = keptMedia("beach.jpg")
-        parts.coordinator.present(KernelKeepBatch(listOf(item)))
+        parts.coordinator.present(KernelKeepBatch(listOf(item), owner = "me"))
         parts.navigator.presented(KernelKeepNavigation.SHEET)
         parts.coordinator.take()
         parts.coordinator.sheetHandedOff()
@@ -290,7 +293,7 @@ class KernelKeepFlowTest {
     @Test
     fun `a sheet that leaves with nothing waiting asks for no other`() {
         val parts = KeepParts(HostGateway(), appScope)
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("one.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("one.jpg")), owner = "me"))
         parts.navigator.presented(KernelKeepNavigation.SHEET)
         parts.coordinator.take()
 
@@ -303,12 +306,66 @@ class KernelKeepFlowTest {
     fun `signing out forgets the batch waiting for its sheet`() = runBlocking {
         val parts = KeepParts(HostGateway(), appScope)
         assertThat(available(parts)).isTrue()
-        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("mine.jpg"))))
+        parts.coordinator.present(KernelKeepBatch(listOf(keptMedia("mine.jpg")), owner = "me"))
 
         parts.account.state.value = null
 
         withTimeout(2_000) { while (parts.coordinator.isAvailable.value) delay(10) }
         delay(100)
         assertThat(parts.coordinator.take()).isNull()
+    }
+
+    /** #26073 — une activité recréée peut prendre le lot avant que le changement de compte ne soit lu. */
+    @Test
+    fun `a batch is never given to another account, not even before the change is read`() {
+        val paused = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + paused)
+        val parts = KeepParts(HostGateway(), scope)
+        val mine = keptMedia("mine.jpg")
+        val late = keptMedia("late.jpg")
+        parts.coordinator.present(KernelKeepBatch(listOf(mine), owner = "me"))
+
+        parts.account.state.value = "someone-else"
+        parts.coordinator.present(KernelKeepBatch(listOf(late), owner = "me"))
+
+        assertThat(parts.coordinator.take()).isNull()
+        assertThat(mine.isReleased).isTrue()
+        assertThat(late.isReleased).isTrue()
+        scope.cancel()
+    }
+
+    @Test
+    fun `the Kernel locked or erased forgets the batch that waits, anything else keeps it`() = runBlocking {
+        for ((reason, forgets) in listOf("locked" to true, "destroyed" to true, "category-code-changed" to false, "created" to false)) {
+            val flow = MutableSharedFlow<KernelStateEvent>()
+            val parts = KeepParts(HostGateway(), appScope, stateEvents = object : KernelStateEvents { override val events = flow })
+            withTimeout(2_000) { while (flow.subscriptionCount.value < 2) delay(10) }
+            val item = keptMedia("mine.jpg")
+            parts.coordinator.present(KernelKeepBatch(listOf(item), owner = "me"))
+
+            flow.emit(KernelStateEvent(reason, origin = null))
+            if (forgets) withTimeout(2_000) { while (parts.announcer.withdrawals.get() == 0) delay(10) } else delay(100)
+
+            assertThat(item.isReleased).isEqualTo(forgets)
+            assertThat(parts.navigator.navigation.value).isEqualTo(if (forgets) null else KernelKeepNavigation.SHEET)
+            assertThat(parts.coordinator.take() == null).isEqualTo(forgets)
+        }
+    }
+
+    @Test
+    fun `trying again after a refused read does nothing under another account`() = runBlocking {
+        val fetcher = MapFetcher(mapOf("https://cdn.meeshy.me/a.jpg" to KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        withTimeout(2_000) { while (parts.announcer.retries.isEmpty() || parts.coordinator.isPreparing.value) delay(10) }
+        parts.account.state.value = "someone-else"
+        delay(100)
+        withTimeout(2_000) { while (!parts.coordinator.isAvailable.value) delay(10) }
+
+        parts.announcer.retries.single().invoke()
+        delay(100)
+
+        assertThat(fetcher.reads.get()).isEqualTo(1)
     }
 }

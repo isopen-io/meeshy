@@ -117,11 +117,13 @@ function seed(seeded: NotificationRow[]): void {
     const filter = command?.filter ?? {};
     const types: string[] | undefined = filter.type?.$in;
     const actorId: string | undefined = filter['actor.id'];
+    const recipientId: string | undefined = filter.userId?.$oid;
     const conjuncts: any[] = filter.$and ?? [];
 
     const matched = rows.filter((row) => {
       if (!types?.includes(row.type)) return false;
       if (actorId !== row.actorId) return false;
+      if ('userId' in filter && recipientId !== row.userId) return false;
       return conjuncts.every((conjunct) => matchesAnyClause(row, conjunct.$or ?? []));
     });
 
@@ -194,13 +196,28 @@ beforeEach(() => {
 });
 
 describe('retractReactionNotifications', () => {
+  /**
+   * Aucun index ne couvre l'acteur ni la cible : sans destinataire, chaque retrait relit toutes les
+   * notifications de ce type, de tous les comptes (#26455). La réaction à un message ou à un commentaire
+   * n'a qu'un destinataire, son auteur ; celle d'une publication en a plusieurs et passe par `context.postId`.
+   */
+  it.each([
+    ['un message', { kind: 'message' as const, id: MESSAGE_ID, recipientId: AUTHOR_ID }, { $oid: AUTHOR_ID }],
+    ['un commentaire', { kind: 'comment' as const, id: COMMENT_ID, recipientId: AUTHOR_ID }, { $oid: AUTHOR_ID }],
+    ['une publication', { kind: 'post' as const, id: POST_ID }, undefined],
+  ])('cherche chez le seul destinataire quand il n’y en a qu’un : %s', async (_sujet, subject, userId) => {
+    seed([]);
+    await retractReactionNotifications(prisma, { subject, actorId: REACTOR_ID, emoji: '❤️' }, announcer);
+    expect(runCommandRaw.mock.calls[0]?.[0].filter.userId).toEqual(userId);
+  });
+
   describe('la réaction retirée emporte la notification qu’elle a produite', () => {
     it('retire le message_reaction du message dé-réagi', async () => {
       seed([messageReaction()]);
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -257,7 +274,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'comment', id: COMMENT_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'comment', id: COMMENT_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -275,7 +292,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -292,7 +309,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -304,7 +321,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -336,7 +353,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'comment', id: COMMENT_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'comment', id: COMMENT_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -363,7 +380,7 @@ describe('retractReactionNotifications', () => {
 
       await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -383,7 +400,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         announcer
       );
 
@@ -402,7 +419,7 @@ describe('retractReactionNotifications', () => {
 
       const retracted = await retractReactionNotifications(
         prisma,
-        { subject: { kind: 'message', id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '❤️' },
+        { subject: { kind: 'message', id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' },
         undefined
       );
 
@@ -419,9 +436,10 @@ describe('retractReactionNotifications', () => {
      * alors toutes les réactions du contenu, celles des autres comprises.
      */
     it.each([
-      ['acteur vide', { subject: { kind: 'message' as const, id: MESSAGE_ID }, actorId: '', emoji: '❤️' }],
-      ['cible vide', { subject: { kind: 'message' as const, id: '' }, actorId: REACTOR_ID, emoji: '❤️' }],
-      ['emoji vide', { subject: { kind: 'message' as const, id: MESSAGE_ID }, actorId: REACTOR_ID, emoji: '' }],
+      ['acteur vide', { subject: { kind: 'message' as const, id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: '', emoji: '❤️' }],
+      ['cible vide', { subject: { kind: 'message' as const, id: '', recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '❤️' }],
+      ['destinataire vide', { subject: { kind: 'message' as const, id: MESSAGE_ID, recipientId: '' }, actorId: REACTOR_ID, emoji: '❤️' }],
+      ['emoji vide', { subject: { kind: 'message' as const, id: MESSAGE_ID, recipientId: AUTHOR_ID }, actorId: REACTOR_ID, emoji: '' }],
     ])('ne lit même pas la base sur %s', async (_label, removed) => {
       seed([messageReaction()]);
 

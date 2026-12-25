@@ -36,12 +36,16 @@ public struct MessageTombstones: Sendable {
         self.reader = reader
     }
 
-    /// Ceux de ces messages qui sont supprimés, par leur id serveur.
+    /// Ceux de ces messages qui sont supprimés, par leur id serveur : leur ligne le dit, ou seule leur suppression est
+    /// arrivée ici, avant eux.
     public func ids(among serverIds: [String]) async throws -> Set<String> {
         try await reader.read { db in
-            try Set(MessageRecord
-                .filter(serverIds.contains(Column("serverId")) && Column("deletedAt") != nil)
-                .fetchAll(db).compactMap(\.serverId))
+            let rows = try MessageRecord
+                .filter(serverIds.contains(Column("serverId")) || serverIds.contains(Column("localId")))
+                .fetchAll(db)
+            let known = Set(rows.flatMap { [$0.localId, $0.serverId].compactMap { $0 } })
+            let announced = try MessagePlaintextErasures.confirmedDeletions(among: serverIds.filter { !known.contains($0) }, in: db)
+            return announced.union(rows.filter { $0.deletedAt != nil }.compactMap(\.serverId))
         }
     }
 }

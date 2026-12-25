@@ -135,6 +135,7 @@ function projeter<T extends Record<string, unknown>>(ligne: T, select: unknown):
 
 const prisma: Record<string, Record<string, jest.Mock>> = {
   user: { findUnique: jest.fn(async () => ({ id: 'u1' })) },
+  post: { findMany: jest.fn(async () => [{ id: 'post123' }]) },
   postMedia: {
     findMany: jest.fn(async (args: { select?: unknown }) => { selects.postMedia = args?.select; return []; }),
     count: jest.fn(async () => 0),

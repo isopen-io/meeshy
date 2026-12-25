@@ -2,6 +2,7 @@ package me.meeshy.core.e2ee.render
 
 import me.meeshy.core.e2ee.attachment.E2eeAttachmentSecret
 import me.meeshy.core.e2ee.content.E2eeAttachmentPointer
+import me.meeshy.core.e2ee.content.E2eeAttachmentProtection
 import me.meeshy.core.e2ee.content.E2eeContent
 import me.meeshy.core.e2ee.content.E2eeSealedPlace
 import me.meeshy.sdk.model.ApiAttachmentTranscription
@@ -22,7 +23,9 @@ public fun interface EndToEndPieceAddresses {
  * blob que personne ne décrit ne se rend pas, une affiche n'est jamais une pièce de plus.
  *
  * Une seule pièce illisible ici (schéma ultérieur, clé hors format) rend le texte de REPLI, qui dit de mettre à jour :
- * jamais une bulle de fichier sans nom. Rien de ce que la ligne servie dit de la nature d'une pièce n'est repris.
+ * jamais une bulle de fichier sans nom. Rien de ce que la ligne servie dit de la nature d'une pièce (nom, type, taille,
+ * dimensions, durée) n'est repris ; sa protection est l'union de celle du contenu scellé et de celle de la ligne servie
+ * (#26446).
  */
 internal data class EndToEndPiecesProjection(
     val text: String?,
@@ -53,6 +56,9 @@ internal data class EndToEndPiecesProjection(
             val poster = pointer.thumbnail?.takeIf { it.id in attachedIds }?.let { thumbnail ->
                 thumbnail.secret?.let { addresses.addressOf(thumbnail.id, thumbnail.contentType, null, it) }
             }
+            val protection = E2eeAttachmentProtection.effective(
+                pointer.protection, row.isViewOnce, row.maxViewOnceCount, row.isBlurred, row.effectFlags,
+            )
             return ApiMessageAttachment(
                 id = pointer.id,
                 originalName = pointer.fileName,
@@ -70,11 +76,11 @@ internal data class EndToEndPiecesProjection(
                 messageId = row.messageId,
                 uploadedBy = row.uploadedBy,
                 createdAt = row.createdAt,
-                isViewOnce = row.isViewOnce ?: false,
-                maxViewOnceCount = row.maxViewOnceCount,
+                isViewOnce = protection.isViewOnce,
+                maxViewOnceCount = protection.maxViewOnceCount,
                 viewOnceCount = row.viewOnceCount,
-                isBlurred = row.isBlurred ?: false,
-                effectFlags = row.effectFlags ?: 0L,
+                isBlurred = protection.isBlurred,
+                effectFlags = protection.effectFlags,
                 isEncrypted = false,
                 reactionSummary = row.reactionSummary,
                 currentUserReactions = row.currentUserReactions,
@@ -88,6 +94,7 @@ internal data class EndToEndPiecesProjection(
                 downloadedCount = row.downloadedCount,
                 consumedCount = row.consumedCount,
                 openedOnDevice = true,
+                sealedProtectionUnknown = pointer.protection == null,
             )
         }
 

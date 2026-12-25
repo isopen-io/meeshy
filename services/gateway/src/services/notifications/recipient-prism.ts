@@ -71,6 +71,14 @@ const toContentPrism = async (
   return rules.length === 0 ? READS_ORIGINAL : { ordered, rules };
 };
 
+/** Le prisme d'un lecteur dont les réglages sont DÉJÀ lus — `recipientContexts.ts` les lit en lot. */
+export const contentPrismFromSettings = (
+  prisma: PrismaClient,
+  reader: Reader,
+  account: { readonly application: unknown } | undefined,
+  conversationDisplay: unknown,
+): Promise<ContentPrism> => toContentPrism(prisma, reader, accountSettings(account ?? null), conversationDisplay);
+
 const accountRow = (prisma: PrismaClient, userId: string) =>
   prisma.userPreferences.findUnique({ where: { userId }, select: { application: true } });
 

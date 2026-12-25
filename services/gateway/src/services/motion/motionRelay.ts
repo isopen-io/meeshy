@@ -20,6 +20,7 @@ import type { MotionReport, MotionSnapshot, MotionState } from '@meeshy/shared/t
 import { motionReportVerdict, motionStep, servedMotion, type MotionRecord } from '@meeshy/shared/utils/motion';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
+import { sharedReads } from '../relations/sharedReads';
 import { motionAllowedAmong, motionCandidatesOf, motionFormerPeersOf, motionSharingClosed, type MotionDb } from './motionAccess';
 import { clearMotion, readMotion, storeMotion, withMotionLock, type MotionCache, type StoredMotion } from './motionStore';
 
@@ -142,9 +143,10 @@ async function rejudge(deps: MotionRelayDeps, emitterId: string, readerIds: read
  * resté pris le tait.
  */
 export async function motionSnapshotFor(deps: MotionRelayDeps, readerId: string): Promise<MotionSnapshot> {
-  const candidates = await motionCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await motionCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await motionAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const allowed = [...(await motionAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   const items = await Promise.all(allowed.map(async (emitterId): Promise<MotionState | null> => {
     try {
       return await withMotionLock(deps.cache, emitterId, async () => {

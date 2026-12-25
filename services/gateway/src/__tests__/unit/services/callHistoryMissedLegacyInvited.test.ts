@@ -15,7 +15,8 @@
  * `(call.invitedUserIds ?? []).length === 0`, donc une liste absente y vaut
  * vide. Le `where` disait la même chose… en jetant.
  *
- * Ces témoins passent par le double partagé `helpers/mongo-where.ts`, qui porte
+ * Ces témoins passent par le monde partagé `helpers/call-journal-world.ts`, qui
+ * évalue chaque `where` par `helpers/mongo-where.ts` : ce double porte
  * les sémantiques MESURÉES contre `mongo:8` — clé absente ≠ clé nulle, toute
  * négation exige la clé présente, et depuis ce lot : `isEmpty` sur une liste
  * absente REFUSE la lecture. Sans cette dernière fidélité, le défaut restait
@@ -30,9 +31,9 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
   getPresenceVisibilityService: () => ({ resolveForTargets: jest.fn<any>().mockResolvedValue(new Map()) }),
 }));
 
-import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
+import { callJournalWorld } from '../../helpers/call-journal-world';
+import type { MongoDocument } from '../../helpers/mongo-where';
 import { listCallHistory } from '../../../services/calls/callHistoryList';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 const READER = '507f1f77bcf86cd799439022';
 const CALLER = '507f1f77bcf86cd799439033';
@@ -81,26 +82,9 @@ const answeredCall = (
   },
 });
 
-const projected = (row: MongoDocument): MongoDocument => {
-  const { participants: _lines, conversation, ...rest } = row;
-  const embedded = conversation as { type: string; title: null; avatar: null; participants: unknown[] };
-  return { ...rest, conversation: { type: embedded.type, title: null, avatar: null, participants: [{ id: 'p-reader' }] } };
-};
-
-const journalPrisma = (rows: readonly MongoDocument[]) =>
-  ({
-    callSession: {
-      findMany: jest.fn(async (args: { where: MongoDocument }) =>
-        rows.filter((row) => matchesMongoWhere(row, args.where)).map(projected)
-      ),
-    },
-    participant: { findMany: jest.fn(async () => []) },
-    callParticipant: { findMany: jest.fn(async () => []) },
-  }) as unknown as PrismaClient;
-
 const missedIds = async (rows: readonly MongoDocument[]): Promise<string[]> =>
   (
-    await listCallHistory(journalPrisma(rows), READER, {
+    await listCallHistory(callJournalWorld(rows).prisma, READER, {
       limit: 30,
       filter: 'missed',
       viewer: { userId: READER, role: 'USER' } as any,
@@ -131,14 +115,11 @@ describe('le journal « manqués » et les appels antérieurs à invitedUserIds 
     await expect(missedIds([answeredCall('c04', { conversationType: 'group' })])).resolves.toEqual(['c04']);
   });
 
-  // Le double ne TRIE pas : l'ordre rendu est celui du magasin, et c'est la
-  // base qui porte `orderBy` en production. Ce témoin atteste la SÉLECTION sur
-  // une page mêlée, jamais le tri.
-  it('les quatre formes cohabitent dans une seule lecture, et seules les deux justes sortent', async () => {
+  it('les quatre formes cohabitent dans une seule lecture, et seules les deux justes sortent, la plus récente d’abord', async () => {
     await expect(
       missedIds([
-        answeredCall('c03', { conversationType: 'direct', invited: [THIRD] }),
         answeredCall('c04', { conversationType: 'group' }),
+        answeredCall('c03', { conversationType: 'direct', invited: [THIRD] }),
         answeredCall('c01', { conversationType: 'direct' }),
         answeredCall('c02', { conversationType: 'direct', invited: [] }),
       ])

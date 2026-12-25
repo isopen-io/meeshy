@@ -49,7 +49,7 @@ const empty = () => jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]);
 
 const prismaWith = (consent: Consent, posts: readonly unknown[], seenPostId: string) =>
   ({
-    post: { findMany: jest.fn<() => Promise<unknown>>().mockResolvedValue(posts), findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue(null) },
+    post: { findMany: jest.fn<() => Promise<unknown>>().mockResolvedValue(posts), aggregateRaw: empty(), findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue(null) },
     postReaction: { findMany: empty() },
     friendRequest: { findMany: empty() },
     participant: { findMany: empty() },
@@ -59,6 +59,7 @@ const prismaWith = (consent: Consent, posts: readonly unknown[], seenPostId: str
     user: {
       findUnique: jest.fn((args: { select?: Record<string, unknown> }) => Promise.resolve(args?.select?.analyticsConsentAt ? consent : null)),
       findMany: empty(),
+      findRaw: empty(),
     },
     postMention: { findMany: empty() },
   }) as unknown as PrismaClient;
