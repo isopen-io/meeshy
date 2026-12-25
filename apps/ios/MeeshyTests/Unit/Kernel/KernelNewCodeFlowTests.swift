@@ -119,11 +119,23 @@ final class KernelNewCodeFlowTests: XCTestCase {
         screen.dismount()
     }
 
+    func test_theKindThatOpened_isRememberedPerAccount() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "kernel.codeKind.\(UUID().uuidString)"))
+        KernelCodeKindMemory.opened(with: .alphanumeric, for: "alice", in: defaults)
+        KernelCodeKindMemory.opened(with: .digits, for: nil, in: defaults)
+        XCTAssertEqual(KernelCodeKindMemory.remembered(for: "alice", in: defaults), .alphanumeric)
+        XCTAssertNil(KernelCodeKindMemory.remembered(for: "bob", in: defaults))
+        XCTAssertNil(KernelCodeKindMemory.remembered(for: nil, in: defaults))
+    }
+
     func test_unlock_onlyTheVaultReadsTheServedKind() throws {
         let status = try JSONDecoder().decode(KernelStatus.self, from: Data(#"{"state":"ACTIVE","codeKind":"alphanumeric"}"#.utf8))
         XCTAssertEqual(KernelUnlockView.codeKind(of: status, category: nil), .alphanumeric)
         XCTAssertNil(KernelUnlockView.codeKind(of: status, category: .image))
         XCTAssertNil(KernelUnlockView.codeKind(of: nil, category: nil))
+        XCTAssertEqual(KernelUnlockView.codeKind(of: status, category: nil, remembered: .digits), .alphanumeric, "le serveur l'emporte")
+        XCTAssertEqual(KernelUnlockView.codeKind(of: nil, category: nil, remembered: .alphanumeric), .alphanumeric)
+        XCTAssertNil(KernelUnlockView.codeKind(of: nil, category: .image, remembered: .alphanumeric), "le code d'un dossier est un autre code")
     }
 
     @MainActor private final class ServedKind: ObservableObject {

@@ -257,6 +257,22 @@ nonisolated enum KernelPinKindLaw {
     static func shown(served: KernelCodeKind?, chosen: KernelCodeKind?) -> KernelCodeKind { chosen ?? served ?? .digits }
 }
 
+/// **La forme du dernier code du coffre qui a ouvert ici** (#22847), par compte : un Kernel créé avant que le serveur ne dise
+/// la forme s'ouvre quand même au bon clavier dès la deuxième fois. La forme seulement, jamais le code ; ce que le serveur
+/// dit l'emporte.
+nonisolated enum KernelCodeKindMemory {
+    static func remembered(for account: String?, in defaults: UserDefaults = .standard) -> KernelCodeKind? {
+        account.flatMap { defaults.string(forKey: key($0)) }.flatMap(KernelCodeKind.init(rawValue:))
+    }
+
+    static func opened(with kind: KernelCodeKind, for account: String?, in defaults: UserDefaults = .standard) {
+        guard let account else { return }
+        defaults.set(kind.rawValue, forKey: key(account))
+    }
+
+    private static func key(_ account: String) -> String { "kernel.codeKind.\(account)" }
+}
+
 /// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point
 /// rempli, puis l'onde des points pleins pendant que l'hôte vérifie (#23671). Sous « Réduire les animations »,
 /// aucun ressort ni onde : le changement d'état reste, le mouvement part.
