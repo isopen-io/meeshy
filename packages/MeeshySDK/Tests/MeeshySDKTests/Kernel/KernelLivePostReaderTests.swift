@@ -93,4 +93,20 @@ struct KernelLivePostReaderTests {
         #expect(sent.allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == nil })
         #expect(sent.first.flatMap { cache.cachedResponse(for: $0) } == nil)
     }
+
+    @Test("chaque ouverture du Kernel crée un lecteur : sa session réseau se ferme avec lui, délégué compris")
+    func closesItsSession() async throws {
+        final class Pinning: NSObject, URLSessionDelegate {}
+        weak var held: Pinning?
+        do {
+            let delegate = Pinning()
+            held = delegate
+            let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+            let reader = KernelLivePostReader(api: APIClient(urlSession: session))
+            session.invalidateAndCancel()
+            #expect(await reader.image("file:///rien") == nil)
+        }
+        for _ in 0..<100 where held != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(held == nil)
+    }
 }

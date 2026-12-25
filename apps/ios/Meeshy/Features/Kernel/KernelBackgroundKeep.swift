@@ -306,6 +306,7 @@ final class KernelBackgroundKeep {
     func announce(_ parcel: KernelKeptParcel, outcome: KernelKeptOutcome?, reason: String) {
         switch outcome {
         case .kept: announcer.kept(FeedbackToast(message: KernelKeptCopy.kept(parcel.subject), type: .success, actionLabel: KernelKeepCopy.open))
+        case .alreadyKept: announcer.kept(FeedbackToast(message: KernelKeptCopy.alreadyKept, type: .success, actionLabel: KernelKeepCopy.open))
         case .refused(let refusal): announcer.refused(KernelKeptCopy.refusal(refusal))
         case .abandoned: announcer.refused(KernelKeptCopy.notKept(parcel.subject))
         case .unconfirmed: announcer.refused(KernelKeptCopy.unconfirmed(parcel.subject))

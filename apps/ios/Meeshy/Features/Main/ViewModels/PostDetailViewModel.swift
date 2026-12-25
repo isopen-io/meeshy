@@ -11,6 +11,10 @@ class PostDetailViewModel: ObservableObject {
     nonisolated deinit {}
     @Published var post: FeedPost?
     @Published var isLoading = false
+    /// Un premier chargement a rendu son verdict. Avant lui, « indisponible » serait un mensonge : la feuille montait sur un
+    /// refus le temps de lire le cache.
+    @Published private var hasAnswered = false
+    var isAwaitingPost: Bool { isLoading || !hasAnswered }
     @Published var loadFailure: ContentFetchFailure?
     @Published var replyingTo: FeedComment? = nil
 
@@ -135,7 +139,18 @@ class PostDetailViewModel: ObservableObject {
         commentThreadModel.repliesFor(commentId)
     }
 
+    /// Un chargement commencé va au bout : la vue qui l'a demandé peut être démontée puis remontée pendant que sa feuille
+    /// monte, et son annulation se disait « Impossible de charger » alors que le serveur répondait (#26059).
+    private func outlivingItsView(_ load: @escaping @MainActor () async -> Void) async {
+        await Task { await load() }.value
+    }
+
     func loadPost(_ postId: String) async {
+        await outlivingItsView { await self.readPost(postId) }
+    }
+
+    private func readPost(_ postId: String) async {
+        defer { if !hasAnswered { hasAnswered = true } }
         // Drain any post the NSE prefetched for a tapped social notification into
         // the feed cache BEFORE reading it, so a cold-start open renders from
         // local data instead of a blank state (mirror of
@@ -228,6 +243,10 @@ class PostDetailViewModel: ObservableObject {
     }
 
     func loadComments(_ postId: String) async {
+        await outlivingItsView { await self.readComments(postId) }
+    }
+
+    private func readComments(_ postId: String) async {
         guard !ClientMutationId.isValid(postId) else { return }
         let outcome = await onThread(postId).loadRoots()
         guard outcome != .skipped else { return }

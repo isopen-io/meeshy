@@ -66,6 +66,8 @@ public struct KernelKeptContents: Sendable, Identifiable, KernelKeptPrivate {
 
 public enum KernelKeptOutcome: Equatable, Sendable {
     case kept(id: String)
+    /// L'app l'a reconnu dans le dossier avant de l'ajouter : rien de plus n'est gardé.
+    case alreadyKept(id: String)
     /// Le portillon a refusé, ou le brouillon est d'un autre compte : le message n'est pas gardé. Un dépôt non validé peut
     /// rester scellé sur la passerelle (#21490).
     case refused(KernelKeptRefusal)
