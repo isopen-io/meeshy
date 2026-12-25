@@ -560,6 +560,27 @@ final class KernelKeepTests: XCTestCase {
         XCTAssertTrue(host.contains(".environment(\\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))"))
     }
 
+    /// #22963 — « Télécharger » suit la porte de sortie et la protection du son.
+    func test_audioFullscreenSave_isOfferedOnlyForAClearSoundThatMayLeave() {
+        XCTAssertTrue(AudioFullscreenSave.offers(voice(), mayLeave: true))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(), mayLeave: false))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(isViewOnce: true), mayLeave: true))
+        XCTAssertFalse(AudioFullscreenSave.offers(voice(isBlurred: true), mayLeave: true))
+    }
+
+    /// Un seul chemin : la rangée, avant « Kernel » (loi des actions d'un média) ;
+    /// la feuille de destinations et celle du Kernel tiennent à la rangée.
+    func test_audioFullscreen_downloadLeavesTheHeader_forTheRail() throws {
+        let page = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/AudioFullscreenPage.swift"))
+        XCTAssertEqual(page.components(separatedBy: "{ downloadButton }").count - 1, 1)
+        try assertInOrder(["private var topBar: some View", "private func hero(", "FullscreenActionRail { actionButtons }", ".mediaSaveFlow(saveCoordinator)", "save: offersSave,",
+                           "case .save:", "ContentExitGated(contentId: attachment.id) { downloadButton }"],
+                          in: page, "AudioFullscreenPage")
+        let rail = MediaPieceActionLaw.actions(.init(react: true, reply: true, save: true, keepInKernel: true, postIt: true),
+                                               isProtected: false)
+        XCTAssertEqual(rail, [.react, .reply, .save, .keepInKernel, .postIt])
+    }
+
     // MARK: - G5 : une image de la Galerie du panneau
 
     /// La photo de la photothèque part en octets d'origine, rangée par son
