@@ -27,9 +27,6 @@ import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-internal val StickerArtCellSize = 76.dp
-internal val StickerArtSize = 64.dp
-
 /** Les films d'une intention, chacun en image fixe : la feuille ne joue pas cinquante films à la fois. */
 internal fun LazyGridScope.meeSection(section: StickerFlatSection) {
     meeSectionHeader("mee:${section.intent.raw}", section.intent)
