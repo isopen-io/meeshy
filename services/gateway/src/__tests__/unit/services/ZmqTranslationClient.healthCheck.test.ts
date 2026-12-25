@@ -123,8 +123,8 @@ describe('ZmqTranslationClient.healthCheck — le ping qui échoue', () => {
       await jest.advanceTimersByTimeAsync(200);
     };
 
-    it('sans aucune réponse, il est down au bout de 90 s, et le reste quand le socket est recréé', async () => {
-      await expect(probeFor(80_000)).resolves.toBe(true);
+    it('sans aucune réponse, il est down au bout de 60 s, et le reste quand le socket est recréé', async () => {
+      await expect(probeFor(50_000)).resolves.toBe(true);
       await expect(probeFor(15_000)).resolves.toBe(false);
       await expect(probeFor(300_000)).resolves.toBe(false);
       expect((mockSubSocket.connect as jest.Mock).mock.calls.length).toBeGreaterThan(1);
@@ -139,9 +139,11 @@ describe('ZmqTranslationClient.healthCheck — le ping qui échoue', () => {
       await expect(probeFor(100_000)).resolves.toBe(false);
     });
 
-    it('personne ne sondait depuis longtemps : le premier ping garde son délai de réponse', async () => {
+    it('personne ne sondait : le client interroge le traducteur de lui-même, et la première sonde dit vrai', async () => {
       await jest.advanceTimersByTimeAsync(3_600_000);
+      await expect(client.healthCheck()).resolves.toBe(false);
 
+      await translatorAnswersOnce();
       await expect(client.healthCheck()).resolves.toBe(true);
     });
   });
