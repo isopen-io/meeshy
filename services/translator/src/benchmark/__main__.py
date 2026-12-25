@@ -4,6 +4,8 @@
     python -m benchmark run --engine nllb --model facebook/nllb-200-distilled-600M \\
         --flores-dir /data/flores200_dataset --languages fr,en,sw --out report.json
     python -m benchmark gate --current report.json --baseline benchmark/baselines/<moteur>.json
+    python -m benchmark corpus --engine meeshy --out meeshy.jsonl --directions fr-en,en-fr
+    python -m benchmark quality --outputs meeshy.jsonl --readings lecture.jsonl --markdown rapport.md
 """
 
 import argparse
@@ -13,7 +15,23 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
-from .engines import DeviceEngineTranslator, NllbTranslator, OpenAICompatibleTranslator, Translator
+from .corpus import (
+    as_line,
+    directions_of,
+    load_corpus,
+    measure,
+    produce,
+    read_produced,
+    read_readings,
+    render_quality,
+)
+from .engines import (
+    DeviceEngineTranslator,
+    MeeshyTranslator,
+    NllbTranslator,
+    OpenAICompatibleTranslator,
+    Translator,
+)
 from .gate import find_regressions
 from .golden import GoldenSetError, flores_pairs, load_golden
 from .report import render_markdown, report_from_dict, report_to_dict
@@ -23,7 +41,10 @@ from .scoring import CometScorer
 
 EngineFactory = Callable[[argparse.Namespace], Translator]
 
+SHIPPED_CORPUS = Path(__file__).parent / "golden" / "meeshy-corpus-v1.json"
+
 DEFAULT_ENGINES: Mapping[str, EngineFactory] = {
+    "meeshy": lambda args: MeeshyTranslator(),
     "nllb": lambda args: NllbTranslator(model_id=args.model),
     "openai": lambda args: OpenAICompatibleTranslator(base_url=args.base_url, model=args.model),
     "device": lambda args: DeviceEngineTranslator(base_url=args.base_url, name=args.model),
@@ -59,6 +80,20 @@ def _parser() -> argparse.ArgumentParser:
     gate.add_argument("--chrf-tolerance", type=float, default=1.0)
     gate.add_argument("--comet-tolerance", type=float, default=0.01)
     gate.add_argument("--latency-tolerance", type=float)
+
+    corpus = commands.add_parser(
+        "corpus", help="fait traduire le jeu d'essai des messages ; reprend où il s'est arrêté"
+    )
+    corpus.add_argument("--engine", choices=sorted(DEFAULT_ENGINES), required=True)
+    corpus.add_argument("--model", default="facebook/nllb-200-distilled-600M")
+    corpus.add_argument("--base-url", default="http://localhost:8080")
+    corpus.add_argument("--directions", type=_codes, default=())
+    corpus.add_argument("--out", type=Path, required=True)
+
+    quality = commands.add_parser("quality", help="compare les moteurs sur ce qu'ils ont rendu")
+    quality.add_argument("--outputs", type=Path, nargs="+", required=True)
+    quality.add_argument("--readings", type=Path)
+    quality.add_argument("--markdown", type=Path)
     return parser
 
 
@@ -126,12 +161,43 @@ def _gate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _corpus(args: argparse.Namespace, engines: Mapping[str, EngineFactory]) -> int:
+    phrases = load_corpus(SHIPPED_CORPUS)
+    done = (
+        frozenset((row.source, row.target, row.id) for row in read_produced(args.out))
+        if args.out.is_file()
+        else frozenset()
+    )
+    directions = [tuple(code.split("-")) for code in args.directions] or directions_of(
+        tuple(phrases[0].text)
+    )
+    with args.out.open("a", encoding="utf-8") as sink:
+        for row in produce(engines[args.engine](args), phrases, directions, done=done):
+            sink.write(as_line(row) + "\n")
+            sink.flush()
+    return 0
+
+
+def _quality(args: argparse.Namespace) -> int:
+    produced = tuple(row for path in args.outputs for row in read_produced(path))
+    readings = read_readings(args.readings) if args.readings else ()
+    markdown = render_quality(measure(produced, load_corpus(SHIPPED_CORPUS), readings))
+    if args.markdown:
+        args.markdown.write_text(markdown, encoding="utf-8")
+    print(markdown)
+    return 0
+
+
 def main(
     argv: Sequence[str] | None = None, engines: Mapping[str, EngineFactory] = DEFAULT_ENGINES
 ) -> int:
     args = _parser().parse_args(argv)
     if args.command == "run":
         return _run(args, engines)
+    if args.command == "corpus":
+        return _corpus(args, engines)
+    if args.command == "quality":
+        return _quality(args)
     return _gate(args)
 
 

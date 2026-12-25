@@ -28,11 +28,11 @@ import { MessageExportSheet } from './thread-export-sheet';
 export type SceneFileRenderer = (scene: SceneExportSubject, signal: AbortSignal) => Promise<RenderedSceneFile | null>;
 
 const browserSceneRenderer: SceneFileRenderer = async (scene, signal) => {
-  const [{ renderSceneFile }, { currentReaderLanguages }] = await Promise.all([import('@/lib/export/scene/scene-export-browser'), import('@/lib/export/scene/scene-export-launch')]);
+  const [{ renderSceneFile }, { exportedLanguagesOf }] = await Promise.all([import('@/lib/export/scene/scene-export-browser'), import('@/lib/export/scene/scene-export-launch')]);
   return renderSceneFile({
     subject: scene,
     audioContext: null,
-    preferredLanguages: currentReaderLanguages(),
+    preferredLanguages: exportedLanguagesOf(scene.key),
     placeHere: translate(currentInterfaceLanguage(), 'scene.place.here'),
     signal,
   });

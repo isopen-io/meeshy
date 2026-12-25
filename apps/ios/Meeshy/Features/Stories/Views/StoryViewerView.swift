@@ -150,11 +150,10 @@ struct StoryViewerView: View {
     @State var composerLanguage: String = DefaultComposerLanguage.resolve() // internal for cross-file extension access
     @State var commentBlurEnabled: Bool = false // internal for cross-file extension access
     @State var commentEffects: MessageEffects = .none // internal for cross-file extension access
-    @State var showLanguageOptions = false // internal for cross-file extension access
-    @State var showFullLanguagePicker = false // internal for cross-file extension access
-    /// Langue d'exploration choisie via le picker (Prisme « Exploration »). Prépendue à
-    /// `resolvedViewerLanguageChain` tant qu'elle est non-nil. Éphémère : réinitialisée au
-    /// changement de slide. `nil` = affichage selon les préférences de base uniquement.
+    /// La version lue de la story à l'écran, ses demandes et sa feuille (#26316).
+    @StateObject var storyTranslation = SocialTranslation() // internal for cross-file extension access
+    /// Langue choisie au sous-menu « Transcription » quand le texte de la story ne l'a pas (`selectTranscript`).
+    /// Éphémère : réinitialisée au changement de slide.
     @State var sessionLanguageOverride: String? = nil // internal for cross-file extension access
     /// Affichage de la transcription de l'audio parlé, basculé depuis le menu « … ».
     /// Éteint par défaut (directive user 2026-07-25) : la transcription est une
@@ -458,6 +457,7 @@ struct StoryViewerView: View {
 
     var body: some View {
         viewerContent
+        .modifier(StoryTranslated(content: storyTexts, translation: storyTranslation, onVersionReread: viewModel.refreshFromCachedPostIfAvailable))
         // Prisme « Exploration » : l'override de langue est éphémère — il se réinitialise
         // dès qu'on change de story (slide ou groupe), de sorte que chaque story s'affiche
         // d'abord dans la langue préférée de base. `adaptiveOnChange` = wrapper iOS 16.
@@ -535,7 +535,6 @@ struct StoryViewerView: View {
             currentVoiceCaption: currentVoiceCaption,
             isCaptionExpanded: isCaptionExpanded,
             onCaptionExpansionToggled: toggleCaptionExpansion,
-            isContentTranslated: isContentTranslated,
             isOwnStory: isOwnStory,
             quickEmojis: quickEmojis,
             progressClock: progressClock,
@@ -559,17 +558,15 @@ struct StoryViewerView: View {
             storyRepostCount: currentStory?.repostCount ?? 0,
             isStoryCommentsEmpty: commentSession.thread.roots.isEmpty,
             storyHasAudibleSound: storyHasAudibleSound,
-            storyHasTranslatableContent: storyHasTranslatableContent,
             backgroundSoundAnnouncement: backgroundSoundAnnouncement,
             storyHasAudioTranscript: storyHasAudioTranscript,
             isGlobalMuted: isGlobalMuted, isSoundVeiledByIdentity: groupIntro.veilsSound || showGroupIntro,
-            availableTranslationLanguages: availableTranslationLanguages,
-            activeLanguageCode: sessionLanguageOverride,
             hasActiveReaderFeature: hasActiveReaderFeature,
             onDismissActiveReaderFeature: { dismissActiveReaderFeature() },
             onReplyToStory: onReplyToStory,
+            storyTexts: storyTexts, storyTranslation: storyTranslation,
             onSelectLanguageOverride: { lang in
-                withAnimation(MeeshyMotion.animation(.flip, reduce: reduceMotion)) { sessionLanguageOverride = lang }
+                withAnimation(MeeshyMotion.animation(.flip, reduce: reduceMotion)) { selectTranscript(in: lang) }
             },
             composerAccentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex,
             storyComments: commentSession.thread.roots,
@@ -583,8 +580,6 @@ struct StoryViewerView: View {
             showFullEmojiPicker: $showFullEmojiPicker,
             showCommentsOverlay: $showCommentsOverlay,
             showAudioTranscript: $showAudioTranscript,
-            showLanguageOptions: $showLanguageOptions,
-            showFullLanguagePicker: $showFullLanguagePicker,
             showViewersSheet: $showViewersSheet,
             storySaveRequested: $storySaveRequested,
             isGlobalMutedBinding: $isGlobalMuted,
@@ -680,20 +675,16 @@ struct StoryViewerView: View {
     /// sans repli « fr » (`ReaderPrism.resolve(for:)`, #11832). Utilisee par le reader pour resoudre
     /// les traductions selon le Prisme Linguistique.
     ///
-    /// Quand l'utilisateur explore une autre langue via le picker (`sessionLanguageOverride`),
-    /// celle-ci est PRÉPENDUE à la chaine (priorité la plus haute) sans supprimer les
-    /// préférences de base — cf. Prisme « Exploration ». L'override est éphémère : il se
-    /// réinitialise au changement de slide (cf. `.onChange(of: currentStory?.id)`).
+    /// Quand l'utilisateur choisit une version de la story (`readingLanguages`), elle est
+    /// PRÉPENDUE à la chaine sans supprimer les préférences de base. Éphémère : le choix tombe au
+    /// changement de slide.
     ///
     /// Internal (not private): `StoryViewerView+Content.swift` needs it for
     /// Prisme-correct resolution of realtime socket comments
     /// (`StoryCommentSession.applyAdded`) — the cross-file-private-access trap
     /// documented in apps/ios/CLAUDE.md.
     var resolvedViewerLanguageChain: [String] {
-        Self.viewerLanguageChain(
-            base: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story),
-            override: sessionLanguageOverride
-        )
+        readingLanguages(automatic: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .story))
     }
 
     /// Sentinelle « Original » de la feuille des langues — voir

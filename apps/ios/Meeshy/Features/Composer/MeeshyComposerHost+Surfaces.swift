@@ -602,7 +602,8 @@ extension MeeshyComposerHost {
             // `AnyView`, comme `overflowMenu:` de `ComposerTopBar` :
             // c'est le MEUBLE qui construit le bouton — la surface le reçoit
             // déjà fait, elle ne publie jamais elle-même.
-            headerPublishButton: AnyView(moodHeaderPublishButton)
+            headerPublishButton: AnyView(moodHeaderPublishButton),
+            language: documentLanguage, onLanguage: { presentedPortal = .language }
         )
     }
 

@@ -18,6 +18,7 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { authorInkStyle } from '@/lib/view/author-ink';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useReaderLanguages } from '@/lib/view/use-reader';
 
 /**
  * **LA TRANSCRIPTION D'UN APPEL, DANS SA BULLE** (#8048, G6) — dépliée sous la
@@ -46,14 +47,17 @@ const muted = { color: 'var(--color-ios-ink-2)' } as const;
  * Le journal DANS sa bulle ou dans la fiche d'un appel : rend « Voir l'original » dans l'état que sa bulle a
  * retenu (`original`, `onOriginalChange` : la mémoire `call-journal-memory.ts` est celle de la carte — A1.17).
  */
-export function CallTranscriptPanel({ callId, language, original: initial = false, onOriginalChange }: { readonly callId: string; readonly language: InterfaceLanguage; readonly original?: boolean; readonly onOriginalChange?: (original: boolean) => void }) {
+export function CallTranscriptPanel({ callId, language, original: initial = null, onOriginalChange }: { readonly callId: string; readonly language: InterfaceLanguage; readonly original?: boolean | null; readonly onOriginalChange?: (original: boolean) => void }) {
   suspendForCallControlsCatalog(language);
   const session = useStore(sessionStore, (state) => state.session);
-  const languages = useDisplayLanguages();
-  const [original, setOriginal] = useState(initial);
+  /* Les phrases traduites restent toutes à portée ; seule la version d'OUVERTURE suit la loi d'affichage (#26318). */
+  const { languages } = useReaderLanguages();
+  const readsOriginal = useDisplayLanguages().length === 0;
+  const [chosen, setChosen] = useState(initial);
+  const original = chosen ?? readsOriginal;
   const toggleOriginal = () => {
     onOriginalChange?.(!original);
-    setOriginal(!original);
+    setChosen(!original);
   };
   const transcript = useQuery(
     {

@@ -325,7 +325,9 @@ export class ZmqTranslationClient extends EventEmitter {
    */
   private setupEventForwarding(): void {
     // Translation events
-    this.messageHandler.on('translationCompleted', (event) => {
+    this.messageHandler.on('translationCompleted', (received) => {
+      const sourceText = this.requestSender.pendingTranslationText(received.taskId);
+      const event = sourceText === undefined ? received : { ...received, sourceText };
       this.stats.results_received++;
       this._cbRecordSuccess();
       // Le translator rend UNE langue par événement : solder la requête entière

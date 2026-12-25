@@ -135,7 +135,6 @@ object MessageTranscriptionFiche {
         durationSeconds = duration?.let { it / MILLIS_PER_SECOND },
     )
 
-    private val ApiMessageAttachment.isAudio: Boolean get() = mimeType?.startsWith("audio/") == true
     private val ApiMessageAttachment.isVideo: Boolean get() = mimeType?.startsWith("video/") == true
 
     private const val MILLIS_PER_SECOND = 1000

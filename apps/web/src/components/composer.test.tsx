@@ -672,13 +672,8 @@ describe('Composer — le tiroir des pièces jointes (#5668)', () => {
 });
 
 /**
- * LA LANGUE D'ÉCRITURE EST UN CONTRÔLE AVEC EFFET (#5828) — le critère de
- * fin : un lecteur `['fr','en']` qui tape en anglais envoie son message
- * étiqueté `en`, jamais `fr` (rang ≠ 1 du Prisme, leçon 261). Le détecteur
- * est injecté au NIVEAU DU NAVIGATEUR (`globalThis.LanguageDetector`, motif
- * `language-detector.test.ts`) — jamais un prop de test sur `Composer` : ce
- * composant n'expose aucun point d'injection, comme `useRecorder` que
- * `composer.tsx` ne bouchonne qu'en mockant `navigator.mediaDevices`.
+ * LA LANGUE D'ÉCRITURE EST UN CONTRÔLE AVEC EFFET (#5828, #26317) — un texte part dans la langue de l'interface ;
+ * écrit dans une autre, il pose la question avant de partir. Le détecteur est bouchonné au niveau du navigateur.
  */
 describe('Composer — la langue d’écriture est un contrôle avec effet (#5828)', () => {
   type FakeLanguageDetectorApi = {
@@ -703,7 +698,7 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
   };
 
   test('rendu statique : au repos, la pastille n’est pas sur la ligne — elle vient au focus (#24424, § A3)', () => {
-    const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
+    const html = renderToStaticMarkup(<Composer onSend={() => {}} />);
     expect(html).toContain('data-composer-line');
     expect(html).not.toContain('data-composer-language');
   });
@@ -739,24 +734,11 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       document.body.appendChild(container);
       root = createRoot(container);
       act(() => {
-        root.render(<Composer onSend={onSend} preferred={['fr', 'en']} />);
+        root.render(<Composer onSend={onSend} />);
       });
       act(() => container.querySelector<HTMLTextAreaElement>('textarea')!.focus());
       return container;
     };
-
-    test('au focus, la pastille annonce le rang 1 du Prisme, sur un rang ≠ fr, et ouvre une feuille (loi 4)', () => {
-      container = document.createElement('div');
-      document.body.appendChild(container);
-      root = createRoot(container);
-      act(() => root.render(<Composer onSend={() => {}} preferred={['en', 'fr']} />));
-      act(() => container.querySelector<HTMLTextAreaElement>('textarea')!.focus());
-      const pill = container.querySelector<HTMLButtonElement>('[data-composer-language]')!;
-      expect(pill.getAttribute('aria-label') ?? '').toMatch(/^Langue d’écriture : (anglais|English)$/);
-      expect(pill.textContent).toContain('EN');
-      expect(pill.getAttribute('type')).toBe('button');
-      expect(pill.getAttribute('aria-haspopup')).toBe('dialog');
-    });
 
     const type = (field: HTMLTextAreaElement, value: string) => {
       act(() => {
@@ -767,61 +749,69 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
 
     const passDebounce = () => act(async () => new Promise((r) => setTimeout(r, COMPOSE_DETECT_DEBOUNCE_MS + 60)));
 
-    test('taper en anglais, laisser le débounce s’écouler, envoyer ⇒ onSend porte language: "en"', async () => {
-      let sent: { text: string; attachments: readonly unknown[]; language: string } | null = null;
-      const el = mount((payload) => {
-        sent = payload;
-      });
-      const field = el.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
-      type(field, 'Do you confirm the mockup?');
+    const fieldOf = (el: HTMLElement) => el.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
+    const pressSend = async (el: HTMLElement) => {
       await passDebounce();
-
-      // Le geste NOMINAL du dépôt : cliquer « Envoyer » (les autres témoins de
-      // ce fichier dispatchent `keydown`+`Enter` par un `KeyboardEvent` cru
-      // qui, combiné à happy-dom, fait lever une exception INTERNE au plugin
-      // de suivi de valeur de React-DOM — sans rapport avec le composeur).
-      act(() => {
+      await act(async () => {
         el.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
+        await new Promise((resolve) => setTimeout(resolve, 200));
       });
+    };
+    const answer = (el: HTMLElement, which: 'detected' | 'declared') =>
+      act(() => el.querySelector<HTMLButtonElement>(`[data-compose-language-answer="${which}"]`)!.click());
 
-      expect(sent).not.toBeNull();
-      expect(sent!.text).toBe('Do you confirm the mockup?');
-      expect(sent!.attachments).toEqual([]);
-      expect(sent!.language).toBe('en');
+    test('la pastille paraît avec le texte, annonce la langue de l’interface, et ouvre une feuille', async () => {
+      const el = mount(() => {});
+      expect(el.querySelector('[data-composer-language]')).toBeNull();
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await passDebounce();
+      const pill = el.querySelector<HTMLButtonElement>('[data-composer-language]')!;
+      expect(pill.getAttribute('aria-label')).toBe('Langue d’écriture : français');
+      expect(pill.textContent).toContain('FR');
+      expect(pill.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(pill.querySelector('[lang]')).toBeNull();
     });
 
-    /**
-     * LA LANGUE COURANTE SURVIT À L'ENVOI (revue-correction #5828) — le cas
-     * qui manquait, et le plus fréquent d'une conversation vivante : on écrit
-     * une phrase anglaise, puis on enchaîne sur « ok ». Sur iOS,
-     * `composerState.selectedLanguage` garde `en` (`textAnalyzer.reset()`
-     * n'efface que l'analyseur, `ComposerLanguageResolver` rend `nil` faute
-     * de verdict = « current already wins »). Sans ce rang, le second message
-     * repartait étiqueté `fr` — le défaut MÊME que #5828 corrige, rejoué un
-     * message plus tard.
-     */
-    test('après un envoi détecté en anglais, un « ok » de suite part ENCORE en "en" (langue courante)', async () => {
+    test('un texte anglais demande avant de partir ; « Envoyer en anglais » l’envoie en anglais, une seule fois', async () => {
+      const sent: { readonly text: string; readonly language: string }[] = [];
+      const el = mount(({ text, language }) => sent.push({ text, language }));
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await pressSend(el);
+      expect(sent).toEqual([]);
+      const question = el.querySelector('[data-compose-language-question="en"]')!;
+      expect(question.querySelector('h2')?.textContent).toBe('Ce message semble être en anglais.');
+      expect(question.textContent).toContain('Envoyer en anglais');
+      expect(question.textContent).toContain('Garder le français');
+      answer(el, 'detected');
+      expect(sent).toEqual([{ text: 'Do you confirm the mockup?', language: 'en' }]);
+      expect(el.querySelector('[data-compose-language-question]')).toBeNull();
+      expect(fieldOf(el).value).toBe('');
+    });
+
+    test('« Garder le français » l’envoie en français ; le message suivant repose la question', async () => {
       const sent: string[] = [];
-      const el = mount((payload) => {
-        sent.push(payload.language);
+      const el = mount(({ language }) => sent.push(language));
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await pressSend(el);
+      answer(el, 'declared');
+      expect(sent).toEqual(['fr']);
+      type(fieldOf(el), 'Do you confirm the new mockup?');
+      await pressSend(el);
+      expect(sent).toEqual(['fr']);
+      expect(el.querySelector('[data-compose-language-question="en"]')).not.toBeNull();
+    });
+
+    test('fermer la question n’envoie rien et garde le texte', async () => {
+      const sent: string[] = [];
+      const el = mount(({ text }) => sent.push(text));
+      type(fieldOf(el), 'Do you confirm the mockup?');
+      await pressSend(el);
+      await act(async () => {
+        el.querySelector<HTMLButtonElement>('[data-kit-sheet-close] button, button[data-kit-sheet-close]')!.click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
       });
-      const field = el.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
-      const clickSend = () =>
-        act(() => {
-          el.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
-        });
-
-      type(field, 'Do you confirm the mockup?');
-      await passDebounce();
-      clickSend();
-      expect(sent).toEqual(['en']);
-
-      expect(el.querySelector('[aria-label="Langue d’écriture : anglais"]')).not.toBeNull();
-
-      type(field, 'ok');
-      await passDebounce();
-      clickSend();
-      expect(sent).toEqual(['en', 'en']);
+      expect(sent).toEqual([]);
+      expect(fieldOf(el).value).toBe('Do you confirm the mockup?');
     });
 
     test('clic pastille ⇒ feuille « Langue d’écriture » ; choisir Deutsch ⇒ la pastille change ET l’envoi suivant porte "de"', async () => {
@@ -829,6 +819,8 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       const el = mount((payload) => {
         sent = payload;
       });
+      const field = fieldOf(el);
+      type(field, 'Bonjour');
       const pill = el.querySelector<HTMLButtonElement>('[data-composer-language]')!;
 
       act(() => {
@@ -852,8 +844,6 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       expect(el.querySelector('dialog[open]')).toBeNull();
       expect(el.querySelector('[aria-label="Langue d’écriture : allemand"]')).not.toBeNull();
 
-      const field = el.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
-      type(field, 'Bonjour');
       act(() => {
         el.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
       });
@@ -875,7 +865,9 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
       try {
         const el = mount(() => {});
         const field = el.querySelector<HTMLTextAreaElement>('textarea')!;
+        type(field, 'Bon');
         expect(el.querySelector('[data-composer-language]')).not.toBeNull();
+        type(field, '');
         // Au focus, le champ ne porte que la langue (#24546) : le micro revient quand on quitte le champ.
         act(() => field.blur());
         act(() => {
@@ -893,12 +885,6 @@ describe('Composer — la langue d’écriture est un contrôle avec effet (#582
         Reflect.deleteProperty(globalThis, 'MediaRecorder');
         Reflect.deleteProperty(navigator, 'mediaDevices');
       }
-    });
-
-    test('le code affiché sur la pastille ne porte pas `lang` — ce n’est pas de la prose', () => {
-      const el = mount(() => {});
-      const pill = el.querySelector<HTMLButtonElement>('[data-composer-language]')!;
-      expect(pill.querySelector('[lang]')).toBeNull();
     });
   });
 });

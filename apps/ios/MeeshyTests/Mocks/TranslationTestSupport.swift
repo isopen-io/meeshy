@@ -41,6 +41,17 @@ final class MockTranslationRequestsService: TranslationRequestsProviding, @unche
     func mine() async throws -> [TranslationRequest] { served }
 }
 
+final class MockTranslationQualityService: TranslationQualityProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _sent: [TranslationQualityReport] = []
+
+    var sent: [TranslationQualityReport] { lock.withLock { _sent } }
+
+    func send(_ report: TranslationQualityReport) async throws {
+        lock.withLock { _sent.append(report) }
+    }
+}
+
 extension TranslationRequest {
     static func fixture(
         _ target: Target, language: String = "fr", state: State, failure: Failure? = nil,
@@ -89,11 +100,13 @@ extension TranslationRequestCenter {
         storage: UserDefaults? = nil,
         account: @escaping @MainActor () -> String? = { "lecteur" },
         now: @escaping () -> Date = Date.init,
-        announcer: (any TranslationAnnouncing)? = nil
+        announcer: (any TranslationAnnouncing)? = nil,
+        quality: MockTranslationQualityService = MockTranslationQualityService()
     ) -> TranslationRequestCenter {
         TranslationRequestCenter(
             service: service, storage: storage ?? UserDefaults(suiteName: "meeshy.tests.translation.\(UUID().uuidString)")!,
-            currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer()
+            currentAccount: account, now: now, announcer: announcer ?? RecordingTranslationAnnouncer(),
+            quality: TranslationQualityReporter(service: quality, thank: {})
         )
     }
 }

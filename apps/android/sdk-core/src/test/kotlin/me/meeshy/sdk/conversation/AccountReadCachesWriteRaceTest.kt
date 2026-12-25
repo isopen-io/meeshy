@@ -78,7 +78,7 @@ class AccountReadCachesWriteRaceTest {
     }
 
     private fun stories(api: StoryApi) = StoryRepository(
-        api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()), mockk(relaxed = true),
+        api, db, db.storyDao(), db.syncMetaDao(), OutboxRepository(db, db.outboxDao()),
         fence = fence,
     )
 
@@ -160,7 +160,7 @@ class AccountReadCachesWriteRaceTest {
             signOutThenSignInAsB()
             ApiResponse(success = true, data = listOf(ApiPost(id = "post-de-A")))
         }
-        val repository = PostRepository(api, mockk(relaxed = true), OutboxRepository(db, db.outboxDao()), fence = fence)
+        val repository = PostRepository(api, OutboxRepository(db, db.outboxDao()), fence = fence)
 
         repository.refresh()
 
@@ -171,7 +171,7 @@ class AccountReadCachesWriteRaceTest {
     fun `a feed answered while A is still signed in lands`(): Unit = runBlocking {
         val api: PostApi = mockk(relaxed = true)
         coEvery { api.getFeed(any(), any()) } returns ApiResponse(success = true, data = listOf(ApiPost(id = "post-de-A")))
-        val repository = PostRepository(api, mockk(relaxed = true), OutboxRepository(db, db.outboxDao()), fence = fence)
+        val repository = PostRepository(api, OutboxRepository(db, db.outboxDao()), fence = fence)
 
         repository.refresh()
 
@@ -226,7 +226,7 @@ class AccountReadCachesWriteRaceTest {
                 return ApiMessage(id = messageId, conversationId = "c1", content = "secret de A", originalLanguage = "fr")
             }
             override suspend fun conversation(conversationId: String): ApiConversation? = null
-            override suspend fun readerPrism(): List<String> = listOf("fr")
+            override suspend fun readerPrism(conversationId: String?): List<String> = listOf("fr")
         }
         val sync = StarredMessagesSync(store, source, { "x" }, { null }, { 1L }, fence)
 

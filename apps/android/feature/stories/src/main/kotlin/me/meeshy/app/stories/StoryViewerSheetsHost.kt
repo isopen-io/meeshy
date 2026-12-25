@@ -1,14 +1,9 @@
 package me.meeshy.app.stories
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,11 +22,9 @@ import androidx.compose.ui.window.DialogProperties
 import me.meeshy.app.feed.PostCommentsViewModel
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryItem
-import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.story.StoryReplyRules
 import me.meeshy.ui.component.ReactionCategorySheet
 import me.meeshy.ui.theme.MeeshyPalette
-import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * Propriétaire : lot story-viewer-decomposition-and-nav-graph. Les feuilles, boîtes de dialogue et sélecteurs
@@ -105,16 +98,6 @@ internal fun StoryViewerSheetsHost(
                 rail.showFullEmojiPicker = false
                 rail.sendReaction(emoji, from = null)
             },
-        )
-    }
-
-    state.languageExplorer?.let { explorer ->
-        StoryLanguageSheet(
-            explorer = explorer,
-            onSelectLanguage = viewModel::selectLanguage,
-            onTranslate = viewModel::requestStoryTranslation,
-            onRetranslate = viewModel::retranslateStory,
-            onDismiss = viewModel::closeLanguageExplorer,
         )
     }
 

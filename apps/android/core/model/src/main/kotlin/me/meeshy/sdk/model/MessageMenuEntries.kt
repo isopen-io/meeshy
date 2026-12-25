@@ -32,8 +32,6 @@ object MessageMenuEntries {
         val isSealed: Boolean = false,
         val conversationIsEndToEnd: Boolean = false,
         val hasText: Boolean = false,
-        /** Le Prisme sert déjà une traduction : « Explorer les langues » tient la place de « Traduire ». */
-        val isTranslated: Boolean = false,
         /** Les actions du TYPE, lues sur [MessageActionPolicy.kindActionsOf]. */
         val kindActions: List<MessageActionPolicy.Action> = emptyList(),
         /** Le premier lien du texte, cible d'« Ouvrir » et de « Copier le lien ». */
@@ -100,9 +98,9 @@ object MessageMenuEntries {
     /** La feuille du fil ne s'ouvre que sur un fil vivant : un contrôle existe s'il a un effet. */
     private fun Facts.offersThread(): Boolean = !isGone && !isViewOnce && isLive && hasThread
 
-    /** Sans traduction servie : « Traduire » ouvre l'explorateur des langues, qui demande au serveur. */
+    /** « Traduire » ouvre la feuille de traduction, d'un texte comme d'un vocal. */
     private fun Facts.offersTranslate(): Boolean =
-        showsContent && isLive && !isNotice && hasText && !isTranslated && !conversationIsEndToEnd
+        showsContent && isLive && !isNotice && (hasText || Piece.AUDIO in pieces) && !conversationIsEndToEnd
 
     /** iOS : EXACTEMENT une pièce, photo ou vidéo, vers la galerie. */
     private fun Facts.offersSaveMedia(): Boolean {

@@ -6,8 +6,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .engines import Translator
 from utils.generation_guard import GenerationOutcome
+
+from .engines import Translator
 from .golden import GoldenPair
 from .latency import LatencySummary, summarize_latencies
 from .scoring import chrf

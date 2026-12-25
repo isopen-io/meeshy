@@ -2,9 +2,13 @@ package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class SocialMediaGalleryPresentationTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private class Prefs(
         override val systemLanguage: String? = "fr",

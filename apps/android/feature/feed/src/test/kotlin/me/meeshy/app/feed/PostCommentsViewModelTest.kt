@@ -22,12 +22,12 @@ import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MentionCandidate
-import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.model.SocketCommentAddedData
-import me.meeshy.sdk.model.SocketCommentUpdatedData
 import me.meeshy.sdk.model.SocketCommentDeletedData
 import me.meeshy.sdk.model.SocketCommentReactionUpdateData
 import me.meeshy.sdk.model.SocketCommentTranslationUpdatedData
+import me.meeshy.sdk.model.SocketCommentUpdatedData
+import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -36,12 +36,17 @@ import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.post.UnsentCommentStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PostCommentsViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private val dispatcher = UnconfinedTestDispatcher()
 
@@ -1182,70 +1187,6 @@ class PostCommentsViewModelTest {
     private fun contentOf(vm: PostCommentsViewModel, id: String): String? =
         vm.state.value.comments.firstOrNull { it.id == id }?.content
 
-    @Test
-    fun `onCommentFlagTap switches a comment to the tapped language`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-        // Default Prisme resolution for an en viewer is the English translation.
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("c1", "fr") // switch to the original
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Bonjour")
-    }
-
-    @Test
-    fun `onCommentFlagTap on the active language reverts to the Prisme default`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "fr")
-        assertThat(contentOf(vm, "c1")).isEqualTo("Bonjour")
-
-        vm.onCommentFlagTap("c1", "fr") // tapping the active language reverts
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `onCommentFlagTap switches only the tapped comment`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1"), translated("c2")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hola")
-        assertThat(contentOf(vm, "c2")).isEqualTo("Hello") // untouched
-    }
-
-    @Test
-    fun `onCommentFlagTap into a content-less language requests it and leaves the display until it lands`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        coEvery { repository.translateComment(any(), "de") } returns null // translation not yet available
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("c1", "de") // no German content yet — the on-demand request arm
-
-        // The display stays on the Prisme default until a translation actually lands.
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-        coVerify(exactly = 1) { repository.translateComment(any(), "de") }
-    }
-
-    @Test
-    fun `onCommentFlagTap ignores a blank or unknown comment id`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(translated("c1")))
-        val vm = viewModel(user = MeeshyUser(id = "me", username = "me", systemLanguage = "en"))
-
-        vm.onCommentFlagTap("", "es")
-        vm.onCommentFlagTap("ghost", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-    }
-
     // --- On-demand comment translation (request arm of the flag strip) ---
 
     /** A fr comment translated to en only — a bilingual (en/es) reader sees es as a translatable chip. */
@@ -1258,81 +1199,6 @@ class PostCommentsViewModelTest {
     )
 
     private fun bilingual() = MeeshyUser(id = "me", username = "me", systemLanguage = "en", regionalLanguage = "es")
-
-    @Test
-    fun `onCommentFlagTap on a translatable language requests it and switches to the merged translation`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        coEvery { repository.translateComment(any(), "es") } returns
-            frEnOnly("c1").copy(
-                translations = mapOf(
-                    "en" to ApiPostTranslationEntry(text = "Hello"),
-                    "es" to ApiPostTranslationEntry(text = "Hola"),
-                ),
-            )
-        val vm = viewModel(user = bilingual())
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hola")
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
-
-    @Test
-    fun `a failed on-demand comment translation leaves the display unchanged`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        coEvery { repository.translateComment(any(), "es") } returns null
-        val vm = viewModel(user = bilingual())
-
-        vm.onCommentFlagTap("c1", "es")
-
-        assertThat(contentOf(vm, "c1")).isEqualTo("Hello")
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
-
-    @Test
-    fun `a second in-flight translation tap does not fire a duplicate request`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("c1")))
-        val gate = CompletableDeferred<ApiPostComment?>()
-        coEvery { repository.translateComment(any(), "es") } coAnswers { gate.await() }
-        val vm = viewModel(user = bilingual())
-
-        vm.onCommentFlagTap("c1", "es")
-        assertThat(vm.state.value.translatingLanguages).contains("c1|es")
-        vm.onCommentFlagTap("c1", "es") // ignored while the first is in flight
-
-        gate.complete(null)
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-        assertThat(vm.state.value.translatingLanguages).isEmpty()
-    }
-
-    @Test
-    fun `onCommentFlagTap translates a reply on demand too`() = runTest {
-        coEvery { repository.getComments("p1", null, any()) } returns
-            NetworkResult.Success(listOf(comment("c1").copy(replyCount = 1)))
-        coEvery { repository.getCommentReplies("p1", "c1", null, any()) } returns
-            NetworkResult.Success(listOf(frEnOnly("r1", parentId = "c1")))
-        coEvery { repository.translateComment(any(), "es") } returns
-            frEnOnly("r1", parentId = "c1").copy(
-                translations = mapOf(
-                    "en" to ApiPostTranslationEntry(text = "Hello"),
-                    "es" to ApiPostTranslationEntry(text = "Hola"),
-                ),
-            )
-        val vm = viewModel(user = bilingual())
-        vm.toggleReplies("c1")
-        assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("Hello")
-
-        vm.onCommentFlagTap("r1", "es")
-
-        assertThat(replyContentOf(vm, "c1", "r1")).isEqualTo("Hola")
-        coVerify(exactly = 1) { repository.translateComment(any(), "es") }
-    }
 
     private fun replyContentOf(vm: PostCommentsViewModel, parentId: String, replyId: String): String? =
         vm.state.value.replyThreads[parentId]?.replies?.firstOrNull { it.id == replyId }?.content

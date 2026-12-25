@@ -1,6 +1,5 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
-    <string name="a11y_composer_language_hint">Escolher o idioma de envio da mensagem</string>
     <string name="add_participant_add_button">Adicionar</string>
     <string name="add_participant_close">Fechar</string>
     <string name="add_participant_member_badge">Membro</string>
@@ -16,7 +15,6 @@
     <string name="attachment_stage_loading">Carregando</string>
     <string name="attachment_stage_thumbnailing">Prévia</string>
     <string name="attachment_sticker">Figurinha</string>
-    <string name="audio_fullscreen_language_choose">Traduzir o áudio</string>
     <string name="banned_members_lift">Remover banimento</string>
     <string name="banned_members_title">Banidos (%1$d)</string>
     <string name="chat_act_advance">%1$s · %2$d de %3$d</string>
@@ -61,7 +59,6 @@
     <string name="chat_clipboard_title">Conteúdo da área de transferência</string>
     <string name="chat_composer_closed">Esta conversa foi encerrada</string>
     <string name="chat_composer_edit_title">Editar a mensagem</string>
-    <string name="chat_composer_language">Idioma da mensagem</string>
     <string name="chat_composer_minor_global">O Global abre para escrita quando você fizer 18 anos</string>
     <string name="chat_composer_reply_a11y">Resposta a %1$s: %2$s</string>
     <string name="chat_composer_reply_file">Arquivo</string>
@@ -104,11 +101,6 @@
     <string name="chat_exit_blocked_source_unavailable">A mensagem original não está mais disponível.</string>
     <string name="chat_exit_blocked_title">Esta mensagem fica no Meeshy</string>
     <string name="chat_exit_blocked_understood">Entendi</string>
-    <string name="chat_explorer_original_banner">Original • %1$s</string>
-    <string name="chat_explorer_retranslate">Traduzir novamente</string>
-    <string name="chat_explorer_retranslate_a11y">Traduzir novamente</string>
-    <string name="chat_explorer_title">Idiomas</string>
-    <string name="chat_explorer_translate">Traduzir</string>
     <plurals name="chat_forward_members">
         <item quantity="one">%1$d membro</item>
         <item quantity="many">%1$d membros</item>
@@ -353,6 +345,10 @@
     <string name="conversation_options_tag_placeholder">Adicionar uma tag…</string>
     <string name="conversation_options_tag_remove">Remover a tag %1$s</string>
     <string name="conversation_options_tags">Tags</string>
+    <string name="conversation_options_translation">Tradução</string>
+    <string name="conversation_options_translation_inherit">Como a configuração geral</string>
+    <string name="conversation_options_translation_original">Sempre o original</string>
+    <string name="conversation_options_translation_translated">Sempre traduzir</string>
     <string name="conversation_options_unarchive">Desarquivar</string>
     <string name="conversation_options_unarchive_title">Desarquivar a conversa?</string>
     <string name="conversation_settings_announcement">Modo de anúncio</string>
@@ -673,7 +669,6 @@
     <string name="message_detail_views_read_empty">Ninguém leu esta mensagem</string>
     <string name="message_detail_views_sent">Enviado</string>
     <string name="message_menu_more">Mais…</string>
-    <string name="message_translation_e2ee_serverRefused">Criptografada de ponta a ponta: traduzida no seu aparelho, nunca pelo servidor.</string>
     <string name="participant_profile_capabilities">Nesta conversa</string>
     <string name="participant_profile_entry_link_expires">Expira a</string>
     <string name="participant_profile_entry_link_inactive">Esta ligação foi desativada</string>
@@ -855,7 +850,6 @@
     <string name="transcription_fiche_speakers">%1$d falantes detectados</string>
     <string name="transcription_fiche_transcribe">Transcrever</string>
     <string name="transcription_fiche_translations">Traduções de áudio</string>
-    <string name="translation_audio_error">A tradução do áudio falhou. Tente novamente.</string>
     <string name="unban_withheld_community_admission_failed">A entrada na comunidade falhou: a pessoa não volta. Tente novamente.</string>
     <string name="unban_withheld_community_budget">Muitas adições recentes na comunidade: a pessoa ainda não volta.</string>
     <string name="unban_withheld_community_invite_forbidden">Só admins desta comunidade privada podem trazer alguém de volta.</string>

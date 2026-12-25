@@ -286,23 +286,6 @@ data class StorySlideView(
 }
 
 /**
- * One language chip of the story language bar. Pure data.
- *
- * [isTranslatable] marks a language the viewer has configured but which the story
- * has no content for yet — tapping it requests an on-demand translation rather than
- * switching the display. [isTranslating] is true while that request is in flight.
- * A present (content) chip is neither.
- */
-@Immutable
-data class StoryLanguageOption(
-    val code: String,
-    val flag: String,
-    val label: String,
-    val isTranslatable: Boolean = false,
-    val isTranslating: Boolean = false,
-)
-
-/**
  * Viewer state, derived from the cross-group [StoryPlayback] engine. The screen
  * reads the CURRENT group's slides plus the index so its segmented progress and
  * auto-advance stay simple; group roll-over and dismissal are decided by the
@@ -333,12 +316,6 @@ data class StoryViewerUiState(
     val canCompose: Boolean = false,
     val prefetchUrls: List<String> = emptyList(),
     val canAutoAdvance: Boolean = false,
-    val availableLanguages: List<StoryLanguageOption> = emptyList(),
-    val languageOverride: String? = null,
-    /** La langue réellement servie sur le slide (jamais la sentinelle « Original ») : puce et texte la partagent. */
-    val activeLanguageCode: String? = null,
-    /** L'explorateur de langues ouvert (feuille), `null` tant qu'il est fermé. */
-    val languageExplorer: StoryLanguageExplorer? = null,
     /**
      * Ni le cache ni le réseau n'ont de story jouable pour l'auteur demandé : le lecteur
      * propose Réessayer et Fermer au lieu de se refermer seul ou d'ouvrir un autre auteur.

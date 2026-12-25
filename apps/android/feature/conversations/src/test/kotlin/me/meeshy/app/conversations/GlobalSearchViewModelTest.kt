@@ -1,10 +1,10 @@
 package me.meeshy.app.conversations
 
-import com.google.common.truth.Truth.assertThat
 import app.cash.turbine.test
-import io.mockk.verify
+import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,17 +32,22 @@ import me.meeshy.sdk.model.search.SearchPaneKind
 import me.meeshy.sdk.model.search.SearchQueryCache
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.sdk.search.GlobalSearchRepository
-import me.meeshy.sdk.search.InMemoryRecentSearchesStore
 import me.meeshy.sdk.search.GlobalSearchResults
 import me.meeshy.sdk.search.GlobalSearchSnapshot
+import me.meeshy.sdk.search.InMemoryRecentSearchesStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GlobalSearchViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val dispatcher = StandardTestDispatcher()
     private val repository = mockk<GlobalSearchRepository>()

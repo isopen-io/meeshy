@@ -4,7 +4,7 @@ import type { SendContentOutcome } from '@/lib/profile/send-content';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
-import { useReaderLanguages } from '@/lib/view/use-reader';
+import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 
 import { BRAND, BRAND_INK, BRAND_SOFT, FOCUS } from './user-profile-style';
 
@@ -28,7 +28,7 @@ export function ProfileSendContentRow({
   readonly onNotice: (message: string, failed: boolean) => void;
 }) {
   const ready = useCirclesCatalog(language);
-  const { languages, locale } = useReaderLanguages();
+  const displayLanguages = useDisplayLanguages();
   const [open, setOpen] = useState(false);
   if (!ready || viewerId === null || viewerId === '') return null;
   return (
@@ -53,8 +53,8 @@ export function ProfileSendContentRow({
             language={language}
             person={person}
             viewerId={viewerId}
-            contentLanguage={locale}
-            readerLanguages={languages}
+            contentLanguage={language}
+            readerLanguages={displayLanguages}
             onClose={() => setOpen(false)}
             onOutcome={(outcome: SendContentOutcome, message: string) => onNotice(message, outcome === 'refused')}
           />

@@ -937,7 +937,6 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }}>
           <MessageEditDock edit={compose.edit}>
           <Composer
-            preferred={readerLanguages}
             onSend={sendAndReplayFlame}
             onTextChange={typing.onTextChange}
             draft={compose.initialDraft}

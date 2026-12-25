@@ -37,7 +37,6 @@ class FeedPostCardActionsTest {
                     post = feedPostPresentation(),
                     onLike = { calls += "like" },
                     onBookmark = { calls += "bookmark" },
-                    onFlagTap = {},
                     onClick = { calls += "card" },
                     onOpenPost = {},
                     onImageTap = {},

@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.lang.PrismRank
+
 /**
  * **La langue de PISTE audio effective d'un vocal** — port de `AudioTrackLanguageResolver` d'iOS : la
  * loi unique que la bulle (karaoké) et le moteur (file de lecture) partagent. Sans elle, la bascule
@@ -40,7 +42,7 @@ public object EffectiveAudioTrack {
             if (manual == original) return null
             return manual.takeIf { it in available }
         }
-        for (language in preferredLanguages) {
+        for (language in PrismRank.admissible(preferredLanguages, originalLanguage)) {
             if (language.isEmpty()) continue
             val lower = language.lowercase()
             if (lower == original) return null

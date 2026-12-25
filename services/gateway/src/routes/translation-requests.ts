@@ -25,6 +25,7 @@ import { TRANSLATION_ENGINES } from '@meeshy/shared/utils/translation-display';
 import { isRegisteredUser, type UnifiedAuthRequest } from '../middleware/auth';
 import { creditTranslationRequest, lazyTranslationRequestEngagement } from '../services/messaging/translationRequestCredit';
 import { TranslationRequestService } from '../services/translation-requests/TranslationRequestService';
+import { TranslationQualityCounters } from '../services/translation-quality/TranslationQualityCounters';
 import { translationLauncher } from '../services/translation-requests/launchTranslation';
 import { listenToPipeline } from '../services/translation-requests/pipelineSignals';
 import type { RequestRefusal } from '../services/translation-requests/requestedContent';
@@ -114,6 +115,7 @@ const refuseGuest = (reply: FastifyReply) => sendForbidden(reply, 'Un compte est
 export async function translationRequestRoutes(fastify: FastifyInstance): Promise<void> {
   const { prisma, translationService } = fastify;
   const onError = (error: unknown) => logger.error('translation request follow-up failed', error);
+  const quality = new TranslationQualityCounters(prisma, onError);
   const requests = new TranslationRequestService({
     prisma,
     launch: translationLauncher(prisma, translationService),
@@ -121,6 +123,7 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
       broadcastToUser(fastify, requesterId, SERVER_EVENTS.TRANSLATION_REQUEST_UPDATED, request);
     },
     onError,
+    onSettled: (request) => void quality.settled(request),
   });
   const engagement = lazyTranslationRequestEngagement(() => prisma);
 
@@ -132,7 +135,7 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
       (signal) => requests.signal(signal),
       onError,
     );
-    const sweep = guardedInterval({ name: 'translation-requests', everyMs: SWEEP_EVERY_MS, run: () => requests.sweep(), logger });
+    const sweep = guardedInterval({ name: 'translation-requests', everyMs: SWEEP_EVERY_MS, run: () => Promise.all([requests.sweep(), quality.forget()]), logger });
     sweep.unref();
     running.stop = () => {
       stopListening();

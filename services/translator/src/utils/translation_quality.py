@@ -10,7 +10,8 @@ motif ; une sortie qui en porte un n'est jamais servie telle quelle.
 - `boilerplate`  : empreinte du corpus d'entraînement absente de la source, sur une
                    sortie déjà plus longue que prévu ;
 - `repetition`   : un mot ou un trigramme répété bien plus qu'en source ;
-- `wrong_script` : la sortie n'est pas dans l'écriture de la langue cible.
+- `wrong_script` : la sortie n'est pas dans l'écriture de la langue cible ;
+- `unit_swapped` : « 1 250 euros » rendu « $1,250 », « 42 km » rendu « 42 miles » (#26407).
 
 Décision : `decisions/2026-11-15-une-traduction-hallucinee-est-relancee-puis-annulee-18716.md`.
 """
@@ -67,6 +68,18 @@ _BOILERPLATE_CONCEPTS: tuple[tuple[str, ...], ...] = (
 _BOILERPLATE = tuple(
     tuple(re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE) for phrase in concept)
     for concept in _BOILERPLATE_CONCEPTS
+)
+
+# Le modèle garde le nombre et change l'unité : la phrase se lit bien et dit faux.
+_UNITS = tuple(
+    tuple(re.compile(unit, re.IGNORECASE) for unit in family)
+    for family in (
+        (r"€|\beuros?\b|يورو", r"\$|\bdollars?\b|\bd[oó]lar(?:es)?\b|\bdollar[oi]\b|دولار"),
+        (
+            r"\bkm\b|\bkilom|\bquil[oô]met|\bchilomet|\bكم\b|كيلومتر",
+            r"\bmiles?\b|\bmillas?\b|\bmilhas?\b|\bmeilen?\b|\bmigli[ao]\b|\bميل|\bأميال",
+        ),
+    )
 )
 
 _SCRIPT_LETTERS = {
@@ -144,6 +157,17 @@ def _repetition(source: str, translation: str) -> bool:
     )
 
 
+def _unit_swapped(source: str, translation: str) -> bool:
+    def only(text: str, unit: re.Pattern[str], other: re.Pattern[str]) -> bool:
+        return unit.search(text) is not None and other.search(text) is None
+
+    return any(
+        (only(source, first, second) and only(translation, second, first))
+        or (only(source, second, first) and only(translation, first, second))
+        for first, second in _UNITS
+    )
+
+
 def target_script(target_lang: str) -> tuple[str, ...] | None:
     nllb_code = LANGUAGE_MAPPINGS.get(target_lang, "")
     return _SCRIPT_LETTERS.get(nllb_code.rpartition("_")[2])
@@ -166,5 +190,6 @@ def assess_translation(source: str, translation: str, target_lang: str) -> Quali
         ("boilerplate", _boilerplate(source, translation)),
         ("repetition", _repetition(source, translation)),
         ("wrong_script", _wrong_script(translation, target_lang)),
+        ("unit_swapped", _unit_swapped(source, translation)),
     )
     return QualityVerdict(reasons=tuple(reason for reason, failed in checks if failed))

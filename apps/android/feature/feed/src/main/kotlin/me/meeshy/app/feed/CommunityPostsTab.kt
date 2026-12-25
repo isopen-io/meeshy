@@ -98,7 +98,6 @@ fun rememberCommunityPostsItems(
                     post = card.post,
                     onLike = {},
                     onBookmark = {},
-                    onFlagTap = {},
                     onClick = { navigation.onOpenPost(card.post.id) },
                     onOpenPost = {},
                     onImageTap = {},

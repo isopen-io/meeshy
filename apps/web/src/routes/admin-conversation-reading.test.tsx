@@ -452,8 +452,7 @@ describe('la lecture souveraine ne peint AUCUN contrôle sans effet', () => {
     // Le message TRADUIT est bien à l'écran : sans lui, ce témoin verdirait
     // sur une page vide (leçon 261 — un verdict qui ne peut pas tomber).
     expect(host.textContent ?? '').toContain('Hola');
-    expect(host.querySelectorAll('[data-prism-toggle]').length).toBe(0);
-    expect(host.querySelectorAll('[data-prism-flag]').length).toBe(0);
+    expect(host.querySelectorAll('[data-kit-translation-mark] button, [data-content-translation]').length).toBe(0);
   });
 
   test('mais le FAIT de la traduction reste dit — la marque « Traduit » reste, sans bouton', async () => {

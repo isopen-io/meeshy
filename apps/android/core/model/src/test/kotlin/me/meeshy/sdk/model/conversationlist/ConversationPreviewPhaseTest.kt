@@ -10,9 +10,13 @@ import me.meeshy.sdk.model.conversationlist.ConversationPreviewIntent.Prefetch
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewProvenance.FreshCache
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewProvenance.Network
 import me.meeshy.sdk.model.conversationlist.ConversationPreviewProvenance.StaleCache
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class ConversationPreviewPhaseTest {
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private fun message(
         id: String = "m1",

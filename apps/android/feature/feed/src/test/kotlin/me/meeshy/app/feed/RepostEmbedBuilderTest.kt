@@ -7,9 +7,14 @@ import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiPostTranslationEntry
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 class RepostEmbedBuilderTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule(java.util.Locale.JAPANESE)
 
     private data class Prefs(
         override val systemLanguage: String? = null,
@@ -83,7 +88,6 @@ class RepostEmbedBuilderTest {
         val r = repost(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
         val embed = RepostEmbedBuilder.build(r, Prefs(systemLanguage = "en"), null)
         assertThat(embed?.content).isEqualTo("Hello")
-        assertThat(embed?.isTranslated).isTrue()
     }
 
     @Test
@@ -91,7 +95,6 @@ class RepostEmbedBuilderTest {
         val r = repost(translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello")))
         val embed = RepostEmbedBuilder.build(r, Prefs(systemLanguage = "de"), null)
         assertThat(embed?.content).isEqualTo("Bonjour")
-        assertThat(embed?.isTranslated).isFalse()
     }
 
     @Test
@@ -289,26 +292,6 @@ class RepostEmbedBuilderTest {
         val gone = feedPostPresentation().copy(repostEmbed = RepostEmbedBuilder.forPost(outer(originalRepostOfId = "x"), Prefs(), null))
         assertThat(gone.repostAttribution).isNull()
         assertThat(feedPostPresentation().repostAttribution).isNull()
-    }
-
-    // --- état de langue propre au post cité, likes, +N, expiration ---
-
-    @Test
-    fun build_citedPostCarriesItsOwnLanguageStateFromThePrism() {
-        val translations = mapOf("en" to ApiPostTranslationEntry(text = "Hello"), "es" to ApiPostTranslationEntry(text = "Hola"))
-        val embed = RepostEmbedBuilder.build(repost(translations = translations), Prefs(systemLanguage = "pt", regionalLanguage = "es"), null)!!
-        assertThat(embed.displayedLanguage).isEqualTo("es")
-        assertThat(embed.content).isEqualTo("Hola")
-        assertThat(embed.languageFlags.map { it.code }).containsExactly("fr", "en").inOrder()
-        assertThat(embed.languageTexts).containsEntry("en", "Hello")
-        assertThat(embed.languageTexts).containsEntry("fr", "Bonjour")
-    }
-
-    @Test
-    fun build_noTranslationMeansTheOriginalLanguageIsReadAndNoFlagRepeatsIt() {
-        val embed = RepostEmbedBuilder.build(repost(), Prefs(systemLanguage = "fr"), null)!!
-        assertThat(embed.displayedLanguage).isEqualTo("fr")
-        assertThat(embed.languageFlags).isEmpty()
     }
 
     @Test

@@ -83,7 +83,6 @@ const railSon = (muted: boolean, onToggle: () => void) => (
       canReply: false,
       hasAudibleSound: true,
       commentCount: 0,
-      hasTranslatableContent: false,
     })}
     language="fr"
     handlers={{ sound: onToggle }}
@@ -147,7 +146,6 @@ const fullPlan = resolveStoryActionRailPlan({
   canReply: true,
   hasAudibleSound: false,
   commentCount: 2,
-  hasTranslatableContent: false,
 });
 
 const identity = { name: 'Amie Deux', initials: 'AD', profileUsername: 'amie2', time: { iso: '2026-09-30T08:00:00.000Z', label: '2 h' } } as const;
@@ -443,6 +441,11 @@ describe('la barre basse de la story : légende, rail, « Répondre… »', () =
     expect(capsule?.textContent).toContain('Écrire un commentaire');
     click(capsule);
     expect(calls).toEqual(['reply']);
+  });
+
+  test('la marque de traduction reçoit le toucher dans une barre qui le laisse passer (#26316)', () => {
+    const el = mount(bottomBar({ showsCaption: false, translation: <button type="button">Voir en français</button> }));
+    expect(el.querySelector('[data-story-translation]')?.className).toContain('pointer-events-auto');
   });
 
   test('loi 4 — la story d’autrui seule offre la réponse : sans rappel, aucune capsule', () => {

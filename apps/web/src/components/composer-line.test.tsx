@@ -42,7 +42,7 @@ function mount(onSend: (payload: Sent) => void = () => undefined, props: Partial
   document.body.appendChild(container);
   mounted.container = container;
   mounted.root = createRoot(container);
-  act(() => mounted.root?.render(<Composer onSend={onSend} preferred={['fr']} {...props} />));
+  act(() => mounted.root?.render(<Composer onSend={onSend} {...props} />));
   return container;
 }
 
@@ -146,9 +146,11 @@ describe('A — la ligne au repos', () => {
     expect(names).toEqual(['wand', 'mention']);
   });
 
-  test('le focus pose la langue d’écriture au bout du champ ; la caméra reste à côté', () => {
+  test('le focus et un texte posent la langue d’écriture au bout du champ (#26317) ; la caméra reste à côté', () => {
     const el = mount();
     focus(el);
+    expect(capsule(el).querySelector('[data-composer-language]')).toBeNull();
+    type(el, 'Oui');
     expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
     expect(capsule(el).querySelector('[data-composer-photo]')).toBeNull();
     expect(beside(el)?.querySelector('[data-composer-photo]')).not.toBeNull();
@@ -158,6 +160,7 @@ describe('A — la ligne au repos', () => {
     microphoneSupported();
     const el = mount();
     focus(el);
+    type(el, 'Oui');
     expect(Array.from(capsule(el).querySelectorAll<HTMLElement>('[data-composer-door]')).map((node) => node.dataset.composerDoor)).toEqual([]);
     expect(capsule(el).querySelector('[data-composer-language]')).not.toBeNull();
     expect(aboveAdd(el)).toBeNull();
@@ -569,7 +572,7 @@ describe('G5 — l’appui long du (+) ouvre la caméra, seulement si une image 
     document.body.appendChild(container);
     mounted.container = container;
     mounted.root = createRoot(container);
-    act(() => mounted.root?.render(<Composer onSend={() => undefined} preferred={['fr']} rights={rightsWithoutImages} />));
+    act(() => mounted.root?.render(<Composer onSend={() => undefined} rights={rightsWithoutImages} />));
     return container;
   };
 

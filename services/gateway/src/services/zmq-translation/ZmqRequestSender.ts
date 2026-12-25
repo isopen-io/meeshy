@@ -11,6 +11,7 @@
  * - Gestion du tracking des requêtes en cours
  */
 
+import { storyTextVersion } from '../posts/translationArrival';
 import { randomUUID } from 'crypto';
 import type { ZmqConnectionManager } from './ZmqConnectionManager';
 import { loadAudioAsBinary, audioFormatToMimeType } from './utils/zmq-helpers';
@@ -470,6 +471,7 @@ export class ZmqRequestSender {
       postId: params.postId,
       textObjectIndex: params.textObjectIndex,
       text: params.text,
+      sourceVersion: storyTextVersion(params.text),
       sourceLanguage: params.sourceLanguage,
       targetLanguages: params.targetLanguages,
       timestamp: Date.now(),
@@ -557,6 +559,12 @@ export class ZmqRequestSender {
    */
   hasPendingRequest(taskId: string): boolean {
     return this.pendingRequests.has(taskId);
+  }
+
+  /** Le texte que cette tâche traduit, tant qu'une de ses langues est attendue. */
+  pendingTranslationText(taskId: string): string | undefined {
+    const entry = this.pendingRequests.get(taskId);
+    return entry?.kind === 'translation' && typeof entry.request?.text === 'string' ? entry.request.text : undefined;
   }
 
   /**

@@ -100,25 +100,16 @@ struct LanguageOption: Identifiable {
 // MARK: - Default Composer Language
 // ============================================================================
 
-/// Resolves the initial source language used when composing a new piece of content
-/// (message, post, comment, story reply).
+/// La langue d'un contenu qu'on crée : celle de l'INTERFACE de son auteur (#26317).
 ///
-/// Priority chain:
-///   1. Active keyboard layout (QWERTY -> "en", AZERTY -> "fr", ...) when its
-///      `primaryLanguage` matches a supported `LanguageOption`.
-///   2. `"fr"` fallback.
-///
-/// `Locale.current` (device UI language) is intentionally excluded — see the
-/// Prisme Linguistique section in the root `CLAUDE.md`. The composer's
-/// `TextAnalyzer` overrides this value once the user types enough characters
-/// for reliable on-device detection.
-enum DefaultComposerLanguage {
-    /// The composer always starts in French. `TextAnalyzer` re-detects the
-    /// language as the user types (up to 18 words), so a French start point
-    /// is corrected in-flight when the user writes in another language.
-    /// The keyboard layout intentionally does NOT drive this — see the
-    /// Prisme Linguistique section in the root `CLAUDE.md`.
-    static func resolve() -> String { "fr" }
+/// Ni le clavier ni la détection n'en décident. Une autre langue reconnue dans le
+/// texte se signale à l'envoi (`ComposeLanguageGate`), elle ne s'applique jamais
+/// en silence ; la pastille de langue la change à la main.
+nonisolated enum DefaultComposerLanguage {
+    static func resolve(published: String? = AppGroupInterfaceLanguageStore().publishedCode,
+                        bundled: String? = Bundle.main.preferredLocalizations.first) -> String {
+        MeeshyUser.normalizeLanguageCode(published) ?? MeeshyUser.normalizeLanguageCode(bundled) ?? "fr"
+    }
 
     /// La langue sur laquelle la pastille s'OUVRE quand on corrige un
     /// commentaire (#6600) : celle du texte corrigé, normalisée. L'édition la
@@ -153,52 +144,6 @@ nonisolated enum ComposerLanguageFlag {
     static func label(for code: String) -> String {
         let base = MeeshyUser.normalizeLanguageCode(code) ?? code.lowercased()
         return LanguageData.info(for: base)?.flag ?? code.uppercased()
-    }
-}
-
-// ============================================================================
-// MARK: - Composer Language Resolver
-// ============================================================================
-
-/// Pure helper that decides which language code the composer should switch
-/// to given the current state (current code, manual override, detected code,
-/// detection confidence). Extracted from `UniversalComposerBar` so the
-/// real-time language detection logic is unit-testable in isolation.
-///
-/// Resolution order :
-/// 1. **Manual override** (`languageOverride` in `TextAnalyzer`) wins — the
-///    user picked a language in the menu or picker sheet.
-/// 2. **Detected language** propagates if confidence ≥ floor, or if `force`
-///    is `true` (analyzer transitioned to locked, override changed, etc.).
-/// 3. Below the confidence floor the helper returns `nil` — pill stays
-///    where it was (no flicker on 2-3 char noise).
-enum ComposerLanguageResolver {
-    /// Confidence threshold below which the detected language is considered
-    /// noise and **not** propagated to the composer's `currentLanguage`.
-    ///
-    /// Spec (May 2026) : 0.86. La détection ré-évalue à chaque frappe
-    /// pendant les 10 premiers mots, et on n'adopte la langue détectée que
-    /// si `NLLanguageRecognizer` la donne avec ≥ 86 % de confiance. En
-    /// dessous, la langue reste sur le défaut « fr » — c'est-à-dire qu'un
-    /// utilisateur qui tape « ok » ou « lol » envoie son message tagué
-    /// français tant que le détecteur n'a pas un signal franc.
-    static let confidenceFloor: Double = 0.86
-
-    /// Returns the next language code to apply, or `nil` if `current`
-    /// already wins (no change needed).
-    static func resolve(
-        current: String,
-        override: String?,
-        detected: String?,
-        confidence: Double,
-        force: Bool
-    ) -> String? {
-        if let override {
-            return override == current ? nil : override
-        }
-        guard let detected else { return nil }
-        if !force && confidence < confidenceFloor { return nil }
-        return detected == current ? nil : detected
     }
 }
 

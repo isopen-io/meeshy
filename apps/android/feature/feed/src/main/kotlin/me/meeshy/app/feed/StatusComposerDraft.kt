@@ -21,6 +21,8 @@ data class StatusPublishRequest(
     /** Les personnes d'une audience `ONLY` / `EXCEPT`. */
     val visibilityUserIds: List<String>? = null,
     val mentions: List<PostMentionInput>? = null,
+    /** La langue du mot (#26317) ; `null` sans mot. */
+    val originalLanguage: String? = null,
 )
 
 /**
@@ -83,6 +85,8 @@ data class StatusComposerDraft(
     /** Les personnes choisies pour `ONLY` / `EXCEPT` ; vide pour les autres audiences. */
     val restriction: StatusRestrictedAudience? = null,
     val mentions: List<PostMentionInput> = emptyList(),
+    /** La langue choisie à la pastille (#26317) ; `null` : celle de l'interface. */
+    val language: String? = null,
 ) {
     /** The audiences the picker offers — the whole set, or the cap of a republication. Les nominatives viennent avec leur sélecteur. */
     val offeredVisibilities: List<StatusVisibility> get() = allowedVisibilities ?: StatusVisibility.entries
@@ -199,9 +203,11 @@ internal fun StatusComposerDraft.toSnapshot(nowMillis: Long): StatusComposerDraf
     text = text,
     visibility = visibility.wire,
     updatedAtMillis = nowMillis,
+    language = language,
 )
 
 internal fun StatusComposerDraftSnapshot.toComposerDraft(): StatusComposerDraft = StatusComposerDraft(
     selectedEmoji = emoji,
     visibility = StatusVisibility.entries.firstOrNull { it.wire == visibility } ?: StatusVisibility.PRIVATE,
+    language = language,
 ).withText(text)

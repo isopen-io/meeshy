@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.cache.LoadFailure
 import me.meeshy.sdk.model.PostEngagementPatch
@@ -102,7 +103,7 @@ class CommunityPostsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            combine(listState, sessionRepository.currentUser, status, actions.state, settledSends) { list, user, st, gestures, settled ->
+            combine(listState, sessionRepository.currentUser.followingTranslationDisplay(), status, actions.state, settledSends) { list, user, st, gestures, settled ->
                 project(list, user, st, gestures).copy(settledSends = settled)
             }.collect { _state.value = it }
         }
@@ -269,7 +270,7 @@ class CommunityPostsViewModel @Inject constructor(
     ): CommunityPostsUiState {
         val prefs: LanguageResolver.ContentLanguagePreferences = user ?: EmptyContentPreferences
         val projected = list.posts.map {
-            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, gestures.languageOverrides[it.id], currentUserId = user?.id)
+            FeedPostBuilder.build(it, prefs, config.apiBaseUrl, currentUserId = user?.id)
         }
         return CommunityPostsUiState(
             posts = projected,

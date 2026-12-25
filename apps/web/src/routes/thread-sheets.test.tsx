@@ -14,6 +14,7 @@ import { messageMenuContextOf } from '@/lib/view/message-actions';
 import { closeReactorsSheet, openReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { translationHostOf } from '@/test-support/message-translation';
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
 import { closeTranslationSheet, openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -130,14 +131,14 @@ const menuOf = (overrides: Partial<ThreadSheetsMenu> = {}): ThreadSheetsMenu => 
   ...overrides,
 });
 
-const mountSheets = async (menu: ThreadSheetsMenu, messages: readonly Message[]): Promise<HTMLElement> => {
+const mountSheets = async (menu: ThreadSheetsMenu, messages: readonly Message[], { encryptionMode = null }: { readonly encryptionMode?: 'e2ee' | null } = {}): Promise<HTMLElement> => {
   const host = await mounter.mount(
     <QueryClientProvider client={appQueryClient}>
       <ThreadMessageSheets
         messageMenu={menu}
         messages={messages}
         translation={translationHostOf()}
-        encryptionMode={null}
+        encryptionMode={encryptionMode}
         conversationId="c-deploiement"
         viewerId={VIEWER_ID}
         viewerName="Jacques"
@@ -232,9 +233,9 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
 
   describe('la feuille de traduction (#26314)', () => {
     afterEach(() => closeTranslationSheet());
-    const sheetOf = async (over: Partial<Message> = {}) => {
+    const sheetOf = async (over: Partial<Message> = {}, options: Parameters<typeof mountSheets>[2] = {}) => {
       openTranslationSheet(SERVER_MESSAGE_ID);
-      const host = await mountSheets(menuOf(), [ownMessage({ attachments: [], ...over })]);
+      const host = await mountSheets(menuOf(), [ownMessage({ attachments: [], ...over })], options);
       await mounter.settle();
       return host.ownerDocument.querySelector<HTMLElement>('[data-translation-sheet]');
     };
@@ -243,6 +244,19 @@ describe('ThreadMessageSheets — les feuilles du message (#7429, extrait de rou
       const sheet = await sheetOf();
       const stateOf = (language: string) => sheet?.querySelector(`[data-language="${language}"]`)?.getAttribute('data-translation-row') ?? null;
       expect([stateOf('fr'), stateOf('en')]).toEqual(['original', 'available']);
+    });
+
+    test('« Traduction incorrecte » paraît sous une traduction affichée, jamais sous l’original ni sous un message chiffré (#26319)', async () => {
+      const mayReport = async (encryptionMode: 'e2ee' | null = null) => {
+        const sheet = await sheetOf({}, { encryptionMode });
+        const offered = sheet?.querySelector('[data-translation-report]') != null;
+        await mounter.unmountAll();
+        return offered;
+      };
+      expect(await mayReport()).toBe(false);
+      chooseContentLanguage(SERVER_MESSAGE_ID, 'en');
+      expect([await mayReport(), await mayReport('e2ee')]).toEqual([true, false]);
+      clearTranslationChoices();
     });
 
     test('elle ne s’ouvre jamais sur un message protégé ou supprimé', async () => {

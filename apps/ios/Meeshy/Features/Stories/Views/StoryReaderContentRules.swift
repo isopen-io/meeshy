@@ -34,27 +34,6 @@ enum StoryReaderContentRules {
         return [override] + base.filter { $0 != override }
     }
 
-    // MARK: - Available Translation Languages
-
-    /// Drapeaux proposés par le strip « Traductions ». Couvre le texte du
-    /// CANVAS (`StoryTextObject.sourceLanguage` + clés de ses `translations`)
-    /// autant que la légende du post : avant 2026-07-25 seule la légende était
-    /// consultée, si bien qu'une story faite de texte sur le canvas — le cas
-    /// courant — n'offrait aucune langue à explorer malgré ses traductions.
-    ///
-    /// Les langues du SON y entrent aussi (#12646) : une langue qui n'existe
-    /// qu'en transcription ou en piste traduite se choisit au rail comme les
-    /// autres, sans quoi une story parlée n'offrait qu'un « + ».
-    static func availableTranslationLanguages(of story: StoryItem?) -> [TranslationLanguage] {
-        guard let story else { return [] }
-        let textCodes = StoryTextLanguageAvailability.availableLanguages(
-            effects: story.storyEffects,
-            postTranslations: story.translations
-        )
-        let soundCodes = StoryAudioTranscript.availableLanguages(effects: story.storyEffects)
-        return languages(matching: textCodes + soundCodes)
-    }
-
     /// Les langues dans lesquelles la transcription se LIT — une transcription
     /// vide n'en ouvre aucune. Alimente le sous-menu « Transcription » du menu
     /// « … » (#12646).
@@ -88,36 +67,6 @@ enum StoryReaderContentRules {
         let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let base = trimmed.split(whereSeparator: { $0 == "-" || $0 == "_" }).first else { return nil }
         return String(base)
-    }
-
-    static func hasTranslatableContent(_ story: StoryItem?) -> Bool {
-        guard let story else { return false }
-        // Texte du canvas ET légende — une story faite de texte posé sur le
-        // canvas est traduisible même sans légende (donc le bouton restait absent sur le cas le plus
-        // courant).
-        if StoryTextLanguageAvailability.hasTranslatableText(
-            effects: story.storyEffects, content: story.content) { return true }
-        if let effects = story.storyEffects {
-            if effects.voiceAttachmentId != nil { return true }
-            if let audioObjs = effects.audioPlayerObjects, !audioObjs.isEmpty { return true }
-        }
-        return false
-    }
-
-    static func isContentTranslated(_ story: StoryItem?, languageChain: [String]) -> Bool {
-        guard hasTranslatableContent(story),
-              let story,
-              let translations = story.translations,
-              !translations.isEmpty,
-              !languageChain.isEmpty else { return false }
-        // Prisme : le contenu est affiché via la CHAÎNE préférée complète
-        // (systemLanguage > regionalLanguage > customDestination > deviceLocale)
-        // — `resolvedText` retourne une traduction dès qu'UNE langue de la chaîne
-        // a une entrée. Le badge « translate » doit donc refléter la même logique :
-        // tester la chaîne entière, pas seulement la première. Sinon un viewer
-        // voyant le contenu traduit dans sa langue SECONDAIRE ne voyait aucun
-        // indicateur.
-        return translations.contains { languageChain.contains($0.language) }
     }
 
     // MARK: - Voice Caption

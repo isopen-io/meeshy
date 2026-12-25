@@ -35,8 +35,6 @@ class CommentMoreMenuTest {
         authorAvatarUrl = null,
         createdAtIso = null,
         content = "Bonjour",
-        isTranslated = false,
-        languageStrip = emptyList(),
         likeCount = 0,
         isLiked = false,
         replyCount = 0,

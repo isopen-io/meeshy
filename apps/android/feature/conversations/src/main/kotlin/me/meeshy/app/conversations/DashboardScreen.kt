@@ -1,5 +1,6 @@
 package me.meeshy.app.conversations
 
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.displayedAvatar
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -49,6 +50,7 @@ import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.totalUnreadCount
 import me.meeshy.sdk.theme.displayTitle
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyUnreadBadge
@@ -143,15 +145,18 @@ fun DashboardScreen(
             SectionTitle(stringResource(R.string.dashboard_recent))
             val previewLabels = lastMessagePreviewLabels()
             val nowMillis = remember { System.currentTimeMillis() }
-            val preferredLanguages = remember(state.currentUser) {
-                state.currentUser?.let { ReaderPrism.resolve(it, Locale.getDefault()) }.orEmpty()
-            }
             dashboardRecents(state.conversations).forEachIndexed { index, conversation ->
                 RecentConversationRow(
                     conversation = conversation,
                     title = conversation.displayTitle(state.currentUserId),
                     avatarUrl = conversation.displayedAvatar(state.currentUserId),
-                    preview = dashboardRecentPreview(conversation, state.currentUserId, preferredLanguages, previewLabels, nowMillis),
+                    preview = dashboardRecentPreview(
+                        conversation = conversation,
+                        currentUserId = state.currentUserId,
+                        preferredLanguages = ReaderPrism.displayed(state.currentUser, ContentKind.MESSAGE, conversation.id),
+                        labels = previewLabels,
+                        nowMillis = nowMillis,
+                    ),
                     onClick = { onOpenConversation(conversation.id) },
                     modifier = Modifier.staggeredAppear(index),
                 )

@@ -13,6 +13,7 @@ import me.meeshy.sdk.model.QuotedNoticeText
 import me.meeshy.sdk.model.isProtected
 import me.meeshy.sdk.model.link.MessageLinkExposure
 import me.meeshy.sdk.model.media.QuotedMediaFace
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 import me.meeshy.sdk.util.resolveMediaUrl
 
 /**
@@ -162,7 +163,7 @@ internal object BubbleQuotedReplyBuilder {
     ): String {
         val readable = reply.translations.orEmpty().filter { it.isEncrypted != true }
         return LanguageResolver
-            .preferredTranslation(readable, preferences, reply.originalLanguage)
+            .preferredTranslation(readable, preferences, reply.originalLanguage, ContentKind.MESSAGE)
             ?.translatedContent
             ?: reply.content
     }

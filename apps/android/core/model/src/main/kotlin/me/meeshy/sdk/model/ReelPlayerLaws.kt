@@ -65,35 +65,3 @@ public object ReelMenu {
         }
     }
 }
-
-/** La légende d'un réel et ses drapeaux de langue (iOS `ReelMetaRow` + `displayedDescription`). */
-public object ReelCaption {
-    private const val MAX_FLAGS: Int = 4
-
-    public fun codes(original: String?, translationLanguages: Collection<String>): List<String> {
-        val seen = mutableSetOf<String>()
-        val ordered = mutableListOf<String>()
-        fun add(raw: String?) {
-            val code = raw?.takeIf { it.isNotEmpty() } ?: return
-            if (seen.add(code.lowercase())) ordered.add(code)
-        }
-        add(original)
-        translationLanguages.sorted().forEach(::add)
-        return ordered.take(MAX_FLAGS)
-    }
-
-    public fun displayed(
-        selected: String?,
-        originalLanguage: String?,
-        original: String?,
-        translations: Map<String, String>,
-        served: String?,
-    ): String? {
-        val chosen = selected?.lowercase() ?: return served
-        if (chosen == originalLanguage?.lowercase()) return original ?: served
-        return translations.entries.firstOrNull { it.key.lowercase() == chosen }?.value ?: served
-    }
-
-    public fun toggled(current: String?, tapped: String): String? =
-        if (current?.lowercase() == tapped.lowercase()) null else tapped
-}

@@ -66,12 +66,12 @@ internal class QuickReplyWidget : GlanceAppWidget() {
         val currentUserId = entryPoint.tokenStore().userId
         val labels = widgetPreviewLabels(context)
         val prism = WidgetReaderPrismStore(context).load()
-        val chips = quickReplyChips(context, QuickReplyDrafts.draftLanguage(prism))
+        val chips = quickReplyChips(context, QuickReplyDrafts.draftLanguage(prism.account))
         val presentation = QuickReplyWidgetPresentation.from(
             conversations = conversations,
             currentUserId = currentUserId,
             previewLabels = labels,
-            preferredLanguages = prism,
+            preferredLanguages = prism::of,
             ephemeralLabel = widgetEphemeralLabel(context),
         )
 

@@ -659,6 +659,7 @@ const PENDING_CLIENT_ENTRIES = {
   // La traduction demandée une fois et les paires ouvertes par défaut (#26312) : le serveur est livré, iOS les lit avec
   // la feuille des messages (#26314) ; l'écriture des paires reste à la console web.
   'AdminEndpoint.translationDisplay': { issue: 26319, reason: 'GET+PUT /admin/translation-display — ouvrir ou fermer une paire, console web seulement' },
+  'AdminEndpoint.translationQuality': { issue: 26319, reason: 'GET /admin/translation-quality — les nombres par paire de langues, console web seulement' },
   // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, l'écran « Messages » de l'iPhone l'appellera.
 };
 
@@ -668,7 +669,10 @@ const PENDING_CLIENT_ENTRIES = {
 // (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
 // 323 -> 324 (#26315) : `MessagesEndpoint.byMessageIdTranslations` perd son appelant iOS. Les versions d'un message
 // arrivent avec lui et se demandent par `/translation-requests` ; la route reste servie aux versions déjà installées.
-const BASELINE_DEAD_ENTRIES = 324;
+// 324 -> 326 (#26318) : `PostsEndpoint.byPostIdCommentsByCommentIdTranslate` et `.mediaByMediaIdCaptionTranslate` perdent
+// leur appelant iOS : une légende et un commentaire se demandent par `/translation-requests`. Les deux routes restent
+// servies aux versions déjà installées.
+const BASELINE_DEAD_ENTRIES = 326;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

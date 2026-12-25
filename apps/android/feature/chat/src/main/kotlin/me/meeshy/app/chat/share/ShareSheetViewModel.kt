@@ -25,7 +25,6 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
-import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
@@ -33,6 +32,7 @@ import me.meeshy.sdk.media.PendingMediaPreviewing
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentMessageType
+import me.meeshy.sdk.model.ComposerLanguage
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.interlocutor
@@ -458,7 +458,7 @@ internal class ShareSheetViewModel @Inject constructor(
     private fun isBlocked(userId: String?): Boolean = userId != null && blockCache.isBlocked(userId)
 
     private suspend fun post(conversationId: String, subject: ShareSubject, posts: List<OutgoingShare>, caption: String, user: MeeshyUser) {
-        val language = user.systemLanguage?.takeIf { it.isNotBlank() } ?: LanguageResolver.FALLBACK_LANGUAGE
+        val language = ComposerLanguage.current()
         val incoming = subject as? ShareSubject.Incoming
         if (incoming != null && incomingItems.isNotEmpty()) {
             postFiles(conversationId, incoming.composedText(caption).orEmpty(), language, user, orderedFiles(incoming))

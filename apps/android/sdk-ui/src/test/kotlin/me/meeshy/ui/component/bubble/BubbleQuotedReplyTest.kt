@@ -1,6 +1,9 @@
 package me.meeshy.ui.component.bubble
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
@@ -8,9 +11,8 @@ import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MessageEffectFlags
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
+import me.meeshy.sdk.translation.AutomaticTranslationRule
+import org.junit.Rule
 import org.junit.Test
 
 private data class ReaderPrefs(
@@ -48,6 +50,9 @@ private const val MISSED_CALL =
     """{"kind":"call","callId":"c-1","initiatorId":"ama","callType":"audio","outcome":"missed","durationSeconds":0,"bytesTotal":null,"bytesEstimated":false,"networkQuality":null}"""
 
 class BubbleQuotedReplyTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     @Test
     fun `a quoted missed call speaks the reader language and his point of view, never the french fallback`() {

@@ -8,37 +8,37 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiAuthor
+import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.ApiPost
-import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.model.ApiPostComment
-import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.ApiPostTranslationEntry
-import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
+import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.SocketCommentAddedData
 import me.meeshy.sdk.model.SocketCommentDeletedData
+import me.meeshy.sdk.model.SocketMediaCaptionTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostBookmarkedData
 import me.meeshy.sdk.model.SocketPostCreatedData
 import me.meeshy.sdk.model.SocketPostDeletedData
 import me.meeshy.sdk.model.SocketPostLikedData
 import me.meeshy.sdk.model.SocketPostRepostedData
-import me.meeshy.sdk.model.SocketMediaCaptionTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostTranslationUpdatedData
 import me.meeshy.sdk.model.SocketPostUnlikedData
 import me.meeshy.sdk.model.SocketPostUpdatedData
+import me.meeshy.sdk.model.report.ReportReason
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -47,12 +47,17 @@ import me.meeshy.sdk.publication.PublicationNotice
 import me.meeshy.sdk.publication.PublicationOutbox
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
+import me.meeshy.sdk.translation.AutomaticTranslationRule
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FeedViewModelTest {
+
+    @get:Rule
+    val automaticTranslation = AutomaticTranslationRule()
 
     private val dispatcher = UnconfinedTestDispatcher()
 
@@ -453,7 +458,6 @@ class FeedViewModelTest {
         coVerify(exactly = 0) { repository.loadMore() }
     }
 
-    // --- Prisme language switch (onPostFlagTap) ---
 
     private val bilingualUser = MeeshyUser(
         id = "me",
@@ -494,113 +498,6 @@ class FeedViewModelTest {
         return FeedViewModel(repository, session, socialSocket, config, reportRepository, workManager, engagement, publications)
     }
 
-    @Test
-    fun `onPostFlagTap switches the post's displayed language`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-
-        vm.onPostFlagTap("1", "es")
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-    }
-
-    @Test
-    fun `onPostFlagTap on the active language reverts to the default resolution`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostFlagTap("1", "es")
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-
-        vm.onPostFlagTap("1", "es")
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `picking a language in the explorer shows it on the card and marks that row active`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostLanguageSelected("1", "es")
-
-        val card = vm.state.value.posts.single()
-        assertThat(card.content).isEqualTo("Hola")
-        assertThat(card.languageExplorer?.translations?.first { it.isActive }?.code).isEqualTo("es")
-    }
-
-    @Test
-    fun `picking the language already shown keeps it instead of reverting to the default`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostLanguageSelected("1", "es")
-        vm.onPostLanguageSelected("1", "es")
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-    }
-
-    @Test
-    fun `picking the original from the explorer shows the original text`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostLanguageSelected("1", "fr")
-
-        val card = vm.state.value.posts.single()
-        assertThat(card.content).isEqualTo("Bonjour")
-        assertThat(card.languageExplorer?.originalIsActive).isTrue()
-    }
-
-    @Test
-    fun `onPostFlagTap on an unknown post is inert`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostFlagTap("does-not-exist", "es")
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `onPostFlagTap with a blank code is inert`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(translatedPost("1")), 0L)))
-
-        vm.onPostFlagTap("1", "   ")
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `an active language override survives a feed stream re-emission`() = runTest {
-        val stream = MutableStateFlow<CacheResult<List<ApiPost>>>(
-            CacheResult.Stale(listOf(translatedPost("1")), 0L),
-        )
-        val vm = viewModel(bilingualUser, stream)
-
-        vm.onPostFlagTap("1", "es")
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-
-        // A background refresh delivers the same post afresh — the viewer's choice holds.
-        stream.value = CacheResult.Fresh(listOf(translatedPost("1")), 0L)
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-    }
-
-    @Test
-    fun `a manual language choice survives a realtime translation of another language and can be reset`() = runTest {
-        val stream = MutableStateFlow<CacheResult<List<ApiPost>>>(
-            CacheResult.Stale(listOf(translatedPost("1")), 0L),
-        )
-        val vm = viewModel(bilingualUser, stream)
-        vm.onPostFlagTap("1", "es")
-
-        val withGerman = translatedPost("1").let {
-            it.copy(translations = it.translations.orEmpty() + ("de" to ApiPostTranslationEntry(text = "Hallo", confidenceScore = 0.8)))
-        }
-        stream.value = CacheResult.Fresh(listOf(withGerman), 0L)
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-
-        vm.clearLanguageOverride("1")
-
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-    }
-
     // --- On-demand post translation (tapping a configured-but-absent flag) ---
 
     /** Translated into `en` only — a bilingual (en/es) viewer's `es` chip is translatable. */
@@ -620,48 +517,6 @@ class FeedViewModelTest {
             "es" to ApiPostTranslationEntry(text = "Hola"),
         ),
     )
-
-    @Test
-    fun `tapping a translatable flag requests a translation and switches to it`() = runTest {
-        val stream = MutableStateFlow<CacheResult<List<ApiPost>>>(
-            CacheResult.Fresh(listOf(enOnlyPost("1")), 0L),
-        )
-        val vm = viewModel(bilingualUser, stream)
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-        coEvery { repository.requestOnDemandTranslation("1", "es") } coAnswers {
-            stream.value = CacheResult.Fresh(listOf(withEs("1")), 0L)
-            true
-        }
-
-        vm.onPostFlagTap("1", "es")
-
-        coVerify(exactly = 1) { repository.requestOnDemandTranslation("1", "es") }
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hola")
-    }
-
-    @Test
-    fun `a failed on-demand translation leaves the displayed language unchanged`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(enOnlyPost("1")), 0L)))
-        coEvery { repository.requestOnDemandTranslation("1", "es") } returns false
-
-        vm.onPostFlagTap("1", "es")
-
-        coVerify(exactly = 1) { repository.requestOnDemandTranslation("1", "es") }
-        assertThat(vm.state.value.posts.single().content).isEqualTo("Hello")
-    }
-
-    @Test
-    fun `a second tap while a translation is in flight does not fire a duplicate request`() = runTest {
-        val vm = viewModel(bilingualUser, flowOf(CacheResult.Fresh(listOf(enOnlyPost("1")), 0L)))
-        val gate = CompletableDeferred<Boolean>()
-        coEvery { repository.requestOnDemandTranslation("1", "es") } coAnswers { gate.await() }
-
-        vm.onPostFlagTap("1", "es")
-        vm.onPostFlagTap("1", "es")
-        gate.complete(false)
-
-        coVerify(exactly = 1) { repository.requestOnDemandTranslation("1", "es") }
-    }
 
     // --- Realtime new-posts banner (post:created) ---
 

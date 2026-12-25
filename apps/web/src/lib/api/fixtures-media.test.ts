@@ -14,7 +14,6 @@ import {
   MEDIA_IMAGE_WITNESS_ID,
   MEDIA_MASKED_PIECE_WITNESS_ID,
   MEDIA_NULL_METADATA_WITNESS_ID,
-  MEDIA_ON_DEMAND,
   MEDIA_UNTRANSCRIBED_VOICE_WITNESS_ID,
   MEDIA_VIEW_ONCE_WITNESS_ID,
   MEDIA_VOICE_DE_WITNESS_ID,
@@ -138,17 +137,11 @@ const wavSeconds = (uri: string): number => {
  * Huit secondes ne laissaient que ~3 s de marge ; arrivé au bout, le
  * mini-lecteur se retire et l'étape rougit pour un son trop court.
  */
-test('media-17 : chaque piste dure au moins 30 s, et le fichier dit la durée déclarée', () => {
+test('media-17 : le vocal dure au moins 30 s, et le fichier dit la durée déclarée', () => {
   const attachment = attachmentOf(MEDIA_UNTRANSCRIBED_VOICE_WITNESS_ID);
-  const tracks = Object.values(MEDIA_ON_DEMAND[attachment.id]?.translations ?? {});
-  expect(tracks.length).toBeGreaterThan(0);
   expect(wavSeconds(attachment.fileUrl)).toBeGreaterThanOrEqual(30);
   expect(wavSeconds(attachment.fileUrl) * 1000).toBe(attachment.duration ?? 0);
   expect(Buffer.from(attachment.fileUrl.slice('data:audio/wav;base64,'.length), 'base64').length).toBe(attachment.fileSize);
-  for (const track of tracks) {
-    expect(wavSeconds(track.url ?? '') * 1000).toBe(track.durationMs ?? 0);
-    expect(track.durationMs).toBe(attachment.duration);
-  }
 });
 
 test('wavDataUri : deux tons différents rendent deux URIs différentes', () => {
