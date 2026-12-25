@@ -44,7 +44,7 @@ import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useSettled } from '@/lib/view/use-settled';
 import { useViewer } from '@/lib/view/use-viewer';
 import { href, navigate } from '@/routes/route-table';
@@ -238,6 +238,7 @@ export default function ReelsScreen() {
   const [viewAttribution] = useState(() => entryAttribution(entry, SWIPED_REEL));
   const online = useOnline();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   const minute = useMinute();
   /* LE RÉEL RETIRÉ QUITTE LA PILE AVANT LA RÉPONSE (#11156), et y revient
      si la passerelle refuse — le registre des caisses le rend aussi
@@ -317,17 +318,17 @@ export default function ReelsScreen() {
      pas les modèles déjà peints — `ReelPage` (mémoïsée) ne se re-rend donc pas.
      `minute` rafraîchit l'heure relative (motif `feed.tsx`). */
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const modelCache = useMemo(() => new WeakMap<FeedPost, FeedCardModel>(), [displayLanguages, minute]);
+  const modelCache = useMemo(() => new WeakMap<FeedPost, FeedCardModel>(), [displayLanguages, chosen, minute]);
   const models = useMemo(
     () =>
       thread.map((post) => {
         const cached = modelCache.get(post);
         if (cached !== undefined) return cached;
-        const model = resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() });
+        const model = resolveFeedCardModel(post, { preferredLanguages: displayLanguages, chosen, now: new Date() });
         modelCache.set(post, model);
         return model;
       }),
-    [thread, displayLanguages, modelCache],
+    [thread, displayLanguages, chosen, modelCache],
   );
   const count = models.length;
 

@@ -25,7 +25,7 @@ import { returnToOrigin } from '@/lib/view/header-back';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { detailImpressionSourceOf, dwellContentTypeOf, useReadingSession, useViewAttribution } from '@/lib/view/reading-telemetry';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { Link, href, navigate } from '@/routes/route-table';
 
 import { FeedSkeleton } from './feed';
@@ -140,6 +140,7 @@ export default function PostDetailScreen() {
   usePublicationRoom(postId);
   const online = useOnline();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   const minute = useMinute();
   /* SUPPRIMÉE, LA FICHE SE QUITTE (revue-correction #7534) — miroir
      `PostDetailView.swift` (`router.pop()` après `deletePost`) ; vers le FIL,
@@ -164,10 +165,10 @@ export default function PostDetailScreen() {
   const onComment = useCallback(() => revealComments(commentsAnchor.current), []);
 
   const model = useMemo(
-    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: displayLanguages, now: new Date() })),
+    () => (post.data === undefined ? undefined : resolveFeedCardModel(post.data, { preferredLanguages: displayLanguages, chosen, now: new Date() })),
     // `minute` réévalue `new Date()` (même motif que `feed.tsx`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [post.data, displayLanguages, minute],
+    [post.data, displayLanguages, chosen, minute],
   );
   /* LE VISITEUR D'UN LIEN PARTAGÉ (#9149) — la publication en fond, servie
      sans compte si elle est publique, l'invitation par-dessus ; chaque geste

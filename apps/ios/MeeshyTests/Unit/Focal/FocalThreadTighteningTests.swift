@@ -26,31 +26,6 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertGreaterThan(MessageDaySeparator.outerVerticalPadding, 0, "la pastille ne colle pas les messages")
     }
 
-    /// La ligne des drapeaux se pose sur la hauteur de son DESSIN : la cible de
-    /// 22 pt déborde dans les marges de la rangée, sans jamais en sortir.
-    func test_flagLineTuck_whenApplied_keepsTheHitAreaInsideTheRow() {
-        XCTAssertGreaterThan(FocalMetrics.Row.flagLineTuck, 0)
-        XCTAssertLessThanOrEqual(FocalMetrics.Row.flagLineTuck, FocalMetrics.Row.paddingVertical)
-    }
-
-    // MARK: - Point 2 : l'icône « traduire » suit l'horloge des détails de réception
-
-    func test_flagLine_translationDoor_isWrappedInTheSharedReveal() throws {
-        let line = try normalized("Meeshy/Features/Focal/Row/FocalRow+Reactions.swift")
-        XCTAssertTrue(line.contains("FocalRevealedDetail { FocalTranslationDoor("),
-                      "l'icône paraît et s'efface avec l'heure et les coches — une seule horloge")
-        XCTAssertTrue(line.contains("actions.onShowTranslationDetail"), "son toucher ouvre la vue Langue, comme la bande du focus")
-        XCTAssertFalse(line.contains("ScrollTimePillLaw"), "aucune seconde horloge dans la rangée")
-    }
-
-    func test_translationDoor_sharesTheFocusStripGlyphAndLabel() throws {
-        let door = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
-        let focus = try normalized("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
-        XCTAssertTrue(door.contains("Image(systemName: Self.symbol)"))
-        XCTAssertTrue(focus.contains("Image(systemName: \"\(FocalTranslationDoor.symbol)\")"), "même glyphe que la bande du message magnifié")
-        XCTAssertTrue(door.contains("\"focal.focus.translation_detail\""), "même libellé VoiceOver")
-    }
-
     // MARK: - Point 3 : la baguette n'offre que ce que le menu du message offre
 
     func test_entries_everythingOffered_returnsImagerReplyForwardInOrder() {

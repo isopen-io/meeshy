@@ -6,6 +6,10 @@ import MeeshyUI
 /// « Ensemble / Séparément » à partir de deux pièces, l'avertissement de sortie
 /// du chiffrement (V8), les plafonds (V9), et le bouton qui compte les
 /// destinataires et annonce son effet.
+///
+/// **Elle n'a ni verre ni fond à elle** (#26364) : c'est le bas de la feuille,
+/// qu'un filet sépare de la liste. Une matière propre s'arrêtait au-dessus de
+/// l'indicateur d'accueil et se lisait comme une plaque qui flotte.
 struct ShareSendBar: View {
     @ObservedObject var model: ShareSheetViewModel
     let plan: SharePlan
@@ -22,6 +26,7 @@ struct ShareSendBar: View {
         self.onSend = onSend
         self.network = network
     }
+    @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
     private var accent: Color { Color(hex: accentColor) }
 
@@ -35,13 +40,7 @@ struct ShareSendBar: View {
             }
             if plan.limits.overRecipients > 0 { banner(ShareSheetCopy.tooManyRecipients, symbol: "person.3", color: MeeshyColors.error) }
             if plan.caption != nil, !model.hasSent {
-                TextField(ShareSheetCopy.captionPlaceholder, text: $model.caption, axis: .vertical)
-                    .lineLimit(1...4)
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(theme.inputBackground))
-                    .submitLabel(.send)
+                captionField
             }
             if plan.grouping != nil, !model.hasSent {
                 Picker("", selection: $model.grouping) {
@@ -54,7 +53,26 @@ struct ShareSendBar: View {
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.sm)
-        .meeshyGlass(in: Rectangle(), tone: .theme)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(MeeshyColors.hairline(isDark: colorScheme == .dark))
+                .frame(height: MeeshyBorder.regular)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// Le fond du champ de feuille du kit (l'encre à 8 %, sans bord ni verre) :
+    /// il laisse voir la feuille. Sur une ligne, ses bouts ronds sont ceux du bouton.
+    private var captionField: some View {
+        TextField(ShareSheetCopy.captionPlaceholder, text: $model.caption, axis: .vertical)
+            .lineLimit(1...4)
+            .font(MeeshyFont.relative(MeeshyFont.bodySize))
+            .foregroundStyle(theme.textPrimary)
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.vertical, MeeshySpacing.sm)
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .background(MeeshyRadius.card(MeeshyRadius.xlPlus).fill(theme.textPrimary.opacity(MeeshyFieldRecipe.fillInkOpacity)))
+            .submitLabel(.send)
     }
 
     private var sendButton: some View {

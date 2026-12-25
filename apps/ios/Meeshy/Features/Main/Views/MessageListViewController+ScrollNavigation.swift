@@ -67,6 +67,16 @@ extension MessageListViewController {
         serverIdToLocalId[id] ?? id
     }
 
+    /// Ce message est sous les yeux de la personne, écran allumé.
+    func showsOnScreen(messageId: String) -> Bool {
+        guard view.window != nil, UIApplication.shared.applicationState == .active else { return false }
+        let localId = resolveLocalId(messageId)
+        return collectionView.indexPathsForVisibleItems.contains { path in
+            guard case .message(let shown)? = dataSource.itemIdentifier(for: path) else { return false }
+            return shown == localId
+        }
+    }
+
     func scrollToMessage(localId: String) {
         beginIntentionalProgrammaticScroll()
         // Forward to parent first — if the message lives outside the current

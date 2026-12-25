@@ -19,8 +19,6 @@ final class BubbleFooterModelTests: XCTestCase {
             isMe: isMe,
             isOnline: isOnline,
             sender: nil,
-            flags: [],
-            showsTranslate: false,
             sendStartedAt: sendStartedAt
         )
     }
@@ -154,7 +152,7 @@ final class BubbleFooterModelTests: XCTestCase {
     private func readModel(isMe: Bool) -> BubbleFooterModel {
         BubbleFooterModel.make(
             timeString: "12:36", deliveryStatus: .read, isMe: isMe, isOnline: true,
-            sender: nil, flags: [], showsTranslate: false
+            sender: nil
         )
     }
 

@@ -96,7 +96,7 @@ export const boucle = async ({ faire, clore, range }) => {
       const enCours = connus.find((l) => l.etape !== 'ouverte' && l.etape !== 'close' && !l.arret);
       const attente = ouvertes.filter((l) => lisEtat(l.number).etape === 'ouverte').length;
       if (!enCours && attente >= PR_EN_ATTENTE) { await attends(`${attente} PR attendent ta relecture : je n’en ouvre pas d’autre`, 10); continue; }
-      const suivante = enCours ?? ordreDesLots(issues(), { choix: reglages().choix, dejaVus: new Set(connus.map((l) => l.number)) })[0];
+      const suivante = enCours ?? ordreDesLots(issues(), { choix: reglages().choix, natif: reglages().natif, dejaVus: new Set(connus.map((l) => l.number)) })[0];
       if (!suivante) { await attends('aucune issue prête', 10); continue; }
       dit = '';
       try { await faire(suivante.number); pannes = 0; malades = 0; } catch (e) {

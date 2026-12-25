@@ -46,7 +46,7 @@ struct PostDetailCommentThread: View {
                 Task { await viewModel.deleteComment(target, reason: reason) }
             },
             onEditComment: { target in onEditComment(target) },
-            onRequestTranslation: { CommentSheetRules.requestTranslation(postId: postId, commentId: $0.id, targetLanguage: $1) },
+            translationPostId: postId,
             moodEmoji: statusViewModel.statusForUser(userId: comment.authorId)?.moodEmoji,
             storyState: storyViewModel.storyRingState(forUserId: comment.authorId),
             replyMoodResolver: { statusViewModel.statusForUser(userId: $0)?.moodEmoji },

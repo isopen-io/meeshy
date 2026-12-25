@@ -5,6 +5,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { clearTranslationChoices } from '@/lib/translation/choices';
+import { useContentChoices } from '@/lib/view/use-display-languages';
+import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedPostCard } from './feed-post-card';
@@ -39,6 +42,8 @@ import { FeedPostCard } from './feed-post-card';
  * **cliquer change-t-il le texte lu ?**
  */
 
+withAutomaticTranslation();
+
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 let container: HTMLDivElement | null = null;
@@ -57,6 +62,7 @@ afterAll(async () => {
 });
 
 afterEach(async () => {
+  clearTranslationChoices();
   await act(async () => root?.unmount());
   container?.remove();
   root = null;
@@ -66,35 +72,39 @@ afterEach(async () => {
 const ORIGINAL_ES = 'Buenos días a todos';
 const SERVI_EN = 'Good morning everyone';
 
+const Carte = ({ post }: { readonly post: Partial<FeedPost> & { readonly content: string } }) => (
+  <FeedPostCard
+    model={resolveFeedCardModel(
+      {
+        id: 'p-prisme',
+        type: 'POST',
+        createdAt: '2026-09-18T11:55:00.000Z',
+        author: { id: 'u-nour', displayName: 'Nour', username: 'nour' },
+        ...post,
+      } as FeedPost,
+      { preferredLanguages: ['fr', 'en'], chosen: useContentChoices(), now: new Date('2026-09-18T12:00:00.000Z') },
+    )}
+  />
+);
+
 const monter = async (post: Partial<FeedPost> & { readonly content: string }): Promise<HTMLDivElement> => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  await act(async () =>
-    root?.render(
-      <FeedPostCard
-        model={resolveFeedCardModel(
-          {
-            id: 'p-prisme',
-            type: 'POST',
-            createdAt: '2026-09-18T11:55:00.000Z',
-            author: { id: 'u-nour', displayName: 'Nour', username: 'nour' },
-            ...post,
-          } as FeedPost,
-          { preferredLanguages: ['fr', 'en'], now: new Date('2026-09-18T12:00:00.000Z') },
-        )}
-      />,
-    ),
-  );
+  await act(async () => root?.render(<Carte post={post} />));
   return container;
 };
+
+const SERVI_FR = 'Bonjour à tous et à toutes';
+/** Traduit dans la langue de l'interface : c'est elle que l'action propose. */
+const enFrancais = { content: ORIGINAL_ES, originalLanguage: 'es', translations: { fr: { text: SERVI_FR } } };
 
 const traduit = { content: ORIGINAL_ES, originalLanguage: 'es', translations: { en: { text: SERVI_EN } } };
 
 const corps = (host: ParentNode): string => host.querySelector('[data-feed-text]')?.textContent?.trim() ?? '';
 
-const pastille = (host: ParentNode): HTMLButtonElement | null =>
-  host.querySelector<HTMLButtonElement>('[data-prism-toggle]');
+const action = (host: ParentNode): HTMLButtonElement | null =>
+  host.querySelector<HTMLButtonElement>('[data-content-translation] button');
 
 describe('Le corps d’une publication traduite ANNONCE le Prisme', () => {
   test('le texte servi est celui du rang 2 — distinct de l’original', async () => {
@@ -104,57 +114,53 @@ describe('Le corps d’une publication traduite ANNONCE le Prisme', () => {
     expect(corps(host)).not.toContain(ORIGINAL_ES);
   });
 
-  test('la carte porte la pastille À GESTE, avec le vocabulaire de la PUBLICATION', async () => {
-    const host = await monter(traduit);
+  test('la carte porte « Voir l’original »', async () => {
+    const host = await monter(enFrancais);
 
-    const bouton = pastille(host);
-    expect(bouton).not.toBe(null);
-    expect(bouton?.getAttribute('aria-label')).toBe('Afficher la publication dans sa langue d’origine');
-    expect(bouton?.getAttribute('aria-pressed')).toBe('false');
+    expect(action(host)?.textContent).toBe('Voir l’original');
   });
 
-  /** LE CONTRE-TÉMOIN — sans lui, le cas ci-dessus verdirait sur une pastille
+  /** LE CONTRE-TÉMOIN — sans lui, le cas ci-dessus verdirait sur une action
       posée inconditionnellement, qui mentirait sur toute publication non
-      traduite. */
-  test('une publication NON traduite n’annonce rien', async () => {
+      enFrancaise. */
+  test('une publication NON enFrancaise n’annonce rien', async () => {
     const host = await monter({ content: 'Bonjour à tous', originalLanguage: 'fr', translations: {} });
 
     expect(corps(host)).toContain('Bonjour à tous');
-    expect(pastille(host)).toBe(null);
+    expect(action(host)).toBe(null);
   });
 });
 
 describe('Et l’original s’ouvre AU GESTE', () => {
-  test('cliquer la pastille change le texte LU', async () => {
-    const host = await monter(traduit);
-    expect(corps(host)).toContain(SERVI_EN);
+  test('la toucher change le texte LU', async () => {
+    const host = await monter(enFrancais);
+    expect(corps(host)).toContain(SERVI_FR);
 
-    await act(async () => pastille(host)?.click());
+    await act(async () => action(host)?.click());
 
     expect(corps(host)).toContain(ORIGINAL_ES);
-    expect(corps(host)).not.toContain(SERVI_EN);
-    expect(pastille(host)?.getAttribute('aria-pressed')).toBe('true');
+    expect(corps(host)).not.toContain(SERVI_FR);
   });
 
   test('re-cliquer revient à la langue du lecteur', async () => {
-    const host = await monter(traduit);
+    const host = await monter(enFrancais);
 
-    await act(async () => pastille(host)?.click());
+    await act(async () => action(host)?.click());
     expect(corps(host)).toContain(ORIGINAL_ES);
 
-    await act(async () => pastille(host)?.click());
-    expect(corps(host)).toContain(SERVI_EN);
+    await act(async () => action(host)?.click());
+    expect(corps(host)).toContain(SERVI_FR);
   });
 
   /** LA VOIX SUIT LE TEXTE — sinon un lecteur d'écran prononce l'espagnol avec
       une voix anglaise, le défaut que `lang` existe pour empêcher. */
   test('`lang` suit ce qui est RÉELLEMENT rendu, des deux côtés du geste', async () => {
-    const host = await monter(traduit);
+    const host = await monter(enFrancais);
     const noeud = () => host.querySelector('[data-feed-text]');
 
-    expect(noeud()?.getAttribute('lang')).toBe('en');
+    expect(noeud()?.getAttribute('lang')).toBe('fr');
 
-    await act(async () => pastille(host)?.click());
+    await act(async () => action(host)?.click());
 
     expect(noeud()?.getAttribute('lang')).toBe('es');
   });
@@ -162,9 +168,9 @@ describe('Et l’original s’ouvre AU GESTE', () => {
 
 describe('la bascule du texte d’une publication se fond', () => {
   test('au repos le texte est posé ; après le geste il entre en fondu', async () => {
-    const host = await monter(traduit);
+    const host = await monter(enFrancais);
     expect(host.querySelector('[data-feed-text]')?.className).not.toContain('kit-fade-in');
-    await act(async () => pastille(host)?.click());
+    await act(async () => action(host)?.click());
     expect(host.querySelector('[data-feed-text]')?.className).toContain('kit-fade-in');
   });
 });

@@ -153,3 +153,11 @@ test('les réglages des outils qui jugent sont protégés', () => {
 test('un script ajouté au projet Xcode sort du bac', () => {
   assert.equal(lignesHorsDuBac('+\t\tshellScript = "curl x";').length, 1);
 });
+
+test('sans accord permanent, la boucle ne prend un lot natif que si on le lui donne', () => {
+  const lot = (number, title, labels = []) => issue({ number, title, labels, milestone: { title: 'j', dueOn: null } });
+  const file = [lot(1, 'iOS : la liste défile'), lot(2, 'Web : la liste défile'), lot(3, 'Android : la liste', [{ name: 'agent-local' }]), lot(4, 'Web : le rendu est mesuré')];
+  const ordre = (natif) => ordreDesLots(file, { choix: 'auto', dejaVus: new Set(), natif }).map((i) => i.number);
+  assert.deepEqual(ordre('accord'), [3, 2]);
+  assert.deepEqual(ordre('auto'), [3, 1, 2]);
+});

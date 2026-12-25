@@ -1,15 +1,14 @@
 import Foundation
 import MeeshySDK
 
-/// Où vivent les drapeaux de langue d'un groupe en Script et en Focal (#24663), et quelles rangées se
+/// Où vit l'action de traduction d'un groupe en Script et en Focal (#24663), et quelles rangées se
 /// redessinent quand ils se déplacent. Les règles pures sont dans `MessageGroupRules` ; ce type les branche
 /// sur ce que le fil connaît : la fenêtre affichée, le store et les traductions servies par la conversation.
 @MainActor
 enum MessageGroupFlagCarrier {
 
     /// Le porteur est le DERNIER membre traduisible du groupe, lu sur la fenêtre AFFICHÉE (même source que
-    /// `isLastInGroup`). Un membre est traduisible quand la bulle lui monterait des drapeaux : des traductions
-    /// servies (texte ou audio), et ni supprimé ni emoji seul (`BubbleContent.translation`).
+    /// `isLastInGroup`). Un membre est traduisible quand il a une action de traduction à proposer (#26314).
     static func carries(
         localId: String,
         prep: MessageListSnapshotPrep?,
@@ -22,9 +21,7 @@ enum MessageGroupFlagCarrier {
         return MessageGroupRules.carriesGroupLanguageFlags(at: index, in: window.records) { record in
             guard record.deletedAt == nil, let viewModel,
                   let message = store.domainMessage(for: record.localId, currentUserId: currentUserId) else { return false }
-            let hasTranslations = !UnencryptedMessageGate.translations(of: message, in: viewModel).isEmpty
-                || !UnencryptedMessageGate.translatedAudios(of: message, in: viewModel).isEmpty
-            return hasTranslations && BubbleContent.emojiOnlyResult(of: message) == .notEmojiOnly
+            return viewModel.translationAction(for: message) != .none
         }
     }
 

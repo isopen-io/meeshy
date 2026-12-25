@@ -421,11 +421,16 @@ export class AudioTranslateService extends EventEmitter {
       webhookUrl?: string;
       priority?: number;
       callbackMetadata?: Record<string, unknown>;
+      /** Un UUID : la tâche porte ce numéro chez le translator, l'appelant peut donc l'inscrire avant l'envoi (#26330). */
+      jobId?: string;
+      /** La pièce que chaque texte traduit complète avant sa voix ; jamais une valeur venue d'un client (#26330). */
+      announcesTo?: { messageId: string; attachmentId: string };
     }
   ): Promise<{ jobId: string; status: string }> {
+    const jobId = options.jobId ?? randomUUID();
     const request: VoiceTranslateAsyncRequest = {
       type: 'voice_translate_async',
-      taskId: randomUUID(),
+      taskId: jobId,
       userId,
       audioBase64: options.audioBase64,
       audioPath: options.audioPath,
@@ -436,6 +441,7 @@ export class AudioTranslateService extends EventEmitter {
       webhookUrl: options.webhookUrl,
       priority: options.priority ?? 1,
       callbackMetadata: options.callbackMetadata,
+      ...(options.announcesTo ? { announcesTo: options.announcesTo } : {}),
       mobileTranscription: options.existingTranscription ? {
         text: options.existingTranscription.text,
         language: options.existingTranscription.language,
@@ -445,7 +451,13 @@ export class AudioTranslateService extends EventEmitter {
       } : undefined
     };
 
-    return this._sendRequest<{ jobId: string; status: string }>(request, ASYNC_SUBMIT_TIMEOUT);
+    try {
+      return await this._sendRequest<{ jobId: string; status: string }>(request, ASYNC_SUBMIT_TIMEOUT);
+    } catch (error) {
+      // Un accusé tardif n'est pas un refus : la tâche est partie, et sa fin s'annoncera par `voice_translation_*`.
+      if (error instanceof AudioTranslateError && error.code === 'TIMEOUT') return { jobId, status: 'pending' };
+      throw error;
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

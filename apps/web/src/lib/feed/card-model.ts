@@ -17,6 +17,7 @@ import type { SceneCarrier } from '@/lib/canvas/carrier';
 
 import { feedMediaKindOf, postMediaRatio, reelCardRatio, type FeedMediaKind } from './layout';
 import { resolveMosaicLayout, type MosaicLayoutMode } from './mosaic-layout';
+import { chosenLanguages, translatablePost, type TranslatableContent } from './content-translation';
 import { resolveFeedText } from './text';
 import { servedViewerPoints } from './viewer-points';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
@@ -204,6 +205,7 @@ export type FeedCardRepostEmbed = {
   readonly author: FeedCardAuthor;
   readonly relativeTime: string;
   readonly text?: FeedCardText;
+  readonly translatable?: TranslatableContent;
   readonly moodEmoji?: string;
   readonly thumbnailSrc?: string;
   /** LE COMPTE DES MÉDIAS QUI NE TIENNENT PAS DANS LA VIGNETTE (#6278 c, G10)
@@ -246,6 +248,8 @@ export type FeedCardModel = {
    * pas un repost, OU quand `repostOf` n'a pas été chargé par la source. */
   readonly repostOf?: FeedCardRepostEmbed;
   readonly text?: FeedCardText;
+  /** CE QUE « VOIR EN FRANÇAIS » MONTRE OU DEMANDE (#26315) — absent d'une carte sans texte ni légende. */
+  readonly translatable?: TranslatableContent;
   /**
    * LES PSEUDOS QUE LE SERVEUR A VALIDÉS (#7032) — le jeu qui décide quels
    * `@handle` du texte deviennent des liens. ABSENT (relation non chargée) ⇒
@@ -318,9 +322,16 @@ export function cardAuthorOf(author: FeedAuthor | null | undefined): FeedCardAut
 
 const COMMENTS_PREVIEW_MAX = 3;
 
-function commentsPreviewOf(comments: FeedPost['comments'], preferredLanguages: readonly string[]): { readonly commentsPreview?: readonly FeedCardCommentPreview[] } {
+type ReadingParams = {
+  readonly preferredLanguages: readonly string[];
+  /** La version choisie contenu par contenu (`lib/translation/choices.ts`). */
+  readonly chosen?: ReadonlyMap<string, string> | undefined;
+};
+
+function commentsPreviewOf(comments: FeedPost['comments'], { preferredLanguages, chosen }: ReadingParams): { readonly commentsPreview?: readonly FeedCardCommentPreview[] } {
   const preview = (comments ?? []).slice(0, COMMENTS_PREVIEW_MAX).flatMap((comment) => {
-    const served = resolveFeedText({ preferredLanguages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content });
+    const languages = chosenLanguages(chosen?.get(comment.id), comment.originalLanguage, preferredLanguages);
+    const served = resolveFeedText({ preferredLanguages: languages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content });
     return served.text.trim() === '' ? [] : [{ id: comment.id, author: cardAuthorOf(comment.author), text: served.text, language: served.language }];
   });
   return preview.length === 0 ? {} : { commentsPreview: preview };
@@ -516,10 +527,14 @@ function resolveRepostThumbnail(
  */
 function resolveFeedRepostEmbed(
   repostOf: FeedPost['repostOf'],
-  preferredLanguages: readonly string[],
+  reading: ReadingParams,
   now: Date,
 ): FeedCardRepostEmbed | undefined {
   if (repostOf == null) return undefined;
+
+  const { id } = repostOf;
+  const translatable = id === undefined || id === '' ? undefined : translatablePost({ ...repostOf, id, media: [] });
+  const preferredLanguages = chosenLanguages(id === undefined ? undefined : reading.chosen?.get(id), repostOf.originalLanguage, reading.preferredLanguages);
 
   const authorName =
     textOrUndefined(repostOf.author?.displayName) ?? textOrUndefined(repostOf.author?.username) ?? FALLBACK_AUTHOR_NAME;
@@ -555,6 +570,7 @@ function resolveFeedRepostEmbed(
     },
     relativeTime: repostOf.createdAt === undefined ? '' : shortRelativeTime(new Date(repostOf.createdAt), now),
     ...(text !== undefined ? { text } : {}),
+    ...(translatable !== undefined ? { translatable } : {}),
     ...(moodEmoji !== undefined ? { moodEmoji } : {}),
     ...(thumbnailSrc !== undefined ? { thumbnailSrc } : {}),
     ...(moreCount !== undefined ? { moreCount } : {}),
@@ -571,8 +587,10 @@ function resolveFeedRepostEmbed(
  */
 export function resolveFeedCardModel(
   post: FeedPost,
-  params: { readonly preferredLanguages: readonly string[]; readonly now: Date },
+  params: ReadingParams & { readonly now: Date },
 ): FeedCardModel {
+  const translatable = translatablePost(post);
+  const preferredLanguages = chosenLanguages(params.chosen?.get(post.id), translatable?.originalLanguage, params.preferredLanguages);
   const isReel = post.type === 'REEL';
   const content = post.content ?? '';
   const trackingLinks = trackingLinksOf(post);
@@ -581,7 +599,7 @@ export function resolveFeedCardModel(
       ? undefined
       : (() => {
           const resolved = resolveFeedText({
-            preferredLanguages: params.preferredLanguages,
+            preferredLanguages,
             originalLanguage: post.originalLanguage,
             translations: post.translations,
             content,
@@ -596,8 +614,8 @@ export function resolveFeedCardModel(
           };
         })();
 
-  const repostEmbed = resolveFeedRepostEmbed(post.repostOf, params.preferredLanguages, params.now);
-  const media = resolveMedia(post, isReel, params.preferredLanguages, text, trackingLinks);
+  const repostEmbed = resolveFeedRepostEmbed(post.repostOf, params, params.now);
+  const media = resolveMedia(post, isReel, preferredLanguages, text, trackingLinks);
   const document = parseCanvasDocument(post.storyEffects);
   // Le PORTEUR d'une scène est fait des médias DÉJÀ résolus par le Prisme
   // (`media` ci-dessus) — jamais une seconde descente (cycle 128 du
@@ -648,6 +666,7 @@ export function resolveFeedCardModel(
     createdAt: new Date(post.createdAt).toISOString(),
     ...(repostEmbed !== undefined ? { repostOf: repostEmbed } : {}),
     ...(text !== undefined ? { text } : {}),
+    ...(translatable !== undefined ? { translatable } : {}),
     ...(trackingLinks.length > 0 ? { trackingLinks } : {}),
     // `null` et `undefined` RETOMBENT tous deux sur « le serveur ne s'est pas
     // prononcé » : la passerelle sert `null` pour un champ optionnel absent
@@ -666,7 +685,7 @@ export function resolveFeedCardModel(
       bookmarkCount: numberOrUndefined(post.bookmarkCount) ?? 0,
       shareCount: numberOrUndefined(post.shareCount) ?? 0,
     },
-    ...commentsPreviewOf(post.comments, params.preferredLanguages),
+    ...commentsPreviewOf(post.comments, params),
     reach: { impressions: numberOrUndefined(post.impressionCount) ?? 0, views: numberOrUndefined(post.viewCount) ?? 0 },
     ...(viewerPoints !== undefined && viewerPoints > 0 ? { viewerPoints } : {}),
   };

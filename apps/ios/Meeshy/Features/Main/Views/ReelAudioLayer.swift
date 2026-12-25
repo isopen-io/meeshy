@@ -13,15 +13,13 @@ import MeeshyUI
 /// play/scrub control and the language-flag strip are CHROME (owned by
 /// `ReelPageView`, on top of this layer) — keeping them out of the media layer
 /// is what makes them tappable and lets the immersive long-press hide them while
-/// the transcript (the content) stays. The transcript follows `selectedLanguage`
-/// (a binding shared with the chrome flag strip + audio control) so a flag tap
-/// swaps the displayed text in lockstep with the audio that plays.
+/// the transcript (the content) stays. The transcript follows `language`,
+/// the one the audio control plays: text and voice change together.
 struct ReelAudioView: View {
     let media: FeedMedia
     let accentColor: String
-    /// Shared with the chrome: a flag tap (or the audio control's language
-    /// switch) updates this and the hero transcript re-resolves. `nil` = original.
-    @Binding var selectedLanguage: String?
+    /// La langue servie ; `nil` : l'original.
+    let language: String?
     /// Same engine the `ReelAudioControl` plays/scrubs (injected as its
     /// `externalPlayer`). Observed here so the karaoke highlight + auto-scroll
     /// track the live playback position.
@@ -30,7 +28,7 @@ struct ReelAudioView: View {
     /// Timed segments for the currently-explored language. Reuses the SDK's pure
     /// resolver so the hero matches exactly what the player plays.
     private var displaySegments: [TranscriptionDisplaySegment] {
-        let token = selectedLanguage ?? "orig"
+        let token = language ?? "orig"
         return AudioPlayerView.resolveDisplaySegments(
             selectedLanguage: token,
             transcription: media.transcription,
@@ -95,7 +93,7 @@ struct ReelAudioView: View {
             // Clear the bottom chrome (control + flags + author + rail).
             .padding(.bottom, 200)
             // Cross-fade when the language (and thus the segments) changes.
-            .id(selectedLanguage ?? "orig")
+            .id(language ?? "orig")
             .transition(.opacity)
         }
     }
@@ -106,14 +104,11 @@ struct ReelAudioView: View {
 /// The audio play/scrub control for an audio reel, rendered in the CHROME layer
 /// (on top of the transcript hero) so it stays tappable and fades with the rest
 /// of the chrome in immersive mode. Reuses `AudioPlayerView` in its compact form
-/// — which hides the player's own transcription card + language pills, so the
-/// reel's hero transcript and `ReelMetaRow` flag strip own those, app-side, with
-/// no duplication. `selectedLanguage` is shared with the flag strip + the hero,
-/// so switching a flag plays that language's translated audio (when a TTS variant
-/// exists) AND swaps the transcript text — mirroring the message-bubble UX.
+/// — which hides the player's own transcription card, owned by the hero transcript.
 struct ReelAudioControl: View {
     let media: FeedMedia
-    @Binding var selectedLanguage: String?
+    /// La même langue que la transcription ; `nil` : la voix d'origine.
+    let language: String?
     /// Shared engine (owned by `ReelPageView`) so the hero transcript
     /// (`ReelAudioView` → `MediaTranscriptionView`) tracks the SAME playback.
     let player: AudioPlaybackManager
@@ -132,7 +127,7 @@ struct ReelAudioControl: View {
                 accentColor: accentColor,
                 translatedAudios: media.translatedAudios,
                 onFullscreen: onFullscreen,
-                externalLanguage: $selectedLanguage,
+                externalLanguage: .constant(language),
                 availability: availability,
                 onDownload: onDownload,
                 externalPlayer: player
