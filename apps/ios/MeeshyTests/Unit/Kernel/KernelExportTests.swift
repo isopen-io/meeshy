@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import Meeshy
 import MeeshySDK
+import MeeshyUI
 
 /// #22774 — exporter depuis le Kernel sans rien écrire en clair, et dire d'un document ou d'un son ce qu'il est.
 @MainActor
@@ -82,6 +83,101 @@ final class KernelExportTests: XCTestCase {
         }
     }
 
+    // MARK: - #22775 — la liste d'un zip
+
+    func test_zip_listsItsFiles_inOrder_withoutItsFolders() throws {
+        let zip = Self.zip(["photos/", "photos/plage.jpg", "contrat.pdf", "__MACOSX/photos/._plage.jpg"])
+        let listing = try XCTUnwrap(KernelZipListing(zip))
+        XCTAssertEqual(listing.names, ["photos/plage.jpg", "contrat.pdf"])
+        XCTAssertFalse(listing.isCut)
+        XCTAssertEqual(KernelZipListing((Data([1, 2, 3]) + zip).dropFirst(3)), listing, "une tranche se lit comme le tout")
+        XCTAssertEqual(KernelZipListing(Self.zip(["contrat.pdf"], comment: "fait par un vieux logiciel"))?.names, ["contrat.pdf"])
+        XCTAssertEqual(KernelZipListing(Self.zip([]))?.names, [])
+    }
+
+    func test_zip64_listsItsFiles() {
+        XCTAssertEqual(KernelZipListing(Self.zip(["a.txt", "b.txt"], isLarge: true))?.names, ["a.txt", "b.txt"])
+    }
+
+    /// Un nom ne ment pas sur ce qu'il est, et ne remonte nulle part.
+    func test_zip_hostileNames_areShownPlainly() {
+        let names = ["../../etc/passwd", "/absolu.txt", "C:\\Temp\\x.txt", "photo\u{202E}gpj.exe", "deux\nlignes.txt", "../..", String(repeating: "n", count: 60_000)]
+        let shown = KernelZipListing(Self.zip(names))?.names ?? []
+        XCTAssertEqual(shown.dropLast(), ["etc/passwd", "absolu.txt", "C:/Temp/x.txt", "photogpj.exe", "deuxlignes.txt"])
+        XCTAssertLessThanOrEqual(shown.last?.count ?? .max, 255)
+        XCTAssertEqual(KernelZipListing(Self.zip(encoded: [Data([0x82, 0x74, 0x82]) + Data(".txt".utf8)]))?.names, ["été.txt"], "un vieux zip de Windows")
+    }
+
+    func test_zip_tooManyFiles_theListStops_andSaysSo() throws {
+        let many = try XCTUnwrap(KernelZipListing(Self.zip((0..<800).map { "\($0).txt" })))
+        XCTAssertEqual(many.names.count, KernelZipListing.limit)
+        XCTAssertTrue(many.isCut)
+        let folders = try XCTUnwrap(KernelZipListing(Self.zip((0..<6_000).map { "\($0)/" })))
+        XCTAssertEqual(folders.names, [])
+        XCTAssertTrue(folders.isCut)
+        XCTAssertEqual(KernelZipListing(Self.zip(["a.txt", "b.txt"], announced: 1))?.isCut, true, "il en cache un")
+    }
+
+    func test_zip_malformed_hasNoList() {
+        let zip = Self.zip(["contrat.pdf"])
+        for length in 0..<zip.count { XCTAssertNil(KernelZipListing(zip.prefix(length)), "coupé à \(length)") }
+        XCTAssertNil(KernelZipListing(Data("pas un zip".utf8) + Data(count: 70_000)))
+        XCTAssertNil(KernelZipListing(Self.zip(["a.txt"], announced: 9)), "il en annonce trop")
+        for start in [UInt64(1), 4_000, 0xFFFF_FFFF, .max] {
+            XCTAssertNil(KernelZipListing(Self.zip(["a.txt"], start: start)), "début \(start)")
+            XCTAssertNil(KernelZipListing(Self.zip(["a.txt"], start: start, isLarge: true)), "début zip64 \(start)")
+        }
+        XCTAssertNil(KernelZipListing(Self.zip(["a.txt"], announced: .max, isLarge: true)))
+    }
+
+    func test_viewer_aZip_showsItsNames_andWritesNothing() throws {
+        let before = try files()
+        let unreadable = String(localized: "kernel.viewer.noPreview", defaultValue: "Aperçu indisponible pour ce type de fichier")
+        let foldersOnly = Self.zip((0..<6_000).map { "\($0)/" })
+        for (data, said) in [(Self.zip(["photos/plage.jpg", "contrat.pdf"]), "contrat.pdf"), (Self.zip([]), KernelViewerCopy.emptyZip),
+                             (Data("abîmé".utf8), unreadable), (foldersOnly, unreadable)] {
+            let manifest = KernelManifest(name: "voyage.zip", mimeType: "application/zip", plainSize: data.count)
+            let screen = RenderedScreen(KernelContentView(data: data, manifest: manifest))
+            defer { screen.dismount() }
+            XCTAssertTrue(screen.says(said), "\(said) — \(screen.labels)")
+            XCTAssertEqual(screen.says(unreadable), said == unreadable)
+        }
+        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("plage") || $0.contains("contrat") }, [])
+    }
+
+    private static func zip(_ names: [String], comment: String = "", announced: UInt64? = nil, start: UInt64? = nil, isLarge: Bool = false) -> Data {
+        zip(encoded: names.map { Data($0.utf8) }, comment: comment, announced: announced, start: start, isLarge: isLarge)
+    }
+
+    /// Un zip écrit à la main : son répertoire et sa fin. `announced` et `start` le font mentir.
+    private static func zip(encoded names: [Data], comment: String = "", announced: UInt64? = nil, start: UInt64? = nil, isLarge: Bool = false) -> Data {
+        var file = Data("contenu".utf8)
+        func put<T: FixedWidthInteger>(_ value: T, thenZeros zeros: Int = 0) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+            file.append(Data(count: zeros))
+        }
+        let begin = start ?? UInt64(file.count), count = announced ?? UInt64(names.count)
+        for name in names {
+            put(UInt32(0x0201_4B50), thenZeros: 24)
+            put(UInt16(name.count), thenZeros: 16)
+            file.append(name)
+        }
+        if isLarge {
+            let record = UInt64(file.count)
+            put(UInt32(0x0606_4B50), thenZeros: 28)
+            put(count, thenZeros: 8)
+            put(begin)
+            put(UInt32(0x0706_4B50), thenZeros: 4)
+            put(record, thenZeros: 4)
+        }
+        put(UInt32(0x0605_4B50), thenZeros: 6)
+        put(isLarge ? UInt16.max : UInt16(truncatingIfNeeded: count), thenZeros: 4)
+        put(isLarge ? UInt32.max : UInt32(truncatingIfNeeded: begin))
+        put(UInt16(comment.utf8.count))
+        file.append(Data(comment.utf8))
+        return file
+    }
+
     func test_aLine_saysTheTypeTheDurationAndTheSize() {
         let pdf = KernelManifest(name: "Contrat.pdf", mimeType: "application/pdf", plainSize: 2_048)
         XCTAssertEqual(KernelEntryDetail.text(pdf), "PDF · \(MediaFormat.bytes(2_048))")
@@ -113,6 +209,42 @@ final class KernelExportTests: XCTestCase {
 
         XCTAssertNotNil(model.entries[.audio]?.first?.manifest.durationMs)
         XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+    }
+
+    // MARK: - Un son se lit depuis sa ligne
+
+    func test_aSoundLine_offersToPlay_exceptWhileSelecting_andADocumentNever() async throws {
+        let play = MeeshyMediaTransferWords.name(of: .play(caption: nil, isPlaying: false))
+        let sound = try await kept(Self.oneSecondOfSound(), name: "note.wav", mimeType: "audio/wav", category: .audio)
+        let text = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+        var selecting = KernelSelection()
+        selecting.begin(with: sound.2.id)
+        for (item, selection, offered) in [(sound, KernelSelection(), true), (sound, selecting, false), (text, KernelSelection(), false)] {
+            let screen = list(item.1, item.2, selection)
+            XCTAssertTrue(screen.says(item.2.manifest.name))
+            XCTAssertEqual(screen.frame(labeled: play) != nil, offered)
+            screen.dismount()
+        }
+    }
+
+    func test_playingASoundFromItsLine_readsItOnce_andWritesNoFile() async throws {
+        let (phone, model, entry) = try await kept(Self.oneSecondOfSound(), name: "note.wav", mimeType: "audio/wav", category: .audio)
+        let before = try files()
+        phone.gateway.forgetTape()
+        let screen = list(model, entry, KernelSelection())
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.activate(labeled: MeeshyMediaTransferWords.name(of: .play(caption: nil, isPlaying: false))))
+        try await Task.sleep(for: .milliseconds(400))
+
+        XCTAssertEqual(phone.gateway.tape.filter { $0.contains("/parts/") }, ["GET /me/kernel/items/\(entry.id)/parts/0"])
+        XCTAssertEqual(try files().subtracting(before).filter { $0.contains("note") || $0.contains("wav") }, [], "aucun clair sur le disque")
+        XCTAssertTrue(KernelKeptVoice().load(Self.oneSecondOfSound()), "ces octets se jouent sans fichier")
+    }
+
+    private func list(_ model: KernelVaultModel, _ entry: KernelEntry, _ selection: KernelSelection) -> RenderedScreen {
+        RenderedScreen(KernelEntryList(model: model, entries: [entry], selection: selection, onTouch: { _ in }, onHold: { _ in }),
+                       size: CGSize(width: 402, height: 400))
     }
 
     // MARK: - La barre de la sélection

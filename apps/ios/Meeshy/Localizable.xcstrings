@@ -5183,6 +5183,53 @@
         }
       }
     },
+    "kernel.intro.purpose.body.kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "احتفظ بالصور والفيديوهات والأصوات والمستندات والرسائل والمنشورات والمجتمعات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre Fotos, Videos, Audio, Dokumente, Nachrichten, Beiträge und Communities auf."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep photos, videos, sounds, documents, messages, posts and communities."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarda fotos, vídeos, sonidos, documentos, mensajes, publicaciones y comunidades."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde photos, vidéos, sons, documents, messages, publications et communautés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conserva foto, video, audio, documenti, messaggi, post e community."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guarde fotos, vídeos, sons, documentos, mensagens, publicações e comunidades."
+          }
+        }
+      }
+    },
     "kernel.intro.privacy.body": {
       "extractionState": "manual",
       "localizations": {
@@ -8949,43 +8996,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطوّلًا على رسالة أو وسائط أو ملف، ثم اختر «%@»."
+            "value": "رسالة أو ملف: ضغط مطوّل. منشور أو مجتمع: القائمة. ثم «%@»."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte eine Nachricht, ein Medium oder eine Datei gedrückt und wähle „%@“."
+            "value": "Nachricht oder Datei: gedrückt halten. Beitrag, Community: Menü. Dann „%@“."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Touch and hold a message, media or a file, then choose “%@”."
+            "value": "Message or file: touch and hold. Post or community: menu. Then “%@”."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado un mensaje, un contenido multimedia o un archivo y elige «%@»."
+            "value": "Mensaje o archivo: mantén pulsado. Publicación, comunidad: menú. Luego «%@»."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Appui long sur un message, un média ou un fichier, puis « %@ »."
+            "value": "Message ou fichier : appui long. Publication, communauté : menu. Puis « %@ »."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto un messaggio, un contenuto multimediale o un file, poi scegli «%@»."
+            "value": "Messaggio o file: tieni premuto. Post, community: menu. Poi «%@»."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Toque e segure uma mensagem, uma mídia ou um arquivo e escolha “%@”."
+            "value": "Mensagem ou arquivo: toque e segure. Publicação, comunidade: menu. Depois “%@”."
           }
         }
       }
@@ -18998,7 +19045,6 @@
         }
       }
     },
-
     "Bio (optionnel)": {
       "extractionState": "stale",
       "localizations": {
@@ -35630,7 +35676,6 @@
         }
       }
     },
-
     "Meeshy utilise les bibliotheques open source suivantes.": {
       "extractionState": "stale",
       "localizations": {
@@ -73517,7 +73562,6 @@
         }
       }
     },
-
     "Vos donnees, votre controle": {
       "extractionState": "stale",
       "localizations": {
@@ -168257,6 +168301,53 @@
         }
       }
     },
+    "kernel.kept.messageGone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه الرسالة في المحادثة. نسختك باقية في Kernel."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Nachricht ist nicht mehr in der Unterhaltung. Deine Kopie bleibt im Kernel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message is no longer in the conversation. Your copy stays in the Kernel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mensaje ya no está en la conversación. Tu copia sigue en el Kernel."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce message n'est plus dans la conversation. Ta copie reste dans le Kernel."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo messaggio non è più nella conversazione. La tua copia resta nel Kernel."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta mensagem não está mais na conversa. Sua cópia continua no Kernel."
+          }
+        }
+      }
+    },
     "kernel.kept.conversationGone": {
       "extractionState": "manual",
       "localizations": {
@@ -170852,6 +170943,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Visualização não disponível para este tipo de arquivo"
+          }
+        }
+      }
+    },
+    "kernel.viewer.zip.cut": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تُعرض أول %lld ملف فقط."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die ersten %lld Dateien werden angezeigt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the first %lld files are shown."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se muestran los primeros %lld archivos."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls les %lld premiers fichiers sont affichés."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sono mostrati solo i primi %lld file."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apenas os primeiros %lld arquivos são exibidos."
+          }
+        }
+      }
+    },
+    "kernel.viewer.zip.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملف zip هذا فارغ"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Zip-Datei ist leer"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This zip is empty"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este zip está vacío"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce zip est vide"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo zip è vuoto"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este zip está vazio"
           }
         }
       }

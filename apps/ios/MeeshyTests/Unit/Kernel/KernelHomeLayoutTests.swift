@@ -311,6 +311,49 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.picked(from: ["a", "b", "c"], id: { $0 }), ["c", "a"])
     }
 
+    /// #23821 — supprimer trois éléments dont un est refusé : le refus se dit, et l'élément qui reste est encore coché.
+    func test_deletingASelection_saysTheRefusal_andKeepsWhatIsLeftChecked() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        for name in ["a.jpg", "b.jpg", "c.jpg"] { _ = await model.add(.photo(name)) }
+        let listed = try XCTUnwrap(model.entries[.image])
+        XCTAssertEqual(listed.count, 3)
+        phone.gateway.refuse("DELETE /me/kernel/items/:id", 500, "SERVER_ERROR", after: 1)
+
+        let left = await KernelBatchDeletion.run(listed, in: model)
+
+        XCTAssertEqual(left.map(\.id), [listed[1].id])
+        XCTAssertEqual(model.entries[.image]?.map(\.id), left.map(\.id))
+        XCTAssertNotNil(model.lastError, "l'écran a de quoi dire l'échec")
+        var selection = KernelSelection()
+        selection.resume(with: left.map(\.id))
+        XCTAssertTrue(selection.isActive)
+        XCTAssertEqual(selection.ids, [listed[1].id])
+    }
+
+    func test_selection_resume_neverTouchesASelectionBegunMeanwhile_norOpensAnEmptyOne() {
+        var selection = KernelSelection()
+        selection.resume(with: [])
+        XCTAssertFalse(selection.isActive)
+        selection.begin(with: "a")
+        selection.resume(with: ["b"])
+        XCTAssertEqual(selection.ids, ["a"])
+    }
+
+    /// Sortir du Kernel pendant la suppression : rien d'autre ne s'efface.
+    func test_deletingASelection_afterLeaving_deletesNothing() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        for name in ["a.jpg", "b.jpg"] { _ = await model.add(.photo(name)) }
+        let listed = try XCTUnwrap(model.entries[.image])
+        await model.leave().value
+
+        let left = await KernelBatchDeletion.run(listed, in: model)
+
+        XCTAssertEqual(left.count, 2)
+        XCTAssertEqual(phone.gateway.items.count, 2)
+    }
+
     /// #22931 — les pastilles suivent l'ordre du toucher ; retirer la première renumérote.
     func test_selection_numbersFollowTheTouchOrder() {
         var selection = KernelSelection()
@@ -334,6 +377,18 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertTrue(selection.toggle("a"))
         XCTAssertTrue(selection.toggle("c"))
         XCTAssertEqual(selection.ids, ["b", "c"])
+    }
+
+    /// #22931, loi 4 — la zone est pleine : la sélection ne s'ouvre pas ; elle s'ouvre dès qu'une place se libère.
+    func test_selection_whenTheHostIsFull_neverOpens() {
+        var selection = KernelSelection()
+        selection.cap = 0
+        XCTAssertFalse(selection.begin(with: "a"))
+        XCTAssertFalse(selection.isActive)
+        selection.cap = 1
+        XCTAssertTrue(selection.begin(with: "a"))
+        XCTAssertFalse(selection.begin(with: "b"))
+        XCTAssertEqual(selection.ids, ["a"])
     }
 
     /// #22931 — le verbe compte ce qui part.

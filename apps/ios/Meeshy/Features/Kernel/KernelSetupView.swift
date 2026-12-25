@@ -28,6 +28,7 @@ struct KernelSetupView: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @Environment(\.composerPanelNeeds) private var panelNeeds
+    @Environment(\.kernelCodeHaptic) private var haptic
 
     var body: some View {
         VStack(spacing: 0) {
@@ -145,12 +146,13 @@ struct KernelSetupView: View {
             KernelPinPad(title: KernelSetupCopy.categoryCode(category), subtitle: KernelSetupCopy.categoryCodeHint,
                          warning: flow.mismatch ? KernelSetupCopy.mismatch : warning, rejection: rejection) { code, _ in
                 warning = model.setupFlow.submitCategoryCode(code, for: category)
-                if warning != nil { rejection += 1 }
+                answered(isRefused: warning != nil)
             }
         case .categoryConfirm(let category):
-            KernelPinPad(title: KernelSetupCopy.categoryConfirm(category), rejection: rejection) { code, _ in
+            KernelPinPad(title: KernelSetupCopy.categoryConfirm(category)) { code, _ in
                 model.setupFlow.confirmCategoryCode(code, for: category)
-                if flow.mismatch { rejection += 1 }
+                // Refusé, ce pavé a déjà laissé la place à celui du premier code : il ne vibrerait pas.
+                haptic(flow.mismatch ? .error : .soft)
             }
         case .creating:
             KernelSetupCreating()
@@ -169,37 +171,43 @@ struct KernelSetupView: View {
     @ViewBuilder private var createCode: some View {
         if flow.kind == .alphanumeric {
             KernelSetupCodeField(draft: $model.setupFlow.draft, checklist: checklist, onSwitch: { model.setupFlow.chooseKind(.digits) }) {
-                _ = model.setupFlow.submitCode(personalWords: personalWords)
+                haptic(model.setupFlow.submitCode(personalWords: personalWords) ? .soft : .error)
             }
         } else {
             KernelPinPad(title: KernelSetupCopy.createCode, subtitle: KernelSetupCopy.digitsHint,
                          warning: warning, allowsAlphanumeric: false, rejection: rejection) { code, _ in
                 model.setupFlow.draft = code
-                if model.setupFlow.submitCode(personalWords: personalWords) { warning = nil } else {
-                    warning = KernelSetupCopy.firstBrokenRule(checklist)
-                    rejection += 1
-                }
+                let isAccepted = model.setupFlow.submitCode(personalWords: personalWords)
+                warning = isAccepted ? nil : KernelSetupCopy.firstBrokenRule(checklist)
+                answered(isRefused: !isAccepted)
             }
         }
     }
 
     @ViewBuilder private var confirmCode: some View {
         if flow.kind == .alphanumeric {
-            KernelSetupConfirmField(mismatch: flow.mismatch, onConfirm: { model.setupFlow.confirm($0) },
-                                    onRestart: { model.setupFlow.restart() })
+            KernelSetupConfirmField(mismatch: flow.mismatch, onConfirm: { code in
+                model.setupFlow.confirm(code)
+                haptic(flow.mismatch ? .error : .soft)
+            }, onRestart: { model.setupFlow.restart() })
         } else {
             VStack(spacing: MeeshySpacing.sm) {
                 KernelPinPad(title: KernelSetupCopy.confirmCode, subtitle: KernelSetupCopy.confirmHint,
                              warning: flow.mismatch ? KernelSetupCopy.mismatch : nil, allowsAlphanumeric: false,
                              rejection: rejection) { code, _ in
                     model.setupFlow.confirm(code)
-                    if flow.mismatch { rejection += 1 }
+                    answered(isRefused: flow.mismatch)
                 }
                 MeeshyButton(KernelSetupCopy.restart, kind: .text, width: .fill) { model.setupFlow.restart() }
                     .padding(.horizontal, MeeshySpacing.lg)
             }
             .padding(.bottom, MeeshySpacing.md)
         }
+    }
+
+    /// Un refus vibre et secoue par le pavé, un code accepté vibre d'ici.
+    private func answered(isRefused: Bool) {
+        if isRefused { rejection += 1 } else { haptic(.soft) }
     }
 
     private var checklist: KernelCodeChecklist {

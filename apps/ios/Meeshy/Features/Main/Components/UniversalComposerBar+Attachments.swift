@@ -38,7 +38,7 @@ extension UniversalComposerBar {
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
                                  accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole,
-                                 restingHeight: attachmentPanelDetents.openingHeight,
+                                 restingHeight: attachmentPanelDetents.openingHeight, attached: plusCount,
                                  onClosePanel: { closeAttachMenu() }) {
                 ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
             } recents: {
@@ -46,7 +46,7 @@ extension UniversalComposerBar {
             }
         }
         .modifier(ComposerPanelPageRequests(fieldFocused: $panelFieldFocused, detent: $panelDetent, reduceMotion: reduceMotion))
-        .modifier(ComposerKernelVerdictWatch(verdict: $drawerSelection.kernelVerdict, seedOffers: addPanelSeed.offer.kernel, servedInline: drawerPages?.serves(.kernel) == true))
+        .modifier(ComposerCapabilityWatch(drawer: $drawerSelection, shown: drawerSelection.tab, offer: addPanelSeed.offer, serves: { drawerPages?.serves($0) == true }))
         // Top-aligned and filling the height its host gives it (#8869).
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .modifier(ComposerPanelPull(stage: panelStage, onClose: { closeAttachMenu() }))
