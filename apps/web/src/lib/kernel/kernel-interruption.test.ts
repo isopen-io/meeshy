@@ -120,6 +120,8 @@ describe('une réponse malformée n’est jamais comptée comme un mauvais code'
     ['hors alphabet', (response) => '*'.repeat(response.length)],
     ['nulle', (response) => 'A'.repeat(response.length)],
     ['un point hors du groupe', nonCanonicalPoint],
+    ['rallongée', (response) => `${response}AAAA`],
+    ['rallongée d’un octet', (response) => Buffer.concat([Buffer.from(response, 'base64url'), Buffer.from([0])]).toString('base64url')],
   ];
   for (const [name, mangle] of mangled) {
     test(name, async () => {
