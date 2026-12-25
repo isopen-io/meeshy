@@ -171,6 +171,7 @@ export async function buildRelationApp(
         return { count: found.length };
       }),
     },
+    participant: { findMany: jest.fn(async () => []) },
     conversation: {
       findFirst: jest.fn(async () => null),
       create: jest.fn(async () => ({ id: 'convid00000000000000001', identifier: 'abc', type: 'direct' })),

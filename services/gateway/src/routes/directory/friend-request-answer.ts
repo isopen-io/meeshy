@@ -13,6 +13,7 @@ import { forgetFriends } from '../../services/relations/relationCaches';
 import { isBlockedBetween } from '../../utils/blocking';
 import { INCLUDE_PARTIES, servirParties, type Resultat } from './friend-request-parties';
 import { createDirectConversation } from '../../services/conversations/createDirectConversation';
+import { pairDirectConversation } from '../../services/conversations/pairDirectConversation';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 
 export const isRecordNotFound = (error: unknown): boolean =>
@@ -359,15 +360,8 @@ async function conversationDirecte(
   aId: string,
   bId: string
 ): Promise<{ id: string; identifier: string; type: string } | null> {
-  const existante = await fastify.prisma.conversation.findFirst({
-    where: {
-      type: 'direct',
-      participants: { every: { userId: { in: [aId, bId] } } },
-    },
-    select: { id: true, identifier: true, type: true },
-  });
-
-  if (existante) return existante;
+  const existante = await pairDirectConversation(fastify.prisma, { userId: aId, peerId: bId }, { id: true, identifier: true, type: true });
+  if (existante) return { id: existante.id, identifier: existante.identifier, type: existante.type };
 
   return createDirectConversation(
     { prisma: fastify.prisma, manager: fastify.socketIOHandler?.getManager(), report: (message, error) => logError(fastify.log, message, error) },

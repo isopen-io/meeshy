@@ -133,8 +133,10 @@ function prismaDouble(opts: Options = {}) {
       updateMany: jest.fn<any>(async () => ({ count: 1 })),
     },
     pairInteractionDay: { findMany: jest.fn<any>(async () => []) },
+    participant: { findMany: jest.fn<any>(async () => (opts.conversationExistante ? [{ conversationId: opts.conversationExistante.id, role: 'member' }] : [])) },
     conversation: {
-      findFirst: jest.fn<any>(async () => opts.conversationExistante ?? null),
+      findMany: jest.fn<any>(async () => (opts.conversationExistante ? [{ id: opts.conversationExistante.id }] : [])),
+      findFirst: jest.fn<any>(async () => (opts.conversationExistante ? { ...opts.conversationExistante, lastMessageAt: new Date(0), lastActivityAt: null } : null)),
       create: jest.fn<any>(async () => ({ id: 'convid00000000000000001', identifier: 'abc', type: 'direct' })),
     },
   };

@@ -149,6 +149,7 @@ export async function buildBringApp(
         return { count: 1 };
       }),
     },
+    participant: { findMany: async () => [] },
     conversation: { findFirst: async () => null },
     userPreferences: {
       findUnique: jest.fn(async (args: { where: { userId: string } }) => {
