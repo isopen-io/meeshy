@@ -95,6 +95,25 @@ class KlipyFeedTest {
     }
 
     @Test
+    fun `le bas de l'ancienne grille ne demande rien pendant une nouvelle recherche, qui continue a sa page 2`() = runTest {
+        val first = CompletableDeferred<KlipyPage>()
+        val provider = Provider { query, number -> if (query == "chat" && number == 1) first.await() else page(number, "$query$number") }
+        val feed = KlipyFeed(provider)
+        feed.load("", KlipyKind.GIFS)
+        feed.loadMore()
+        feed.loadMore()
+        val searching = launch { feed.load("chat", KlipyKind.GIFS) }
+        runCurrent()
+        feed.loadMore()
+        assertThat(provider.asked.last()).isEqualTo("chat gifs 1")
+        first.complete(page(1, "chat1"))
+        searching.join()
+        feed.loadMore()
+        assertThat(provider.asked.takeLast(2)).containsExactly("chat gifs 1", "chat gifs 2").inOrder()
+        assertThat(feed.slugs()).containsExactly("chat1", "chat2").inOrder()
+    }
+
+    @Test
     fun `un choix envoie sa reference puis se signale, meme si la feuille se ferme`() = runTest {
         val provider = Provider { _, number -> page(number, "a") }.apply { sharing = CompletableDeferred() }
         val sent = mutableListOf<ProviderMediaRef>()

@@ -13,7 +13,8 @@ import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
 
 /**
  * **Les tendances ou la recherche, page par page, dans l'ordre du fournisseur** (#22993, miroir de `StickerGifFeed` d'iOS) : ses
- * conditions interdisent de réordonner. Une réponse arrivée après une nouvelle demande est ignorée. S'appelle d'un seul fil.
+ * conditions interdisent de réordonner. Une réponse arrivée après une nouvelle demande est ignorée, et
+ * l'ancienne grille ne se prolonge plus. S'appelle d'un seul fil.
  */
 public class KlipyFeed(private val search: KlipySearching) {
     public enum class Phase { IDLE, LOADING, LOADED, EMPTY, FAILED }
@@ -32,6 +33,7 @@ public class KlipyFeed(private val search: KlipySearching) {
 
     public suspend fun load(query: String, kind: KlipyKind) {
         generation += 1
+        hasNext = false
         val mine = generation
         this.query = query.trim()
         this.kind = kind
