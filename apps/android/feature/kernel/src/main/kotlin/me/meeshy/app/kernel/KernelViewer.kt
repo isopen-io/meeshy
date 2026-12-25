@@ -27,11 +27,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -116,10 +116,17 @@ internal fun KernelViewer(
     var attempt by remember(id) { mutableIntStateOf(0) }
     val holder = remember(id, attempt) { KernelPlainHolder() }
     DisposableEffect(holder) { onDispose { holder.wipe() } }
-    WhileOffScreen(onStopped = holder::wipe, onBack = { attempt += 1 })
-    val viewing by key(id, attempt) { rememberViewing(id, attempt, mimeType, holder, keepsPlain = onSend != null, read) }
+    val viewing = remember(id, attempt) { mutableStateOf(unread(mimeType)) }
+    ReadInto(viewing, mimeType, holder, keepsPlain = onSend != null, read)
+    WhileOffScreen(
+        onStopped = {
+            holder.wipe()
+            viewing.value = unread(mimeType)
+        },
+        onBack = { attempt += 1 },
+    )
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        when (val shown = viewing) {
+        when (val shown = viewing.value) {
             is Viewing.Reading -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
@@ -183,26 +190,28 @@ private fun ViewerFailure(modifier: Modifier, onRetry: () -> Unit) {
     }
 }
 
+/** Avant toute lecture, et dès que l'écran s'arrête : aucun contenu, pas même un texte ou une image déjà montrés. */
+private fun unread(mimeType: String): Viewing =
+    if (KernelViewerKind.of(mimeType) == KernelViewerKind.NONE) Viewing.NoPreview else Viewing.Reading(0.0)
+
 /**
- * Le contenu lu, puis montré ; [attempt] le relit. [keepsPlain] : le clair reste jusqu'à la fermeture, parce qu'un envoi
+ * Lit le contenu dans [viewing], un état neuf par essai. [keepsPlain] : le clair reste jusqu'à la fermeture, parce qu'un envoi
  * peut le reprendre ; une vidéo, un son et un document le gardent aussi, ils s'y lisent.
  */
 @Composable
-private fun rememberViewing(
-    id: String,
-    attempt: Int,
+private fun ReadInto(
+    viewing: MutableState<Viewing>,
     mimeType: String,
     holder: KernelPlainHolder,
     keepsPlain: Boolean,
     read: suspend ((Double) -> Unit) -> ByteArray?,
-): State<Viewing> {
+) {
     val context = LocalContext.current
     val kind = KernelViewerKind.of(mimeType)
-    return produceState<Viewing>(if (kind == KernelViewerKind.NONE) Viewing.NoPreview else Viewing.Reading(0.0), id, attempt) {
-        if (kind == KernelViewerKind.NONE) return@produceState
-        value = Viewing.Reading(0.0)
-        value = try {
-            val plain = read { value = Viewing.Reading(it) }
+    LaunchedEffect(viewing) {
+        if (kind == KernelViewerKind.NONE) return@LaunchedEffect
+        viewing.value = try {
+            val plain = read { viewing.value = Viewing.Reading(it) }
             if (plain == null || !holder.keep(plain)) Viewing.Failed else open(context, kind, plain, holder, keepsPlain)
         } catch (cancelled: CancellationException) {
             throw cancelled

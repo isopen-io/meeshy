@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -66,6 +67,24 @@ class PublicationKeepingPermissionsTest {
         first.await()
         assertThat(second.await()).isFalse()
         assertThat(permissions.written.value).isEmpty()
+    }
+
+    /** L'écran recréé pendant l'écriture annule son attente, jamais la réponse : le menu ne ment pas ensuite. */
+    @Test
+    fun `a screen that goes away mid-write leaves what the gateway answered, never what was only tapped`() = runTest {
+        for ((answered, shown) in listOf<Pair<Boolean?, Boolean>>(false to false, null to true, true to true)) {
+            val answer = CompletableDeferred<Boolean?>()
+            val permissions = PublicationKeepingPermissions(KeepingPermissionWriting { _, _ -> answer.await() })
+            val write = launch { permissions.set("p1", allowed = false) }
+            runCurrent()
+
+            write.cancel()
+            runCurrent()
+            answer.complete(answered)
+            runCurrent()
+
+            assertThat(permissions.isAllowed("p1", served = true)).isEqualTo(shown)
+        }
     }
 
     @Test

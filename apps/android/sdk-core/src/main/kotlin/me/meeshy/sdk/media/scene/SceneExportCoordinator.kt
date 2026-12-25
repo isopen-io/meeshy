@@ -57,6 +57,7 @@ public class SceneExportCoordinator(
     }
 
     private suspend fun bake(destination: SceneExportDestination, prepare: suspend (File, File) -> SceneExportJob) {
+        SceneExportFiles.sweepExpired(tempDirectory, nowMillis())
         val runDirectory = File(tempDirectory, UUID.randomUUID().toString()).apply { mkdirs() }
         val stamp = nowMillis()
         val output = File(runDirectory, SceneExportPlan.fileName(stamp))
@@ -136,7 +137,7 @@ public class SceneExportCoordinator(
 
     /**
      * Le fichier est parti vers une autre appli (feuille de partage système) : on ne peut pas savoir quand elle l'aura lu,
-     * donc il n'est PAS effacé ici — [SceneExportFiles] le balaie au lancement suivant ou avec le compte.
+     * donc il n'est PAS effacé ici — [SceneExportFiles] le balaie passé une heure, au lancement suivant ou avec le compte.
      */
     public fun handedOver() {
         mutableState.update { if (it is SceneExportState.Ready) SceneExportState.Idle else it }

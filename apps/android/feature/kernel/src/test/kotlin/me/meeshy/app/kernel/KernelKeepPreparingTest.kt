@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -23,6 +24,7 @@ import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelStateEvent
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.SocketPolicy
@@ -293,35 +295,63 @@ class KernelKeepPreparingTest {
         assertThat(released).isEqualTo(1)
     }
 
-    /** Un appui sur « Réessayer » pendant qu'une autre garde lit ses médias : la reprise attend, elle ne se perd pas. */
-    @Test
-    fun `a new try asked while another keep prepares starts once that one ends`() = runBlocking {
-        var released = 0
+    /** Un média d'un autre se lit sans fin, et le nouvel essai d'un fichier prêté vient d'être demandé : il attend son tour. */
+    private inner class WaitingRetry(stateEvents: KernelStateEvents = SilentStateEvents) {
+        @Volatile var released = 0
         val gate = CompletableDeferred<Unit>()
         val urls = CopyOnWriteArrayList<String>()
-        val fetcher = object : KernelKeepFetching {
+        private val fetcher = object : KernelKeepFetching {
             override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch {
                 urls += request.url
                 if (request.url.startsWith("https")) gate.await()
                 return if (urls.size == 1) KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE) else KernelKeepFetch.Read(bytes(8))
             }
         }
-        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
-        assertThat(available(parts)).isTrue()
-        parts.coordinator.keep(listOf(lent { released++ }))
-        withTimeout(2_000) { while (parts.announcer.retries.isEmpty()) delay(5) }
-        preparingEnds(parts)
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher, stateEvents = stateEvents)
 
-        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
-        withTimeout(2_000) { while (urls.size < 2) delay(5) }
-        parts.announcer.retries.single().invoke()
-        assertThat(released).isEqualTo(0)
+        suspend fun asked(): WaitingRetry = apply {
+            assertThat(available(parts)).isTrue()
+            parts.coordinator.keep(listOf(lent { released++ }))
+            withTimeout(2_000) { while (parts.announcer.retries.isEmpty()) delay(5) }
+            preparingEnds(parts)
 
-        gate.complete(Unit)
-        withTimeout(2_000) { while (released == 0) delay(5) }
-        assertThat(urls).hasSize(3)
-        assertThat(parts.coordinator.take()?.items).hasSize(2)
-        assertThat(released).isEqualTo(1)
+            parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+            withTimeout(2_000) { while (urls.size < 2) delay(5) }
+            parts.announcer.retries.single().invoke()
+            assertThat(released).isEqualTo(0)
+        }
+    }
+
+    /** Un appui sur « Réessayer » pendant qu'une autre garde lit ses médias : la reprise attend, elle ne se perd pas. */
+    @Test
+    fun `a new try asked while another keep prepares starts once that one ends`() = runBlocking<Unit> {
+        val waiting = WaitingRetry().asked()
+
+        waiting.gate.complete(Unit)
+        withTimeout(2_000) { while (waiting.released == 0) delay(5) }
+
+        assertThat(waiting.urls).hasSize(3)
+        assertThat(waiting.parts.coordinator.take()?.items).hasSize(2)
+        assertThat(waiting.released).isEqualTo(1)
+    }
+
+    @Test
+    fun `a new try still waiting its turn is forgotten once the Kernel is locked or erased`() = runBlocking<Unit> {
+        for (reason in listOf("locked", "destroyed")) {
+            val flow = MutableSharedFlow<KernelStateEvent>()
+            val waiting = WaitingRetry(object : KernelStateEvents { override val events = flow })
+            withTimeout(2_000) { while (flow.subscriptionCount.value < 2) delay(5) }
+            waiting.asked()
+
+            flow.emit(KernelStateEvent(reason, origin = null))
+            withTimeout(2_000) { while (waiting.released == 0) delay(5) }
+            waiting.gate.complete(Unit)
+            preparingEnds(waiting.parts)
+            delay(50)
+
+            assertThat(waiting.urls).hasSize(2)
+            assertThat(waiting.released).isEqualTo(1)
+        }
     }
 
     @Test

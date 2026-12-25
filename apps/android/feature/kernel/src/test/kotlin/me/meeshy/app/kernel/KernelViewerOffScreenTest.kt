@@ -63,6 +63,23 @@ class KernelViewerOffScreenTest {
     }
 
     @Test
+    fun `leaving the screen forgets the text it showed, without waiting to come back`() {
+        val screen = compose.runOnUiThread { Screen() }
+        compose.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalLifecycleOwner provides screen) {
+                    KernelViewer("k1", "note.txt", "text/plain", onClose = {}, onSend = {}, read = { "bonjour".encodeToByteArray() })
+                }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("bonjour").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.runOnUiThread { screen.goes(Lifecycle.Event.ON_STOP) }
+
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("bonjour").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
     fun `leaving the screen releases the player at once`() {
         val screen = compose.runOnUiThread { Screen() }
         val players = mutableListOf<ShadowMediaPlayer>()

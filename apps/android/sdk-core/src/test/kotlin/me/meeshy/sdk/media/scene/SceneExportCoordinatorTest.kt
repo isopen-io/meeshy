@@ -302,6 +302,30 @@ class SceneExportCoordinatorTest {
         assertThat(runs.last().exists()).isFalse()
     }
 
+    /** Une appli qui reste ouverte des jours ne garde pas en clair chaque rendu partagé. */
+    @Test
+    fun `un nouvel export efface les rendus partages depuis plus d une heure, jamais un plus jeune`() = runTest {
+        val directory = folder.newFolder()
+        val now = 1_700_000_000_000L
+        val runs = listOf("oublie" to 3_600_001L, "partage" to 3_599_000L).map { (name, age) ->
+            File(directory, name).apply {
+                mkdirs()
+                File(this, "scene.mp4").apply { writeText("x") }.setLastModified(now - age)
+                setLastModified(now - age)
+            }
+        }
+        val growing = File(directory, "ecriture").apply {
+            mkdirs()
+            File(this, "scene.mp4").apply { writeText("x") }.setLastModified(now)
+            setLastModified(now - 7_200_000L)
+        }
+
+        coordinator(FakeRunner(), directory = directory).export(SceneExportDestination.GALLERY) { out, _ -> job(out) }
+        advanceUntilIdle()
+
+        assertThat((runs + growing).map { it.exists() }).containsExactly(false, true, true).inOrder()
+    }
+
     @Test
     fun `le calque peint est libere quand le bake s arrete, quelle qu en soit la raison`() = runTest {
         var released = 0
