@@ -165,17 +165,37 @@ class AvatarBadgeLayoutTest {
     }
 
     @Test
-    fun `rien de ce qu'un avatar porte ne change avec ce que la decoration peint, sauf l'orbite qui s'en ecarte`() {
+    fun `une decoration qui deborde sort presence cercle et humeur de son rayon peint, sans changer les tailles`() {
         val bare = AvatarBadgeLayout(52f)
         val framed = AvatarBadgeLayout(52f, outerRadius = 36.4f)
 
-        assertThat(framed.presence()).isEqualTo(bare.presence())
-        assertThat(framed.mood).isEqualTo(bare.mood)
-        assertThat(framed.circle).isEqualTo(bare.circle)
+        // Les centres de presence et de cercle sont a 36.4 du centre de l'empreinte, pas a 26.
+        val presence = framed.presence()
+        assertThat(kotlin.math.hypot(presence.centerX - 26f, presence.centerY - 26f)).isWithin(0.01f).of(36.4f)
+        assertThat(presence).isNotEqualTo(bare.presence())
+        assertThat(presence.width).isEqualTo(bare.presence().width)
+        assertThat(checkNotNull(framed.circle)).isNotEqualTo(checkNotNull(bare.circle))
+        assertThat(checkNotNull(framed.circle).width).isEqualTo(checkNotNull(bare.circle).width)
+        // L'humeur sort aussi, a la meme taille.
+        assertThat(framed.mood.x).isGreaterThan(bare.mood.x)
+        assertThat(framed.mood.y).isGreaterThan(bare.mood.y)
+        assertThat(framed.mood.width).isEqualTo(bare.mood.width)
+        // 👀, la pile et le telephone restent sur l'empreinte ; l'orbite passe au-dela.
+        assertThat(framed.peek).isEqualTo(bare.peek)
         assertThat(framed.battery).isEqualTo(bare.battery)
         assertThat(framed.phone).isEqualTo(bare.phone)
         assertThat(checkNotNull(framed.orbit).radius).isGreaterThan(checkNotNull(bare.orbit).radius)
         assertThat(checkNotNull(framed.orbit).radius).isWithin(0.001f).of(36.4f + 1.5f + 4.5f)
+    }
+
+    @Test
+    fun `un outerRadius en decas du rayon de l'empreinte ne deplace rien`() {
+        val bare = AvatarBadgeLayout(52f)
+        val small = AvatarBadgeLayout(52f, outerRadius = 20f)
+
+        assertThat(small.presence()).isEqualTo(bare.presence())
+        assertThat(small.mood).isEqualTo(bare.mood)
+        assertThat(small.circle).isEqualTo(bare.circle)
     }
 
     @Test

@@ -117,12 +117,17 @@ class AvatarAdornmentsVectorsTest {
     }
 
     @Test
-    fun `a decoration neither moves nor resizes a badge and only pushes the orbit out`() {
+    fun `a decoration pushes presence circle and mood outside its painted radius, without resizing them`() {
         val bare = AvatarAdornments.resolve(44.0)
         val framed = AvatarAdornments.resolve(44.0, outerRadius = 36.0)
-        assertThat(framed.presence).isEqualTo(bare.presence)
-        assertThat(framed.mood).isEqualTo(bare.mood)
-        assertThat(framed.circle).isEqualTo(bare.circle)
+        assertThat(framed.presence.center.x).isWithin(0.001).of(22.0 + 36.0 * kotlin.math.SQRT1_2)
+        assertThat(framed.presence.center.y).isWithin(0.001).of(22.0 + 36.0 * kotlin.math.SQRT1_2)
+        assertThat(framed.circle.center.x).isWithin(0.001).of(22.0 - 36.0 * kotlin.math.SQRT1_2)
+        assertThat(framed.circle.center.y).isWithin(0.001).of(22.0 + 36.0 * kotlin.math.SQRT1_2)
+        assertThat(framed.presence.diameter).isEqualTo(bare.presence.diameter)
+        assertThat(framed.circle.diameter).isEqualTo(bare.circle.diameter)
+        assertThat(framed.mood.overhang).isGreaterThan(bare.mood.overhang)
+        assertThat(framed.mood.side).isEqualTo(bare.mood.side)
         assertThat(framed.peek).isEqualTo(bare.peek)
         assertThat(framed.battery).isEqualTo(bare.battery)
         assertThat(framed.phone).isEqualTo(bare.phone)

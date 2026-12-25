@@ -24,12 +24,39 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect(circle.center.y).toBeCloseTo(presence.center.y, 6);
   });
 
-  it('une décoration qui déborde de l’empreinte ne change que l’orbite, qui passe au-delà', () => {
+  it('une décoration qui déborde de l’empreinte sort présence, cercle et humeur de son rayon peint, sans changer les diamètres (#20532)', () => {
     const bare = resolveAvatarAdornments({ nominal: 100 });
     const framed = resolveAvatarAdornments({ nominal: 100, outerRadius: 70 });
-    expect({ ...framed, orbit: bare.orbit }).toEqual(bare);
+    // Les ancres partent du rayon peint, le long de la diagonale à 45° : le centre de chaque badge
+    // est à 70 du centre de l’empreinte, pas à 50 (la moitié de l’empreinte).
+    const diagonal = 70 * Math.SQRT1_2;
+    expect(framed.presence.center.x).toBeCloseTo(50 + diagonal, 10);
+    expect(framed.presence.center.y).toBeCloseTo(50 + diagonal, 10);
+    expect(framed.circle.center.x).toBeCloseTo(50 - diagonal, 10);
+    expect(framed.circle.center.y).toBeCloseTo(50 + diagonal, 10);
+    expect(framed.mood.overhang).toBeGreaterThan(bare.mood.overhang);
+    expect(framed.presence.diameter).toBe(bare.presence.diameter);
+    expect(framed.circle.diameter).toBe(bare.circle.diameter);
+    expect(framed.mood.side).toBe(bare.mood.side);
+    expect(framed.mood.glyph).toBe(bare.mood.glyph);
     expect(framed.orbit.radius).toBeCloseTo(70 + 1.5 + framed.orbit.fontSize / 2, 6);
-    expect(resolveAvatarAdornments({ nominal: 100, outerRadius: 20 }).orbit).toEqual(bare.orbit);
+    // 👀, la batterie et le téléphone ne sont pas des ancres de décoration : ils restent sur l’empreinte.
+    expect(framed.peek).toEqual(bare.peek);
+    expect(framed.battery).toEqual(bare.battery);
+    expect(framed.phone).toEqual(bare.phone);
+  });
+
+  it('un outerRadius absent, égal au rayon de l’empreinte, en deçà ou invalide laisse les ancres à leur place actuelle (#20532)', () => {
+    const bare = resolveAvatarAdornments({ nominal: 100 });
+    for (const outerRadius of [undefined, 50, 20, 0, -5, Number.NaN, Number.POSITIVE_INFINITY] as const) {
+      expect(resolveAvatarAdornments({ nominal: 100, outerRadius })).toEqual(bare);
+    }
+  });
+
+  it('sous le seuil de 28, une décoration ne fait pas dessiner la pastille de cercle (#20532)', () => {
+    const small = resolveAvatarAdornments({ nominal: 24, outerRadius: 30 });
+    expect(small.circle.drawn).toBe(false);
+    expect(small.presence.center.x).toBeGreaterThan(resolveAvatarAdornments({ nominal: 24 }).presence.center.x);
   });
 
   it('jusqu’à 56 un badge suit l’avatar ; au-delà il ne prend que 45 % de ce que l’avatar gagne', () => {

@@ -112,4 +112,61 @@ final class AvatarCircleBadgeTests: XCTestCase {
     func test_openLabel_isSaid() {
         XCTAssertFalse(AvatarCircleBadge.openLabel.isEmpty)
     }
+
+    // MARK: - Sang rouge, Proche flamme (#20532)
+
+    /// La pastille lit une seule table de style par niveau : Sang goutte rouge sang, Proche flamme dégradée,
+    /// disque neutre sombre pour ces deux-là, scintillement coupé par le signal de la plateforme.
+    func test_circleBadgeStyle_carriesTheBloodAndCloseColours_fromTheTokens() throws {
+        let source = try Self.badgeSource()
+        let style = try XCTUnwrap(Self.helperBody(of: "circleBadgeStyle", in: source),
+                                  "le style de la pastille passe par un helper unique `circleBadgeStyle(level)`")
+        XCTAssertTrue(style.contains("MeeshyColors.errorStrong"), "la goutte de Sang est rouge sang plein")
+        XCTAssertTrue(style.contains("MeeshyColors.warning"), "la flamme de Proche part du jaune")
+        XCTAssertTrue(style.contains("MeeshyColors.orange500"), "la flamme de Proche passe par l'orange")
+        XCTAssertTrue(style.contains("AvatarBadgeInk.plate"), "Sang et Proche ont le disque neutre sombre de la loi")
+        XCTAssertTrue(source.contains("accessibilityReduceMotion"), "le scintillement de Proche est coupé par reduce-motion")
+    }
+
+    /// Jamais de repli indigo/blanc pour Sang/Proche : le helper ne peint ni la marque ni le blanc.
+    func test_circleBadgeStyle_neverFallsBackToIndigoOrWhite_forBloodAndClose() throws {
+        let source = try Self.badgeSource()
+        let style = try XCTUnwrap(Self.helperBody(of: "circleBadgeStyle", in: source))
+        XCTAssertFalse(style.contains("brandPrimary"), "Sang/Proche ne reprennent pas le fond de marque")
+        XCTAssertFalse(style.contains("Color.white"), "Sang/Proche ne reprennent pas le glyphe blanc")
+    }
+
+    /// Les autres niveaux gardent le blanc sur la marque : la garde ne les déplace pas.
+    func test_theOtherLevels_keepWhiteOnTheBrand() throws {
+        XCTAssertTrue(try Self.badgeSource().contains("MeeshyColors.brandPrimary"))
+    }
+
+    /// L'avatar passe le rayon peint de la décoration équipée à la loi des badges : sans lui, les ancres
+    /// resteraient sur l'empreinte, sous la décoration.
+    func test_avatar_feedsThePaintedOuterRadiusToTheBadgeLaw() throws {
+        let source = try String(contentsOf: Self.sdkSource("Primitives/MeeshyAvatar.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("paintedOuterRadius"))
+        XCTAssertNotNil(source.range(of: #"AvatarBadgeLayout\(footprint:[^)]*outerRadius:"#, options: .regularExpression),
+                        "la loi des badges reçoit le rayon peint, pas seulement l'empreinte")
+    }
+
+    private static func sdkSource(_ relativePath: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/MeeshyUI").appendingPathComponent(relativePath)
+    }
+
+    private static func badgeSource() throws -> String {
+        try String(contentsOf: sdkSource("Primitives/AvatarCircleBadge.swift"), encoding: .utf8)
+    }
+
+    /// Le corps de `func <name>(...) { ... }`, jusqu'à sa fermeture (quatre espaces d'indent dans un type,
+    /// aucune en fonction libre).
+    private static func helperBody(of name: String, in source: String) -> String? {
+        guard let start = source.range(of: "func \(name)")?.lowerBound else { return nil }
+        let tail = source[start...]
+        let ends = ["\n    }", "\n}"].compactMap { tail.range(of: $0)?.upperBound }
+        guard let end = ends.min() else { return nil }
+        return String(tail[..<end])
+    }
 }

@@ -41,6 +41,22 @@ describe('la loi des ornements d’avatar — ses miroirs Swift et Kotlin sont G
     expect(names.filter((name) => name.startsWith('taille invalide')).length).toBeGreaterThanOrEqual(2);
   });
 
+  it('dans les fixtures régénérées, une décoration qui déborde sort présence, cercle et humeur de son rayon peint (#20532)', () => {
+    const cases: readonly { readonly name: string; readonly input: { readonly nominal: number; readonly outerRadius?: number }; readonly expected: { readonly presence: { readonly center: { readonly x: number; readonly y: number } }; readonly circle: { readonly center: { readonly x: number; readonly y: number } }; readonly mood: { readonly overhang: number } } }[] =
+      JSON.parse(read(AVATAR_ADORNMENTS_FIXTURES_PATH)).cases;
+    const bare = new Map(cases.filter((entry) => entry.input.outerRadius === undefined).map((entry) => [entry.input.nominal, entry]));
+    const framed = cases.filter((entry) => entry.input.outerRadius !== undefined && entry.input.outerRadius > entry.input.nominal / 2);
+    expect(framed.length).toBeGreaterThanOrEqual(12);
+    framed.forEach((entry) => {
+      const { nominal, outerRadius } = entry.input;
+      const distance = (center: { readonly x: number; readonly y: number }): number =>
+        Math.hypot(center.x - nominal / 2, center.y - nominal / 2);
+      expect(distance(entry.expected.presence.center), entry.name).toBeGreaterThanOrEqual(outerRadius! - 0.001);
+      expect(distance(entry.expected.circle.center), entry.name).toBeGreaterThanOrEqual(outerRadius! - 0.001);
+      expect(entry.expected.mood.overhang, entry.name).toBeGreaterThan(bare.get(nominal)!.expected.mood.overhang);
+    });
+  });
+
   it('un témoin natif rejoue les fixtures sur chaque plateforme : sans lui, un miroir pourrait mentir en silence', () => {
     [SWIFT_REPLAY, KOTLIN_REPLAY].forEach((path) => {
       expect(existsSync(join(AVATAR_ADORNMENTS_REPO_ROOT, path)), path).toBe(true);

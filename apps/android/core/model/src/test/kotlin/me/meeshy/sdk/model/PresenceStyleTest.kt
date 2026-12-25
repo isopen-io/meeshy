@@ -42,10 +42,12 @@ class PresenceStyleTest {
     }
 
     @Test
-    fun `le point se pose sur l'empreinte, qu'un anneau de story ou un cadre l'entoure ou non`() {
+    fun `le point sort du rayon peint par la decoration, a la meme taille`() {
         val bare = AvatarBadgeLayout(48f).presence()
         val framed = AvatarBadgeLayout(48f, outerRadius = 40f).presence()
-        assertThat(framed).isEqualTo(bare)
+        assertThat(framed).isNotEqualTo(bare)
+        assertThat(framed.width).isEqualTo(bare.width)
+        assertThat(hypot(framed.centerX - 24f, framed.centerY - 24f)).isWithin(0.01f).of(40f)
     }
 
     @Test

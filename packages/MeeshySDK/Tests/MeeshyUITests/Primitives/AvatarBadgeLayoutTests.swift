@@ -248,30 +248,48 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.orbitReach, 15, accuracy: Self.accuracy)
     }
 
-    func test_outerRadius_movesTheOrbit_andNothingElse() {
+    func test_outerRadius_movesPresenceCircleAndMoodOutsideThePaintedRadius_andTheOrbitBeyond() {
         let bare = AvatarBadgeLayout(footprint: 44)
         let decorated = AvatarBadgeLayout(footprint: 44, outerRadius: 40)
+        let centre = CGPoint(x: 22, y: 22)
 
         XCTAssertEqual(decorated.orbitRadius, 45.5, accuracy: Self.accuracy)
         XCTAssertEqual(decorated.orbitSide, 107, accuracy: Self.accuracy)
         XCTAssertEqual(decorated.orbitReach, 27.5, accuracy: Self.accuracy)
         XCTAssertEqual(decorated.orbitFontSize, bare.orbitFontSize)
         XCTAssertEqual(decorated.rim, bare.rim)
+        // Les centres de présence et de cercle sont sortis du rayon peint (40), le long de la diagonale.
+        XCTAssertGreaterThanOrEqual(Self.distance(from: centre, to: decorated.presenceCenter), 40 - Self.accuracy)
+        XCTAssertGreaterThanOrEqual(Self.distance(from: centre, to: decorated.circleCenter), 40 - Self.accuracy)
+        XCTAssertNotEqual(decorated.presenceCenter, bare.presenceCenter)
+        XCTAssertNotEqual(decorated.circleCenter, bare.circleCenter)
+        // L'humeur sort aussi, ses tailles ne changent pas.
+        XCTAssertNotEqual(decorated.moodCenter, bare.moodCenter)
+        XCTAssertGreaterThan(decorated.moodCenter.x, bare.moodCenter.x)
+        XCTAssertGreaterThan(decorated.moodCenter.y, bare.moodCenter.y)
+        XCTAssertEqual(decorated.moodSide, bare.moodSide)
         XCTAssertEqual(decorated.presenceDiameter(), bare.presenceDiameter())
         XCTAssertEqual(decorated.presenceDiameter(here: true), bare.presenceDiameter(here: true))
-        XCTAssertEqual(decorated.presenceCenter, bare.presenceCenter)
-        XCTAssertEqual(decorated.moodSide, bare.moodSide)
-        XCTAssertEqual(decorated.moodCenter, bare.moodCenter)
         XCTAssertEqual(decorated.circleDiameter, bare.circleDiameter)
-        XCTAssertEqual(decorated.circleCenter, bare.circleCenter)
+        XCTAssertEqual(decorated.circleGlyph, bare.circleGlyph)
         XCTAssertEqual(decorated.batteryIconWidth, bare.batteryIconWidth)
         XCTAssertEqual(decorated.cornerGlyph, bare.cornerGlyph)
         XCTAssertEqual(decorated.overhang(at: .topLeading), bare.overhang(at: .topLeading))
+        XCTAssertEqual(decorated.peekCenter, bare.peekCenter)
     }
 
-    func test_outerRadius_insideTheStoryRing_changesNothing() {
-        XCTAssertEqual(AvatarBadgeLayout(footprint: 44, outerRadius: 20).orbitRadius,
-                       AvatarBadgeLayout(footprint: 44).orbitRadius)
+    func test_outerRadius_insideTheFootprintRadius_changesNothing() {
+        let bare = AvatarBadgeLayout(footprint: 44)
+        let small = AvatarBadgeLayout(footprint: 44, outerRadius: 20)
+        XCTAssertEqual(small.orbitRadius, bare.orbitRadius)
+        XCTAssertEqual(small.presenceCenter, bare.presenceCenter)
+        XCTAssertEqual(small.circleCenter, bare.circleCenter)
+        XCTAssertEqual(small.moodCenter, bare.moodCenter)
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 44, outerRadius: 22).presenceCenter, bare.presenceCenter)
+    }
+
+    private static func distance(from point: CGPoint, to other: CGPoint) -> CGFloat {
+        hypot(other.x - point.x, other.y - point.y)
     }
 
     func test_decoratedOuterRadius_withoutARing_isNil() {

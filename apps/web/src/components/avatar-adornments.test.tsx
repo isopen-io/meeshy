@@ -106,6 +106,43 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
 });
 
 /**
+ * SANG ROUGE, PROCHE FLAMME (#20532) — la goutte de Sang est rouge sang plein et la flamme de Proche porte un
+ * dégradé jaune → orange → rouge, lus dans les jetons `--ios-*` ; les autres niveaux gardent le fond de marque.
+ * Le scintillement de Proche est coupé par la règle globale `prefers-reduced-motion` de `app.css`.
+ */
+describe('la pastille de cercle : Sang rouge sang, Proche flamme dégradée (#20532)', () => {
+  const circleTag = (level: string, icon: string): string =>
+    tagOf(render({ circle: { level, icon, spoken: level } }), 'data-avatar-circle=');
+
+  test('Sang : la goutte est peinte rouge sang plein, jamais en marque', () => {
+    const tag = circleTag('BLOOD', '🩸');
+    expect(tag).toContain('--ios-error-strong');
+    expect(tag).not.toContain('--color-ios-brand');
+  });
+
+  test('Proche : la flamme porte un dégradé jaune, orange et rouge, jamais en marque', () => {
+    const tag = circleTag('CLOSE', '🔥');
+    expect(tag).toContain('linear-gradient');
+    expect(tag).toContain('--ios-warning');
+    expect(tag).toContain('--ios-state-ephemeral');
+    expect(tag).toContain('--ios-error-strong');
+    expect(tag).not.toContain('--color-ios-brand');
+  });
+
+  test('les autres niveaux gardent le fond de marque', () => {
+    expect(circleTag('FRIEND', '👥')).toContain('--color-ios-brand');
+    expect(circleTag('COMMUNITY', '🏘️')).toContain('--color-ios-brand');
+  });
+
+  test('la pastille reste posée sur l’ancre de la loi, à 44 px', () => {
+    const law = resolveAvatarAdornments({ nominal: 44 });
+    const tag = circleTag('BLOOD', '🩸');
+    expect(Number.parseFloat(styleOf(tag, 'data-avatar-circle=', 'left'))).toBeCloseTo(law.circle.center.x - law.circle.diameter / 2, 3);
+    expect(Number.parseFloat(styleOf(tag, 'data-avatar-circle=', 'top'))).toBeCloseTo(law.circle.center.y - law.circle.diameter / 2, 3);
+  });
+});
+
+/**
  * AUCUN RATIO LOCAL NE REVIENT, NULLE PART DANS L'APPLICATION (#22621).
  *
  * Les hôtes gardés ne sont pas une liste : ils sont DÉRIVÉS. Tout fichier de `src/` qui pose un marqueur de badge
