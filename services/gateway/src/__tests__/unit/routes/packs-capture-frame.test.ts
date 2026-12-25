@@ -31,7 +31,7 @@ type Emitted = { readonly room: string; readonly event: string; readonly payload
  * L'index des packs du dépôt se lit UNE fois par fichier : il est rendu par le disque et ne change pas d'un témoin à
  * l'autre. Relu par chaque témoin, il coûtait près de cinq secondes chacun, et un runner chargé dépassait le délai de dix.
  */
-const REPOSITORY_INDEX = loadPackIndex(packDesignDirCandidates(), {}, resolvePackAssetsDir());
+const REPOSITORY_INDEX = loadPackIndex(packDesignDirCandidates(), resolvePackAssetsDir());
 
 async function captureApp() {
   const db = memoryPrisma();

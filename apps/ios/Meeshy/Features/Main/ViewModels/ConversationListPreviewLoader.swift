@@ -199,7 +199,7 @@ final class ConversationListPreviewLoader: ObservableObject {
     }
     private let messageService: MessageServiceProviding
     private let cache: ConversationPreviewCacheProviding
-    private let readerPrism: () -> [String]
+    private let readerPrism: (String) -> [String]
     private let isLocked: @MainActor (String) -> Bool
     /// La SEULE source de clair d'un message chiffré (#3707), celle que le fil
     /// lit aussi : la base scellée où libsignal a rangé ce que CET appareil a

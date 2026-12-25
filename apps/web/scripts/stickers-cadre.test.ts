@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { FLOOR, TARGET, growthOf, sideOf, smallFilms } from '../../../tools/stickers-generateurs/cadre/agrandit.mjs';
 import { INDEX, REPO, TOLERANCE, filmDigest, outside, repoFilms } from '../../../tools/stickers-generateurs/cadre/index.mjs';
 
 /**
@@ -32,6 +33,23 @@ describe('le cadre des stickers animés', () => {
     const unmeasured = films.filter((film) => known[film]?.sha !== filmDigest(readFileSync(join(REPO, film))));
     expect(unmeasured).toEqual([]);
     expect(Object.keys(known).filter((film) => !films.includes(film))).toEqual([]);
+  });
+
+  test('un dessin petit est porté à sa taille cible, centré, sans changer de forme (#26369)', () => {
+    const { k, dx, dy } = growthOf([0.3, 0.4, 0.7, 0.6]);
+    expect(k).toBeCloseTo(TARGET / 0.4, 6);
+    expect(dx).toBeCloseTo(0, 6);
+    expect(dy).toBeCloseTo(0, 6);
+    const moved = growthOf([0.1, 0.1, 0.5, 0.3]);
+    const centre = (low: number, high: number, shift: number) => 0.5 + moved.k * ((low + high) / 2 - 0.5) + shift;
+    expect(centre(0.1, 0.5, moved.dx)).toBeCloseTo(0.5, 6);
+    expect(centre(0.1, 0.3, moved.dy)).toBeCloseTo(0.5, 6);
+    expect(sideOf([0.1, 0.1, 0.5, 0.3])).toBeCloseTo(0.4, 6);
+  });
+
+  test('aucun dessin agrandissable ne reste sous le plancher de sa toile (#26369)', () => {
+    expect(FLOOR).toBe(0.7);
+    expect(smallFilms().map((film) => film.id)).toEqual([]);
   });
 
   test('aucun film ne dessine hors de sa toile, sur toute son animation', () => {

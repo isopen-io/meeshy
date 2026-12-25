@@ -25,6 +25,8 @@ final class CatalogueInstantLoader {
     private let films: any StickerFilmStoreProviding
     private var faces: [String: StickerCatalogueInstantFace] = [:]
     private let recall = StickerFilmRecall<CatalogueStickerFilm>(limit: 32)
+    /// Le dernier index servi : une case qui revient s'écrit depuis son `init`, sans redemander le magasin.
+    private var knownIndex: StickerCatalogueInstantIndex?
 
     init(store: any StickerCatalogueInstantProviding = StickerCatalogueInstantStore.shared,
          films: any StickerFilmStoreProviding = StickerFilmStore.instants) {
@@ -40,9 +42,17 @@ final class CatalogueInstantLoader {
         return CatalogueInstantPieces(templateId: templateId, instant: instant, box: CGFloat(index.box), faces: faces, film: film)
     }
 
+    /// Les pièces du dessin que ces valeurs jouent, si tout est déjà en mémoire — index compris (#26351).
+    func remembered(templateId: String, slots: [String: String]) -> CatalogueInstantPieces? {
+        guard let knownIndex else { return nil }
+        return remembered(templateId: knownIndex.drawnTemplateId(templateId, slots: slots), index: knownIndex)
+    }
+
     /// L'index des Instants, tel que le magasin le sert.
     func index() async -> StickerCatalogueInstantIndex? {
-        await store.instantIndex()
+        let served = await store.instantIndex()
+        if let served { knownIndex = served }
+        return served
     }
 
     /// Les pièces d'un Instant ; `nil` quand l'une manque — l'image jointe reste alors le dessin.
@@ -120,6 +130,8 @@ struct CatalogueInstantArtwork<Still: View>: View {
         self.live = live
         self.loader = loader
         self.still = still
+        // Des pièces déjà lues reviennent avec la case, au premier rendu : ni image jointe, ni attente (#26351).
+        _pieces = State(initialValue: loader.remembered(templateId: templateId, slots: slots))
     }
 
     /// Le rendu se refait quand le dessin OU les valeurs changent : une valeur peut changer de palier.

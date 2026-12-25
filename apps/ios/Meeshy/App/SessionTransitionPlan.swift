@@ -26,7 +26,8 @@ enum SessionClosingStep: Equatable {
     case clearLastScreen
     /// Les stickers de bibliothèque lus pour ce compte (#23147) : `UserStickerStore.shared.purge()`, et les images
     /// fixes des stickers par référence posés sur les scènes : `StickerRefStill.purge()`, et les médias KLIPY résolus
-    /// en mémoire (#23146) : `KlipyRefResolver.shared.purge()`.
+    /// en mémoire (#23146) : `KlipyRefResolver.shared.purge()`, et ce que les stickers de pack ont déjà dessiné
+    /// (#26351) : `StickerRefMemory.purge()`, avec les lignes lues d'avance (`StickerRefWarmUp.forget()`).
     case clearStickerReads
     case clearE2EESessions
     case stopEndToEnd
