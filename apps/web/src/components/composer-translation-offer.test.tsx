@@ -23,6 +23,7 @@ import type { MessageEditState } from '@/lib/view/use-message-edit';
 import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
@@ -50,8 +51,12 @@ beforeEach(() => {
   appQueryClient.setQueryData(APP_PREFERENCES_QUERY_KEY, {});
   appQueryClient.setQueryData(conversationQueryKey('c-o'), conversation());
 });
+let restoreTransport: RendreGlobal = () => {};
 afterEach(async () => {
   await mounter.unmountAll();
+  restoreTransport();
+  restoreTransport = () => {};
+  pollComposeSourceStore.setState({ conversationId: null });
   clearTranslationChoices();
   conversationStore.getState().clearOverride('c-o', ['translationDisplay']);
   appQueryClient.removeQueries({ queryKey: APP_PREFERENCES_QUERY_KEY });
@@ -229,35 +234,28 @@ describe('une fois, sans insister', () => {
   });
 
   test('envoyer un sondage la retire', async () => {
-    const deps = apiDeps as { transport: HttpTransport };
-    const real = deps.transport;
     const poll = { pollId: 'p', messageId: 'm-p', conversationId: 'c-o', question: 'Où ?', multipleChoice: false, anonymous: false, closesAt: null, closedAt: null, totalVoters: 0, options: [], myOptionIds: [] };
-    deps.transport = { request: async () => ({ ok: true, data: { message: { id: 'm-p' }, poll } }) } as unknown as HttpTransport;
-    try {
-      await Promise.all([loadPollCatalog('fr'), import('./composer-tray'), import('./composer-attachment-panel'), import('./poll-compose-sheet')]);
-      pollComposeSourceStore.setState({ conversationId: 'c-o' });
-      const thread = await afterTwoSuites();
-      const click = (selector: string) =>
-        act(async () => {
-          document.querySelector<HTMLElement>(selector)?.click();
-          await new Promise((resolve) => setTimeout(resolve, 5));
-        });
-      await click('[data-composer-attach-glyph]');
-      await click('[data-composer-source="poll"]');
-      for (const [name, value] of [['question', 'Où ?'], ['option="0"', 'Ici'], ['option="1"', 'Là']] as const)
-        await act(async () => {
-          const input = document.querySelector<HTMLInputElement>(`[data-poll-compose-${name}]`) as HTMLInputElement;
-          input.value = value;
-          input.dispatchEvent(new window.Event('input', { bubbles: true }));
-        });
-      expect(thread.band()).not.toBeNull();
-      await click('[data-poll-compose-send]');
-      expect(document.querySelector('[data-poll-compose]')).toBeNull();
-      expect(thread.band()).toBeNull();
-    } finally {
-      deps.transport = real;
-      pollComposeSourceStore.setState({ conversationId: null });
-    }
+    restoreTransport = stubGlobal(apiDeps, 'transport', { request: async () => ({ ok: true, data: { message: { id: 'm-p' }, poll } }) } as unknown as HttpTransport);
+    await Promise.all([loadPollCatalog('fr'), import('./composer-tray'), import('./composer-attachment-panel'), import('./poll-compose-sheet')]);
+    pollComposeSourceStore.setState({ conversationId: 'c-o' });
+    const thread = await afterTwoSuites();
+    const click = (selector: string) =>
+      act(async () => {
+        document.querySelector<HTMLElement>(selector)?.click();
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
+    await click('[data-composer-attach-glyph]');
+    await click('[data-composer-source="poll"]');
+    for (const [name, value] of [['question', 'Où ?'], ['option="0"', 'Ici'], ['option="1"', 'Là']] as const)
+      await act(async () => {
+        const input = document.querySelector<HTMLInputElement>(`[data-poll-compose-${name}]`) as HTMLInputElement;
+        input.value = value;
+        input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      });
+    expect(thread.band()).not.toBeNull();
+    await click('[data-poll-compose-send]');
+    expect(document.querySelector('[data-poll-compose]')).toBeNull();
+    expect(thread.band()).toBeNull();
   });
 
   test('la fermer la retire, et le fil rouvert ne la remontre plus au même compte', async () => {
