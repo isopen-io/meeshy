@@ -3,6 +3,7 @@ import CryptoKit
 import MeeshySDK
 import MeeshyUI
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Meeshy
 
@@ -230,6 +231,33 @@ final class KernelVaultDoorTests: XCTestCase {
             try await until("la réponse à \(code)") { tape.played == answers }
             // Le pavé quitté s'efface : une touche ne se prend pas chez lui.
             try await Task.sleep(for: .milliseconds(600))
+        }
+        XCTAssertEqual(model.setupFlow.step, .consent)
+    }
+
+    /// Le code à lettres, que la création propose d'abord, répond de la même façon.
+    func test_codeHaptic_ofTheSetup_withLetters_followsEachAnswer() async throws {
+        let (model, _) = try locked()
+        model.setupFlow.start()
+        model.setupFlow.continueFromKind()
+        model.setupFlow.draft = "tulipe-4-lune"
+        let tape = HapticTape()
+        let screen = codeScreen(KernelSetupView(model: model, onClose: {}), tape: tape)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.activate(labeled: KernelSetupCopy.continueLabel))
+        try await until("le code accepté") { tape.played == [.soft] }
+        for (typed, answers) in [("tulipe-5-lune", [.soft, .error]),
+                                 ("tulipe-4-lune", [.soft, .error, .soft])] as [(String, [HapticSignature.Intent])] {
+            // L'étape quittée s'efface : on n'écrit pas dans son champ.
+            try await Task.sleep(for: .milliseconds(600))
+            let field = try XCTUnwrap(KernelEraseTests.fields(in: screen.root.window ?? screen.root).last)
+            field.becomeFirstResponder()
+            field.insertText(typed)
+            field.resignFirstResponder()
+            try await Task.sleep(for: .milliseconds(200))
+            XCTAssertTrue(screen.activate(labeled: KernelSetupCopy.continueLabel))
+            try await until("la réponse à \(typed)") { tape.played == answers }
         }
         XCTAssertEqual(model.setupFlow.step, .consent)
     }

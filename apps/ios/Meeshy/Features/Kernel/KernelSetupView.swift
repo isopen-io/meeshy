@@ -171,7 +171,7 @@ struct KernelSetupView: View {
     @ViewBuilder private var createCode: some View {
         if flow.kind == .alphanumeric {
             KernelSetupCodeField(draft: $model.setupFlow.draft, checklist: checklist, onSwitch: { model.setupFlow.chooseKind(.digits) }) {
-                _ = model.setupFlow.submitCode(personalWords: personalWords)
+                haptic(model.setupFlow.submitCode(personalWords: personalWords) ? .soft : .error)
             }
         } else {
             KernelPinPad(title: KernelSetupCopy.createCode, subtitle: KernelSetupCopy.digitsHint,
@@ -186,8 +186,10 @@ struct KernelSetupView: View {
 
     @ViewBuilder private var confirmCode: some View {
         if flow.kind == .alphanumeric {
-            KernelSetupConfirmField(mismatch: flow.mismatch, onConfirm: { model.setupFlow.confirm($0) },
-                                    onRestart: { model.setupFlow.restart() })
+            KernelSetupConfirmField(mismatch: flow.mismatch, onConfirm: { code in
+                model.setupFlow.confirm(code)
+                haptic(flow.mismatch ? .error : .soft)
+            }, onRestart: { model.setupFlow.restart() })
         } else {
             VStack(spacing: MeeshySpacing.sm) {
                 KernelPinPad(title: KernelSetupCopy.confirmCode, subtitle: KernelSetupCopy.confirmHint,
