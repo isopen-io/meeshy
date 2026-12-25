@@ -212,8 +212,12 @@
     <string name="composer_files_filter_documents">Documenti</string>
     <string name="composer_files_filter_media">Media</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">Post</string>
     <string name="composer_files_filter_recents">Recenti</string>
+    <string name="composer_files_filter_reels">Reel</string>
     <string name="composer_files_filter_row">Filtra i file</string>
+    <string name="composer_files_filter_scenes">Scene</string>
+    <string name="composer_files_filter_stories">Storie</string>
     <string name="composer_files_marks">Scorri per data</string>
     <string name="composer_files_offline">Nessuna connessione</string>
     <string name="composer_files_preparing">Preparazione del file</string>
@@ -249,6 +253,14 @@
     <string name="composer_recording_placeholder">Scrivi…</string>
     <string name="composer_reduce">Riduci</string>
     <string name="composer_save_edit">Salva le modifiche</string>
+    <string name="composer_scenes_empty">Nessun contenuto nelle tue Scene</string>
+    <string name="composer_scenes_error">Impossibile caricare i tuoi contenuti</string>
+    <string name="composer_scenes_kind_post">Post</string>
+    <string name="composer_scenes_kind_reel">Reel</string>
+    <string name="composer_scenes_kind_story">Storia</string>
+    <string name="composer_scenes_no_match">Nessun post contiene «%1$s»</string>
+    <string name="composer_scenes_position">%1$d di %2$d</string>
+    <string name="composer_scenes_search">Cerca nei miei post</string>
     <string name="composer_text_emojis_insert">Inserisci %1$s</string>
     <string name="composer_text_emojis_row">Emoji suggerite</string>
     <string name="composer_wand_appearance">Apparizione</string>

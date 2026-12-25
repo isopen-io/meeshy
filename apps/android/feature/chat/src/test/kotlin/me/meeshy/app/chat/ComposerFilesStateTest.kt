@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import me.meeshy.core.kernel.scenes.SceneMediaCache
+import me.meeshy.core.kernel.scenes.ScenePage
+import me.meeshy.core.kernel.scenes.SceneSource
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
 import me.meeshy.sdk.composer.KeptSharedMedia
@@ -57,7 +60,8 @@ class ComposerFilesStateTest {
     private val searches = ComposerPanelSearches()
     private var clock = 1_000_000L
 
-    private fun state() = ComposerFilesState(searches, source) { clock }.also { runBlocking { it.follow { it.refresh() } } }
+    private fun scenes() = SceneSource({ _, _, _ -> ScenePage(emptyList(), null) }, SceneMediaCache(), owner = { "moi" })
+    private fun state(scenes: SceneSource? = null) = ComposerFilesState(searches, source, scenes) { clock }.also { runBlocking { it.follow { it.refresh() } } }
     /** L'hôte suit les verrous tant que la barre vit ; [block] tourne pendant ce temps. */
     private suspend fun ComposerFilesState.follow(block: suspend () -> Unit) = coroutineScope {
         val following = launch(start = CoroutineStart.UNDISPATCHED) { followLocks() }
@@ -224,7 +228,10 @@ class ComposerFilesStateTest {
         source.registered = false
         assertThat(state().filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
         source.registered = true
-        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
+        assertThat(state().filters).containsExactlyElementsIn(ComposerFilesFilter.entries.filter { it.scenes.isEmpty() }).inOrder()
+        assertThat(state(scenes()).filters).containsExactlyElementsIn(ComposerFilesFilter.entries).inOrder()
+        source.registered = false
+        assertThat(state(scenes()).filters).containsExactly(ComposerFilesFilter.RECENTS, ComposerFilesFilter.PDF, ComposerFilesFilter.ARCHIVES)
     }
 
     @Test

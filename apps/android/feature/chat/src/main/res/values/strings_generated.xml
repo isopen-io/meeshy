@@ -206,8 +206,12 @@
     <string name="composer_files_filter_documents">Documents</string>
     <string name="composer_files_filter_media">Media</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">Posts</string>
     <string name="composer_files_filter_recents">Recent</string>
+    <string name="composer_files_filter_reels">Reels</string>
     <string name="composer_files_filter_row">Filter files</string>
+    <string name="composer_files_filter_scenes">Scenes</string>
+    <string name="composer_files_filter_stories">Stories</string>
     <string name="composer_files_marks">Scroll by date</string>
     <string name="composer_files_offline">No connection</string>
     <string name="composer_files_preparing">Preparing the file</string>
@@ -243,6 +247,14 @@
     <string name="composer_recording_placeholder">Write…</string>
     <string name="composer_reduce">Minimize</string>
     <string name="composer_save_edit">Save changes</string>
+    <string name="composer_scenes_empty">No media in your Scenes</string>
+    <string name="composer_scenes_error">Couldn\'t load your media</string>
+    <string name="composer_scenes_kind_post">Post</string>
+    <string name="composer_scenes_kind_reel">Reel</string>
+    <string name="composer_scenes_kind_story">Story</string>
+    <string name="composer_scenes_no_match">No post contains “%1$s”</string>
+    <string name="composer_scenes_position">%1$d of %2$d</string>
+    <string name="composer_scenes_search">Search my posts</string>
     <string name="composer_text_emojis_insert">Insert %1$s</string>
     <string name="composer_text_emojis_row">Suggested emojis</string>
     <string name="composer_wand_appearance">Entrance</string>

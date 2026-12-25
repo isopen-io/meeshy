@@ -86,6 +86,8 @@ internal fun ComposerFilesPage(
     onToggle: (ShareableFile) -> Unit,
     onBrowse: () -> Unit,
 ) {
+    val scenes = state.scenes
+    if (scenes != null && state.chosen.scenes.isNotEmpty()) return ComposerScenesPage(current, accent, state, scenes, rank, onToggle)
     LaunchedEffect(current, state) { if (current) state.load() }
     LaunchedEffect(current, state, state.ask, state.shared.turn) {
         if (current) state.ask?.let { state.shared.answer(it) }
@@ -234,5 +236,5 @@ private fun fileMeta(file: ShareableFile, me: String?, zone: ZoneId, locale: Loc
     return "$direction · $whenPassed"
 }
 
-private fun monthName(month: Int, locale: Locale): String =
+internal fun monthName(month: Int, locale: Locale): String =
     Month.of(month).getDisplayName(TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }

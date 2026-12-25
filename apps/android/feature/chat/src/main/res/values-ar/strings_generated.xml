@@ -230,8 +230,12 @@
     <string name="composer_files_filter_documents">المستندات</string>
     <string name="composer_files_filter_media">الوسائط</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">المنشورات</string>
     <string name="composer_files_filter_recents">الأحدث</string>
+    <string name="composer_files_filter_reels">المقاطع</string>
     <string name="composer_files_filter_row">تصفية الملفات</string>
+    <string name="composer_files_filter_scenes">المشاهد</string>
+    <string name="composer_files_filter_stories">القصص</string>
     <string name="composer_files_marks">التمرير حسب التاريخ</string>
     <string name="composer_files_offline">لا يوجد اتصال</string>
     <string name="composer_files_preparing">جارٍ تجهيز الملف</string>
@@ -267,6 +271,14 @@
     <string name="composer_recording_placeholder">اكتب…</string>
     <string name="composer_reduce">تصغير</string>
     <string name="composer_save_edit">حفظ التعديلات</string>
+    <string name="composer_scenes_empty">لا توجد وسائط في مشاهدك</string>
+    <string name="composer_scenes_error">تعذّر تحميل وسائطك</string>
+    <string name="composer_scenes_kind_post">منشور</string>
+    <string name="composer_scenes_kind_reel">مقطع</string>
+    <string name="composer_scenes_kind_story">قصة</string>
+    <string name="composer_scenes_no_match">لا يوجد منشور يحتوي على «%1$s»</string>
+    <string name="composer_scenes_position">%1$d من %2$d</string>
+    <string name="composer_scenes_search">ابحث في منشوراتي</string>
     <string name="composer_text_emojis_insert">إدراج %1$s</string>
     <string name="composer_text_emojis_row">رموز تعبيرية مقترحة</string>
     <string name="composer_wand_appearance">الظهور</string>

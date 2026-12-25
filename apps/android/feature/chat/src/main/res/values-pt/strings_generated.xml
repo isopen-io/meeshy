@@ -212,8 +212,12 @@
     <string name="composer_files_filter_documents">Documentos</string>
     <string name="composer_files_filter_media">Mídias</string>
     <string name="composer_files_filter_pdf">PDF</string>
+    <string name="composer_files_filter_posts">Publicações</string>
     <string name="composer_files_filter_recents">Recentes</string>
+    <string name="composer_files_filter_reels">Reels</string>
     <string name="composer_files_filter_row">Filtrar arquivos</string>
+    <string name="composer_files_filter_scenes">Cenas</string>
+    <string name="composer_files_filter_stories">Stories</string>
     <string name="composer_files_marks">Rolar por data</string>
     <string name="composer_files_offline">Sem conexão</string>
     <string name="composer_files_preparing">Preparando o arquivo</string>
@@ -249,6 +253,14 @@
     <string name="composer_recording_placeholder">Escrever…</string>
     <string name="composer_reduce">Reduzir</string>
     <string name="composer_save_edit">Salvar as alterações</string>
+    <string name="composer_scenes_empty">Nenhuma mídia em suas Cenas</string>
+    <string name="composer_scenes_error">Não foi possível carregar suas mídias</string>
+    <string name="composer_scenes_kind_post">Publicação</string>
+    <string name="composer_scenes_kind_reel">Reel</string>
+    <string name="composer_scenes_kind_story">Story</string>
+    <string name="composer_scenes_no_match">Nenhuma publicação contém “%1$s”</string>
+    <string name="composer_scenes_position">%1$d de %2$d</string>
+    <string name="composer_scenes_search">Buscar nas minhas publicações</string>
     <string name="composer_text_emojis_insert">Inserir %1$s</string>
     <string name="composer_text_emojis_row">Emojis sugeridos</string>
     <string name="composer_wand_appearance">Aparição</string>
