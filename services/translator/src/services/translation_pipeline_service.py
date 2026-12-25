@@ -20,6 +20,7 @@ from collections import OrderedDict
 import base64
 
 from utils.audio_format import mime_type_for, read_audio_bytes
+from utils.media_input import write_recording
 from utils.served_time import served_utc
 
 from .job_webhook import admitted_webhook_url, send_job_webhook
@@ -857,9 +858,7 @@ class TranslationPipelineService:
             audio_data = base64.b64decode(job.audio_base64)
             job.owns_audio = True
             job.audio_path = str(temp_path)
-            with open(temp_path, 'wb') as f:
-                f.write(audio_data)
-            return str(temp_path)
+            return await asyncio.to_thread(write_recording, temp_path, audio_data)
 
         if job.audio_url:
             # TODO: Télécharger depuis l'URL

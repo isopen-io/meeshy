@@ -20,6 +20,7 @@ import pytest
 from fastapi import FastAPI
 
 import api.voice_api as voice_api_module
+from fixtures.real_recording import REAL_RECORDING
 import services.voice_api.voice_api_handler as handler_module
 from services.voice_api.voice_api_handler import VoiceAPIHandler
 from service_token import service_client
@@ -49,7 +50,7 @@ def test_async_translation_failure_serves_a_fixed_detail(tmp_path):
 
     response = client.post(
         "/api/v1/voice/translate/async",
-        files={"audio": ("a.wav", io.BytesIO(b"RIFFfake"), "audio/wav")},
+        files={"audio": ("a.wav", io.BytesIO(REAL_RECORDING), "audio/wav")},
         data={"target_languages": "fr"},
     )
 
@@ -109,7 +110,7 @@ def test_async_translation_failure_logs_the_type_only(tmp_path, caplog):
     with caplog.at_level(logging.DEBUG):
         client.post(
             "/api/v1/voice/translate/async",
-            files={"audio": ("a.wav", io.BytesIO(b"RIFFfake"), "audio/wav")},
+            files={"audio": ("a.wav", io.BytesIO(REAL_RECORDING), "audio/wav")},
             data={"target_languages": "fr"},
         )
 

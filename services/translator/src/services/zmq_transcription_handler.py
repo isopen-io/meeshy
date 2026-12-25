@@ -19,6 +19,7 @@ from utils.audio_path_guard import (
     AudioPathRejected,
     guard_requested_audio_path,
 )
+from utils.media_input import write_recording
 
 logger = logging.getLogger(__name__)
 
@@ -163,8 +164,7 @@ class TranscriptionHandler:
             if audio_binary:
                 logger.info(f"🔍 [TRANSLATOR-TRACE] Mode: BINAIRE ZMQ multipart")
                 temp_file_path = self._transcription_temp_path(audio_format)
-                with open(temp_file_path, 'wb') as f:
-                    f.write(audio_binary)
+                await asyncio.to_thread(write_recording, temp_file_path, audio_binary)
 
                 audio_path = str(temp_file_path)
                 logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio binaire ZMQ: {len(audio_binary)} bytes")
@@ -183,8 +183,7 @@ class TranscriptionHandler:
                     raise ValueError("Données audio base64 invalides") from e
 
                 temp_file_path = self._transcription_temp_path(audio_format)
-                with open(temp_file_path, 'wb') as f:
-                    f.write(audio_bytes)
+                await asyncio.to_thread(write_recording, temp_file_path, audio_bytes)
 
                 audio_path = str(temp_file_path)
                 logger.info(f"🔍 [TRANSLATOR-TRACE] ✅ Audio base64 décodé: {len(audio_bytes)} bytes")

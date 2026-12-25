@@ -27,6 +27,8 @@ import os
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
 
+from utils.media_input import UnreadableRecording, admit_recording
+
 logger = logging.getLogger(__name__)
 
 ROOTS_ENV = "TRANSLATOR_AUDIO_PATH_ROOTS"
@@ -99,7 +101,10 @@ def guard_requested_audio_path(raw: object, roots: Optional[Sequence[Path]] = No
         raise AudioPathRejected("outside_roots")
     if not resolved.is_file():
         raise AudioPathRejected("not_a_file")
-    return str(resolved)
+    try:
+        return admit_recording(resolved)
+    except UnreadableRecording as refused:
+        raise AudioPathRejected(refused.reason) from None
 
 
 def guard_optional_audio_path(raw: object) -> Optional[str]:
