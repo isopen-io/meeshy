@@ -2,8 +2,10 @@ package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -373,5 +375,47 @@ class KernelKeepPreparingTest {
             preparingEnds(parts)
             assertThat(released).isEqualTo(1)
         }
+    }
+
+    private fun rendered(permission: suspend () -> Boolean, onRelease: () -> Unit) = KernelKeepRequest(
+        url = "content://me.meeshy.app.fileprovider/scene_exports/a.mp4", source = KernelKeepSource.PUBLICATION,
+        release = onRelease, isStillPermitted = permission,
+    ).from(null)
+
+    /** #22821 : l'auteur a retiré sa permission pendant le rendu, ou elle ne se relit pas : rien ne se garde, le fichier s'efface. */
+    @Test
+    fun `a rendering whose permission is withdrawn or unreadable is never kept`() = runBlocking {
+        val answers = listOf<suspend () -> Boolean>({ false }, { throw IOException("illisible") })
+        for (answer in answers) {
+            var released = 0
+            val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8)))))
+            assertThat(available(parts)).isTrue()
+
+            parts.coordinator.keep(listOf(rendered(answer) { released++ }))
+            preparingEnds(parts)
+            withTimeout(2_000) { while (released == 0) delay(5) }
+
+            assertThat(parts.navigator.navigation.value).isNull()
+            assertThat(parts.coordinator.take()).isNull()
+            assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+            assertThat(released).isEqualTo(1)
+        }
+    }
+
+    @Test
+    fun `a permission is read after the rendering, right before keeping it`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
+        val asked = AtomicInteger(0)
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(rendered({ asked.incrementAndGet() == 1 }) {}))
+        withTimeout(2_000) { while (fetcher.reads.get() == 0) delay(5) }
+        assertThat(asked.get()).isEqualTo(0)
+
+        fetcher.gate.complete(Unit)
+        preparingEnds(parts)
+        assertThat(asked.get()).isEqualTo(1)
+        assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
     }
 }

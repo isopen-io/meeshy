@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.sdk.model.PublicationKeepMedia
@@ -32,7 +33,11 @@ class PublicationKernelKeeperTest {
         override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
         override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
         val kept = mutableListOf<List<String>>()
-        override fun keep(requests: List<KernelKeepRequest>) { kept += requests.map { it.url } }
+        val requests = mutableListOf<KernelKeepRequest>()
+        override fun keep(requests: List<KernelKeepRequest>) {
+            kept += requests.map { it.url }
+            this.requests += requests
+        }
     }
 
     private val three = PublicationKernelKeep("p1", listOf("a", "b", "c").map { PublicationKeepMedia(id = it, url = "https://cdn.test/$it") })
@@ -89,14 +94,24 @@ class PublicationKernelKeeperTest {
     fun `a rendering is kept from a Meeshy address, and erased when nothing keeps it`() {
         val keeping = RecordingKeep()
         var erased = 0
-        PublicationKernelKeeper(keeping, isAvailable = true).rendering()("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
+        PublicationKernelKeeper(keeping, isAvailable = true).rendering { true }("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
         assertThat(keeping.kept).containsExactly(listOf("content://me.meeshy.app.fileprovider/a.mp4"))
         assertThat(erased).isEqualTo(0)
 
-        PublicationKernelKeeper(keeping, isAvailable = true).rendering()("https://cdn.test/a.mp4", "video/mp4") { erased++ }
-        PublicationKernelKeeper(keeping, isAvailable = false).rendering()("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
+        PublicationKernelKeeper(keeping, isAvailable = true).rendering { true }("https://cdn.test/a.mp4", "video/mp4") { erased++ }
+        PublicationKernelKeeper(keeping, isAvailable = false).rendering { true }("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") { erased++ }
         assertThat(erased).isEqualTo(2)
         assertThat(keeping.kept).hasSize(1)
+    }
+
+    @Test
+    fun `a rendering carries the permission to read again, asked only when it is kept`() = runBlocking<Unit> {
+        var asked = 0
+        val keeping = RecordingKeep()
+        PublicationKernelKeeper(keeping, isAvailable = true).rendering { asked++; false }("content://me.meeshy.app.fileprovider/a.mp4", "video/mp4") {}
+        assertThat(asked).isEqualTo(0)
+        assertThat(keeping.requests.single().isStillPermitted?.invoke()).isFalse()
+        assertThat(asked).isEqualTo(1)
     }
 
     @Test

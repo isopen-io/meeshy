@@ -51,3 +51,34 @@ val ApiPost.renderedKeepWork: ApiPost?
             allowKeeping = true,
         )
     }
+
+/**
+ * **Ce qu'un geste « Ajouter au Kernel » a rendu** (#22821, miroir de `KernelRenderedKeep.permitted` d'iOS) : la publication
+ * à relire au serveur juste avant de garder, et la règle qui dit si ce qu'il sert permet ENCORE de garder ce rendu.
+ */
+sealed interface RenderedKeepWork {
+    val postId: String
+
+    fun isPermittedBy(served: ApiPost): Boolean
+
+    /** Un post ou un réel : l'œuvre permise doit être restée la même. */
+    data class Publication(override val postId: String, val workId: String) : RenderedKeepWork {
+        override fun isPermittedBy(served: ApiPost): Boolean = served.id == postId && served.renderedKeepWork?.id == workId
+    }
+
+    /** Une story, relue sous la permission servie. */
+    data class Story(val item: StoryItem) : RenderedKeepWork {
+        override val postId: String get() = item.id
+
+        override fun isPermittedBy(served: ApiPost): Boolean = served.id == postId && PublicationKeepingPermission.allowsRendered(
+            item.copy(
+                allowKeeping = served.allowKeeping,
+                sourceAllowKeeping = served.repostOf?.allowKeeping == true,
+                copiesAnotherOnesWork = served.copiesEphemeralSource || served.repostOf?.copiesEphemeralSource == true || served.isRepostSourceUnavailable,
+            ),
+        )
+    }
+}
+
+/** Le rendu que [ApiPost.renderedKeepWork] laisse garder ; `null` : aucun. */
+val ApiPost.renderedKeep: RenderedKeepWork? get() = renderedKeepWork?.let { RenderedKeepWork.Publication(id, it.id) }

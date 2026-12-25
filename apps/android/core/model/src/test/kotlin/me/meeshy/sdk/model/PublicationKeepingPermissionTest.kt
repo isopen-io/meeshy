@@ -68,4 +68,43 @@ class PublicationKeepingPermissionTest {
         assertThat(PublicationKeepingPermission.isOffered(StoryItem(id = "s", repostOfId = "r"), isOwnStory = true)).isFalse()
         assertThat(PublicationKeepingPermission.isOffered(StoryItem(id = "s", copiesAnotherOnesWork = true), isOwnStory = true)).isFalse()
     }
+
+    /** Relue juste avant de garder : l'affichage peut venir d'un cache que l'auteur a contredit depuis. */
+    @Test
+    fun `a post read again keeps its rendering only while the same work is still allowed`() {
+        val keep = post().renderedKeep!!
+        assertThat(keep.postId).isEqualTo("p")
+        assertThat(keep.isPermittedBy(post())).isTrue()
+        assertThat(keep.isPermittedBy(post(allows = false))).isFalse()
+        assertThat(keep.isPermittedBy(post(copies = true))).isFalse()
+        assertThat(keep.isPermittedBy(post(repostOfId = "r"))).isFalse()
+
+        val bare = post(effects = null, allows = false, repostOf = source()).renderedKeep!!
+        assertThat(bare.postId).isEqualTo("p")
+        assertThat(bare.isPermittedBy(post(effects = null, allows = false, repostOf = source()))).isTrue()
+        assertThat(bare.isPermittedBy(post(effects = null, allows = true, repostOf = source(allows = false)))).isFalse()
+        assertThat(bare.isPermittedBy(post())).isFalse()
+        assertThat(post(allows = false).renderedKeep).isNull()
+    }
+
+    @Test
+    fun `a story read again follows what the server serves now, not what was on screen`() {
+        val own = RenderedKeepWork.Story(StoryItem(id = "p", allowKeeping = true))
+        assertThat(own.postId).isEqualTo("p")
+        assertThat(own.isPermittedBy(post())).isTrue()
+        assertThat(own.isPermittedBy(post(allows = false))).isFalse()
+        assertThat(own.isPermittedBy(post(copies = true))).isFalse()
+
+        val reposted = RenderedKeepWork.Story(StoryItem(id = "p", repostOfId = "r", originalRepostOfId = "r", sourceAllowKeeping = true))
+        assertThat(reposted.isPermittedBy(post(effects = null, allows = false, repostOf = source()))).isTrue()
+        assertThat(reposted.isPermittedBy(post(repostOf = source(allows = false)))).isFalse()
+        assertThat(reposted.isPermittedBy(post(repostOf = source(copies = true)))).isFalse()
+        assertThat(reposted.isPermittedBy(post(repostOfId = "r"))).isFalse()
+    }
+
+    @Test
+    fun `a publication other than the one asked for permits nothing`() {
+        assertThat(post().renderedKeep!!.isPermittedBy(post().copy(id = "autre"))).isFalse()
+        assertThat(RenderedKeepWork.Story(StoryItem(id = "s", allowKeeping = true)).isPermittedBy(post())).isFalse()
+    }
 }

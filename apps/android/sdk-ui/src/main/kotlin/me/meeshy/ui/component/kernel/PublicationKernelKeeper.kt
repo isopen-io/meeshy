@@ -65,14 +65,21 @@ public class PublicationKernelKeeper internal constructor(private val keeping: K
     /**
      * Le geste qui LANCE un rendu : ce qu'il rend prend le fichier une fois écrit, à une adresse `content:` de Meeshy, et le
      * garde chez le compte du geste. Le fichier est lu, puis `release` l'efface ; une adresse illisible l'efface aussitôt.
+     * [isStillPermitted] relit la permission au serveur juste avant de garder : refusée ou illisible, rien n'est gardé.
      */
-    public fun rendering(provenance: KeepProvenance? = null): (address: String, mimeType: String, release: () -> Unit) -> Unit {
+    public fun rendering(
+        provenance: KeepProvenance? = null,
+        isStillPermitted: suspend () -> Boolean,
+    ): (address: String, mimeType: String, release: () -> Unit) -> Unit {
         if (!isAvailable) return { _, _, release -> release() }
         val keep = keeping.gesture()
         return { address, mimeType, release ->
             if (KernelKeepAddress.isOnDevice(address)) {
-                val rendered = KernelKeepRequest(url = address, source = KernelKeepSource.PUBLICATION, mimeType = mimeType, release = release)
-                keep(listOf(rendered.from(provenance)))
+                val rendered = KernelKeepRequest(
+                    url = address, source = KernelKeepSource.PUBLICATION, mimeType = mimeType, release = release,
+                    provenance = provenance, isStillPermitted = isStillPermitted,
+                )
+                keep(listOf(rendered))
             } else {
                 release()
             }
