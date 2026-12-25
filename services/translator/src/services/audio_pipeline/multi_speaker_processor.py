@@ -31,6 +31,7 @@ import uuid
 from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 
+from utils.media_input import media_input
 from utils.served_audio_root import served_translated_audio_dir
 from utils.voice_cache_guard import VoiceCacheIdRejected
 from .spoken_segments import spoken_segments
@@ -747,7 +748,7 @@ async def _extract_speaker_audio(
 
             if not cache_used:
                 cmd = [
-                    'ffmpeg', '-i', source_audio_path,
+                    'ffmpeg', *media_input(source_audio_path),
                     '-ar', '16000', '-ac', '1', '-y',
                     cached_wav_path
                 ]
