@@ -55,6 +55,13 @@ export function kernelIncoming(input: KernelIncomingInput): KernelIncoming {
   };
 }
 
+/** Sa clé est encore en mémoire : le même élément peut repartir. */
+export function isHeld(incoming: KernelIncoming): boolean {
+  const key = incoming.itemKey();
+  wipe(key);
+  return key !== null;
+}
+
 export const manifestOf = ({ name, mimeType, source, width, height, durationMs, thumbnail, origin }: KernelIncoming, addedAtMs: number): KernelManifest => ({
   name,
   mimeType,

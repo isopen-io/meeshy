@@ -2,10 +2,9 @@ import { createRoot } from 'react-dom/client';
 
 import { Sheet } from '@/components/sheet';
 import type { KernelText } from '@/lib/i18n-kernel';
-import { wipe } from '@/lib/kernel/bytes';
 import { depositObstacleOf } from '@/lib/kernel/kernel-deposit-sender';
 import type { KernelDepositor } from '@/lib/kernel/kernel-depositor';
-import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { isHeld, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { problemOf } from '@/lib/kernel/kernel-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
@@ -25,12 +24,6 @@ export type KernelDepositLot = {
   readonly onEnd: (end: KernelKeepEnd) => void;
   /** Un refus : la feuille du code reprend ce qui reste, sans message d'erreur. */
   readonly onCode: (rest: readonly KernelKeepItem[]) => void;
-};
-
-const isHeld = (incoming: KernelIncoming): boolean => {
-  const key = incoming.itemKey();
-  wipe(key);
-  return key !== null;
 };
 
 /** Le MÊME élément pour l'essai suivant ; relâché entre-temps, il se relit, et c'en est un autre. */

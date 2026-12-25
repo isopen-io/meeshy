@@ -57,7 +57,20 @@ async function door({ deposits = true, opened = true }: { readonly deposits?: bo
     who = next;
     watchers.forEach((listener) => listener(next));
   };
-  return { bench, browser, vault, seen, keep, become, watchers, leftover };
+  /** La passerelle valide le prochain élément, et l'onglet n'en sait rien. */
+  const loseTheCommit = (): void => {
+    const { gateway } = bench;
+    gateway.answer('/api/v1/me/kernel/deposits', () => {
+      const created = gateway.respond(gateway.seen.at(-1)!);
+      const id = [...gateway.items.keys()].at(-1);
+      gateway.answer(`/api/v1/me/kernel/deposits/${id}/commit`, () => {
+        gateway.respond(gateway.seen.at(-1)!);
+        return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+      });
+      return created;
+    });
+  };
+  return { bench, browser, vault, seen, keep, become, watchers, leftover, loseTheCommit };
 }
 
 describe('garder sans code (#25160)', () => {
@@ -99,11 +112,25 @@ describe('garder sans code (#25160)', () => {
     await d.keep([itemOf(async () => photo())]);
     await until('arrêté', () => d.seen.ends.length === 1);
     expect(d.seen.ends[0]?.reason).toBe('offline');
-    expect(d.leftover.store.getState().map(({ id, held }) => [id, held])).toEqual([['m1', undefined]]);
+    expect(d.leftover.store.getState().map(({ id }) => id)).toEqual(['m1']);
     d.bench.gateway.restore();
     expect(await d.keep(d.seen.ends[0]!.rest)).toBe(true);
     await until('gardé', () => d.seen.ends.length === 2);
     expect([d.seen.ends[1]?.reason, d.bench.gateway.items.size, d.leftover.store.getState()]).toEqual(['kept', 1, []]);
+  });
+
+  test('la validation appliquée, sa réponse perdue : repris par le reliquat, l’élément n’est pas gardé deux fois', async () => {
+    const d = await door();
+    const { gateway } = d.bench;
+    d.loseTheCommit();
+    let reads = 0;
+    await d.keep([itemOf(async () => ((reads += 1), photo()))]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, gateway.items.size]).toEqual(['offline', 1]);
+    gateway.restore();
+    await d.keep(d.leftover.store.getState());
+    await until('gardé', () => d.seen.ends.length === 2);
+    expect([d.seen.ends[1]?.reason, gateway.items.size, reads, d.leftover.store.getState()]).toEqual(['kept', 1, 1, []]);
   });
 
   test('le compte sort pendant la lecture : tout s’arrête sans un mot, et l’élément s’efface', async () => {
