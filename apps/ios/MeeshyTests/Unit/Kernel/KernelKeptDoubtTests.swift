@@ -169,6 +169,20 @@ final class KernelKeptDoubtTests: XCTestCase {
         XCTAssertTrue(held.draft === scene.parcel.draft)
     }
 
+    /// L'écran qui portait la feuille est démonté sous elle : le doute reste tenu, sans un mot, et le geste refait le reprend.
+    func test_retrySheet_goneWithItsHost_holdsTheDoubtInSilence() async throws {
+        let scene = try await doubted()
+        scene.announcer.stops.first?.retry()
+        scene.announcer.stops = []
+
+        try await present(scene, isStillAsked: { true }) { controller, _ in controller.dismiss(animated: false) }
+
+        XCTAssertTrue(scene.announcer.stops.isEmpty)
+        XCTAssertTrue(scene.announcer.refusals.isEmpty)
+        guard case .doubtful(let held) = scene.keeper.pending(messageId: "m1") else { return XCTFail("oublié") }
+        XCTAssertTrue(held.draft === scene.parcel.draft)
+    }
+
     func test_retrySheet_accountChanged_forgetsWithoutAWord() async throws {
         let scene = try await doubted()
         scene.announcer.stops.first?.retry()
@@ -235,14 +249,14 @@ final class KernelKeptDoubtTests: XCTestCase {
         if case .none = pending { true } else { false }
     }
 
-    private func present(_ scene: Doubted, act: @MainActor (UIViewController, PassthroughSubject<String?, Never>) async -> Void) async throws {
+    private func present(_ scene: Doubted, isStillAsked: @escaping @MainActor () -> Bool = { false }, act: @MainActor (UIViewController, PassthroughSubject<String?, Never>) async -> Void) async throws {
         let accounts = PassthroughSubject<String?, Never>()
         let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.status()), opaque: MockKernelOpaque(exportKey: ""),
                                      thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(), keptService: scene.gateway,
                                      keptAvailability: KernelKeptVaultTests.availability(), account: { KernelKeptVaultTests.account })
         let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: scene.parcel, isRetry: true, owner: KernelKeptVaultTests.account), model: model,
                                                                   accounts: accounts.eraseToAnyPublisher(),
-                                                                  keeper: scene.keeper))
+                                                                  keeper: scene.keeper, isStillAsked: isStillAsked))
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: windowScene)
         window.rootViewController = UIViewController()
