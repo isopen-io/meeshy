@@ -168682,6 +168682,53 @@
         }
       }
     },
+    "kernel.kept.messageGone": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم تعد هذه الرسالة في المحادثة. نسختك باقية في Kernel."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Nachricht ist nicht mehr in der Unterhaltung. Deine Kopie bleibt im Kernel."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This message is no longer in the conversation. Your copy stays in the Kernel."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este mensaje ya no está en la conversación. Tu copia sigue en el Kernel."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce message n'est plus dans la conversation. Ta copie reste dans le Kernel."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo messaggio non è più nella conversazione. La tua copia resta nel Kernel."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta mensagem não está mais na conversa. Sua cópia continua no Kernel."
+          }
+        }
+      }
+    },
     "kernel.kept.conversationGone": {
       "extractionState": "manual",
       "localizations": {

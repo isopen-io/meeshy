@@ -136,22 +136,35 @@ extension KernelVaultModel {
 
 /// D'un message gardé à sa conversation. On ne quitte le Kernel qu'une fois sûr qu'elle existe encore.
 struct KernelChatsDoor {
-    enum Answer: Equatable { case reachable, gone, unreachable }
+    /// `messageGone` (#26055) : la conversation est là, le message n'y est plus.
+    enum Answer: Equatable { case reachable, messageGone, gone, unreachable }
+
+    static let patience: TimeInterval = 4
 
     var known: @MainActor (String) async -> Bool = { id in
         await CacheCoordinator.shared.conversations.load(for: "list").snapshot()?.contains { $0.id == id } ?? false
     }
     var ask: @MainActor (String) async throws -> Void = { _ = try await ConversationService.shared.getByIdTypedRefusals($0) }
+    /// Le serveur sert-il encore ce message ? `nil` : hors ligne ou trop lent, on n'en affirme rien. Un message retiré manque à
+    /// la page qui l'entoure.
+    var holds: @MainActor (KernelKeptOrigin) async -> Bool? = { origin in
+        await PublicationDeadline.within(KernelChatsDoor.patience) {
+            try? await MessageService.shared.listAround(conversationId: origin.conversationId, around: origin.messageId, limit: 5,
+                                                        includeReplies: false, includeTranslations: false)
+                .data.contains { $0.id == origin.messageId }
+        }
+    }
 
     @MainActor
-    func answer(for conversationId: String) async -> Answer {
-        if await known(conversationId) { return .reachable }
-        do {
-            try await ask(conversationId)
-            return .reachable
-        } catch {
-            return Self.isGone(error) ? .gone : .unreachable
+    func answer(for origin: KernelKeptOrigin) async -> Answer {
+        if await !known(origin.conversationId) {
+            do {
+                try await ask(origin.conversationId)
+            } catch {
+                return Self.isGone(error) ? .gone : .unreachable
+            }
         }
+        return await holds(origin) == false ? .messageGone : .reachable
     }
 
     /// Le serveur répond le même 404 si elle n'existe plus ou n'est plus à nous ; le reste est une panne, qui se retente.
@@ -179,10 +192,15 @@ struct KernelOpenConversationButton: View {
     var door = KernelChatsDoor()
     @StateObject private var request = KernelConversationRequest()
 
+    /// Le message a disparu et on l'a dit : le bouton n'offre plus que la conversation.
+    private var isMessageGone: Bool { request.answer == .messageGone }
+
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            MeeshyButton(KernelChatsCopy.open, systemImage: "bubble.left.and.text.bubble.right", kind: .outline, isPending: request.isAsking) {
-                request.start(for: origin.conversationId, through: door, onReachable: onReachable)
+            MeeshyButton(isMessageGone ? KernelChatsCopy.openConversation : KernelChatsCopy.open,
+                         systemImage: "bubble.left.and.text.bubble.right", kind: .outline, isPending: request.isAsking) {
+                guard !isMessageGone else { return onReachable() }
+                request.start(for: origin, through: door, onReachable: onReachable)
             }
                 .disabled(request.isAsking)
                 .accessibilityIdentifier("kernel.kept.openConversation")
@@ -198,19 +216,20 @@ struct KernelOpenConversationButton: View {
 final class KernelConversationRequest: ObservableObject {
     nonisolated deinit {}
     @Published private(set) var isAsking = false
-    @Published private(set) var refusal: String?
+    @Published private(set) var answer: KernelChatsDoor.Answer?
+    var refusal: String? { answer.flatMap(KernelChatsCopy.refusal) }
     private var task: Task<Void, Never>?
 
     @discardableResult
-    func start(for conversationId: String, through door: KernelChatsDoor, onReachable: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+    func start(for origin: KernelKeptOrigin, through door: KernelChatsDoor, onReachable: @escaping @MainActor () -> Void) -> Task<Void, Never> {
         cancel()
         isAsking = true
-        refusal = nil
+        answer = nil
         let asked = Task { [weak self] in
-            let answer = await door.answer(for: conversationId)
+            let answer = await door.answer(for: origin)
             guard !Task.isCancelled, let self else { return }
             isAsking = false
-            refusal = KernelChatsCopy.refusal(answer)
+            self.answer = answer
             if let refusal { UIAccessibility.post(notification: .announcement, argument: refusal) } else { onReachable() }
         }
         task = asked
@@ -226,6 +245,7 @@ final class KernelConversationRequest: ObservableObject {
 
 enum KernelChatsCopy {
     static var open: String { String(localized: "kernel.kept.openConversation", defaultValue: "Voir dans la conversation") }
+    static var openConversation: String { String(localized: "conversation.preview.openFull", defaultValue: "Ouvrir la conversation") }
     static var stay: String { String(localized: "kernel.stay", defaultValue: "Fermer en allant dans les Chats") }
     static var stayFooter: String {
         String(localized: "kernel.stay.footer",
@@ -235,6 +255,7 @@ enum KernelChatsCopy {
     static func refusal(_ answer: KernelChatsDoor.Answer) -> String? {
         switch answer {
         case .reachable: nil
+        case .messageGone: String(localized: "kernel.kept.messageGone", defaultValue: "Ce message n'est plus dans la conversation. Ta copie reste dans le Kernel.")
         case .gone: String(localized: "kernel.kept.conversationGone", defaultValue: "Cette conversation n'existe plus. Ta copie reste dans le Kernel.")
         case .unreachable: String(localized: "kernel.kept.conversationUnreachable", defaultValue: "Impossible d'ouvrir la conversation. Vérifie ta connexion.")
         }
