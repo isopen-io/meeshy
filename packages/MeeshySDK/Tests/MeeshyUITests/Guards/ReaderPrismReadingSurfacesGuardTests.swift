@@ -23,7 +23,7 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
     /// une langue (composer, réponse, document légal) et le disent.
     private static let compositionSites = [
         // Les stories en sont sorties : ce qui s'enregistre ou s'exporte porte ce que l'écran MONTRE (#26318).
-        "Main/Services/MoodSpotlight/MoodReplySender.swift", "Main/Services/NotificationActionHandler.swift",
+        // Les réponses à une humeur et à une notification aussi : elles partent dans la langue de l'interface (#26317).
         "Main/Views/ConversationView.swift", "Call/Views/CallDeclineSheet.swift",
         "Settings/Views/PrivacyPolicyView.swift", "Settings/Views/TermsOfServiceView.swift",
     ]
