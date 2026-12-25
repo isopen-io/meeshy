@@ -548,6 +548,7 @@ struct ProfileView: View {
         if !isEditing, let userId = user?.id {
             ProfilePublicationsSection(userId: userId, accentColor: accentColor)
                 .meeshyCascade(rank: 7)
+            MeeshySpaceDoor(tint: Color(hex: accentColor)).meeshyCascade(rank: 8)
         }
     }
 

@@ -1,5 +1,5 @@
 import '@/styles/profile-send-content.css';
-import { memo, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -10,7 +10,16 @@ import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { mediaImageCrossOrigin } from '@/lib/net/api-runtime-cache';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
-import { SEND_CONTENT_COLUMNS, inlineVideoOf, sendContentCardRatio, type SendContentKind } from '@/lib/profile/send-content';
+import {
+  SEND_CONTENT_COLUMNS,
+  SEND_CONTENT_GAP_PX,
+  inlineVideoOf,
+  sendContentCardRatio,
+  sendContentRowHeight,
+  sendContentWindow,
+  type SendContentKind,
+  type SendContentWindow,
+} from '@/lib/profile/send-content';
 
 import { FeedCarouselChrome } from './feed-carousel-chrome';
 import { FeedSceneSurface } from './feed-scene-surface';
@@ -26,6 +35,12 @@ import { useSnapPager } from './use-snap-pager';
  *
  * Le lecteur vit dans la carte : quand la feuille se ferme, la carte se démonte et la vidéo s'arrête avec
  * elle — aucun moteur partagé à libérer.
+ *
+ * **Virtualisée par rangées** : la hauteur d'une rangée se calcule de la
+ * largeur mesurée et du rapport du genre, donc seules les rangées dans le
+ * cadre (plus la réserve) se montent ; le reste n'est qu'une cale de hauteur.
+ * Sans mise en page mesurable (happy-dom), tout est monté — le navigateur
+ * mesure dès la première pose.
  */
 
 const SELECTED_RING = 'var(--color-ios-brand)';
@@ -206,9 +221,12 @@ type CardProps = {
   readonly store: FeedAutoplayStoreApi;
   readonly registerScene: (id: string, node: Element | null) => void;
   readonly onSelect: (id: string) => void;
+  /** La place dans la grille complète, annoncée au lecteur d'écran (virtualisation comprise). */
+  readonly index?: number;
+  readonly total?: number;
 };
 
-const SendContentCard = memo(function SendContentCard({ post, kind, selected, language, readerLanguages, now, store, registerScene, onSelect }: CardProps) {
+const SendContentCard = memo(function SendContentCard({ post, kind, selected, language, readerLanguages, now, store, registerScene, onSelect, index, total }: CardProps) {
   const model = contentCardModelOf(post, { preferredLanguages: readerLanguages, now, linkType: null, language });
   const video = inlineVideoOf(post, model.visual);
   const register = useCallback((node: Element | null) => registerScene(post.id, node), [registerScene, post.id]);
@@ -220,6 +238,7 @@ const SendContentCard = memo(function SendContentCard({ post, kind, selected, la
       data-send-content-pick={post.id}
       aria-pressed={selected}
       aria-label={label}
+      {...(index === undefined || total === undefined ? {} : { 'aria-posinset': index + 1, 'aria-setsize': total })}
       onClick={() => onSelect(post.id)}
       className="btn-press absolute inset-0 block size-full overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2"
       style={{ outlineColor: SELECTED_RING }}
@@ -257,6 +276,9 @@ const SendContentCard = memo(function SendContentCard({ post, kind, selected, la
   );
 });
 
+/** Les rangées de réserve montées au-delà du cadre, de chaque côté. */
+const OVERSCAN_ROWS = 2;
+
 export function ProfileSendContentGrid({
   posts,
   kind,
@@ -267,10 +289,80 @@ export function ProfileSendContentGrid({
   store,
   registerScene,
   onSelect,
-}: Omit<CardProps, 'post' | 'selected'> & { readonly posts: readonly FeedPost[]; readonly selectedId: string | null }) {
-  return (
-    <ul data-send-content-grid={kind} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${SEND_CONTENT_COLUMNS}, minmax(0, 1fr))` }}>
-      {posts.map((post) => (
+  scrollContainer,
+}: Omit<CardProps, 'post' | 'selected' | 'index' | 'total'> & {
+  readonly posts: readonly FeedPost[];
+  readonly selectedId: string | null;
+  /** Le défileur qui porte la grille (le corps de la feuille) : la fenêtre se lit sur lui. */
+  readonly scrollContainer: RefObject<HTMLElement | null>;
+}) {
+  const rows = useMemo(
+    () => Array.from({ length: Math.ceil(posts.length / SEND_CONTENT_COLUMNS) }, (_, row) => posts.slice(row * SEND_CONTENT_COLUMNS, (row + 1) * SEND_CONTENT_COLUMNS)),
+    [posts],
+  );
+  const frame = useRef<HTMLDivElement | null>(null);
+  /* La place du cadre dans le contenu défilant : constante, lue une fois à la
+     mesure — jamais relue au défilement, où happy-dom ne bouge pas les
+     rectangles et où la formule re-donnerait `scrollTop` lui-même. */
+  const frameOffset = useRef(0);
+  const [width, setWidth] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [range, setRange] = useState<SendContentWindow>({ first: 0, last: Number.MAX_SAFE_INTEGER });
+  const rowHeight = sendContentRowHeight(width, kind);
+  const measurable = width > 0 && viewportHeight > 0 && rowHeight > 0;
+
+  /* La largeur du cadre et la hauteur du défileur : une seule mesure, relue
+     quand l'un des deux change — jamais par trame. */
+  useEffect(() => {
+    const scroller = scrollContainer.current;
+    const node = frame.current;
+    if (scroller === null || node === null) return undefined;
+    const measure = (): void => {
+      setWidth(node.clientWidth);
+      setViewportHeight(scroller.clientHeight);
+      frameOffset.current = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [scrollContainer]);
+
+  const updateRange = useCallback(() => {
+    const scroller = scrollContainer.current;
+    const node = frame.current;
+    if (!measurable || scroller === null || node === null) return;
+    /* Le défilement se lit depuis le HAUT DU CADRE, pas depuis le défileur :
+       la grille suit les onglets dans le même corps. */
+    const next = sendContentWindow({ rowCount: rows.length, scrollTop: scroller.scrollTop - frameOffset.current, viewportHeight, rowHeight, overscan: OVERSCAN_ROWS });
+    setRange((previous) => (previous.first === next.first && previous.last === next.last ? previous : next));
+  }, [measurable, scrollContainer, rows.length, viewportHeight, rowHeight]);
+
+  useEffect(() => {
+    updateRange();
+  }, [updateRange]);
+
+  useEffect(() => {
+    const scroller = scrollContainer.current;
+    if (scroller === null) return undefined;
+    scroller.addEventListener('scroll', updateRange, { passive: true });
+    return () => scroller.removeEventListener('scroll', updateRange);
+  }, [scrollContainer, updateRange]);
+
+  const renderRow = (rowPosts: readonly FeedPost[], rowIndex: number): ReactNode => (
+    <ul
+      key={rowIndex}
+      data-send-content-row={rowIndex}
+      className="grid gap-2"
+      style={
+        measurable
+          ? { gridTemplateColumns: `repeat(${SEND_CONTENT_COLUMNS}, minmax(0, 1fr))`, position: 'absolute', top: rowIndex * (rowHeight + SEND_CONTENT_GAP_PX), left: 0, right: 0 }
+          : { gridTemplateColumns: `repeat(${SEND_CONTENT_COLUMNS}, minmax(0, 1fr))` }
+      }
+    >
+      {rowPosts.map((post, column) => (
         <SendContentCard
           key={post.id}
           post={post}
@@ -282,8 +374,28 @@ export function ProfileSendContentGrid({
           store={store}
           registerScene={registerScene}
           onSelect={onSelect}
+          index={rowIndex * SEND_CONTENT_COLUMNS + column}
+          total={posts.length}
         />
       ))}
     </ul>
+  );
+
+  if (!measurable) {
+    return (
+      <div ref={frame} data-send-content-grid={kind} data-send-content-count={posts.length} className="grid content-start gap-2">
+        {rows.map((rowPosts, rowIndex) => renderRow(rowPosts, rowIndex))}
+      </div>
+    );
+  }
+  return (
+    <div
+      ref={frame}
+      data-send-content-grid={kind}
+      data-send-content-count={posts.length}
+      style={{ position: 'relative', height: rows.length * rowHeight + Math.max(0, rows.length - 1) * SEND_CONTENT_GAP_PX }}
+    >
+      {rows.slice(range.first, range.last + 1).map((rowPosts, offset) => renderRow(rowPosts, range.first + offset))}
+    </div>
   );
 }

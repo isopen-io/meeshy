@@ -492,25 +492,48 @@ struct SourcesJoinControl: View {
 /// à la zone d'envoi dès le geste (#23822, #23823). Quitter la page ou
 /// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
 /// l'onglet d'où l'on venait, sans fermer le panneau.
+///
+/// Le panneau monte cette page d'avance, à côté de l'onglet choisi. Tant qu'un Kernel est tenu ouvert depuis les
+/// Chats, elle attend d'être choisie : montée hors de l'écran, elle le reprendrait et en effacerait l'échéance (#26056).
 struct MyKernelPage: View {
     let onKernelPick: @MainActor (KernelPickEvent) -> Void
-    @StateObject private var kernel = KernelVaultModel()
-    @Environment(\.composerPanelReturn) private var panelReturn
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+    @State private var wasMounted = false
 
     /// Choisir : chaque pièce envoyée est annoncée, déchiffrée en mémoire, puis remise à l'hôte.
     static func mode(onKernelPick: @escaping @MainActor (KernelPickEvent) -> Void) -> KernelRootView.Mode {
         .pick(onKernelPick)
     }
 
+    static func mounts(isCurrent: Bool, wasMounted: Bool, isHolding: Bool) -> Bool {
+        isCurrent || wasMounted || !isHolding
+    }
+
     var body: some View {
-        KernelRootView(model: kernel, mode: Self.mode(onKernelPick: onKernelPick), onLeave: leave)
-            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
+        if Self.mounts(isCurrent: isCurrentPage, wasMounted: wasMounted, isHolding: KernelLingering.shared.isHolding) {
+            MyKernelPanel(onKernelPick: onKernelPick).onAppear { wasMounted = true }
+        } else {
+            Color.clear.accessibilityHidden(true)
+        }
+    }
+}
+
+private struct MyKernelPanel: View {
+    let onKernelPick: @MainActor (KernelPickEvent) -> Void
+    @StateObject private var kernel = KernelVaultModel.forNewScreen()
+    @Environment(\.composerPanelReturn) private var panelReturn
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
+
+    var body: some View {
+        KernelRootView(model: kernel, mode: MyKernelPage.mode(onKernelPick: onKernelPick), onLeave: leave)
+            .modifier(KernelLeavesWithThePage { if !KernelLingering.shared.holds(kernel) { Task { await kernel.lock() } } })
             .frame(maxHeight: .infinity)
-            .onDisappear { kernel.leave() }
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if isCurrent { KernelLingering.shared.pageReturned(kernel) } }
+            .onDisappear { KernelLingering.shared.hostClosed(kernel) }
     }
 
     private func leave() {
-        kernel.leave()
+        KernelLingering.shared.hostClosed(kernel)
         panelReturn?()
     }
 }

@@ -446,15 +446,27 @@ final class Router: ObservableObject {
     /// Un lien profond referme d'ABORD puis pousse le post : sans ce compte, la
     /// seconde levée ne voit plus rien à fermer et la feuille monterait pendant
     /// que la story descend encore.
+    ///
+    /// Le délai vaut pour UNE surface. Deux feuilles empilées partent l'une après l'autre (#26059) : montée entre les
+    /// deux, la feuille du post était démontée puis remontée. On attend donc aussi que chacune ait dit son départ.
     private func noteSurfacesLeaving() {
         leavingSurfaces += 1
         let delay = surfaceHandoff
         Task { @MainActor [weak self] in
             _ = await cancellableSleep(for: delay)
-            self?.leavingSurfaces -= 1
-            self?.runPresentationAwaitingSurfaces()
+            let limit = ContinuousClock.now + delay * Self.departurePatience
+            while let self, surfaces.isLeaving(in: surfaceScope), ContinuousClock.now < limit {
+                guard await cancellableSleep(for: .milliseconds(20)) else { break }
+            }
+            guard let self else { return }
+            surfaces.forgetDepartures(in: surfaceScope)
+            leavingSurfaces -= 1
+            runPresentationAwaitingSurfaces()
         }
     }
+
+    /// Une surface qui ne dit jamais son départ ne retient pas la suite plus longtemps : tant de fois le délai d'une seule.
+    private static let departurePatience = 4
 
     /// Remise à nil AVANT l'exécution : une présentation qui pose elle-même une
     /// route ne s'annule pas par son propre `place`.

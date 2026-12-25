@@ -11,6 +11,29 @@ final class KernelHomeLayoutTests: XCTestCase {
 
     // MARK: - K1 · le pavé dans le panneau
 
+    /// #22964 — un vocal n'est pas une musique : le dossier des sons s'appelle « Audio » (planche G6).
+    func test_theSoundsFolder_isCalledAudio_inEveryLanguage() throws {
+        for (language, expected) in ["fr": "Audio", "en": "Audio", "de": "Audio", "es": "Audio", "it": "Audio",
+                                     "pt-BR": "Áudio", "ar": "الصوتيات"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let table = try XCTUnwrap(Bundle(path: path))
+            XCTAssertEqual(table.localizedString(forKey: "kernel.category.audio", value: nil, table: nil), expected, language)
+        }
+        XCTAssertEqual(KernelCategoryLabel.title(.audio),
+                       Bundle.main.localizedString(forKey: "kernel.category.audio", value: nil, table: nil))
+    }
+
+    /// #24524 — le pied « Code propre par catégorie » tient dans l'épure, dans chaque langue.
+    func test_theOwnCodesFooter_fitsEightyCharacters_inEveryLanguage() throws {
+        for language in ["fr", "en", "de", "es", "it", "pt-BR", "ar"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let footer = try XCTUnwrap(Bundle(path: path))
+                .localizedString(forKey: "kernel.settings.ownCodesFooter", value: nil, table: nil)
+            XCTAssertNotEqual(footer, "kernel.settings.ownCodesFooter", language)
+            XCTAssertLessThanOrEqual(footer.count, 80, language)
+        }
+    }
+
     func test_raised_thePadNeedsTheLargePanel_neverLowersIt() {
         XCTAssertEqual(ComposerPanelDetent.compact.raised(to: .large), .large)
         XCTAssertEqual(ComposerPanelDetent.medium.raised(to: .large), .large)
@@ -288,6 +311,40 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.picked(from: ["a", "b", "c"], id: { $0 }), ["c", "a"])
     }
 
+    /// #22931 — les pastilles suivent l'ordre du toucher ; retirer la première renumérote.
+    func test_selection_numbersFollowTheTouchOrder() {
+        var selection = KernelSelection()
+        selection.begin(with: "b")
+        selection.toggle("a")
+        XCTAssertEqual(selection.number(of: "b"), 1)
+        XCTAssertEqual(selection.number(of: "a"), 2)
+        XCTAssertNil(selection.number(of: "c"))
+        selection.toggle("b")
+        XCTAssertEqual(selection.number(of: "a"), 1)
+    }
+
+    /// #22931 — le plafond du panneau : un élément de trop se refuse, retirer reste possible.
+    func test_selection_atTheCapOfThePanel_refusesOneMore_andStillLetsGo() {
+        var selection = KernelSelection()
+        selection.cap = 2
+        selection.begin(with: "a")
+        XCTAssertTrue(selection.toggle("b"))
+        XCTAssertFalse(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["a", "b"])
+        XCTAssertTrue(selection.toggle("a"))
+        XCTAssertTrue(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["b", "c"])
+    }
+
+    /// #22931 — le verbe compte ce qui part.
+    func test_selectionBar_sending_saysHowManyLeave() {
+        let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: true, onCancel: {}, onSend: {}, onDelete: {}),
+                                    size: CGSize(width: 402, height: 200))
+        XCTAssertNotNil(screen.frame(labeled: ComposerAddPanelVerbLaw.Action.send(count: 2).title))
+        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))
+        screen.dismount()
+    }
+
     /// Choisir montre l'élément avant de l'envoyer ; gérer ouvre la visionneuse ; en sélection, un toucher coche.
     func test_touch_picking_previews_browsing_views_selecting_toggles() {
         XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)
@@ -342,6 +399,20 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(exit.minX, 0, "Sortir déborde : \(exit)")
         XCTAssertLessThanOrEqual(exit.maxX, width, "Sortir déborde : \(exit)")
         try Self.keepCapture(of: screen, named: "kernel-k2-ax5")
+        screen.dismount()
+    }
+
+    /// #22848 — les tuiles gardent la marge des puces ; aucune ne touche le bord de l'écran.
+    func test_grid_keepsItsMargins() throws {
+        let width: CGFloat = 402
+        let entries = try (0..<6).map { try KernelVaultModelTests.entry(id: "tuile-\($0)") }
+        let screen = RenderedScreen(
+            KernelEntryGrid(entries: entries, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in }),
+            size: CGSize(width: width, height: 874))
+        let frames = try entries.map { try XCTUnwrap(screen.frame(labeledPrefix: $0.manifest.name)) }
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(frames.map(\.minX).min()), KernelTileGrid.margin - 0.5)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(frames.map(\.maxX).max()), width - KernelTileGrid.margin + 0.5)
+        XCTAssertGreaterThan(KernelTileGrid.margin, 0)
         screen.dismount()
     }
 

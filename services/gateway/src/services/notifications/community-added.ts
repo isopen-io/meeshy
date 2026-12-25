@@ -38,6 +38,7 @@ import type { NotificationService } from './NotificationService.js';
 import { getSharedNotificationService } from './notification-service-registry.js';
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { unescapeSerializedText } from '../../utils/serialized-text';
+import { mapFanOut } from './notificationFanOutBudget';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdded' });
 
@@ -89,7 +90,7 @@ export async function announceAddedToCommunity(
   });
 
   const communityName = asWritten(community.name);
-  const outcomes = await Promise.all(recipients.map(async (recipient) => {
+  const outcomes = await mapFanOut(recipients, async (recipient) => {
     const lang = recipientLanguage(recipient, 'fr');
     try {
       await deps.notifications.createNotification({
@@ -112,7 +113,7 @@ export async function announceAddedToCommunity(
       logger.warn('community_added notification failed', { communityId: request.communityId, error });
       return 0;
     }
-  }));
+  });
   return outcomes.reduce<number>((sum, sentOne) => sum + sentOne, 0);
 }
 

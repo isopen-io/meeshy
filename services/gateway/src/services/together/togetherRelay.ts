@@ -39,6 +39,7 @@ import {
   type ServerEventName,
   type ServerEventPayload,
 } from '../../socketio/serverEmit';
+import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
 import { judgeTogether, type TogetherGateDb, type TogetherVerdict } from './togetherGate';
 import { guestReceivesInvitesFrom, takeTogetherInviteSlot, type TogetherReceptionDb } from './togetherReception';
 import {
@@ -55,6 +56,7 @@ import {
   readUserTogether,
   storeTogether,
   togetherPairKey,
+  withTogetherLock,
   type PairClaim,
   type PairExtend,
   type PairRelease,
@@ -149,6 +151,24 @@ async function save(deps: TogetherRelayDeps, session: TogetherSession): Promise<
   if (!(await isTogetherEnded(deps.cache, kept.sessionId))) return kept;
   await clear(deps, kept);
   return null;
+}
+
+/**
+ * Réécrit la séance à partir de ce qu'elle est MAINTENANT, relue sous son verrou : deux gestes simultanés
+ * s'enchaînent au lieu de s'effacer. `null` : la séance a disparu, ou `next` n'a plus rien à écrire ; `busy` : le
+ * verrou est resté pris, rien n'est écrit.
+ */
+async function rewrite(deps: TogetherRelayDeps, sessionId: string, next: (current: TogetherSession) => TogetherSession | null): Promise<TogetherSession | null | 'busy'> {
+  try {
+    return await withTogetherLock(deps.cache, sessionId, async () => {
+      const current = await readTogether(deps.cache, sessionId, deps.now());
+      const written = current && next(current);
+      return written ? save(deps, written) : null;
+    });
+  } catch (error) {
+    if (error instanceof ReachabilityBusyError) return 'busy';
+    throw error;
+  }
 }
 
 /**
@@ -258,7 +278,9 @@ export async function joinTogether(deps: TogetherRelayDeps, userId: string, data
   if (!session || session.joined || session.guestId !== userId) return NOT_FOUND;
   if (!(await stillAllowed(deps, session))) return NOT_FOUND;
 
-  const joined = await save(deps, { ...session, joined: true, playback: { ...session.playback, at: deps.now() } });
+  const joined = await rewrite(deps, session.sessionId, (current) =>
+    current.joined ? null : { ...current, joined: true, playback: { ...current.playback, at: deps.now() } });
+  if (joined === 'busy') return UNAVAILABLE;
   if (!joined) return NOT_FOUND;
   const started = startedOf(joined);
   emitTo(deps.io, membersOf(joined), SERVER_EVENTS.TOGETHER_STARTED, started);
@@ -272,9 +294,13 @@ export async function syncTogether(deps: TogetherRelayDeps, userId: string, data
   if (!session || !session.joined || !membersOf(session).includes(userId)) return NOT_FOUND;
   if (!(await stillAllowed(deps, session))) return NOT_FOUND;
 
-  const playback = { playing: payload.playing, positionMs: payload.positionMs, at: deps.now(), rev: session.playback.rev + 1, byUserId: userId };
-  const synced = await save(deps, { ...session, playback });
+  const synced = await rewrite(deps, session.sessionId, (current) => ({
+    ...current,
+    playback: { playing: payload.playing, positionMs: payload.positionMs, at: deps.now(), rev: current.playback.rev + 1, byUserId: userId },
+  }));
+  if (synced === 'busy') return UNAVAILABLE;
   if (!synced) return NOT_FOUND;
+  const { playback } = synced;
   emitTo(deps.io, membersOf(synced), SERVER_EVENTS.TOGETHER_SYNCED, { sessionId: synced.sessionId, playback });
   return { success: true, data: { playback } };
 }

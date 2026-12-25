@@ -38,6 +38,8 @@ export async function sweepKernel(
   { now, removeFiles }: { readonly now: Date; readonly removeFiles: RemoveKernelFiles },
 ): Promise<{ pendingItems: number; sessions: number }> {
   const before = (ageMs: number) => new Date(now.getTime() - ageMs);
+  // D'abord : un stockage lent ne retarde pas la fermeture des sessions échues.
+  const { count: sessions } = await prisma.kernelSession.deleteMany({ where: { expiresAt: { lt: now } } });
   const stale = await prisma.kernelItem.findMany({
     where: {
       state: 'PENDING',
@@ -59,6 +61,5 @@ export async function sweepKernel(
       return count;
     }
   }, Promise.resolve(0));
-  const { count: sessions } = await prisma.kernelSession.deleteMany({ where: { expiresAt: { lt: now } } });
   return { pendingItems: erased, sessions };
 }

@@ -14,6 +14,7 @@ import { normalizeEmail } from '../../utils/normalize';
 import { AdminIdentifierTakenError, rethrowIdentifierTaken } from './admin-identifier-taken';
 import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
+import { unsetOrNull } from '../../utils/prisma-unset';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
 import { candidatsDePseudo } from '../../utils/username-candidates';
@@ -182,17 +183,15 @@ export class UserManagementService {
       where.isActive = filters.isActive;
     }
 
-    if (filters.emailVerified !== undefined) {
-      where.emailVerifiedAt = filters.emailVerified ? { not: null } : null;
-    }
-
-    if (filters.phoneVerified !== undefined) {
-      where.phoneVerifiedAt = filters.phoneVerified ? { not: null } : null;
-    }
-
-    if (filters.twoFactorEnabled !== undefined) {
-      where.twoFactorEnabledAt = filters.twoFactorEnabled ? { not: null } : null;
-    }
+    // « Non » se lit null OU ABSENT : l'inscription n'écrit pas ces dates. Sous `AND`, la recherche occupe déjà `OR`.
+    const dated = [
+      ['emailVerifiedAt', filters.emailVerified],
+      ['phoneVerifiedAt', filters.phoneVerified],
+      ['twoFactorEnabledAt', filters.twoFactorEnabled],
+    ] as const;
+    const datedConditions = dated.flatMap(([column, wanted]) =>
+      wanted === undefined ? [] : [wanted ? { [column]: { not: null } } : unsetOrNull(column)]);
+    if (datedConditions.length > 0) where.AND = datedConditions;
 
     if (filters.createdAfter || filters.createdBefore) {
       where.createdAt = {};

@@ -74,6 +74,14 @@ class MeeshyChipRowTest {
         assertThat(MeeshyChipRowRule.revealTarget(order, setOf("a"), emptySet())).isNull()
     }
 
+    @Test
+    fun `la pastille ne glisse que si l'hote le demande, en choix simple`() {
+        assertThat(MeeshyChipRowRule.selectionGlides(requested = true, mode = MeeshyChipRowMode.Single)).isTrue()
+        assertThat(MeeshyChipRowRule.selectionGlides(requested = true, mode = MeeshyChipRowMode.SingleOrNone)).isTrue()
+        assertThat(MeeshyChipRowRule.selectionGlides(requested = true, mode = MeeshyChipRowMode.Multiple)).isFalse()
+        assertThat(MeeshyChipRowRule.selectionGlides(requested = false, mode = MeeshyChipRowMode.Single)).isFalse()
+    }
+
     // endregion
 
     // region L'activation

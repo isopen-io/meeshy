@@ -1,3 +1,4 @@
+import { anySignal } from '@/lib/api/abort';
 import { currentCredential } from '@/lib/api/client';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { Attachment } from '@/lib/api/types';
@@ -41,6 +42,9 @@ export type FetchPieceOptions = {
   /** La progression que la tuile lit (#25141) — le store de l'application par défaut. */
   readonly progress?: StoreApi<DownloadProgressState>;
   readonly deps?: DownloadFileDeps;
+  /** Annule avec l'hôte qui l'a demandé. */
+  readonly signal?: AbortSignal;
+  readonly cache?: RequestCache;
 };
 
 /**
@@ -52,13 +56,15 @@ export async function fetchPiece(attachment: SavableMedia, options: FetchPieceOp
   const { downloadFile } = await import('@/lib/media/download-file');
   const progress = options.progress ?? downloadProgressStore;
   const controller = new AbortController();
+  const signal = options.signal === undefined ? controller.signal : anySignal([controller.signal, options.signal]);
   progress.getState().begin(attachment.id, { total: attachment.fileSize ?? 0, cancel: () => controller.abort() });
   try {
     const result = await downloadFile({
       url: attachmentSrc(attachment.fileUrl),
       fallbackMediaId: attachment.id,
       deps: options.deps ?? { fetchImpl: (input, init) => fetch(input, init), credential: currentCredential },
-      signal: controller.signal,
+      signal,
+      ...(options.cache === undefined ? {} : { cache: options.cache }),
       onProgress: (ratio) => progress.getState().report(attachment.id, ratio),
     });
     if (result.status === 'ready') {

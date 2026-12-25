@@ -4,11 +4,9 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// **Garder une scène depuis l'onglet Meeshy** (#22451, K4 · D) : l'appui long
-/// sur une tuile offre « Ajouter au Kernel », G4 demande « toute la publication
-/// ou ce média », la catégorie se déduit du type sans question (retour porteur
-/// § 19), le code est demandé si le Kernel ou la catégorie sont fermés, puis la
-/// garde part sans autre toucher, et le toast dit où c'est rangé avec « Ouvrir ».
+/// **Garder une scène depuis l'onglet Meeshy** : l'appui long sur une tuile offre « Ajouter au Kernel », qui garde le lien de
+/// la publication, quel que soit le média touché (#26059). Le code est demandé si le Kernel est fermé, puis la garde part sans
+/// autre toucher, et le toast dit où c'est rangé avec « Ouvrir ».
 @MainActor
 final class KernelKeepSceneTests: XCTestCase {
 
@@ -27,64 +25,12 @@ final class KernelKeepSceneTests: XCTestCase {
         return try decoder.decode(KernelService.SceneMedia.self, from: Data(json.utf8))
     }
 
-    private func section(_ items: [KernelService.SceneMedia]) -> MeeshySpaceSection {
-        MeeshySpaceSections.group(items)[0]
-    }
+    // MARK: - Ce que la tuile garde
 
-    // MARK: - Ce que la tuile offre
-
-    func test_scene_singleMediaStory_keepsItWithoutAsking() throws {
-        let photo = try media("m1", name: "plage.jpg")
-        let keep = try XCTUnwrap(PublicationKernelKeep.scene(section([photo]), shown: photo, authorUsername: "awa"))
-        XCTAssertFalse(keep.asksFirst)
-        XCTAssertEqual(keep.whole.count, 1)
-        XCTAssertEqual(keep.requests(for: .whole).first?.remoteURLString, "/api/v1/attachments/file/m1")
-        XCTAssertEqual(keep.whole.first?.fileName, "plage.jpg")
-        XCTAssertEqual(keep.whole.first?.authorUsername, "awa")
-    }
-
-    func test_scene_threeMediaPost_touchedSecond_asksWholeOrThisOne() throws {
-        let items = [
-            try media("m1", type: "POST", index: 0, count: 3, mime: "image/jpeg"),
-            try media("m2", type: "POST", index: 1, count: 3, mime: "video/mp4"),
-            try media("m3", type: "POST", index: 2, count: 3, mime: "audio/mp4"),
-        ]
-        let keep = try XCTUnwrap(PublicationKernelKeep.scene(section(items), shown: items[1], authorUsername: "awa"))
-        XCTAssertTrue(keep.asksFirst)
-        XCTAssertEqual(keep.shownPosition, 2)
-        XCTAssertEqual(keep.whole.map(\.kind), [.image, .video, .audio], "la catégorie se déduit du type")
-        XCTAssertEqual(keep.requests(for: .shown).map(\.remoteURLString), ["/api/v1/attachments/file/m2"])
-    }
-
-    func test_scene_copyOfAnotherOnesStory_offersNothing() throws {
-        let copy = try media("m1", extraOrigin: #","copiesEphemeralSource":true"#)
-        XCTAssertTrue(copy.origin.copiesAnotherOnesWork)
-        XCTAssertNil(PublicationKernelKeep.scene(section([copy]), shown: copy, authorUsername: "awa"))
-    }
-
-    func test_scene_olderGatewayWithoutTheMarker_isTheViewersOwnWork() throws {
-        XCTAssertFalse(try media("m1").origin.copiesAnotherOnesWork)
-    }
-
-    func test_keepableScenes_indexesByPost_withoutCopiesNorEmptySections() throws {
-        let own = try media("m1", post: "6b1644909fd87cfd63065160")
-        let copy = try media("m2", post: "6b1644909fd87cfd63065161", extraOrigin: #","copiesEphemeralSource":true"#)
-        let months = MeeshySpaceSections.months([own, copy])
-        let index = PublicationKernelKeep.keepableScenes(months)
-        XCTAssertEqual(Set(index.keys), ["6b1644909fd87cfd63065160"])
-        XCTAssertEqual(index["6b1644909fd87cfd63065160"]?.items.map(\.id), ["m1"])
-    }
-
-    func test_keepOrAsk_sceneWithSeveralMedia_asksG4_insteadOfAnotherMenu() throws {
-        let items = [
-            try media("m1", type: "POST", index: 0, count: 2),
-            try media("m2", type: "POST", index: 1, count: 2),
-        ]
-        let keep = try XCTUnwrap(PublicationKernelKeep.scene(section(items), shown: items[1], authorUsername: "awa"))
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
-        coordinator.keepOrAsk(keep)
-        XCTAssertEqual(coordinator.pendingKernelChoice, keep)
-        XCTAssertNil(coordinator.kernelBatch)
+    func test_scene_keepsTheLinkOfItsPublication_whateverTheMediaTouched() throws {
+        let second = try media("m2", type: "POST", index: 1, count: 3, mime: "video/mp4")
+        XCTAssertEqual(KernelPublicationMark(second, author: "awa"),
+                       KernelPublicationMark(postId: "6b1644909fd87cfd63065160", type: "POST", author: "awa", excerpt: nil))
     }
 
     // MARK: - G6 : ce que la feuille montre

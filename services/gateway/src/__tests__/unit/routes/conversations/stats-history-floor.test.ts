@@ -53,6 +53,7 @@ jest.mock('../../../../routes/conversations/utils/access-control', () => ({
 
 import { registerStatsRoutes } from '../../../../routes/conversations/stats';
 import { conversationMessageStatsService } from '../../../../services/ConversationMessageStatsService';
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const CONV_ID = '507f1f77bcf86cd799439022';
@@ -103,18 +104,22 @@ const ALL_MESSAGES = [
   },
 ];
 
+/**
+ * Le double PAGINE comme la vraie requête : il évalue le `where` entier (la
+ * reprise d'une page y est écrite), trie par date et borne. Un double qui
+ * ignorerait la reprise rendrait la même page indéfiniment.
+ */
+const pageOf = <Row extends { readonly createdAt: Date }>(
+  rows: readonly Row[],
+  args: { readonly where?: MongoDocument; readonly take?: number },
+): Row[] =>
+  rows
+    .filter((row) => matchesMongoWhere({ conversationId: CONV_ID, deletedAt: null, ...row }, args.where))
+    .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+    .slice(0, args.take ?? rows.length);
+
 function makePrisma(floorRow: FloorRow) {
-  const findMany = jest.fn<any>().mockImplementation(async (args: any) => {
-    const gte: Date | undefined = args?.where?.createdAt?.gte;
-    const rows = gte ? ALL_MESSAGES.filter((m) => m.createdAt.getTime() >= gte.getTime()) : ALL_MESSAGES;
-    // Le double PAGINE comme la vraie requête : le pli planchéisé avance par
-    // curseur d'`id`, et un double qui ignorerait `cursor`/`take` rendrait la
-    // même page indéfiniment — une boucle infinie que le témoin verrait comme
-    // un gel, pas comme un défaut.
-    const after = args?.cursor?.id as string | undefined;
-    const start = after ? rows.findIndex((m) => m.id === after) + 1 : 0;
-    return rows.slice(start, start + (args?.take ?? rows.length));
-  });
+  const findMany = jest.fn<any>().mockImplementation(async (args: any) => pageOf(ALL_MESSAGES, args));
 
   return {
     prisma: {
@@ -501,11 +506,7 @@ describe('l’agrégat de statistiques est borné par le plancher du lecteur (#1
       attachments: [],
     }));
     const { prisma } = makePrisma(FLOORED);
-    prisma.message.findMany = jest.fn<any>().mockImplementation(async (args: any) => {
-      const after = args?.cursor?.id as string | undefined;
-      const start = after ? rows.findIndex((r) => r.id === after) + 1 : 0;
-      return rows.slice(start, start + args.take);
-    });
+    prisma.message.findMany = jest.fn<any>().mockImplementation(async (args: any) => pageOf(rows, args));
     const app = await buildAppOn(prisma, AS_USER);
     try {
       const { data } = (await app.inject({ method: 'GET', url })).json();

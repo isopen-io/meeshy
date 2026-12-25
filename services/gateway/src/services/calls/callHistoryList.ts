@@ -15,15 +15,17 @@ import {
 } from '../callHistory';
 import { resolveGroupCallParticipants } from './callHistoryParticipants';
 import { CALL_BYTE_COUNTER_SELECT } from './callByteCounters';
-import { answeredCallRoster, callsTrackingAnswers, isDuoCall, type CallRosterLine, type RosterCall } from './answeredCallRoster';
+import { answeredCallRoster, callsTrackingAnswers, isDuoCall, type RosterCall } from './answeredCallRoster';
+import { accountParticipantIds } from './liveCallParticipations';
 import { journalConversationsMatching, normalizedJournalQuery } from './callHistorySearch';
 
 export type CallHistoryType = 'all' | 'audio' | 'video';
 
-type ReaderCallLine = CallRosterLine & { readonly callSessionId: string };
-
 /** Call journal sliding window: 3 months. */
 export const CALL_HISTORY_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** Une ligne naît avec son appel ou après lui ; la marge absorbe l'écart d'horloge entre deux passerelles. */
+const LINE_CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
 
 // Mirror of `CALL_TERMINAL_STATUSES` (@meeshy/shared/types/video-call),
 // typed on the Prisma enum — keep both lists in sync.
@@ -34,58 +36,87 @@ const HISTORY_STATUSES: CallStatus[] = [
   CallStatus.failed
 ];
 
+type ReaderLine = { readonly callSessionId: string; readonly role: string | null; readonly answeredAt: Date | null };
+
+/** Ce que le lecteur atteint, résolu en IDENTIFIANTS : aucun `where` du journal ne traverse une relation. */
+type ReaderCalls = {
+  readonly conversationIds: string[];
+  readonly lines: ReadonlyArray<ReaderLine>;
+  readonly invitedIds: string[];
+};
+
+const unique = (ids: ReadonlyArray<string>): string[] => [...new Set(ids)];
+
 /**
  * QUI LIT UN APPEL DANS SON JOURNAL (#8468) : un membre ACTIF de sa
  * conversation, ou une personne qui l'a rejoint ou y a été invitée sans en
  * être membre (#8433 — sa participation est inactive, `role: 'call-guest'`).
- * `has` POSITIF lit une liste absente comme « ne contient pas ».
+ *
+ * Résolu en identifiants, jamais en filtres de relation : Prisma rend chaque
+ * filtre de relation par un `$lookup` sur TOUTE la collection (#10831), et deux
+ * filtres sur la MÊME relation partagent un alias — le second écrase le premier
+ * et MongoDB refuse la lecture (P2010, « $size … was of type: null »).
  */
-const journalAccess = (userId: string): Prisma.CallSessionWhereInput => ({
+const readerCalls = async (prisma: PrismaClient, userId: string, windowStart: Date): Promise<ReaderCalls> => {
+  const [seatIds, memberships, invited] = await Promise.all([
+    accountParticipantIds(prisma, userId),
+    prisma.participant.findMany({ where: { userId, isActive: true }, select: { conversationId: true } }),
+    prisma.callSession.findMany({
+      where: { invitedUserIds: { has: userId }, startedAt: { gte: windowStart } },
+      select: { id: true }
+    })
+  ]);
+  const lines = seatIds.length === 0
+    ? []
+    : await prisma.callParticipant.findMany({
+        where: { participantId: { in: seatIds }, joinedAt: { gte: new Date(windowStart.getTime() - LINE_CLOCK_MARGIN_MS) } },
+        select: { callSessionId: true, role: true, answeredAt: true }
+      });
+  return {
+    conversationIds: unique(memberships.map((m) => m.conversationId)),
+    lines,
+    invitedIds: invited.map((call) => call.id)
+  };
+};
+
+const journalAccess = (reader: ReaderCalls): Prisma.CallSessionWhereInput => ({
   OR: [
-    { conversation: { participants: { some: { userId, isActive: true } } } },
-    { participants: { some: { participant: { userId } } } },
-    { invitedUserIds: { has: userId } }
+    { conversationId: { in: reader.conversationIds } },
+    { id: { in: unique([...reader.lines.map((line) => line.callSessionId), ...reader.invitedIds]) } }
   ]
 });
 
 /**
- * L'ONGLET « MANQUÉS » D'UN LECTEUR (#18242), traduction en requête de la
- * direction (`answeredCallRoster`) : un appel qu'il n'a pas lancé, et (a) le
- * statut `missed` que pose la sonnerie quand personne n'a répondu, ou (b) un
- * appel décroché où il n'a aucune ligne (refusé, ignoré, hors ligne — il finit
- * `ended`, jamais `missed`, Vague 136), ou (c) un appel de GROUPE SUIVI (une
- * ligne au moins porte la clé `answeredAt`) où aucune de ses lignes n'est
- * décrochée — une ligne de sonnerie n'y vaut pas participation. Un duo et un
- * appel non suivi gardent la règle d'avant : sa ligne l'exclut. Aucune horloge.
- *
- * LA FORME DU DUO SE DEMANDE PAR UNE NÉGATION, JAMAIS PAR `isEmpty` (#22268).
- * `{ invitedUserIds: { isEmpty: false } }` devient un `$size` sous un `$expr`,
- * et `$size` exige un tableau : sur les 796 des 1 214 `CallSession` qui n'ont
- * pas la clé — antérieures au champ, `@default([])` ne posant rien sur les
- * lignes qui le PRÉCÈDENT — MongoDB REFUSE la lecture entière (`P2010 … The
- * argument to $size must be an array`), et le lecteur recevait une erreur au
- * lieu de son journal.
- *
- * `NOT: { invitedUserIds: { equals: [] } }` dit la même chose sans jamais
- * demander de taille : Prisma double toute négation d'une exigence de présence
- * de la clé (#8309, mesuré contre `mongo:8`), donc une liste ABSENTE n'apparie
- * pas — c'est-à-dire « aucun invité », exactement ce que la loi en CODE lit
- * déjà (`isDuoCall` : `(call.invitedUserIds ?? []).length === 0`). Ici
- * l'exclusion de l'absence est VOULUE ; la lecture positive de la même colonne
- * reste `has` (`journalAccess`), qui tolère l'absence de son côté.
+ * L'ONGLET « MANQUÉS » D'UN LECTEUR (#18242) : un appel qu'il n'a pas lancé, et
+ * (a) le statut `missed`, ou (b) un appel décroché où il n'a aucune ligne, ou
+ * (c) un appel de GROUPE SUIVI où aucune de ses lignes n'est décrochée. Un duo
+ * et un appel non suivi gardent la règle d'avant : sa ligne l'exclut. La forme
+ * du duo est la loi en code (`isDuoCall`), jamais une taille demandée à MongoDB.
  */
-const missedByReader = (userId: string): Prisma.CallSessionWhereInput => ({
-  initiatorId: { not: userId },
-  OR: [
-    { status: CallStatus.missed },
-    { answeredAt: { not: null }, participants: { none: { participant: { userId } } } },
-    {
-      answeredAt: { not: null },
-      participants: { some: { answeredAt: { isSet: true } }, none: { participant: { userId }, answeredAt: { not: null } } },
-      OR: [{ conversation: { type: { not: 'direct' } } }, { NOT: { invitedUserIds: { equals: [] } } }]
-    }
-  ]
-});
+const missedByReader = async (
+  prisma: PrismaClient,
+  userId: string,
+  reader: ReaderCalls
+): Promise<Prisma.CallSessionWhereInput> => {
+  const joined = unique(reader.lines.map((line) => line.callSessionId));
+  const answered = new Set(reader.lines.filter((line) => line.answeredAt !== null).map((line) => line.callSessionId));
+  const unanswered = joined.filter((id) => !answered.has(id));
+  const shapes = unanswered.length === 0
+    ? []
+    : await prisma.callSession.findMany({
+        where: { id: { in: unanswered }, answeredAt: { not: null }, initiatorId: { not: userId } },
+        select: { id: true, invitedUserIds: true, conversation: { select: { type: true } } }
+      });
+  const tracked = await callsTrackingAnswers(prisma, shapes.filter((shape) => !isDuoCall(shape)).map((shape) => shape.id));
+  return {
+    initiatorId: { not: userId },
+    OR: [
+      { status: CallStatus.missed },
+      { answeredAt: { not: null }, id: { notIn: joined } },
+      { answeredAt: { not: null }, id: { in: [...tracked] } }
+    ]
+  };
+};
 
 const AUDIO_ONLY: Prisma.CallSessionWhereInput = {
   OR: [{ isVideo: { isSet: false } }, { isVideo: null }, { isVideo: false }]
@@ -107,12 +138,13 @@ type JournalScope = Prisma.CallSessionWhereInput & { AND: Prisma.CallSessionWher
 const journalScope = async (
   prisma: PrismaClient,
   userId: string,
-  windowStart: Date
+  windowStart: Date,
+  reader: ReaderCalls
 ): Promise<JournalScope> => {
   const base: JournalScope = {
     startedAt: { gte: windowStart },
     status: { in: HISTORY_STATUSES },
-    AND: [journalAccess(userId)]
+    AND: [journalAccess(reader)]
   };
   const hidden = await prisma.callSession.findMany({
     where: { ...base, hiddenForUserIds: { has: userId } },
@@ -171,7 +203,8 @@ export async function listCallHistory(
   const conversationIds = query === null ? null : await journalConversationsMatching(prisma, userId, query);
   if (conversationIds !== null && conversationIds.length === 0) return { items: [], hasMore: false, nextCursor: undefined };
 
-  const scope = await journalScope(prisma, userId, windowStart);
+  const reader = await readerCalls(prisma, userId, windowStart);
+  const scope = await journalScope(prisma, userId, windowStart, reader);
   // Type d'appel (#8203) : `isVideo` est posé à la création ; un appel plus
   // ancien que ce champ (non encore rattrapé par la migration 020) n'en porte
   // pas et se lit « audio », comme `callIsVideo` le lit sur `metadata`.
@@ -180,7 +213,7 @@ export async function listCallHistory(
     ...scope,
     ...(conversationIds !== null ? { conversationId: { in: conversationIds } } : {}),
     ...(options.type === 'video' ? { isVideo: true } : {}),
-    ...(filter === 'missed' ? missedByReader(userId) : {}),
+    ...(filter === 'missed' ? await missedByReader(prisma, userId, reader) : {}),
     AND: [...scope.AND, ...(options.type === 'audio' ? [AUDIO_ONLY] : [])]
   };
 
@@ -293,17 +326,10 @@ export async function listCallHistory(
     tracksAnswers: tracked.has(row.id)
   });
 
-  const participatedCallIds = new Set<string>();
-  if (nonOutgoingCalls.length > 0) {
-    const readerLines: ReadonlyArray<ReaderCallLine> = await prisma.callParticipant.findMany({
-      where: { callSessionId: { in: nonOutgoingCalls.map((r) => r.id) }, participant: { userId } },
-      select: { callSessionId: true, role: true, answeredAt: true }
-    });
-    for (const call of nonOutgoingCalls) {
-      const tookPart = answeredCallRoster(readerLines.filter((line) => line.callSessionId === call.id), rosterCall(call));
-      if (tookPart.length > 0) participatedCallIds.add(call.id);
-    }
-  }
+  const linesOf = (callId: string) => reader.lines.filter((line) => line.callSessionId === callId);
+  const participatedCallIds = new Set(
+    nonOutgoingCalls.filter((call) => answeredCallRoster(linesOf(call.id), rosterCall(call)).length > 0).map((call) => call.id)
+  );
 
   const participantsByCall = await resolveGroupCallParticipants(prisma, groupCalls.map(rosterCall), userId);
 
@@ -320,6 +346,24 @@ export async function listCallHistory(
   return { items, hasMore, nextCursor };
 }
 
+const mayReadCall = async (
+  prisma: PrismaClient,
+  userId: string,
+  call: { readonly id: string; readonly conversationId: string; readonly invitedUserIds: readonly string[] | null }
+): Promise<boolean> => {
+  if ((call.invitedUserIds ?? []).includes(userId)) return true;
+  const membership = await prisma.participant.findFirst({
+    where: { conversationId: call.conversationId, userId, isActive: true },
+    select: { id: true }
+  });
+  if (membership !== null) return true;
+  const line = await prisma.callParticipant.findFirst({
+    where: { callSessionId: call.id, participantId: { in: await accountParticipantIds(prisma, userId) } },
+    select: { id: true }
+  });
+  return line !== null;
+};
+
 /**
  * Efface UN appel du journal de `userId` — pour lui seul. `not-found` quand
  * il ne peut pas le lire (`journalAccess` ; même réponse qu'un id inexistant :
@@ -330,11 +374,11 @@ export async function hideCallFromHistory(
   userId: string,
   callId: string
 ): Promise<'hidden' | 'not-found'> {
-  const call = await prisma.callSession.findFirst({
-    where: { id: callId, ...journalAccess(userId) },
-    select: { id: true, hiddenForUserIds: true }
+  const call = await prisma.callSession.findUnique({
+    where: { id: callId },
+    select: { conversationId: true, invitedUserIds: true, hiddenForUserIds: true }
   });
-  if (call === null) return 'not-found';
+  if (call === null || !(await mayReadCall(prisma, userId, { ...call, id: callId }))) return 'not-found';
   if (call.hiddenForUserIds.includes(userId)) return 'hidden';
   await prisma.callSession.update({ where: { id: callId }, data: { hiddenForUserIds: { push: userId } } });
   return 'hidden';
@@ -344,7 +388,7 @@ export async function hideCallFromHistory(
 export async function clearCallHistory(prisma: PrismaClient, userId: string): Promise<number> {
   const windowStart = new Date(Date.now() - CALL_HISTORY_WINDOW_MS);
   const result = await prisma.callSession.updateMany({
-    where: await journalScope(prisma, userId, windowStart),
+    where: await journalScope(prisma, userId, windowStart, await readerCalls(prisma, userId, windowStart)),
     data: { hiddenForUserIds: { push: userId } }
   });
   return result.count;

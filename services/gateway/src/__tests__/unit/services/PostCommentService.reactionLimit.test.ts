@@ -6,14 +6,13 @@ import { ConflictError } from '../../../errors/custom-errors';
 /**
  * Cinq réactions au maximum, par personne et par objet (2026-08-20) — volet
  * commentaires, SECOND chemin de création
- * (`PostCommentService.likeComment`, fallback REST — brief Task 3, ligne 579
- * de l'upsert). Le PREMIER chemin (`CommentReactionService.addReaction`,
+ * (`PostCommentService.likeComment`, fallback REST). Le PREMIER chemin (`CommentReactionService.addReaction`,
  * emprunté par le socket) a sa propre preuve dans
  * `CommentReactionService.reactionLimit.test.ts`. Les deux DOIVENT refuser la
  * sixième réaction, sinon l'un contourne silencieusement le plafond posé par
  * l'autre.
  *
- * `likeComment` EMPILE, comme son jumeau socket : il upserte l'émoji demandé
+ * `likeComment` EMPILE, comme son jumeau socket : il écrit l'émoji demandé
  * sans jamais toucher aux autres. Il a longtemps purgé (`emoji: { not }`) au
  * nom d'un « invariant max 1 réaction par user » qui n'existait sur aucun autre
  * chemin — retiré le 2026-08-25. Ce qui reste ici est le SEUL plafond réel :
@@ -28,7 +27,7 @@ function makePrisma(existingReactionCount: number) {
   return {
     postComment: {
       findFirst: jest.fn<any>().mockResolvedValue({ id: COMMENT_ID }),
-      update: jest.fn<any>().mockResolvedValue({
+      findUnique: jest.fn<any>().mockResolvedValue({
         id: COMMENT_ID,
         postId: 'post-001',
         authorId: 'author-001',
@@ -44,9 +43,9 @@ function makePrisma(existingReactionCount: number) {
       // retrait ne trouve aucune cible et ne supprime rien.
       findMany: jest.fn<any>().mockResolvedValue([{ emoji: '👍' }]),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
-      upsert: jest.fn<any>().mockResolvedValue({}),
-      groupBy: jest.fn<any>().mockResolvedValue([]),
+      create: jest.fn<any>().mockResolvedValue({ id: 'r-new' }),
     },
+    $runCommandRaw: jest.fn<any>().mockResolvedValue({ ok: 1 }),
   };
 }
 
@@ -58,7 +57,7 @@ describe('PostCommentService.likeComment — plafond de 5 réactions par personn
     await service.likeComment(COMMENT_ID, USER_ID, '🎉');
 
     expect(prisma.commentReaction.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.commentReaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.commentReaction.create).toHaveBeenCalledTimes(1);
   });
 
   it(`la ${MAX_REACTIONS_PER_OBJECT + 1}e réaction (nouvel emoji) est refusée — la personne a déjà ${MAX_REACTIONS_PER_OBJECT} emojis distincts sur ce commentaire`, async () => {
@@ -72,7 +71,7 @@ describe('PostCommentService.likeComment — plafond de 5 réactions par personn
     // Refusé avant création : la sixième n'entre pas, et les cinq existantes
     // survivent — plus aucune purge ne peut les emporter.
     expect(prisma.commentReaction.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.commentReaction.upsert).not.toHaveBeenCalled();
+    expect(prisma.commentReaction.create).not.toHaveBeenCalled();
   });
 
   it('refuse avec un ConflictError — la route (POST /posts/:postId/comments/:commentId/like) le distingue d\'une panne via `instanceof`', async () => {
@@ -92,7 +91,7 @@ describe('PostCommentService.likeComment — plafond de 5 réactions par personn
     await service.likeComment(COMMENT_ID, USER_ID, '👍');
 
     expect(prisma.commentReaction.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.commentReaction.upsert).toHaveBeenCalledTimes(1);
+    expect(prisma.commentReaction.create).not.toHaveBeenCalled();
     // La décision de plafond ne s'applique qu'à une création réelle.
     expect(prisma.commentReaction.count).not.toHaveBeenCalled();
   });

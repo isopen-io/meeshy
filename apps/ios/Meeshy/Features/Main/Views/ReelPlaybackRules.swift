@@ -261,23 +261,19 @@ enum PostSaveAction {
         return true
     }
 
-    /// **« Ajouter au Kernel » d'une publication** (#22453, #22451, G4) — par le
-    /// même portillon que « Sauvegarder » ; une publication à plusieurs médias
-    /// demande d'abord « toute la publication ou ce média » quand l'hôte dit
-    /// lequel il montre. La scène d'un autre ne s'y garde pas (ses fichiers
-    /// bruts ignorent recadrage et coupe) ; sans compte ni Kernel disponible,
-    /// l'entrée n'existe pas.
+    /// **« Ajouter au Kernel » d'une publication** (#26059) : son lien, avec ou
+    /// sans média, la mienne comme celle d'un autre. Absent sans compte, sans
+    /// Kernel, face à un serveur qui ne garde pas les liens, et tant que la
+    /// publication n'est pas envoyée.
     static func keepInKernelAction(for post: FeedPost,
                                    coordinator: MediaSaveCoordinator,
-                                   shownMediaId: String? = nil,
-                                   viewerId: String? = AuthManager.shared.currentUser?.id,
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
-                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable()) -> (() -> Void)? {
-        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              let keep = PublicationKernelKeep.resolve(for: post, mayLeave: coordinator.mayLeave(nil), viewerId: viewerId,
-                                                       shownMediaId: shownMediaId) else { return nil }
+                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+                                   keepsLinks: Bool = KernelKeptAvailability.shared.verdict() == .served) -> (() -> Void)? {
+        guard keepsLinks, KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
+              coordinator.mayLeave(nil), let mark = KernelPublicationMark(post) else { return nil }
         return {
-            coordinator.keepOrAsk(keep)
+            Task { await coordinator.keepInKernel(mark) }
         }
     }
 

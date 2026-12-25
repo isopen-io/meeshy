@@ -3,6 +3,7 @@ import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank
 import { NO_OWN_CLOCKS, withOwnClock, type OwnClocks } from '../../services/conversations/ownClock';
 
 import { PARTICIPATION_VIVANTE } from './utils/access-control';
+
 /**
  * **LE CURSEUR DE `GET /conversations`, RÉSOLU DANS LE SCOPE DU LECTEUR**
  * (#6991).
@@ -77,7 +78,7 @@ export async function resolveListCursor({
   userId,
   ownClocks = NO_OWN_CLOCKS
 }: {
-  readonly prisma: Pick<PrismaClient, 'conversation'>;
+  readonly prisma: Pick<PrismaClient, 'conversation' | 'participant'>;
   readonly beforeCursor: string | undefined;
   readonly userId: string;
   /** #26042 — le rang de la ligne de bord est celui que CE lecteur a vu. */
@@ -91,12 +92,20 @@ export async function resolveListCursor({
   // #20209 — la PARTICIPATION VIVANTE, comme la clause principale de cette
   // même liste : un membre EXCLU ne doit pas continuer à paginer la
   // conversation dont il est banni, pas plus que celle qu'il a quittée.
+  // #26456 — elle se lit seule : la même condition, posée en filtre de relation
+  // sur la conversation, faisait lire TOUS les membres du salon désigné.
+  const participation = await prisma.participant.findFirst({
+    where: { conversationId: beforeCursor, userId, ...PARTICIPATION_VIVANTE },
+    select: { id: true }
+  });
+  if (participation === null) return { genre: 'refus' };
+
   const conversation = await prisma.conversation.findFirst({
-    where: { id: beforeCursor, participants: { some: { userId, ...PARTICIPATION_VIVANTE } } },
+    where: { id: beforeCursor },
     select: { lastMessageAt: true, lastActivityAt: true }
   });
-
   if (conversation === null) return { genre: 'refus' };
+
   const rang = listRankFromColumns(withOwnClock(conversation, ownClocks.get(beforeCursor)));
   return rang === null ? { genre: 'queue' } : { genre: 'borne', rang, id: beforeCursor };
 }

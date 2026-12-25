@@ -369,7 +369,7 @@ export async function translateAndEmitSegment(
  * (`upsertCallTranscriptEntry`, keyed on speaker+timing — not
  * `targetLanguage`) let whichever language arrived last silently overwrite
  * the others, so the reader's own Prisme language was not guaranteed to
- * win. Chained `.to()` calls (never a loop of separate `.emit()`s) so a
+ * win. One `.to()` naming every room (never a loop of separate `.emit()`s) so a
  * listener sitting in more than one addressed room still receives the
  * event exactly once.
  */
@@ -379,8 +379,5 @@ export function emitTranslatedSegmentTo(
   payload: CallTranslatedSegmentEvent
 ): void {
   if (userIds.length === 0) return;
-  const [first, ...rest] = userIds;
-  rest
-    .reduce((broadcast, userId) => broadcast.to(ROOMS.user(userId)), socket.to(ROOMS.user(first)))
-    .emit(CALL_EVENTS.TRANSLATED_SEGMENT, payload);
+  socket.to(userIds.map((userId) => ROOMS.user(userId))).emit(CALL_EVENTS.TRANSLATED_SEGMENT, payload);
 }

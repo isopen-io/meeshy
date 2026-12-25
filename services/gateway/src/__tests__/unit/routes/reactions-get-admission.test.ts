@@ -129,9 +129,13 @@ describe('GET /reactions/:messageId — la lecture n’admet qu’un lecteur ADM
     await handler(request(), reply);
 
     const [args] = fastify.prisma.message.findUnique.mock.calls[0] as [any];
-    expect(args.include.conversation.include.participants).toEqual(
-      expect.objectContaining({ where: ADMITTED_FILE_READER_WHERE })
-    );
+    // Une ligne au plus, celle de l'APPELANT : lire toute la liste chargeait 4 Mo
+    // dans une conversation de 5 000 membres.
+    expect(args.include.conversation.select.participants).toEqual({
+      where: { id: PARTICIPANT_ID, ...ADMITTED_FILE_READER_WHERE },
+      select: { id: true },
+      take: 1,
+    });
   });
 
   it('refuse quand la lecture ADMISE ne rend aucune participation du lecteur', async () => {

@@ -43,7 +43,7 @@ final class KernelKeptDoubtTests: XCTestCase {
     func test_sameGestureAgain_takesTheHeldDraft_withoutPreparingAnother() async throws {
         let scene = try await doubted()
         scene.announcer.stops = []
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         var prepared = 0
 
         await coordinator.keepInKernel(messageId: "m1", keeper: scene.keeper) { _ in
@@ -58,7 +58,7 @@ final class KernelKeptDoubtTests: XCTestCase {
 
     func test_anotherMessage_isPreparedAsUsual() async throws {
         let scene = try await doubted()
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let other = try KernelKeptVaultTests.parcel()
 
         await coordinator.keepInKernel(messageId: "m2", keeper: scene.keeper) { _ in .ready(other) }
@@ -71,7 +71,7 @@ final class KernelKeptDoubtTests: XCTestCase {
     func test_sameGesture_whileItIsBeingKept_opensNothing() async throws {
         let gateway = FakeKeptGateway(), master = KernelCrypto.randomKey()
         let keeper = Self.keeper(Announcer(), Retried())
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         await gateway.whileCommitting {
             await coordinator.keepInKernel(messageId: "m1", keeper: keeper) { _ in .refused("ne se prépare pas") }
         }
@@ -169,6 +169,20 @@ final class KernelKeptDoubtTests: XCTestCase {
         XCTAssertTrue(held.draft === scene.parcel.draft)
     }
 
+    /// L'écran qui portait la feuille est démonté sous elle : le doute reste tenu, sans un mot, et le geste refait le reprend.
+    func test_retrySheet_goneWithItsHost_holdsTheDoubtInSilence() async throws {
+        let scene = try await doubted()
+        scene.announcer.stops.first?.retry()
+        scene.announcer.stops = []
+
+        try await present(scene, isStillAsked: { true }) { controller, _ in controller.dismiss(animated: false) }
+
+        XCTAssertTrue(scene.announcer.stops.isEmpty)
+        XCTAssertTrue(scene.announcer.refusals.isEmpty)
+        guard case .doubtful(let held) = scene.keeper.pending(messageId: "m1") else { return XCTFail("oublié") }
+        XCTAssertTrue(held.draft === scene.parcel.draft)
+    }
+
     func test_retrySheet_accountChanged_forgetsWithoutAWord() async throws {
         let scene = try await doubted()
         scene.announcer.stops.first?.retry()
@@ -235,14 +249,14 @@ final class KernelKeptDoubtTests: XCTestCase {
         if case .none = pending { true } else { false }
     }
 
-    private func present(_ scene: Doubted, act: @MainActor (UIViewController, PassthroughSubject<String?, Never>) async -> Void) async throws {
+    private func present(_ scene: Doubted, isStillAsked: @escaping @MainActor () -> Bool = { false }, act: @MainActor (UIViewController, PassthroughSubject<String?, Never>) async -> Void) async throws {
         let accounts = PassthroughSubject<String?, Never>()
         let model = KernelVaultModel(service: MockKernelService(status: try KernelKeptVaultTests.status()), opaque: MockKernelOpaque(exportKey: ""),
                                      thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(), keptService: scene.gateway,
                                      keptAvailability: KernelKeptVaultTests.availability(), account: { KernelKeptVaultTests.account })
-        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: scene.parcel, isRetry: true), model: model,
-                                                                  owner: KernelKeptVaultTests.account, accounts: accounts.eraseToAnyPublisher(),
-                                                                  keeper: scene.keeper))
+        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: scene.parcel, isRetry: true, owner: KernelKeptVaultTests.account), model: model,
+                                                                  accounts: accounts.eraseToAnyPublisher(),
+                                                                  keeper: scene.keeper, isStillAsked: isStillAsked))
         let windowScene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: windowScene)
         window.rootViewController = UIViewController()

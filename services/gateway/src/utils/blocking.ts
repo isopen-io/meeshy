@@ -71,6 +71,13 @@ export async function hasBlocked(
 }
 
 /**
+ * Above this many candidates, `getBlockedUserIdsAmong` reads the block relation
+ * instead of the list: Prisma turns `in` into a disjunction, whose cost grows
+ * faster than the list.
+ */
+const CANDIDATE_LIST_READ_MAX = 50;
+
+/**
  * Batched version of {@link isBlockedBetween} for filtering many candidates
  * against one user in a single round-trip (2 queries instead of N).
  *
@@ -85,6 +92,11 @@ export async function getBlockedUserIdsAmong(
   const ids = [...new Set(candidateIds)].filter((id) => id !== userId);
   if (ids.length === 0) {
     return new Set();
+  }
+
+  if (ids.length > CANDIDATE_LIST_READ_MAX) {
+    const related = await getBlockRelatedUserIds(prisma, userId);
+    return new Set(ids.filter((id) => related.has(id)));
   }
 
   const [blockedByCandidates, userRow] = await Promise.all([
@@ -132,18 +144,29 @@ export async function withoutBlockedRecipients(
 }
 
 /**
+ * Who blocked `userId`, read through the `User_blockedUserIds_idx` index.
+ *
+ * Deliberately raw: `findMany({ where: { blockedUserIds: { has } } })` becomes
+ * an `$expr: { $in }`, which no multikey index serves, so Mongo reads the whole
+ * collection. A failed read throws: an empty list would open the block.
+ */
+export async function findBlockerIds(prisma: Pick<PrismaClient, 'user'>, userId: string): Promise<string[]> {
+  const rows = (await prisma.user.findRaw({
+    filter: { blockedUserIds: { $oid: userId } },
+    options: { projection: { _id: 1 } },
+  })) as unknown as ReadonlyArray<{ readonly _id: { readonly $oid: string } }>;
+  return rows.map((row) => row._id.$oid);
+}
+
+/**
  * The FULL bidirectional block set for one user — every id that blocked them or
  * that they blocked — resolved without a candidate list.
  *
- * The sibling {@link getBlockedUserIdsAmong} narrows "who blocked me" with
- * `id: { in: candidateIds }`, which is the right shape while the candidates are
- * an AUDIENCE: one conversation's participants, one snapshot's contacts. It is
- * the wrong shape for a caller whose only candidate list is the entire connected
- * population, because the query then grows with the server rather than with the
- * question — and the caller pays it on every presence transition.
- *
- * This helper inverts that: the cost is bounded by the block relation itself
- * (`@@index([blockedUserIds])` on `User`), which is empty for almost everyone.
+ * For a caller whose only candidate list is the entire connected population, a
+ * query narrowed by candidates grows with the server rather than with the
+ * question — and the caller pays it on every presence transition. Here the cost
+ * is bounded by the block relation itself ({@link findBlockerIds}), which is
+ * empty for almost everyone.
  *
  * Intersecting the result with a live socket map is the caller's job and is what
  * makes the swap behaviour-preserving: an id in this set that owns no socket
@@ -154,16 +177,12 @@ export async function getBlockRelatedUserIds(
   prisma: Pick<PrismaClient, 'user'>,
   userId: string
 ): Promise<Set<string>> {
-  const [blockers, userRow] = await Promise.all([
-    prisma.user.findMany({
-      where: { blockedUserIds: { has: userId } },
-      select: { id: true },
-    }),
+  const [userRow, blockers] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { blockedUserIds: true } }),
+    findBlockerIds(prisma, userId),
   ]);
 
-  const related = new Set<string>();
-  for (const row of blockers) related.add(row.id);
+  const related = new Set<string>(blockers);
   for (const bid of (userRow?.blockedUserIds ?? []) as string[]) related.add(bid);
   related.delete(userId);
   return related;

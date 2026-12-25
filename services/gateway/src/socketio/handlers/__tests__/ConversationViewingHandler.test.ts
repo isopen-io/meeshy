@@ -2,6 +2,7 @@
  * « Est dans la conversation » (#8892) — le pair qui a l'écran de la
  * conversation ouvert et au premier plan porte un point couleur primaire.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler, MAX_PENDING_OPENINGS } from '../ConversationViewingHandler';
@@ -68,7 +69,7 @@ function makeWorld({
         return found ? { id: `p-${found.userId}`, displayName: found.userId, nickname: null } : null;
       }),
     },
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>().mockImplementation(async ({ where }: any) =>
         Object.keys(blocks)
           .filter(id => (blocks[id] ?? []).includes(where.blockedUserIds.has))
@@ -77,7 +78,7 @@ function makeWorld({
       findUnique: jest.fn<any>().mockImplementation(async ({ where }: any) => ({
         blockedUserIds: blocks[where.id] ?? [],
       })),
-    },
+    }),
   };
   const privacyPreferencesService = {
     shouldShowOnlineStatus: jest.fn<any>().mockImplementation(async (userId: string) => !hidesOnlineStatus.includes(userId)),

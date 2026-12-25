@@ -233,6 +233,9 @@ const withRevokeSessionsCatalog = <Screen,>(screen: Promise<Screen>) =>
     import('@/lib/i18n-revoke-sessions-catalog').then((m) => m.loadRevokeSessionsCatalog(currentInterfaceLanguage())),
   ]).then(([loaded]) => loaded);
 
+const withKernelCatalog = <Screen,>(screen: Promise<Screen>) =>
+  Promise.all([screen, import('@/lib/i18n-kernel').then((m) => m.loadKernelCatalog(currentInterfaceLanguage()))]).then(([loaded]) => loaded);
+
 const notificationsScreen = () =>
   Promise.all([
     import('@/routes/notifications'),
@@ -462,6 +465,7 @@ export const ROUTES = {
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
   /* MY KERNEL (#21480) — le lien des alertes d'échecs de code
      (`kernel-effects.ts`), jeton dans le fragment ; sous session, au clic. */
+  kernel: { pattern: '/kernel', screen: () => withKernelCatalog(import('@/routes/kernel')) },
   kernelDestroy: { pattern: '/kernel/destroy', screen: () => import('@/routes/kernel-destroy') },
   settingsNotifications: { pattern: '/settings/notifications', screen: () => import('@/routes/settings-notifications') },
   /* L'EXPORT DE DONNÉES (#6725) — la rangée « Exporter mes données » des

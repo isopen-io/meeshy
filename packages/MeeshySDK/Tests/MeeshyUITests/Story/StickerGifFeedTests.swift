@@ -18,21 +18,29 @@ struct StickerGifFeedTests {
         var failing = false
         var pages: [String: KlipyPage] = [:]
 
+        /// Joué pendant que le fournisseur répond.
+        private var meanwhile: (@MainActor @Sendable () async -> Void)?
+
         func fail() { failing = true }
+        func duringTheNextAnswer(_ act: @escaping @MainActor @Sendable () async -> Void) { meanwhile = act }
         func serve(_ key: String, _ page: KlipyPage) { pages[key] = page }
 
         func trending(_ kind: KlipyKind, page: Int) async throws -> KlipyPage {
-            try answer("trending:\(kind.rawValue):\(page)")
+            try await answer("trending:\(kind.rawValue):\(page)")
         }
 
         func search(_ kind: KlipyKind, query: String, page: Int) async throws -> KlipyPage {
-            try answer("search:\(kind.rawValue):\(query):\(page)")
+            try await answer("search:\(kind.rawValue):\(query):\(page)")
         }
 
         func reportShare(_ media: KlipyMedia, query: String?) async { shared.append((media.id, query)) }
 
-        private func answer(_ key: String) throws -> KlipyPage {
+        private func answer(_ key: String) async throws -> KlipyPage {
             calls.append(key)
+            if let act = meanwhile {
+                meanwhile = nil
+                await act()
+            }
             if failing { throw KlipyError.status(500) }
             return pages[key] ?? KlipyPage(items: [], page: 1, hasNext: false)
         }
@@ -73,6 +81,21 @@ struct StickerGifFeedTests {
         #expect(feed.items.map(\.id) == ["a", "b", "c"])
         await feed.loadMore()
         #expect(await provider.calls.count == 2)
+    }
+
+    @Test("le bas de l'ancienne grille, atteint pendant une nouvelle recherche, ne saute aucune page")
+    func reachingTheEndDuringANewSearchSkipsNothing() async {
+        let provider = Provider()
+        await provider.serve("trending:gifs:1", KlipyPage(items: [Self.media("a")], page: 1, hasNext: true))
+        await provider.serve("search:gifs:chat:1", KlipyPage(items: [Self.media("b")], page: 1, hasNext: true))
+        await provider.serve("search:gifs:chat:2", KlipyPage(items: [Self.media("c")], page: 2, hasNext: false))
+        let feed = StickerGifFeed(shelf: shelf(provider))
+        await feed.load(query: "", kind: .gifs)
+        await provider.duringTheNextAnswer { await feed.loadMore() }
+        await feed.load(query: "chat", kind: .gifs)
+        #expect(await provider.calls == ["trending:gifs:1", "search:gifs:chat:1"])
+        await feed.loadMore()
+        #expect(feed.items.map(\.id) == ["b", "c"])
     }
 
     @Test("le fournisseur injoignable dessine l'état d'erreur, pas une grille vide")

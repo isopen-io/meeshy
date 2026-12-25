@@ -4,6 +4,7 @@ import type { CallRecordingKind } from '@meeshy/shared/types/call-recording';
 import { notificationString, type NotificationStringKey } from '@meeshy/shared/utils/notification-strings';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language.js';
 import type { NotificationService } from './NotificationService.js';
+import { mapFanOut } from './notificationFanOutBudget.js';
 
 /**
  * « L'enregistrement de l'appel est prêt » (#8064) — produit une fois le
@@ -64,26 +65,24 @@ export async function notifyCallRecordingReady(
     messageId: params.messageId,
   };
 
-  const created = await Promise.all(
-    readers.map((reader) => {
-      const lang = recipientLanguage(reader, 'fr');
-      return deps.notifications.createNotification({
-        userId: reader.id,
-        type: 'call_recording_ready',
-        priority: 'normal',
-        lang,
-        content: notificationString(lang, READY_STRING[params.kind]),
-        actor: {
-          id: recorder.id,
-          username: recorder.username,
-          displayName: recorder.displayName,
-          avatar: recorder.avatar,
-        },
-        context,
-        metadata: { action: 'view_conversation', callType: params.kind, recordingKind: params.kind },
-        collapseId: `call-recording-${params.callSessionId}`,
-      });
-    }),
-  );
+  const created = await mapFanOut(readers, (reader) => {
+    const lang = recipientLanguage(reader, 'fr');
+    return deps.notifications.createNotification({
+      userId: reader.id,
+      type: 'call_recording_ready',
+      priority: 'normal',
+      lang,
+      content: notificationString(lang, READY_STRING[params.kind]),
+      actor: {
+        id: recorder.id,
+        username: recorder.username,
+        displayName: recorder.displayName,
+        avatar: recorder.avatar,
+      },
+      context,
+      metadata: { action: 'view_conversation', callType: params.kind, recordingKind: params.kind },
+      collapseId: `call-recording-${params.callSessionId}`,
+    });
+  });
   return created.filter(Boolean).length;
 }

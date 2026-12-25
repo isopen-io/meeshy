@@ -19,6 +19,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { geometryOf } from '@/lib/media/pending-geometry';
 
 import { previewUrlFor } from './attachment-preview-url';
+import { MEMORY_ONLY_PREVIEW } from '@/lib/api/ephemeral-cache';
 import type { GuestAttachmentKind } from '@meeshy/shared/types/guest-attachment-kind-rules';
 import { guestAttachmentVerdict, guestRefusalText } from './guest-attachment-policy';
 
@@ -45,6 +46,14 @@ export type PendingAttachment = {
   readonly audioKind?: AudioKind;
   /** L'appel manqué que cette messagerie suit (#21180) — posé seulement avec `audioKind = voicemail`. */
   readonly voicemailCallId?: string;
+} & PendingMark;
+
+/** Ce qu'une pièce prise dans mon espace Meeshy porte de plus ; jamais dans la bulle, jamais au serveur. */
+export type PendingMark = {
+  /** Le média dont elle vient : le panneau la numérote et la retire par lui. */
+  readonly sourceKey?: string;
+  /** Sortie du Kernel : ni le brouillon ni la file d'envoi ne l'écrivent sur l'appareil. */
+  readonly memoryOnly?: true;
 };
 
 export type PendingProvenance = Pick<PendingAttachment, 'origin' | 'audioKind' | 'voicemailCallId'>;
@@ -78,7 +87,7 @@ function typedAsItsMedia(file: File): File {
 
 export function pendingAttachmentOf(
   source: File,
-  opts?: { readonly durationMs?: number } & PendingProvenance,
+  opts?: { readonly durationMs?: number } & PendingProvenance & PendingMark,
 ): PendingAttachment {
   counter += 1;
   const file = typedAsItsMedia(source);
@@ -90,8 +99,16 @@ export function pendingAttachmentOf(
     size: file.size,
     ...(opts?.durationMs === undefined ? {} : { durationMs: opts.durationMs }),
     ...provenanceOf({ ...opts, audioKind: declaredAudioKindOf(file, opts) }),
+    ...markOf(opts),
   };
 }
+
+export const isMemoryOnly = ({ memoryOnly }: PendingMark): boolean => memoryOnly === true;
+
+const markOf = (source: PendingMark | undefined): PendingMark => ({
+  ...(source?.sourceKey === undefined ? {} : { sourceKey: source.sourceKey }),
+  ...(source?.memoryOnly === undefined ? {} : { memoryOnly: source.memoryOnly }),
+});
 
 const FILE_ORIGINS: ReadonlySet<DeclarableOrigin> = new Set(['imported', 'pasted']);
 
@@ -184,6 +201,7 @@ export function acceptPendingFiles(params: {
    * sur ses droits instantanés (#10029), et le refus nomme ce qui passe. */
   readonly guest?: { readonly kinds: readonly GuestAttachmentKind[]; readonly language: InterfaceLanguage };
   readonly origin?: DeclarableOrigin;
+  readonly markOf?: (file: File) => PendingMark;
   /** La langue d'interface dans laquelle le refus se DIT (#22103) — `fr`, celle du HTML statique, à défaut. */
   readonly language?: InterfaceLanguage;
 }): { readonly list: readonly PendingAttachment[]; readonly refusal?: string } {
@@ -222,7 +240,7 @@ export function acceptPendingFiles(params: {
   );
 
   const list = tri.retenus.reduce(
-    (acc, file) => addPendingAttachment(acc, pendingAttachmentOf(file, provenanceOf(params))),
+    (acc, file) => addPendingAttachment(acc, pendingAttachmentOf(file, { ...provenanceOf(params), ...params.markOf?.(file) })),
     params.current,
   );
   if (list.length < params.current.length + tri.retenus.length) {
@@ -268,7 +286,7 @@ export function replacePendingAttachment(
   file: File,
 ): readonly PendingAttachment[] {
   if (!list.some((a) => a.localId === localId)) return list;
-  return list.map((a) => (a.localId === localId ? pendingAttachmentOf(file, provenanceOf(a)) : a));
+  return list.map((a) => (a.localId === localId ? pendingAttachmentOf(file, { ...provenanceOf(a), ...markOf(a) }) : a));
 }
 
 /**
@@ -316,6 +334,7 @@ export function attachmentPreviewOf(pending: PendingAttachment): Attachment {
     // pour que le type soit habité, jamais pour être affichés.
     uploadedBy: '',
     createdAt: new Date().toISOString(),
+    ...(isMemoryOnly(pending) ? MEMORY_ONLY_PREVIEW : {}),
     ...(pending.durationMs === undefined ? {} : { duration: pending.durationMs }),
     ...(shape === undefined ? {} : { width: shape.width, height: shape.height }),
     ...(shape?.thumbHash === undefined ? {} : { thumbHash: shape.thumbHash }),

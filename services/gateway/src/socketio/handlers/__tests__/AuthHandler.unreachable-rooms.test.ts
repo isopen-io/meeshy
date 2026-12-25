@@ -35,6 +35,7 @@ import jwt from 'jsonwebtoken';
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: { auth: {}, headers: {} },
   emit: jest.fn(),
   join: jest.fn(),
@@ -206,6 +207,7 @@ describe('AuthHandler — joignabilité par conversation (#16687)', () => {
     } as any);
 
     await authHandler.handleTokenAuthentication(createMockSocket({
+      connected: true,
       handshake: { auth: { sessionToken: 'anon-session-123' } },
       // Même raison que ci-dessus (#20817) : seule la room de conversation
       // échoue, sans quoi l'invité serait REFUSÉ et n'aurait aucun marqueur à

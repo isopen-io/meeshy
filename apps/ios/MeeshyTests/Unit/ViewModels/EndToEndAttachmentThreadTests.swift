@@ -302,6 +302,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
 
         let accepted = await sender.thread.send(outgoing).isAccepted
         XCTAssertTrue(accepted)
+        XCTAssertEqual(sender.e2ee.deliveredContents.last?.attachments?.map(\.protection), [E2EEAttachmentProtection(MessageProtectionIntent.none)], "rien d'armé se dit aussi (#26446)")
         await eventually("à l'accusé, la bulle lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }
 
         let ackedId = "000000000000000000000001"
@@ -332,6 +333,7 @@ final class EndToEndAttachmentThreadTests: XCTestCase {
         XCTAssertEqual(sent.text, legend)
         XCTAssertEqual(sent.clientMessageId, sender.tempId)
         let pointer = try XCTUnwrap(sent.attachments?.first)
+        XCTAssertEqual(pointer.protection, E2EEAttachmentProtection(MessageProtectionIntent(isViewOnce: true)), "la protection part scellée (#26446)")
         let blob = try XCTUnwrap(sender.blobs.stored[pointer.id])
         XCTAssertEqual(try E2EEAttachmentCipher.open(blob, with: pointer.secret), sender.photo)
         await eventually("la bulle renvoyée lit la pièce du coffre") { showsSealedPhoto(sender.tempId, sender) }

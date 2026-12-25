@@ -26,13 +26,13 @@ private fun redPng(): ByteArray {
     }
 }
 
-internal fun thumbnailEntry(id: String, category: KernelCategory) = KernelEntry(
+internal fun thumbnailEntry(id: String, category: KernelCategory, thumbnail: ByteArray? = redPng()) = KernelEntry(
     id = id,
     row = KernelItemRow(
         id = id, clientItemId = "client-$id", category = category, cipherSize = 1, partCount = 1,
         encryptedManifest = "manifest", wrappedDek = "dek", createdAt = "2026-12-18T10:00:00Z",
     ),
-    manifest = KernelManifest(name = "$id.png", mimeType = "image/png", plainSize = 1, thumbnail = redPng()),
+    manifest = KernelManifest(name = "$id.png", mimeType = "image/png", plainSize = 1, thumbnail = thumbnail),
 )
 
 internal fun thumbnailLibrary(vararg entries: KernelEntry, listing: Set<KernelCategory> = emptySet()) =

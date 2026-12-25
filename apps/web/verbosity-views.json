@@ -348,6 +348,10 @@
       "path": "/help"
     },
     {
+      "name": "kernel",
+      "path": "/kernel"
+    },
+    {
       "name": "l-token",
       "path": "/l/:token",
       "uncovered": "route paramétrée sans identifiant de fixture désigné"

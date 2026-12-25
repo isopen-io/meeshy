@@ -48,6 +48,8 @@ class MessageForwardService @Inject constructor(
             forwardedFromConversationId = share.forwardedFromConversationId?.takeIf { internal && it.isNotBlank() },
             forwardedAttachmentIds = share.forwardedAttachmentIds?.takeIf { internal },
             effects = MessageEffects(flags = share.effectFlags, ephemeralDuration = share.ephemeralDuration),
+            messageType = share.messageType,
+            sticker = share.sticker,
             clientMessageId = clientMessageId,
             copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
         )

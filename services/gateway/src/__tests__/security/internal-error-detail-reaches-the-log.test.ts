@@ -44,10 +44,11 @@
  * > la classe fermée.
  *
  * Ce témoin mesure donc la forme de PRODUCTION (`logger.error(msg, error)`) en
- * plus des formes de `logError` et de l'`enhancedLogger`, les deux qui PERDENT
- * comprises — les figer est ce qui empêche de les réintroduire en croyant
- * qu'elles marchent. Il garde des FORMES, pas des SITES : l'inventaire des
- * sites du paquet est porté par #24803.
+ * plus des formes de `logError` et de l'`enhancedLogger`. Il garde des FORMES,
+ * pas des SITES : l'inventaire des sites du paquet est porté par #24803.
+ *
+ * L'`enhancedLogger` perdait encore la cause ENVELOPPÉE (`{ error }`) :
+ * réparé à la racine lui aussi, dans `redactPII` (#26451).
  *
  * @jest-environment node
  */
@@ -174,7 +175,7 @@ describe('la forme de PRODUCTION — `logger.error(message, error)`', () => {
   });
 });
 
-describe('enhancedLogger — la POSITION de la cause décide de ce qui est écrit', () => {
+describe('enhancedLogger — la cause est écrite, quelle que soit sa position', () => {
   let capture: ReturnType<typeof captureLogs>;
 
   beforeEach(() => {
@@ -203,18 +204,14 @@ describe('enhancedLogger — la POSITION de la cause décide de ce qui est écri
     expect(written).toContain('c-1');
   });
 
-  it('PERD le détail quand la cause est ENVELOPPÉE dans le contexte (`{ error }`)', () => {
+  it('la cause ENVELOPPÉE dans le contexte (`{ error }`) survit aussi (#26451)', () => {
     const logger = enhancedLogger.child({ module: 'Probe' });
 
     logger.error('boom', { error: new Error(SENTINELLE) });
 
-    // `error instanceof Error` est faux pour l'enveloppe, donc rien n'est
-    // dépouillé — la forme s'exécute et n'écrit pas la cause.
     const written = capture.lines();
-    // D'ABORD : le puits a-t-il parlé ? Sans cette ligne, le témoin passe aussi
-    // quand il écoute le mauvais puits — ce qui est arrivé à son premier jet.
     expectSinkSpoke(written);
     expect(written).toContain('boom');
-    expect(written).not.toContain(SENTINELLE);
+    expect(written).toContain(SENTINELLE);
   });
 });

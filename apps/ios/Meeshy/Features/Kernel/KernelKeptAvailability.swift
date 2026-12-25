@@ -1,6 +1,9 @@
+import Combine
 import Foundation
 import MeeshySDK
 import os
+import SwiftUI
+import UIKit
 
 /// **Ce serveur sait-il garder un message ?** (#26055) — appris de l'état du coffre (`KernelStatus.keepsMessages`), jamais
 /// demandé pendant qu'un menu s'ouvre. Clé = l'origine du serveur, comme `GatewayCapabilityMemory` : un autre n'en
@@ -49,13 +52,40 @@ nonisolated final class KernelKeptAvailability: Sendable {
     }
 
     /// À l'ouverture d'une conversation : l'état du coffre se lit une fois si l'on ne sait pas encore, pour que
-    /// l'entrée soit là au premier appui long. Jamais pour un invité, ni sans Kernel.
+    /// l'entrée soit là au premier appui long. Le Kernel lui-même peut n'être pas connu : tant que personne n'a ouvert ses
+    /// réglages, cette lecture l'apprend aussi. Jamais pour un invité, ni sur un serveur connu pour ne pas l'avoir.
     @MainActor
-    func learnIfUnknown(isRegistered: Bool, kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+    func learnIfUnknown(isRegistered: Bool, kernel: GatewayCapabilityVerdict = KernelEntryAvailability.known(),
                         origin: String = GatewayCapabilityMemory.currentOrigin,
                         readStatus: @MainActor () async -> KernelStatus? = { try? await KernelService.shared.status() }) async {
-        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
+        guard KernelEntryAvailability.offersKeep(kernelAvailable: kernel != .absent, isRegistered: isRegistered),
+              kernel == .unknown || verdict(origin: origin) == .unknown, let status = await readStatus() else { return }
         learn(status, origin: origin)
+    }
+}
+
+/// Posé une fois à la racine : une publication se garde depuis le fil, un réel ou une story, sans qu'aucune conversation ait
+/// été ouverte. Le serveur s'apprend donc dès qu'un compte est là, et tant qu'il reste inconnu, au retour du réseau ou de
+/// l'app : une lecture manquée hors ligne laissait « Ajouter au Kernel » absent jusqu'à la relance.
+struct KernelKeptLearner: ViewModifier {
+    @State private var occasions = Self.occasions(accounts: KernelBackgroundKeep.activeAccounts(), network: NetworkMonitor.shared)
+
+    /// Un lancement en réunit plusieurs : une seule question part.
+    static func occasions(accounts: AnyPublisher<String?, Never>, network: any NetworkMonitorProviding, center: NotificationCenter = .default,
+                          settle: RunLoop.SchedulerTimeType.Stride = .milliseconds(300)) -> AnyPublisher<Void, Never> {
+        Publishers.Merge3(
+            accounts.filter { $0 != nil }.map { _ in },
+            // Livré hors du fil principal.
+            network.isOfflinePublisher.receive(on: RunLoop.main).filter { !$0 }.map { _ in },
+            center.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in }
+        )
+        .debounce(for: settle, scheduler: RunLoop.main)
+        .eraseToAnyPublisher()
+    }
+
+    func body(content: Content) -> some View {
+        content.onReceive(occasions) {
+            Task { await KernelKeptAvailability.shared.learnIfUnknown(isRegistered: KernelEntryAvailability.accountIsRegistered) }
+        }
     }
 }

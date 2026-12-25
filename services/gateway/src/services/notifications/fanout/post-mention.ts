@@ -7,6 +7,7 @@ import { notificationLogger } from '../../../utils/logger-enhanced';
 import { textSynthesis } from '../content-synthesis';
 import type { FanoutDependencies } from './dependencies';
 import { mentionReceivers } from './entourage';
+import { settleFanOut } from '../notificationFanOutBudget';
 
 export type PostMentionFanoutParams = {
   postId: string;
@@ -104,7 +105,7 @@ export async function createPostMentionNotificationsBatch(
     avatar: poster.avatar,
   };
 
-  const tasks: Array<Promise<unknown>> = [];
+  const tasks: Array<() => Promise<unknown>> = [];
 
   for (const userId of audience) {
     if (userId === params.posterId) continue;
@@ -120,7 +121,7 @@ export async function createPostMentionNotificationsBatch(
       continue;
     }
 
-    tasks.push(
+    tasks.push(() =>
       deps.createNotification({
         userId,
         type: 'user_mentioned',
@@ -144,5 +145,5 @@ export async function createPostMentionNotificationsBatch(
 
   // createNotification ne rejette jamais (catch interne + log du userId
   // exact) : attendre les tasks suffit, pas de gestion rejected ici.
-  await Promise.allSettled(tasks);
+  await settleFanOut(tasks);
 }

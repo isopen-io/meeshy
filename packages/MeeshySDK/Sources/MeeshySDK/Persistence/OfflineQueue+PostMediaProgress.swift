@@ -103,7 +103,8 @@ extension CreatePostPayload {
             commentsDisabled: commentsDisabled,
             communityId: communityId,
             uploadedMedia: acquis,
-            originPosition: originPosition
+            originPosition: originPosition,
+            allowKeeping: allowKeeping
         )
     }
 }

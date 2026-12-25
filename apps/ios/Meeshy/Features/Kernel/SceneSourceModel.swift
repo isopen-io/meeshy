@@ -137,8 +137,6 @@ final class SceneSourceModel: ObservableObject {
     @Published private(set) var servedQuery = ""
     /// Un genre montré a encore une page à lire.
     @Published private(set) var hasMore = false
-    /// Les scènes que l'appui long offre au Kernel, indexées par publication (K4 · D).
-    private(set) var keepable: [String: MeeshySpaceSection] = [:]
     private(set) var kinds: [KernelService.SceneKind] = []
     /// La recherche demandée ; vide, toutes les publications.
     private(set) var query = ""
@@ -279,7 +277,6 @@ final class SceneSourceModel: ObservableObject {
     private func apply(_ next: SourcesPhase<KernelService.SceneMedia>, answering needle: String? = nil) {
         if let needle, case .loaded = next { servedQuery = needle }
         let grouped = MeeshySpaceSections.months(next.items)
-        keepable = PublicationKernelKeep.keepableScenes(grouped)
         phase = next
         months = grouped
     }

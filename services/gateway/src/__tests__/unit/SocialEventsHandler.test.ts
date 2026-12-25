@@ -28,6 +28,7 @@ function createMockIO() {
   const mockTo = jest.fn().mockReturnValue({ emit: mockEmit, except: mockExcept });
   return { to: mockTo, emit: mockEmit, except: mockExcept };
 }
+const roomsNamed = (io: ReturnType<typeof createMockIO>) => io.to.mock.calls.flat(2);
 
 function createMockPrisma() {
   return {
@@ -137,11 +138,7 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastPostCreated(post, AUTHOR_ID);
 
-      // Should emit to FRIEND_1, FRIEND_2, and AUTHOR_ID (3 total)
-      expect(mockIO.to).toHaveBeenCalledTimes(3);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toEqual([ROOMS.feed(FRIEND_1), ROOMS.feed(FRIEND_2), ROOMS.feed(AUTHOR_ID)]);
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.POST_CREATED, { post });
     });
 
@@ -180,7 +177,7 @@ describe('SocialEventsHandler', () => {
       expect(rooms).toEqual(expect.arrayContaining([ROOMS.feed(FRIEND_1), ROOMS.feed(FRIEND_2), ROOMS.post('post-77')]));
       expect(rooms).not.toContain(ROOMS.feed(AUTHOR_ID));
       expect(mockIO.except.mock.calls.flat(2)).toContain(ROOMS.feed(AUTHOR_ID)); // #20430 — la PROPRIÉTÉ, pas l'orthographe de l'argument
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
       expect(mockIO.emit).toHaveBeenCalledTimes(2);
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.POST_UPDATED, { post });
     });
@@ -289,7 +286,7 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastPostReposted(data, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledTimes(3);
+      expect(roomsNamed(mockIO)).toEqual([ROOMS.feed(FRIEND_1), ROOMS.feed(FRIEND_2), ROOMS.feed(AUTHOR_ID)]);
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.POST_REPOSTED, data);
     });
   });
@@ -300,7 +297,7 @@ describe('SocialEventsHandler', () => {
 
       // Personnel : seul l'utilisateur qui a bookmarké le reçoit (toutes ses sessions/vues).
       expect(mockIO.to).toHaveBeenCalledTimes(1);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(VIEWER_ID));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(VIEWER_ID));
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.POST_BOOKMARKED, {
         postId: 'post-1',
         bookmarked: true,
@@ -319,8 +316,8 @@ describe('SocialEventsHandler', () => {
     it('should NOT emit to friends', () => {
       handler.broadcastPostBookmarked({ postId: 'post-1', bookmarked: true }, VIEWER_ID);
 
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
   });
 
@@ -334,10 +331,7 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastStoryCreated(story, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledTimes(3);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toEqual([ROOMS.feed(FRIEND_1), ROOMS.feed(FRIEND_2), ROOMS.feed(AUTHOR_ID)]);
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.STORY_CREATED, { story });
     });
 
@@ -349,10 +343,10 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastStoryCreated(story, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed('co-1'));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed('co-1'));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
   });
 
@@ -392,7 +386,7 @@ describe('SocialEventsHandler', () => {
       handler.broadcastStoryViewed(data, AUTHOR_ID, []);
 
       expect(mockIO.to).toHaveBeenCalledTimes(1);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.STORY_VIEWED, data);
     });
 
@@ -406,8 +400,8 @@ describe('SocialEventsHandler', () => {
 
       handler.broadcastStoryViewed(data, AUTHOR_ID, []);
 
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
   });
 
@@ -443,7 +437,7 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastStatusCreated(status, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledTimes(3);
+      expect(roomsNamed(mockIO)).toEqual([ROOMS.feed(FRIEND_1), ROOMS.feed(FRIEND_2), ROOMS.feed(AUTHOR_ID)]);
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.STATUS_CREATED, { status });
     });
   });
@@ -454,9 +448,9 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastPostCreated(post, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
 
     it('broadcastPostCreated for an ONLY post reaches only the allow-listed friend', async () => {
@@ -464,8 +458,8 @@ describe('SocialEventsHandler', () => {
 
       await handler.broadcastPostCreated(post, AUTHOR_ID);
 
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
 
     it('broadcastPostLiked for an EXCEPT post skips the excluded friend feed (post room still reached)', async () => {
@@ -684,8 +678,8 @@ describe('SocialEventsHandler', () => {
       handler.broadcastCommentLiked(data, commentAuthorId, []);
 
       expect(mockIO.to).toHaveBeenCalledTimes(2);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(commentAuthorId));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.post('post-1'));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(commentAuthorId));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.post('post-1'));
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.COMMENT_LIKED, data);
     });
 
@@ -700,8 +694,8 @@ describe('SocialEventsHandler', () => {
 
       handler.broadcastCommentLiked(data, AUTHOR_ID, []);
 
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_1));
-      expect(mockIO.to).not.toHaveBeenCalledWith(ROOMS.feed(FRIEND_2));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_1));
+      expect(roomsNamed(mockIO)).not.toContain(ROOMS.feed(FRIEND_2));
     });
   });
 
@@ -848,10 +842,7 @@ describe('SocialEventsHandler', () => {
       await handler.broadcastPostCreated(post, AUTHOR_ID);
 
       // Should emit to friend-A, friend-B, and AUTHOR_ID
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed('friend-A'));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed('friend-B'));
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
-      expect(mockIO.to).toHaveBeenCalledTimes(3);
+      expect(roomsNamed(mockIO)).toEqual([ROOMS.feed('friend-A'), ROOMS.feed('friend-B'), ROOMS.feed(AUTHOR_ID)]);
     });
   });
 
@@ -868,7 +859,7 @@ describe('SocialEventsHandler', () => {
 
       // Should still emit to the author even when friends lookup fails
       expect(mockIO.to).toHaveBeenCalledTimes(1);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
       expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.POST_CREATED, { post });
     });
 
@@ -889,7 +880,7 @@ describe('SocialEventsHandler', () => {
 
       // Only the author feed
       expect(mockIO.to).toHaveBeenCalledTimes(1);
-      expect(mockIO.to).toHaveBeenCalledWith(ROOMS.feed(AUTHOR_ID));
+      expect(roomsNamed(mockIO)).toContain(ROOMS.feed(AUTHOR_ID));
     });
   });
 

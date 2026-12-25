@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 
@@ -63,14 +64,14 @@ const ENVOYEE = 'aaaaaaaaaaaaaaaaaaaaaaa2';
 
 async function monter(lecteur: Record<string, unknown>, lignes?: () => Array<Record<string, unknown>>) {
   const prisma = {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn<any>(async () => []),
       findFirst: jest.fn<any>(async () => null),
       findUnique: jest.fn<any>(async (args: any) => {
         if (args?.where?.id === MOI) return { blockedUserIds: [], ...lecteur };
         return { id: AUTRE, deactivatedAt: null, blockedUserIds: [] };
       }),
-    },
+    }),
     // #19362 — le réglage « accepter les demandes » de la cible, lu à l'envoi.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },

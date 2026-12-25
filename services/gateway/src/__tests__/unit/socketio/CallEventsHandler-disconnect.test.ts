@@ -97,6 +97,7 @@ import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CallStatus, CallEndReason } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -197,11 +198,11 @@ function makeSocket() {
 
 function makeIo(rooms?: Map<string, Set<string>>) {
   const roomEmit = jest.fn<any>();
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: roomEmit }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
     ...(rooms ? { sockets: { adapter: { rooms } } } : {}),
-  };
+  });
   return { io, roomEmit };
 }
 
@@ -364,7 +365,7 @@ describe('CallEventsHandler — disconnect handler force-cleanup', () => {
       const staleSocket = { id: 'stale-device', leave: jest.fn() };
       const roomEmit = jest.fn();
       let callRoomFetchCount = 0;
-      const io = {
+      const io = withLocalRooms({
         to: jest.fn().mockReturnValue({ emit: roomEmit }),
         in: jest.fn((room: string) => {
           if (room === ROOMS.call(CALL_ID)) {
@@ -373,7 +374,7 @@ describe('CallEventsHandler — disconnect handler force-cleanup', () => {
           }
           return { fetchSockets: jest.fn().mockResolvedValue([]) };
         }),
-      };
+      });
 
       const handler = new CallEventsHandler(prisma);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
@@ -448,13 +449,13 @@ describe('CallEventsHandler — disconnect handler force-cleanup', () => {
       const prisma = makePrisma();
       const { socket, handlers } = makeSocket();
       const roomEmit = jest.fn();
-      const io = {
+      const io = withLocalRooms({
         to: jest.fn().mockReturnValue({ emit: roomEmit }),
         // getUserId in these tests always resolves to USER_ID regardless of
         // socket id, so any non-empty fetchSockets result for the call room
         // reads as "this user is still in the call room".
         in: jest.fn().mockReturnValue({ fetchSockets: jest.fn().mockResolvedValue([{ id: 'still-in-call-room' }]) }),
-      };
+      });
 
       const handler = new CallEventsHandler(prisma);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
@@ -902,7 +903,7 @@ describe('CallEventsHandler — disconnect handler force-cleanup', () => {
       // "user reconnected" and aborts the whole path). Only the 3rd check —
       // the eviction call itself — should see the straggling socket.
       let callRoomFetchCount = 0;
-      const io = {
+      const io = withLocalRooms({
         to: jest.fn().mockReturnValue({ emit: roomEmit }),
         in: jest.fn((room: string) => {
           if (room === ROOMS.call(CALL_ID)) {
@@ -911,7 +912,7 @@ describe('CallEventsHandler — disconnect handler force-cleanup', () => {
           }
           return { fetchSockets: jest.fn().mockResolvedValue([]) };
         }),
-      };
+      });
 
       const handler = new CallEventsHandler(prisma);
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);

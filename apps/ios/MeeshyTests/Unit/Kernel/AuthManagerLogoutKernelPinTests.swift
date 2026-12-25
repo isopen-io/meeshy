@@ -1,8 +1,11 @@
+import Combine
 import Foundation
 import XCTest
+@testable import Meeshy
 @testable import MeeshySDK
 
-/// #25158 — une déconnexion efface ce que l'appareil retenait pour ajouter au Kernel sans code ; changer de compte ne l'efface pas.
+/// #25158 — une déconnexion efface ce que l'appareil retenait pour ajouter au Kernel sans code ; changer de compte ne l'efface pas,
+/// mais révoque la session du Kernel sous le jeton du compte qui sort (#23677).
 /// Ici et non dans le SDK : une sortie de session touche le centre de notifications, que seul un hôte d'application résout.
 @MainActor
 final class AuthManagerLogoutKernelPinTests: XCTestCase {
@@ -19,6 +22,9 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         originalAuthToken = APIClient.shared.authToken
         originalKeychain = AuthManager.shared.keychain
         AuthManager.shared.keychain = PerAccountKeychain()
+        // L'app hôte a pu reprendre une session au lancement : `applySession` refuserait d'en poser une autre par-dessus.
+        AuthManager.shared.isAuthenticated = false
+        AuthManager.shared.currentUser = nil
     }
 
     override func tearDown() async throws {
@@ -52,6 +58,132 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         let pins = try openSession("compte-a")
         await AuthManager.shared.leaveActiveSession(endingIt: false)
         XCTAssertNotNil(pins.pin(for: "compte-a"))
+    }
+
+    // MARK: - #23677 — la bascule révoque la session du Kernel sous le compte qui sort
+
+    /// Le crochet tourne après la garde, dans l'ordre d'inscription : ce qu'il voit est l'état juste avant que le jeton ne s'efface.
+    func test_switchingAccountDuringAKeep_revokesTheKernelSession_whileTheTokenStillLives() async throws {
+        _ = try openSession("compte-a")
+        let (model, service) = try await openedKernel()
+        let keeper = KernelBackgroundKeep(center: NotificationCenter(), owner: { "compte-a" }, accounts: Empty<String?, Never>().eraseToAnyPublisher(),
+                                          sessionEnding: nil, released: { _ in })
+        let witness = ExitWitness(of: service)
+        await service.hold(.uploadPart)
+        let media = KernelIncoming(data: Data(repeating: 3, count: 32), name: "plage.jpg", mimeType: "image/jpeg", category: .image, source: "conversation")
+        let keeping = keeper.keep([media], from: 0, with: model)
+        await service.untilWaiting(at: .uploadPart)
+
+        await AuthManager.shared.leaveActiveSession(endingIt: false)
+
+        XCTAssertEqual(witness.seen, [ExitWitness.Seen(token: "jeton", revoked: ["session-1"])])
+        XCTAssertNil(APIClient.shared.authToken)
+        XCTAssertFalse(model.isReadable(.image))
+        await service.release(.uploadPart)
+        await keeping.value
+        XCTAssertFalse(keeper.isKeeping)
+    }
+
+    func test_switchingAccount_revokesAKernelHeldForTheChats_whileTheTokenStillLives() async throws {
+        _ = try openSession("compte-a")
+        let (model, service) = try await openedKernel()
+        let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil)
+        let witness = ExitWitness(of: service)
+        lingering.leave(model, stay: .fifteenMinutes)
+
+        await AuthManager.shared.leaveActiveSession(endingIt: false)
+
+        XCTAssertEqual(witness.seen, [ExitWitness.Seen(token: "jeton", revoked: ["session-1"])])
+        XCTAssertFalse(model.isOpen)
+        XCTAssertFalse(lingering.isHolding)
+    }
+
+    /// La bannière d'un autre compte touchée pendant que le Kernel est à l'écran : personne ne l'avait quitté.
+    func test_leavingTheAccount_revokesAKernelOpenOnScreen_whileTheTokenStillLives() async throws {
+        for ending in [false, true] {
+            _ = try openSession("compte-a")
+            let (model, service) = try await openedKernel()
+            let witness = ExitWitness(of: service, on: ending ? .shared : .suspending)
+
+            await AuthManager.shared.leaveActiveSession(endingIt: ending)
+
+            XCTAssertEqual(witness.seen, [ExitWitness.Seen(token: "jeton", revoked: ["session-1"])], "session finie : \(ending)")
+            XCTAssertFalse(model.isOpen)
+        }
+    }
+
+    /// Une ouverture en vol quand le compte change : la session qui arrive trop tard se révoque sous le même jeton.
+    func test_switchingAccountDuringAnUnlock_revokesTheLateSession_whileTheTokenStillLives() async throws {
+        _ = try openSession("compte-a")
+        let (model, service) = try await openedKernel()
+        await model.leave().value
+        await service.hold(.unlockFinish)
+        let unlocking = Task { await model.unlock(code: "code-du-kernel-1") }
+        await service.untilWaiting(at: .unlockFinish)
+        let witness = ExitWitness(of: service)
+
+        let leaving = Task { await AuthManager.shared.leaveActiveSession(endingIt: false) }
+        try await Task.sleep(for: .milliseconds(50))
+        await service.release(.unlockFinish)
+        await leaving.value
+        _ = await unlocking.value
+
+        XCTAssertEqual(witness.seen, [ExitWitness.Seen(token: "jeton", revoked: ["session-1", "session-1"])])
+        XCTAssertFalse(model.isOpen)
+    }
+
+    /// Un réseau qui avale les paquets ne bloque ni la bascule ni la déconnexion : la révocation retenue s'annule.
+    func test_leavingTheAccount_onAStalledNetwork_endsAnyway() async throws {
+        for ending in [false, true] {
+            _ = try openSession("compte-a")
+            let (model, service) = try await openedKernel()
+            let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher())
+            await service.hold(.lock)
+            lingering.leave(model, stay: .fifteenMinutes)
+            let left = expectation(description: "sortie, session finie : \(ending)")
+
+            let leaving = Task {
+                await AuthManager.shared.leaveActiveSession(endingIt: ending)
+                left.fulfill()
+            }
+            await fulfillment(of: [left], timeout: 20)
+            await service.release(.lock)
+            await leaving.value
+
+            XCTAssertNil(APIClient.shared.authToken)
+            XCTAssertFalse(model.isOpen)
+        }
+    }
+
+    private func openedKernel() async throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
+                                        grant: try KernelPanelLockTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(),
+                                                                              ownCode: [], target: "VAULT"))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks(), account: { "compte-a" })
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        return (model, service)
+    }
+}
+
+/// Ce qu'on voit du compte qui sort, une fois passés les crochets inscrits avant lui.
+@MainActor
+private final class ExitWitness {
+    struct Seen: Equatable {
+        let token: String?
+        let revoked: [String]
+    }
+
+    nonisolated deinit {}
+    private(set) var seen: [Seen] = []
+
+    init(of service: MockKernelService, on exit: SessionEndingHooks = .suspending) {
+        exit.add { [weak self] in
+            let revoked = await service.lockedSessions
+            self?.seen.append(Seen(token: APIClient.shared.authToken, revoked: revoked))
+        }
     }
 }
 

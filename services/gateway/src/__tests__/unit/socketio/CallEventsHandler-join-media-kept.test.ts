@@ -71,6 +71,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { socketJoinCallSchema } from '../../../validation/call-schemas';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const JOINER_ID = 'user-joiner-abc';
 const PEER_ID = 'user-peer-xyz';
@@ -106,10 +107,10 @@ async function join(declaration: Record<string, unknown>, { rejoined = true }: {
   });
   const sockets = [JOINER_SOCKET, PEER_SOCKET].map((id) => ({ id, leave: jest.fn<any>(), emit: jest.fn<any>() }));
   const [, peer] = sockets;
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn<any>() }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue(sockets) }),
-  };
+  });
   const handlers: Record<string, (...args: any[]) => any> = {};
   const socket = {
     id: JOINER_SOCKET,

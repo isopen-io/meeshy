@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="kernel_attempt_succeeded">ناجحة</string>
-    <string name="kernel_attempt_failed">فاشلة</string>
-    <string name="kernel_journal_loading">جارٍ تحميل سجل المحاولات</string>
     <string name="kernel_keep_device_memory">لا يملك هذا الهاتف ذاكرة حرة كافية لإضافة هذا الملف الآن.</string>
     <string name="kernel_error_password_not_set">لا توجد كلمة مرور لحسابك بعد. أنشئ واحدة لمحو Kernel.</string>
     <string name="kernel_error_too_many_attempts">محاولات كثيرة جدًا. أعد المحاولة بعد ساعة.</string>
@@ -10,7 +7,6 @@
     <string name="kernel_keep_line_preview">معاينة</string>
     <string name="kernel_keep_line_remove">إزالة</string>
     <string name="kernel_keep_line_removeNamed">إزالة %1$s</string>
-    <string name="kernel_attempt_interrupted">فتح متقطع</string>
     <string name="kernel_pause_interrupted">انقطعت عدة محاولات فتح. لا يتغير عدد محاولاتك المتبقية.</string>
     <string name="kernel_error_interrupted">انقطعت عملية فتح. أعد المحاولة بعد قليل.</string>
     <string name="kernel_error_in_progress">هناك عملية فتح أخرى جارية بالفعل. أعد المحاولة بعد قليل.</string>

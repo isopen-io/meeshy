@@ -233,8 +233,7 @@ export async function messagesRoutes(fastify: FastifyInstance) {
         by: ['senderId'],
         where: {
           createdAt: { gte: startDate },
-          deletedAt: null,
-          senderId: { not: null }
+          deletedAt: null
         },
         _count: {
           id: true

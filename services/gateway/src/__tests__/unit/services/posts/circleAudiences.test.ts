@@ -12,6 +12,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { filterPostConsumers } from '../../../../services/posts/postAudience';
 import {
@@ -88,7 +89,7 @@ const world = (extra: { readonly dmContacts?: readonly string[]; readonly relati
     // `findMany` et `findUnique` GARDENT la réponse de #20679 ; le délégué n'apporte que
     // `findFirst`, que le verdict unitaire de la porte de consommation interroge pour lire le
     // blocage (#20717) — ce monde n'en porte aucun.
-    user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
+    user: withBlockRawRead({ ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) }),
     communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     participant: {
       findMany: participantFindMany,
@@ -325,7 +326,7 @@ describe('les cercles du lecteur — loadFeedCircles et les filtres qui les lise
       ...store.prisma,
       // Même monde côté LECTEUR : `usableAccountsOf` de #20679 est gardé, le délégué n'ajoute que
       // le `findFirst` du verdict unitaire (#20717).
-      user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) },
+      user: withBlockRawRead({ ...noBlockUserDelegate(), findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })) }),
       communityMember: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
       participant: { findMany: jest.fn<any>(async () => []), findFirst: jest.fn<any>(async () => null) },
     };

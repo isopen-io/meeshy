@@ -15,6 +15,7 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import me.meeshy.core.kernel.scenes.SceneFreshness
+import me.meeshy.core.kernel.scenes.SceneSource
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerFileCopy
 import me.meeshy.sdk.composer.ComposerFilesSource
@@ -26,6 +27,7 @@ import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.sdk.model.composer.SharedMediaAsk
 import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.LocalComposerFiles
+import me.meeshy.ui.component.composer.LocalComposerScenes
 import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
 import me.meeshy.ui.component.kit.MeeshyAddPanelSearch
 import me.meeshy.ui.component.kit.MeeshyChip
@@ -61,6 +63,7 @@ internal fun rememberJoinedPieces(pending: List<PendingAttachment>, actions: Cha
 internal class ComposerFilesState(
     val searches: ComposerPanelSearches,
     private val source: ComposerFilesSource?,
+    sceneSource: SceneSource? = null,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     var chosen by mutableStateOf(ComposerFilesFilter.RECENTS)
@@ -81,6 +84,9 @@ internal class ComposerFilesState(
     private var gone = emptySet<String>()
     private var readAt: Long? = null
 
+    /** Mes publications (#24446) ; `null` : un invité n'en a pas, et leurs puces n'existent pas pour lui. */
+    val scenes: ComposerScenesState? = sceneSource?.let { ComposerScenesState(it) { searches.text(TAB) } }
+
     /** Ce que le serveur sert pour Conversations, Médias, Audios et Documents. */
     val shared = ComposerSharedMedia(source)
 
@@ -89,7 +95,10 @@ internal class ComposerFilesState(
     val me: String? get() = source?.me
 
     /** Un invité ne cherche pas dans ses conversations : ces puces n'existent pas pour lui. */
-    val filters: List<ComposerFilesFilter> get() = ComposerFilesFilter.entries.filter { !it.isServed || source?.searchesConversations == true }
+    val filters: List<ComposerFilesFilter> get() = ComposerFilesFilter.entries.filter { filter ->
+        val isMember = source?.searchesConversations == true
+        (!filter.isServed || isMember) && (filter.scenes.isEmpty() || (isMember && scenes != null))
+    }
 
     /** Ce que la puce choisie demande au serveur ; `null` pour une puce que l'appareil sert seul. */
     val ask: SharedMediaAsk? by derivedStateOf { SharedMediaAsk.of(chosen, searches.text(TAB)) }
@@ -114,7 +123,10 @@ internal class ComposerFilesState(
     val outcome: ComposerPanelSearchOutcome by derivedStateOf {
         ComposerPanelSearchOutcome.of(!query.isEmpty, found.size, !isLoaded) { matching.size }
     }
-    val servesSearch: Boolean by derivedStateOf { chosen.isServed || listed.isNotEmpty() || !query.isEmpty }
+    private val servesFileSearch by derivedStateOf { chosen.isServed || listed.isNotEmpty() || !query.isEmpty }
+    val servesSearch: Boolean by derivedStateOf {
+        if (chosen.scenes.isNotEmpty()) scenes?.servesSearch == true else servesFileSearch
+    }
 
     fun choose(filter: ComposerFilesFilter) {
         chosen = filter
@@ -200,7 +212,8 @@ internal class ComposerFilesState(
 @Composable
 internal fun rememberComposerFiles(searches: ComposerPanelSearches): ComposerFilesState {
     val source = LocalComposerFiles.current
-    val state = remember(searches, source) { ComposerFilesState(searches, source) }
+    val scenes = LocalComposerScenes.current
+    val state = remember(searches, source, scenes) { ComposerFilesState(searches, source, scenes?.invoke()) }
     LaunchedEffect(state, state.opened) { if (state.opened) state.followLocks() }
     return state
 }
@@ -225,6 +238,10 @@ internal suspend fun ComposerFilesState.toggle(
 internal fun ComposerFilesFilter.label(): String = stringResource(
     when (this) {
         ComposerFilesFilter.RECENTS -> R.string.composer_files_filter_recents
+        ComposerFilesFilter.SCENES -> R.string.composer_files_filter_scenes
+        ComposerFilesFilter.STORIES -> R.string.composer_files_filter_stories
+        ComposerFilesFilter.REELS -> R.string.composer_files_filter_reels
+        ComposerFilesFilter.POSTS -> R.string.composer_files_filter_posts
         ComposerFilesFilter.CONVERSATIONS -> R.string.composer_files_filter_conversations
         ComposerFilesFilter.MEDIA -> R.string.composer_files_filter_media
         ComposerFilesFilter.AUDIOS -> R.string.composer_files_filter_audios
@@ -236,7 +253,10 @@ internal fun ComposerFilesFilter.label(): String = stringResource(
 
 @Composable
 internal fun ComposerFilesState.search(): MeeshyAddPanelSearch? =
-    if (servesSearch) searches.field(ComposerDrawerTab.Meeshy, stringResource(R.string.composer_files_search)) else null
+    if (servesSearch) searches.field(ComposerDrawerTab.Meeshy, stringResource(searchLabel)) else null
+
+private val ComposerFilesState.searchLabel: Int
+    get() = if (chosen.scenes.isEmpty()) R.string.composer_files_search else R.string.composer_scenes_search
 
 /** Les puces de l'onglet, puis « Parcourir… » ([onBrowse]), qui ouvre les fichiers du téléphone sans changer de puce. */
 @Composable

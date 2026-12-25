@@ -36,7 +36,10 @@ const ROWS = [row(SILENT, PEER_ID, null), row(MINE, USER_ID, null), row(TOUCHED,
 
 const none = { findMany: async () => [] };
 const prisma = {
-  participant: { findMany: async (args: { where?: { OR?: unknown } }) => (args.where?.OR ? [] : ROWS.map(({ id }) => ({ id: `me-${String(id)}`, conversationId: id }))) },
+  participant: {
+    findMany: async (args: { where?: { OR?: unknown } }) => (args.where?.OR ? [] : ROWS.map(({ id }) => ({ id: `me-${String(id)}`, conversationId: id }))),
+    groupBy: async () => [],
+  },
   conversation: { findMany: async (args: { where: MongoDocument }) => ROWS.filter((r) => matchesMongoWhere(r, args.where)) },
   userMessageDeletion: none, ownConversationClock: none,
   message: none,

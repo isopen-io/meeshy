@@ -14,6 +14,7 @@
  *  - cellSizeKm calé sur un des tiers de grille
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerNearbyRoutes } from '../nearby';
@@ -32,7 +33,7 @@ async function buildApp(prisma: unknown, userId = 'user-abc', options: { conditi
   const app = Fastify();
   if (options.conditionalGet) app.addHook('onSend', conditionalGetOnSend);
   // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-  const user = { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) };
+  const user = withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) });
   registerNearbyRoutes(app, { user, ...(prisma as object) } as unknown as import('@meeshy/shared/prisma/client').PrismaClient, auth(userId));
   await app.ready();
   return app;
@@ -386,10 +387,10 @@ describe('GET /posts/nearby/density', () => {
   it('test_nearbyDensity_readerWithBlockedAuthors_excludesThemInGeoNearQuery', async () => {
     const bloque = 'aaaaaaaaaaaaaaaaaaaaaaaa';
     const bloqueur = 'bbbbbbbbbbbbbbbbbbbbbbbb';
-    const user = {
+    const user = withBlockRawRead({
       findUnique: jest.fn(async () => ({ blockedUserIds: [bloque, 'pas-un-objectid'] })),
       findMany: jest.fn(async () => [{ id: bloqueur }]),
-    };
+    });
     const { runCommandRaw } = await densiteCommande({ user });
 
     const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
@@ -412,7 +413,7 @@ describe('GET /posts/nearby/density', () => {
 
   /** On ne sert pas une carte sans savoir ce qu'elle doit taire. */
   it('test_nearbyDensity_blockLookupFails_returns500WithoutQuerying', async () => {
-    const user = { findUnique: jest.fn(async () => { throw new Error('annuaire indisponible'); }), findMany: jest.fn(async () => []) };
+    const user = withBlockRawRead({ findUnique: jest.fn(async () => { throw new Error('annuaire indisponible'); }), findMany: jest.fn(async () => []) });
     const runCommandRaw = jest.fn();
     const res = await (await buildApp({ $runCommandRaw: runCommandRaw, user })).inject({ method: 'GET', url: DENSITY_URL });
 
@@ -433,7 +434,7 @@ describe('GET /posts/nearby/density', () => {
 
   /** `/posts/nearby` (la liste) ne reçoit AUCUN filtre d'auteur dans `$geoNear` : son filtre reste à la relecture. */
   it('test_nearby_listGeoNearQuery_isUntouchedByTheDensityBlockFilter', async () => {
-    const user = { findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) };
+    const user = withBlockRawRead({ findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) });
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     await (await buildApp({ $runCommandRaw: runCommandRaw, user, post: { findMany: jest.fn() } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,

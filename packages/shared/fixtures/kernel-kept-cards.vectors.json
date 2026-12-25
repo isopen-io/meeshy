@@ -1,5 +1,5 @@
 {
-  "_doc": "My Kernel — ce que dit la carte d'un signet (#26059). `served` : la publication est servie ; `refused` : la lecture a échoué (`status` nul : aucune réponse). `expected` = shown | opensElsewhere | deleted | unavailable | unreachable | signedOut. Écrit à la main. Rejoué par Swift et Kotlin.",
+  "_doc": "My Kernel — ce que dit la carte d'un signet (#26059). `served` : la publication est servie ; `refused` : la lecture a échoué (`status` nul : aucune réponse ; `reason` : ce que la passerelle ajoute, absent si elle se tait). `expected` = shown | opensElsewhere | deleted | unavailable | unreachable | signedOut. Écrit à la main. Rejoué par Swift et Kotlin.",
   "now": "2026-12-23T10:00:00.000Z",
   "served": [
     { "label": "sans échéance", "expiresAt": null, "isMine": false, "referenceAccess": null, "expected": "shown" },
@@ -15,6 +15,9 @@
   "refused": [
     { "label": "supprimée", "status": 404, "code": "POST_DELETED", "expected": "deleted" },
     { "label": "introuvable", "status": 404, "code": "POST_NOT_FOUND", "expected": "unavailable" },
+    { "label": "session non reconnue", "status": 404, "code": "POST_NOT_FOUND", "reason": "SESSION_NOT_RECOGNIZED", "expected": "signedOut" },
+    { "label": "raison inconnue", "status": 404, "code": "POST_NOT_FOUND", "reason": "AUTRE", "expected": "unavailable" },
+    { "label": "la raison ne se croit pas dans une panne", "status": 503, "code": null, "reason": "SESSION_NOT_RECOGNIZED", "expected": "unreachable" },
     { "label": "404 sans code", "status": 404, "code": null, "expected": "unavailable" },
     { "label": "interdite", "status": 403, "code": "FORBIDDEN", "expected": "unavailable" },
     { "label": "« supprimée » hors d'un 404 ne se croit pas", "status": 403, "code": "POST_DELETED", "expected": "unavailable" },

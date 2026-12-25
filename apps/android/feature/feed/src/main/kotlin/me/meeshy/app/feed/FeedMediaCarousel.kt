@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -66,6 +67,8 @@ internal fun FeedMediaCarousel(images: List<FeedPostImage>, onImageTap: ((Int) -
     val tallest = remember(images) { images.minOf { feedImageAspectRatio(it) } }
     val openLabel = stringResource(R.string.feed_open_media)
     val current = pagerState.currentPage
+    val shownMedia = LocalPostShownMedia.current
+    LaunchedEffect(shownMedia, images, current) { shownMedia?.mediaId = images.getOrNull(current)?.id }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -177,7 +180,7 @@ internal const val FEED_CAROUSEL_DOTS_TAG: String = "feed-carousel-dots"
  * là où elles ont un effet, et qui se retournent en arabe). La boîte prend le rapport du PREMIER média, figé pour tout le lot :
  * une hauteur par page ferait sauter la carte à chaque glissement.
  *
- * L'index de page vit ICI : la carte ne peut pas l'apprendre, donc « la pagination ne change ni le texte du post ni l'annonce du
+ * L'index de page vit ICI : la carte ne peut pas l'OBSERVER ([PostShownMedia] ne se lit qu'au toucher du menu), donc « la pagination ne change ni le texte du post ni l'annonce du
  * son » est une impossibilité de structure.
  */
 @Composable
@@ -192,6 +195,8 @@ internal fun FeedMediaItemsCarousel(
     val lead = media.first()
     val ratio = remember(lead.id) { feedMediaAspectRatio(lead.width, lead.height) }
     val current = FeedCarouselPaging.page(pagerState.currentPage, media.size)
+    val shownMedia = LocalPostShownMedia.current
+    LaunchedEffect(shownMedia, media, current) { shownMedia?.mediaId = media.getOrNull(current)?.id }
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,

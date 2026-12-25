@@ -6,6 +6,10 @@ import {
   type RemovedReaction,
 } from './retractReactionNotifications';
 
+/** `Participant.id` → `User.id`, dans l'ordre donné ; `null` pour un visiteur ou une participation disparue. */
+const accountsOf = (prisma: Pick<PrismaClient, 'participant'>, participantIds: readonly string[]) =>
+  Promise.all(participantIds.map(async (id) => (await prisma.participant.findUnique({ where: { id }, select: { userId: true } }))?.userId ?? null));
+
 /**
  * Crée la notification `message_reaction` pour l'auteur d'un message qui vient
  * de recevoir une réaction.
@@ -43,20 +47,7 @@ export async function notifyReactionAdded(
 
   if (!message || !message.senderId) return;
 
-  // Résoudre senderId (Participant.id) → User.id pour l'auteur ET le réacteur.
-  const [authorParticipant, reactorParticipant] = await Promise.all([
-    deps.prisma.participant.findUnique({
-      where: { id: message.senderId },
-      select: { userId: true },
-    }),
-    deps.prisma.participant.findUnique({
-      where: { id: params.reactorParticipantId },
-      select: { userId: true },
-    }),
-  ]);
-
-  const authorUserId = authorParticipant?.userId;
-  const reactorUserId = reactorParticipant?.userId;
+  const [authorUserId, reactorUserId] = await accountsOf(deps.prisma, [message.senderId, params.reactorParticipantId]);
 
   // Pas de notification pour une auto-réaction.
   if (!authorUserId || !reactorUserId || authorUserId === reactorUserId) return;
@@ -100,14 +91,13 @@ export type ReactionNotificationRetracting = (
  * le throttle par paire (`shouldCreateReactionNotification`) fait que la
  * plupart des réactions ne produisent aucune ligne.
  *
- * Ce que le retrait ne fait PAS, et que l'ajout fait : relire le message. La
- * conjonction (type × `context.messageId` × acteur × emoji) désigne la ligne à
- * elle seule ; lire l'auteur ne servirait qu'à re-dériver un `userId` que la
- * projection rend déjà. Sur un chemin qui s'exécute après l'ACK et dont le cas
- * nominal ne retire rien, c'est un aller-retour de moins par dé-réaction.
+ * L'AUTEUR du message se lit aussi : la conjonction (type × `context.messageId` ×
+ * acteur × emoji) désigne la ligne, mais aucun index ne la sert, et le cas nominal
+ * — rien à retirer — relisait les réactions de toute la plateforme. L'auteur est le
+ * seul destinataire, et `Notification.userId` est indexé (#26455).
  *
  * No-op si le réacteur est anonyme (il n'a pas de `User.id`, donc son ajout
- * n'avait rien notifié) ou si son `Participant` n'a pas de compte.
+ * n'avait rien notifié), ou si lui ou l'auteur n'a pas de compte.
  */
 export async function notifyReactionRemoved(
   deps: {
@@ -126,19 +116,17 @@ export async function notifyReactionRemoved(
 ): Promise<void> {
   if (params.isAnonymous) return;
 
-  const reactorParticipant = await deps.prisma.participant.findUnique({
-    where: { id: params.reactorParticipantId },
-    select: { userId: true },
-  });
+  const message = await deps.prisma.message.findUnique({ where: { id: params.messageId }, select: { senderId: true } });
+  if (!message?.senderId) return;
 
-  const reactorUserId = reactorParticipant?.userId;
-  if (!reactorUserId) return;
+  const [recipientId, reactorUserId] = await accountsOf(deps.prisma, [message.senderId, params.reactorParticipantId]);
+  if (!reactorUserId || !recipientId) return;
 
   const retract = deps.retract ?? retractReactionNotifications;
   await retract(
     deps.prisma as unknown as ReactionNotificationRetractionPrisma,
     {
-      subject: { kind: 'message', id: params.messageId },
+      subject: { kind: 'message', id: params.messageId, recipientId },
       actorId: reactorUserId,
       emoji: params.emoji,
     },
