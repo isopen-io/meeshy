@@ -89,15 +89,17 @@ final class KernelExitTests: XCTestCase {
         XCTAssertTrue(state.awaitsKernelArrivals(of: FileImportRequest(urls: [])), "un import ordinaire est toujours attendu")
     }
 
-    /// Retirée de la zone pendant sa lecture (✕), ou en échec : la pièce n'arrive pas.
-    func test_receive_cancelledOrFailed_nothingArrives() {
+    /// Retirée de la zone pendant sa lecture (✕), en échec, ou quittée avec le Kernel : la pièce n'arrive pas.
+    func test_receive_cancelledFailedOrLeft_nothingArrives() {
         var state = ConversationComposerState()
         state.receive(.started(KernelPickStart(id: "k1", name: "a.pdf", mimeType: "application/pdf", thumbnail: nil)))
         state.receive(.started(KernelPickStart(id: "k2", name: "b.pdf", mimeType: "application/pdf", thumbnail: nil)))
+        state.receive(.started(KernelPickStart(id: "k3", name: "c.pdf", mimeType: "application/pdf", thumbnail: nil)))
         _ = state.detach(["k1"])
 
         state.receive(.delivered(id: "k1", KernelPickedItem(data: Data("x".utf8), name: "a.pdf", mimeType: "application/pdf")))
         state.receive(.failed(id: "k2"))
+        state.receive(.left(id: "k3"))
 
         XCTAssertTrue(state.pendingFileImports.isEmpty)
         XCTAssertTrue(state.preparingAttachments.isEmpty)

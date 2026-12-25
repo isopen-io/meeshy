@@ -77,7 +77,7 @@ struct SceneKernelPage: View {
 }
 
 /// **Un choix dans le Kernel se pose d'un seul geste** : les pièces annoncées s'attendent, puis partent ensemble. Une
-/// pièce illisible ne retient pas les autres.
+/// pièce illisible ne retient pas les autres ; sortir du Kernel avant la dernière ne pose rien (#22931).
 nonisolated struct SceneKernelArrivals: Sendable {
     private var awaited: [String] = []
     private var arrived: [String: KernelPickedItem] = [:]
@@ -97,6 +97,9 @@ nonisolated struct SceneKernelArrivals: Sendable {
             arrived[id] = item
         case .failed(let id):
             awaited.removeAll { $0 == id }
+        case .left(let id):
+            if awaited.contains(id) { self = SceneKernelArrivals() }
+            return nil
         }
         guard !awaited.isEmpty, arrived.count == awaited.count else { return nil }
         defer { self = SceneKernelArrivals() }

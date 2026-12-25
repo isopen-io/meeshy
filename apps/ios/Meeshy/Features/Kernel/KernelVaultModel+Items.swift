@@ -376,10 +376,11 @@ extension KernelVaultModel {
     /// Envoyer, SANS confirmation : chaque pièce est annoncée aussitôt (nom, vignette) pour que la zone d'envoi
     /// la montre, puis lue et remise en clair, en mémoire, `sendWidth` à la fois : une sélection de trente pièces
     /// ne tient jamais trente contenus en clair. `decoded` remet le contenu qu'une visionneuse a déjà déchiffré,
-    /// que l'envoi ne relit pas.
+    /// que l'envoi ne relit pas. Sortir du Kernel l'arrête : ce qui n'est pas encore arrivé ne part plus (#22931).
     @discardableResult
     func send(_ picked: [KernelEntry], decoded: [String: Data] = [:],
               deliver: @escaping @MainActor (KernelPickEvent) -> Void) -> Task<Void, Never> {
+        let startedAt = epoch
         let arrivals = picked.map { entry -> String in
             let arrival = UUID().uuidString
             deliver(.started(KernelPickStart(id: arrival, name: entry.manifest.name, mimeType: entry.manifest.mimeType,
@@ -390,7 +391,7 @@ extension KernelVaultModel {
             var inFlight: [Task<Void, Never>] = []
             for (entry, arrival) in zip(picked, arrivals) {
                 if inFlight.count >= Self.sendWidth { await inFlight.removeFirst().value }
-                inFlight.append(Task { await self.hand(entry, arrival: arrival, ready: decoded[entry.id], to: deliver) })
+                inFlight.append(Task { await self.hand(entry, arrival: arrival, ready: decoded[entry.id], since: startedAt, to: deliver) })
             }
             for read in inFlight { await read.value }
         }
@@ -399,19 +400,20 @@ extension KernelVaultModel {
     /// Les pièces lues en même temps pendant un envoi.
     static let sendWidth = 2
 
-    private func hand(_ entry: KernelEntry, arrival: String, ready: Data?,
+    private func hand(_ entry: KernelEntry, arrival: String, ready: Data?, since startedAt: Int,
                       to deliver: @escaping @MainActor (KernelPickEvent) -> Void) async {
         do {
+            try stillInside(since: startedAt)
             let data: Data
             if let ready {
                 data = ready
             } else {
                 data = try await content(of: entry) { deliver(.progressed(id: arrival, fraction: $0)) }
             }
-            let manifest = entry.manifest
-            deliver(.delivered(id: arrival, KernelPickedItem(data: data, name: manifest.name, mimeType: manifest.mimeType,
-                                                             thumbnail: manifest.thumbnail, arrivalId: arrival)))
+            deliver(.delivered(id: arrival, KernelPickedItem(data: data, name: entry.manifest.name, mimeType: entry.manifest.mimeType,
+                                                             thumbnail: entry.manifest.thumbnail, arrivalId: arrival)))
         } catch {
+            guard epoch == startedAt else { return deliver(.left(id: arrival)) }
             deliver(.failed(id: arrival))
             handle(error)
         }

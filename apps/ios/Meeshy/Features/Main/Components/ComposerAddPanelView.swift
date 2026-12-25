@@ -122,6 +122,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isUnderLibrary = false
     /// La hauteur posée : le champ de recherche ne s'ouvre qu'au-dessus.
     var restingHeight: CGFloat = 0
+    /// Ce que l'hôte tient déjà : la sélection se cumule entre sources jusqu'au plafond (loi 4).
+    var attached = 0
     let onClosePanel: () -> Void
     @ViewBuilder let header: () -> Header
     /// La grille des médias, que seul l'hôte sait alimenter : sur Récents, ou
@@ -374,7 +376,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
-            .environment(\.composerPanelSelectionCap, seed.selection.limit)
+            .environment(\.composerPanelSelectionCap, max(0, seed.selection.limit - attached))
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))

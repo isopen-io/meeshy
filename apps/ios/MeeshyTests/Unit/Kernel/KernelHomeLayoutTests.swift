@@ -379,6 +379,18 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.ids, ["b", "c"])
     }
 
+    /// #22931, loi 4 — la zone est pleine : la sélection ne s'ouvre pas ; elle s'ouvre dès qu'une place se libère.
+    func test_selection_whenTheHostIsFull_neverOpens() {
+        var selection = KernelSelection()
+        selection.cap = 0
+        XCTAssertFalse(selection.begin(with: "a"))
+        XCTAssertFalse(selection.isActive)
+        selection.cap = 1
+        XCTAssertTrue(selection.begin(with: "a"))
+        XCTAssertFalse(selection.begin(with: "b"))
+        XCTAssertEqual(selection.ids, ["a"])
+    }
+
     /// #22931 — le verbe compte ce qui part.
     func test_selectionBar_sending_saysHowManyLeave() {
         let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: true, onCancel: {}, onSend: {}, onDelete: {}),

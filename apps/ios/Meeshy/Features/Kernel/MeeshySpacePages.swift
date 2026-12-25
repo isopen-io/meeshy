@@ -83,7 +83,7 @@ extension EnvironmentValues {
         set { self[ComposerPanelDoorKey.self] = newValue }
     }
 
-    /// Combien l'hôte du panneau prend d'éléments (`ComposerAddPanelSeed.selection`) ; `nil` hors du panneau.
+    /// Combien l'hôte du panneau prend ENCORE d'éléments, ce qu'il tient déjà déduit ; `nil` hors du panneau.
     var composerPanelSelectionCap: Int? {
         get { self[ComposerPanelSelectionCapKey.self] }
         set { self[ComposerPanelSelectionCapKey.self] = newValue }

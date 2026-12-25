@@ -33,6 +33,9 @@ struct KernelHomeView: View {
         return nil
     }
 
+    /// Ce que le panneau prend encore ; gérer n'a pas de plafond.
+    private var cap: Int? { deliver == nil ? nil : panelCap }
+
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
             KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
@@ -48,6 +51,7 @@ struct KernelHomeView: View {
         .modifier(KernelExportFlow(asked: $exporting))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) { await model.decodeEverything() }
+        .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
         .onDisappear {
@@ -131,9 +135,9 @@ struct KernelHomeView: View {
     }
 
     private func hold(_ entry: KernelEntry) {
-        HapticFeedback.medium()
-        selection.cap = deliver == nil ? nil : panelCap
-        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
+        selection.cap = cap
+        let entered = meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
+        entered ? HapticFeedback.medium() : HapticFeedback.warning()
     }
 
     private func endSelection() {
@@ -149,6 +153,7 @@ struct KernelHomeView: View {
     private func sendFromViewer(_ entry: KernelEntry) -> ((Data?) -> Void)? {
         guard let deliver else { return nil }
         return { data in
+            guard cap != 0 else { return HapticFeedback.warning() }
             viewing = nil
             model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
         }

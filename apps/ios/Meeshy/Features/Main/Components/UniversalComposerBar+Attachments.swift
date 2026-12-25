@@ -38,7 +38,7 @@ extension UniversalComposerBar {
                                  selection: $drawerSelection.tab,
                                  surface: style == .dark ? .onMedia : .theme, tint: servedAccent,
                                  accentHex: servedAccentHex, isDark: style == .dark, isWhole: panelDetent == .whole, isUnderLibrary: panelDetent == .whole && panelStage.library != nil,
-                                 restingHeight: attachmentPanelDetents.openingHeight,
+                                 restingHeight: attachmentPanelDetents.openingHeight, attached: plusCount,
                                  onClosePanel: { closeAttachMenu() }) {
                 ComposerPanelGrabHandle(stage: panelStage, color: mutedColor, onClose: { closeAttachMenu() })
             } recents: {

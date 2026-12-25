@@ -92,12 +92,15 @@ nonisolated enum KernelFeed {
 nonisolated struct KernelSelection: Equatable, Sendable {
     private(set) var ids: [String] = []
     private(set) var isActive = false
-    /// Combien le panneau en prend (`ComposerAddPanelSeed.selection`) ; `nil` sans plafond, pour gérer.
+    /// Combien le panneau en prend encore (`composerPanelSelectionCap`) ; `nil` sans plafond, pour gérer.
     var cap: Int?
 
-    mutating func begin(with id: String) {
+    /// `false` quand l'élément n'entre pas : le panneau n'a plus de place.
+    @discardableResult
+    mutating func begin(with id: String) -> Bool {
+        guard isActive || cap != 0 else { return false }
         isActive = true
-        if !ids.contains(id) { toggle(id) }
+        return ids.contains(id) || toggle(id)
     }
 
     /// `false` quand rien ne change : hors sélection, ou plafond atteint. La loi est celle du panneau (K56).
