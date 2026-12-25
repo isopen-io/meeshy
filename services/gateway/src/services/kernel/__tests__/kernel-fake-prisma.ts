@@ -139,9 +139,15 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
     kernelErasureNotice: table({ tries: 0 }),
     kernelRefusedFile: table({ tries: 1 }),
   };
+  const uniques: Record<string, string[][]> = { KernelItem: [['vaultId', 'clientItemId']], KernelCategoryKey: categoryKeyIndex ? [['vaultId', 'category']] : [] };
   let queue: Promise<unknown> = Promise.resolve();
   const client = {
     ...tables,
+    /** Seule commande brute du Kernel : lire les index d'une collection. */
+    async $runCommandRaw({ listIndexes }: { listIndexes: string }): Promise<unknown> {
+      const firstBatch = (uniques[listIndexes] ?? []).map((fields) => ({ key: Object.fromEntries(fields.map((field) => [field, 1])), unique: true }));
+      return { cursor: { firstBatch }, ok: 1 };
+    },
     async $transaction<T>(run: (tx: typeof tables) => Promise<T>): Promise<T> {
       const turn = queue.then(() => run(tables));
       queue = turn.catch(() => undefined);

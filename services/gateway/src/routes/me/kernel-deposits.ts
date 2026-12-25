@@ -18,7 +18,6 @@ import {
   kernelDepositSettingBody,
 } from '@meeshy/shared/types/kernel-deposit';
 import { KernelDepositService } from '../../services/kernel/KernelDepositService';
-import { kernelDepositsEnabled } from '../../services/kernel/kernel-deposit-store';
 import { kernelAttemptContextFrom } from '../../services/kernel/kernel-effects';
 import { KernelServiceError } from '../../services/kernel/kernel-errors';
 import { kernelDepositBudget } from '../../utils/kernel-deposit-budget';
@@ -70,8 +69,7 @@ function read<T>(contract: { safeParse(value: unknown): { success: boolean; data
 const tokenOf = (request: FastifyRequest): string | null => headerOf(request, KERNEL_DEPOSIT_TOKEN_HEADER);
 
 export default async function kernelDepositMeRoutes(fastify: FastifyInstance, options: KernelRoutesOptions = {}) {
-  const { store, effects, service: vaults } = kernelRuntime(fastify, options);
-  const enabled = options.depositsEnabled ?? kernelDepositsEnabled;
+  const { store, effects, service: vaults, depositsEnabled: enabled } = kernelRuntime(fastify, options);
   const deposits = vaults && new KernelDepositService({ prisma: fastify.prisma as never, vaults, effects, store, enabled, now: options.now, budget: kernelDepositBudget(fastify) });
   acceptKernelParts(fastify);
 

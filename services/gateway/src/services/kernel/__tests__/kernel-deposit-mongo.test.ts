@@ -10,6 +10,7 @@ import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-k
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import { KERNEL_CONTACT_SUGGESTION_INDEXES } from '../../../migrations/named/kernel-contact-alias-friend-suggestion-indexes';
 import type { KernelOpaqueServer } from '../KernelOpaqueServer';
+import { kernelDepositGate } from '../kernel-deposit-gate';
 import { rollbackKernelDeposits } from '../kernel-deposit-rollback';
 import { KERNEL_VAULT_QUOTA } from '../kernel-quota';
 import { EPOCH, SESSION, itemBody, kernelWorld, keyIdFor, keyIdOf, pairOf, sealOf } from './kernel-deposit-world';
@@ -39,14 +40,14 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
   });
 
   /** Une base neuve par témoin, avec les index que déclare la migration nommée. */
-  const world = async ({ provisioned, uniqueKeys = true, opaque }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean; opaque?: KernelOpaqueServer } = {}) => {
+  const world = async ({ uniqueKeys = true, ...options }: { provisioned?: readonly KernelFolder[]; uniqueKeys?: boolean; opaque?: KernelOpaqueServer; depositsEnabled?: undefined } = {}) => {
     const prisma = realPrisma(mongo.url(`kernel_${(databases += 1)}`));
     clients.push(prisma);
     for (const { collection, key, unique } of KERNEL_CONTACT_SUGGESTION_INDEXES) {
       if (!collection.startsWith('Kernel') || (collection === 'KernelCategoryKey' && !uniqueKeys)) continue;
       await prisma.$runCommandRaw({ createIndexes: collection, indexes: [{ key, name: Object.keys(key).join('_'), unique }] });
     }
-    return kernelWorld({ prisma, ...(provisioned ? { provisioned } : {}), ...(opaque ? { opaque } : {}) });
+    return kernelWorld({ prisma, ...options });
   };
   type World = Awaited<ReturnType<typeof world>>;
   const provision = (w: World, label: string, folder: KernelFolder = 'IMAGE') => w.call('POST', '/kernel/deposit-keys', { session: SESSION, body: { folder, ...pairOf(label) } });
@@ -55,6 +56,28 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     const reply = await run();
     return reply.status === 503 && tries > 1 ? insist(run, tries - 1) : reply;
   };
+
+  it('interrupteur ouvert : les dépôts attendent leurs index uniques, que rien ne pose à leur place', async () => {
+    const before = process.env.KERNEL_DEPOSIT_ENABLED;
+    process.env.KERNEL_DEPOSIT_ENABLED = 'true';
+    try {
+      const w = await world({ uniqueKeys: false, depositsEnabled: undefined });
+      const available = async () => (await w.call('GET', '/kernel')).data.deposit.available;
+      const indexes = async () => JSON.stringify(await w.prisma.$runCommandRaw({ listIndexes: 'KernelCategoryKey' }));
+      const found = await indexes();
+      await kernelDepositGate(w.prisma).check();
+      expect(await available()).toBe(false);
+      expect(await w.start('un')).toMatchObject({ status: 503, code: 'KERNEL_UNAVAILABLE' });
+      expect(await indexes()).toBe(found);
+      await w.prisma.$runCommandRaw({ createIndexes: 'KernelCategoryKey', indexes: [{ key: { vaultId: 1, category: 1 }, name: 'posé', unique: true }] });
+      await kernelDepositGate(w.prisma).check();
+      expect(await available()).toBe(true);
+      expect((await w.start('un')).status).toBe(200);
+    } finally {
+      if (before === undefined) delete process.env.KERNEL_DEPOSIT_ENABLED;
+      else process.env.KERNEL_DEPOSIT_ENABLED = before;
+    }
+  });
 
   it('un dépôt entier, sa relecture, sa conversion et son retrait', async () => {
     const w = await world();
