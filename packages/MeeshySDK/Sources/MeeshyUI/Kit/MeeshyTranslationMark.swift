@@ -17,7 +17,7 @@ import MeeshySDK
 /// que leur largeur. `verb` : le verbe dit par l'hôte (« Voir en français »).
 ///
 /// Un toucher bascule ; tenir la bascule ouvre la feuille de l'hôte (`onExplore`), au seuil qu'il donne
-/// (`exploreHoldDuration`, celui du système sans lui), et ce relâcher-là ne bascule pas.
+/// (`exploreHoldDuration`, celui du système sans lui), et ce relâcher-là ne bascule pas (`MeeshyHoldLatch`).
 public struct MeeshyTranslationMark: View {
     private let sourceLanguageName: String?
     private let originalLanguageName: String?
@@ -41,7 +41,7 @@ public struct MeeshyTranslationMark: View {
     }
     @Environment(\.locale) private var locale
     @State private var width: Double = 390
-    @State private var finger = MeeshyTranslationMarkHoldLaw()
+    @State private var hold = MeeshyHoldLatch()
 
     public init(sourceLanguageName: String?,
                 originalLanguageName: String? = nil,
@@ -115,7 +115,7 @@ public struct MeeshyTranslationMark: View {
     /// Une seule cible, glyphe compris. Elle fait 44 pt sans pousser sa rangée : le surplus déborde.
     private func action(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
         Button {
-            guard finger.release(), recipe.acceptsToggle else { return }
+            guard !hold.consumesTap(), recipe.acceptsToggle else { return }
             onToggle?()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -127,12 +127,12 @@ public struct MeeshyTranslationMark: View {
             .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, finger: $finger))
+        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
         .padding(.vertical, -MeeshyTranslationMarkRecipe.actionOverflow)
         .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore, holdDuration: recipe.exploreHoldDuration,
-                                               finger: $finger))
+                                               hold: $hold))
     }
 
     private func words(_ mode: MeeshyTranslationMarkMode) -> String {
@@ -166,7 +166,7 @@ public struct MeeshyTranslationMark: View {
 
     private func toggle(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
         Button {
-            guard finger.release(), recipe.acceptsToggle else { return }
+            guard !hold.consumesTap(), recipe.acceptsToggle else { return }
             onToggle?()
         } label: {
             Text(verbatim: words(mode))
@@ -174,12 +174,12 @@ public struct MeeshyTranslationMark: View {
                 .foregroundStyle(accent)
                 .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
         }
-        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion, finger: $finger))
+        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
         .opacity(recipe.toggleOpacity)
         .accessibilityLabel(label ?? words(mode))
         .accessibilityValue(MeeshyTranslationMarkWords.toggleValue(mode: mode, locale: locale))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore, holdDuration: recipe.exploreHoldDuration,
-                                               finger: $finger))
+                                               hold: $hold))
     }
 }
 
@@ -188,29 +188,25 @@ private struct MeeshyTranslationMarkWidthKey: PreferenceKey {
     static func reduce(value: inout Double, nextValue: () -> Double) { value = nextValue() }
 }
 
-/// À l'appui seule la bascule répond : échelle et encre ; le glyphe et la mention ne bougent pas. Un nouvel appui
-/// réarme la bascule qu'un appui long a retenue.
+/// À l'appui seule la bascule répond : échelle et encre ; le glyphe et la mention ne bougent pas.
 struct MeeshyTranslationMarkToggleStyle: ButtonStyle {
     let recipe: MeeshyTranslationMarkRecipe
     let reduceMotion: Bool
-    let finger: Binding<MeeshyTranslationMarkHoldLaw>
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? MeeshyTranslationMarkRecipe.pressedScale : 1)
             .opacity(configuration.isPressed ? MeeshyTranslationMarkRecipe.pressedInkOpacity : 1)
-            .adaptiveOnChange(of: configuration.isPressed) { _, isPressed in
-                if isPressed, finger.wrappedValue.hasExplored { finger.wrappedValue.press() }
-            }
     }
 }
 
 /// Tenir la bascule ouvre la feuille des langues de l'hôte, au seuil qu'il donne, doublé d'une action nommée. Le geste
-/// est simultané : posé sur un bouton, un appui long ordinaire ne gagne jamais, le bouton garde le doigt (#25984).
+/// est simultané : posé sur un bouton, un appui long ordinaire ne gagne jamais, le bouton garde le doigt (#25984). Le
+/// bouton reçoit donc aussi le relâcher : le loquet le lui fait ignorer, et le début d'un nouvel appui le réarme.
 struct MeeshyTranslationMarkExplore: ViewModifier {
     let onExplore: (() -> Void)?
     let holdDuration: Double
-    let finger: Binding<MeeshyTranslationMarkHoldLaw>
+    @Binding var hold: MeeshyHoldLatch
 
     func body(content: Content) -> some View {
         if let onExplore {
@@ -218,8 +214,9 @@ struct MeeshyTranslationMarkExplore: ViewModifier {
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: holdDuration,
                                      maximumDistance: MeeshyTranslationMarkRecipe.exploreHoldSlop)
+                        .onChanged { _ in hold.pressBegan() }
                         .onEnded { _ in
-                            finger.wrappedValue.hold()
+                            hold.fire()
                             onExplore()
                         }
                 )

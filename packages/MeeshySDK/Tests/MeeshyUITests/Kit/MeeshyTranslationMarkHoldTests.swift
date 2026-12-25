@@ -8,6 +8,11 @@ import Foundation
 @Suite("MeeshyTranslationMark : l'appui long")
 struct MeeshyTranslationMarkHoldTests {
 
+    private static let pressedAt = Date(timeIntervalSince1970: 26_431)
+    private static let threadHold = 0.3
+
+    // MARK: - Le seuil
+
     @Test("sans seuil donné par l'hôte, l'appui long est celui du système, le même que le bouton de verre")
     func threshold_defaultsToTheSystemLongPress() {
         #expect(MeeshyTranslationMarkRecipe.defaultExploreHoldDuration == MeeshyGlassButtonRecipe.longPressDuration)
@@ -19,60 +24,53 @@ struct MeeshyTranslationMarkHoldTests {
     @Test("le seuil que l'hôte remet est celui du geste, quelle que soit la densité")
     func threshold_comesFromTheHost() {
         for density in MeeshyTranslationMarkDensity.allCases {
-            #expect(Self.recipe(density: density, exploreHold: 0.3).exploreHoldDuration == 0.3, "\(density)")
+            #expect(Self.recipe(density: density, exploreHold: Self.threadHold).exploreHoldDuration == Self.threadHold,
+                    "\(density)")
         }
-        #expect(Self.recipe(exploreHold: 0.3).exploreHoldDuration < MeeshyTranslationMarkRecipe.defaultExploreHoldDuration)
+        let handed = Self.recipe(exploreHold: Self.threadHold).exploreHoldDuration
+        #expect(handed < MeeshyTranslationMarkRecipe.defaultExploreHoldDuration, "le seuil du fil est plus court que celui du système")
     }
+
+    // MARK: - Le doigt
 
     @Test("relâché avant le seuil, le doigt bascule la version")
-    func hold_releasedBeforeTheThreshold_toggles() {
-        var law = MeeshyTranslationMarkHoldLaw()
-        law.press()
-        #expect(!law.hasExplored)
-        let toggles = law.release()
-        #expect(toggles)
-    }
-
-    @Test("tenu jusqu'au seuil, il ouvre la feuille, et son relâcher ne bascule pas")
-    func hold_heldToTheThreshold_exploresAndItsReleaseDoesNotToggle() {
-        var law = MeeshyTranslationMarkHoldLaw()
-        law.press()
-        law.hold()
-        #expect(law.hasExplored)
-        let toggles = law.release()
-        #expect(!toggles, "un appui long n'est jamais aussi un toucher")
-    }
-
-    @Test("le toucher qui suit un appui long bascule de nouveau")
-    func hold_theNextTapTogglesAgain() {
-        var law = MeeshyTranslationMarkHoldLaw()
-        law.press()
-        law.hold()
-        let swallowed = law.release()
+    func finger_releasedBeforeTheThreshold_toggles() {
+        var latch = MeeshyHoldLatch()
+        latch.pressBegan(now: Self.pressedAt)
+        let swallowed = latch.consumesTap()
         #expect(!swallowed)
-        law.press()
-        let toggles = law.release()
-        #expect(toggles)
     }
 
-    @Test("un appui long dont le relâcher n'arrive jamais n'avale pas le toucher suivant")
-    func hold_aLostRelease_doesNotSwallowTheNextTap() {
-        var law = MeeshyTranslationMarkHoldLaw()
-        law.press()
-        law.hold()
-        law.press()
-        #expect(!law.hasExplored, "un nouvel appui réarme la bascule")
-        let toggles = law.release()
-        #expect(toggles)
+    @Test("tenu jusqu'au seuil, il ouvre la feuille, et son relâcher ne bascule pas, aussi tard qu'il vienne")
+    func finger_heldToTheThreshold_itsReleaseDoesNotToggle() {
+        var latch = MeeshyHoldLatch()
+        latch.pressBegan(now: Self.pressedAt)
+        latch.fire(now: Self.pressedAt.addingTimeInterval(Self.threadHold))
+        let swallowed = latch.consumesTap()
+        #expect(swallowed, "un appui long n'est jamais aussi un toucher")
+        let next = latch.consumesTap()
+        #expect(!next, "une seule fois : le toucher suivant bascule")
     }
 
-    @Test("sans appui long offert, chaque relâcher bascule")
-    func hold_withoutExplore_everyReleaseToggles() {
-        var law = MeeshyTranslationMarkHoldLaw()
-        let first = law.release()
-        let second = law.release()
-        #expect(first && second)
+    @Test("le signal de début qui accompagne la fin de l'appui long ne réarme pas la bascule")
+    func finger_theEchoOfTheHold_keepsItsReleaseSwallowed() {
+        var latch = MeeshyHoldLatch()
+        latch.fire(now: Self.pressedAt)
+        latch.pressBegan(now: Self.pressedAt.addingTimeInterval(MeeshyHoldLatch.echoInterval / 2))
+        let swallowed = latch.consumesTap()
+        #expect(swallowed)
     }
+
+    @Test("la feuille ouverte a pris le relâcher : le toucher suivant bascule quand même")
+    func finger_aLostRelease_doesNotSwallowTheNextTap() {
+        var latch = MeeshyHoldLatch()
+        latch.fire(now: Self.pressedAt)
+        latch.pressBegan(now: Self.pressedAt.addingTimeInterval(2))
+        let swallowed = latch.consumesTap()
+        #expect(!swallowed)
+    }
+
+    // MARK: - Le montage
 
     @Test("garde de source : la marque est un bouton, et un appui long ordinaire posé sur un bouton ne gagne jamais")
     func source_holdNeverRidesAnOrdinaryLongPress() throws {
@@ -81,11 +79,28 @@ struct MeeshyTranslationMarkHoldTests {
                 "le bouton garde le geste et joue son action au relâcher (mesuré, #25984) : la feuille ne s'ouvrirait pas")
     }
 
+    @Test("garde de source : chaque bouton de la marque consulte le loquet, que l'appui long arme et qu'un nouvel appui réarme")
+    func source_everyToggleReadsTheLatch() throws {
+        let source = try KitAtomVectors.code("MeeshyTranslationMark.swift")
+        let buttons = Self.count("Button {", in: source)
+        #expect(buttons > 0, "la marque n'a plus de bouton : cette garde ne lit plus rien")
+        #expect(Self.count("guard !hold.consumesTap()", in: source) == buttons,
+                "la loi ne protège que si le toucher la consulte")
+        let holds = Self.count("LongPressGesture(", in: source)
+        #expect(holds > 0, "la marque n'a plus d'appui long : cette garde ne lit plus rien")
+        #expect(Self.count("hold.fire()", in: source) == holds)
+        #expect(Self.count("hold.pressBegan()", in: source) == holds)
+    }
+
     @Test("garde de source : l'appui long reste doublé d'une action nommée pour le lecteur d'écran")
     func source_exploreKeepsItsNamedAction() throws {
         let source = try KitAtomVectors.code("MeeshyTranslationMark.swift")
         #expect(source.contains(".accessibilityAction(named:"))
         #expect(source.contains("kit.translation_mark.explore"))
+    }
+
+    private static func count(_ needle: String, in source: String) -> Int {
+        source.components(separatedBy: needle).count - 1
     }
 
     private static func recipe(density: MeeshyTranslationMarkDensity = .action,

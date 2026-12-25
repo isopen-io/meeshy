@@ -89,31 +89,6 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
     }
 }
 
-/// **La loi du doigt posé sur la marque** : relâché avant le seuil, il bascule la version ; tenu jusqu'au seuil, il
-/// ouvre la feuille et son relâcher ne bascule plus. Un nouvel appui réarme la bascule, que le relâcher du précédent
-/// soit arrivé ou non (doigt sorti de la marque, feuille montée par-dessus).
-public nonisolated struct MeeshyTranslationMarkHoldLaw: Sendable, Equatable {
-    public private(set) var hasExplored = false
-
-    public init() {}
-
-    /// Le doigt se pose.
-    public mutating func press() {
-        hasExplored = false
-    }
-
-    /// Le doigt a tenu jusqu'au seuil : la feuille s'ouvre.
-    public mutating func hold() {
-        hasExplored = true
-    }
-
-    /// Le doigt se lève sur la marque : `true` s'il faut basculer la version.
-    public mutating func release() -> Bool {
-        defer { hasExplored = false }
-        return !hasExplored
-    }
-}
-
 /// Les mots dits : le nom de langue est donné, déjà accordé, par l'hôte ; la marque ne
 /// le recompose jamais.
 public enum MeeshyTranslationMarkWords {
