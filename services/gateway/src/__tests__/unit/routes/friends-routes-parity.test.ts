@@ -134,6 +134,7 @@ function makePrisma() {
     },
     pairInteractionDay: { findMany: jest.fn().mockResolvedValue([]) },
     notification: { findMany: jest.fn().mockResolvedValue([]), update: jest.fn().mockResolvedValue({}) },
+    participant: { findMany: jest.fn().mockResolvedValue([]) },
     conversation: {
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue(DB_CONVERSATION),
