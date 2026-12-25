@@ -145,8 +145,9 @@ const sourcesOfTree = () =>
  * 486 et 10.
  *
  * Le choix de langue quitte le menu du message (#26314) : la feuille de traduction le remplace, 485.
+ * « Plus dans la boutique » quitte la feuille de stickers (#26352) : la boutique s'y lit entière, 484.
  */
-const PLAFOND = { mute: 485, durations: 10 } as const;
+const PLAFOND = { mute: 484, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

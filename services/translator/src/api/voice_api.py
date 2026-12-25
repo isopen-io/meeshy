@@ -25,6 +25,7 @@ from datetime import datetime
 from enum import Enum
 
 from api.service_auth import require_service_token
+from utils.media_input import UnreadableRecording, write_recording
 from utils.served_time import served_utc
 from utils.voice_cache_guard import (
     INVALID_USER_ID_DETAIL,
@@ -37,6 +38,7 @@ logger = logging.getLogger(__name__)
 
 VOICE_JOB_SUBMIT_FAILED_DETAIL = "Voice translation job could not be submitted"
 VOICE_PROFILE_READ_FAILED_DETAIL = "Voice profile could not be read"
+UNREADABLE_AUDIO_DETAIL = "Unreadable audio"
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -659,7 +661,11 @@ def create_voice_api_router(
             raise HTTPException(status_code=503, detail="Voice analyzer not available")
 
         temp_path1 = await _save_upload(audio1, UPLOAD_DIR, prefix="compare1_")
-        temp_path2 = await _save_upload(audio2, UPLOAD_DIR, prefix="compare2_")
+        try:
+            temp_path2 = await _save_upload(audio2, UPLOAD_DIR, prefix="compare2_")
+        except HTTPException:
+            temp_path1.unlink(missing_ok=True)
+            raise
 
         try:
             result = await voice_analyzer.compare(
@@ -942,9 +948,10 @@ def create_voice_api_router(
         suffix = Path(upload.filename).suffix if upload.filename else ".wav"
         temp_path = directory / f"{prefix}{uuid.uuid4()}{suffix}"
 
-        with open(temp_path, "wb") as f:
-            content = await upload.read()
-            f.write(content)
+        try:
+            await asyncio.to_thread(write_recording, temp_path, await upload.read())
+        except UnreadableRecording:
+            raise HTTPException(status_code=400, detail=UNREADABLE_AUDIO_DETAIL) from None
 
         return temp_path
 

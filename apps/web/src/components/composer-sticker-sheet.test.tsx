@@ -3,10 +3,10 @@ import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
-import type { StickerPackDetail, StickerPackSummary } from '@meeshy/shared/types/sticker-pack';
+import type { StickerPackDetail } from '@meeshy/shared/types/sticker-pack';
 
 import { appQueryClient } from '@/lib/api/query-client';
-import { INSTALLED_PACKS_QUERY_KEY, PACK_CATALOGUE_QUERY_KEY, resetFixturePacksForTests } from '@/lib/api/sticker-packs';
+import { INSTALLED_PACKS_QUERY_KEY, resetFixturePacksForTests } from '@/lib/api/sticker-packs';
 import { STICKERS_QUERY_KEY, resetFixtureStickersForTests } from '@/lib/api/stickers';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadStickerPacksCatalog } from '@/lib/i18n-sticker-packs-catalog';
@@ -231,18 +231,18 @@ describe('ComposerStickerSheet', () => {
     expect(ready()).toBe(true);
   };
 
-  test('la Boutique mène à la vitrine unique filtrée sur les stickers (#10712)', async () => {
+  test('l’onglet Boutique montre UNE seule boutique, celle de Meeshy, sans renvoi vers une seconde (#26352)', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
     const host = await mount();
     await mounter.click(host.querySelector('[data-sticker-tab="shop"]'));
-    await until(() => host.querySelector('[data-sticker-shop-more]') !== null);
-    const more = host.querySelector('[data-sticker-shop-more]');
-    expect(more?.textContent).toBe('Plus dans la boutique');
-    expect(more?.getAttribute('href')).toContain('domaine=sticker');
-    expect(more?.getAttribute('href')).toContain('volet=packs');
+    await until(() => host.querySelectorAll('[data-shop-pack]').length === 3);
+    expect(host.querySelectorAll('[data-pack-shop]')).toHaveLength(1);
+    expect(host.querySelector('[data-pack-shop]')?.getAttribute('data-pack-shop')).toBe('sticker');
+    expect(host.querySelector('[data-sticker-shop-more]')).toBe(null);
+    expect(Array.from(host.querySelectorAll('[data-sticker-scroll] a')).filter((link) => link.getAttribute('href')?.includes('volet=packs'))).toEqual([]);
   });
 
-  test('retirer un pack dans la Boutique le retire des onglets AU GESTE ; le réinstaller le rend', async () => {
+  test('dans la Boutique, les packs intégrés sont dits « Inclus » : aucun geste ne propose de les retirer, leurs onglets restent', async () => {
     appQueryClient.setQueryData(STICKERS_QUERY_KEY, []);
     const host = await mount();
     await mounter.click(host.querySelector('[data-sticker-tab="shop"]'));
@@ -250,18 +250,9 @@ describe('ComposerStickerSheet', () => {
 
     const rows = Array.from(host.querySelectorAll('[data-shop-pack]')).map((row) => row.getAttribute('data-shop-pack'));
     expect(rows).toEqual(['mee', 'meo', 'mee-et-meo']);
-    expect(host.querySelector('[data-shop-toggle="meo"]')?.getAttribute('aria-pressed')).toBe('true');
-
-    await mounter.click(host.querySelector('[data-shop-toggle="meo"]'));
-    await until(() => host.querySelector('[data-sticker-tab="meo"]') === null);
-    expect(host.querySelector('[data-shop-toggle="meo"]')?.textContent).toBe('Installer');
-    const installed = appQueryClient.getQueryData<readonly StickerPackDetail[]>(INSTALLED_PACKS_QUERY_KEY)?.map((pack) => pack.slug);
-    expect(installed).toEqual(['mee', 'mee-et-meo']);
-
-    await mounter.click(host.querySelector('[data-shop-toggle="meo"]'));
-    await until(() => host.querySelector('[data-sticker-tab="meo"]') !== null);
-    const catalogue = appQueryClient.getQueryData<readonly StickerPackSummary[]>(PACK_CATALOGUE_QUERY_KEY);
-    expect(catalogue?.find((pack) => pack.slug === 'meo')?.installed).toBe(true);
+    expect(Array.from(host.querySelectorAll('[data-shop-included]')).map((row) => row.textContent)).toEqual(['Inclus', 'Inclus', 'Inclus']);
+    expect(host.querySelector('[data-shop-toggle]')).toBe(null);
+    expect(host.querySelector('[data-sticker-tab="meo"]')).not.toBe(null);
   });
 
   test('un pack d’un tiers a son onglet ; un Instant s’ouvre, écrit ce qu’on saisit et part avec ses valeurs', async () => {

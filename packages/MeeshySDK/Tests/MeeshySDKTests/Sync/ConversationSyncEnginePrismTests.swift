@@ -34,11 +34,15 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
                 id: "u-me", username: "me", systemLanguage: "de", regionalLanguage: "fr"
             )
         }
+        // Le lecteur a choisi « Traduire automatiquement » : sans ce choix, une citation se grave en original (#26314).
+        TranslationDisplayStore.shared.reset()
+        TranslationDisplayStore.shared.adoptAccount("translated")
     }
 
     override func tearDown() async throws {
         let restored = originalUser
         await MainActor.run { AuthManager.shared.currentUser = restored }
+        TranslationDisplayStore.shared.reset()
         try await super.tearDown()
     }
 
@@ -112,6 +116,18 @@ final class ConversationSyncEnginePrismTests: XCTestCase {
 
         let quote = await cachedQuote(in: cache)
         XCTAssertEqual(quote?.previewText, "Hello", "nil ⇒ l'original, jamais `translations.first`")
+    }
+
+    func test_ensureMessages_withoutTheAutomaticChoice_servesTheOriginal() async throws {
+        TranslationDisplayStore.shared.reset()
+        let service = MockMessageService()
+        service.listResult = .success(try makeResponse(quotedTranslations: [translation("fr", "Bonjour")]))
+        let (engine, cache) = try makeEngine(messageService: service)
+
+        await engine.ensureMessages(for: "conv1", force: true)
+
+        let quote = await cachedQuote(in: cache)
+        XCTAssertEqual(quote?.previewText, "Hello", "l'original par défaut vaut aussi pour la citation (#26314)")
     }
 
     // MARK: - fetchOlderMessages

@@ -9,8 +9,8 @@
  * prix en Meeshes (`price`) ; le résumé dit alors s'il est possédé (`owned`),
  * la loi de possession étant `isPackOwned`. Les quatre packs de fonds, le pack
  * de bannières et celui de contours sont `builtin` : embarqués dans les
- * clients, gratuits. Un pack d'exemple PAYANT `official` n'existe que sous
- * `PACK_SAMPLES=1`.
+ * clients, gratuits. Aucun pack du registre ne porte de prix aujourd'hui
+ * (#26352) : le prix reste une donnée qu'une entrée peut porter.
  */
 import type { FrameUsage } from '@meeshy/shared/types/frame-usage';
 import type { PackAssetRef, PackDomain, PackLanguage, PackSummary } from '@meeshy/shared/types/content-pack';

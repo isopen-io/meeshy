@@ -34,6 +34,7 @@ struct StickerFloat: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .modifier(StickerCutout())
             .shadow(color: Color.black.opacity(StickerFloatLaw.shadowOpacity),
                     radius: StickerFloatLaw.shadowRadius, x: 0, y: StickerFloatLaw.shadowOffsetY)
             .offset(y: StickerFloatLaw.offsetY(isLifted: isLifted, reduceMotion: reduceMotion))

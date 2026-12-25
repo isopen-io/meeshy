@@ -339,3 +339,29 @@ describe('StickerArtwork — le sticker se touche (#10630)', () => {
     expect(html).toContain('<img');
   });
 });
+
+describe('StickerArtwork — un sticker par référence ne montre pas d’emoji en attendant (#26350)', () => {
+  const pack = { kind: 'pack', pack: 'chats-mignons', rev: 3, key: 'bonne-nuit', alt: '🌙' } as const;
+
+  test('référence de pack avec son emoji projeté : la place est tenue à la taille du sticker, sans glyphe', () => {
+    const sticker = { emoji: '🌙', ref: pack } as MessageSticker;
+    const html = renderToStaticMarkup(<StickerArtwork sticker={sticker} picture={undefined} side={140} interactive={false} />);
+    expect(html).not.toContain('data-sticker-emoji');
+    expect(html).not.toContain('🌙</span>');
+    expect(html).toContain('data-sticker-pending');
+    expect(html).toContain('width:140px');
+  });
+
+  test('référence accompagnée d’une image héritée : l’image tient la place, pas un cadre vide', () => {
+    const sticker = { stickerId: '507f1f77bcf86cd799439011', ref: pack } as MessageSticker;
+    const html = renderToStaticMarkup(<StickerArtwork sticker={sticker} picture={picture('a9')} side={140} interactive={false} />);
+    expect(html).toContain('<img');
+    expect(html).not.toContain('data-sticker-pending');
+  });
+
+  test('un `alt` écrit en mots n’est jamais dessiné comme un glyphe géant', () => {
+    const sticker = { emoji: 'mon chat', ref: { kind: 'user', id: 'a'.repeat(32), alt: 'mon chat' } } as MessageSticker;
+    const html = renderToStaticMarkup(<StickerArtwork sticker={sticker} picture={undefined} side={140} interactive={false} />);
+    expect(html).not.toContain('data-sticker-emoji');
+  });
+});

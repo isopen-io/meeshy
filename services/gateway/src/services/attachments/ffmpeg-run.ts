@@ -5,13 +5,15 @@ import { guardedTimeout } from '../../utils/guarded-timer.js';
 const logger = enhancedLogger.child({ module: 'ffmpeg-run' });
 
 export const FFMPEG_DEFAULT_TIMEOUT_MS = 5 * 60_000;
+/** Les filtres d'analyse écrivent leur bilan à la toute fin du journal. */
+const STDERR_KEPT = 64 * 1024;
 
 /** Run ffmpeg with the given argv; resolves on exit 0, rejects otherwise. */
 export function runFfmpeg(args: string[], timeoutMs: number = FFMPEG_DEFAULT_TIMEOUT_MS): Promise<void> {
   return runFfmpegReadingStderr(args, timeoutMs).then(() => undefined);
 }
 
-/** Same, resolving with ffmpeg's stderr — where analysis filters (`loudnorm`, `ebur128`) print. */
+/** Same, resolving with the END of ffmpeg's stderr — where analysis filters (`loudnorm`, `ebur128`) print. */
 export function runFfmpegReadingStderr(args: string[], timeoutMs: number = FFMPEG_DEFAULT_TIMEOUT_MS): Promise<string> {
   return new Promise((resolve, reject) => {
     const proc = spawn('ffmpeg', args);
@@ -20,7 +22,7 @@ export function runFfmpegReadingStderr(args: string[], timeoutMs: number = FFMPE
       proc.kill('SIGKILL');
       reject(new Error('ffmpeg transcode timeout'));
     } });
-    proc.stderr.on('data', (d) => { stderr += d.toString(); });
+    proc.stderr.on('data', (d) => { stderr = (stderr + d.toString()).slice(-STDERR_KEPT); });
     proc.on('close', (code) => {
       clearTimeout(timer);
       code === 0 ? resolve(stderr) : reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(-400)}`));

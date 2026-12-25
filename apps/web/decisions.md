@@ -6745,3 +6745,18 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 - **La modale est montée par le chrome différé** (`peekers-sheet-mount.tsx`), pas par la ligne qui l'ouvre : une liste virtualisée peut démonter sa ligne. 👀 peut partir pendant la lecture : `Sheet.restoreFocusTo` accepte une fonction, et le focus revient alors à l'avatar.
 - **Un épieur que la conversation ne nomme pas** (la passerelle n'y sert que cinq participants) se cherche dans la liste des membres, à l'ouverture de la modale seulement, quatre pages au plus ; au-delà, « Quelqu'un ». Un visiteur sans compte ne la demande pas (#10205).
 - **Écart avec la planche** : la croix reste au début de l'en-tête, comme toutes les feuilles du web, et la note dit « cet appareil », le web n'étant pas toujours un téléphone.
+
+## D-282 — Les stickers ont UNE boutique sur le web, et elle lit le catalogue Meeshy (2026-12-24, #26352 ; décision porteur du même jour, suite de #25264)
+
+**Contexte.** Deux boutiques de stickers coexistaient. Le segment « Stickers » des réglages et l'onglet « Boutique » de la feuille lisaient `GET /sticker-packs`, la boutique historique figée à l'octet : trois packs intégrés et les packs des tiers, jamais les packs officiels versionnés (#23246). Sous la liste, « Plus dans la boutique » renvoyait à la vitrine unique, seule à les montrer. Un lien `?pack=<slug>` vers un pack officiel ne trouvait rien.
+
+- **Une seule vue, `StickerShop`**, aux deux portes. Son adaptateur lit `loadStickerShop` (`lib/api/sticker-packs.ts`) : le rayon `sticker` de `GET /packs/shop`. `GET /sticker-packs` n'est relue que face à un serveur qui ne connaît pas la vitrine (404). Une panne reste une panne.
+- **Les clés de cache ne changent pas** (`['me','sticker-packs','catalogue']`) : `StickerShopPack` est le résumé d'avant plus deux champs additifs (`removable`, `origin`), donc un cache déjà écrit se montre tout de suite et se relit en silence.
+- **Un pack inclus est dit « Inclus ».** La passerelle refuse de retirer Mee, Meo et Mee & Meo (409) ; l'ancienne liste offrait « Retirer » puis défaisait le geste. La démonstration suit la même loi.
+- **Un pack officiel installé n'a pas d'onglet dans la feuille.** `GET /sticker-packs/installed` ne le sert pas et la feuille ne lit pas les manifestes de version (#23221) : l'adaptateur n'écrit donc pas la liste des installés pour lui, un onglet vide mentirait. L'état d'installation, lui, est enregistré et se relit.
+- **Un geste périme la vitrine unique** (`['me','packs','shop']`), qui liste aussi les stickers ; elle périmait déjà cette boutique-ci.
+- **Liens.** `?domaine=sticker` et `?pack=<slug>` ouvrent le segment « Stickers ». « Plus dans la boutique » et sa clé `stickerPacks.shopMore` quittent le dépôt.
+
+**Ce que ce lot ne fait pas.** Les exemples d'un pack (`GET /publishers/:slug/shops`) ne sont pas dessinés : mesuré sur l'index du dépôt, 47 des 65 packs officiels en rayon n'ont que des films `.lottie` parmi leurs sept premiers stickers (422 exemples sur 455), et le plafond des films vivants (3 à 8 selon l'appareil) ne tient pas une liste. Il y faut une image fixe par sticker. Les mots restent « Installer » et « Retirer » ; iOS dit « Télécharger » et « Supprimer ».
+
+**Gardes.** `lib/api/sticker-packs-shop.test.ts`, `components/composer-sticker-shop-catalogue.test.tsx`, `components/composer-sticker-sheet.test.tsx`, `routes/settings-packs.test.tsx`.

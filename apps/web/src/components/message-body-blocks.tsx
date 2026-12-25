@@ -127,7 +127,7 @@ const stickerAltOf = (sticker: MessageSticker): string => {
 
 /** Le glyphe de repli : l'emoji projeté, sinon l'`alt` de la référence s'il n'est fait que d'emoji. */
 const fallbackGlyphOf = (sticker: MessageSticker): string | undefined => {
-  if (sticker.emoji !== undefined && sticker.emoji !== '') return sticker.emoji;
+  if (sticker.emoji !== undefined && sticker.emoji !== '' && !projectedWordsOf(sticker)) return sticker.emoji;
   const alt = refAltOf(sticker);
   return alt !== undefined && emojiOnlyOf({ content: alt, attachmentCount: 0, hasPlace: false }) !== null ? alt.trim() : undefined;
 };
@@ -199,15 +199,47 @@ function StickerArt({
   const refGlyph = refGlyphOf(sticker);
   if (refGlyph !== undefined) return <StickerEmojiGlyph text={refGlyph} alt={alt} />;
   if (ref !== undefined && ref.kind !== 'emoji') {
+    /* L'ATTENTE N'EST PAS L'ÉCHEC (#26350) — l'emoji projeté et l'`alt` ne
+       servent qu'une fois l'échec établi. Pendant la lecture (le morceau, le
+       manifeste, le film, l'adresse signée), la place est tenue à la taille du
+       sticker : par son dessin hérité s'il en porte un, sinon par un cadre vide. */
     const fallback = <LegacyStickerArt sticker={sticker} picture={picture} side={side} alt={alt} readerLanguages={readerLanguages} />;
+    const pending = hasLegacyDrawing(sticker, picture) ? fallback : <StickerPending side={side} alt={alt} />;
     return (
-      <Suspense fallback={fallback}>
-        <StickerRefView reference={ref} side={side} alt={alt} fallback={fallback} />
+      <Suspense fallback={pending}>
+        <StickerRefView reference={ref} side={side} alt={alt} fallback={fallback} pending={pending} />
       </Suspense>
     );
   }
   return <LegacyStickerArt sticker={sticker} picture={picture} side={side} alt={alt} readerLanguages={readerLanguages} />;
 }
+
+/** Le sticker porte de quoi se dessiner sans sa référence : un gabarit, ou une image jointe. */
+const hasLegacyDrawing = (sticker: MessageSticker, picture: Pick<Attachment, 'fileUrl'> | undefined): boolean =>
+  (sticker.templateId !== undefined && sticker.templateId !== '') || (picture !== undefined && picture.fileUrl !== '');
+
+/** La place d'un sticker qui se lit : son carré, vide, nommé pour un lecteur d'écran. */
+function StickerPending({ side, alt }: { readonly side: number; readonly alt: string }) {
+  return (
+    <span
+      data-sticker-pending
+      role="img"
+      aria-label={alt}
+      style={{ display: 'inline-block', width: side, maxWidth: '100%', aspectRatio: '1 / 1', verticalAlign: 'top' }}
+    />
+  );
+}
+
+/**
+ * L'emoji PROJETÉ d'une référence est son `alt` recopié par la passerelle pour
+ * les anciens clients. Celui d'un sticker de bibliothèque peut être écrit en
+ * mots (« mon chat ») : ce n'est alors pas un glyphe (#26350).
+ */
+const projectedWordsOf = (sticker: MessageSticker): boolean =>
+  sticker.ref !== undefined &&
+  sticker.emoji !== undefined &&
+  sticker.emoji !== '' &&
+  emojiOnlyOf({ content: sticker.emoji, attachmentCount: 0, hasPlace: false }) === null;
 
 function LegacyStickerArt({
   sticker,
@@ -224,7 +256,7 @@ function LegacyStickerArt({
 }) {
   const hasTemplate = sticker.templateId !== undefined && sticker.templateId !== '';
 
-  if (!hasTemplate && sticker.emoji !== undefined && sticker.emoji !== '') {
+  if (!hasTemplate && sticker.emoji !== undefined && sticker.emoji !== '' && !projectedWordsOf(sticker)) {
     return <StickerEmojiGlyph text={sticker.emoji} alt={alt} />;
   }
   /* MEE ET MEO (#9034) — un gabarit de ce catalogue est REDESSINÉ, animé ;
