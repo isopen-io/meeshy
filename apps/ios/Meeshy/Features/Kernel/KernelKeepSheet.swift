@@ -207,10 +207,14 @@ struct KernelKeepSheet: View {
 
     /// Monté par UIKit (« Réessayer ») : la feuille se ferme par son présentateur, pas par l'environnement.
     private let onClose: (() -> Void)?
+    /// L'hôte demande-t-il encore cette feuille ? Présentée pendant qu'une autre se ferme, elle disparaît un instant puis
+    /// revient ; couverte par un appel, aussi. Seul l'hôte sait que ce n'est pas une fermeture.
+    private let isStillAsked: @MainActor () -> Bool
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
          accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
-         keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil) {
+         keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil,
+         isStillAsked: @escaping @MainActor () -> Bool = { false }) {
         self.keeper = keeper
         owner = batch.owner
         isRetry = batch.isRetry
@@ -220,6 +224,7 @@ struct KernelKeepSheet: View {
         _items = State(initialValue: batch.items)
         message = batch.message
         self.onClose = onClose
+        self.isStillAsked = isStillAsked
     }
 
     /// La garde en arrière-plan tient-elle ENCORE ce modèle ? Seulement alors ses clés lui appartiennent :
@@ -288,10 +293,18 @@ struct KernelKeepSheet: View {
         .adaptiveOnChange(of: model.statusReads) { _, _ in isAskedOnce = model.codeServesOnce(for: folders) }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
+        .onAppear { keeper.takeBack(message, items) }
         .onDisappear {
             guard !keptInBackground else { return }
-            leave()
+            if isStillAsked(), !isClosing { stepAside() } else { leave() }
         }
+    }
+
+    /// Cachée mais encore demandée : le Kernel se referme, ce qu'on gardait reste. Un doute se met à l'abri, au cas où la
+    /// feuille ne reviendrait pas (l'écran qui la portait démonté).
+    private func stepAside() {
+        model.leave()
+        if !handedOff, !isSettled { keeper.hold(message, items) }
     }
 
     /// Remis à la garde, le brouillon est à elle ; sinon la feuille qui se ferme y renonce, sauf s'il est peut-être déjà
