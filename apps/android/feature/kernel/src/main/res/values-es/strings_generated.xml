@@ -55,9 +55,11 @@
     <string name="kernel_intro_defense_body">En cada nivel de errores se pone en pausa. Tras %1$d errores seguidos, todo se borra.</string>
     <string name="kernel_intro_defense_body_mail">En cada nivel de errores se pone en pausa y un correo te avisa. Tras %1$d errores seguidos, todo se borra.</string>
     <string name="kernel_intro_defense_title">Si lo fuerzan, se destruye</string>
+    <string name="kernel_intro_done">Entendido</string>
     <string name="kernel_intro_page">Página %1$d de %2$d</string>
     <string name="kernel_intro_privacy_body">Todo se cifra en tu teléfono. Meeshy no recibe tu código ni puede recuperarlo.</string>
     <string name="kernel_intro_privacy_title">Tu código es solo tuyo</string>
+    <string name="kernel_intro_replay">Volver a ver la presentación</string>
     <string name="kernel_intro_skip">Omitir</string>
     <string name="kernel_item_addedWithoutCode">Añadido sin código</string>
     <string name="kernel_item_unreadableDeposit">Adición ilegible</string>
@@ -103,6 +105,7 @@
     <string name="kernel_pin_submit">Validar</string>
     <string name="kernel_pin_tooShort">Código demasiado corto</string>
     <string name="kernel_pin_useAlphanumeric">Código alfanumérico</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Usar un código alfanumérico (recomendado)</string>
     <string name="kernel_pin_useDigits">Código numérico</string>
     <string name="kernel_pin_working">Comprobando el código</string>
     <string name="kernel_retry">Reintentar</string>

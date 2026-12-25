@@ -55,9 +55,11 @@
     <string name="kernel_intro_defense_body">Bei jeder Fehlerstufe pausiert es. Nach %1$d Fehlern in Folge wird alles gelöscht.</string>
     <string name="kernel_intro_defense_body_mail">Bei jeder Fehlerstufe pausiert es, und eine E-Mail warnt dich. Nach %1$d Fehlern in Folge wird alles gelöscht.</string>
     <string name="kernel_intro_defense_title">Wer es knacken will, zerstört es</string>
+    <string name="kernel_intro_done">Verstanden</string>
     <string name="kernel_intro_page">Seite %1$d von %2$d</string>
     <string name="kernel_intro_privacy_body">Alles wird auf deinem Telefon verschlüsselt. Meeshy erhält deinen Code nicht und kann ihn nicht wiederfinden.</string>
     <string name="kernel_intro_privacy_title">Dein Code bleibt bei dir</string>
+    <string name="kernel_intro_replay">Einführung erneut ansehen</string>
     <string name="kernel_intro_skip">Überspringen</string>
     <string name="kernel_item_addedWithoutCode">Ohne Code hinzugefügt</string>
     <string name="kernel_item_unreadableDeposit">Unlesbarer Eintrag</string>
@@ -102,6 +104,7 @@
     <string name="kernel_pin_submit">Bestätigen</string>
     <string name="kernel_pin_tooShort">Code zu kurz</string>
     <string name="kernel_pin_useAlphanumeric">Alphanumerischer Code</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Alphanumerischen Code verwenden (empfohlen)</string>
     <string name="kernel_pin_useDigits">Ziffern-Code</string>
     <string name="kernel_pin_working">Code wird geprüft</string>
     <string name="kernel_retry">Erneut versuchen</string>

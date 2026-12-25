@@ -55,9 +55,11 @@
     <string name="kernel_intro_defense_body">A ogni soglia di errori va in pausa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
     <string name="kernel_intro_defense_body_mail">A ogni soglia di errori va in pausa e una mail ti avvisa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
     <string name="kernel_intro_defense_title">Se lo forzano, si distrugge</string>
+    <string name="kernel_intro_done">Ho capito</string>
     <string name="kernel_intro_page">Pagina %1$d di %2$d</string>
     <string name="kernel_intro_privacy_body">Tutto è cifrato sul tuo telefono. Meeshy non riceve il tuo codice e non può recuperarlo.</string>
     <string name="kernel_intro_privacy_title">Il tuo codice resta tuo</string>
+    <string name="kernel_intro_replay">Rivedi la presentazione</string>
     <string name="kernel_intro_skip">Salta</string>
     <string name="kernel_item_addedWithoutCode">Aggiunto senza codice</string>
     <string name="kernel_item_unreadableDeposit">Aggiunta illeggibile</string>
@@ -103,6 +105,7 @@
     <string name="kernel_pin_submit">Conferma</string>
     <string name="kernel_pin_tooShort">Codice troppo corto</string>
     <string name="kernel_pin_useAlphanumeric">Codice alfanumerico</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Usa un codice alfanumerico (consigliato)</string>
     <string name="kernel_pin_useDigits">Codice numerico</string>
     <string name="kernel_pin_working">Verifica del codice</string>
     <string name="kernel_retry">Riprova</string>

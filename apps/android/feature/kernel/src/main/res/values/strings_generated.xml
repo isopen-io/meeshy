@@ -55,9 +55,11 @@
     <string name="kernel_intro_defense_body">At each step of wrong codes it pauses. After %1$d wrong codes in a row, everything is erased.</string>
     <string name="kernel_intro_defense_body_mail">At each step of wrong codes it pauses and an email alerts you. After %1$d wrong codes in a row, everything is erased.</string>
     <string name="kernel_intro_defense_title">Force it and it self-destructs</string>
+    <string name="kernel_intro_done">Got it</string>
     <string name="kernel_intro_page">Page %1$d of %2$d</string>
     <string name="kernel_intro_privacy_body">Everything is encrypted on your phone. Meeshy neither receives nor recovers your code.</string>
     <string name="kernel_intro_privacy_title">Your code stays yours</string>
+    <string name="kernel_intro_replay">Watch the introduction again</string>
     <string name="kernel_intro_skip">Skip</string>
     <string name="kernel_item_addedWithoutCode">Added without the code</string>
     <string name="kernel_item_unreadableDeposit">Unreadable addition</string>
@@ -102,6 +104,7 @@
     <string name="kernel_pin_submit">Confirm</string>
     <string name="kernel_pin_tooShort">Code too short</string>
     <string name="kernel_pin_useAlphanumeric">Alphanumeric code</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Use an alphanumeric code (recommended)</string>
     <string name="kernel_pin_useDigits">Digit code</string>
     <string name="kernel_pin_working">Checking the code</string>
     <string name="kernel_retry">Try again</string>
