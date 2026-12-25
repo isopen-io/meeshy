@@ -119,7 +119,7 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 - **La marque** est le champ facultatif `object`, au premier niveau du manifeste scellé (§ 3). Seule une copie marquée peut partir. Deux doublons d'avant cette version restent, visibles, jusqu'à un geste.
 - **Celle qui reste** : l'ajout avec code, sinon la copie sans marque, sinon le plus petit `_id`.
 - **Un message modifié entre deux gardes** est le même objet dans une autre version : les deux copies restent. Une traduction, une piste traduite, une transcription ou des votes en plus ne font pas une autre version ; ceux que seule la copie retirée portait partent avec elle.
-- **Au moindre doute, les deux restent** : média illisible, clé écrite deux fois, texte coupé au milieu d'un emoji, champ d'une version plus récente sur la copie qui partirait, pièce de rôle inconnu, octets différents, relecture incomplète.
+- **Au moindre doute, les deux restent** : média illisible, clé écrite deux fois, bourrage qui n'est pas un texte, nombre hors de portée, texte coupé au milieu d'un emoji, champ d'une version plus récente sur la copie qui partirait, pièce de rôle inconnu, octets différents, relecture incomplète.
 - **Une copie à marque douteuse ne part jamais et n'en fait partir aucune, à une exception près** : ajoutée avec code, elle fait partir la copie marquée ajoutée sans code. Le code prouve d'où elle vient ; sa marque n'y ajoute rien.
 - **Le même média ajouté deux fois sans code sous deux noms ou deux sources reste en double.** C'est bien le même objet, mais rien n'authentifie un ajout sans code : la copie qui reste ne doit rien contredire ni ajouter, nom et source compris. Si l'une des deux fut ajoutée avec code, l'autre, si elle est marquée, part.
 
@@ -205,6 +205,8 @@ Deux étages, pour tenir « immédiatement » sans attendre #25158 :
 2. **Copie scellée.** Tout média nouveau est copié dans sa catégorie. Avant #25158, au prochain passage dans le Kernel ouvert ; après, dès réception, sans code.
 
 **« Une seule fois ».** `clientItemId = HMAC-SHA256(dedupKey, attachmentId)`, avec `dedupKey = HKDF(MK, info "kernel-dedup")`. Un simple condensat laisserait le serveur relier l'élément au média.
+
+**La copie automatique pose aussi la marque** `object: "media:<empreinte>"` (§ 3, #26485). Sans elle, cette copie ne pourrait jamais partir, et elle doublerait une garde à la main. L'identifiant ci-dessus ne remplace pas la marque : il empêche deux appareils de copier deux fois le même média, la marque reconnaît la même photo gardée à la main. C'est la seule exception au refus d'un `clientItemId` déterministe (décision #26485) : il dérive d'une clé secrète, et un envoi interrompu ne se reprend que si l'enveloppe s'ouvre sur la clé en mémoire.
 
 La clé d'un élément reste **aléatoire** ; deux appareils n'ont donc pas la même pour un même média. `KernelFeed.kt:32-36` interdit déjà de reprendre un identifiant sous une clé neuve, et le serveur rend l'élément existant (`KernelVaultService.ts:775`). Règle :
 1. `POST /me/kernel/items` rend en plus `wrappedDek` de l'élément en place (champ ajouté).
@@ -390,7 +392,8 @@ object    : "message:<messageId>" | "post:<postId>" | "community:<communityId>" 
 **La marque `object`** (#26485) vaut pour les éléments gardés et pour les médias. Elle ne figure que dans le manifeste scellé, et `kept.v` reste à 1.
 - **Mal typée, elle vaut absente pour la lecture** : l'élément reste lisible. Swift doit donc la décoder sans échouer. Pour la loi, elle est « douteuse » : sa ligne ne part jamais, et ne fait partir une copie marquée sans code que si elle-même fut ajoutée avec code (D2).
 - L'identité d'un élément gardé se lit dans `body.ref`, jamais dans la marque. Celle d'un média est l'empreinte recalculée, sinon la marque.
-- Un média sans nom, type, taille ou date valide, dont un champ facultatif est mal typé, ou dont la taille contredit le nombre de parts, est illisible : il n'a pas d'objet, et aucune copie ne lui cède.
+- Un média sans nom, type, taille ou date valide, dont un champ facultatif est mal typé, ou dont la taille contredit le nombre de parts, est illisible : il n'a pas d'objet, et aucune copie ne lui cède. Ses entiers s'écrivent en chiffres seuls : Android refuse `10.0`.
+- Un `pad` qui n'est pas un texte, ou un nombre trop grand ou trop petit pour un double (`1e400`, `1e-400`) : aucun objet non plus. Un appareil lirait l'élément, un autre non.
 - L'empreinte d'un média : SHA-256 de la suite des SHA-256 de ses parts en clair de 7 Mio, en base64url sans remplissage.
 - Le bourrage la compte. Si elle seule faisait dépasser 1 Mio, elle s'omet : l'élément se garde sans marque.
 
