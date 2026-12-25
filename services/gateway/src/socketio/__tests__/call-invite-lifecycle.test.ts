@@ -36,7 +36,9 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
   const missed: unknown[] = [];
   const timers: { fn: () => void; ms: number; cancelled: boolean }[] = [];
   const conversationReads: unknown[] = [];
+  const armed: string[] = [];
   const lifecycle = createCallInvitationLifecycle({
+    onArmed: ({ callId, inviteeUserId }) => void armed.push(`${callId}:${inviteeUserId}`),
     prisma: {
       callSession: {
         findUnique: async () => ({
@@ -76,7 +78,7 @@ const harness = (options: { status?: string; joined?: readonly string[]; invited
     live.forEach((t) => t.fn());
     await new Promise((resolve) => setImmediate(resolve));
   };
-  return { lifecycle, io, state, emitted, pushes, missed, timers, fire, conversationReads };
+  return { lifecycle, io, state, emitted, pushes, missed, timers, fire, conversationReads, armed };
 };
 
 const cancelPushTo = (userId: string) =>
@@ -92,6 +94,15 @@ describe('une invitation d’appel se résout toujours : décroché, refusé ou 
     h.lifecycle.arm(h.io, invitation());
 
     expect(h.timers.map((t) => t.ms)).toEqual([CALL_RING_TIMEOUT_MS]);
+  });
+
+  it('#26465 — annonce chaque sonnerie, la première comme les suivantes : un refus d’avant ne vaut plus', () => {
+    const h = harness();
+
+    h.lifecycle.arm(h.io, invitation());
+    h.lifecycle.arm(h.io, invitation());
+
+    expect(h.armed).toEqual([`${CALL}:${LEA}`, `${CALL}:${LEA}`]);
   });
 
   it('sans réponse : l’appel apprend call:invite-expired, la sonnerie de l’invitée s’arrête et elle trouve un appel manqué', async () => {

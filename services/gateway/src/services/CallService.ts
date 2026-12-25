@@ -40,6 +40,7 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { GroupDeclines, leaveIsRefusal } from './calls/groupDeclines';
 import { clearRingJoin, hasPickedUp, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
 import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
@@ -236,6 +237,7 @@ export class CallService {
   // Participants that signalled call:backgrounded; they receive an extended
   // heartbeat grace period so CallKit audio calls survive iOS socket suspension.
   private backgroundedParticipants: Map<string, Set<string>> = new Map();
+  readonly groupDeclines = new GroupDeclines();
   // Sonnerie, grâces et battements : `@meeshy/shared/types/call-rules` (#8074).
   private readonly RINGING_TIMEOUT_MS = CALL_RING_TIMEOUT_MS;
   private readonly RINGING_REHYDRATE_FLOOR_MS = 5_000; // item H — min budget after boot rehydration
@@ -2145,6 +2147,7 @@ export class CallService {
       : await this.isDuoSession(call);
     if (options?.preJoinDecline) {
       if (!isDirectCall) {
+        this.groupDeclines.note(callId, endedBy);
         logger.info('ℹ️ Pre-join decline on a group call — session continues for other invitees', {
           callId, endedBy
         });
@@ -2171,6 +2174,7 @@ export class CallService {
         (p) => !p.leftAt && p.id !== userParticipant?.id
       );
       if (!isDirectCall && otherActiveParticipants.length > 0) {
+        if (leaveIsRefusal(reason, userParticipant)) this.groupDeclines.note(callId, endedBy);
         logger.info('ℹ️ endCall on a group call with other active participants — treated as a leave', {
           callId, endedBy
         });
@@ -2524,10 +2528,10 @@ export class CallService {
   }
 
   /**
-   * Récupérer les participants d'un appel qui n'ont pas rejoint
+   * Récupérer les participants d'un appel qui n'ont pas répondu : refuser, c'est répondre
    */
   async getUnrespondedParticipants(callId: string): Promise<string[]> {
-    return unrespondedParticipantUserIds(this.prisma, callId);
+    return (await unrespondedParticipantUserIds(this.prisma, callId)).filter((userId) => !this.groupDeclines.has(callId, userId));
   }
 
   /**

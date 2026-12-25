@@ -84,7 +84,8 @@ import { answeringLines, markCallParticipantsAnswered } from '../services/calls/
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
 import { announceHangUpToRoom } from './call-end-fast-path';
-import { leaveIsRefusal, silenceDecliningAccountDevices } from './call-group-decline';
+import { silenceDecliningAccountDevices } from './call-group-decline';
+import { leaveIsRefusal } from '../services/calls/groupDeclines';
 import { mayEndBeforePickup, sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -326,7 +327,7 @@ export class CallEventsHandler {
 
   constructor(private prisma: PrismaClient, callService?: CallService) {
     this.callService = callService ?? new CallService(prisma);
-    this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
+    this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService, onArmed: ({ callId, inviteeUserId }) => this.callService.groupDeclines.forget(callId, inviteeUserId) });
     this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
     this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), regime: (callId) => readCallRegime(prisma, callId), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
