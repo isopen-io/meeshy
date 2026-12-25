@@ -506,10 +506,25 @@ struct ComposerAddPanelSheet: View {
 
     private var verb: MeeshyAddPanelVerb? {
         ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: picked.count).map { action in
-            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb") {
+            MeeshyAddPanelVerb(title: action.title, identifier: "composer.addPanel.verb", companion: verbCompanion) {
                 committing = true
                 commitRequest += 1
             }
+        }
+    }
+
+    /// « Kernel » ne pose rien et garde la sélection (`RecentMediaKernelKeepExit`) : la grille le joue.
+    private var verbCompanion: MeeshyAddPanelVerb.Companion? {
+        ComposerAddPanelVerbLaw.sheetCompanion(
+            picked: picked.count,
+            offersKernel: KernelEntryAvailability.offersKeep(isRegistered: KernelEntryAvailability.accountIsRegistered)
+        ).map { option in
+            MeeshyAddPanelVerb.Companion(
+                title: String(localized: "composer.recent.keepSelection", defaultValue: "Kernel", bundle: .main),
+                systemImage: MessageActionVerb.keepInKernel.symbol,
+                accessibilityLabel: String(localized: "composer.a11y.keepSelection", defaultValue: "Ajouter la sélection au Kernel", bundle: .main),
+                identifier: "composer.addPanel.kernel"
+            ) { recentMedia.grid.ask(option) }
         }
     }
 
