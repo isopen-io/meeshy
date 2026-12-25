@@ -182,7 +182,7 @@ async def test_the_batch_path_falls_back_too() -> None:
 async def test_a_dotted_name_crosses_whole_and_a_final_dot_still_ends_the_sentence() -> None:
     engine = _engine(_drop_markers)
 
-    assert await engine.translate_text("Merci @paul.dupont pour tout", "fr", "en", "basic") == (
-        "«Merci» @paul.dupont «pour» «tout»"
+    assert await engine.translate_text("Voici @paul.dupont pour tout", "fr", "en", "basic") == (
+        "«Voici» @paul.dupont «pour» «tout»"
     )
-    assert "@paul." in await engine.translate_text("Merci @paul. Viens", "fr", "en", "basic")
+    assert "@paul." in await engine.translate_text("Voici @paul. Viens", "fr", "en", "basic")
