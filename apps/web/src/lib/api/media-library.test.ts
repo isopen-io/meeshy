@@ -21,7 +21,7 @@ describe('mes Scènes, une à une (#21489)', () => {
     const page = await fetchMediaLibrary({ transport }, { kind: 'story', cursor: 'c1' });
     expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /api/v1/me/media-library?kind=story&limit=30&cursor=c1']);
     expect(page).toEqual({
-      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), postId: 'p1', mediaIndex: 0, mediaCount: 1, isCopy: false }],
+      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), postId: 'p1', postType: 'STORY', excerpt: 'À la plage', isCopy: false }],
       nextCursor: 'c2',
     });
   });
@@ -91,21 +91,19 @@ describe('mes Scènes, une à une (#21489)', () => {
   });
 });
 
-describe('ce qu’un appui long garde dans le Kernel (#24422)', () => {
-  const media = (id: string, over: Partial<SceneMedia> = {}): SceneMedia => ({ id, mimeType: 'image/jpeg', fileUrl: `/${id}`, thumbnailUrl: null, originalName: id, postedAt: 0, postId: 'p1', mediaIndex: 0, mediaCount: 1, isCopy: false, ...over });
-  const pair = [media('b', { mediaIndex: 1, mediaCount: 2 }), media('a', { mediaCount: 2 })] as const;
+describe('ce qu’un appui long garde dans le Kernel (#26059)', () => {
+  const media = (id: string, over: Partial<SceneMedia> = {}): SceneMedia => ({ id, mimeType: 'image/jpeg', fileUrl: `/${id}`, thumbnailUrl: null, originalName: id, postedAt: 0, postId: 'p1', postType: 'REEL', excerpt: '', isCopy: false, ...over });
 
-  test('la publication entière, dans son ordre, et la place du média touché', () => {
-    const keep = keepableOf(pair[0], [...pair, media('z', { postId: 'p2' })]);
-    expect([keep?.medias.map(({ id }) => id), keep?.shown]).toEqual([['a', 'b'], 1]);
+  test('le lien de la publication, quel que soit le média touché', () => {
+    expect([media('a'), media('b')].map((one, _index, all) => keepableOf(one, all))).toEqual([{ kind: 'post', id: 'p1', type: 'REEL' }, { kind: 'post', id: 'p1', type: 'REEL' }]);
   });
 
-  test('une publication lue à moitié : le seul média touché, jamais « toute la publication »', () => {
-    expect(keepableOf(pair[0], [pair[0]])?.medias.map(({ id }) => id)).toEqual(['b']);
+  test('sans l’adresse de sa publication : rien', () => {
+    expect(keepableOf(media('a', { postId: '' }), [])).toBeNull();
   });
 
   test('la story d’un autre, même par un seul de ses médias : rien', () => {
     expect(keepableOf(media('c', { isCopy: true }), [])).toBeNull();
-    expect(keepableOf(pair[0], [pair[0], { ...pair[1], isCopy: true }])).toBeNull();
+    expect(keepableOf(media('b'), [media('b'), media('a', { isCopy: true })])).toBeNull();
   });
 });

@@ -652,6 +652,27 @@ export async function auditFraicheurDuSeauMedias(source) {
   ];
 }
 
+/**
+ * CE QUE LA PAGE LIT SANS COPIE NE TOUCHE AUCUN SEAU (#26059) : une route `NetworkOnly` prend `cache: 'no-store'` AVANT les
+ * seaux. Sans elle, ce qu'on ouvre depuis My Kernel restait sept jours dans le seau `api`.
+ */
+export function auditLectureSansCopie(source) {
+  const premier = seauxDansLOrdre(source)[0]?.position ?? source.length;
+  for (let appel = source.indexOf('registerRoute('); appel !== -1 && appel < premier; appel = source.indexOf('registerRoute(', appel + 1)) {
+    const debut = appel + 'registerRoute('.length;
+    const matcher = decoupePremierArgument(source, debut);
+    if (matcher === null || !/^[\s,]*new [\w$.]*NetworkOnly\b/.test(source.slice(debut + matcher.length))) continue;
+    try {
+      const decide = new Function(`"use strict"; return (${matcher});`)();
+      const verdict = (cache) => Boolean(decide({ url: new URL(`${ORIGINE}/api/v1/posts/p1`), request: { cache, destination: '' } }));
+      if (verdict('no-store') && !verdict('default')) return [];
+    } catch {
+      continue;
+    }
+  }
+  return ['une lecture `no-store` peut entrer dans un seau, ou en ressortir : aucune route `NetworkOnly` ne la prend avant eux (#26059)'];
+}
+
 function applique(matcher, href, destination = '') {
   const url = new URL(href);
   if (matcher instanceof RegExp) return matcher.test(url.href);
@@ -916,6 +937,7 @@ async function main() {
     ['le délai du seau `api`', auditDelaiDuSeauApi(source)],
     ['le seau `medias`', auditSeauMedias(source)],
     ['le routage', auditRoutage(source)],
+    ['la lecture sans copie', auditLectureSansCopie(source)],
     ['l’identité du seau `api`', await auditIdentiteDuSeauApi(source)],
     ['la copie du seau `api` hors ligne seulement', await auditHorsLigneDuSeauApi(source)],
     ['la fraîcheur du seau `medias`', await auditFraicheurDuSeauMedias(source)],

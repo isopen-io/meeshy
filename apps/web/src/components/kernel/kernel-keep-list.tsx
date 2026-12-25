@@ -1,37 +1,41 @@
-import { useState } from 'react';
-
 import { GlyphSvg } from '@/components/glyph';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
+import { placeOf } from '@/lib/kernel/kernel-kept';
 
 import { CARD, CATEGORY_GLYPHS, FOCUS, INK, INK_2, TAB_NAMES, useKernelText, useThumbnailUrl } from './kernel-parts';
 
 type LineProps = { readonly item: KernelKeepItem; /** Le média, une fois lu : sa vignette, son nom et son dossier ont le dernier mot. */ readonly incoming: KernelIncoming | null };
 
 function Picture({ item, incoming }: LineProps) {
-  const read = useThumbnailUrl(incoming?.thumbnail);
-  const [unreadable, setUnreadable] = useState<string | null>(null);
-  const url = read ?? item.picture ?? null;
+  const url = useThumbnailUrl(incoming?.thumbnail);
   return (
     <span aria-hidden="true" className="kernel-thumb grid size-9 shrink-0 place-items-center overflow-hidden rounded-field" style={{ ...CARD, ...INK_2 }}>
-      {url === null || url === unreadable ? <GlyphSvg glyph={CATEGORY_GLYPHS[incoming?.category ?? item.category]} size={18} /> : <img src={url} alt="" draggable={false} onError={() => setUnreadable(url)} />}
+      {url === null ? <GlyphSvg glyph={CATEGORY_GLYPHS[placeOf(incoming ?? item)]} size={18} /> : <img src={url} alt="" draggable={false} />}
     </span>
   );
 }
 
 function Line({ item, incoming }: LineProps) {
   const text = useKernelText();
-  const category = incoming?.category ?? item.category;
-  const folder = text.say(TAB_NAMES[category]);
+  const place = placeOf(incoming ?? item);
+  const folder = text.say(TAB_NAMES[place]);
   return (
     <>
       <Picture item={item} incoming={incoming} />
-      <span data-kernel-keep-name className="min-w-0 flex-1 truncate text-body font-medium" style={INK}>
-        {incoming?.name ?? item.name}
+      <span className="grid min-w-0 flex-1">
+        <span data-kernel-keep-name dir="auto" className="truncate text-body font-medium" style={INK}>
+          {incoming?.name ?? item.name}
+        </span>
+        {item.link === undefined ? null : (
+          <span className="text-caption" style={INK_2}>
+            {text.say('kernel.bookmark.linkOnly')}
+          </span>
+        )}
       </span>
       <span className="sr-only">{text.say('kernel.keep.filedIn', folder)}</span>
       <span aria-hidden="true" className="flex shrink-0 items-center gap-1 text-caption" style={INK_2}>
-        <GlyphSvg glyph={CATEGORY_GLYPHS[category]} size={14} />
+        <GlyphSvg glyph={CATEGORY_GLYPHS[place]} size={14} />
         {folder}
       </span>
     </>

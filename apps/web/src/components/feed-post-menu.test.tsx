@@ -10,6 +10,8 @@ import * as exportJobs from '@/lib/export/scene/scene-export-jobs';
 import { createDraftStore } from '@/lib/send/draft-store';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -122,6 +124,24 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
       champ.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+
+  test('« Ajouter au Kernel » (#26059) : sous Enregistrer, devant une passerelle qui garde les liens ; absent sinon', async () => {
+    const { prepare, keepsLinks } = kernelOffer;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const seen: (string | null)[] = [];
+      for (const keeps of [true, false]) {
+        Object.assign(kernelOffer, { prepare: async () => undefined, keepsLinks: () => keeps });
+        monte(post(), host('u-me').menu);
+        seen.push((await ouvre()).find((e) => e.dataset.feedPostAction === 'keep')?.textContent?.trim() ?? null);
+        act(() => root.unmount());
+        container.remove();
+      }
+      expect(seen).toEqual(['Ajouter au Kernel', null]);
+    } finally {
+      Object.assign(kernelOffer, { prepare, keepsLinks });
+    }
+  });
 
   test('« Retirer » (#11150) : la modération demande le motif, puis remet la publication et le motif nettoyé', async () => {
     const { menu, journal } = host('u-me');

@@ -3,10 +3,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import { kernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { kernelIncoming, kernelLink } from '@/lib/kernel/kernel-incoming';
+import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
+import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
+import type { KernelLinkCard } from '@/lib/kernel/kernel-live-links';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal } from '@/test-support/global-patch';
+import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
 
@@ -25,7 +29,9 @@ afterAll(() => releaseHappyDomIfRegistered());
 
 type Bench = Awaited<ReturnType<typeof kernelBench>>;
 
-async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
+const NO_LINK: KernelLinkReader = { card: async () => ({ state: 'unreachable' }), picture: async () => null };
+
+async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr', linkReader: KernelLinkReader = NO_LINK) {
   const bench = given ?? (await kernelBench());
   let who = 'u:lea';
   let made = 0;
@@ -41,7 +47,7 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
     document,
     window,
   });
-  const seen = { left: 0, links: 0 };
+  const seen = { left: 0, links: 0, opened: [] as KernelLinkTarget[] };
   const view = (account: string) => (
     <KernelScreen
       session={session}
@@ -55,6 +61,8 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
       onLeave={() => {
         seen.left += 1;
       }}
+      onOpenLink={(link) => void seen.opened.push(link)}
+      linkReader={linkReader}
       readFile={async (file) => kernelIncoming({ source: file, name: file.name, mimeType: file.type })}
     />
   );
@@ -104,8 +112,8 @@ const created = async (): Promise<Bench> => {
   return bench;
 };
 
-const opened = async (bench?: Bench) => {
-  const s = await screen(bench ?? (await created()));
+const opened = async (bench?: Bench, linkReader?: KernelLinkReader) => {
+  const s = await screen(bench ?? (await created()), 'fr', linkReader);
   await s.typeCode(CODE);
   await s.shows('[data-kernel-home]');
   return s;
@@ -317,6 +325,86 @@ describe('le coffre au-dessus du code (#26437)', () => {
   });
 });
 
+describe('les liens gardés (#26059)', () => {
+  const POST: KernelLinkTarget = { kind: 'post', id: 'p1', type: 'POST' };
+  const STORY: KernelLinkTarget = { kind: 'post', id: 's1', type: 'STORY' };
+  const COMMUNITY: KernelLinkTarget = { kind: 'community', id: 'c1' };
+  const shown = (title: string, excerpt = ''): KernelLinkCard => ({ state: 'shown', title, excerpt, picture: null, ends: null });
+  const keeping = async (...links: readonly KernelLinkTarget[]): Promise<Bench> => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    for (const link of links) await owner.library.add(kernelLink(link, 'titre gardé'));
+    await owner.leave();
+    return bench;
+  };
+  /** Ce que le serveur dit de chaque lien, une réponse après l'autre. */
+  const reading = (answers: Readonly<Record<string, readonly KernelLinkCard[]>>): KernelLinkReader => {
+    const rest = new Map(Object.entries(answers).map(([id, cards]) => [id, [...cards]]));
+    return { card: async ({ id }) => rest.get(id)?.shift() ?? { state: 'unreachable' }, picture: async () => null };
+  };
+  const cardOf = (s: Awaited<ReturnType<typeof screen>>): HTMLElement | null => s.find('[data-kernel-link]');
+  const { FakeIntersectionObserver, emitAll, reset } = createFakeIntersectionObservers();
+  let restore = (): void => undefined;
+  beforeAll(() => void (restore = stubGlobal(globalThis, 'IntersectionObserver', FakeIntersectionObserver)));
+  afterEach(() => reset());
+  afterAll(() => restore());
+  const enter = async (s: Awaited<ReturnType<typeof screen>>, tab: string): Promise<void> => {
+    await s.press(`[data-kernel-tab="${tab}"]`);
+    await s.shows('[data-kernel-link="reading"]');
+    await act(async () => emitAll(1));
+  };
+
+  test('chaque étage a sa puce après Récents, et seulement s’il tient quelque chose', async () => {
+    const bare = await opened();
+    expect([...bare.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+    await mounter.unmountAll();
+    const s = await opened(await keeping(POST, COMMUNITY));
+    await s.shows('[data-kernel-tab="PUBLICATIONS"]');
+    expect([...s.host.querySelectorAll<HTMLElement>('[data-kernel-tab]')].map((tab) => tab.dataset.kernelTab)).toEqual(['RECENTS', 'PUBLICATIONS', 'COMMUNITIES', 'IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
+  });
+
+  test('la carte montre ce que la publication dit aujourd’hui ; la toucher l’ouvre', async () => {
+    const s = await opened(await keeping(POST), reading({ p1: [shown('Léa Martin', 'Au port ce matin')] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Léa Martin');
+    expect(cardOf(s)?.textContent).toContain('Publication · Au port ce matin');
+    expect(s.host.textContent).not.toContain('titre gardé');
+    await s.press('[data-kernel-link="shown"]');
+    expect(s.seen.opened).toEqual([POST]);
+  });
+
+  test('supprimée, elle le dit, ne s’ouvre plus, et se retire', async () => {
+    const s = await opened(await keeping(POST), reading({ p1: [{ state: 'deleted' }] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Publication supprimée');
+    expect(cardOf(s)?.tagName).toBe('DIV');
+    await s.press('[data-kernel-action="select"]');
+    await s.press('[data-kernel-link="deleted"]');
+    await s.press('[data-kernel-action="delete-selected"]');
+    await s.until('la question', () => (document.body.textContent ?? '').includes('Retirer ce lien du Kernel ? La publication, elle, ne change pas.'));
+    await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
+    await s.until('l’étage vidé perd sa puce', () => s.find('[data-kernel-tab="PUBLICATIONS"]') === null);
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['RECENTS', 0]);
+  });
+
+  test('sans réseau : ni supprimée ni perdue, « Réessayer » relit', async () => {
+    const s = await opened(await keeping(STORY), reading({ s1: [{ state: 'unreachable' }, shown('Léa Martin')] }));
+    await enter(s, 'PUBLICATIONS');
+    await s.says('Impossible de charger');
+    expect(s.host.textContent).not.toContain('supprimée');
+    await s.press('[data-kernel-link="unreachable"]');
+    await s.says('Léa Martin');
+    expect(s.seen.opened).toEqual([]);
+  });
+
+  test('plus d’accès à une communauté : indisponible', async () => {
+    const s = await opened(await keeping(COMMUNITY), reading({ c1: [{ state: 'unavailable' }] }));
+    await enter(s, 'COMMUNITIES');
+    await s.says('Communauté indisponible');
+  });
+});
+
 describe('dedans', () => {
   test('après le code, le focus vient à l’accueil ; après une visionneuse ou le code d’un dossier aussi', async () => {
     const bench = await created();
@@ -347,7 +435,7 @@ describe('dedans', () => {
     const s = await opened();
     expect(s.find('[data-kernel-leftover]')).toBeNull();
     await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'IMAGE', read: async () => 'offline' }]));
-    expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 média n’a pas été gardé');
+    expect(s.find('[data-kernel-leftover]')?.textContent).toContain('1 élément n’a pas été gardé');
   });
 
   test('un dossier JAMAIS lu dont la liste échoue dit la panne : ni « Rien ici », ni « Ajouter »', async () => {

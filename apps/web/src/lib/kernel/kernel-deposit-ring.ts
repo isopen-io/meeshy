@@ -21,13 +21,13 @@ import { DEPOSIT_BATCH, type KernelConvertedDeposit, type KernelDepositKeeping }
 import { unwrapItemKey } from './kernel-crypto';
 import { KernelLeftDuringOperation } from './kernel-laws';
 import { KernelRefused } from './kernel-refusal';
-import type { KernelCategory, KernelGrant, KernelItemRow, KernelStatus } from './kernel-wire';
+import type { KernelFolder, KernelGrant, KernelItemRow, KernelStatus } from './kernel-wire';
 
 /** Les clés que le coffre tient À CET INSTANT, en copies à effacer ; `null` : refermé. */
 export type KernelDepositHost = {
   readonly masterKey: () => Bytes | null;
-  readonly categoryKey: (folder: KernelCategory) => Bytes | null;
-  readonly readable: () => readonly KernelCategory[];
+  readonly categoryKey: (folder: KernelFolder) => Bytes | null;
+  readonly readable: () => readonly KernelFolder[];
 };
 
 export type KernelDepositRingState = {
@@ -56,7 +56,7 @@ export type KernelDepositRing = {
   /** La DEK d'une ligne, ajoutée avec ou sans le code ; à effacer. */
   itemKey(row: KernelItemRow, folderKey: Bytes): Promise<Bytes>;
   /** Cet appareil peut-il dire d'un ajout de ce dossier qu'il est illisible ? */
-  canJudge(folder: KernelCategory): boolean;
+  canJudge(folder: KernelFolder): boolean;
   discard(rows: readonly KernelItemRow[], session: string): Promise<void>;
   requireCode(required: boolean, above: KernelDepositStatus | null, origin: string): Promise<void>;
 };
@@ -73,7 +73,7 @@ export type KernelDepositRingDeps = {
 type Opening = { readonly session: string; readonly vault: KernelDepositVault; readonly trusted: boolean };
 
 const SETTLING_MS = 3_000;
-const isFolderPair = (pair: KernelDepositPair, folder: KernelCategory): pair is KernelFolderPair => pair.folder === folder;
+const isFolderPair = (pair: KernelDepositPair, folder: KernelFolder): pair is KernelFolderPair => pair.folder === folder;
 const isSamePair = (a: KernelDepositPair, b: KernelDepositPair): boolean => a.keyId === b.keyId && a.publicKey === b.publicKey && a.sealedPrivateKey === b.sealedPrivateKey;
 
 /**
@@ -84,11 +84,11 @@ const isSamePair = (a: KernelDepositPair, b: KernelDepositPair): boolean => a.ke
 export function createKernelDepositRing(deps: KernelDepositRingDeps, host: KernelDepositHost): KernelDepositRing {
   const { service, box, pins, account } = deps;
   const store = createStore<KernelDepositRingState>(() => ({ requiresCode: pins.pin(account)?.setting?.requiresCode === true, canChangeSetting: false }));
-  const keys = new Map<KernelCategory, KernelProvenDepositKey>();
+  const keys = new Map<KernelFolder, KernelProvenDepositKey>();
   /** La paire servie a raté la preuve : elle ne se remplace pas, le dossier reste sur le code. */
-  const refused = new Set<KernelCategory>();
+  const refused = new Set<KernelFolder>();
   /** Cette ouverture a déjà offert une paire. */
-  const offered = new Set<KernelCategory>();
+  const offered = new Set<KernelFolder>();
   let opening: Opening | null = null;
   let isOpen = false;
   let isAvailable = false;
@@ -114,7 +114,7 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
       });
   };
 
-  const drop = (folder: KernelCategory): void => {
+  const drop = (folder: KernelFolder): void => {
     wipe(keys.get(folder)?.privateKey);
     keys.delete(folder);
   };
@@ -135,7 +135,7 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
     return { trusted: false };
   };
 
-  const prove = async (engine: KernelDepositBox, pair: KernelDepositPair, folder: KernelCategory, vault: KernelDepositVault, startedAt: number): Promise<void> => {
+  const prove = async (engine: KernelDepositBox, pair: KernelDepositPair, folder: KernelFolder, vault: KernelDepositVault, startedAt: number): Promise<void> => {
     const folderKey = host.categoryKey(folder);
     if (folderKey === null) return;
     const proven = await withKey(folderKey, async (key) => (isFolderPair(pair, folder) ? proveDepositPair(engine, pair, vault, key) : null)).catch(() => null);
@@ -152,7 +152,7 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
   };
 
   /** La passerelle garde la PREMIÈRE paire d'un dossier et la rend : la nôtre, ou celle d'un autre appareil, à prouver. */
-  const offer = async (folder: KernelCategory, { vault, session }: Opening, startedAt: number): Promise<void> => {
+  const offer = async (folder: KernelFolder, { vault, session }: Opening, startedAt: number): Promise<void> => {
     const engine = await box();
     const folderKey = host.categoryKey(folder);
     if (folderKey === null || generation !== startedAt || store.getState().requiresCode) return;
@@ -197,11 +197,11 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
     if (!judged.trusted) return;
     if (grant.deposit.keys.length === 0) return;
     const engine = await box();
-    for (const pair of grant.deposit.keys) await prove(engine, pair, pair.folder as KernelCategory, vault, startedAt);
+    for (const pair of grant.deposit.keys) await prove(engine, pair, pair.folder as KernelFolder, vault, startedAt);
   };
 
   const convertedOf = async (engine: KernelDepositBox, row: KernelUnconvertedDeposit): Promise<{ readonly item: KernelConvertedDeposit } | { readonly unreadable: string } | null> => {
-    const folder = row.folder as KernelCategory;
+    const folder = row.folder as KernelFolder;
     const depositKey = keys.get(folder);
     const folderKey = host.categoryKey(folder);
     if (depositKey === undefined || folderKey === null) return null;

@@ -22,6 +22,7 @@ export type KernelAdding = {
 export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null, onKept: (incoming: KernelIncoming) => void = () => undefined) {
   const store: StoreApi<readonly KernelAdding[]> = createStore<readonly KernelAdding[]>(() => []);
   let running = false;
+  const alreadyThere = new WeakSet<KernelIncoming>();
   let sending: { readonly id: string; readonly stop: AbortController } | null = null;
 
   const update = (id: string, state: KernelAdding['state']): void =>
@@ -39,7 +40,7 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
   };
 
   /** Un dossier à code propre encore fermé garde ses fichiers en attente : l'écran demande son code. */
-  const ready = (open: KernelVault): KernelAdding | undefined => store.getState().find(({ incoming, owner, state }) => owner === identity() && state.kind === 'waiting' && open.isReadable(incoming.category));
+  const ready = (open: KernelVault): KernelAdding | undefined => store.getState().find(({ incoming, owner, state }) => owner === identity() && state.kind === 'waiting' && open.mayKeep(incoming.category));
 
   const run = async (): Promise<void> => {
     if (running) return;
@@ -55,6 +56,7 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
         const outcome = await open.library.add(next.incoming, (fraction) => update(id, { kind: 'sending', fraction }), stop.signal);
         sending = null;
         if (outcome.kept) {
+          if (outcome.already === true) alreadyThere.add(next.incoming);
           drop(({ incoming }) => incoming.clientItemId !== id);
           onKept(next.incoming);
         } else update(id, outcome.problem === 'locked' || outcome.problem === 'category-closed' ? { kind: 'waiting' } : { kind: 'failed', problem: outcome.problem });
@@ -67,6 +69,8 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
   return {
     store,
     run,
+    /** Ce lien était déjà dans le Kernel : rien n'en a été gardé de plus. */
+    wasThere: (incoming: KernelIncoming): boolean => alreadyThere.has(incoming),
     /** `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien. */
     add(incoming: readonly KernelIncoming[], owner: string | null): void {
       if (owner === null || owner !== identity()) return incoming.forEach((entry) => entry.release());

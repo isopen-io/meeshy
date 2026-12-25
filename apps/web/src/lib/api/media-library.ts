@@ -1,5 +1,6 @@
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
+import { postLinkOf, type KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import type { SavableMedia } from '@/lib/media/save-piece';
 
 import type { HttpTransport } from './http';
@@ -15,11 +16,10 @@ export type SceneMedia = SavableMedia & {
   readonly durationMs?: number;
   readonly postedAt: number;
   readonly postId: string;
-  /** Sa place parmi les médias de sa publication, et leur nombre. */
-  readonly mediaIndex: number;
-  readonly mediaCount: number;
-  /** Une story d'un autre, recopiée sous mon nom : elle ne se garde pas dans mon Kernel. */
-  /** Vrai aussi quand l'origine ne dit pas le contraire : dans le doute, rien ne se garde. */
+  /** Le genre servi de sa publication (`POST`, `REEL`, `STORY`…), et son texte. */
+  readonly postType: string;
+  readonly excerpt: string;
+  /** Une story d'un autre, recopiée sous mon nom, ou dont l'origine ne le dit pas : dans le doute, rien ne se garde. */
   readonly isCopy: boolean;
 };
 
@@ -33,7 +33,7 @@ const record = (value: unknown): Readonly<Record<string, unknown>> => (typeof va
 
 function sceneMediaOf(raw: unknown): SceneMedia | null {
   const { id, mimeType, fileUrl, thumbnailUrl, duration, fileSize, originalName, origin } = record(raw);
-  const { postId, mediaIndex, mediaCount, createdAt, copiesEphemeralSource } = record(origin);
+  const { postId, type, excerpt, createdAt, copiesEphemeralSource } = record(origin);
   const postedAt = typeof createdAt === 'string' ? Date.parse(createdAt) : Number.NaN;
   if (typeof id !== 'string' || typeof mimeType !== 'string' || typeof fileUrl !== 'string' || fileUrl === '' || Number.isNaN(postedAt)) return null;
   return {
@@ -45,9 +45,9 @@ function sceneMediaOf(raw: unknown): SceneMedia | null {
     ...(typeof fileSize === 'number' ? { fileSize } : {}),
     originalName: typeof originalName === 'string' ? originalName : '',
     postedAt,
-    postId: typeof postId === 'string' ? postId : id,
-    mediaIndex: typeof mediaIndex === 'number' ? mediaIndex : 0,
-    mediaCount: typeof mediaCount === 'number' ? mediaCount : 1,
+    postId: typeof postId === 'string' ? postId : '',
+    postType: typeof type === 'string' ? type : '',
+    excerpt: typeof excerpt === 'string' ? excerpt.trim() : '',
     isCopy: copiesEphemeralSource !== false,
   };
 }
@@ -58,16 +58,9 @@ export const pictureOf = ({ thumbnailUrl, mimeType, fileUrl }: SavableMedia): st
   return source === null ? null : attachmentSrc(source);
 };
 
-/**
- * CE QU'UN APPUI LONG GARDE DANS LE KERNEL (#22451, #24422) : la publication entière si tous ses médias sont lus, sinon le seul
- * média touché ; rien pour la story d'un autre recopiée sous mon nom, dont une seule marque ferme toute la publication.
- */
-export function keepableOf(media: SceneMedia, loaded: readonly SceneMedia[]): { readonly medias: readonly SceneMedia[]; readonly shown: number } | null {
-  const publication = loaded.filter(({ postId }) => postId === media.postId).toSorted((a, b) => a.mediaIndex - b.mediaIndex);
-  if (media.isCopy || publication.some(({ isCopy }) => isCopy)) return null;
-  const medias = publication.length === media.mediaCount ? publication : [media];
-  return { medias, shown: medias.findIndex(({ id }) => id === media.id) };
-}
+/** CE QU'UN APPUI LONG GARDE DANS LE KERNEL (#26059) : le lien de la publication, quel que soit le média touché ; rien si un seul de ses médias vient de la story d'un autre. */
+export const keepableOf = ({ postId, postType, isCopy }: SceneMedia, loaded: readonly SceneMedia[]): KernelLinkTarget | null =>
+  isCopy || loaded.some((media) => media.postId === postId && media.isCopy) ? null : postLinkOf({ id: postId, type: postType });
 
 export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, signal }: { readonly kind: SceneKind; readonly cursor: string | null; readonly signal?: AbortSignal }): Promise<SceneMediaPage> {
   const query = new URLSearchParams({ kind, limit: String(PAGE), ...(cursor === null ? {} : { cursor }) });

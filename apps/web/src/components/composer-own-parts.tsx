@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { HttpTransport } from '@/lib/api/http';
 import type { KernelKey } from '@/lib/i18n-kernel';
-import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import type { fetchPiece, SavableMedia } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 
@@ -17,9 +17,11 @@ export type SpaceMedia = SavableMedia & { readonly postedAt: number };
 /** My Kernel, s'il est servi à ce compte ; sa page et son moteur ne se chargent qu'en ouvrant l'onglet. */
 export type OwnKernel = {
   readonly isOffered: () => boolean;
+  /** Le lien d'une publication se garde aussi (#26059). */
+  readonly keepsLinks: () => boolean;
   readonly prepare: () => Promise<void>;
   /** Ouvre « Ajouter au Kernel » sur ce qu'une tuile montre. */
-  readonly keep: (lot: KernelKeepLot, source: KernelKeepSource) => Promise<void>;
+  readonly keep: (asked: KernelKeepRequest) => Promise<void>;
   readonly Page: ComponentType<OwnPageProps & { readonly onExit: () => void }>;
 };
 

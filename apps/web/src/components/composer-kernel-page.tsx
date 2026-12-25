@@ -5,15 +5,18 @@ import { useStore } from 'zustand/react';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { exportedFile } from '@/lib/kernel/kernel-export';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import { linkOf } from '@/lib/kernel/kernel-kept';
 import type { KernelEntry } from '@/lib/kernel/kernel-library';
-import { isGrid, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
+import { isGrid, isShelf, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { PendingMark } from '@/lib/send/attachments';
 import { ActionButton } from '@/routes/link-page-parts';
 
+import { BookmarkCell, useLiveLinks } from './kernel/kernel-bookmarks';
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit } from './kernel/kernel-home';
+import { GridCell, KernelTabs, RowCell, shelfOf, ShelfProblem, Thumbnail, useFolderVisit, useKernelTab } from './kernel/kernel-home';
 import { KernelLeftoverNotice } from './kernel/kernel-leftover-notice';
 import { CARD, INK_2, problemText, QUIET_FOCUS, TAB_NAMES, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage, useKernelWindow } from './kernel/kernel-paging';
@@ -29,6 +32,7 @@ export type KernelPageProps = {
   readonly onLeave: (sourceKey: string) => void;
   /** Au-dessus de la ligne de saisie : les pièces choisies et leur pourcentage y paraissent ; sinon, sur place. */
   readonly zone?: HTMLElement | null;
+  readonly linkReader?: KernelLinkReader;
   /** Quitter My Kernel : l'autre onglet. */
   readonly onExit: () => void;
 };
@@ -106,16 +110,17 @@ function useExport({ vault, onJoin }: Pick<KernelPageProps, 'onJoin'> & { readon
   return { preparing, problem, join, cancel };
 }
 
-function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
+function Pick({ vault, session, attached, zone = null, linkReader = kernelLinkReader, onJoin, onLeave }: Pick<KernelPageProps, 'session' | 'attached' | 'zone' | 'linkReader' | 'onJoin' | 'onLeave'> & { readonly vault: KernelVault }) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<KernelTab>('RECENTS');
   const [chosen, setChosen] = useState<readonly KernelEntry[]>([]);
   const { library, readable } = useStore(vault.store);
+  const { tab, tabs, setTab } = useKernelTab(library);
+  const links = useLiveLinks(linkReader);
   const { preparing, problem, join, cancel } = useExport({ vault, onJoin });
   useFolderVisit(vault, tab);
-  const isClosed = tab !== 'RECENTS' && !readable.includes(tab);
-  useFocusWhenLost(root, `${isClosed}:${chosen.length === 0}`);
+  const closed = tab === 'RECENTS' || isShelf(tab) || readable.includes(tab) ? null : tab;
+  useFocusWhenLost(root, `${closed !== null}:${chosen.length === 0}`);
   const { entries, isListing, problem: unread, opened } = shelfOf(vault, library, tab);
 
   const press = (entry: KernelEntry): void => {
@@ -137,15 +142,15 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
   const Cell = isGrid(tab) ? GridCell : RowCell;
   return (
     <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} data-kernel-pick className={`grid content-start gap-3 ${QUIET_FOCUS}`}>
-      <KernelTabs tab={tab} onTab={change} />
+      <KernelTabs tab={tab} tabs={tabs} onTab={change} />
       <KernelLeftoverNotice session={session} />
       {problem === null ? null : (
         <p role="alert" className="text-center text-caption" style={{ color: 'var(--color-error)' }}>
           {problemText(text, problem)}
         </p>
       )}
-      {isClosed ? (
-        <KernelFolderDoor key={tab} vault={vault} category={tab} />
+      {closed !== null ? (
+        <KernelFolderDoor key={closed} vault={vault} category={closed} />
       ) : (
         <KernelVaultReveal part={opened} className="grid gap-3">
           {entries.length === 0 && unread !== null && !isListing ? (
@@ -158,9 +163,11 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
             <>
               <ShelfProblem vault={vault} problem={unread} />
               <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-                {windowed.map((entry) => (
-                  <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} />
-                ))}
+                {windowed.map((entry) => {
+                  // Un lien se lit ici ; il ne se joint pas, et l'ouvrir quitterait la conversation.
+                  const link = entry.kept === undefined ? null : linkOf(entry.kept);
+                  return link === null ? <Cell key={entry.id} entry={entry} rank={rankOf(entry)} onPress={() => press(entry)} /> : <BookmarkCell key={entry.id} entry={entry} link={link} links={links} rank={null} />;
+                })}
               </div>
               {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
             </>

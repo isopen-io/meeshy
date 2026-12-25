@@ -168,6 +168,9 @@ describe('MediaViewer — les actions de la page (#6303)', () => {
       expect(dialog().querySelector('[data-viewer-action="keep"]')?.getAttribute('aria-label')).toBe('Ajouter au Kernel');
       rerender({ actionsAt: () => pageOf(items[0]!, { ...ALL, save: false }, () => {}) });
       expect(railOf()).not.toContain('keep');
+      // Un média hors d'un message (un commentaire, une publication) ne propose rien au Kernel (#26059).
+      rerender({ actionsAt: () => ({ ...pageOf(items[0]!, ALL, () => {}), messageId: '' }) });
+      expect(railOf()).not.toContain('keep');
     } finally {
       kernelOffer.isOffered = isOffered;
     }

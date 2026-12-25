@@ -4,7 +4,7 @@ import { useStore } from 'zustand/react';
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
-import { kernelOffer, type KernelKeepLot, type KernelKeepSource } from '@/lib/kernel/kernel-offer';
+import { kernelOffer, type KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { pollComposeSourceStore } from '@/lib/polls/poll-compose-source';
 import type { PendingAttachment, PendingMark } from '@/lib/send/attachments';
 import { composerInsertStore } from '@/lib/view/composer-insert';
@@ -24,9 +24,9 @@ const LazyKernelPage = lazy(async () => {
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
   const language = currentInterfaceLanguage();
-  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepMediaInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
+  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { keepInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
   await loadKernelCatalog(language);
-  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (lot: KernelKeepLot, source: KernelKeepSource) => keepMediaInKernel(lot, source).catch(() => undefined), Page: LazyKernelPage } };
+  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (asked: KernelKeepRequest) => keepInKernel(asked).catch(() => undefined), Page: LazyKernelPage } };
   const text = kernelTextOf(language);
   return { default: (props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) => <Panel {...props} deps={deps} text={text} /> };
 });

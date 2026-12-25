@@ -5,12 +5,14 @@ import { sessionIdentityKey, sessionStore } from '../api/session';
 import type { SavableMedia } from '../media/save-piece';
 
 import { createKernelAvailability } from './kernel-availability';
+import type { KernelLinkTarget } from './kernel-kept';
 
 export type KernelOfferDeps = {
   /** Le compte INSCRIT, ou `null` : un invité n'a pas de Kernel. */
   readonly account: () => string | null;
   readonly canHold: () => boolean;
-  readonly ask: () => Promise<{ readonly ok: boolean; readonly status?: number | undefined }>;
+  /** `keepsLinks` : cette passerelle sait garder le lien d'une publication ou d'une communauté. */
+  readonly ask: () => Promise<{ readonly ok: boolean; readonly status?: number | undefined; readonly keepsLinks?: boolean }>;
   readonly now?: () => number;
 };
 
@@ -22,14 +24,19 @@ export type KernelOfferDeps = {
 export function createKernelOffer({ account, canHold, ask, now }: KernelOfferDeps) {
   const availability = createKernelAvailability(now);
   let isServed = false;
+  let servesLinks = false;
   let asking: Promise<void> | null = null;
   const settle = async (): Promise<void> => {
-    const answer = await ask().catch(() => ({ ok: false, status: undefined }));
-    if (answer.ok) isServed = true;
-    else if (answer.status === 404) availability.learnAbsent();
+    const answer = await ask().catch(() => ({ ok: false, status: undefined, keepsLinks: false }));
+    if (answer.ok) {
+      isServed = true;
+      servesLinks = answer.keepsLinks === true;
+    } else if (answer.status === 404) availability.learnAbsent();
   };
+  const isOffered = (): boolean => isServed && account() !== null && canHold();
   return {
-    isOffered: (): boolean => isServed && account() !== null && canHold(),
+    isOffered,
+    keepsLinks: (): boolean => servesLinks && isOffered(),
     prepare(): Promise<void> {
       if (isServed || account() === null || !canHold() || availability.isAbsent()) return Promise.resolve();
       asking ??= settle().finally(() => {
@@ -48,18 +55,20 @@ const registeredAccount = (): string | null => {
 export const kernelOffer = createKernelOffer({
   account: registeredAccount,
   canHold: () => apiDeps.source === 'gateway' && globalThis.crypto?.subtle !== undefined,
-  ask: () => apiDeps.transport.request({ method: 'GET', path: meEndpoints.kernel }),
+  ask: async () => {
+    const answer = await apiDeps.transport.request<{ readonly supportedFolders?: unknown } | undefined>({ method: 'GET', path: meEndpoints.kernel });
+    if (!answer.ok) return answer;
+    const folders = answer.data?.supportedFolders;
+    return { ok: true, keepsLinks: Array.isArray(folders) && folders.includes('KEPT') };
+  },
 });
 
-/** D'où vient ce qu'on garde, scellé dans son manifeste : le mot des apps (`KernelKeepSource`). */
-export type KernelKeepSource = 'conversation' | 'publication';
-
-/** Un média, ou ceux d'une publication ; `shown` : celui qu'on a touché, la feuille demande alors lequel garder. */
-export type KernelKeepLot = { readonly medias: readonly SavableMedia[]; readonly shown?: number };
+/** Un média, ou le lien d'une publication ou d'une communauté (#26059). */
+export type KernelKeepRequest = { readonly media: SavableMedia } | { readonly link: KernelLinkTarget; readonly title: string };
 
 /** Ouvre la feuille « Ajouter au Kernel ». Le compte se relève AU GESTE : un compte changé pendant le chargement n'en reçoit rien. */
-export const keepMediaInKernel = async (lot: KernelKeepLot, source: KernelKeepSource): Promise<void> => {
+export const keepInKernel = async (asked: KernelKeepRequest): Promise<void> => {
   const owner = registeredAccount();
   const { openKernelKeep } = await import('@/components/kernel/kernel-keep-door');
-  await openKernelKeep({ lot, source, owner });
+  await openKernelKeep(asked, owner);
 };

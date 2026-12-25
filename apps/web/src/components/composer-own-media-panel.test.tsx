@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepRequest } from '@/lib/kernel/kernel-offer';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
@@ -34,12 +34,12 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType:
 const stories = (answer: (path: string) => ApiResult<unknown>) => (path: string): ApiResult<unknown> => (/kind=(reel|post)/.test(path) ? ({ ok: true, data: [] } as ApiResult<unknown>) : answer(path));
 const storyDemands = (asked: readonly string[]): number => asked.filter((path) => path.includes('kind=story')).length;
 
-async function panel(options: { readonly hasKernel?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean } = {}) {
+async function panel(options: { readonly hasKernel?: boolean; readonly keepsLinks?: boolean; readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown>; readonly links?: OwnLinks | null; readonly canBrowse?: boolean } = {}) {
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
   const seen = { backs: 0 };
-  const kept: (KernelKeepLot & { readonly source: KernelKeepSource })[] = [];
+  const kept: KernelKeepRequest[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     transport: {
@@ -50,7 +50,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
-    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, keep: async (lot, source) => void kept.push({ ...lot, source }), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
+    kernel: { isOffered: () => options.hasKernel === true, keepsLinks: () => options.keepsLinks !== false, prepare: async () => undefined, keep: async (request) => void kept.push(request), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
   };
   deps.client.mount();
   mounted.push(deps.client);
@@ -108,21 +108,26 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-space-filter]') === null]).toEqual([null, false]);
   });
 
-  test('l’appui long garde la publication dans le Kernel ; jamais la story d’un autre, ni sans Kernel (#24422)', async () => {
-    const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', mediaCount: 2, copiesEphemeralSource: false };
-    const answer = stories(() => ({ ok: true, data: [row('b', { origin: { ...mine, mediaIndex: 1 } }), row('a', { origin: { ...mine, mediaIndex: 0 } }), row('copie', { origin: { ...mine, postId: 'p2', mediaCount: 1, copiesEphemeralSource: true } })] }) as ApiResult<unknown>);
+  test('l’appui long garde le lien de la publication ; jamais la story d’un autre, ni sans Kernel qui prend les liens (#26059)', async () => {
+    const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', type: 'STORY', excerpt: 'À la plage', copiesEphemeralSource: false };
+    const answer = stories(() => ({ ok: true, data: [row('b', { origin: mine }), row('muette', { origin: { ...mine, postId: 'p3', excerpt: null } }), row('copie', { origin: { ...mine, postId: 'p2', copiesEphemeralSource: true } })] }) as ApiResult<unknown>);
     const hold = async (s: Awaited<ReturnType<typeof panel>>, id: string): Promise<void> => {
       await s.until(id, () => s.host.querySelector(`[data-scene-media="${id}"]`) !== null);
       await act(async () => void s.host.querySelector(`[data-scene-media="${id}"]`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
     };
     const s = await panel({ hasKernel: true, answer });
     await hold(s, 'b');
+    await hold(s, 'muette');
     await hold(s, 'copie');
-    expect(s.kept.map(({ medias, shown, source }) => [medias.map(({ id }) => id), shown, source])).toEqual([[['a', 'b'], 1, 'publication']]);
+    expect(s.kept).toEqual([
+      { link: { kind: 'post', id: 'p1', type: 'STORY' }, title: 'À la plage' },
+      { link: { kind: 'post', id: 'p3', type: 'STORY' }, title: 'Story' },
+    ]);
     expect(s.joined).toEqual([]);
-    const without = await panel({ answer });
-    await hold(without, 'b');
-    expect(without.kept).toEqual([]);
+    for (const without of [await panel({ answer }), await panel({ answer, hasKernel: true, keepsLinks: false })]) {
+      await hold(without, 'b');
+      expect(without.kept).toEqual([]);
+    }
   });
 
   test('un média qui ne descend pas le dit, une liste en panne se redemande', async () => {
@@ -250,7 +255,7 @@ describe('mes conversations dans l’onglet Meeshy (#23089)', () => {
     await s.press('[data-space-filter="document"]');
     await s.until('sa ligne', () => s.host.querySelector('[data-own-attachment="bail"]') !== null);
     await act(async () => void s.host.querySelector('[data-own-attachment="bail"]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
-    expect(s.kept.map(({ medias, source }) => [medias.map(({ id }) => id), source])).toEqual([[['bail'], 'conversation']]);
+    expect(s.kept.map((request) => 'media' in request && request.media.id)).toEqual(['bail']);
     await s.press('[data-space-filter="media"]');
     await s.until('le vide', () => s.host.textContent?.includes('Rien de ce genre dans tes conversations') === true);
   });

@@ -1,3 +1,4 @@
+import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
 import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
@@ -27,14 +28,14 @@ import { createKernelLibrary, EMPTY_LIBRARY, type KernelLibrary, type KernelLibr
 import type { KernelOpaque } from './kernel-opaque';
 import { KernelRefused, mayHaveBeenApplied, type KernelRefusal } from './kernel-refusal';
 import type { KernelCodeChange, KernelService } from './kernel-service';
-import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCategoryMode, type KernelCodeKind, type KernelCodeProof, type KernelGrant, type KernelStatus } from './kernel-wire';
+import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCategoryMode, type KernelCodeKind, type KernelCodeProof, type KernelFolder, type KernelGrant, type KernelStatus } from './kernel-wire';
 
 export type KernelVaultState = {
   readonly phase: KernelPhase;
   readonly status: KernelStatus | null;
   /** Avance à chaque état posé, même identique : l'échec que l'essai vient de rendre prime jusque-là. */
   readonly statusReads: number;
-  readonly readable: readonly KernelCategory[];
+  readonly readable: readonly KernelFolder[];
   readonly expiresAt: number | null;
   readonly library: KernelLibraryState;
   readonly isWorking: boolean;
@@ -65,7 +66,9 @@ export type KernelVault = {
   reads(isReading: boolean): void;
   now(): number;
   mode(category: KernelCategory): KernelCategoryMode;
-  isReadable(category: KernelCategory): boolean;
+  isReadable(category: KernelFolder): boolean;
+  /** Ce dossier peut recevoir maintenant : celui des éléments gardés naît au premier. */
+  mayKeep(category: KernelFolder): boolean;
   refresh(): Promise<void>;
   create(code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome>;
   unlock(code: string, category?: KernelCategory | null): Promise<KernelUnlockOutcome>;
@@ -108,12 +111,15 @@ const INITIAL: KernelVaultState = {
   creationUnconfirmed: false,
 };
 
+/** Une création tire la clé des quatre dossiers de médias ; celui des éléments gardés naît plus tard. */
+type KernelBirthKeys = { readonly masterKey: Bytes; readonly categories: ReadonlyMap<KernelCategory, Bytes> };
+
 const eraseKeys = ({ masterKey, categories }: KernelKeys): void => wipe(masterKey, ...categories.values());
 
 /** La clé maîtresse puis chaque dossier qui hérite ; un échec efface ce qui a déjà été déchiffré. */
 async function unwrapAll(exportKey: Bytes, wrappedMasterKey: string, grant: KernelGrant): Promise<KernelKeys> {
   const masterKey = await withKey(await kek(exportKey, VAULT), (wrapping) => unwrapMasterKey(wrappedMasterKey, wrapping));
-  const categories = new Map<KernelCategory, Bytes>();
+  const categories = new Map<KernelFolder, Bytes>();
   try {
     for (const { category, mode, wrappedKey } of grant.categories) {
       if (mode === 'INHERITED' && wrappedKey !== null) categories.set(category, await unwrapCategoryKey(wrappedKey, masterKey, category));
@@ -122,6 +128,9 @@ async function unwrapAll(exportKey: Bytes, wrappedMasterKey: string, grant: Kern
     eraseKeys({ masterKey, categories });
     throw error;
   }
+  // Ce dossier-là abîmé ne ferme pas le Kernel : le reste se lit.
+  const kept = grant.keptKey === null ? null : await unwrapCategoryKey(grant.keptKey, masterKey, KERNEL_KEPT_FOLDER).catch(() => null);
+  if (kept !== null) categories.set(KERNEL_KEPT_FOLDER, kept);
   return { masterKey, categories };
 }
 
@@ -234,7 +243,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     if (key === null) throw new KernelRefused({ kind: 'session-required' });
     return key;
   };
-  const categoryKeyOf = (category: KernelCategory): Bytes => {
+  const categoryKeyOf = (category: KernelFolder): Bytes => {
     const key = ring.categoryKey(category);
     if (key === null) throw new KernelCategoryClosed();
     return key;
@@ -246,8 +255,24 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     return problemOf(error);
   };
 
-  const servedCategory = (category: KernelCategory) => store.getState().status?.categories.find((row) => row.category === category);
+  const servedCategory = (category: KernelFolder) => store.getState().status?.categories.find((row) => row.category === category);
   const mode = (category: KernelCategory): KernelCategoryMode => servedCategory(category)?.mode ?? 'INHERITED';
+
+  const servedCount = (category: KernelFolder): number | null => (category === KERNEL_KEPT_FOLDER ? store.getState().status?.kept?.itemCount : servedCategory(category)?.itemCount) ?? null;
+
+  /** La passerelle garde la PREMIÈRE clé et la rend : la nôtre, ou celle qu'un autre appareil a posée. */
+  const ensureKept = async (): Promise<void> => {
+    if (ring.isReadable(KERNEL_KEPT_FOLDER)) return;
+    const startedAt = ring.epoch();
+    const token = session();
+    const held = await withKey(masterKeyOf(), async (masterKey) => {
+      const wrapped = await withKey(randomKey(), (key) => wrapCategoryKey(key, masterKey, KERNEL_KEPT_FOLDER));
+      return unwrapCategoryKey(await service.ensureKeptFolder(wrapped, token), masterKey, KERNEL_KEPT_FOLDER);
+    });
+    const isAdded = await withKey(held, async (key) => ring.addCategory(startedAt, KERNEL_KEPT_FOLDER, key, ring.expiresAt() ?? 0));
+    if (!isAdded) throw new KernelLeftDuringOperation();
+    publishKeys();
+  };
 
   const library = createKernelLibrary(service, {
     epoch: ring.epoch,
@@ -255,7 +280,8 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     session,
     categoryKey: categoryKeyOf,
     isReadable: ring.isReadable,
-    servedCount: (category) => servedCategory(category)?.itemCount ?? null,
+    ensureKept,
+    servedCount,
     state: () => store.getState().library,
     publish: (change) => store.setState((state) => ({ library: change(state.library) })),
     refresh,
@@ -276,7 +302,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   // Création
 
-  const propose = async (code: string, codeKind: KernelCodeKind, keys: KernelKeys) => {
+  const propose = async (code: string, codeKind: KernelCodeKind, keys: KernelBirthKeys) => {
     const door: KernelCodeDoor = { category: null, key: keys.masterKey, masterKey: keys.masterKey };
     const registration = await opaque.startRegistration(code);
     const started = await service.setupStart(registration.request);
@@ -296,7 +322,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     busy(async () => {
       if (isAway || isRetired) return 'failed';
       const startedAt = ring.epoch();
-      const keys: KernelKeys = { masterKey: randomKey(), categories: new Map(KERNEL_FOLDER_ORDER.map((category) => [category, randomKey()])) };
+      const keys: KernelBirthKeys = { masterKey: randomKey(), categories: new Map(KERNEL_FOLDER_ORDER.map((category) => [category, randomKey()])) };
       const origin = newOrigin();
       let finishSent = false;
       try {
@@ -483,7 +509,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
       library: {
         unreadable: Object.fromEntries(Object.entries(unreadable).filter(([category]) => !categories.some((closed) => closed === category))),
         entries: Object.fromEntries(Object.entries(entries).filter(([category]) => !categories.some((closed) => closed === category))),
-        listing: listing.filter((category) => !categories.includes(category)),
+        listing: listing.filter((category) => !categories.some((closed) => closed === category)),
         failed: Object.fromEntries(Object.entries(failed).filter(([category]) => !categories.some((closed) => closed === category))),
       },
     }));
@@ -520,6 +546,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     now,
     mode,
     isReadable: ring.isReadable,
+    mayKeep: (category) => (category === KERNEL_KEPT_FOLDER ? ring.isOpen() : ring.isReadable(category)),
     refresh,
     create,
     unlock,

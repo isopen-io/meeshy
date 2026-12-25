@@ -84,7 +84,7 @@ export function ConversationMediaPage({ family, canKeep, ...props }: OwnPageProp
   const listing = useInfiniteQuery({ ...options, placeholderData: (previous, query) => (query?.queryKey[2] === family ? previous : undefined) }, deps.client);
   const { coming, hasFailed, join } = useJoining(props);
   const items = options.enabled ? (listing.data?.pages.flatMap((page) => page.items) ?? []) : [];
-  const keepOf = (media: ConversationMedia): (() => void) | null => (canKeep ? () => void deps.kernel.keep({ medias: [media] }, 'conversation') : null);
+  const keepOf = (media: ConversationMedia): (() => void) | null => (canKeep ? () => void deps.kernel.keep({ media }) : null);
   return (
     <div className="grid content-start gap-3">
       <SearchField label={text.say('kernel.web.space.search')} value={typed} onChange={setTyped} />

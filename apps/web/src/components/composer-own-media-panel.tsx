@@ -16,7 +16,7 @@ import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { ConversationLinksPage, ConversationMediaPage, type OwnLinks } from './composer-own-conversations';
 import { EmptyListing, JoinFailure, ListingEnd, useJoining, type OwnKernel, type OwnPageProps } from './composer-own-parts';
-import { CARD, FOCUS, HeaderButton, INK, INK_2, KernelTextProvider, QUIET_FOCUS, RankBadge, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK, INK_2, KernelTextProvider, kindName, QUIET_FOCUS, RankBadge, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 
 export type { OwnMediaDeps } from './composer-own-parts';
 
@@ -83,8 +83,8 @@ function ScenesPage({ kinds, canKeep, onAbsent, ...props }: OwnPageProps & { rea
   const { coming, hasFailed, join } = useJoining(props);
   const items = scenes.data?.pages.flatMap((page) => page.items) ?? [];
   const keepOf = (media: SceneMedia): (() => void) | null => {
-    const lot = canKeep ? keepableOf(media, items) : null;
-    return lot === null ? null : () => void deps.kernel.keep(lot, 'publication');
+    const link = canKeep && deps.kernel.keepsLinks() ? keepableOf(media, items) : null;
+    return link === null ? null : () => void deps.kernel.keep({ link, title: media.excerpt || text.say(kindName(link)) });
   };
   return (
     <div className="grid content-start gap-3">

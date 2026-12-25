@@ -7,8 +7,9 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
+import type { KernelLinkTarget, KernelShelf } from '@/lib/kernel/kernel-kept';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
-import type { KernelCategory } from '@/lib/kernel/kernel-wire';
+import type { KernelCategory, KernelFolder } from '@/lib/kernel/kernel-wire';
 
 const TextContext = createContext<KernelText | null>(null);
 export const KernelTextProvider = TextContext.Provider;
@@ -21,13 +22,29 @@ export function useKernelText(): KernelText {
 
 export const TAB_NAMES: Readonly<Record<KernelTab, KernelKey>> = {
   RECENTS: 'kernel.home.recents',
+  CONVERSATIONS: 'kernel.web.conversations',
+  PUBLICATIONS: 'kernel.web.space.post',
+  COMMUNITIES: 'kernel.web.communities',
   IMAGE: 'kernel.category.image',
   VIDEO: 'kernel.category.video',
   DOCUMENT: 'kernel.category.document',
   AUDIO: 'kernel.category.audio',
 };
 
-export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory, GlyphShape>> = { IMAGE: GLYPHS.image, VIDEO: KERNEL_GLYPHS.videoCamera, DOCUMENT: KERNEL_GLYPHS.fileText, AUDIO: KERNEL_GLYPHS.musicNote };
+export const CATEGORY_GLYPHS: Readonly<Record<KernelCategory | KernelShelf, GlyphShape>> = {
+  IMAGE: GLYPHS.image,
+  VIDEO: KERNEL_GLYPHS.videoCamera,
+  DOCUMENT: KERNEL_GLYPHS.fileText,
+  AUDIO: KERNEL_GLYPHS.musicNote,
+  CONVERSATIONS: KERNEL_GLYPHS.chatCircle,
+  PUBLICATIONS: GLYPHS.linkSimple,
+  COMMUNITIES: GLYPHS.users,
+};
+
+const POST_KINDS: Readonly<Record<string, KernelKey>> = { STORY: 'kernel.web.kind.story', REEL: 'kernel.web.kind.reel', STATUS: 'kernel.web.kind.mood' };
+
+/** Ce qu'un lien gardé désigne, en un mot. */
+export const kindName = (link: KernelLinkTarget): KernelKey => (link.kind === 'community' ? 'kernel.web.kind.community' : POST_KINDS[link.type] ?? 'kernel.web.kind.post');
 
 const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   unavailable: 'kernel.error.unavailable',
@@ -49,6 +66,13 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);
+
+/** Ce qui vient d'être gardé, dit une fois : leur nombre, le dossier du média, ou le lien. */
+export function keptText(text: KernelText, { total, last, already }: { readonly total: number; readonly last: KernelFolder; readonly already: boolean }): string {
+  if (total > 1) return text.count('kernel.web.keep.doneMany', total);
+  if (last !== 'KEPT') return text.say('kernel.keep.done', text.say(TAB_NAMES[last]));
+  return text.say(already ? 'kernel.kept.already' : 'kernel.bookmark.done');
+}
 
 export const INK = { color: 'var(--color-ios-ink)' } as const;
 export const INK_2 = { color: 'var(--color-ios-ink-2)' } as const;
@@ -165,3 +189,15 @@ export function RankBadge({ rank, tint = 'var(--accent)' }: { readonly rank: num
     </span>
   );
 }
+
+/** Le rang d'un élément retenu, dit au lecteur d'écran : sa pastille n'est qu'un dessin. */
+export const rankSaid = (text: KernelText, rank: number | null): string | null => (rank === null || rank === 0 ? null : text.say('kernel.web.rank', rank));
+
+export const SelectionMark = ({ rank }: { readonly rank: number }) =>
+  rank > 0 ? (
+    <RankBadge rank={rank} tint="var(--color-ios-brand)" />
+  ) : (
+    <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center" style={{ color: 'var(--color-ios-brand)' }}>
+      <GlyphSvg glyph={KERNEL_GLYPHS.circle} size={22} />
+    </span>
+  );

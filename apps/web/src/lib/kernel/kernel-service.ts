@@ -1,4 +1,5 @@
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
 
 import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
 
@@ -17,11 +18,11 @@ import {
   fieldsOf,
   textOf,
   type KernelAttemptRow,
-  type KernelCategory,
   type KernelCategoryMode,
   type KernelCodeKind,
   type KernelCodeProof,
   type KernelCodeTrial,
+  type KernelFolder,
   type KernelGrant,
   type KernelItemRow,
   type KernelSetupProposal,
@@ -47,13 +48,15 @@ export type KernelService = {
   codeStart(target: KernelTarget, registrationRequest: string, session: string): Promise<string>;
   codeTrial(change: KernelCodeChange, startLoginRequest: string, session: string): Promise<KernelCodeTrial | null>;
   codeFinish(change: KernelCodeChange, options: { readonly session: string; readonly origin: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }): Promise<void>;
+  /** Pose la clé du dossier des éléments gardés si elle manque ; rend TOUJOURS celle qui est en place. */
+  ensureKeptFolder(wrappedKey: string, session: string): Promise<string>;
   createItem(
-    item: { readonly clientItemId: string; readonly category: KernelCategory; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
+    item: { readonly clientItemId: string; readonly category: KernelFolder; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
     session: string,
   ): Promise<{ readonly id: string; readonly kept: boolean }>;
   uploadPart(itemId: string, index: number, bytes: Bytes, session: string, signal?: AbortSignal): Promise<void>;
   commitItem(itemId: string, session: string): Promise<void>;
-  items(category: KernelCategory, cursor: string | null, session: string): Promise<{ readonly rows: readonly KernelItemRow[]; readonly nextCursor: string | null }>;
+  items(category: KernelFolder, cursor: string | null, session: string): Promise<{ readonly rows: readonly KernelItemRow[]; readonly nextCursor: string | null }>;
   downloadPart(itemId: string, index: number, session: string, signal?: AbortSignal): Promise<Uint8Array>;
   deleteItem(itemId: string, session: string): Promise<void>;
   attempts(session: string): Promise<readonly KernelAttemptRow[]>;
@@ -163,6 +166,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     async codeFinish(change, { session, origin, proof, codeKind }) {
       await post(meEndpoints.kernelCodeFinish, { ...change, origin, ...(proof === null ? {} : { proof }), ...(codeKind === null ? {} : { codeKind }) }, session);
     },
+    ensureKeptFolder: async (wrappedKey, session) => textOf(fieldsOf(await post(meEndpoints.kernelFolders, { folder: KERNEL_KEPT_FOLDER, wrappedKey }, session)).wrappedKey),
     async createItem(item, session) {
       const data = fieldsOf(await post(meEndpoints.kernelItems, item, session));
       return { id: textOf(data.id), kept: KEPT_STATES.has(data.state) };
