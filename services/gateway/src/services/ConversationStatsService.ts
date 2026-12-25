@@ -1,6 +1,6 @@
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
-import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { scanLiveParticipants } from '../socketio/conversationAudienceRooms';
 import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -57,6 +57,14 @@ interface ResolvedConversation {
 }
 
 const GLOBAL_IDENTIFIER = 'meeshy';
+
+/** Les membres présents. Une lecture en panne LÈVE : rendue vide, elle se garderait une heure comme « aucun membre ». */
+async function liveMembers<Row>(prisma: PrismaClient, conversationId: string, select: Record<string, unknown>): Promise<ReadonlyArray<Row>> {
+  const failures: unknown[] = [];
+  const { rows } = await scanLiveParticipants<Row>(prisma, conversationId, select, { onError: (error) => { failures.push(error); } });
+  if (failures.length > 0) throw failures[0];
+  return rows;
+}
 
 const countByLanguage = (rows: ReadonlyArray<{ language: string; count: number }>): Record<string, number> =>
   rows.reduce<Record<string, number>>((totals, { language, count }) => {
@@ -157,9 +165,8 @@ export class ConversationStatsService {
       const users = await prisma.user.findMany({ where: { isActive: true }, select: { systemLanguage: true } });
       return users.map((user) => user.systemLanguage);
     }
-    const members = await prisma.participant.findMany({
-      where: { conversationId: conversation.id, ...PARTICIPATION_VIVANTE },
-      select: { user: { select: { systemLanguage: true } } }
+    const members = await liveMembers<{ user: { systemLanguage: string } | null }>(prisma, conversation.id, {
+      user: { select: { systemLanguage: true } }
     });
     return members.map((member) => member.user?.systemLanguage ?? null);
   }
@@ -174,10 +181,8 @@ export class ConversationStatsService {
     const connected = new Set(connectedUserIds);
     const online = conversation.global
       ? [...connected]
-      : (await prisma.participant.findMany({
-          where: { conversationId: conversation.id, ...PARTICIPATION_VIVANTE },
-          select: { userId: true }
-        }).catch(() => [])).flatMap(({ userId }) => (userId !== null && connected.has(userId) ? [userId] : []));
+      : (await liveMembers<{ userId: string | null }>(prisma, conversation.id, { userId: true }).catch(() => []))
+          .flatMap(({ userId }) => (userId !== null && connected.has(userId) ? [userId] : []));
     if (online.length === 0) return [];
 
     const users = await prisma.user.findMany({

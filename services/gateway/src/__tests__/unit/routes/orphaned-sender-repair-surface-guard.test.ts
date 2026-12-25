@@ -112,6 +112,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   // #26456 — l'aperçu des lignes de la liste et de la recherche, enveloppé pour les deux ; la première lecture
   // ne rend que des identifiants. La recherche ne fait que lui passer la sienne.
   'conversations/utils/list-rows.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'users/dashboardReads.ts': { kind: 'exempt', reads: 1, why: 'Aperçu passé à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même ; le reste compte.' },
   'conversations/search.ts': { kind: 'exempt', reads: 1, why: 'Lecture passée à `loadRowRelations` (`utils/list-rows.ts`), qui l\'enveloppe elle-même.' },
   'links/utils/prisma-queries.ts': { kind: 'applies', reads: 2, applications: 2 },
   // #18617 — la relecture du RENVOI (`writeLinkMessageIdempotently`) charge
@@ -364,6 +365,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #7740 — la ligne d'arrivées de Global relit ses messages système (`id`,
   // `metadata`, `deletedAt`) pour retrouver la ligne ouverte : aucun `sender`.
   'conversations/globalArrivalsNotice.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // #26474 — les ids des messages d'une conversation supprimée, clé de leurs notifications.
+  'conversations/obsoleteConversation.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #9539 — heures habituelles d'écriture pour la mission personnelle : `select: { createdAt: true }`, aucun expéditeur chargé.
   'game/MissionHabits.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #7729 — suggestions d'onboarding : `select: { senderId: true }`, la relation n'est jamais chargée.

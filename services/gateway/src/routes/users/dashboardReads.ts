@@ -3,6 +3,7 @@
  * SES adhésions. Un filtre de relation (`some`) ou un `take` imbriqué ferait parcourir celles de tout le monde.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { activeCommunityIdsOf } from '../../services/community-memberships';
 import { conversationIdsWith, idAmong } from '../../services/conversations/memberConversations';
 import { idParts } from '../../utils/read-by-ids';
@@ -11,7 +12,6 @@ import { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY as PREVIEW } from '../conversat
 import { loadRowRelations } from '../conversations/utils/list-rows';
 
 const SHOWN = 5;
-const ACTIVE_MEMBER = { isActive: true } as const;
 const MEMBER_SELECT = { id: true, user: { select: { id: true, username: true, displayName: true, avatar: true } } } as const;
 
 /** Combien de ces conversations ont reçu un message depuis cette date. */
@@ -40,9 +40,9 @@ async function recentConversationsAmong(prisma: PrismaClient, conversationIds: r
       read: (ids) => prisma.message.findMany({ where: { id: { in: ids }, AND: [PREVIEW.where] }, take: ids.length, select: PREVIEW.select }),
     },
     members: {
-      where: ACTIVE_MEMBER,
+      where: PARTICIPATION_VIVANTE,
       take: SHOWN,
-      read: (ids) => prisma.participant.findMany({ where: { id: { in: ids }, ...ACTIVE_MEMBER }, take: ids.length, select: MEMBER_SELECT }),
+      read: (ids) => prisma.participant.findMany({ where: { id: { in: ids }, ...PARTICIPATION_VIVANTE }, take: ids.length, select: MEMBER_SELECT }),
     },
   });
   return rows.map((row) => {
