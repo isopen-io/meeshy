@@ -397,7 +397,8 @@ readonly SHARED_BASELINE=0
 # publications) : le lot a retiré deux `any` de la production sans baisser cette
 # ligne, et la CI de `dev` rougissait sur une amélioration non enregistrée.
 # 478 → 474 (#26451) : quatre `any` sont partis avec le code mort retiré.
-readonly GATEWAY_BASELINE=474
+# 474 → 472 (#26456, #26482) : une lecture réécrite et une erreur attrapée sont typées.
+readonly GATEWAY_BASELINE=472
 
 # `apps/web` — le legacy Next.js (451 usages) a quitté le dépôt le
 # 2026-09-24 (#7668) et l'application qui a pris son chemin naît à ZÉRO

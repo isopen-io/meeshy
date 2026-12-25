@@ -2,7 +2,7 @@
  * Les membres d'une conversation pour les suggestions « @ » : QUI est là se lit dans `participant`, sa FICHE
  * dans `user` (#26473). `others` : des comptes lisibles qui n'y siègent pas (un ami, un contact).
  */
-type Account = { readonly id: string };
+type Account = { readonly id: string; readonly [column: string]: unknown };
 type Seat = { readonly user: Account | null };
 type Mock = { mockResolvedValue: (rows: unknown) => unknown; mockImplementation: (read: (args: never) => unknown) => unknown };
 type MentionPrisma = { readonly participant: { readonly findMany: Mock }; readonly user: { readonly findMany: Mock } };

@@ -19,9 +19,9 @@ export function findRawFromFindMany(findMany: FindMany): (question?: BlockerQues
 }
 
 /** Le même double, `findRaw` en plus. Il relit `findMany` à chaque appel : un double réécrit en cours de test compte. */
-export function withBlockRawRead<T extends { findMany: FindMany }>(user: T): T & { findRaw: ReturnType<typeof findRawFromFindMany> } {
+export function withBlockRawRead<T>(user: T): T & { findRaw: ReturnType<typeof findRawFromFindMany> } {
   const double: T & { findRaw: ReturnType<typeof findRawFromFindMany> } = Object.assign(user, {
-    findRaw: findRawFromFindMany((args) => double.findMany(args)),
+    findRaw: findRawFromFindMany((args) => (double as unknown as { findMany: FindMany }).findMany(args)),
   });
   return double;
 }
