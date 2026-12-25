@@ -297,6 +297,9 @@ data class ApiConversationLastMessage(
     /** Sticker hissé de `metadata.sticker` (#10752) : sa présence fait du message un sticker. */
     @Serializable(with = TolerantPreviewStickerSerializer::class)
     val sticker: ConversationPreviewSticker? = null,
+    /** La durée de vie du message et son échéance (#26334), mêmes règles que sur un message ; `null` tant que rien n'est servi. */
+    val lifetimeSeconds: Int? = null,
+    val lifetimeEndsAt: String? = null,
 ) {
     /** La nature telle que le serveur la sert ; `null` sur un serveur antérieur à #7545. */
     val nature: LastMessageNature?

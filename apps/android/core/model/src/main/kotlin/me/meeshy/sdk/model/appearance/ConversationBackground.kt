@@ -96,6 +96,11 @@ sealed interface ConversationBackground {
 
 /** `Conversation.sharedBackground` (#26356) : le fond posé pour TOUS, `{ v: 1, background }`, `null` quand il n'y en a pas. */
 object SharedConversationBackground {
+    private const val VERSION = 1
+
+    /** Signature n'est pas un fond commun : le retirer s'écrit `null`. */
+    fun toWire(background: ConversationBackground): JsonObject? = background.takeUnless { it == ConversationBackground.Signature }
+        ?.let { JsonObject(mapOf("v" to JsonPrimitive(VERSION), "background" to it.toWire())) }
 
     /** TOLÉRANT : un fond commun illisible, d'une passerelle plus récente ou qui dirait Signature se lit « aucun ». */
     fun read(element: JsonElement?): ConversationBackground? =
