@@ -1,14 +1,13 @@
 /**
  * #26475 — un lot lu dans un grand groupe n'écrit plus à tout le monde un accusé par message.
  *
- * L'accusé d'un message sert à son AUTEUR (ses coches) et à qui tient le fil OUVERT (la fiche « Infos du
- * message »). Le DERNIER du lot garde l'éventail entier. Une lecture tombée ne tait rien : elle rend l'éventail.
+ * L'accusé d'un message sert à son AUTEUR (ses coches). Le DERNIER du lot garde l'éventail entier. Une lecture
+ * tombée ne tait rien : elle rend l'éventail. Et rien ici n'attend Redis : un accusé en retard ferait reculer les coches.
  *
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { broadcastReadStatus } from '../broadcastReadStatus';
-import { SOCKET_VIEWING } from '../viewingDeviceRegistry';
 import { makeChainableIO } from '../../__tests__/helpers/chainable-io';
 
 const READ_STATUS_UPDATED = 'read-status:updated';
@@ -22,11 +21,8 @@ const room = (key: string) => `user:${key}`;
 const ACTOR = 1;
 const ANNE = 2;
 const BOB = 3;
-const VIEWER = 4;
+const MASKER = 4;
 const GUEST_ID = oid('d', 1);
-
-const viewing = (key: string) => ({ id: `s-${key}`, rooms: new Set([room(key)]), data: { [SOCKET_VIEWING]: [CONVERSATION] } });
-const closed = (key: string) => ({ id: `s-${key}`, rooms: new Set([room(key)]), data: {} });
 
 type World = {
   readonly members?: number;
@@ -34,7 +30,6 @@ type World = {
   readonly withholding?: readonly string[];
   readonly maskedBy?: ReadonlyArray<{ readonly userId: string; readonly messageId: string }>;
   readonly authorsUnreadable?: boolean;
-  readonly viewersUnreadable?: boolean;
   readonly participants?: ReadonlyArray<{ readonly id: string; readonly userId: string | null }>;
 };
 
@@ -49,11 +44,9 @@ function world({
   withholding = [],
   maskedBy = [],
   authorsUnreadable = false,
-  viewersUnreadable = false,
   participants = Array.from({ length: members }, (_, i) => ({ id: participation(i + 1), userId: user(i + 1) })),
 }: World = {}) {
-  const io = makeChainableIO({ sockets: [viewing(user(VIEWER)), closed(user(5))] as never });
-  if (viewersUnreadable) io._fetchSockets.mockRejectedValue(new Error('adapter down'));
+  const io = makeChainableIO();
   const messages = jest.fn(async ({ where }: { where: { id: { in: string[] } } }) => {
     if (authorsUnreadable) throw new Error('mongo down');
     return where.id.in.flatMap((id) => (authors.has(id) ? [{ id, senderId: authors.get(id) }] : []));
@@ -90,13 +83,13 @@ const everyone = (count: number) => [`conversation:${CONVERSATION}`, ...Array.fr
 const everyoneElse = (count: number) => everyone(count).filter((name) => name !== room(user(ACTOR)));
 
 describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’un lot (#26475)', () => {
-  it('n’écrit qu’à l’auteur du message et à qui tient le fil ouvert, sauf le dernier du lot', async () => {
+  it('n’écrit qu’à l’auteur du message, sauf le dernier du lot', async () => {
     const { read, roomsOf } = world();
 
     await read();
 
-    expect(new Set(roomsOf(M1))).toEqual(new Set([room(user(ANNE)), room(user(VIEWER))]));
-    expect(new Set(roomsOf(M2))).toEqual(new Set([room(user(BOB)), room(user(VIEWER))]));
+    expect(roomsOf(M1)).toEqual([room(user(ANNE))]);
+    expect(roomsOf(M2)).toEqual([room(user(BOB))]);
     expect(roomsOf(M3)).toEqual(everyoneElse(60));
   });
 
@@ -105,7 +98,7 @@ describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’
 
     await read(LOT, 'received');
 
-    expect(new Set(roomsOf(M1))).toEqual(new Set([room(user(ANNE)), room(user(VIEWER))]));
+    expect(roomsOf(M1)).toEqual([room(user(ANNE))]);
     expect(roomsOf(M3)).toEqual(everyone(60));
   });
 
@@ -124,7 +117,7 @@ describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’
 
     await read();
 
-    expect(new Set(roomsOf(M1))).toEqual(new Set([room(GUEST_ID), room(user(VIEWER))]));
+    expect(roomsOf(M1)).toEqual([room(GUEST_ID)]);
   });
 
   it('n’écrit rien à l’auteur qui a quitté la conversation', async () => {
@@ -132,7 +125,7 @@ describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’
 
     await read();
 
-    expect(roomsOf(M1)).toEqual([room(user(VIEWER))]);
+    expect(roomsOf(M1)).toEqual([]);
   });
 
   it('un auteur qui tait ses accusés de lecture n’apprend pas qui a lu', async () => {
@@ -140,8 +133,8 @@ describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’
 
     await read();
 
-    expect(roomsOf(M1)).toEqual([room(user(VIEWER))]);
-    expect(roomsOf(M2)).toContain(room(user(BOB)));
+    expect(roomsOf(M1)).toEqual([]);
+    expect(roomsOf(M2)).toEqual([room(user(BOB))]);
   });
 
   it('un accusé de remise arrive à cet auteur sans les compteurs de lecture', async () => {
@@ -154,33 +147,47 @@ describe('broadcastReadStatus — à qui sert l’accusé de chaque message d’
     expect(toAnne[0].payload.summary).not.toMatchObject({ readCount: 2 });
   });
 
-  it('ne nomme pas un message à qui l’a masqué, même fil ouvert', async () => {
-    const { read, roomsOf } = world({ maskedBy: [{ userId: user(VIEWER), messageId: M1 }] });
+  it('ne nomme pas un message à qui l’a masqué, auteur compris', async () => {
+    const { read, roomsOf } = world({ maskedBy: [{ userId: user(ANNE), messageId: M1 }, { userId: user(MASKER), messageId: M3 }] });
 
     await read();
 
-    expect(roomsOf(M1)).toEqual([room(user(ANNE))]);
-    expect(roomsOf(M2)).toContain(room(user(VIEWER)));
+    expect(roomsOf(M1)).toEqual([]);
+    expect(roomsOf(M3)).not.toContain(room(user(MASKER)));
   });
 
-  it.each([['les auteurs', { authorsUnreadable: true }], ['les fils ouverts', { viewersUnreadable: true }]] as const)(
-    'une lecture tombée (%s) rend l’éventail entier à chaque message',
-    async (_what, broken) => {
-      const { read, roomsOf } = world(broken);
+  it('des auteurs illisibles rendent l’éventail entier à chaque message', async () => {
+    const { read, roomsOf } = world({ authorsUnreadable: true });
 
-      await read();
+    await read();
 
-      LOT.forEach((id) => expect(roomsOf(id)).toEqual(everyoneElse(60)));
-    },
-  );
+    LOT.forEach((id) => expect(roomsOf(id)).toEqual(everyoneElse(60)));
+  });
+
+  it('n’interroge jamais les autres nœuds : Redis muet retarderait l’accusé derrière un plus récent', async () => {
+    const { io, read } = world();
+
+    await read();
+
+    expect(io._fetchSockets).not.toHaveBeenCalled();
+  });
+
+  it('un tête-à-tête garde son éventail, même pour un long rattrapage', async () => {
+    const { read, sends, messages } = world({ members: 2 });
+    const long = Array.from({ length: 120 }, (_, i) => message(i + 1));
+
+    await read(long);
+
+    long.forEach((id) => expect(sends(id)).toHaveLength(1));
+    expect(messages).not.toHaveBeenCalled();
+  });
 
   it('un petit groupe garde l’éventail, sans aucune lecture de plus', async () => {
-    const { io, read, roomsOf, messages } = world({ members: 5 });
+    const { read, roomsOf, messages } = world({ members: 5 });
 
     await read();
 
     LOT.forEach((id) => expect(roomsOf(id)).toEqual(everyoneElse(5)));
     expect(messages).not.toHaveBeenCalled();
-    expect(io._fetchSockets).not.toHaveBeenCalled();
   });
 });

@@ -18,7 +18,7 @@ import {
   type ParticipantRoomTarget,
 } from "./emitToConversationParticipants.js";
 import { maskedReadersByMessage } from "./maskedReaders.js";
-import { concernedByEachReceipt } from "./receiptLotAudience.js";
+import { authorsOfLot } from "./receiptLotAudience.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
 import { enhancedLogger } from "../utils/logger-enhanced.js";
@@ -536,7 +536,7 @@ export async function broadcastReadStatus(
    * La paire voyage ENSEMBLE ou pas du tout : iOS la garde conjointement, donc
    * retirer les deux fait ignorer le reçu plutôt que d'appliquer un zéro faux.
    * Et l'acteur n'est alors plus EXCLU de l'éventail des pairs (`exceptRooms`
-   * suit la même valeur) : il reçoit la version de pair, jamais rien.
+   * suit la même valeur) : il reçoit la version de pair du dernier message du lot.
    */
   const actorReadSync = actorRead?.unreadProven ? actorRead.sync : undefined;
 
@@ -847,16 +847,12 @@ export async function broadcastReadStatus(
   // sont servies pour CHAQUE résumé — jamais un agrégat qui rétrograderait au
   // silence les messages qui ne sont pas le dernier de la conversation.
   // #26042 — l'accusé d'un message ne nomme pas ce message à qui l'a masqué.
-  const maskedBy = await maskedReadersByMessage(prisma, summaries.map((summary) => summary.messageId));
-  // #26475 — l'accusé d'un message sert à son auteur et à qui tient le fil ouvert ; le dernier va à tous.
+  // #26475 — l'accusé d'un message sert à son auteur ; le dernier du lot va à tous.
   const lotIds = summaries.flatMap((summary) => (summary.messageId ? [summary.messageId] : []));
-  const concerned = await concernedByEachReceipt({
-    io,
-    prisma,
-    conversationId: args.conversationId,
-    participants: activeParticipants,
-    messageIds: lotIds,
-  });
+  const [maskedBy, authorOf] = await Promise.all([
+    maskedReadersByMessage(prisma, summaries.map((summary) => summary.messageId)),
+    authorsOfLot({ prisma, conversationId: args.conversationId, participants: activeParticipants, messageIds: lotIds }),
+  ]);
 
   for (const summary of summaries) {
     const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
@@ -879,8 +875,7 @@ export async function broadcastReadStatus(
       const peerPayload = receiptOf(summary);
 
       // L'acteur n'est retiré de l'éventail que lorsqu'il a une version à lui à
-      // recevoir : sur un `received`, les deux payloads seraient identiques et
-      // l'exclure lui coûterait l'événement sans rien protéger. Retirer sa room
+      // recevoir : sur un `received`, les deux payloads seraient identiques. Retirer sa room
       // personnelle de la chaîne ne suffirait pas — la room de conversation le
       // tient dès qu'il a le fil ouvert, et il recevrait alors les DEUX copies
       // du seul événement où elles diffèrent.
@@ -897,7 +892,7 @@ export async function broadcastReadStatus(
         ...bloodRooms,
         ...unaware,
       ];
-      const only = summary.messageId && summary.messageId !== lotIds.at(-1) ? concerned?.(summary.messageId) : undefined;
+      const only = summary.messageId && summary.messageId !== lotIds.at(-1) ? authorOf?.(summary.messageId) : undefined;
 
       if (only) {
         emitToRooms(only.filter((room) => !exceptRooms.includes(room)), peerPayload);
