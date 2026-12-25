@@ -56,3 +56,24 @@ la garde pas par défaut.
 
 `nllb-200-distilled-600M.json` vient du passage 37194080600 (2026-10-04, runner CPU à
 4 vCPU).
+
+## Le jeu d'essai des messages (#26319)
+
+`golden/meeshy-corpus-v1.json` : 72 phrases (courtes, familières, noms, chiffres, mentions, liens, emojis, textes longs,
+transcriptions), chacune dans les sept langues, donc mesurable dans les 42 sens. Écrites pour l'essai : **aucun message
+d'utilisateur n'y entre**. `keep` dit ce qui doit survivre à la traduction.
+
+```bash
+cd services/translator/src
+python -m benchmark corpus --engine meeshy --directions fr-en,en-fr --out /tmp/meeshy.jsonl
+python -m benchmark corpus --engine device --model opus-mt-q8 --base-url http://localhost:8790 --out /tmp/web.jsonl
+python -m benchmark quality --outputs /tmp/meeshy.jsonl /tmp/web.jsonl --readings lecture.jsonl --markdown rapport.md
+```
+
+- Le moteur `meeshy` passe par le **service entier** (repères, segments, relances, grand modèle à partir de 80 caractères),
+  pas par le seul modèle : c'est ce qui a montré #26407.
+- Une ligne par traduction : `engine`, `source`, `target`, `id`, `text` (`null` : rien rendu), `ms`. Un iPhone ou un Android
+  écrit les mêmes lignes et entre dans la même comparaison.
+- Une machine compte ce qui manque : élément perdu, mauvaise langue, coupé, allongé, sans réponse. **Le sens se lit** :
+  `--readings` porte l'avis d'un lecteur, une ligne par phrase jugée (`wrong_sense`, `awkward`), et une ligne `read` pour
+  dire qu'une direction a été lue. Une direction non lue affiche « — », jamais zéro.
