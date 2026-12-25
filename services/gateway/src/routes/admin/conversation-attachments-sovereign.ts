@@ -64,6 +64,7 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { Prisma } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
+import { messageLifetimeOpen } from '@meeshy/shared/utils/message-lifetime';
 import { requireAdminRank, requirePermission, withAudit } from '../../middleware/authorize';
 import { requireReasonUnlessSovereign } from '../../middleware/sovereign-reason';
 import { UnifiedAuthRequest } from '../../middleware/auth';
@@ -265,11 +266,12 @@ export function registerConversationAttachmentsSovereignRoute(fastify: FastifyIn
         return sendNotFound(reply, 'Conversation non trouvée');
       }
 
-      // Un message SUPPRIMÉ n'est plus servable du tout — ses pièces non plus.
+      // Un message SUPPRIMÉ, ou au bout de sa durée de vie (#26334), n'est plus servable du tout — ses pièces non plus.
       // Et un porteur sans pièce du genre n'a rien à donner à la pellicule.
       const where: Prisma.MessageWhereInput = {
         conversationId,
         deletedAt: null,
+        AND: [messageLifetimeOpen()],
         attachments: { some: clauseDuGenre(kind) },
       };
       const requete = cursorQuery({ sort: ORDRE_DES_PORTEURS, cursor, limit, where });

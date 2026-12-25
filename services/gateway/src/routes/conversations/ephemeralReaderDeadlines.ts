@@ -6,7 +6,7 @@ import {
   servedEphemeralExpiresAt,
 } from '@meeshy/shared/utils/ephemeral-countdown';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { servedQuotedMessage, type QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
+import { servedQuote, type QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
 
 const logger = enhancedLogger.child({ module: 'ephemeralReaderDeadlines' });
@@ -268,13 +268,10 @@ export async function withQuoteServedToReader<T extends { readonly replyTo?: unk
   const deadlines = await loadQuotedEphemeralReaders(prisma, [{ replyTo: quoted as EphemeralRow }], async () => readerParticipantId);
   return {
     ...message,
-    replyTo: {
-      ...quoted,
-      ...servedQuotedMessage(quoted, {
-        attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
-        ephemeralReader: { resolution: quoted.id ? deadlines.get(quoted.id) : undefined, now: new Date() },
-      }),
-    },
+    replyTo: servedQuote(quoted, quoted, {
+      attachmentReplyTo: attachmentReplyToFromMetadata(message.metadata),
+      ephemeralReader: { resolution: quoted.id ? deadlines.get(quoted.id) : undefined, now: new Date() },
+    }),
   };
 }
 

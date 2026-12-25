@@ -171,16 +171,17 @@ describe('replyTo — les traductions du message cité sont demandées et projet
   });
 
   it('le mapping sert la citation par le site unique — texte, traductions et média ensemble', () => {
-    const debut = source.indexOf('mappedMessage.replyTo = ');
+    const debut = source.indexOf('const quote = servedQuote(');
     expect(debut).toBeGreaterThan(-1);
     const mapping = source.slice(debut, source.indexOf('return mappedMessage;', debut));
+    expect(mapping).toContain('mappedMessage.replyTo = quote &&');
     // Les deux options de CE contrat sont épinglées dans l'ordre ; ce qui suit
     // est laissé OUVERT (#6164 y a ajouté `attachmentReplyTo`, gardé par son
     // propre témoin). Épingler l'accolade fermante ferait rougir ce contrat-ci
     // à chaque option ajoutée à un autre — une garde qui tombe pour une raison
     // qu'elle ne mesure pas envoie chercher au mauvais endroit.
     expect(mapping).toMatch(
-      /\.\.\.servedQuotedMessage\(message\.replyTo, \{\s*includeTranslations,\s*languages: hasLanguageFilter \? languageFilter : undefined,/,
+      /\bmessage\.replyTo, \{\s*includeTranslations,\s*languages: hasLanguageFilter \? languageFilter : undefined,/,
     );
   });
 

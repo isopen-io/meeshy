@@ -53,8 +53,6 @@ const MAINTENANCE = 'maintenance ou écriture : ne sert aucun message';
 
 /** Les clauses hors appel direct qui gardent les échus, ou les écartent autrement. */
 const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; readonly reason: string }>> = {
-  'routes/admin/conversation-attachments-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
-  'routes/admin/conversation-messages-sovereign.ts': { clauses: 1, reason: 'lecture souveraine, tracée ; son régime est #26336' },
   'services/conversations/obsoleteConversation.ts': { clauses: 1, reason: MAINTENANCE },
   'services/messaging/afterReadDeparture.ts': { clauses: 1, reason: 'une flamme se consomme encore : sa destruction est promise' },
   'services/messaging/captureNoticeRetention.ts': { clauses: 1, reason: MAINTENANCE },
@@ -66,7 +64,6 @@ const DECLARED_CLAUSES: Readonly<Record<string, { readonly clauses: number; read
 
 /** Les clauses nommées avant l'appel qui gardent les échus. */
 const DECLARED_NAMED: Readonly<Record<string, string>> = {
-  'routes/admin/conversation-messages-sovereign.ts': 'lecture souveraine, tracée ; son régime est #26336',
   'routes/user-stats.ts': 'statistiques de l’auteur : ce qu’il a envoyé reste envoyé',
 };
 

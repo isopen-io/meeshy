@@ -21,7 +21,7 @@ import { hoistLocationOnto } from '../../services/location/sharedPlace';
 import { hoistStickerOnto } from '../../services/stickers/messageSticker';
 import { transformTranslationsToArray, type MessageTranslationJSON } from '../../utils/translation-transformer';
 import { mapMessageProtectionFields, MESSAGE_PROTECTION_SELECT } from './messages-list-query';
-import { servedQuotedMessage, type QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
+import { servedQuote, type QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { loadQuotedEphemeralReaders, type EphemeralReaderResolution } from './ephemeralReaderDeadlines';
@@ -252,7 +252,7 @@ function servedThreadAttachment(attachment: unknown, carrier: unknown): unknown 
 }
 
 /**
- * Applique `servedQuotedMessage` — le site UNIQUE partagé avec la liste REST
+ * Applique `servedQuote` — le site UNIQUE partagé avec la liste REST
  * et `message:new` socket — au `replyTo` imbriqué d'un message de fil (#4952).
  *
  * `threadMessageSelect.replyTo` charge la ligne CITÉE en entier (content,
@@ -278,14 +278,11 @@ function maskThreadMessageQuote<T extends Record<string, unknown>>(message: T, r
   const quotedRow = replyTo as Record<string, unknown> & QuotedMessageRow;
   return {
     ...message,
-    replyTo: {
-      ...quotedRow,
-      ...servedQuotedMessage(quotedRow, {
-        includeTranslations: false,
-        attachmentReplyTo: attachmentReplyToFromMetadata(message['metadata']),
-        ephemeralReader: { resolution: quotedRow.id ? readers.deadlines.get(quotedRow.id) : undefined, now: readers.now },
-      }),
-    },
+    replyTo: servedQuote(quotedRow, quotedRow, {
+      includeTranslations: false,
+      attachmentReplyTo: attachmentReplyToFromMetadata(message['metadata']),
+      ephemeralReader: { resolution: quotedRow.id ? readers.deadlines.get(quotedRow.id) : undefined, now: readers.now },
+    }),
   };
 }
 

@@ -37,7 +37,7 @@
  * | ce qui voyage | garde |
  * |---|---|
  * | `content`, `translations`, `metadata`, `validatedMentions` | `messageContentIsProtected(message)` |
- * | `replyTo.content`, `replyTo.translations`, `replyTo.metadata` | `quotedContentMayNotTravel(replyTo, conversationId)` — **sa propre** protection, PLUS les deux restrictions que le `where` ne peut pas porter sur une relation : message SUPPRIMÉ, message d'une AUTRE conversation |
+ * | `replyTo.content`, `replyTo.translations`, `replyTo.metadata` | `quotedContentMayNotTravel(replyTo, conversationId)` — **sa propre** protection, PLUS les trois restrictions que le `where` ne peut pas porter sur une relation : message SUPPRIMÉ, message au bout de sa durée de vie (#26334), message d'une AUTRE conversation |
  * | `fileUrl`, `thumbnailUrl`, `thumbHash`, `imageVariants`, `transcription`, `translations`, `metadata` d'une pièce | `messageContentIsProtected(message) \|\| mediaAttachmentIsProtected(piece)` |
  * | `senderId`, `conversationId`, horloges, compteurs de réaction, colonnes de protection | aucune — ce sont des FAITS, pas du contenu |
  *
@@ -77,6 +77,7 @@
 import { Prisma } from '@meeshy/shared/prisma/client';
 import { withoutCallSummaryParticipants } from '@meeshy/shared/utils/call-summary';
 import { MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { quotedLifetimeHasEnded } from '../../services/messaging/servedQuotedMessage';
 import { servedAttachmentTranslations } from '../../services/attachments/servedAttachmentTranslations';
 import {
   transformTranslationsToArray,
@@ -193,8 +194,8 @@ export const sovereignAttachmentSelect = {
  * tout le sujet : un message parfaitement libre peut citer un message à vue
  * unique, et la citation est alors le seul endroit par où son texte sort.
  *
- * `deletedAt` et `conversationId` ne sont PAS servis : ce sont les deux entrées
- * de l'ADMISSION de la citation (`quotedMessageIsAdmissible` plus bas), et une
+ * `deletedAt`, `lifetimeEndsAt` et `conversationId` ne sont PAS servis : ce sont les entrées
+ * de l'ADMISSION de la citation (`quotedContentMayNotTravel` plus bas), et une
  * garde se mesure sur la REQUÊTE — un champ que le `select` ne demande pas rend
  * son prédicat muet sans qu'aucun témoin de rendu ne rougisse.
  */
@@ -202,6 +203,7 @@ const sovereignReplyToSelect = {
   id: true,
   conversationId: true,
   deletedAt: true,
+  lifetimeEndsAt: true,
   content: true,
   originalLanguage: true,
   messageType: true,
@@ -322,9 +324,9 @@ function servedTranslations(
 }
 
 /**
- * LES DEUX RESTRICTIONS QUE LE `where` DE LA ROUTE NE PEUT PAS PORTER.
+ * LES RESTRICTIONS QUE LE `where` DE LA ROUTE NE PEUT PAS PORTER.
  *
- * Le `where` (`{ conversationId, deletedAt: null }`) gouverne les lignes qu'il
+ * Le `where` (conversation, ni supprimé ni au bout de sa durée de vie) gouverne les lignes qu'il
  * SÉLECTIONNE. La citation n'en est pas une : c'est une relation, résolue par
  * son identifiant, et donc la seule porte de cette route que le `where` ne
  * franchit pas. Deux restrictions déjà DÉCLARÉES ailleurs y tombaient :
@@ -333,7 +335,8 @@ function servedTranslations(
  *    servable du tout ». `messageContentIsProtected` ne lit délibérément pas
  *    `deletedAt` (son doc-comment le dit : cette colonne ne gouverne que le
  *    contexte MÉDIA), si bien qu'un message effacé APRÈS avoir été cité
- *    ressortait entier — texte, traductions, `metadata` — par la citation.
+ *    ressortait entier — texte, traductions, `metadata` — par la citation. Au bout
+ *    de sa durée de vie (#26334), pareil : il ne se lit plus que joint à un signalement.
  * 2. **HORS PÉRIMÈTRE.** `admitAttachmentReply` (#6601) refuse à l'ENVOI qu'une
  *    citation désigne un message d'une autre conversation ; mais « une garde
  *    d'écriture ne dit rien des lignes écrites AVANT elle »
@@ -349,7 +352,7 @@ function servedTranslations(
  * (`reply-attachment-protection-contract`).
  */
 function quotedContentMayNotTravel(replyTo: SovereignReplyToRow, hostConversationId: string): boolean {
-  if (replyTo.deletedAt !== null) return true;
+  if (replyTo.deletedAt !== null || quotedLifetimeHasEnded(replyTo)) return true;
   if (replyTo.conversationId !== hostConversationId) return true;
   return messageContentIsProtected(replyTo);
 }

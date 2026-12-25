@@ -8,8 +8,8 @@
  * entier lisible dans la bulle-citation de chaque réponse, pour tout lecteur
  * qui rechargeait le fil.
  *
- * La garde vit dans `servedQuotedMessage`, le site UNIQUE que les quatre
- * transports appellent (#4952) : elle y est fail-closed — texte vide, ni
+ * La garde vit dans `servedQuotedMessage`, que chaque transport atteint par
+ * `servedQuote` (#4952, #26334) : elle y est fail-closed — texte vide, ni
  * traductions, ni pièces, ni métadonnées hissables (position, sticker), ni
  * ancre de pièce — et la citation DIT qu'elle est supprimée (`deletedAt`), pour
  * que le client rende « Message supprimé » plutôt qu'une citation vide.
@@ -132,7 +132,7 @@ describe('les select nommés du message cité demandent deletedAt', () => {
    * Le CINQUIÈME site : la MODIFICATION d'une réponse. Depuis #26209, `PUT /conversations/:id/messages/:messageId` ne
    * charge plus le cité lui-même : l'unité des quatre transports (`socketio/editedQuote.ts`) passe par la garde.
    */
-  it('édition — la réponse et message:edited passent la citation par servedQuotedMessage', () => {
+  it('édition — la réponse et message:edited passent la citation par servedQuote', () => {
     const route = readFileSync(join(GATEWAY_SRC, 'routes/conversations/messages-advanced-edit.ts'), 'utf-8');
     expect(blocApres(route, 'const messageResponse = {')).not.toMatch(/replyTo:/);
     expect(route).not.toMatch(/\breplyTo:\s*\{/);
@@ -140,7 +140,7 @@ describe('les select nommés du message cité demandent deletedAt', () => {
 
     const unite = readFileSync(join(GATEWAY_SRC, 'socketio/editedQuote.ts'), 'utf-8');
     expect(blocApres(unite, 'const QUOTED_ROW_SELECT = {')).toContain('deletedAt: true');
-    expect(unite).toMatch(/\.\.\.quotedIdentity\(row\),\s*\.\.\.servedQuotedMessage\(row,/);
+    expect(unite).toMatch(/servedQuote\(quotedIdentity\(row\), row,/);
   });
 
   it('lien de partage — le formateur sert deletedAt', () => {

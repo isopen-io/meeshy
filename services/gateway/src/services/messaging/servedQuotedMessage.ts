@@ -17,9 +17,9 @@ import { withoutCallSummaryParticipants } from '@meeshy/shared/utils/call-summar
 import { CAPTURE_NOTICE_KIND, captureNoticeQuotedText } from '@meeshy/shared/utils/capture-notice';
 
 /**
- * Ce qu'une CITATION a le droit de transporter — site UNIQUE des trois
- * producteurs de `replyTo` (liste REST, `message:new` socket, `message:new`
- * REST/ZMQ).
+ * Ce qu'une CITATION a le droit de transporter — site UNIQUE des producteurs de
+ * `replyTo`, qui passent tous par `servedQuote` : liste, fil, lien de partage,
+ * réponse d'un envoi, `message:new`, `message:edited`.
  *
  * La garde posée au cycle #4945 ne retenait que les TRADUCTIONS du message
  * cité : deux lignes plus haut, `...message.replyTo` répandait la ligne
@@ -206,6 +206,33 @@ const QUOTED_SIDE_CONTENT_WITHHELD = {
   altTranslations: undefined,
 } as const;
 
+export type QuotedServingOptions = {
+  readonly includeTranslations?: boolean;
+  readonly languages?: readonly string[];
+  readonly attachmentReplyTo?: AttachmentReplyTo | null;
+  readonly ephemeralReader?: QuotedEphemeralReader;
+};
+
+/** #26334 — le cité est-il au bout de sa durée de vie ? Pour TOUS, son auteur compris, et que le balayage l'ait fermé ou non. */
+export const quotedLifetimeHasEnded = (quoted: { readonly lifetimeEndsAt?: Date | string | null }, now: Date = new Date()): boolean =>
+  !isWithinMessageLifetime(quoted, now);
+
+/**
+ * LA CITATION TELLE QU'ELLE PART : la forme propre au transport (`form`), sous ce qu'une citation a le droit de
+ * transporter. Aucun producteur n'étale `servedQuotedMessage` lui-même (`reply-to-protection-parity.test.ts`).
+ *
+ * #26334 — `null` quand le cité est au bout de sa durée de vie, supprimé entre-temps ou non : la réponse reste, sans
+ * citation, et garde son `replyToId`. « Supprimé » mentirait sur son auteur, et la forme d'un éphémère échu
+ * (`sealedQuotedMessage`) ferait disparaître la réponse entière des applications déjà installées (#8630).
+ */
+export function servedQuote<Form extends object>(
+  form: Form,
+  quoted: QuotedMessageRow,
+  options?: QuotedServingOptions
+): (Form & Record<string, unknown>) | null {
+  return quotedLifetimeHasEnded(quoted, options?.ephemeralReader?.now) ? null : { ...form, ...servedQuotedMessage(quoted, options) };
+}
+
 /** Le strict discriminant d'une pièce jointe masquée : de quoi choisir une icône, rien de plus. */
 const maskedQuotedAttachment = (att: Record<string, unknown>): Record<string, unknown> => ({
   id: att['id'],
@@ -247,19 +274,12 @@ const maskedQuotedAttachment = (att: Record<string, unknown>): Record<string, un
  */
 export function servedQuotedMessage(
   quoted: QuotedMessageRow | null | undefined,
-  options?: {
-    readonly includeTranslations?: boolean;
-    readonly languages?: readonly string[];
-    readonly attachmentReplyTo?: AttachmentReplyTo | null;
-    readonly ephemeralReader?: QuotedEphemeralReader;
-  }
+  options?: QuotedServingOptions
 ): Record<string, unknown> {
   if (!quoted) return {};
   if (quoted.deletedAt) return servedDeletedQuote(quoted.deletedAt);
-  // #26334 — échu POUR TOUS : même scellement qu'un éphémère, expéditeur compris.
-  if (quoted.lifetimeEndsAt && !isWithinMessageLifetime(quoted, options?.ephemeralReader?.now ?? new Date())) {
-    return sealedQuotedMessage(new Date(quoted.lifetimeEndsAt));
-  }
+  // #26334 — `servedQuote` a déjà rendu `null` ; appelée sans lui, cette projection ne ressert pas pour autant le texte.
+  if (quotedLifetimeHasEnded(quoted, options?.ephemeralReader?.now)) return servedDeletedQuote(quoted.lifetimeEndsAt as Date | string);
   const ephemeral = quotedEphemeralVerdict(quoted, options?.ephemeralReader);
   if (ephemeral?.sealedAt) return sealedQuotedMessage(ephemeral.sealedAt);
   if (quotesCaptureNotice(quoted)) return redactedCaptureNoticeQuote(options?.languages);
