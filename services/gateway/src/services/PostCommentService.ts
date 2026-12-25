@@ -24,6 +24,7 @@ import { EngagementService } from './engagement/EngagementService';
 import { creditPostEngagement, creditSource, reclaimContentCredits, removalReclaimsAuthorCredits, type PostEngagementRecorder } from './posts/postEngagementCredits';
 import { creditEngagedReaderView } from './posts/postViewCredit';
 import { separatedCommentAuthors, withoutSeparatedAuthors } from './posts/separatedCommentAuthors';
+import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
 const log = enhancedLogger.child({ module: 'PostCommentService' });
 
@@ -772,19 +773,14 @@ export class PostCommentService {
     // (confirmer ne consomme pas de place, c'est juste), et la purge partait
     // quand même : cinq réactions, quatre détruites.
     //
-    // L'upsert reste idempotent (❤️ sur ❤️ ne change rien), donc le REST demeure
-    // un FALLBACK sûr du socket, sans double-comptage si les deux se
-    // déclenchent sur le même geste.
-    const like = await this.prisma.commentReaction.upsert({
-      where: { comment_user_reaction_unique: { commentId, userId, emoji } },
-      create: { commentId, userId, emoji },
-      update: {},
-      select: { id: true },
-    });
-    // `tool.comment_like` (#8959) — seulement quand CET emoji n'était pas déjà
-    // posé : reconfirmer (ou passer en repli derrière le socket, qui l'a déjà
-    // écrit et crédité) ne recrédite pas.
-    if (!alreadyHasThisEmoji) {
+    // Reconfirmer un emoji posé n'écrit rien (❤️ sur ❤️ ne change rien), donc le
+    // REST demeure un FALLBACK sûr du socket, sans double-comptage si les deux
+    // se déclenchent sur le même geste.
+    const like = alreadyHasThisEmoji ? null : await this.writeLike({ commentId, userId, emoji });
+    // `tool.comment_like` (#8959) — seulement quand CE geste a écrit la ligne :
+    // reconfirmer (ou passer en repli derrière le socket, qui l'a déjà écrit et
+    // crédité) ne recrédite pas.
+    if (like) {
       creditPostEngagement(
         this.prisma,
         userId,
@@ -795,7 +791,21 @@ export class PostCommentService {
       // Les cercles (#13932) : réagir au commentaire de l'autre compte pour la paire.
       notePairInteraction(this.prisma, { actorId: userId, otherId: comment.authorId, nature: 'reaction' });
     }
-    return this.syncCommentLikeCounters(commentId);
+    return this.readLikedComment(commentId);
+  }
+
+  /** La ligne écrite par CE geste ; `null` quand le même geste l'a écrite ailleurs au même instant. */
+  private async writeLike(row: { readonly commentId: string; readonly userId: string; readonly emoji: string }): Promise<{ readonly id: string } | null> {
+    try {
+      return await writeCountedReaction(
+        this.prisma,
+        { collection: 'PostComment', id: row.commentId, emoji: row.emoji },
+        () => this.prisma.commentReaction.create({ data: row, select: { id: true } }),
+      );
+    } catch (error) {
+      if (isAlreadyWritten(error)) return null;
+      throw error;
+    }
   }
 
   /**
@@ -831,45 +841,31 @@ export class PostCommentService {
     });
     const cible = pile[0]?.emoji ?? null;
     if (!cible) {
-      const inchange = await this.syncCommentLikeCounters(commentId);
-      return { ...inchange, removedEmoji: null };
+      const inchange = await this.readLikedComment(commentId);
+      return inchange && { ...inchange, removedEmoji: null };
     }
 
-    await this.prisma.commentReaction.deleteMany({ where: { commentId, userId, emoji: cible } });
-    // Retirer le like reprend ce qu'il a rapporté (#9584).
-    reclaimContentCredits(this.prisma, userId, creditSource.commentReaction(pile[0]!.id), this.engagement);
+    const erased = await eraseCountedReactions(
+      this.prisma,
+      { collection: 'PostComment', id: commentId, emoji: cible },
+      () => this.prisma.commentReaction.deleteMany({ where: { commentId, userId, emoji: cible } }),
+    );
+    // Retirer le like reprend ce qu'il a rapporté (#9584) — une fois : le même
+    // retrait, passé ailleurs au même instant, l'a déjà repris et annoncé.
+    if (erased > 0) reclaimContentCredits(this.prisma, userId, creditSource.commentReaction(pile[0]!.id), this.engagement);
     // `removedEmoji` voyage AVEC le commentaire, exactement comme sur le chemin
     // des publications (`PostService.unlikePost`). La route diffuse ce que le
     // serveur a FAIT, jamais ce que le client a DEMANDÉ : sans lui, un retrait
     // non désigné annonçait `undefined`, et un client optimiste ne savait quel
     // compteur décrémenter — il se désynchronisait sur un geste RÉUSSI.
-    const apres = await this.syncCommentLikeCounters(commentId);
-    return { ...apres, removedEmoji: cible };
+    const apres = await this.readLikedComment(commentId);
+    return apres && { ...apres, removedEmoji: erased > 0 ? cible : null };
   }
 
-  /// Recalcule les compteurs dénormalisés du commentaire DEPUIS la table (source de
-  /// vérité) : `likeCount` = `reactionCount` = nombre total de réactions, et
-  /// `reactionSummary` = comptes par emoji. Identique au chemin socket (CS1) → REST
-  /// et socket restent parfaitement cohérents, ce qui autorise le REST comme fallback.
-  private async syncCommentLikeCounters(commentId: string) {
-    const grouped = await this.prisma.commentReaction.groupBy({
-      by: ['emoji'],
-      where: { commentId },
-      _count: { emoji: true },
-    });
-    const summary: Record<string, number> = {};
-    let total = 0;
-    for (const g of grouped) {
-      summary[g.emoji] = g._count.emoji;
-      total += g._count.emoji;
-    }
-    return this.prisma.postComment.update({
+  /** Le commentaire et ses compteurs, relus après le geste : la réponse et la diffusion portent l'état de la base. */
+  private readLikedComment(commentId: string) {
+    return this.prisma.postComment.findUnique({
       where: { id: commentId },
-      data: {
-        likeCount: total,
-        reactionCount: total,
-        reactionSummary: summary as Prisma.InputJsonValue,
-      },
       select: {
         id: true,
         postId: true,

@@ -49,6 +49,7 @@ jest.mock('../../../utils/logger', () => ({
 import { ReactionService, createReactionService } from '../../../services/ReactionService';
 import type { PrismaClient, Reaction } from '@meeshy/shared/prisma/client';
 import { sanitizeEmoji, isValidEmoji } from '@meeshy/shared/types/reaction';
+import { reactionCounterWritesOf } from '../../helpers/reaction-counter-writes';
 
 describe('ReactionService', () => {
   let service: ReactionService;
@@ -107,20 +108,17 @@ describe('ReactionService', () => {
       },
       reaction: {
         create: jest.fn(),
-        upsert: jest.fn(),
         findFirst: jest.fn(),
         findMany: jest.fn(),
         deleteMany: jest.fn(),
-        // Compteur autoritaire lu dans updateMessageReactionSummary.
         count: jest.fn().mockResolvedValue(1),
-        // Ventilation par emoji AUTORITAIRE, lue dans updateMessageReactionSummary —
-        // remplace le delta appliqué à un summary dénormalisé.
         groupBy: jest.fn().mockResolvedValue([{ emoji: '👍', _count: { emoji: 1 } }])
       },
       participant: {
         findMany: jest.fn().mockResolvedValue([])
       },
-      // $transaction executes the callback with a transaction client (same shape).
+      // Les compteurs se déplacent par une commande atomique (reactionCounters).
+      $runCommandRaw: jest.fn().mockResolvedValue({ ok: 1 }),
       $transaction: jest.fn()
     };
 
@@ -151,18 +149,8 @@ describe('ReactionService', () => {
     beforeEach(() => {
       mockPrisma.message.findUnique.mockResolvedValue(createMockMessage());
       mockPrisma.reaction.findFirst.mockResolvedValue(null);
-      mockPrisma.reaction.upsert.mockResolvedValue(createMockReaction());
+      mockPrisma.reaction.create.mockResolvedValue(createMockReaction());
       mockPrisma.message.update.mockResolvedValue(createMockMessage());
-      // Wire $transaction to execute callback with a tx that delegates to the same mocks
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          message: {
-            findUnique: mockPrisma.message.findUnique,
-            update: mockPrisma.message.update
-          },
-          reaction: { count: mockPrisma.reaction.count, groupBy: mockPrisma.reaction.groupBy }
-        });
-      });
     });
 
     it('should add a reaction successfully for authenticated user', async () => {
@@ -176,11 +164,11 @@ describe('ReactionService', () => {
       expect(result?.reaction.emoji).toBe('👍');
       expect(result?.reaction.messageId).toBe(testMessageId);
       expect(result?.reaction.participantId).toBe(testParticipantId);
-      expect(mockPrisma.reaction.upsert).toHaveBeenCalledTimes(1);
+      expect(mockPrisma.reaction.create).toHaveBeenCalledTimes(1);
     });
 
     it('should add a reaction successfully for another participant', async () => {
-      mockPrisma.reaction.upsert.mockResolvedValue(
+      mockPrisma.reaction.create.mockResolvedValue(
         createMockReaction({
           participantId: testParticipantId2
         })
@@ -196,17 +184,12 @@ describe('ReactionService', () => {
       expect(result?.reaction.participantId).toBe(testParticipantId2);
     });
 
-    it('should upsert on the (messageId, participantId, emoji) TRIPLET so two different emojis each get their own row', async () => {
+    it('should write on the (messageId, participantId, emoji) TRIPLET so two different emojis each get their own row', async () => {
       // Multi-réactions (2026-08-18) : la clé unique porte le TRIPLET. Deux adds
-      // concurrents du MÊME emoji convergent sur le même document (le perdant
-      // retombe en no-op) ; deux emojis DIFFÉRENTS créent chacun le leur —
-      // c'est l'empilement, et c'est le modèle voulu.
-      //
-      // La couverture anti-doublon de 2026-07-04 (que l'ancienne clé à deux
-      // champs servait) survit ici : l'upsert reste atomique PAR TRIPLET, donc
-      // deux adds concurrents du même emoji ne peuvent toujours pas insérer
-      // deux lignes. Ce qui a changé, c'est la portée de l'unicité, pas son
-      // existence.
+      // concurrents du MÊME emoji convergent sur le même document (la clé refuse
+      // la seconde ligne, le perdant rend celle du gagnant : témoin suivant) ;
+      // deux emojis DIFFÉRENTS créent chacun le leur — c'est l'empilement, et
+      // c'est le modèle voulu.
       mockPrisma.reaction.findFirst.mockResolvedValue(null);
 
       await service.addReaction({
@@ -215,20 +198,19 @@ describe('ReactionService', () => {
         emoji: '🔥'
       });
 
-      expect(mockPrisma.reaction.upsert).toHaveBeenCalledWith({
-        where: {
-          participant_reaction_unique: {
-            messageId: testMessageId,
-            participantId: testParticipantId,
-            emoji: '🔥'
-          }
-        },
-        // `update: {}` — la ligne existe déjà telle qu'on la veut ; il n'y a
-        // rien à réécrire, et surtout aucun emoji à ÉCRASER.
-        update: {},
-        create: { messageId: testMessageId, participantId: testParticipantId, emoji: '🔥' }
-      });
+      expect(mockPrisma.reaction.create).toHaveBeenCalledWith({ data: { messageId: testMessageId, participantId: testParticipantId, emoji: '🔥' } });
       expect(mockPrisma.reaction.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('le même emoji écrit ailleurs au même instant : la ligne du gagnant, `unchanged`, et rien de compté', async () => {
+      const winner = createMockReaction({ emoji: '🔥' });
+      mockPrisma.reaction.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+      mockPrisma.reaction.create.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+
+      const result = await service.addReaction({ messageId: testMessageId, participantId: testParticipantId, emoji: '🔥' });
+
+      expect(result).toMatchObject({ reaction: { id: winner.id }, unchanged: true });
+      expect(reactionCounterWritesOf(mockPrisma.$runCommandRaw).map(({ by, stamped }) => [by, stamped])).toEqual([[1, false], [-1, false]]);
     });
 
     it('should throw error for invalid emoji format', async () => {
@@ -316,7 +298,7 @@ describe('ReactionService', () => {
       });
 
       expect(result).toBeDefined();
-      expect(mockPrisma.reaction.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.reaction.create).not.toHaveBeenCalled();
       // No-op re-react: the participant already had this exact emoji. Callers
       // rely on `unchanged` to skip the REACTION_ADDED broadcast + author notif.
       expect(result?.unchanged).toBe(true);
@@ -347,7 +329,7 @@ describe('ReactionService', () => {
       // Le toggle vit chez les clients : re-taper un emoji déjà posé appelle
       // removeReaction, jamais addReaction.
       mockPrisma.reaction.findFirst.mockResolvedValue(null);
-      mockPrisma.reaction.upsert.mockResolvedValue(createMockReaction({ emoji: '🔥' }));
+      mockPrisma.reaction.create.mockResolvedValue(createMockReaction({ emoji: '🔥' }));
 
       const result = await service.addReaction({
         messageId: testMessageId,
@@ -355,17 +337,7 @@ describe('ReactionService', () => {
         emoji: '🔥'
       });
 
-      expect(mockPrisma.reaction.upsert).toHaveBeenCalledWith({
-        where: {
-          participant_reaction_unique: {
-            messageId: testMessageId,
-            participantId: testParticipantId,
-            emoji: '🔥'
-          }
-        },
-        update: {},
-        create: { messageId: testMessageId, participantId: testParticipantId, emoji: '🔥' }
-      });
+      expect(mockPrisma.reaction.create).toHaveBeenCalledWith({ data: { messageId: testMessageId, participantId: testParticipantId, emoji: '🔥' } });
       // Le point de la bascule : empiler ne SUPPRIME rien. Un `deleteMany` ici
       // serait le retour du modèle à réaction unique.
       expect(mockPrisma.reaction.deleteMany).not.toHaveBeenCalled();
@@ -404,7 +376,7 @@ describe('ReactionService', () => {
           emoji: '👍'
         })
       ).rejects.toThrow('Cannot react to a system message');
-      expect(mockPrisma.reaction.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.reaction.create).not.toHaveBeenCalled();
     });
 
     it('should reject reactions on soft-deleted messages', async () => {
@@ -424,7 +396,7 @@ describe('ReactionService', () => {
           emoji: '👍'
         })
       ).rejects.toThrow('Cannot react to a deleted message');
-      expect(mockPrisma.reaction.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.reaction.create).not.toHaveBeenCalled();
     });
 
     it('should allow adding same emoji again (returns existing)', async () => {
@@ -443,7 +415,7 @@ describe('ReactionService', () => {
       expect(result).toBeDefined();
       expect(result?.reaction.emoji).toBe('👍');
       expect(result?.unchanged).toBe(true);
-      expect(mockPrisma.reaction.upsert).not.toHaveBeenCalled();
+      expect(mockPrisma.reaction.create).not.toHaveBeenCalled();
     });
 
     it('should allow adding reaction when user has zero emojis', async () => {
@@ -456,7 +428,7 @@ describe('ReactionService', () => {
       });
 
       expect(result).toBeDefined();
-      expect(mockPrisma.reaction.upsert).toHaveBeenCalled();
+      expect(mockPrisma.reaction.create).toHaveBeenCalled();
     });
 
     it('should sanitize emoji before creating reaction', async () => {
@@ -480,15 +452,6 @@ describe('ReactionService', () => {
       mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 1 });
       mockPrisma.message.findUnique.mockResolvedValue(createMockMessage());
       mockPrisma.message.update.mockResolvedValue(createMockMessage());
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          message: {
-            findUnique: mockPrisma.message.findUnique,
-            update: mockPrisma.message.update
-          },
-          reaction: { count: mockPrisma.reaction.count, groupBy: mockPrisma.reaction.groupBy }
-        });
-      });
     });
 
     it('should remove a reaction successfully for authenticated user', async () => {
@@ -551,145 +514,53 @@ describe('ReactionService', () => {
   });
 
   // ==============================================
-  // UPDATE MESSAGE REACTION SUMMARY — TRANSACTION + AUTHORITATIVE COUNT
+  // LES COMPTEURS (#26455) — leur exactitude sous concurrence est prouvée sur un
+  // MongoDB réel : services/reactions/__tests__/reaction-counters-mongo.test.ts
   // ==============================================
-  // Regression coverage for the lost-update race: two concurrent reaction:add/remove
-  // events on the same message used to read-modify-write `reactionCount` in plain JS,
-  // so the second write clobbered the first. Fixed by mirroring
-  // PostReactionService/CommentReactionService: wrap in $transaction and recompute
-  // `reactionCount` from the `Reaction` table (authoritative, self-healing) instead of
-  // incrementing/decrementing a denormalized counter.
 
-  describe('updateMessageReactionSummary — uses $transaction', () => {
+  describe('les compteurs du message suivent le geste, sans le faire échouer', () => {
+    const geste = { messageId: testMessageId, participantId: testParticipantId, emoji: '👍' };
+
     beforeEach(() => {
       mockPrisma.message.findUnique.mockResolvedValue(createMockMessage());
       mockPrisma.reaction.findFirst.mockResolvedValue(null);
-      mockPrisma.reaction.upsert.mockResolvedValue(createMockReaction());
-      mockPrisma.message.update.mockResolvedValue(createMockMessage());
-      mockPrisma.$transaction.mockImplementation((fn: (tx: any) => Promise<unknown>) => {
-        return fn({
-          message: {
-            findUnique: mockPrisma.message.findUnique,
-            update: mockPrisma.message.update
-          },
-          reaction: { count: mockPrisma.reaction.count, groupBy: mockPrisma.reaction.groupBy }
-        });
-      });
-    });
-
-    it('should wrap the summary update in a single $transaction on add', async () => {
-      await service.addReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    });
-
-    it('should wrap the summary update in a single $transaction on remove', async () => {
+      mockPrisma.reaction.create.mockResolvedValue(createMockReaction());
       mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 1 });
-
-      await service.removeReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '👍'
-      });
-
-      expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
     });
 
-    it('should not open a transaction on remove when no row was deleted', async () => {
-      mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 0 });
+    it('une pose compte un et date le message ; un retrait décompte ce qui est parti', async () => {
+      await service.addReaction(geste);
+      await service.removeReaction(geste);
 
-      await service.removeReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '👍'
-      });
+      expect(reactionCounterWritesOf(mockPrisma.$runCommandRaw)).toEqual([
+        { collection: 'Message', id: testMessageId, emoji: '👍', by: 1, stamped: false },
+        { collection: 'Message', id: testMessageId, emoji: '👍', by: 0, stamped: true },
+        { collection: 'Message', id: testMessageId, emoji: '👍', by: -1, stamped: true },
+      ]);
+    });
+
+    it('ni la pose ni le retrait n’ouvrent de transaction ni ne recomptent les réactions', async () => {
+      await service.addReaction(geste);
+      await service.removeReaction(geste);
 
       expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+      expect(mockPrisma.reaction.groupBy).not.toHaveBeenCalled();
+      expect(mockPrisma.message.update).not.toHaveBeenCalled();
     });
 
-    it('should derive reactionCount from the authoritative Reaction table groupBy, not from a JS increment', async () => {
-      // Simulate a message whose denormalized reactionCount already drifted (lost
-      // update from a prior race) — the fix must ignore it and trust the DB rows.
-      mockPrisma.message.findUnique.mockResolvedValue(
-        createMockMessage({ reactionSummary: { '👍': 1 }, reactionCount: 1 })
-      );
-      mockPrisma.reaction.groupBy.mockResolvedValue([
-        { emoji: '👍', _count: { emoji: 2 } },
-        { emoji: '❤️', _count: { emoji: 1 } }
-      ]);
+    it('un retrait qui n’efface rien ne touche pas le message', async () => {
+      mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 0 });
 
-      await service.addReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '👍'
-      });
+      await expect(service.removeReaction(geste)).resolves.toBe(false);
 
-      expect(mockPrisma.reaction.groupBy).toHaveBeenCalledWith({
-        by: ['emoji'],
-        where: { messageId: testMessageId },
-        _count: { emoji: true }
-      });
-      expect(mockPrisma.message.update).toHaveBeenCalledWith({
-        where: { id: testMessageId },
-        data: { reactionSummary: { '👍': 2, '❤️': 1 }, reactionCount: 3 }
-      });
+      expect(mockPrisma.$runCommandRaw).not.toHaveBeenCalled();
     });
 
-    it('should recompute the full per-emoji summary from authoritative rows instead of incrementing a stale delta', async () => {
-      // Regression coverage: addReaction used to read `previousReaction` in a
-      // separate, non-transactional query before the atomic upsert, then apply an
-      // add/remove delta to the denormalized `reactionSummary` map. Two concurrent
-      // addReaction calls for the SAME participant with DIFFERENT emojis could both
-      // read `previousReaction === null` before either upsert committed, so both
-      // incremented their own emoji's delta — leaving a phantom emoji entry in
-      // `reactionSummary` with no backing `Reaction` row. Recomputing the whole map
-      // from `groupBy` inside the same transaction as the count is immune to this:
-      // whatever the final DB state is after the race, the summary matches it exactly.
-      // `findFirst` porte le TRIPLET depuis les multi-réactions : null = « cette
-      // personne n'a pas ENCORE 🔥 », donc l'ajout va au bout. Un non-null ici
-      // ferait sortir addReaction en no-op avant tout recalcul, et le témoin
-      // mesurerait le silence au lieu de la règle.
-      mockPrisma.reaction.findFirst.mockResolvedValue(null);
-      mockPrisma.reaction.upsert.mockResolvedValue(createMockReaction({ emoji: '🔥' }));
-      // Ground truth in the DB after the race settles: only 🔥 survives for this participant.
-      mockPrisma.reaction.groupBy.mockResolvedValue([{ emoji: '🔥', _count: { emoji: 1 } }]);
+    it('un compteur en échec laisse la pose et le retrait réussis', async () => {
+      mockPrisma.$runCommandRaw.mockRejectedValue(new Error('compteur indisponible'));
 
-      await service.addReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '🔥'
-      });
-
-      expect(mockPrisma.message.update).toHaveBeenCalledWith({
-        where: { id: testMessageId },
-        data: { reactionSummary: { '🔥': 1 }, reactionCount: 1 }
-      });
-    });
-
-    it('should call updateMessageReactionSummary only once per addReaction, not once per replaced emoji', async () => {
-      // Prior implementation looped over replacedEmojis calling updateMessageReactionSummary
-      // once per removed emoji PLUS once for the add — each call re-reading a stale
-      // intermediate summary. A single authoritative recompute per mutation is correct
-      // and cheaper.
-      //
-      // `findFirst` à null (triplet, multi-réactions) : c'est la précondition
-      // d'un ajout qui va au bout. Le no-op, lui, ne recalcule rien du tout —
-      // c'est un autre témoin.
-      mockPrisma.reaction.findFirst.mockResolvedValue(null);
-      mockPrisma.reaction.upsert.mockResolvedValue(createMockReaction({ emoji: '🔥' }));
-
-      await service.addReaction({
-        messageId: testMessageId,
-        participantId: testParticipantId,
-        emoji: '🔥'
-      });
-
-      expect(mockPrisma.reaction.groupBy).toHaveBeenCalledTimes(1);
-      expect(mockPrisma.message.update).toHaveBeenCalledTimes(1);
+      await expect(service.addReaction(geste)).resolves.toMatchObject({ unchanged: false });
+      await expect(service.removeReaction(geste)).resolves.toBe(true);
     });
   });
 
@@ -1160,31 +1031,6 @@ describe('ReactionService', () => {
           participantId: testParticipantId2
         }
       });
-    });
-  });
-
-  // ==============================================
-  // DELETE MESSAGE REACTIONS TESTS
-  // ==============================================
-
-  describe('deleteMessageReactions', () => {
-    it('should delete all reactions for a message', async () => {
-      mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 5 });
-
-      const result = await service.deleteMessageReactions(testMessageId);
-
-      expect(result).toBe(5);
-      expect(mockPrisma.reaction.deleteMany).toHaveBeenCalledWith({
-        where: { messageId: testMessageId }
-      });
-    });
-
-    it('should return 0 when no reactions to delete', async () => {
-      mockPrisma.reaction.deleteMany.mockResolvedValue({ count: 0 });
-
-      const result = await service.deleteMessageReactions(testMessageId);
-
-      expect(result).toBe(0);
     });
   });
 

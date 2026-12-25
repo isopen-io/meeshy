@@ -8,6 +8,7 @@
 
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { PostCommentService } from '../../../services/PostCommentService';
+import { reactionCounterWritesOf } from '../../helpers/reaction-counter-writes';
 import { encodeCursor } from '../../../routes/posts/types';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
@@ -66,7 +67,7 @@ beforeEach(() => {
       findMany: mockCommentReactionFindMany,
       // Plafond des cinq réactions (2026-08-20) : `likeComment` consulte
       // `findFirst` (l'émoji est-il déjà posé ?) puis, si non, `count` (place
-      // encore disponible ?) AVANT toute purge/upsert. Défauts « personne n'a
+      // encore disponible ?) AVANT toute écriture. Défauts « personne n'a
       // encore réagi » : les tests existants qui ne les redéfinissent pas
       // veulent une création normale, jamais un refus au plafond.
       findFirst: jest.fn().mockResolvedValue(null),
@@ -771,8 +772,8 @@ describe('PostCommentService.deleteComment — les ids retirés remontent à l\'
 
 describe('PostCommentService.likeComment', () => {
   const wireCounters = () => {
-    (mockPrisma.commentReaction.groupBy as jest.Mock).mockResolvedValue([]);
-    (mockPrisma.postComment.update as jest.Mock).mockResolvedValue({
+    (mockPrisma as any).$runCommandRaw = jest.fn(async () => ({ ok: 1 }));
+    (mockPrisma.postComment.findUnique as jest.Mock).mockResolvedValue({
       id: '68d0000000000000000000c1', postId: 'post-1', authorId: 'author-1', content: 'Hello',
       likeCount: 1, reactionSummary: {},
     });
@@ -785,7 +786,7 @@ describe('PostCommentService.likeComment', () => {
     const result = await service.likeComment('missing', 'u-1', '❤️');
 
     expect(result).toBeNull();
-    expect(mockPrisma.commentReaction.upsert as jest.Mock).not.toHaveBeenCalled();
+    expect(mockPrisma.commentReaction.create as jest.Mock).not.toHaveBeenCalled();
   });
 
   // Ce témoin affirmait l'INVERSE, sous un nom qui invoquait la « parity with
@@ -795,34 +796,41 @@ describe('PostCommentService.likeComment', () => {
   it('empile un second emoji sans toucher au premier — la VRAIE parité avec le socket', async () => {
     (mockPrisma.postComment.findFirst as jest.Mock).mockResolvedValue({ id: '68d0000000000000000000c1' });
     (mockPrisma.commentReaction.deleteMany as jest.Mock).mockResolvedValue({ count: 1 });
-    (mockPrisma.commentReaction.upsert as jest.Mock).mockResolvedValue({});
+    (mockPrisma.commentReaction.create as jest.Mock).mockResolvedValue({ id: 'r-1' });
     wireCounters();
     const service = new PostCommentService(mockPrisma as PrismaClient, noopTrackingLinks);
 
     await service.likeComment('68d0000000000000000000c1', 'u-1', '👍');
 
     expect(mockPrisma.commentReaction.deleteMany as jest.Mock).not.toHaveBeenCalled();
-    expect(mockPrisma.commentReaction.upsert as jest.Mock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { comment_user_reaction_unique: { commentId: '68d0000000000000000000c1', userId: 'u-1', emoji: '👍' } },
-        create: { commentId: '68d0000000000000000000c1', userId: 'u-1', emoji: '👍' },
-      }),
+    expect(mockPrisma.commentReaction.create as jest.Mock).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { commentId: '68d0000000000000000000c1', userId: 'u-1', emoji: '👍' } }),
     );
   });
 
   it('stays idempotent for a repeated same-emoji like (safe REST fallback of the socket)', async () => {
     (mockPrisma.postComment.findFirst as jest.Mock).mockResolvedValue({ id: '68d0000000000000000000c1' });
-    (mockPrisma.commentReaction.deleteMany as jest.Mock).mockResolvedValue({ count: 0 });
-    (mockPrisma.commentReaction.upsert as jest.Mock).mockResolvedValue({});
+    (mockPrisma.commentReaction.findFirst as jest.Mock).mockResolvedValue({ id: 'r-0' });
     wireCounters();
     const service = new PostCommentService(mockPrisma as PrismaClient, noopTrackingLinks);
 
-    await service.likeComment('68d0000000000000000000c1', 'u-1', '❤️');
+    const result = await service.likeComment('68d0000000000000000000c1', 'u-1', '❤️');
 
+    expect(result).toMatchObject({ id: '68d0000000000000000000c1', likeCount: 1 });
     expect(mockPrisma.commentReaction.deleteMany as jest.Mock).not.toHaveBeenCalled();
-    expect(mockPrisma.commentReaction.upsert as jest.Mock).toHaveBeenCalledWith(
-      expect.objectContaining({ update: {} }),
-    );
+    expect(mockPrisma.commentReaction.create as jest.Mock).not.toHaveBeenCalled();
+    expect((mockPrisma as any).$runCommandRaw).not.toHaveBeenCalled();
+  });
+
+  it('le même like écrit par le socket au même instant : un succès, sans second compte', async () => {
+    (mockPrisma.postComment.findFirst as jest.Mock).mockResolvedValue({ id: '68d0000000000000000000c1' });
+    (mockPrisma.commentReaction.create as jest.Mock).mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+    wireCounters();
+    const service = new PostCommentService(mockPrisma as PrismaClient, noopTrackingLinks);
+
+    await expect(service.likeComment('68d0000000000000000000c1', 'u-1', '❤️')).resolves.toMatchObject({ likeCount: 1 });
+
+    expect(reactionCounterWritesOf((mockPrisma as any).$runCommandRaw).map(({ by }) => by)).toEqual([1, -1]);
   });
 });
 

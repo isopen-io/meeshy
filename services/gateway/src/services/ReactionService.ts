@@ -30,6 +30,7 @@ import { recordConversationActivity } from './conversations/conversationActivity
 import { advanceOwnClock, forgetOwnReaction } from './conversations/ownClock';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 import { conversationRefusesPlainSignal, E2eeSignalChannelRequiredError } from './e2ee/e2ee-signal-channel';
+import { eraseCountedReactions, isAlreadyWritten, writeCountedReaction } from './reactions/reactionCounters';
 
 const logger = enhancedLogger.child({ module: 'ReactionService' });
 
@@ -259,18 +260,13 @@ export class ReactionService {
 
     // Multi-réactions (2026-08-18) : la clé unique DB porte le TRIPLET
     // (messageId, participantId, emoji) — poser un second emoji EMPILE, il
-    // ne remplace plus jamais. L'upsert reste atomique par triplet : deux
-    // adds concurrents du MÊME emoji convergent sur le même document (le
-    // perdant retombe en no-op), deux emojis différents créent chacun le
-    // leur — c'est le modèle. Le toggle vit chez les clients : re-taper un
-    // emoji déjà posé appelle removeReaction.
-    const reaction = await this.prisma.reaction.upsert({
-      where: { participant_reaction_unique: { messageId, participantId, emoji: sanitized } },
-      update: {},
-      create: { messageId, participantId, emoji: sanitized }
-    });
-
-    await this.updateMessageReactionSummary(messageId);
+    // ne remplace plus jamais. Deux adds concurrents du MÊME emoji convergent
+    // sur le même document : le perdant bute sur la clé et rend la ligne du
+    // gagnant, sans rien compter ni annoncer. Le toggle vit chez les clients :
+    // re-taper un emoji déjà posé appelle removeReaction.
+    const written = await this.writeReaction({ messageId, participantId, emoji: sanitized });
+    if (written.unchanged) return { reaction: this.mapReactionToData(written.reaction), unchanged: true };
+    const { reaction } = written;
     const reactorUserId = message.conversation.participants.find((p) => p.id === participantId)?.userId ?? null;
     // #26042 — sur une ligne que l'autre ne voit pas, la réaction n'existe que chez son auteur.
     if (isBornMasked(message)) {
@@ -297,6 +293,23 @@ export class ReactionService {
     }
 
     return { reaction: this.mapReactionToData(reaction), unchanged: false };
+  }
+
+  private async writeReaction(
+    row: { readonly messageId: string; readonly participantId: string; readonly emoji: string },
+  ): Promise<{ readonly reaction: Reaction; readonly unchanged: boolean }> {
+    try {
+      const reaction = await writeCountedReaction(
+        this.prisma,
+        { collection: 'Message', id: row.messageId, emoji: row.emoji },
+        () => this.prisma.reaction.create({ data: row }),
+      );
+      return { reaction, unchanged: false };
+    } catch (error) {
+      const winner = isAlreadyWritten(error) ? await this.prisma.reaction.findFirst({ where: row }) : null;
+      if (!winner) throw error;
+      return { reaction: winner, unchanged: true };
+    }
   }
 
   /**
@@ -387,16 +400,13 @@ export class ReactionService {
       select: { id: true, participant: { select: { userId: true } }, message: { select: { conversationId: true, ...BORN_MASKED_SELECT } } }
     });
 
-    const result = await this.prisma.reaction.deleteMany({
-      where: {
-        messageId,
-        participantId,
-        emoji: sanitized
-      }
-    });
+    const erased = await eraseCountedReactions(
+      this.prisma,
+      { collection: 'Message', id: messageId, emoji: sanitized },
+      () => this.prisma.reaction.deleteMany({ where: { messageId, participantId, emoji: sanitized } }),
+    );
 
-    if (result.count > 0) {
-      await this.updateMessageReactionSummary(messageId);
+    if (erased > 0) {
       const conversationId = target?.message?.conversationId;
       if (target && conversationId) {
         await (isBornMasked(target.message)
@@ -405,7 +415,7 @@ export class ReactionService {
       }
     }
 
-    return result.count > 0;
+    return erased > 0;
   }
 
   async getMessageReactions(options: GetReactionsOptions): Promise<ReactionSync> {
@@ -620,24 +630,6 @@ export class ReactionService {
     return reaction !== null;
   }
 
-  async deleteMessageReactions(messageId: string): Promise<number> {
-    const result = await this.prisma.reaction.deleteMany({
-      where: { messageId }
-    });
-
-    if (result.count > 0) {
-      await this.prisma.message.update({
-        where: { id: messageId },
-        data: {
-          reactionSummary: {},
-          reactionCount: 0
-        }
-      });
-    }
-
-    return result.count;
-  }
-
   async createUpdateEvent(
     messageId: string,
     emoji: string,
@@ -664,42 +656,6 @@ export class ReactionService {
       aggregation,
       timestamp: new Date()
     };
-  }
-
-  private async updateMessageReactionSummary(messageId: string): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      const message = await tx.message.findUnique({
-        where: { id: messageId },
-        select: { id: true }
-      });
-
-      if (!message) return;
-
-      // Ventilation par emoji ET total recalculés depuis la table `Reaction`
-      // (source de vérité), au lieu d'appliquer un delta add/remove sur une carte
-      // dénormalisée. La lecture du "previousReaction" dans addReaction se fait hors
-      // transaction, donc deux addReaction concurrents pour le même participant avec
-      // des emojis différents peuvent tous deux la croire absente et incrémenter
-      // chacun leur propre delta — laissant un emoji fantôme dans reactionSummary
-      // sans ligne `Reaction` derrière. Recalculer depuis groupBy est auto-réparant,
-      // quel que soit l'état après la course.
-      const grouped = await tx.reaction.groupBy({
-        by: ['emoji'],
-        where: { messageId },
-        _count: { emoji: true }
-      });
-
-      const reactionSummary = grouped.reduce<Record<string, number>>((summary, group) => {
-        summary[group.emoji] = group._count.emoji;
-        return summary;
-      }, {});
-      const total = grouped.reduce((sum, group) => sum + group._count.emoji, 0);
-
-      await tx.message.update({
-        where: { id: messageId },
-        data: { reactionSummary, reactionCount: total }
-      });
-    });
   }
 
   private mapReactionToData(reaction: Reaction): ReactionData {

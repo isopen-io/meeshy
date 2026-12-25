@@ -107,7 +107,7 @@ const messageDocument = (membership: MembershipRow) => ({
  */
 function buildService(membership: MembershipRow) {
   const findUnique = jest.fn<any>(findUniqueIn([messageDocument(membership) as Record<string, unknown>]));
-  const upsert = jest.fn<any>();
+  const create = jest.fn<any>();
   const prisma = {
     message: { findUnique },
     reaction: {
@@ -122,11 +122,11 @@ function buildService(membership: MembershipRow) {
         createdAt: new Date('2026-11-18T00:00:00.000Z'),
       }),
       count: jest.fn<any>().mockResolvedValue(0),
-      upsert,
+      create,
     },
   } as unknown as PrismaClient;
 
-  return { service: new ReactionService(prisma, null), findUnique, upsert };
+  return { service: new ReactionService(prisma, null), findUnique, create };
 }
 
 const react = (service: ReactionService) =>
@@ -134,10 +134,10 @@ const react = (service: ReactionService) =>
 
 describe('le point de convergence des réactions de message n’admet qu’une participation VIVANTE (#19604)', () => {
   it('COMPORTEMENT — une ligne active et BANNIE n’est plus un participant : la réaction est refusée, rien n’est écrit', async () => {
-    const { service, upsert } = buildService(bannedButActive);
+    const { service, create } = buildService(bannedButActive);
 
     await expect(react(service)).rejects.toThrow('User is not a participant of this conversation');
-    expect(upsert).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('COMPORTEMENT — la ligne nominale passe la porte : resserrer ne refuse rien de légitime', async () => {

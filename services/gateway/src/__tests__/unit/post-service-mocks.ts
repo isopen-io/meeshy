@@ -18,15 +18,17 @@ export function createMockPrisma() {
     },
     postComment: {
       findFirst: jest.fn(),
+      findUnique: jest.fn(),
       findMany: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
     },
+    // Les compteurs de réactions se déplacent par une commande atomique.
+    $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
     commentReaction: {
-      upsert: jest.fn(),
+      create: jest.fn(),
       deleteMany: jest.fn(),
-      groupBy: jest.fn(),
       // `unlikeComment` lit la pile TRIÉE avant de retirer (2026-08-25) :
       // l'emoji demandé la restreint, son absence la laisse entière, et la tête
       // est la cible — c'est ce qui rend « retirer la DERNIÈRE posée » possible.
@@ -34,7 +36,7 @@ export function createMockPrisma() {
       findMany: jest.fn().mockResolvedValue([]),
       // Plafond des cinq réactions (2026-08-20) : `PostCommentService.likeComment`
       // consulte `findFirst` (l'émoji est-il déjà posé ?) puis, si non, `count`
-      // (place encore disponible ?) AVANT toute purge/upsert. Défauts « personne
+      // (place encore disponible ?) AVANT toute écriture. Défauts « personne
       // n'a encore réagi » : ces tests veulent une création normale.
       findFirst: jest.fn().mockResolvedValue(null),
       count: jest.fn().mockResolvedValue(0),
