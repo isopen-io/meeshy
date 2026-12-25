@@ -74,12 +74,14 @@
     <string name="kernel_keep_done_many">%1$d Medien im Kernel behalten</string>
     <string name="kernel_keep_filedIn">Wird unter %1$s abgelegt.</string>
     <string name="kernel_keep_interrupted">Behalten unterbrochen: Du hast deinen Kernel verlassen.</string>
+    <string name="kernel_keep_maybeKept">Vielleicht schon aufbewahrt. „Erneut versuchen“ bewahrt nichts doppelt auf.</string>
     <string name="kernel_keep_mediaCount">%1$d Medien</string>
     <string name="kernel_keep_offline">Keine Verbindung. Versuch es erneut, sobald du online bist.</string>
     <string name="kernel_keep_open">Öffnen</string>
     <string name="kernel_keep_partial">%1$d von %2$d bereits behalten</string>
     <string name="kernel_keep_preparing">Wird vorbereitet…</string>
     <string name="kernel_keep_tooLarge">Diese Datei ist zu groß für den Kernel.</string>
+    <string name="kernel_keep_unconfirmed">Es ließ sich nicht prüfen, ob das Medium aufbewahrt ist. Sieh in deinem Kernel nach.</string>
     <string name="kernel_keep_unreadable">Datei nicht gefunden</string>
     <string name="kernel_loading">Kernel wird geöffnet</string>
     <string name="kernel_pause_body">%1$d fehlgeschlagene Versuche in Folge. Dir wurde eine E-Mail mit Uhrzeit, Ort und Gerät gesendet.</string>

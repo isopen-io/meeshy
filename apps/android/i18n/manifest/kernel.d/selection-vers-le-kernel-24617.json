@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.recent.keepSelection", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.a11y.keepSelection", "status": "adopted" }
+      ]
+    }
+  }
+}

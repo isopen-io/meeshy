@@ -74,12 +74,14 @@
     <string name="kernel_keep_done_many">%1$d media conservati nel Kernel</string>
     <string name="kernel_keep_filedIn">Viene archiviato in %1$s.</string>
     <string name="kernel_keep_interrupted">Conservazione interrotta: sei uscito dal Kernel.</string>
+    <string name="kernel_keep_maybeKept">Forse è già conservato. Tocca Riprova: non verrà conservato due volte.</string>
     <string name="kernel_keep_mediaCount">%1$d media</string>
     <string name="kernel_keep_offline">Nessuna connessione. Riprova quando sei online.</string>
     <string name="kernel_keep_open">Apri</string>
     <string name="kernel_keep_partial">%1$d su %2$d già conservati</string>
     <string name="kernel_keep_preparing">Preparazione…</string>
     <string name="kernel_keep_tooLarge">Questo file è troppo grande per il Kernel.</string>
+    <string name="kernel_keep_unconfirmed">Impossibile verificare se il contenuto è conservato. Controlla nel tuo Kernel.</string>
     <string name="kernel_keep_unreadable">File non trovato</string>
     <string name="kernel_loading">Apertura del Kernel</string>
     <string name="kernel_pause_body">%1$d tentativi falliti di fila. Ti è stata inviata un\'e-mail con l\'ora, il luogo e il dispositivo.</string>

@@ -102,7 +102,7 @@ class ChatKernelKeepTest {
     }
 
     @Test
-    fun `a ciphered piece is never kept, since the network serves only its ciphertext`() {
+    fun `a ciphered piece is never kept from the network, which serves only its ciphertext`() {
         val ciphered = listOf(
             bubble(images = listOf(photo), exitOffer = MessageExitOffer.Unrestricted.copy(isEncrypted = true)),
             bubble(files = listOf(contract), isEndToEndOpened = true),
@@ -114,6 +114,43 @@ class ChatKernelKeepTest {
         assertThat(bubble(audios = listOf(voice)).onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
         assertThat(menu(bubble(audios = listOf(voice)), offersKernel = true, conversationIsEndToEnd = true))
             .doesNotContain(MessageAction.KeepInKernel)
+    }
+
+    private val openedAddress = "content://me.meeshy.app.e2ee-pieces/ab12"
+    private val openedOffer = MessageExitOffer.Unrestricted.copy(isEncrypted = true, holdsOpenedPiece = true)
+
+    @Test
+    fun `a ciphered piece this device opened is kept from its local address, in an end-to-end conversation too`() {
+        val opened = bubble(images = listOf(photo.copy(url = openedAddress)), isEndToEndOpened = true, exitOffer = openedOffer)
+
+        assertThat(opened.onlyKernelKeepRequest(conversationIsEndToEnd = true)?.url).isEqualTo(openedAddress)
+        val actions = menu(opened, offersKernel = true, conversationIsEndToEnd = true)
+        assertThat(actions).contains(MessageAction.KeepInKernel)
+        assertThat(actions).doesNotContain(MessageAction.SaveMedia)
+        assertThat(bubble(files = listOf(contract.copy(url = openedAddress)), isEndToEndOpened = true, exitOffer = openedOffer).shownDocument(true)?.url)
+            .isEqualTo(openedAddress)
+    }
+
+    @Test
+    fun `an address of the device is refused unless this device opened the piece`() {
+        val claimed = bubble(images = listOf(photo.copy(url = openedAddress)))
+        val elsewhere = bubble(images = listOf(photo.copy(url = "content://com.other/ab12")), isEndToEndOpened = true, exitOffer = openedOffer)
+        val served = bubble(images = listOf(photo), isEndToEndOpened = true, exitOffer = openedOffer)
+
+        assertThat(claimed.onlyKernelKeepRequest(conversationIsEndToEnd = false)).isNull()
+        assertThat(claimed.copy(isEndToEndOpened = true).onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
+        assertThat(elsewhere.onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
+        assertThat(served.onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
+    }
+
+    @Test
+    fun `an opened piece that disappears or blurs is not kept`() {
+        val flame = MessageExitOffer(ContentExitLaw.of(ContentExitLaw.Subject(ephemeralDuration = 10.0)), holdsBlur = false, isEncrypted = true, holdsOpenedPiece = true)
+
+        listOf(flame, openedOffer.copy(holdsBlur = true)).forEach { offer ->
+            val opened = bubble(images = listOf(photo.copy(url = openedAddress)), isEndToEndOpened = true, exitOffer = offer)
+            assertThat(opened.onlyKernelKeepRequest(conversationIsEndToEnd = true)).isNull()
+        }
     }
 
     @Test
@@ -142,6 +179,31 @@ class ChatKernelKeepTest {
         val tiers = MessageActionResolver.split(menu(bubble(images = listOf(photo)), offersKernel = true))
 
         assertThat(tiers.primary).contains(MessageAction.KeepInKernel)
+    }
+
+    private fun BubbleContent.shownDocument(conversationIsEndToEnd: Boolean = false) =
+        listOf(this).documentKernelKeepRequest("a2", conversationIsEndToEnd, nowMillis = 0L)
+
+    @Test
+    fun `the viewer of a document keeps the piece it shows, among the others of its message`() {
+        val request = checkNotNull(bubble(images = listOf(photo), files = listOf(contract)).shownDocument())
+
+        assertThat(request.url).isEqualTo(contract.url)
+        assertThat(request.name).isEqualTo("contrat.pdf")
+    }
+
+    @Test
+    fun `the viewer of a protected document, or of one the thread does not hold, has no verb`() {
+        val withheld = listOf(
+            bubble(files = listOf(contract.copy(isProtected = true))),
+            bubble(files = listOf(contract), isViewOnce = true),
+            bubble(files = listOf(contract)).copy(isBlurred = true),
+            bubble(files = listOf(contract), isDeleted = true),
+            bubble(files = listOf(contract), isEndToEndSealed = true),
+            bubble(files = listOf(contract), exitOffer = MessageExitOffer(ContentExitLaw.of(ContentExitLaw.Subject(ephemeralDuration = 10.0)), holdsBlur = false, isEncrypted = false)),
+        )
+        withheld.forEach { assertThat(it.shownDocument()).isNull() }
+        assertThat(emptyList<BubbleContent>().documentKernelKeepRequest("a2", conversationIsEndToEnd = false, nowMillis = 0L)).isNull()
     }
 
     private fun piece(id: String, mime: String = "image/jpeg") =

@@ -188,6 +188,7 @@
     <string name="common_unknown">غير معروف</string>
     <string name="composer_a11y_addSelection">إضافة التحديد</string>
     <string name="composer_a11y_cancelSelection">إلغاء التحديد</string>
+    <string name="composer_a11y_keepSelection">إضافة التحديد إلى Kernel</string>
     <string name="composer_a11y_openFullLibrary">فتح مكتبة الصور كاملة</string>
     <string name="composer_a11y_recentPhoto">صورة حديثة</string>
     <string name="composer_a11y_recentVideo">فيديو حديث</string>
@@ -260,6 +261,7 @@
     <string name="composer_recent_edit">تحرير</string>
     <string name="composer_recent_grantAccess">السماح بالوصول إلى الصور</string>
     <string name="composer_recent_grantAccess_hint">لعرض وسائطك الأخيرة هنا</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">تحديد</string>
     <string name="composer_recording_add_image">إضافة صورة</string>
     <string name="composer_recording_placeholder">اكتب…</string>

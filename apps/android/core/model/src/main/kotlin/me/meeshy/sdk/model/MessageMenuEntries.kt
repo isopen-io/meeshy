@@ -111,11 +111,11 @@ object MessageMenuEntries {
     }
 
     /**
-     * « Ajouter au Kernel » (G1 à G3, loi 9) : la MÊME garde qu'« Enregistrer » — contenu montré, message accusé, sortie
-     * `SAVE` permise — pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
+     * « Ajouter au Kernel » (G1 à G3, loi 9) : la garde d'« Enregistrer » — contenu montré, message accusé, loi de sortie
+     * ([MessageExitOffer.mayBeKept], qui admet en plus une pièce chiffrée ouverte ici) — pour EXACTEMENT une pièce, photo, vidéo, document ou son, et seulement si le Kernel est là.
      */
     private fun Facts.offersKeepInKernel(): Boolean =
-        offersKernel && pieces.size == 1 && showsContent && isLive && exits.offers(MessageExit.SAVE)
+        offersKernel && pieces.size == 1 && showsContent && isLive && exits.mayBeKept
 
     private fun Facts.offersTranscription(): Boolean = showsContent && hasTimebasedMedia && !conversationIsEndToEnd
 

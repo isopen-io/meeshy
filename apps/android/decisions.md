@@ -1606,3 +1606,9 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 **Écarté.** Un historique servi par la passerelle (il deviendrait une trace de surveillance) ; un `combinedClickable` sur 👀, qui consomme le doigt posé et retire l'appui long à l'avatar.
 
 **Preuve.** `PeekingJournalTest`, `ConversationPeekSubjectTest`, `ConversationPeekingTest`, `AvatarBadgeLayoutTest` (`:core:model`) ; `ConversationPeekingBindingTest` (`:sdk-core`) ; `ConversationPeekersSheetTest` (`:sdk-ui`) ; `ChatHeaderPeekTest`, `ChatHeaderAvatarDoorTest` (`:feature:chat`) ; `ConversationRowAvatarTest`, `ConversationListDialogsTest` (`:feature:conversations`).
+
+---
+
+## Une décision, un fichier (#7711)
+
+- [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)

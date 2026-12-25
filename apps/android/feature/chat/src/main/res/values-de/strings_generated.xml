@@ -168,6 +168,7 @@
     <string name="common_unknown">Unbekannt</string>
     <string name="composer_a11y_addSelection">Auswahl hinzufügen</string>
     <string name="composer_a11y_cancelSelection">Auswahl abbrechen</string>
+    <string name="composer_a11y_keepSelection">Auswahl zum Kernel hinzufügen</string>
     <string name="composer_a11y_openFullLibrary">Gesamte Fotomediathek öffnen</string>
     <string name="composer_a11y_recentPhoto">Neues Foto</string>
     <string name="composer_a11y_recentVideo">Neues Video</string>
@@ -236,6 +237,7 @@
     <string name="composer_recent_edit">Bearbeiten</string>
     <string name="composer_recent_grantAccess">Zugriff auf Fotos erlauben</string>
     <string name="composer_recent_grantAccess_hint">Damit deine neuesten Medien hier erscheinen</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">Auswählen</string>
     <string name="composer_recording_add_image">Bild hinzufügen</string>
     <string name="composer_recording_placeholder">Schreiben…</string>

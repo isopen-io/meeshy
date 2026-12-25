@@ -150,7 +150,7 @@ class KernelSessionEndingTest {
         val gateway = KeepGateway().apply { hold = CompletableDeferred() }
         val parts = KeepParts(gateway, appScope)
         val vault = openVault(gateway)
-        val keep = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+        val keep = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault, owner = "me") {}
 
         auth(parts).logout()
         keep.join()

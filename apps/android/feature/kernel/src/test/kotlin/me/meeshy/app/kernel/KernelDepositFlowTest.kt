@@ -174,7 +174,7 @@ class KernelDepositFlowTest {
         parts.announcer.stops.single().retry()
 
         assertThat(parts.navigator.navigation.value).isEqualTo(KernelKeepNavigation.SHEET)
-        parts.deposits.discard(listOf(item))
+        parts.retries.discard(listOf(item), "me")
         delay(50)
         assertThat(gateway.calls).isEmpty()
         assertThat(gateway.statuses.get()).isEqualTo(read)
@@ -195,7 +195,7 @@ class KernelDepositFlowTest {
 
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
-        parts.background.keep(rest, from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(rest, from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer).join()
         assertThat(gateway.inner.created).hasSize(3)
         assertThat(gateway.calls.count { it == "C" }).isEqualTo(3)
     }
@@ -269,7 +269,7 @@ class KernelDepositFlowTest {
         val item = keptMedia("a.jpg")
         val vault = KernelVault(gateway, HostOpaque(), appScope, isPanel = false)
         vault.create(KEEP_CODE)
-        parts.background.keep(listOf(item), from = 0, vault = vault, retry = parts.coordinator.resumer).join()
+        parts.background.keep(listOf(item), from = 0, vault = vault, owner = "me", retry = parts.coordinator.resumer).join()
 
         parts.announcer.stops.single().retry()
 
@@ -303,7 +303,7 @@ class KernelDepositFlowTest {
         KernelDepositor(refusing).deposit(items.single(), parts.pins.of("me").read())
         gateway.calls.clear()
 
-        parts.deposits.discard(items)
+        parts.retries.discard(items, "me")
 
         until { gateway.calls.isNotEmpty() }
         assertThat(gateway.calls).containsExactly("F")

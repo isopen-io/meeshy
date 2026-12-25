@@ -128,9 +128,13 @@ public class KernelLibrary internal constructor(
      * copie de la clé et le contenu, du manifeste à la dernière part ; un média relâché ne se range plus.
      */
     public suspend fun add(incoming: KernelIncoming): Boolean = vault.working {
-        val plain = incoming.plain ?: return@working false
-        val itemKey = incoming.itemKey.copy() ?: return@working false
-        itemKey.use { add(incoming, plain, it) }
+        val plain = incoming.hold() ?: return@working false
+        try {
+            val itemKey = incoming.itemKey.copy() ?: return@working false
+            itemKey.use { add(incoming, plain, it) }
+        } finally {
+            plain.letGo()
+        }
     }
 
     private suspend fun add(incoming: KernelIncoming, plain: KernelIncoming.Plain, dek: ByteArray): Boolean {
@@ -150,7 +154,12 @@ public class KernelLibrary internal constructor(
                 incoming.clientItemId, incoming.category, sealedManifest, wrappedDek,
                 KernelCrypto.cipherSize(incoming.size), partCount, token,
             )
-            if (!created.isCommitted) sendParts(plain.source, dek, created.id, partCount, token, startedAt)
+            // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
+            incoming.mayBeKept = false
+            if (!created.isCommitted) {
+                sendParts(plain.source, dek, created.id, partCount, token, startedAt)
+                commit(incoming, created.id, token)
+            }
             if (vault.epoch != startedAt) return true
             loadEntries(incoming.category)
             vault.refresh()
@@ -163,7 +172,7 @@ public class KernelLibrary internal constructor(
         }
     }
 
-    /** Une part scellée à la fois, puis la validation : la mémoire reste bornée à une part, quelle que soit la source. */
+    /** Une part scellée à la fois : la mémoire reste bornée à une part, quelle que soit la source. */
     private suspend fun sendParts(source: KernelPlainSource, dek: ByteArray, itemId: String, partCount: Int, token: String, startedAt: Int) {
         for (index in 0 until partCount) {
             stillInside(startedAt)
@@ -172,7 +181,18 @@ public class KernelLibrary internal constructor(
             service.uploadPart(itemId, index, part, token)
         }
         stillInside(startedAt)
-        service.commitItem(itemId, token)
+    }
+
+    /** Refusée avant d'agir, la validation n'a rien rangé ; toute autre erreur, ou la garde coupée, laisse le doute. */
+    private suspend fun commit(incoming: KernelIncoming, itemId: String, token: String) {
+        incoming.mayBeKept = true
+        try {
+            service.commitItem(itemId, token)
+            incoming.mayBeKept = false
+        } catch (error: KernelServiceError) {
+            if (error is KernelServiceError.SessionRequired || error is KernelServiceError.AccountSessionExpired) incoming.mayBeKept = false
+            throw error
+        }
     }
 
     // Lire (N10, #23824)
