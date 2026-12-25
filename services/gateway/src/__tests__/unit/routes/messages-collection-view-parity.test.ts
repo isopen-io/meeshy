@@ -86,6 +86,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 import { matchesNegation } from '../../helpers/mongo-where';
+import { translatedCandidates } from '../../helpers/translated-candidates';
 
 // ─── Le jeu de messages ───────────────────────────────────────────────────────
 
@@ -359,6 +360,7 @@ function buildApp(options: Options = {}): FastifyInstance {
     },
     message: {
       findMany,
+      aggregateRaw: jest.fn(translatedCandidates(lignes0)),
       count: jest.fn(async (args: any) => lignes0.filter((r) => correspond(r, args?.where)).length),
       findFirst: jest.fn(async (args: any) => {
         const trouve = lignes0.find((r) => correspond(r, args?.where));

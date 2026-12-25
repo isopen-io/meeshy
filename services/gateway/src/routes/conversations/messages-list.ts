@@ -460,6 +460,7 @@ export function registerMessagesListRoute(
       if (searchTerm !== undefined) {
         whereClause.id = {
           in: await resolveSearchMessageIds(prisma, {
+            conversationId,
             base: whereClause,
             hiding: personalHiding,
             term: searchTerm,

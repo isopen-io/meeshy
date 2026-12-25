@@ -109,9 +109,8 @@ const SURFACES: Record<string, Classification> = {
   'conversations/threads.ts': { kind: 'applies', reads: 1, applications: 2 },
 
   // `messages-list-views.ts` — le résolveur d'ids des VUES de la collection
-  // unique (#4340). Ses DEUX lectures sont les deux moitiés de la recherche
-  // (terme dans le contenu, terme dans les traductions) et chacune porte son
-  // `applyPersonalHistoryHiding` : 2 lectures, 2 applications, aucun écart.
+  // unique (#4340). La recherche a DEUX moitiés, une par fichier (#26457), et chacune
+  // porte son `applyPersonalHistoryHiding` : le terme dans le contenu, puis dans les traductions.
   //
   // Le masquage y est appliqué UNE SECONDE FOIS — le site partagé de
   // `messages-list.ts` le pose déjà sur la page finale. La redondance est
@@ -120,7 +119,8 @@ const SURFACES: Record<string, Classification> = {
   // site partagé en fait tomber trois (la recherche survit), et le retirer des
   // DEUX en fait tomber quatre. Deux gardes indépendantes sur le même chemin,
   // et c'est le régime voulu pour une porte qui sert quatre vues.
-  'conversations/messages-list-views.ts': { kind: 'applies', reads: 2, applications: 2 },
+  'conversations/messages-list-views.ts': { kind: 'applies', reads: 1, applications: 1 },
+  'conversations/messages-list-translated-term.ts': { kind: 'applies', reads: 2, applications: 1 },
 
   // ── Exemptes, avec leur raison ────────────────────────────────────────────
   // #26456 — l'aperçu d'une ligne, qui était imbriqué dans la lecture des conversations.
