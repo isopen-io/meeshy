@@ -1,6 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { HistoryReader } from '../../services/historyFloor';
-import { openedByHistory } from '../../services/messaging/messageReadAccess';
+import { readingWindowOf, writtenWithin } from '../../services/messaging/readingWindow';
 import { amitieAcceptee } from '../../services/friendship';
 import { circleAudienceAdmits } from '../../services/posts/postVisibility';
 
@@ -61,29 +61,10 @@ function estObjectId(valeur: string): boolean {
  */
 export type Signalant = { userId?: string; participantId?: string };
 
-async function participe(
-  prisma: PrismaClient,
-  conversationId: string,
-  qui: Signalant
-): Promise<boolean> {
-  if (qui.userId) {
-    const ligne = await prisma.participant.findFirst({
-      where: { conversationId, userId: qui.userId, isActive: true },
-      select: { id: true },
-    });
-    return ligne !== null;
-  }
-
-  if (qui.participantId) {
-    const ligne = await prisma.participant.findFirst({
-      where: { id: qui.participantId, conversationId, isActive: true },
-      select: { id: true },
-    });
-    return ligne !== null;
-  }
-
-  return false;
-}
+const lecteur = ({ userId, participantId }: Signalant): HistoryReader | null => {
+  if (userId) return { kind: 'user', userId };
+  return participantId ? { kind: 'anonymous', participantId } : null;
+};
 
 /**
  * #21973 — une communauté PRIVÉE (ou dont la confidentialité n'est pas lue)
@@ -206,12 +187,11 @@ export async function verifierCible(options: {
       // expéditrice : par son `userId` pour un inscrit, par son `id` pour un
       // invité, qui n'a pas de compte.
       if (estAuteurDuMessage(message, signalant)) return INACCESSIBLE;
-      if (!(await participe(prisma, message.conversationId, signalant))) return INACCESSIBLE;
-      const lecteur: HistoryReader = signalant.userId
-        ? { kind: 'user', userId: signalant.userId }
-        : { kind: 'anonymous', participantId: signalant.participantId as string };
-      // #26334 — un message échu reste SIGNALABLE par qui a pu le lire : c'est l'objet même de sa conservation (#26336).
-      return (await openedByHistory(prisma, lecteur, { ...message, lifetimeEndsAt: null })) ? ATTEIGNABLE : INTROUVABLE;
+      // #26373 — partie, retirée ou bannie, la personne signale ce qu'elle a lu, et rien de plus. L'échéance du message
+      // ne se juge pas (#26334) : échu, il reste signalable par qui a pu le lire, c'est l'objet de sa conservation (#26336).
+      const lecture = await readingWindowOf(prisma, lecteur(signalant), message.conversationId);
+      if (!lecture) return INACCESSIBLE;
+      return writtenWithin(lecture, message.createdAt) ? ATTEIGNABLE : INTROUVABLE;
     }
 
     case 'conversation': {
@@ -223,9 +203,10 @@ export async function verifierCible(options: {
       // #14626 — une conversation n'a pas d'AUTEUR : celui qui ouvre un
       // tête-à-tête porte le rôle `creator`, et celui qui hérite d'un groupe
       // aussi. Le lui refuser retirait le signalement à la mineure qui a écrit
-      // la première à son harceleur. Tout membre actif la signale, comme le
-      // promet `conversation-action-policy` (`report`) aux trois clients.
-      return (await participe(prisma, entityId, signalant)) ? ATTEIGNABLE : INACCESSIBLE;
+      // la première à son harceleur. Tout membre la signale, comme le promet
+      // `conversation-action-policy` (`report`) aux trois clients, et qui en est
+      // parti aussi (#26373) : on quitte souvent un groupe où l'on est harcelé.
+      return (await readingWindowOf(prisma, lecteur(signalant), entityId)) ? ATTEIGNABLE : INACCESSIBLE;
     }
 
     case 'post':

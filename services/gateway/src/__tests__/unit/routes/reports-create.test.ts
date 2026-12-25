@@ -66,7 +66,7 @@ const base = {
 function prismaDouble() {
   return {
     message: { findUnique: async () => base.message },
-    participant: { findFirst: async () => (base.participe ? { id: 'p1' } : null) },
+    participant: { findFirst: async () => (base.participe ? { id: 'p1', isActive: true } : null) },
     user: { findUnique: async () => base.utilisateur },
     post: { findUnique: async () => base.post },
     postComment: { findUnique: async () => base.commentaire },

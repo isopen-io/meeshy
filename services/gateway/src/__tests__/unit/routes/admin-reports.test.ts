@@ -97,7 +97,7 @@ async function buildApp(role = 'MODERATOR'): Promise<FastifyInstance> {
   // requête, mais un témoin de trace a besoin d'un mock qui répond).
   app.decorate('prisma', {
     message: { findUnique: async () => ({ conversationId: '507f1f77bcf86cd799439077' }) },
-    participant: { findFirst: async () => ({ id: 'p1' }) },
+    participant: { findFirst: async () => ({ id: 'p1', isActive: true }) },
     adminAuditLog: { create: mockAdminAuditLogCreate },
   } as any);
 

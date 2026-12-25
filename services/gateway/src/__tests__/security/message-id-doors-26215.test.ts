@@ -22,7 +22,7 @@ const LAWS = [
   'messageOpenedByHistory', 'openedByHistory', 'idsOpenedByHistory', 'hiddenFromMember',
   'readerMayReadMessage', 'readerMayReadMessages', 'readerParticipationForMessage',
   'loadMessageReadableByReader', 'loadMessageReadableByParticipant',
-  'resolveAttachmentReadVerdict', 'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor',
+  'resolveAttachmentReadVerdict', 'loadHistoryFloor', 'loadReaderHistoryFloor', 'applyHistoryFloor', 'readingWindowOf',
 ] as const;
 type Law = (typeof LAWS)[number];
 
@@ -201,7 +201,7 @@ const BACKGROUND_FILE: Guarded = { law: 'readerMayReadMessage', at: 'services/ap
 
 /** Les portes dont le champ ne NOMME ni un message ni une pièce, ou que porte un schéma partagé : le relevé ne les voit pas, leur garde se vérifie ici. */
 const UNNAMED: Readonly<Record<string, Declaration>> = {
-  'POST /reports reportedEntityId': { law: 'openedByHistory', at: 'routes/reports/target.ts' },
+  'POST /reports reportedEntityId': { law: 'readingWindowOf', at: 'routes/reports/target.ts' },
   'PUT /user-preferences/conversations/:conversationId appearance.background.attachmentId': { ...BACKGROUND_FILE, via: 'validateConversationAppearance', from: 'routes/conversation-preferences.ts' },
   'PUT|PATCH /conversations/:id sharedBackground.background.attachmentId': { ...BACKGROUND_FILE, via: 'decideSharedBackground', from: 'routes/conversations/core-lifecycle.ts' },
   'GET /attachments/file/* adresse signée': { law: 'loadHistoryFloor', at: 'services/attachments/attachmentReadVerdict.ts#memberReadVerdict', via: 'resolveSignedReaderVerdict', from: 'services/attachments/readerFileGate.ts' },

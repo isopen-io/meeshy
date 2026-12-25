@@ -382,7 +382,7 @@ async function buildApp(): Promise<FastifyInstance> {
   // repris tel quel de `__tests__/unit/routes/admin-reports.test.ts`.
   app.decorate('prisma', {
     message: { findUnique: async () => ({ conversationId: '507f1f77bcf86cd799439077' }) },
-    participant: { findFirst: async () => ({ id: 'p1' }) },
+    participant: { findFirst: async () => ({ id: 'p1', isActive: true }) },
   } as any);
 
   await app.register(reportRoutes);
