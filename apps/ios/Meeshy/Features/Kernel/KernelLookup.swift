@@ -6,6 +6,16 @@ import MeeshySDK
 struct KernelLookup {
     let folder: KernelKeptFolder
 
+    /// Garde, sauf un lien déjà là. Un brouillon dont la validation a pu partir garde son chemin : il se retrouverait lui-même.
+    func keep(_ parcel: KernelKeptParcel) async throws -> KernelKeptOutcome {
+        if parcel.subject == .publication, !parcel.draft.mayBeKept, let held = await publication(parcel.messageId) {
+            parcel.draft.discard()
+            return .alreadyKept(id: held.id)
+        }
+        let recheck = parcel.recheck
+        return try await folder.keep(parcel.draft, recheck: { await recheck() })
+    }
+
     func publication(_ postId: String) async -> KernelKeptEntry? {
         var cursor: String?
         repeat {

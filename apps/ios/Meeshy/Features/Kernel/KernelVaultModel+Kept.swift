@@ -152,14 +152,7 @@ extension KernelVaultModel {
             let folder = try await openKeptFolder()
             opened = folder
             narrowKeys(to: [], keepsMessages: true)
-            // Un brouillon dont la validation a pu partir garde son chemin : il se retrouverait lui-même.
-            if parcel.subject == .publication, !parcel.draft.mayBeKept,
-               let held = await KernelLookup(folder: folder).publication(parcel.messageId) {
-                parcel.draft.discard()
-                return .alreadyKept(id: held.id)
-            }
-            let recheck = parcel.recheck
-            return try await folder.keep(parcel.draft, recheck: { await recheck() })
+            return try await KernelLookup(folder: folder).keep(parcel)
         } catch {
             guard epoch == startedAt, !(error is KernelKeptFolder.Left) else {
                 // La validation a pu partir avant la sortie, ici ou à l'essai d'avant : l'issue est connue, ou se dit incertaine.
