@@ -24,7 +24,7 @@ import {
   type KernelUnconvertedDeposit,
 } from '@meeshy/shared/types/kernel-deposit';
 import { KERNEL_FOLDERS, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
-import type { KernelItem, KernelVault } from '@meeshy/shared/prisma/client';
+import type { KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import type { KernelDepositBudget } from '../../utils/kernel-deposit-budget';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { kernelOrigin, type KernelSideEffects, type KernelVaultService } from './KernelVaultService';
@@ -60,6 +60,14 @@ type Options = {
   readonly budget: KernelDepositBudget;
   readonly enabled: () => boolean;
   readonly now?: () => Date;
+};
+
+/** Une ligne écrite, qui attend sa place : ce qu'elle porte, les plafonds à tenir, et comment la défaire. */
+type Placed = {
+  readonly item: KernelItem;
+  readonly token: string;
+  readonly rooms: () => readonly KernelRoom[];
+  readonly withdraw: () => Promise<unknown>;
 };
 
 const invalid = (reason: string) => new KernelServiceError('INVALID_INPUT', { reason });
@@ -187,40 +195,52 @@ export class KernelDepositService {
       replacing: existing && { item: existing, sameLease: true },
       removeFiles: this.removeFiles,
     });
-    return item && this.admit(userId, vault, { item, token, withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
+    return item && this.admit(userId, vault, { item, token, rooms: () => this.depositRooms(vault), withdraw: () => withdrawItem(this.prisma, item, this.removeFiles) });
   }
 
   /** Le jeton ne part qu'une fois la place confirmée, et le coffre relu : encore ouvert à un ajout sans code, à cette époque. */
-  private async admit(userId: string, vault: VaultEpoch, { item, token, withdraw }: { readonly item: KernelItem; readonly token: string; readonly withdraw: () => Promise<unknown> }): Promise<KernelDepositCreateReply | null> {
-    const rooms = async () => {
+  private async admit(userId: string, vault: VaultEpoch, { item, token, rooms, withdraw }: Placed): Promise<KernelDepositCreateReply | null> {
+    const openRooms = async () => {
       const current = await this.options.vaults.activeVault(userId);
       requireNoCode(current);
       if (current.epoch !== vault.epoch) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
-      return this.depositRooms(vault);
+      return rooms();
     };
-    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms, withdraw });
+    const admitted = await admitItem(this.prisma, item, { tokenHash: hashKernelToken(token), rooms: openRooms, withdraw });
     return admitted && this.started(admitted, token);
   }
 
-  /** Même sceau, donc même clé d'élément : les parts déjà reçues restent, l'ancien jeton meurt. */
+  /**
+   * Même sceau, donc même clé d'élément : les parts déjà reçues restent, l'ancien
+   * jeton meurt. Expiré, il ne comptait plus parmi les dépôts en cours : il y
+   * reprend une place, ou redevient tel qu'il était. Le quota ne l'arrête plus.
+   */
   private async renewToken(userId: string, vault: VaultEpoch, item: KernelItem, spendToken: () => Promise<void>): Promise<KernelDepositCreateReply | null> {
+    const waiting = isAwaitingRoom(item);
+    const live = this.isLive(item);
+    const rooms = () => (waiting ? this.depositRooms(vault) : this.inboxRooms(vault));
+    if (!live) await requireRoom(this.prisma, rooms(), item.cipherSize, item.id);
     await spendToken();
     const token = newKernelToken();
-    const waiting = isAwaitingRoom(item);
     const tokenHash = hashKernelToken(token);
-    const lease = { depositTokenHash: waiting ? awaitingHash(tokenHash) : tokenHash, depositExpiresAt: this.leaseEnd() };
-    const renewed = { ...item, ...lease, storageKey: kernelStorageKey(item.vaultId, item.id) };
-    if (!(await this.swapLease(item, renewed))) return null;
-    if (!waiting) return this.started(renewed, token);
-    return this.admit(userId, vault, { item: renewed, token, withdraw: () => this.swapLease(renewed, item) });
+    const settled = live && !waiting;
+    const renewed = { ...item, depositTokenHash: settled ? tokenHash : awaitingHash(tokenHash), depositExpiresAt: this.leaseEnd(), storageKey: kernelStorageKey(item.vaultId, item.id) };
+    if (!(await this.swapLease(item, renewed, { live }))) return null;
+    if (settled) return this.started(renewed, token);
+    return this.admit(userId, vault, { item: renewed, token, rooms, withdraw: () => this.swapLease(renewed, item) });
   }
 
-  /** Change le jeton d'un dépôt en cours tel qu'il a été LU. Faux : un autre appel est passé avant. */
-  private async swapLease(read: KernelItem, { depositTokenHash, depositExpiresAt, storageKey }: KernelItem): Promise<boolean> {
+  /** Change le jeton d'un dépôt en cours tel qu'il a été LU ; `live` : s'il vit encore. Faux : un autre appel, ou l'échéance, est passé avant. */
+  private async swapLease(read: KernelItem, { depositTokenHash, depositExpiresAt, storageKey }: KernelItem, { live = false } = {}): Promise<boolean> {
     return await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
-      where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash },
+      where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash, ...(live ? this.liveNow() : {}) },
       data: { depositTokenHash, depositExpiresAt, storageKey },
     })) === 1;
+  }
+
+  /** Les dépôts dont le jeton vit encore. */
+  private liveNow() {
+    return { depositExpiresAt: { gt: this.now() } };
   }
 
   private leaseEnd(): Date {
@@ -247,17 +267,28 @@ export class KernelDepositService {
   }
 
   /**
-   * Les dépôts en cours, puis la boîte : ce qu'aucune ouverture n'a encore vu. Les
-   * dépôts en cours y comptent leur taille DÉCLARÉE, sinon vingt déclarations sans
-   * un octet empliraient le coffre. Le quota vient en dernier.
+   * Les dépôts en cours, tant que leur jeton vit, puis la boîte : ce qu'aucune
+   * ouverture n'a encore vu. Les dépôts en cours y comptent leur taille DÉCLARÉE,
+   * même expirés, sinon des déclarations sans un octet empliraient le coffre.
    */
-  private depositRooms(vault: VaultEpoch): readonly KernelRoom[] {
-    const { pendingPerVault, inboxItems, inboxBytes, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
+  private inboxRooms(vault: VaultEpoch): readonly KernelRoom[] {
+    const { pendingPerVault, inboxItems, inboxBytes } = KERNEL_DEPOSIT_LIMITS;
+    const pending = { ...vault, ...UNSEEN, state: 'PENDING', ...this.liveNow() };
     return [
-      { where: { ...vault, ...UNSEEN, state: 'PENDING' }, limit: { items: pendingPerVault, bytes: Infinity }, full: async () => overBudget(tokenTtlMs / 1000) },
+      { where: pending, limit: { items: pendingPerVault, bytes: Infinity }, full: async () => overBudget(await this.nextExpiry(pending)) },
       { where: { ...vault, ...UNSEEN }, limit: { items: inboxItems, bytes: inboxBytes }, full: async () => new KernelServiceError('DEPOSIT_INBOX_FULL') },
-      depositQuota(vault),
     ];
+  }
+
+  private depositRooms(vault: VaultEpoch): readonly KernelRoom[] {
+    return [...this.inboxRooms(vault), depositQuota(vault)];
+  }
+
+  /** Dans combien de secondes le premier de ces dépôts rend sa place. */
+  private async nextExpiry(where: Prisma.KernelItemWhereInput): Promise<number> {
+    const first = await this.prisma.kernelItem.findFirst({ where, orderBy: { depositExpiresAt: 'asc' }, select: { depositExpiresAt: true } });
+    const left = (first?.depositExpiresAt?.getTime() ?? 0) - this.now().getTime();
+    return Math.max(1, Math.ceil(left / 1000));
   }
 
   // ── D, E, F. Écrire, valider, abandonner ───────────────────────────────────
@@ -288,7 +319,7 @@ export class KernelDepositService {
       const depositPartSizes = read.depositPartSizes.map((size, n) => (n === part ? bytes.length : size));
       if (depositPartSizes.reduce((total, size) => total + size, 0) > read.cipherSize) throw invalid('part-size');
       const reserved = await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
-        where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash, depositPartSizes: { equals: read.depositPartSizes } },
+        where: { id: read.id, vaultId: read.vaultId, state: 'PENDING', depositTokenHash: read.depositTokenHash, ...this.liveNow(), depositPartSizes: { equals: read.depositPartSizes } },
         data: { depositPartSizes, depositExpiresAt: this.leaseEnd() },
       }));
       return reserved === 1 ? read : null;

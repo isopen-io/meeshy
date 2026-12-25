@@ -60,13 +60,74 @@ describe('les jetons', () => {
 });
 
 describe('la place', () => {
+  /** Des dépôts en cours, le jeton mourant dans `ms`. */
+  const pending = (w: World, count: number, ms: number, change: Record<string, unknown> = {}) =>
+    rows(w, count, { state: 'PENDING', depositExpiresAt: new Date(w.now().getTime() + ms), ...change });
+  const { pendingPerVault, tokenTtlMs } = KERNEL_DEPOSIT_LIMITS;
+
   it('20 dépôts en cours', async () => {
     const w = await kernelWorld();
-    rows(w, KERNEL_DEPOSIT_LIMITS.pendingPerVault - 1, { state: 'PENDING' });
+    pending(w, pendingPerVault - 1, tokenTtlMs);
     expect((await w.start('un')).status).toBe(200);
     expect(await w.start('deux')).toMatchObject({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED' });
     expect((await w.start('un')).status).toBe(200);
     await codeStillWorks(w);
+  });
+
+  it('un dépôt en cours expiré ne compte plus dans les 20, mais reste dans la boîte', async () => {
+    const w = await kernelWorld();
+    pending(w, KERNEL_DEPOSIT_LIMITS.inboxItems - 1, 0);
+    expect((await w.start('un')).status).toBe(200);
+    expect(await w.start('deux')).toMatchObject(INBOX_FULL);
+  });
+
+  it('Retry-After dit quand la première place se libère', async () => {
+    const w = await kernelWorld();
+    pending(w, 1, 0, { id: 'd'.repeat(24), clientItemId: 'expire' });
+    pending(w, pendingPerVault - 1, tokenTtlMs);
+    pending(w, 1, 125_400, { id: 'e'.repeat(24), clientItemId: 'premier' });
+    const refused = await w.start('un');
+    expect(refused).toMatchObject({ status: 429, code: 'KERNEL_DEPOSIT_BUDGET_EXCEEDED', json: { retryAfter: 126 } });
+    expect(refused.headers['retry-after']).toBe('126');
+    w.advance(126_000);
+    expect((await w.start('un')).status).toBe(200);
+  });
+
+  it('un dépôt expiré ne reprend que s’il reste une place parmi les 20 ; refusé, il garde ses parts et reprendra', async () => {
+    const w = await kernelWorld();
+    const { data } = await w.start('un', { partCount: 2, cipherSize: 7 * 1024 * 1024 + 500 });
+    await w.part(data.id, data.depositToken);
+    w.advance(tokenTtlMs);
+    pending(w, pendingPerVault, 60_000);
+    const before = await w.row(data.id);
+    expect(await w.start('un')).toMatchObject({ status: 429, json: { retryAfter: 60 } });
+    expect(await w.row(data.id)).toEqual(before);
+    w.advance(60_000);
+    expect(await w.start('un')).toMatchObject({ status: 200, data: { id: data.id } });
+    expect([...w.store.files.keys()]).toEqual([`${before!.storageKey}/0`]);
+  });
+
+  it('un dépôt commencé reprend même si le coffre s’est rempli', async () => {
+    const w = await kernelWorld();
+    await w.start('un');
+    rows(w, KERNEL_VAULT_QUOTA.items, { state: 'COMMITTED', depositKeyId: undefined });
+    expect((await w.start('un')).status).toBe(200);
+    w.advance(tokenTtlMs);
+    expect((await w.start('un')).status).toBe(200);
+  });
+
+  it('une part ne ranime pas un dépôt expiré entre-temps', async () => {
+    const w = await kernelWorld();
+    const { data } = await w.start('un');
+    const { depositExpiresAt } = (await w.row(data.id))!;
+    const { $transaction } = w.prisma;
+    w.prisma.$transaction = async (run: never) => {
+      w.prisma.$transaction = $transaction;
+      w.advance(tokenTtlMs);
+      return $transaction(run);
+    };
+    expect(await w.part(data.id, data.depositToken)).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_TOKEN_INVALID' });
+    expect(await w.row(data.id)).toMatchObject({ depositExpiresAt });
   });
 
   it('la boîte : 200 éléments ; un illisible en sort, un converti aussi', async () => {

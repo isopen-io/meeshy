@@ -156,6 +156,17 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(await w.items()).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
   });
 
+  it('une place, deux dépôts expirés et deux neufs ensemble : un seul la prend', async () => {
+    const w = await world();
+    const lasting = { ...PENDING_DEPOSIT, depositExpiresAt: new Date('2031-01-01T00:00:00Z') };
+    await Promise.all([w.start('vieux-0'), w.start('vieux-1')]);
+    w.advance(KERNEL_DEPOSIT_LIMITS.tokenTtlMs);
+    await settled(w, KERNEL_DEPOSIT_LIMITS.pendingPerVault - 1, { first: 'e', ...lasting });
+    const replies = await Promise.all(['vieux-0', 'vieux-1', 'neuf-0', 'neuf-1'].map((name) => w.start(name)));
+    expect(accepted(replies)).toHaveLength(1);
+    expect((await w.items()).filter(({ depositExpiresAt }) => depositExpiresAt! > w.now())).toHaveLength(KERNEL_DEPOSIT_LIMITS.pendingPerVault);
+  });
+
   it.each([['avant', '0'], ['après', 'e']])('un Gio sous le quota, huit ajouts d’un Gio avec le code : un seul passe, les identifiants en place passant %s', async (_what, first) => {
     const w = await world();
     await settled(w, KERNEL_VAULT_QUOTA.bytes / GIB - 1, { first, category: 'VIDEO', cipherSize: GIB });

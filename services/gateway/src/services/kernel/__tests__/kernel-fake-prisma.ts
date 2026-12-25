@@ -74,7 +74,7 @@ function table(defaults: Row = {}, unique: string[][] = []) {
   const api = {
     rows,
     async findUnique({ where, select }: any) { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
-    async findFirst({ where, select }: any) { const r = rows.find((x) => matches(x, where)); return r ? pick(r, select) : null; },
+    async findFirst(args: any): Promise<Row | null> { return (await api.findMany({ ...args, take: 1 }))[0] ?? null; },
     async findMany({ where, orderBy, take, select }: any = {}) {
       let out = rows.filter((x) => matches(x, where));
       if (orderBy) {
