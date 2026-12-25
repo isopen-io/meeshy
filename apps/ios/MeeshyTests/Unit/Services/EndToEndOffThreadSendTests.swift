@@ -392,7 +392,7 @@ final class EndToEndOffThreadSendTests: XCTestCase {
                                   destinationGuard: guardOf(remembering: [sealed]))
         let entry = StatusEntry(id: "mood-1", userId: "author-1", username: "Alice", avatarColor: "6366F1", moodEmoji: "😄", content: "Heureux")
 
-        _ = try await sut.sendReply(secret, to: entry)
+        _ = try await sut.sendReply(secret, in: nil, to: entry)
 
         XCTAssertEqual(e2ee.deliverCallCount, 1)
         XCTAssertNotEqual(messages.lastSendRequest?.content, secret)
@@ -416,7 +416,7 @@ final class EndToEndOffThreadSendTests: XCTestCase {
                                   destinationGuard: guardOf(remembering: [sealed]))
         let entry = StatusEntry(id: "mood-1", userId: "author-1", username: "Alice", avatarColor: "6366F1", moodEmoji: "😄", content: "Heureux")
 
-        let conversationId = try await sut.sendReply(secret, to: entry)
+        let conversationId = try await sut.sendReply(secret, in: nil, to: entry)
 
         XCTAssertEqual(conversationId, sealed)
         XCTAssertEqual(e2ee.deliverCallCount, 1)
