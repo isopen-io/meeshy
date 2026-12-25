@@ -22,7 +22,6 @@ struct KernelUnlockView: View {
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
     @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
     @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
-    @Environment(\.kernelUnlockIsAskedOnce) private var isAskedOnce
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
     @State private var chrome: CGFloat?
@@ -32,7 +31,7 @@ struct KernelUnlockView: View {
         let title = Self.title(category: category)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
             ?? model.closedBy?.notice
-            ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
+            ?? Self.reservedLine
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
@@ -330,17 +329,7 @@ private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct KernelUnlockIsAskedOnceKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
-    /// Le code ouvre l'ajout sans code sur cet appareil : le pavé le dit.
-    var kernelUnlockIsAskedOnce: Bool {
-        get { self[KernelUnlockIsAskedOnceKey.self] }
-        set { self[KernelUnlockIsAskedOnceKey.self] = newValue }
-    }
-
     /// Le pavé s'ouvre dans la feuille G6 « Ajouter au Kernel ».
     var kernelUnlockIsForKeeping: Bool {
         get { self[KernelUnlockIsForKeepingKey.self] }

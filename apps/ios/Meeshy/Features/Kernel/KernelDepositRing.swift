@@ -198,13 +198,6 @@ final class KernelDepositRing {
 
     // MARK: - Ce que le Kernel fermé a laissé
 
-    /// Manque-t-il ici une clé prouvée pour l'un de ces dossiers ? Alors le code ne sert plus qu'une fois.
-    func lacksAKey(for folders: Set<String>, account: String?) -> Bool {
-        guard let account else { return false }
-        let pin = pins.pin(for: account)
-        return pin?.setting?.requiresCode != true && folders.contains { pin?.keys[$0] == nil }
-    }
-
     /// Retire les messages gardés sans code puis supprimés : le dossier est ouvert, son code vient d'être donné.
     func withdraw(from folder: KernelKeptFolder, account: String?) async {
         guard let account, let due = pins.pin(for: account)?.dueWithdrawals, !due.isEmpty else { return }

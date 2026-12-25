@@ -186,8 +186,6 @@ struct KernelKeepSheet: View {
     let message: KernelKeptParcel?
     @State private var previewed: KernelKeepPreview.Subject?
     private let isRetry: Bool
-    private let folders: Set<String>
-    @State private var isAskedOnce = false
     private let accounts: AnyPublisher<String?, Never>
     private let keeper: KernelBackgroundKeep
     /// Le compte du geste. Un autre ne voit ni ne garde ce lot : la feuille se ferme au premier compte annoncé.
@@ -220,7 +218,6 @@ struct KernelKeepSheet: View {
         self.keeper = keeper
         owner = batch.owner
         isRetry = batch.isRetry
-        folders = batch.folders
         self.accounts = accounts
         _model = StateObject(wrappedValue: model())
         _items = State(initialValue: batch.items)
@@ -253,7 +250,6 @@ struct KernelKeepSheet: View {
                     }
                 }
                 .environment(\.kernelUnlockIsForKeeping, true)
-                .environment(\.kernelUnlockIsAskedOnce, isAskedOnce)
                 .environment(\.kernelUnlockIsAbandoned) { isClosing }
                 .environment(\.kernelUnlockChromeMeasured) { padChrome = $0 }
                 // La place restante au pavé, le coffre fermé au-dessus ; la liste reste juste dessous.
@@ -292,7 +288,6 @@ struct KernelKeepSheet: View {
             guard account != owner, !handedOff else { return }
             forgetAndClose(saysDoubt: false)
         }
-        .adaptiveOnChange(of: model.statusReads) { _, _ in isAskedOnce = model.codeServesOnce(for: folders) }
         .task(id: stage) { handOffWhenOpen() }
         .modifier(KernelPrivacyShield())
         .onAppear { keeper.takeBack(message, items) }

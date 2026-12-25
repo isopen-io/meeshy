@@ -185,8 +185,8 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertNotNil(screen.frame(labeled: KernelVaultDoor.closed.spoken), "le coffre absorbe la place, il ne disparaît pas")
     }
 
-    /// Le premier ajout d'un appareil neuf : la phrase de plus tient au-dessus des points, touches et liste restent.
-    func test_sheet_onANewDevice_saysTheCodeServesOnce_andKeepsItsPlace() async throws {
+    /// Le premier ajout d'un appareil neuf ne dit que la phrase du code (#26179), touches et liste restent.
+    func test_sheet_onANewDevice_saysOnePhrase_andKeepsItsPlace() async throws {
         let gateway = KernelGatewayDouble()
         for look in Look.all {
             for count in [1, 5] {
@@ -195,9 +195,12 @@ final class KernelKeepListTests: XCTestCase {
                 let screen = mount(sheet(KernelKeepBatch(items: try Self.items(count), owner: nil), model: model), look: look)
                 await model.refresh()
                 try await settle()
-                try check(screen, "une fois \(count)\(look.suffix)", look: look)
-                XCTAssertTrue(screen.says(KernelKeepCopy.codeOnce), "\(count)\(look.suffix)")
-                photograph(screen, "une-fois-\(count)", look)
+                try check(screen, "appareil neuf \(count)\(look.suffix)", look: look)
+                let phrase = try XCTUnwrap(screen.frame(labeled: KernelUnlockView.title(category: nil)))
+                let key = try XCTUnwrap(screen.frame(labeled: "1"))
+                let below = screen.nodes.filter { $0.label != nil && $0.frame.minY >= phrase.maxY - 1 && $0.frame.maxY <= key.minY }
+                XCTAssertEqual(Set(below.compactMap(\.label)), [KernelPinPad.countLabel(0)], "\(count)\(look.suffix)")
+                photograph(screen, "appareil-neuf-\(count)", look)
                 screen.dismount()
             }
         }
