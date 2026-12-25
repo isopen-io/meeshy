@@ -6,6 +6,8 @@ import SwiftUI
 /// aucune ligne ne disparaît en silence.
 struct KernelKeptList: View {
     @ObservedObject var model: KernelVaultModel
+    /// Dans le panneau d'ajout, on lit sans rien supprimer.
+    var deletes = true
     @State private var reading: KernelKeptEntry?
     @State private var pendingDelete: KernelKeptEntry?
 
@@ -15,7 +17,7 @@ struct KernelKeptList: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .task { await model.openShelf() }
-            .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry) }
+            .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry, deletes: deletes) }
             .alert(KernelKeptCopy.deleteQuestion,
                    isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
                 Button(KernelHomeCopy.delete, role: .destructive) {
@@ -84,9 +86,13 @@ struct KernelKeptList: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .swipeActions(allowsFullSwipe: false) {
-                Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                if deletes {
+                    Button(role: .destructive) { pendingDelete = entry } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                }
             }
-            .accessibilityAction(named: KernelHomeCopy.delete) { pendingDelete = entry }
+            .accessibilityActions {
+                if deletes { Button(KernelHomeCopy.delete) { pendingDelete = entry } }
+            }
     }
 }
 
