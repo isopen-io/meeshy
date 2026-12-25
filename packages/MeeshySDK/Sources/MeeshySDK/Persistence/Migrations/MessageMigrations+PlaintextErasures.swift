@@ -238,6 +238,17 @@ enum MessagePlaintextErasures {
         ) ?? false
     }
 
+    /// Parmi ces messages, ceux dont le serveur a annoncé la suppression.
+    static func confirmedDeletions(among messageKeys: [String], in db: Database) throws -> Set<String> {
+        guard !messageKeys.isEmpty else { return [] }
+        let places = messageKeys.map { _ in "?" }.joined(separator: ",")
+        return try String.fetchSet(
+            db,
+            sql: "SELECT messageKey FROM \(table) WHERE cause = '\(Cause.deleted.rawValue)' AND confirmed = 1 AND messageKey IN (\(places))",
+            arguments: StatementArguments(messageKeys)
+        )
+    }
+
     /// Le serveur a répondu, ou sert de nouveau le message : la demande n'attend plus.
     static func answerDeletion(of messageKey: String, in db: Database) throws {
         try db.execute(

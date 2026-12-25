@@ -414,7 +414,7 @@ class ComposerPanelWholeTabComposeTest {
                         tabs = listOf(ComposerDrawerTab.Kernel, ComposerDrawerTab.Contact),
                         offer = ComposerAttachmentOffer(contact = true, kernel = true),
                         onDoor = {},
-                        kernel = {
+                        kernel = { _, _ ->
                             DisposableEffect(Unit) { mounts += 1; onDispose { } }
                             var typed by remember { mutableStateOf("") }
                             Column { BasicTextField(typed, { typed = it }, Modifier.testTag("kernel-field")) }

@@ -565,6 +565,7 @@ struct RootIntentRoutingLayer: ViewModifier {
                 onNavigateToConversationId(conversationId, router.pendingHighlightMessageId)
             }
             .modifier(TranslatedContentNavigation(router: router, openConversation: onNavigateToConversationId))
+            .modifier(KernelKeptLearner())
             // Tap sur la carte Now Playing (l'app est simplement ré-ouverte) →
             // ramène vers la conversation et le message audio en cours de lecture.
             .nowPlayingReturnNavigation(router: router, isKnownConversation: isKnownConversation)

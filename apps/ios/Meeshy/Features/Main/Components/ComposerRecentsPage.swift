@@ -225,7 +225,7 @@ struct ComposerRecentsPage: View {
 
     private func pick(_ asset: PHAsset) {
         guard busy == nil, let media = sources.media, let plain = sources.plain else { return }
-        guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return HapticFeedback.warning() }
+        guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return }
         sources.onInteraction()
         let linked = sources.linked
         run(asset.localIdentifier) {

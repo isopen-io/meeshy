@@ -1,8 +1,8 @@
 /**
  * LA SURFACE QU'UN DOUBLE PRISMA DOIT PORTER POUR UN MONDE SANS BLOCAGE (#16745).
  *
- * `getBlockRelatedUserIds` (`utils/blocking.ts`) lit DEUX colonnes de `User` en
- * parallèle : qui a bloqué le sujet (`findMany`) et qui le sujet a bloqué
+ * `getBlockRelatedUserIds` (`utils/blocking.ts`) pose DEUX questions à `User` en
+ * parallèle : qui a bloqué le sujet (`findRaw`) et qui le sujet a bloqué
  * (`findUnique`). Un double qui n'expose pas `prisma.user` ne rend donc pas
  * « aucun blocage » — il lève un `TypeError`, que le `try` du handler traduit
  * en refus. Une suite qui parle d'autre chose en sortirait rouge sans que son
@@ -18,5 +18,6 @@
  */
 export const noBlocksUserSurface = () => ({
   findMany: async () => [] as Array<{ id: string }>,
+  findRaw: async () => [] as Array<{ _id: { $oid: string } }>,
   findUnique: async () => ({ blockedUserIds: [] as string[] }),
 });

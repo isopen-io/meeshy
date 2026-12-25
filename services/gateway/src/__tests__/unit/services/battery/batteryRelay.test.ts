@@ -31,7 +31,7 @@ import {
 } from '../../../../services/battery/batteryRelay';
 import { ADULT_BIRTH, messagingWorld, table, type CircleLink, type Row } from '../../../helpers/messaging-circle-world';
 import { batteryCacheInMemory } from './batteryWorld';
-import { readBatteryRecord } from '../../../../services/battery/batteryStore';
+import { readBatteryRecord, watchedBatteryEmitters } from '../../../../services/battery/batteryStore';
 import { revokeTeamSharesOf } from '../../../../services/relations/teamShareGrant';
 
 const EMETTEUR = '6400000000000000000000e1';
@@ -86,7 +86,7 @@ function monde(options: { readonly settings?: readonly Row[]; readonly enConvers
   let now = T0;
   const deps: BatteryRelayDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as PrismaClient,
-    cache: batteryCacheInMemory(),
+    cache: batteryCacheInMemory(() => now),
     io: { to: (room: string) => ({ emit: (event: string, data: Record<string, unknown>) => emissions.push({ room, event, data }) }) } as unknown as BatteryRelayDeps['io'],
     now: () => now,
     context: async ({ readerIds }) =>
@@ -247,6 +247,89 @@ describe('le contexte décide', () => {
     expect(await sweepBatteryOff(m.deps)).toBe(1);
     expect(await sweepBatteryOff(m.deps)).toBe(0);
     expect(m.pousses(SANG)).toEqual(['critical', 'probably-off']);
+  });
+});
+
+describe('un relevé vit 24 h, jamais plus (#26479)', () => {
+  const HEURE = 60 * MIN;
+  const etat = async (m: ReturnType<typeof monde>) => ({
+    range: await readBatteryRecord(m.deps.cache, EMETTEUR),
+    surveilles: await watchedBatteryEmitters(m.deps.cache),
+    servi: (await batterySnapshotFor(m.deps, SANG)).items,
+  });
+
+  it('le balayage de chaque heure ne le prolonge pas : après 24 h il n\'est plus rangé, ni servi, ni surveillé', async () => {
+    const m = monde();
+    await m.releve(28);
+    for (let heure = 1; heure <= 23; heure += 1) {
+      m.avancer(HEURE);
+      await sweepBatteryOff(m.deps);
+    }
+    expect((await etat(m)).servi).toMatchObject([{ userId: EMETTEUR, level: 28 }]);
+    m.avancer(HEURE);
+    await sweepBatteryOff(m.deps);
+    expect(await etat(m)).toEqual({ range: null, surveilles: [], servi: [] });
+  });
+
+  it('une connexion de chaque heure ne le prolonge pas non plus', async () => {
+    const m = monde();
+    await m.releve(28);
+    for (let heure = 1; heure <= 24; heure += 1) {
+      m.avancer(HEURE);
+      await markBatteryAlive(m.deps, EMETTEUR);
+    }
+    await sweepBatteryOff(m.deps);
+    expect(await etat(m)).toEqual({ range: null, surveilles: [], servi: [] });
+  });
+
+  it('un nouveau relevé repart pour 24 h', async () => {
+    const m = monde();
+    await m.releve(28);
+    m.avancer(20 * HEURE);
+    await m.releve(24);
+    m.avancer(20 * HEURE);
+    await sweepBatteryOff(m.deps);
+    expect((await etat(m)).servi).toMatchObject([{ userId: EMETTEUR, level: 24 }]);
+  });
+});
+
+describe('le balayage tient à l\'échelle (#26479)', () => {
+  const emetteur = (n: number): string => `64000000000000000001${String(n).padStart(4, '0')}`;
+
+  it('au plus 20 émetteurs à la fois, et l\'échec de l\'un ne retient pas les autres', async () => {
+    const m = monde();
+    const ids = Array.from({ length: 60 }, (_, n) => emetteur(n));
+    m.world.users.rows.push(...ids.map((id) => ({ id, birthDate: ADULT_BIRTH, role: 'USER', blockedUserIds: [], isActive: true, deletedAt: null, deactivatedAt: null })));
+    for (const id of ids) {
+      await reportBattery(m.deps, { emitterId: id, sessionId: 's1', payload: { level: 5, charging: false, lowPower: false, measuredAt: new Date(T0).toISOString() } });
+    }
+    m.avancer(11 * MIN);
+    let enVol = 0;
+    let pic = 0;
+    const deps: BatteryRelayDeps = {
+      ...m.deps,
+      trackedDeviceConnected: async (userId) => {
+        enVol += 1;
+        pic = Math.max(pic, enVol);
+        await new Promise((resolve) => setImmediate(resolve));
+        enVol -= 1;
+        if (userId === emetteur(0)) throw new Error('lecture impossible');
+        return false;
+      },
+    };
+    expect(await sweepBatteryOff(deps)).toBe(59);
+    expect(pic).toBe(20);
+    expect((await readBatteryRecord(m.deps.cache, emetteur(59)))?.episode.phase).toBe('off');
+  });
+
+  it('un tour qui ne change rien n\'écrit rien', async () => {
+    const m = monde();
+    await m.releve(28);
+    const ecritures: string[] = [];
+    const deps = { ...m.deps, cache: { ...m.deps.cache, set: async (key: string) => void ecritures.push(key) } };
+    m.avancer(MIN);
+    await sweepBatteryOff(deps);
+    expect(ecritures).toEqual([]);
   });
 });
 

@@ -53,6 +53,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 const VALID_CALL_ID = '507f1f77bcf86cd799439011';
 const VALID_CONV_ID = '507f1f77bcf86cd799439012';
@@ -118,7 +119,7 @@ describe('CallEventsHandler — media toggle broadcast excludes sender', () => {
       socketToMock = socket.to as jest.MockedFunction<any>;
       ioToMock = io.to as jest.MockedFunction<any>;
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.TOGGLE_AUDIO]({ callId: VALID_CALL_ID, enabled: false });
@@ -161,7 +162,7 @@ describe('CallEventsHandler — media toggle broadcast excludes sender', () => {
       socketRoomEmit = sre;
       ioRoomEmit = ire;
 
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, io as any, () => USER_ID);
 
       await handlers[CALL_EVENTS.TOGGLE_VIDEO]({ callId: VALID_CALL_ID, enabled: true });

@@ -11,13 +11,17 @@ final class ConversationViewModelTranslationChoiceTests: XCTestCase {
 
     private func makeSUT(_ messages: [Message], signedIn: Bool = true) throws -> ConversationViewModel {
         let auth = MockAuthManager()
-        if signedIn { auth.simulateLoggedIn(user: MeeshyUser(id: "000000000000000000000088", username: "lecteur", systemLanguage: "fr")) }
+        if signedIn { auth.simulateLoggedIn(user: MeeshyUser(id: "000000000000000000000088", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")) }
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         let sut = ConversationViewModel(
             conversationId: conversationId, authManager: auth, messageService: MockMessageService(),
             conversationService: MockConversationService(), reactionService: MockReactionService(), reportService: MockReportService(),
-            messageSocket: MockMessageSocket(), dependencies: ConversationDependencies(persistence: MessagePersistenceActor(dbWriter: pool))
+            messageSocket: MockMessageSocket(),
+            dependencies: ConversationDependencies(
+                persistence: MessagePersistenceActor(dbWriter: pool), encryptedEra: ConversationEncryptedEra(memory: EndToEndRegimeMemory(defaults: nil)),
+                interfaceLanguages: PinnedInterfaceLanguage("fr")
+            )
         )
         sut.translationRequests = .isolated()
         sut.messages = messages

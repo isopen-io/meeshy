@@ -138,7 +138,7 @@ async function retireClaims(prisma: Pick<PrismaClient, 'user'>, claims: Readonly
  */
 export async function sweepAbandonedEmailClaims(prisma: Pick<PrismaClient, 'user'>, now: Date): Promise<number> {
   const abandoned = await prisma.user.findMany({
-    where: { isActive: false, claimedEmail: { not: null }, emailVerificationExpiry: { lt: now } },
+    where: { isActive: false, claimedEmail: { not: null }, emailVerificationExpiry: { not: null, lt: now } },
     select: { id: true },
   });
   return retireClaims(prisma, abandoned);

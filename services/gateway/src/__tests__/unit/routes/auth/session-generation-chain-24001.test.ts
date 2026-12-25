@@ -151,6 +151,7 @@ const mount = async () => {
     });
     const socket = {
       id: `socket-${connectedUsers.size}-${token.length}`,
+      connected: true,
       handshake: { auth: { token }, headers: {} },
       data: {},
       emit: jest.fn(), join: jest.fn(), leave: jest.fn(), on: jest.fn(), disconnect: jest.fn(),

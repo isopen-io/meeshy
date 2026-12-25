@@ -169,7 +169,7 @@ describe('MessageHandler — auto-deliver to online recipients', () => {
     // Conversation room + 3 user rooms (sender, online, offline). Sender's room
     // is included so the sender receives the receipt while in another view.
     expect(to).toHaveBeenCalled();
-    const roomTargets = to.mock.calls.map((c) => c[0]);
+    const roomTargets = to.mock.calls.flat(2);
     expect(roomTargets).toEqual(expect.arrayContaining([
       `conversation:${conversationId}`,
       `user:${senderUserId}`,
@@ -530,7 +530,7 @@ describe('MessageHandler — auto-deliver reaches anonymous recipients', () => {
     // emitters address. The conversation room is not a substitute — a client
     // sitting on the conversation list has left `conversation:<id>` and is
     // reachable through its personal room alone.
-    const roomTargets = to.mock.calls.map((c) => c[0]);
+    const roomTargets = to.mock.calls.flat(2);
     expect(roomTargets).toContain(`conversation:${conversationId}`);
     expect(roomTargets).toContain(`user:${anonParticipantId}`);
   });

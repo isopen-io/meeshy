@@ -186,11 +186,10 @@ export class StoryTextObjectTranslationService {
         post.authorId,
         await this.resolveBroadcastRecipients(post.authorId, post.visibility, post.visibilityUserIds, post.communityId ?? null),
       );
-      if (eventData) {
-        for (const userId of recipientIds) {
-          this.io.to(ROOMS.feed(userId)).emit(SERVER_EVENTS.STORY_TRANSLATION_UPDATED, eventData);
-        }
-      }
+      // Personne à atteindre : `io.to([])` s'adresserait à TOUT le monde (#26460).
+      if (recipientIds.length === 0) return;
+      const feedRooms = recipientIds.map((userId) => ROOMS.feed(userId));
+      if (eventData) this.io.to(feedRooms).emit(SERVER_EVENTS.STORY_TRANSLATION_UPDATED, eventData);
 
       // L'index recomposé doit remonter par le MÊME canal que la légende
       // (`post:translation-updated`) : c'est lui qui alimente `story.translations`
@@ -203,9 +202,7 @@ export class StoryTextObjectTranslationService {
         const language = field.slice('translations.'.length);
         const translation = value as { text: string; translationModel: string; confidenceScore: number; createdAt: string };
         const contentEvent: PostTranslationUpdatedEventData = { postId, language, translation };
-        for (const userId of recipientIds) {
-          this.io.to(ROOMS.feed(userId)).emit(SERVER_EVENTS.POST_TRANSLATION_UPDATED, contentEvent);
-        }
+        this.io.to(feedRooms).emit(SERVER_EVENTS.POST_TRANSLATION_UPDATED, contentEvent);
       }
 
     } catch (err: unknown) {

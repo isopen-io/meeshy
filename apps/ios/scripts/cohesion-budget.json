@@ -51,7 +51,7 @@
     "apps/ios/Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift::BackgroundTransitionCoordinator.enterBackground": 112,
     "apps/ios/Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift::BackgroundTransitionCoordinator.resumeFromBackground": 109,
     "apps/ios/Meeshy/Features/Main/Services/CrashStackDumper.swift::CrashStackDumper.install": 159,
-    "apps/ios/Meeshy/Features/Main/Services/NSEPendingMessageConsumer.swift::NSEPendingMessageConsumer.consumeAll": 91,
+    "apps/ios/Meeshy/Features/Main/Services/NSEPendingMessageConsumer.swift::NSEPendingMessageConsumer.consumeAll": 84,
     "apps/ios/Meeshy/Features/Main/Services/OutboxDispatcher+Messages.swift::OutboxDispatcher.dispatchSendMessage": 209,
     "apps/ios/Meeshy/Features/Main/Services/OutboxDispatcher+Publications.swift::OutboxDispatcher.dispatchCreatePost": 160,
     "apps/ios/Meeshy/Features/Main/Services/OutboxDispatcher.swift::OutboxDispatcher.route": 83,

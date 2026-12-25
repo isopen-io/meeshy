@@ -5,6 +5,7 @@ import type { ParticipantPermissions } from '@meeshy/shared/types/participant';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
+import { FLOATING_GLYPHS } from './glyphs-floating';
 import { developShots } from '@/lib/media/develop-shots';
 import { impact } from '@/lib/view/haptics';
 import { translate } from '@/lib/i18n-catalog';
@@ -63,6 +64,9 @@ import { Link } from '@/routes/route-table';
  * `composer.attach.*` comme les quatre nouveaux — la dette #6310 ne se
  * répand pas par le lot qui l'aurait triplée.
  */
+
+/** Un nom propre : le même dans toutes les langues. */
+const MEESHY = 'Meeshy';
 
 const TILE_SIZE = 58;
 
@@ -214,6 +218,8 @@ export type ComposerAttachmentPanelProps = {
    * un fil où un sondage peut partir (jamais en bout en bout), libellés du
    * catalogue du sondage déjà chargés (`composer-poll.tsx`). */
   readonly poll?: { readonly label: string; readonly action: string; readonly onRequest: () => void };
+  /** CE QUE J'AI DÉJÀ DANS MEESHY (#21489) — ABSENT ⇒ PAS DE TUILE : un invité n'a ni Scènes ni Kernel. */
+  readonly ownMedia?: { readonly onRequest: () => void };
   /** `navigator.geolocation` existe DANS CE NAVIGATEUR — reçu, jamais lu ici :
    * l'hôte le mesure une fois (`locationSupported`) et le sert, motif de
    * `canRecord`. */
@@ -250,6 +256,7 @@ export function ComposerAttachmentPanel({
   onRequestSticker,
   contact,
   poll,
+  ownMedia,
   canLocate,
   rights,
   guest,
@@ -347,6 +354,12 @@ export function ComposerAttachmentPanel({
           >
             <Glyph name="file" size={26} />
           </FileSource>
+        ) : null}
+
+        {ownMedia !== undefined && guest === undefined ? (
+          <GestureSource id="meeshy" label={MEESHY} action={MEESHY} color="var(--color-ios-brand)" onTrigger={ownMedia.onRequest}>
+            <GlyphSvg glyph={FLOATING_GLYPHS.stack} size={26} />
+          </GestureSource>
         ) : null}
 
         {guestTiles.map((tile) => (

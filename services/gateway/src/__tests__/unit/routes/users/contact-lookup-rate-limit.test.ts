@@ -13,6 +13,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -49,12 +50,12 @@ function makePrisma() {
     userPreference: { findMany: jest.fn<any>(async () => []) },
     profileAddress: { findMany: async () => [] },
     communityMember: { findMany: async () => [] },
-    user: {
+    user: withBlockRawRead({
       findFirst: jest.fn<any>(async () => CIBLE),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
       // « qui m'a bloqué ? » — la seconde moitié de `blockedIdsAroundViewer`.
       findMany: jest.fn<any>(async () => []),
-    },
+    }),
   };
 }
 

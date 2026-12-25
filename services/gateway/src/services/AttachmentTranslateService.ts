@@ -288,13 +288,6 @@ export class AttachmentTranslateService {
     // `originalSenderId` est un `Participant` ; un profil vocal se range par COMPTE (#26323).
     const voice = await voiceOwnerOfAttachment(this.prisma, attachment.id);
     const originalSenderUserId = voice.forwarded ? voice.userId : await userIdOfParticipant(this.prisma, originalSenderId);
-    const voiceUserId = useOriginalVoice ? originalSenderUserId : userId;
-
-    // =========================================================================
-    // 2. RÉCUPÉRER LE PROFIL VOCAL DE L'ÉMETTEUR ORIGINAL (si disponible)
-    // =========================================================================
-
-    const voiceProfile = voiceUserId ? await this._getVoiceProfile(voiceUserId) : null;
 
     // =========================================================================
     // 3. VÉRIFIER LA TRANSCRIPTION EXISTANTE
@@ -416,8 +409,8 @@ export class AttachmentTranslateService {
     const audioBase64 = audioBuffer.toString('base64');
 
     // Translate via AudioTranslateService (seulement les langues manquantes)
-    // Transmettre le profil vocal de l'émetteur original pour le clonage vocal
-    // ET la transcription existante si disponible (évite de refaire la transcription)
+    // Le traducteur tient les profils vocaux : il reçoit à QUI est la voix, jamais son empreinte.
+    // La transcription existante part avec la demande quand il y en a une : elle n'est pas refaite.
     try {
       if (options.async) {
         // La tâche s'inscrit AVANT de partir : sa fin peut arriver avant son accusé, ou l'accusé ne jamais venir (#26330).
@@ -443,8 +436,6 @@ export class AttachmentTranslateService {
           webhookUrl: options.webhookUrl,
           priority: options.priority,
           originalSenderId: originalSenderUserId || undefined,
-          existingVoiceProfile: voiceProfile || undefined,
-          useOriginalVoice,
           existingTranscription: existingTranscription ? {
             text: existingTranscription.transcribedText,
             language: existingTranscription.language,
@@ -476,8 +467,6 @@ export class AttachmentTranslateService {
         sourceLanguage: options.sourceLanguage,
         generateVoiceClone,
         originalSenderId: originalSenderUserId || undefined,
-        existingVoiceProfile: voiceProfile || undefined,
-        useOriginalVoice,
         existingTranscription: existingTranscription ? {
           text: existingTranscription.transcribedText,
           language: existingTranscription.language,
@@ -570,60 +559,6 @@ export class AttachmentTranslateService {
 
     // L'auteur n'est pas prouvé : aucune voix ne se clone (#26323).
     return { originalAttachmentId: currentId, originalSenderId: null };
-  }
-
-  /**
-   * Récupère le profil vocal d'un utilisateur depuis MongoDB.
-   * Ce profil sera envoyé à Translator pour éviter de le recréer.
-   *
-   * @param userId - ID de l'utilisateur
-   * @returns Profil vocal ou null si inexistant
-   */
-  private async _getVoiceProfile(userId: string): Promise<{
-    profileId: string;
-    userId: string;
-    embedding: string;
-    qualityScore: number;
-    fingerprint?: Record<string, any>;
-    voiceCharacteristics?: Record<string, any>;
-    version: number;
-    audioCount: number;
-    totalDurationMs: number;
-  } | null> {
-    try {
-      const voiceModel = await this.prisma.userVoiceModel.findUnique({
-        where: { userId },
-        select: {
-          profileId: true,
-          embedding: true,
-          qualityScore: true,
-          fingerprint: true,
-          voiceCharacteristics: true,
-          version: true,
-          audioCount: true,
-          totalDurationMs: true
-        }
-      });
-
-      if (!voiceModel || !voiceModel.embedding) {
-        return null;
-      }
-
-      return {
-        profileId: voiceModel.profileId || `vfp_${userId}`,
-        userId,
-        embedding: Buffer.from(voiceModel.embedding).toString('base64'), // Bytes → Base64
-        qualityScore: voiceModel.qualityScore,
-        fingerprint: voiceModel.fingerprint as Record<string, any> | undefined,
-        voiceCharacteristics: voiceModel.voiceCharacteristics as Record<string, any> | undefined,
-        version: voiceModel.version,
-        audioCount: voiceModel.audioCount,
-        totalDurationMs: voiceModel.totalDurationMs
-      };
-    } catch (error) {
-      logger.error('Error fetching voice profile', error as Error);
-      return null;
-    }
   }
 
   /**

@@ -246,6 +246,7 @@ struct FeedPostOnlineMenuItems: View {
         if let onToggleComments {
             CommentSettingsMenuItem(commentsDisabled: post.commentsDisabled) { onToggleComments(post.id) }
         }
+        KeepingPermissionMenuItem.offered(for: post)
     }
 }
 

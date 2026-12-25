@@ -58,7 +58,14 @@ function crossOriginMediaHeaders(
 ) {
   reply.header('Cross-Origin-Resource-Policy', 'cross-origin');
   reply.header('Access-Control-Allow-Origin', '*');
+  if (reply.statusCode >= 500) forgetCachedRepresentation(reply);
   done(null, payload);
+}
+
+/** #26483 — l'échec peut survenir APRÈS que le cache et l'ETag du fichier sont posés : ils ne décrivent pas une erreur. */
+function forgetCachedRepresentation(reply: FastifyReply): void {
+  reply.removeHeader('ETag');
+  reply.header('Cache-Control', 'no-store');
 }
 
 export async function registerDownloadRoutes(
@@ -587,14 +594,13 @@ function pathRepresentation(decodedPath: string): StoredFileRepresentation {
  * un repli ASCII qu'un nom hostile ne peut pas faire sortir de ses guillemets.
  */
 function attachmentRepresentation(attachment: { readonly mimeType: string; readonly originalName: string }): StoredFileRepresentation {
-  const safeFilename = sanitizeAsciiFilename(attachment.originalName);
-  const utf8Filename = encodeRFC5987(attachment.originalName);
+  const filename = `filename="${sanitizeAsciiFilename(attachment.originalName)}"; filename*=UTF-8''${encodeRFC5987(attachment.originalName)}`;
   // SVG peut porter du JavaScript : téléchargement forcé + sandbox.
   if (attachment.mimeType === 'image/svg+xml') {
     return {
       contentType: attachment.mimeType,
       headers: {
-        'Content-Disposition': `attachment; filename="${safeFilename}"`,
+        'Content-Disposition': `attachment; ${filename}`,
         'Content-Security-Policy': "default-src 'none'; sandbox",
         'X-Content-Type-Options': 'nosniff',
       },
@@ -603,7 +609,7 @@ function attachmentRepresentation(attachment: { readonly mimeType: string; reado
   return {
     contentType: attachment.mimeType,
     headers: {
-      'Content-Disposition': `inline; filename="${safeFilename}"; filename*=UTF-8''${utf8Filename}`,
+      'Content-Disposition': `inline; ${filename}`,
       'X-Content-Type-Options': 'nosniff',
     },
   };
@@ -753,12 +759,11 @@ function appendVary(reply: FastifyReply, headerName: string): void {
 // MARK: - Filename safety helpers (RFC 5987 / 6266)
 
 /// Strips characters that can break the Content-Disposition quoted-string
-/// grammar (double-quote, CR, LF, semicolon) and any non-printable byte.
-/// Keeps the result ASCII-only so the legacy `filename=` parameter stays
-/// valid for older clients that ignore `filename*`.
+/// grammar (double-quote, backslash, semicolon) and anything outside printable
+/// ASCII: Node refuses a header value beyond U+00FF, and older clients that
+/// ignore `filename*` expect ASCII here.
 function sanitizeAsciiFilename(name: string): string {
-  // eslint-disable-next-line no-control-regex
-  return name.replace(/[\x00-\x1f\x7f"\\;]/g, '_');
+  return name.replace(/[^\x20-\x7e]|["\\;]/g, '_');
 }
 
 /// RFC 5987 percent-encoding of a UTF-8 filename for the
@@ -768,7 +773,8 @@ function sanitizeAsciiFilename(name: string): string {
 /// "`" / "|" / "~"). encodeURIComponent covers all the unsafe printable
 /// chars plus all non-ASCII; we additionally escape the few safe-by-default
 /// chars that happen to be reserved for filename* (``*'(){}<>@,;:\?/[]=``).
+/// A lone surrogate (a name cut in the middle of an emoji) would make it throw.
 function encodeRFC5987(name: string): string {
-  return encodeURIComponent(name)
+  return encodeURIComponent(name.replace(/\p{Surrogate}/gu, '\uFFFD'))
     .replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 }

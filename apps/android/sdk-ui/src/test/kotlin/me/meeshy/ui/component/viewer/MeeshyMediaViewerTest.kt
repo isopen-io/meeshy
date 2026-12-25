@@ -1,5 +1,13 @@
 package me.meeshy.ui.component.viewer
 
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.core.kernel.keep.KernelKeepSource
+import androidx.compose.runtime.CompositionLocalProvider
+import me.meeshy.core.kernel.keep.KernelKeeping
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -126,5 +134,46 @@ class MeeshyMediaViewerTest {
         }
         compose.onNodeWithTag(VIDEO_SCRUB_TRACK_TAG).assertDoesNotExist()
         compose.onNodeWithContentDescription("Mute the video").assertDoesNotExist()
+    }
+
+    private class RecordingKeep(available: Boolean = true) : KernelKeeping {
+        override val isAvailable: StateFlow<Boolean> = MutableStateFlow(available).asStateFlow()
+        override val isPreparing: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+        val kept = mutableListOf<List<String>>()
+        override fun keep(requests: List<KernelKeepRequest>) { kept += requests.map { it.url } }
+    }
+
+    @Test
+    fun `le menu garde la page dans le Kernel juste apres Enregistrer puis ferme, et rien sans demande`() {
+        val keeping = RecordingKeep()
+        var closed = 0
+        compose.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalKernelKeep provides keeping) {
+                    MediaViewerContent(
+                        gallery = gallery, initialIndex = 0, accent = MeeshyPalette.White, onDismiss = { closed++ },
+                        kernelKeep = { page -> KernelKeepRequest(page.url.orEmpty(), KernelKeepSource.PUBLICATION) },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Add to Kernel").performClick()
+        compose.waitForIdle()
+        assertThat(keeping.kept).containsExactly(listOf("https://m/a"))
+        assertThat(closed).isEqualTo(1)
+    }
+
+    @Test
+    fun `une page que la publication retient n offre pas le Kernel`() {
+        compose.setContent {
+            MeeshyTheme {
+                CompositionLocalProvider(LocalKernelKeep provides RecordingKeep()) {
+                    MediaViewerContent(gallery = gallery, initialIndex = 0, accent = MeeshyPalette.White, onDismiss = {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText("Add to Kernel").assertDoesNotExist()
     }
 }

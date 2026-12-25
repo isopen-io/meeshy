@@ -104,7 +104,6 @@ function createMockPostReactionService(): jest.Mocked<PostReactionService> {
     getEmojiAggregation: jest.fn(),
     getUserReactions: jest.fn(),
     hasUserReacted: jest.fn(),
-    deletePostReactions: jest.fn(),
     createUpdateEvent: jest.fn(),
     validateAddReactionOptions: jest.fn(),
     validateRemoveReactionOptions: jest.fn(),

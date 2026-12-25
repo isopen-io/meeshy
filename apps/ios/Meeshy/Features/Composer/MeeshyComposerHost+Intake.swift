@@ -433,13 +433,10 @@ extension MeeshyComposerHost {
     func handleDocumentTool(_ tool: ComposerDocumentTool) {
         switch tool.effect {
         case .insertsEmojiIntoText:
-            HapticFeedback.light()
             presentedPortal = .emoji
         case .opensReferencePicker:
-            HapticFeedback.light()
             presentedPortal = .reference
         case .attachesLocalMedia(let intake):
-            HapticFeedback.light()
             // **La rangée du document n'est pas le rail**. Une intention
             // du rail restée armée — sa feuille de choix annulée, sa photothèque
             // refermée — poserait sur la scène courante le média que l'auteur
@@ -449,12 +446,10 @@ extension MeeshyComposerHost {
             abandonRailPosing()
             presentMediaIntake(intake)
         case .attachesLocation:
-            HapticFeedback.light()
             presentedPortal = .location
         case .composesTextScene:
             openTextScene()
         case .attachesTranscribedAudio:
-            HapticFeedback.light()
             // **La MÊME feuille que « Ajouter un son ».** Ce qui
             // distingue les deux portes n'est pas le geste — les deux
             // enregistrent, importent et empruntent — mais la DESTINATION du

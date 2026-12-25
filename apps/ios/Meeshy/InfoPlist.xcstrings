@@ -480,43 +480,43 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يستخدم Meeshy موقعك لمشاركته مع جهات اتصالك والعثور على أصدقاء قريبين منك."
+            "value" : "يستخدم Meeshy موقعك لمشاركته مع جهات اتصالك والعثور على أصدقاء قريبين منك، ولإضافته إلى تنبيهات الـ Kernel إذا فعّلت ذلك."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy verwendet Ihren Standort, um ihn mit Kontakten zu teilen und Freunde in der Nähe zu finden."
+            "value" : "Meeshy verwendet Ihren Standort, um ihn mit Kontakten zu teilen, Freunde in der Nähe zu finden und ihn, wenn Sie es aktivieren, Ihren Kernel-Warnungen beizufügen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy uses your location to share your current location with contacts and find nearby friends."
+            "value" : "Meeshy uses your location to share your current location with contacts, find nearby friends and, if you turn it on, add it to your Kernel alerts."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy utiliza tu ubicación para compartirla con tus contactos y encontrar amigos cercanos."
+            "value" : "Meeshy utiliza tu ubicación para compartirla con tus contactos, encontrar amigos cercanos y, si lo activas, añadirla a tus alertas del Kernel."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy utilise votre position pour partager votre localisation avec vos contacts et trouver des amis à proximité."
+            "value" : "Meeshy utilise votre position pour partager votre localisation avec vos contacts, trouver des amis à proximité et, si vous l'activez, la joindre à vos alertes du Kernel."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Meeshy usa la tua posizione per condividerla con i tuoi contatti e trovare amici nelle vicinanze."
+            "value" : "Meeshy usa la tua posizione per condividerla con i tuoi contatti, trovare amici nelle vicinanze e, se lo attivi, aggiungerla agli avvisi del Kernel."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Meeshy usa sua localização para compartilhá-la com seus contatos e encontrar amigos próximos."
+            "value" : "O Meeshy usa sua localização para compartilhá-la com seus contatos, encontrar amigos próximos e, se você ativar, incluí-la nos alertas do Kernel."
           }
         }
       }

@@ -8,6 +8,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
@@ -76,13 +77,13 @@ function makePrisma(store: Store) {
       rows.filter((row) => matchesMongoWhere(row, args.where)).map((row) => project(row, args.select)),
     );
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: query(store.users),
       findUnique: jest.fn(async (args: { where: { id: string }; select?: MongoDocument }) => {
         const row = store.users.find((user) => user.id === args.where.id);
         return row ? project(row, args.select) : null;
       }),
-    },
+    }),
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
     friendRequest: { findMany: query(store.friendRequests ?? []) },
     userPreferences: { findMany: query(store.preferences ?? []) },

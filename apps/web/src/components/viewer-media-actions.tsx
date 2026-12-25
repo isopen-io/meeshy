@@ -6,6 +6,8 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { translate } from '@/lib/i18n-catalog';
 import { fetchPiece, savePiece, type NoticeKey } from '@/lib/media/save-piece';
 import { servedMediaFile } from '@/lib/media/served-media';
+import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer, keepMediaInKernel } from '@/lib/kernel/kernel-offer';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
@@ -32,7 +34,7 @@ import type { ViewerVideoMenuModel } from './viewer-video-menu';
  * UNE ACTION N'EST DITE QU'UNE FOIS (#21530, directive porteur du 2026-12-04,
  * qui supplante le doublon voulu par #12424). Le rail vertical porte, de haut
  * en bas et dans l'ordre d'iOS (`cadreActionColumn`, `GalleryRailExitActions`),
- * Réagir · Répondre · Créer avec ce média · Enregistrer · Transférer · Imager
+ * Réagir · Répondre · Créer avec ce média · Enregistrer · Ajouter au Kernel (#22603) · Transférer · Imager
  * (#16333, l'action rare après les deux sorties), 40 de verre
  * dans 44 de cible (`viewer-chrome.tsx`, #8879) ; une vidéo y ajoute dessous le
  * son et « ⋯ ». Au repos, la barre haute n'a pas de menu. Sur un plateau COURT
@@ -87,6 +89,26 @@ function useSavePiece(page: MediaViewerPage, announce: (key: NoticeKey) => void)
         announce(key);
       });
     },
+  };
+}
+
+/** « Ajouter au Kernel » (#22603), sous « Enregistrer » et par la même loi — absent devant une passerelle qui ne le sert pas. */
+function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announce: (key: NoticeKey) => void): { readonly label: string; readonly run: (() => void) | undefined } {
+  const isReady = (): boolean => kernelOffer.isOffered() && isMessagePiecesCatalogLoaded(language);
+  const [offered, setOffered] = useState(isReady);
+  const mounted = useMounted();
+  const saves = page.offers.save;
+  useEffect(() => {
+    if (!saves) return;
+    void Promise.all([kernelOffer.prepare(), loadMessagePiecesCatalog(language)]).then(
+      () => mounted.current && setOffered(isReady()),
+      () => undefined,
+    );
+  }, [saves, language]);
+  if (!offered || !saves) return { label: '', run: undefined };
+  return {
+    label: translateMessagePieces(language, 'message.menu.keep'),
+    run: () => void keepMediaInKernel({ medias: [page.attachment] }, page.messageId === '' ? 'publication' : 'conversation').catch(() => announce('media.viewer.offline')),
   };
 }
 
@@ -146,6 +168,7 @@ function FoldedMenu({
 }) {
   const save = useSavePiece(page, announce);
   const compose = useComposePiece(page, announce, onClose);
+  const keep = useKeepPiece(page, language, announce);
   const inColumn = videoMenu !== undefined;
   return (
     <ViewerMenu
@@ -162,6 +185,12 @@ function FoldedMenu({
           label: translate(language, 'media.viewer.save'),
           glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.md} />,
           onSelect: save.run,
+        },
+        {
+          key: 'keep',
+          label: keep.label,
+          glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={GLYPH_SIZE.md} />,
+          onSelect: keep.run,
         },
         {
           key: 'compose',
@@ -251,6 +280,7 @@ function ActionRail({
   const tray = useLayerPresence(open ? true : null);
   const compose = useComposePiece(page, announce, onClose);
   const save = useSavePiece(page, announce);
+  const keep = useKeepPiece(page, language, announce);
   const { share } = page;
   const forwards = share?.intent === 'forward';
   const actions: readonly ViewerAction[] = [
@@ -282,6 +312,12 @@ function ActionRail({
       glyph: <Glyph name="downloadSimple" size={GLYPH_SIZE.lg} />,
       busy: save.busy,
       onPress: folded ? undefined : save.run,
+    },
+    {
+      action: 'keep',
+      label: keep.label,
+      glyph: <GlyphSvg glyph={THREAD_MENU_GLYPHS.lockSimple} size={GLYPH_SIZE.lg} />,
+      onPress: folded ? undefined : keep.run,
     },
     {
       action: 'share',

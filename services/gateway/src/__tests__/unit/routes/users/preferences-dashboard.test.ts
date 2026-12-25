@@ -15,8 +15,9 @@ jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { getDashboardStats } from '../../../../routes/users/preferences';
-import { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY } from '../../../../routes/users/dashboardRecentPreview';
+import { CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY } from '../../../../routes/conversations/core-selects';
 import { withoutCaptureNotices } from '../../../../services/messaging/captureNoticeVisibility';
+import { rowsReadOf, servingRowRelations } from '../../../helpers/row-relations-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -57,13 +58,14 @@ async function buildApp(
       findMany: jest.fn().mockResolvedValue([mockConversation]),
     },
     communityMember: {
-      count: jest.fn().mockResolvedValue(2),
+      findMany: jest.fn().mockResolvedValue([{ communityId: 'comm-1' }, { communityId: 'comm-2' }]),
     },
     community: {
       findMany: jest.fn().mockResolvedValue([mockCommunity]),
     },
     message: {
       count: jest.fn().mockResolvedValue(42),
+      groupBy: jest.fn().mockResolvedValue([{ conversationId: 'conv-1' }]),
       // #16590 — la reprise CIBLÉE du dernier message visible, quand l'aperçu
       // de la requête est masqué pour ce lecteur. Aucun repli par défaut.
       findFirst: jest.fn().mockResolvedValue(null),
@@ -73,7 +75,6 @@ async function buildApp(
     // un double partiel ne se signale qu'au moment où le module GRANDIT, et
     // c'est exactement ce qui vient d'arriver ici.
     participant: {
-      count: jest.fn().mockResolvedValue(3),
       // La participation du LECTEUR dans la conversation de la page : sans
       // elle, l'aperçu est retiré — l'absence ne vaut pas autorisation.
       findMany: jest.fn().mockResolvedValue([
@@ -94,7 +95,7 @@ async function buildApp(
     ...prismaOverrides,
   };
 
-  app.decorate('prisma', prisma);
+  app.decorate('prisma', servingRowRelations(prisma));
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = auth === 'authenticated'
       ? { isAuthenticated: true, userId: USER_ID, registeredUser: { id: USER_ID } }
@@ -139,7 +140,8 @@ describe('GET /users/me/dashboard-stats (authenticated)', () => {
   it('returns correct stats values', async () => {
     const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
     const body = res.json();
-    expect(body.data.stats.totalConversations).toBe(3);
+    expect(body.data.stats.totalConversations).toBe(1);
+    expect(body.data.stats.activeConversations).toBe(1);
     expect(body.data.stats.totalCommunities).toBe(2);
     expect(body.data.stats.totalLinks).toBe(5);
     expect(body.data.recentConversations).toHaveLength(1);
@@ -246,20 +248,17 @@ describe('GET /users/me/dashboard-stats (last-message preview excludes soft-dele
    * le témoin dériverait comme la copie dans la route a dérivé.
    */
   it('lit l’aperçu par le bloc PARTAGÉ de la ligne de liste — where, ordre et projection', async () => {
-    const findMany = jest.fn().mockResolvedValue([mockConversation]);
-    const app = await buildApp('authenticated', {
-      conversation: { findMany },
-    });
+    const app = await buildApp();
     const res = await app.inject({ method: 'GET', url: '/users/me/dashboard-stats' });
     expect(res.statusCode).toBe(200);
 
-    const queryArg = (findMany.mock.calls[0] as any[])[0];
-    expect(queryArg.select.messages).toBe(CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY);
-    expect(queryArg.select.messages.where).toEqual(withoutCaptureNotices({ deletedAt: null }));
+    const read = rowsReadOf(app.prisma, 'message') as { where: { AND: unknown[] }; select: Record<string, unknown> };
+    expect(read.select).toBe(CONVERSATION_LAST_MESSAGE_PREVIEW_QUERY.select);
+    expect(read.where.AND).toEqual([withoutCaptureNotices({ deletedAt: null })]);
     // Et le bloc de protection est bien dans ce que la route LIT : sans lui,
     // aucun client ne peut masquer une vue unique, un flouté ou un éphémère.
     for (const cle of ['isViewOnce', 'isBlurred', 'effectFlags', 'expiresAt', 'ephemeralDuration', 'translations', 'originalLanguage']) {
-      expect((queryArg.select.messages.select as Record<string, unknown>)[cle]).toBe(true);
+      expect(read.select[cle]).toBe(true);
     }
     await app.close();
   });
@@ -269,7 +268,7 @@ describe('GET /users/me/dashboard-stats (DB error)', () => {
   let app: FastifyInstance;
   beforeAll(async () => {
     app = await buildApp('authenticated', {
-      participant: { count: jest.fn().mockRejectedValue(new Error('DB error')) },
+      participant: { findMany: jest.fn().mockRejectedValue(new Error('DB error')) },
     });
   });
   afterAll(async () => { await app.close(); });

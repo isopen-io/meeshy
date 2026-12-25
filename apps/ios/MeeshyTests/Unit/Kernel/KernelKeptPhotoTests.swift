@@ -79,17 +79,17 @@ final class KernelKeptPhotoTests: XCTestCase {
         let voice = KernelKeptParcel(draft: parcel.draft, messageId: "m1", author: "Awa Mensah", excerpt: nil, messageType: "audio", shape: .voice,
                                      thumbnail: nil, categories: [.video], recheck: { nil })
         try await photographAll("kernel-message-feuille") {
-            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})
+            KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel, owner: nil), model: model, accounts: KernelKeptVaultTests.noAccountChange, onClose: {})
         }
         // Le sélecteur d'apps au moment du code : rien du message ne s'y lit.
-        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model, onClose: {})
+        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel, owner: nil), model: model, accounts: KernelKeptVaultTests.noAccountChange, onClose: {})
             .environment(\.scenePhase, .inactive), named: "kernel-message-feuille-voilee")
         let ownCode = KernelVaultModel(service: MockKernelService(status: try KernelPanelLockTests.status(ownCode: [.video]),
                                                                   grant: try KernelPanelLockTests.grant(exportKey: Data(count: 64), masterKey: KernelCrypto.randomKey(),
                                                                                                         ownCode: [.video], target: "VAULT")),
                                        opaque: MockKernelOpaque(exportKey: ""), backgroundTasks: RecordingBackgroundTasks())
         await ownCode.refresh()
-        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: voice), model: ownCode, onClose: {}),
+        try await photograph(KernelKeepSheet(batch: KernelKeepBatch(items: [], message: voice, owner: nil), model: ownCode, accounts: KernelKeptVaultTests.noAccountChange, onClose: {}),
                              named: "kernel-message-feuille-code-propre")
     }
 

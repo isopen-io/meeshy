@@ -13,6 +13,7 @@ import { SocialEventsHandler } from '../SocialEventsHandler';
 import type { Socket } from 'socket.io';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { PostTranslationUpdatedEventData } from '@meeshy/shared/types/post';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
@@ -84,7 +85,7 @@ function makePrisma(friendIds: string[] = [FRIEND_ID_1, FRIEND_ID_2]): PrismaCli
     friendRequest: {
       findMany: jest.fn<any>().mockResolvedValue(friendships),
     },
-    user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null) },
+    user: withBlockRawRead({ findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null) }),
   } as unknown as PrismaClient;
 }
 
@@ -237,7 +238,7 @@ describe('SocialEventsHandler', () => {
             { senderId: AUTHOR_ID, receiverId: FRIEND_ID_2 },
           ]),
         },
-        user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null) },
+        user: withBlockRawRead({ findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(null) }),
       } as unknown as PrismaClient;
       const { handler, io } = buildHandler({ prisma });
 

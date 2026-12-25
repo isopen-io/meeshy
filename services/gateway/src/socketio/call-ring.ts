@@ -19,6 +19,7 @@ import type { CallService } from '../services/CallService';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import { buildIncomingCallPushes } from '../services/call-incoming-push';
 import { servedCallTitle } from '../services/calls/served-call-title';
+import { clusterRoomSockets } from './call-room-sockets';
 import { resolveDeviceCountries, resolveNotificationLangs, resolveVoipCapableUsers } from './call-recipients';
 import { logger } from '../utils/logger';
 
@@ -119,9 +120,13 @@ export async function ringCalleeSockets(
 ): Promise<CallRingSockets> {
   let notifiedSocketsCount = 0;
   const foregroundUserIds = new Set<string>();
-  for (const memberId of input.calleeUserIds) {
-    if (memberId === input.callerUserId) continue;
-    const memberSockets = await deps.io.in(ROOMS.user(memberId)).fetchSockets();
+  // De front : une grappe muette coûte UN délai à la sonnerie, pas un par personne appelée (#26465).
+  const devices = await Promise.all(
+    input.calleeUserIds
+      .filter((memberId) => memberId !== input.callerUserId)
+      .map(async (memberId) => ({ memberId, memberSockets: (await clusterRoomSockets(deps.io, ROOMS.user(memberId))).sockets }))
+  );
+  for (const { memberId, memberSockets } of devices) {
     if (memberSockets.length === 0) continue;
     // CALL-FIX 2026-06-06 — a member is reachable via the in-app socket UI
     // ONLY if at least one of its sockets is FOREGROUND. A backgrounded

@@ -1,7 +1,6 @@
 package me.meeshy.core.kernel.screen
 
 import java.time.LocalDate
-import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 
 /**
@@ -16,6 +15,8 @@ public sealed interface KernelSettingsPage {
     public data class OwnCode(val category: KernelCategory) : KernelSettingsPage
     /** N13 — le journal des tentatives. */
     public data object Journal : KernelSettingsPage
+    /** La présentation revue (#23872) : elle se tourne et se referme, elle ne crée rien. */
+    public data object Intro : KernelSettingsPage
 }
 
 /** Ce que l'interrupteur « code propre » d'un dossier déclenche. */
@@ -35,10 +36,6 @@ public object KernelSettingsLaw {
     /** Activer le code propre d'un dossier demande ce code ; le retirer part tout de suite. */
     public fun ownCodeToggled(category: KernelCategory, enabled: Boolean): KernelOwnCodeToggle =
         if (enabled) KernelOwnCodeToggle.AskCode(category) else KernelOwnCodeToggle.Remove(category)
-
-    /** N13 — sous la date : le lieu, l'IP partielle, l'appareil, dans cet ordre et sans les absents. */
-    public fun attemptDetail(row: KernelAttemptRow): String =
-        listOfNotNull(row.location, row.ip, row.device).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /**

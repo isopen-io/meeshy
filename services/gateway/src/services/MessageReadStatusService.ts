@@ -56,6 +56,7 @@ import {
   type FreezeMessageStatusParams,
 } from './messaging/freezeMessageStatus';
 import { cascadeReadToDelivered } from './messaging/readDeliveryCascade';
+import { arrivalFloorOf } from './messaging/arrivalFloor';
 import {
   DELIVERY_FLOOR_SELECT,
   deliveryFloorOf,
@@ -779,9 +780,8 @@ export class MessageReadStatusService {
         });
         prevDeliveredPosition = deliveryFloorOf(prevCursor);
         cursorExists = prevCursor != null;
-      } catch {
-        prevDeliveredPosition = null;
-      }
+      } catch { /* sans position, l'arrivée borne */ }
+      prevDeliveredPosition ??= await arrivalFloorOf(this.prisma, participantId);
 
       // ── LE PÉRIMÈTRE EXACT (#18731) ────────────────────────────────────────
       //
@@ -1069,9 +1069,11 @@ export class MessageReadStatusService {
         prevReadPosition = readFloorOf(prevCursor);
         prevDeliveredPosition = deliveryFloorOf(prevCursor);
         cursorExists = prevCursor != null;
-      } catch {
-        prevReadPosition = null;
-        prevDeliveredPosition = null;
+      } catch { /* sans position, l'arrivée borne */ }
+      if (!prevReadPosition || !prevDeliveredPosition) {
+        const arrival = await arrivalFloorOf(this.prisma, participantId);
+        prevReadPosition ??= arrival;
+        prevDeliveredPosition ??= arrival;
       }
 
       // Out-of-order read receipt (e.g. a second, staler device catching up

@@ -385,6 +385,7 @@ describe('emitConversationPreviewUpdate', () => {
       });
 
       expect(emitted).toEqual([]);
+      expect(prisma.participant.findMany).not.toHaveBeenCalled();
     });
 
     it('fans out normally when the scoped message IS the recomputed latest', async () => {
@@ -668,6 +669,18 @@ describe('emitConversationPreviewUpdate — scope.onlyForReaderUserId', () => {
     });
 
     expect(emitted.map((e) => e.room)).toEqual(['user:user-A']);
+  });
+
+  it.each([
+    [{ onlyForReaderUserId: 'user-A' }, { userId: 'user-A' }],
+    [{ onlyForReaderParticipantId: 'p-A' }, { id: 'p-A' }],
+  ])('ne LIT que le lecteur nommé, jamais tout le groupe (%o)', async (scope, borne) => {
+    const prisma = makeReaderPrisma({ participants: [{ id: 'p-A', userId: 'user-A' }], latest });
+
+    await emitConversationPreviewUpdate(prisma, makeIo([]), 'conv-1', 'user-A', undefined, scope);
+
+    const [query] = prisma.participant.findMany.mock.calls[0];
+    expect(query.where).toMatchObject({ conversationId: 'conv-1', ...borne });
   });
 
   it('ne sonde le masquage personnel que pour ce lecteur', async () => {

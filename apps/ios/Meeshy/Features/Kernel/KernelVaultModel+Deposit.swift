@@ -33,8 +33,15 @@ extension KernelVaultModel {
             guard epoch == startedAt else { return }
             let token = try session()
             let rows = removableDeposits(in: category)
-            for row in rows where row.wrappedDek != nil { try await service.deleteItem(itemId: row.id, session: token) }
-            try await deposits.discard(rows.filter { $0.wrappedDek == nil }, session: token)
+            for row in rows where row.wrappedDek != nil {
+                try await service.deleteItem(itemId: row.id, session: token)
+                guard epoch == startedAt else { return }
+                withdraw([row.id], from: category)
+            }
+            let sealed = rows.filter { $0.wrappedDek == nil }
+            try await deposits.discard(sealed, session: token)
+            guard epoch == startedAt else { return }
+            withdraw(Set(sealed.map(\.id)), from: category)
         } catch {
             if epoch == startedAt { handle(error) }
         }

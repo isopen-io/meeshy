@@ -985,6 +985,7 @@ const ar = {
   'send.failure.offline': 'الشبكة غير متاحة',
   'send.failure.timeout': 'لم يستجب الخادم',
   'send.failure.uploadPartial': 'تعذّر رفع أحد المرفقات',
+  'send.failure.pieceMissing': 'المرفق لم يعد على هذا الجهاز: تخلَّ عن الإرسال ثم أرفقه من جديد',
   'send.failure.cancelled': 'أُلغي الإرسال',
   'transfer.upload.cancel': 'إلغاء الإرسال',
   'transfer.download.label': 'جارٍ الحفظ',

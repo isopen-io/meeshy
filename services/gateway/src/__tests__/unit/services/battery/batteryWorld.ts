@@ -1,18 +1,24 @@
 /**
  * Le cache en mémoire des témoins de la batterie (#14147) : `get`, `set` avec durée de vie,
  * `del`, `setnx` atomique et un ENSEMBLE (`addMember` / `removeMember` / `members`) — ce que
- * `CacheStore` et son client Redis offrent en production. Jamais `KEYS`.
+ * `CacheStore` et son client Redis offrent en production. Jamais `KEYS`. Avec une horloge, une clé
+ * dont la durée de vie est passée a disparu, comme dans Redis ; sans horloge, rien n'expire.
  */
-export function batteryCacheInMemory() {
-  const entries = new Map<string, { value: string; ttl?: number }>();
+export function batteryCacheInMemory(clock?: () => number) {
+  const entries = new Map<string, { value: string; ttl?: number; until?: number }>();
   const sets = new Map<string, Set<string>>();
+  const live = (key: string): string | null => {
+    const entry = entries.get(key);
+    if (clock && entry?.until !== undefined && entry.until <= clock()) entries.delete(key);
+    return entries.get(key)?.value ?? null;
+  };
   return {
     entries,
     sets,
-    get: (key: string) => Promise.resolve(entries.get(key)?.value ?? null),
-    getStrict: (key: string) => Promise.resolve(entries.get(key)?.value ?? null),
+    get: (key: string) => Promise.resolve(live(key)),
+    getStrict: (key: string) => Promise.resolve(live(key)),
     set: (key: string, value: string, ttl?: number) => {
-      entries.set(key, { value, ttl });
+      entries.set(key, { value, ttl, ...(clock && ttl ? { until: clock() + ttl * 1000 } : {}) });
       return Promise.resolve();
     },
     del: (key: string) => {
@@ -20,8 +26,8 @@ export function batteryCacheInMemory() {
       return Promise.resolve();
     },
     setnx: (key: string, value: string, ttl?: number) => {
-      if (entries.has(key)) return Promise.resolve(false);
-      entries.set(key, { value, ttl });
+      if (live(key) !== null) return Promise.resolve(false);
+      entries.set(key, { value, ttl, ...(clock && ttl ? { until: clock() + ttl * 1000 } : {}) });
       return Promise.resolve(true);
     },
     addMember: (key: string, member: string) => {

@@ -71,7 +71,13 @@ private sealed interface TextLoad {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun TextDocumentSheet(request: FileViewerRequest, isMarkdown: Boolean, accent: Color, onDismiss: () -> Unit) {
+internal fun TextDocumentSheet(
+    request: FileViewerRequest,
+    isMarkdown: Boolean,
+    accent: Color,
+    onKeepInKernel: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     var load by remember(request.localUri) { mutableStateOf<TextLoad>(TextLoad.Loading) }
     var showSource by remember(request.localUri) { mutableStateOf(false) }
@@ -108,6 +114,7 @@ internal fun TextDocumentSheet(request: FileViewerRequest, isMarkdown: Boolean, 
                         BarButton(if (showSource) MeeshyIcons.Document else MeeshyIcons.Code, sourceLabel, accent) { showSource = !showSource }
                     }
                     if (ready != null && !request.isProtected) CopyTextButton(ready.text, accent)
+                    KeepInKernelBarButton(accent, onKeepInKernel)
                 },
             )
             Crossfade(targetState = load, label = "text-document") { state ->

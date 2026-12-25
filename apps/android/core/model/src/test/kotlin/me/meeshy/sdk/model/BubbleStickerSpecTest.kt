@@ -1,6 +1,10 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaRef
+import me.meeshy.sdk.model.sticker.ref.ProviderMediaSource
+import me.meeshy.sdk.model.sticker.ref.StickerRef
 import org.junit.Test
 
 /** #14345 — ce que la bulle d'un sticker reçu dessine, miroir d'iOS `BubbleContentBuilder.resolveSticker`. */
@@ -48,5 +52,20 @@ class BubbleStickerSpecTest {
         val unknown = MessageSticker(templateId = "weather.sun", emoji = "☀️")
         assertThat(BubbleStickerSpec.resolve(unknown, png)?.source).isEqualTo(StickerRenderSource.Picture(png))
         assertThat(BubbleStickerSpec.resolve(unknown, null)?.source).isEqualTo(StickerRenderSource.Emoji("☀️"))
+    }
+
+    @Test
+    fun `le media d'un fournisseur se dessine sans piece jointe, a ses proportions`() {
+        val media = ProviderMediaRef.fromSource(ProviderMediaSource("klipy", "gif", "chat-qui-danse", "Chat", 400, 200))!!
+        val source = BubbleStickerSpec.resolve(MessageSticker(ref = media.toJson()), null)?.source
+
+        assertThat(source).isEqualTo(StickerRenderSource.Provider(media))
+        assertThat(StickerBoxLaw.artworkBox(source!!)).isEqualTo(StickerBoxLaw.Size(200f, 100f))
+    }
+
+    @Test
+    fun `une reference de pack seule n'a rien a peindre`() {
+        val pack = StickerRef.read(Json.parseToJsonElement("""{"kind":"pack","pack":"mee","rev":1,"key":"coucou","alt":"👋"}"""))!!
+        assertThat(BubbleStickerSpec.resolve(MessageSticker(ref = pack.toJson()), null)).isNull()
     }
 }

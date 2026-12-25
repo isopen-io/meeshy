@@ -9,7 +9,7 @@
  *    « cette étape n'est pas déjà réclamée », donc deux requêtes concurrentes
  *    ne paient qu'une récompense ; rejouer rend `already-claimed` ;
  *  - **le parcours terminé** (étape 40) règle la saison : coupe, `GLORY_POINTS.season` de Gloire,
- *    trophée daté — une fois, par la clé de Gloire `season:<n>` ;
+ *    trophée daté — une fois, par la clé de Gloire `season:<n>` (`SeasonSettlement`) ;
  *  - **le Sceau** (10 Meeshes) est la SEULE dépense de la saison, par le registre
  *    des dépenses (`MeeshSpend`) : idempotent, atomique avec son effet. La saison
  *    reste HORS ARGENT (conformité C-1) : aucune offre payante, aucun passe. Toute
@@ -24,19 +24,18 @@ import {
   SEASON_STEPS,
   claimSeasonStep,
   seasonProgress,
-  seasonSettlement,
   seasonStarsForMission,
   type SeasonStarSource,
 } from '@meeshy/shared/utils/game/season';
-import { seasonCupTrophy } from '@meeshy/shared/utils/game/trophies';
 import { scheduledSeasonOfMoment, seasonDefinitionOf } from '@meeshy/shared/utils/game/season-schedule';
 import { seasonSchedule, seasonScheduleForWrite } from './SeasonScheduleService';
 import { GameRefusal } from './GameRefusal';
 import type { GameNotifier } from './GameNotifier';
-import { GloryService } from './GloryService';
+import type { GloryService } from './GloryService';
 import { MeeshSpend } from './MeeshSpend';
 import { GAME_BONUS_AXIS } from './MissionService';
-import { TrophyService } from './TrophyService';
+import { NOT_SETTLED, SeasonSettlement } from './SeasonSettlement';
+import type { TrophyService } from './TrophyService';
 import { SPARKS_USER_SELECT, levelSparksOf, sparksOf } from './SparksFacts';
 import { dayKeyOf, minuteOfDayInTimezone } from './gameClock';
 import type { CreditGamePoints } from './GameCredit';
@@ -65,9 +64,7 @@ const isP2002 = (err: unknown): boolean => typeof err === 'object' && err !== nu
 const NO_SEASON: SeasonState = { number: null, stars: 0, claimedSteps: [], sealOwned: false };
 
 export class SeasonService {
-  private readonly glory: GloryService;
-
-  private readonly trophies: TrophyService;
+  private readonly settlement: SeasonSettlement;
 
   private readonly spend: MeeshSpend;
 
@@ -75,8 +72,7 @@ export class SeasonService {
     private readonly prisma: PrismaClient,
     private readonly deps: SeasonServiceDeps,
   ) {
-    this.glory = deps.glory ?? new GloryService(prisma);
-    this.trophies = deps.trophies ?? new TrophyService(prisma);
+    this.settlement = new SeasonSettlement(prisma, deps);
     this.spend = new MeeshSpend(prisma);
   }
 
@@ -166,7 +162,7 @@ export class SeasonService {
     if (verdict.allowed === false) {
       if (verdict.reason === 'out-of-range') throw new GameRefusal('SEASON_STEP_NOT_FOUND');
       if (verdict.reason === 'locked') throw new GameRefusal('SEASON_STEP_LOCKED');
-      return this.alreadyClaimed(userId, season, step, state.sealOwned);
+      return this.alreadyClaimed({ userId, season, step, sealOwned: state.sealOwned, now });
     }
 
     const claimed = await this.prisma.gameSeason.updateMany({
@@ -176,7 +172,7 @@ export class SeasonService {
     // `NOT has` n'apparie JAMAIS une saison SANS la liste (#8309) : un compte à
     // zéro ne prouve donc pas « déjà réclamée ». La reprise départage (#23627).
     if (claimed.count === 0 && !(await this.claimStepOnAbsentList(userId, season, step))) {
-      return this.alreadyClaimed(userId, season, step, state.sealOwned);
+      return this.alreadyClaimed({ userId, season, step, sealOwned: state.sealOwned, now });
     }
 
     try {
@@ -190,24 +186,13 @@ export class SeasonService {
       }
     }
 
-    let gloryGained = 0;
-    let completed = false;
-    if (verdict.reward.kind === 'season-cup') {
-      const settlement = seasonSettlement({ season, stepsReached: step });
-      completed = settlement.completed;
-      if (settlement.glory > 0 && (await this.glory.credit({ userId, delta: settlement.glory, reason: 'season', requestId: `season:${season}`, meta: { season } }))) {
-        gloryGained = settlement.glory;
-      }
-      if (settlement.cup) await this.trophies.award(userId, seasonCupTrophy(season), now);
-      await this.prisma.gameSeason.updateMany({ where: { userId, number: season }, data: { settledAt: now } });
-    }
+    const settlement = verdict.reward.kind === 'season-cup' ? await this.settlement.settle({ userId, season, now }) : NOT_SETTLED;
     return {
       status: 'claimed',
       step,
       reward: verdict.reward,
       seal: verdict.seal,
-      completed,
-      gloryGained,
+      ...settlement,
       score: await this.score(userId),
     };
   }
@@ -292,10 +277,12 @@ export class SeasonService {
     // réclamée, la coupe avec le trophée du règlement.
   }
 
-  private async alreadyClaimed(userId: string, season: number, step: number, sealOwned: boolean): Promise<SeasonClaimResponse> {
+  private async alreadyClaimed(params: { readonly userId: string; readonly season: number; readonly step: number; readonly sealOwned: boolean; readonly now: Date }): Promise<SeasonClaimResponse> {
+    const { userId, season, step, sealOwned, now } = params;
     const verdict = claimSeasonStep({ season, step, stepsReached: 40, claimed: [], sealOwned, stepPoints: await this.stepPointsOf(season) });
     if (verdict.allowed === false) throw new GameRefusal('SEASON_STEP_NOT_FOUND');
-    return { status: 'already-claimed', step, reward: verdict.reward, seal: verdict.seal, completed: false, gloryGained: 0, score: await this.score(userId) };
+    const settlement = verdict.reward.kind === 'season-cup' ? await this.settlement.settleIfUnfinished({ userId, season, now }) : NOT_SETTLED;
+    return { status: 'already-claimed', step, reward: verdict.reward, seal: verdict.seal, ...settlement, score: await this.score(userId) };
   }
 
   /** Achète le Sceau de la saison : 10 Meeshes, une fois. */

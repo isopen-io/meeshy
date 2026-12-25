@@ -123,7 +123,6 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
                 item.setNoResult()
                 do {
                     onIngest([try PastedTextFile.write(pasted)])
-                    HapticFeedback.medium()
                 } catch {
                     Self.logger.error("Collage long : le .txt n'a pas pu être écrit")
                     ComposerIngestFeedback.showFailure(names: [PastedTextFile.fileName(at: Date())])
@@ -139,7 +138,6 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
                     return
                 }
                 self?.onIngest([ingest])
-                HapticFeedback.medium()
             }
         }
     }

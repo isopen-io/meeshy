@@ -32,7 +32,7 @@ describe('les services tiers intégrés dans les textes légaux', () => {
 
   test('la date des deux textes et la version des CGU avancent ensemble', () => {
     expect(PAGE_TERMS.mention).toBe('Dernière mise à jour : 24 décembre 2026');
-    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 15 décembre 2026');
+    expect(PAGE_PRIVACY.mention).toBe('Dernière mise à jour : 25 décembre 2026');
     expect(CURRENT_TERMS_VERSION).toBe('2026-12-24');
   });
 });

@@ -5,6 +5,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -67,7 +68,7 @@ function makePrisma(users: any[] = []) {
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn<any>(async () => []) },
     userPreference: { findMany: jest.fn<any>(async () => []) },
-    user: {
+    user: withBlockRawRead({
       // Le double DISTINGUE « qui m'a bloqué ? » (`blockedUserIds: { has }`,
       // la requête POSITIVE de `blockedIdsAroundViewer`) des CANDIDATS du
       // carnet — un double qui rend les mêmes lignes aux deux ferait passer
@@ -76,7 +77,7 @@ function makePrisma(users: any[] = []) {
         args?.where?.blockedUserIds ? [] : users
       ),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-    },
+    }),
   } as any;
 }
 
@@ -434,13 +435,13 @@ describe('POST /users/me/contacts/match — gate de présence', () => {
 describe('POST /users/me/contacts/match — database error', () => {
   it('returns 500 when the query fails', async () => {
     const prisma = {
-      user: {
+      user: withBlockRawRead({
         findMany: jest.fn<any>().mockRejectedValue(new Error('DB down')),
         // `blockedIdsAroundViewer` lit AUSSI la ligne du demandeur : sans
         // cette moitié, le double lève une `TypeError` au lieu de l'erreur de
         // base qu'on veut éprouver.
         findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-      },
+      }),
     } as any;
     const { app } = await buildApp({ prisma });
     const res = await app.inject({

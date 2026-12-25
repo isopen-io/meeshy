@@ -1,5 +1,5 @@
 import XCTest
-import CoreGraphics
+import SwiftUI
 @testable import Meeshy
 
 /// Les lois de la Galerie du panneau d'ajout : le cercle sélectionne sans
@@ -96,6 +96,34 @@ final class RecentMediaGridLawsTests: XCTestCase {
         XCTAssertFalse(RecentMediaBandLaw.shows(selectionActive: false, expanded: false))
         XCTAssertTrue(RecentMediaBandLaw.shows(selectionActive: true, expanded: false))
         XCTAssertTrue(RecentMediaBandLaw.shows(selectionActive: false, expanded: true))
+    }
+
+    /// #26511 : ce qui se tient à droite de la recherche prend la place de la densité.
+    func test_band_densityYieldsToWhatStandsRightOfTheSearch() {
+        XCTAssertTrue(RecentMediaBandLaw.showsDensity(selectionActive: false, hasVerb: false))
+        XCTAssertFalse(RecentMediaBandLaw.showsDensity(selectionActive: true, hasVerb: false))
+        XCTAssertFalse(RecentMediaBandLaw.showsDensity(selectionActive: false, hasVerb: true))
+    }
+
+    /// #26511 : la sélection reste À DROITE de la recherche, sur une seule rangée, de l'iPhone étroit au très grand texte.
+    @MainActor
+    func test_band_selection_staysOnOneRow() {
+        for width in [320, 402] as [CGFloat] {
+            for size in [DynamicTypeSize.large, .accessibility3] {
+                XCTAssertEqual(bandHeight(selected: 12, width: width, size: size),
+                               bandHeight(selected: 0, width: width, size: size), accuracy: 1, "\(width) pt, \(size)")
+            }
+        }
+    }
+
+    @MainActor
+    private func bandHeight(selected: Int, width: CGFloat, size: DynamicTypeSize) -> CGFloat {
+        let session = RecentMediaGridSession()
+        (0..<selected).forEach { session.selection.tapCircle("m\($0)") }
+        let wiring = RecentMediaGridBandWiring(session: session, expanded: true, offersKernel: true, sendsSelection: true,
+                                               onSearch: { _ in }, collections: [])
+        let host = UIHostingController(rootView: RecentMediaGridBand(wiring: wiring, tint: .indigo).dynamicTypeSize(size))
+        return host.sizeThatFits(in: CGSize(width: width, height: 1_000)).height
     }
 
     func test_stripHeader_yieldsToTheBand_whenThePanelServesIt() {

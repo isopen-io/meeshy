@@ -31,7 +31,7 @@ const makePrisma = () => {
       findFirst: jest.fn(async () => null),
       count: jest.fn(async () => 0),
       groupBy: jest.fn(async () => []),
-      upsert: jest.fn(async () => ({
+      create: jest.fn(async () => ({
         id: REACTION_ID,
         messageId: MESSAGE_ID,
         participantId: PARTICIPANT_ID,
@@ -42,7 +42,7 @@ const makePrisma = () => {
       deleteMany: jest.fn(async () => ({ count: 1 })),
     },
     conversation: { update: conversationUpdate, updateMany: conversationUpdateMany },
-    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
   };
   return { prisma, conversationUpdate, conversationUpdateMany };
 };

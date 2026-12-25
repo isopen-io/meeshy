@@ -20,7 +20,8 @@ import {
   isNotificationRevocationPush,
   NOTIFICATION_REVOCATION_TTL_MS,
 } from './notifications/notificationRevocationPush';
-import { applyUserPreferences, isCallPushDataType } from './push-delivery-preferences';
+import type { NotificationPreference } from '@meeshy/shared/types/preferences';
+import { applyUserPreferences, isCallPushDataType, type PushUnread } from './push-delivery-preferences';
 import { pushPayloadForToken, pushRoutingClientOf, tokenRendersPushFromData, tokenRoutesPushType } from './push-type-routing';
 import { apnsThreadIdOf, loggableCollapseId } from './notifications/push-thread';
 import { isBadgeSyncPush } from './notifications/badgeSyncPush';
@@ -146,6 +147,10 @@ export interface SendPushOptions {
   // except the `notification_revoked` control push, classified by its DATA
   // TYPE and governed by no preference at all (see `applyUserPreferences`).
   bypassDnd?: boolean;
+  /** Le non-lu, calculé SEULEMENT si un appareil peut recevoir ce push (#26453). */
+  unread?: () => Promise<PushUnread>;
+  /** Les préférences que le producteur vient de lire pour ce destinataire : elles ne sont pas relues. */
+  preferences?: NotificationPreference;
 }
 
 // ============================================
@@ -190,6 +195,7 @@ export class PushNotificationService {
   private apnsClientProduction: any = null;
   private apnsClientSandbox: any = null;
   private initialized = false;
+  private initializing: Promise<void> | null = null;
 
   // Circuit breakers prevent hammering FCM/APNs during outages.
   // OPEN after 5 consecutive failures; recovers after 60s with 2 probe successes.
@@ -237,13 +243,14 @@ export class PushNotificationService {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
-  /**
-   * Initialize push notification providers
-   * Called lazily on first use
-   */
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
+  /** Ouvre les transports au premier envoi. Les envois qui arrivent pendant l'ouverture l'attendent, ils ne la rejouent pas. */
+  initialize(): Promise<void> {
+    if (this.initialized) return Promise.resolve();
+    this.initializing ??= this.openTransports().finally(() => { this.initializing = null; });
+    return this.initializing;
+  }
 
+  private async openTransports(): Promise<void> {
     if (!config.enabled) {
       pushLogger.info('Push notifications disabled');
       this.initialized = true;
@@ -333,13 +340,6 @@ export class PushNotificationService {
 
     const { userId, types, platforms } = options;
 
-    const preferredPayload = await applyUserPreferences(this.prisma, options);
-    if (!preferredPayload) {
-      pushLogger.info('Push blocked by user preferences', { userId });
-      return [];
-    }
-    const effectivePayload = withoutCipherKeyMaterial(preferredPayload);
-
     // The `ENABLE_VOIP_PUSH` kill switch must gate every path that can reach
     // a `voip` token, not just a narrow helper — the real incoming-call push
     // (CallEventsHandler) calls sendToUser({ types: ['voip'] }) directly.
@@ -385,13 +385,21 @@ export class PushNotificationService {
 
     // #10267 — un type neuf ne part que vers les appareils qui savent l'ouvrir (`push-type-routing.ts`). Un jeton
     // PushToTalk (#17142) n'est enregistré QUE par un client qui sait le traiter : il porte sa capacité.
-    const pushType = effectivePayload.data?.type;
+    const pushType = options.payload.data?.type;
     const tokens = liveTokens.filter((token) => token.type === 'pushtotalk' || tokenRoutesPushType(token, pushType));
 
     if (tokens.length === 0) {
       pushLogger.debug('No active tokens found for user', { userId, pushType, excluded: activeTokens.length });
       return [];
     }
+
+    // Après les jetons (#26453) : préférences et non-lu ne se lisent que pour un appareil qui existe.
+    const preferredPayload = await applyUserPreferences(this.prisma, options);
+    if (!preferredPayload) {
+      pushLogger.info('Push blocked by user preferences', { userId });
+      return [];
+    }
+    const effectivePayload = withoutCipherKeyMaterial(preferredPayload);
 
     // Fan out to every device token in parallel: a user's devices are
     // independent, and each provider call is wrapped in a CircuitBreaker with a
@@ -971,7 +979,7 @@ export class PushNotificationService {
   }
 }
 
-// Singleton instance
+/** Le seul exemplaire de la passerelle : ses disjoncteurs sont ceux que l'écran d'administration montre (#26468). */
 let pushNotificationServiceInstance: PushNotificationService | null = null;
 
 export function getPushNotificationService(prisma: PrismaClient): PushNotificationService {

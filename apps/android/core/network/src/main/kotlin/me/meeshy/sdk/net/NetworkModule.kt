@@ -73,6 +73,13 @@ internal object NetworkModule {
 
     @Provides
     @Singleton
+    fun providesServedKernelMemory(
+        @ApplicationContext context: Context,
+        config: MeeshyConfig,
+    ): ServedKernelMemory = SharedPrefsServedKernelMemory(context, config.serverOrigin)
+
+    @Provides
+    @Singleton
     fun providesTokenStore(
         @TokenVault store: SecureStore,
         @SecretVault profileStore: SecureStore,

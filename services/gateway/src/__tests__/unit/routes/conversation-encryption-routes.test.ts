@@ -155,6 +155,7 @@ function makePrisma(opts: {
       findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) => where.userId.in.map((userId) => ({ userId }))),
     },
     participant: {
+      findMany: jest.fn(async () => []),
       findFirst: jest.fn().mockResolvedValue(senderParticipant),
     },
     message: {

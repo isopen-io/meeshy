@@ -24,6 +24,7 @@ import type { BatteryContextReader, BatteryReaderContext } from '../battery/batt
 import type { BatteryCache } from '../battery/batteryStore';
 import { ReachabilityBusyError, withCacheLock } from '../phoneReachability/phoneReachabilityStore';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import { localTimeAllowedAmong, localTimeCandidatesOf, localTimeFormerPeersOf, type LocalTimeDb } from './localTimeAccess';
 
 export type LocalTimeCache = Pick<BatteryCache, 'addMember' | 'removeMember' | 'members' | 'get' | 'del' | 'setnx'>;
@@ -149,11 +150,12 @@ export async function reportLocalTime(deps: LocalTimeRelayDeps, params: { readon
  * effacer), et un verrou resté pris le tait plutôt que de servir à côté du registre.
  */
 export async function localTimeSnapshotFor(deps: LocalTimeRelayDeps, readerId: string): Promise<LocalTimeSnapshot> {
-  const candidates = await localTimeCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await localTimeCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await localTimeAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const allowed = [...(await localTimeAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   if (allowed.length === 0) return { items: [] };
-  const rows = (await deps.prisma.user.findMany({
+  const rows = (await reads.user.findMany({
     where: { id: { in: allowed } },
     select: { id: true, deviceTimeZone: true, localTimeSharingDisabledAt: true, ...ACCOUNT_STATE_SELECT },
   })) as unknown as ReadonlyArray<EmitterRow & { readonly id: string }>;

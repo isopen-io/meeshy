@@ -45,6 +45,11 @@ extension ConversationComposerState {
         RecentMediaAttachmentLink.attachedAssetIds(links: sourcePieceLinks, liveAttachmentIds: liveAttachmentIds)
     }
 
+    /// Une pièce tirée d'une publication, la mienne ou celle que j'ai republiée.
+    func isFromPublication(_ attachmentId: String) -> Bool {
+        sourcePieceLinks[attachmentId]?.hasPrefix(SourcePieceKey.scene("").rawValue) ?? false
+    }
+
     /// Les pièces de la zone venues du média Meeshy `key`.
     func sourcePieceAttachmentIds(for key: String) -> [String] {
         let live = Set(liveAttachmentIds)

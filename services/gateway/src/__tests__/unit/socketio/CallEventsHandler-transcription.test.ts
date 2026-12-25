@@ -65,6 +65,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS, CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withCallRoster } from '../../helpers/call-roster-double';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -207,7 +208,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       });
       const { socket, handlers, roomEmit } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
       await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](VALID_SEGMENT);
@@ -221,7 +222,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       const prisma = makePrisma();
       const { socket, handlers, roomEmit, directEmit } = makeSocket();
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
       await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](VALID_SEGMENT);
@@ -247,7 +248,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       roomEmit = r;
       directEmit = d;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
       await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](VALID_SEGMENT);
@@ -302,7 +303,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
             activeCallSessionWithUser(SPEAKER_ID, { username: 'alice', displayName: 'Alice Doe' })
         )
       );
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
       const run = () =>
         handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](overrides.payload ?? VALID_SEGMENT);
@@ -393,7 +394,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       const { socket, handlers, roomEmit: r } = makeSocket();
       roomEmit = r;
 
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
       await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](SPOOFED_SEGMENT);
@@ -421,7 +422,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       const callService = makeCallService(
         jest.fn<any>().mockResolvedValue({ participants: [] })
       );
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
       await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](VALID_SEGMENT);
@@ -459,7 +460,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
         roomEmit = r;
         directEmit = d;
 
-        const handler = new CallEventsHandler(prisma, makeCallService());
+        const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
         handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
 
         await handlers[CALL_EVENTS.TRANSCRIPTION_SEGMENT](VALID_SEGMENT);
@@ -484,7 +485,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
         transcriptionCreate,
       });
       const { socket, handlers, roomEmit } = makeSocket();
-      const handler = new CallEventsHandler(prisma, makeCallService());
+      const handler = new CallEventsHandler(...withCallRoster(prisma, makeCallService()));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
       return { handlers, roomEmit, transcriptionCreate };
     }
@@ -542,7 +543,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       const callService = makeCallService(
         jest.fn<any>().mockResolvedValue(overrides.callSession ?? activeCallSession(SPEAKER_ID))
       );
-      const handler = new CallEventsHandler(prisma, callService);
+      const handler = new CallEventsHandler(...withCallRoster(prisma, callService));
       handler.setupCallEvents(socket as any, {} as any, () => SPEAKER_ID);
       return { socket, handlers, roomEmit, directEmit };
     }
@@ -619,7 +620,7 @@ describe('CallEventsHandler — call:transcription-segment relay', () => {
       roomEmit = r;
       directEmit = d;
 
-      const handler = new CallEventsHandler(prisma);
+      const handler = new CallEventsHandler(withCallRoster(prisma, { getCallSession: mockGetCallSession })[0]);
       // getUserId returns undefined → anonymous / unauthenticated
       handler.setupCallEvents(socket as any, {} as any, () => undefined);
 

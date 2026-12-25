@@ -13,11 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -46,6 +48,8 @@ class KernelViewModel @Inject constructor(
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
+    private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
+    private val position: KernelPositionSource = KernelPositionSource { null },
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -59,7 +63,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()))
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(account.current()), openVaults = openVaults, elapsed = clock::elapsed, lastPosition = position::lastKnown, preparePosition = position::prepare)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -70,7 +74,7 @@ class KernelViewModel @Inject constructor(
     /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
     private suspend fun expireGrace(vault: KernelVault) {
         while (viewModelScope.isActive) {
-            val wait = vault.nextGraceDeadline()?.let { (it - clock.now()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            val wait = vault.graceLeftMs()?.coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS)
             delay(wait ?: GRACE_TICK_MS)
             vault.expireCategoryGrace()
         }
@@ -93,7 +97,7 @@ class KernelViewModel @Inject constructor(
      */
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
 
-    suspend fun changeVaultCode(code: String): Boolean = vault?.changeVaultCode(code) ?: false
+    suspend fun changeVaultCode(code: String, kind: KernelCodeKind?): Boolean = vault?.changeVaultCode(code, kind) ?: false
 
     suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = vault?.setOwnCode(code, category) ?: false
 
@@ -101,9 +105,11 @@ class KernelViewModel @Inject constructor(
 
     suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
 
+    suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
+
     suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
-    suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun create(code: String, kind: KernelCodeKind?): KernelCreateOutcome = vault?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
     suspend fun unlock(code: String, category: KernelCategory?, warmsRecents: Boolean): KernelUnlockOutcome? =
         vault?.unlock(code, category, warmsRecents)
@@ -116,7 +122,7 @@ class KernelViewModel @Inject constructor(
         vault?.library?.loadEntries(category)
     }
 
-    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.library?.content(entry, progress)
+    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.read(entry, progress)
 
     fun delete(entries: List<KernelEntry>): Job = viewModelScope.launch {
         val library = vault?.library ?: return@launch
@@ -147,9 +153,9 @@ class KernelViewModel @Inject constructor(
         vault?.leave()
     }
 
-    /** L'écran a quitté la composition sans la croix (recréation de l'activité) : sortir, puis relire la porte. */
-    fun screenLeft() {
-        vault?.screenLeft()
+    /** L'écran a quitté la composition sans la croix (onglet, recréation de l'activité) : sortir, puis relire la porte. */
+    fun screenLeft(isRecreating: Boolean) {
+        vault?.screenLeft(isRecreating)
     }
 
     override fun onCleared() {

@@ -80,6 +80,7 @@ nonisolated enum ComposerAutosaveCodec {
             },
             fileAliases: aliases.isEmpty ? nil : aliases,
             commentsDisabled: state.commentsDisabled ? true : nil,
+            allowKeeping: state.allowKeeping ? true : nil,
             soundExtractionChoice: state.soundExtractionChoice
         )
         return ComposerAutosaveWrite(snapshot: snapshot, files: files, bitmaps: table.bitmaps, blobs: blobs)
@@ -148,6 +149,7 @@ nonisolated enum ComposerAutosaveCodec {
                     }
             },
             commentsDisabled: snapshot.commentsDisabled ?? false,
+            allowKeeping: snapshot.allowKeeping ?? false,
             soundExtractionChoice: snapshot.soundExtractionChoice
         )
     }

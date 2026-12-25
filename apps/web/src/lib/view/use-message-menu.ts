@@ -56,6 +56,7 @@ import { contentExitOf, exitOffers } from './content-exit';
 import { doubleTapReactable } from './double-tap';
 import { admitForward, forwardRefusalOf, forwardRequestOf, type ForwardRefusal } from './forward';
 import { useLongPress, type LongPressAnchor } from './long-press';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { PIECE_ATTRIBUTE, pieceIdAt, soleSaveablePieceOf, targetedPieceOf } from './message-piece';
 import { prewarmPieceReaction, usePieceMenu, type PieceMenuData } from './use-piece-menu';
 import { copyPlainText } from './copy-text';
@@ -300,6 +301,7 @@ export function useMessageMenu(params: {
   /* LES LIBELLÉS D'UNE PIÈCE (#9907) arrivent avec le fil, hors du catalogue d'interface. */
   useEffect(() => {
     void loadMessagePiecesCatalog(currentInterfaceLanguage()).catch(() => undefined);
+    void kernelOffer.prepare();
   }, []);
 
   /** LE FAVORI (#7378) — l'état CONNU dès l'ouverture du fil, offert par « Plus… » (`use-message-star.ts`). */
@@ -733,10 +735,10 @@ export function useMessageMenu(params: {
       }
       /* « ENREGISTRER » (#10599) — la pièce unique, par la porte du menu d'une
          pièce (`pieceSave`) : une seule écriture du téléchargement. */
-      if (id === 'save') {
+      if (id === 'save' || id === 'keep') {
         const message = messageOf(messageId);
         const sole = message === undefined ? null : soleSaveablePieceOf(message, Date.now());
-        if (sole !== null) onPieceAction(messageId, sole.id, 'pieceSave');
+        if (sole !== null) onPieceAction(messageId, sole.id, id === 'keep' ? 'pieceKeep' : 'pieceSave');
         return;
       }
       if (id === 'export' || id === 'exportQuick' || id === 'exportDiscussion') {
@@ -915,6 +917,7 @@ export function useMessageMenu(params: {
       discussionImageable: discussionImageableOf(menuTarget.messageId),
       canEdit: editOf(menuTarget.messageId) !== null,
       canSave: soleSaveablePieceOf(message, Date.now()) !== null,
+      canKeep: kernelOffer.isOffered(),
       ...stickerContextOf(message, stickerLibrary),
       buildsSticker: buildSubjectOf(message) !== null,
     };

@@ -29,7 +29,7 @@ ZERO ATRITO
 • Widgets, Siri, compartilhamento a partir de qualquer app
 
 PRIVADO POR CONSTRUÇÃO
-• Mensagens diretas com criptografia de ponta a ponta
+• Criptografia de ponta a ponta, à escolha em cada conversa
 • A transcrição de voz pode ser feita diretamente no seu aparelho
 • Bloqueie suas conversas sensíveis com o Face ID
 • Seus dados são seus: exporte ou apague quando quiser. Zero anúncios.

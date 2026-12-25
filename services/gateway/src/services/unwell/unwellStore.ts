@@ -10,6 +10,8 @@ import { UNWELL_CONFIG } from '@meeshy/shared/types/unwell';
 import { unwellEndsAt, type UnwellRecord } from '@meeshy/shared/utils/unwell';
 import { openSecret, sealedPseudonym, sealSecret } from '../../utils/secret-at-rest';
 import { withCacheLock, type ReachabilityCache } from '../phoneReachability/phoneReachabilityStore';
+import { parseOwed, type OwedAlert } from '../relations/alertResend';
+import { sealedRegister } from '../relations/sealedRegister';
 
 export type UnwellCache = ReachabilityCache;
 
@@ -18,7 +20,12 @@ export type StoredUnwell = UnwellRecord & {
   readonly servedTo: readonly string[];
   /** Ceux parmi `servedTo` à qui le push a VRAIMENT été émis : eux seuls reçoivent la levée de la bannière. */
   readonly pushedTo: readonly string[];
+  /** Ceux prévenus à la déclaration à qui le push reste dû ; vide au-delà du plafond quotidien, où rien n'est poussé. */
+  readonly owed: readonly OwedAlert[];
 };
+
+/** Les comptes dont une déclaration reste due à quelqu'un : ce que le balayage relit. */
+export const owedUnwells = sealedRegister({ setKey: 'unwell:owed', whoPrefix: 'unwell:owed-who:', whoContext: 'Unwell.owed', purpose: 'unwell.owed' });
 
 const id = (userId: string): string => userId.toLowerCase();
 const nameOf = (userId: string): string => sealedPseudonym('unwell.key', userId);
@@ -58,11 +65,14 @@ export async function readUnwell(cache: UnwellCache, userId: string): Promise<St
   const value = await readSealed(cache, stateKey(userId), contextOf(userId));
   const declaredAt = isRecord(value) ? text(value.declaredAt) : null;
   if (!isRecord(value) || declaredAt === null) return null;
-  return { declaredAt, servedTo: ids(value.servedTo), pushedTo: ids(value.pushedTo) };
+  const owed = Array.isArray(value.owed) ? value.owed.map(parseOwed).filter((entry): entry is OwedAlert => entry !== null) : [];
+  return { declaredAt, servedTo: ids(value.servedTo), pushedTo: ids(value.pushedTo), owed };
 }
 
+/** L'état s'efface, et le compte sort du suivi des renvois : rien de la déclaration ne reste au repos. */
 export async function clearUnwell(cache: UnwellCache, userId: string): Promise<void> {
   await cache.del(stateKey(userId));
+  await owedUnwells.remove(cache, userId).catch(() => undefined);
 }
 
 /** Les déclarations poussées des dernières 24 h, pour le plafond anti-abus. */

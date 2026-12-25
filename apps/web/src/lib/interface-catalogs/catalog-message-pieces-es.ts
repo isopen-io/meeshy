@@ -60,6 +60,7 @@ const es = {
   'message.report.title': 'Denunciar este mensaje',
   'message.menu.retry': 'Reintentar',
   'message.menu.discard': 'Descartar',
+  'message.menu.keep': 'Añadir al Kernel',
   'message.send.discarded': 'Mensaje descartado',
   'message.send.discarded.uncertain': 'Descartado en este dispositivo: puede que ya se haya entregado',
   'message.menu.e2eeAbsent': 'Cifrado de extremo a extremo: sin reacción ni fijado aquí, sin transcripción ni análisis',

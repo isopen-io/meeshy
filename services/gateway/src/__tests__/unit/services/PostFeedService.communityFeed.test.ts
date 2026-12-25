@@ -1,3 +1,4 @@
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
 
@@ -34,10 +35,10 @@ function makePrisma(options: {
     communityMember: {
       findFirst: jest.fn<() => Promise<unknown>>().mockResolvedValue(options.activeMember ? { id: 'm1' } : null),
     },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn<() => Promise<unknown>>().mockResolvedValue({ blockedUserIds: [...(options.blockedByViewer ?? [])] }),
       findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue((options.blockersOfViewer ?? []).map((id) => ({ id }))),
-    },
+    }),
   };
 }
 

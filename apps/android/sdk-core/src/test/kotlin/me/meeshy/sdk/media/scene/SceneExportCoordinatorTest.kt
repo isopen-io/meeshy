@@ -60,11 +60,12 @@ class SceneExportCoordinatorTest {
         gallery: CaptureGallery = FakeGallery(),
         report: (Throwable) -> Unit = {},
         proof: SceneExportProof = SceneExportProof.NONE,
+        directory: File = folder.newFolder(),
     ) =
         SceneExportCoordinator(
             runner = runner,
             gallery = gallery,
-            tempDirectory = folder.newFolder(),
+            tempDirectory = directory,
             scope = this,
             dispatcher = StandardTestDispatcher(testScheduler),
             nowMillis = { 1_700_000_000_000L },
@@ -161,6 +162,17 @@ class SceneExportCoordinatorTest {
         assertThat(folder.root.walkTopDown().filter { it.isFile }.toList()).isEmpty()
     }
 
+    /** #22821 : l'annulation qui tombe entre la fin du moteur et la remise laissait le rendu sur l'appareil. */
+    @Test
+    fun `annuler a la derniere image efface aussi un rendu complet`() = runTest {
+        lateinit var c: SceneExportCoordinator
+        c = coordinator(FakeRunner(), proof = SceneExportProof { c.cancel() })
+        c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
+        advanceUntilIdle()
+        assertThat(c.state.value).isEqualTo(SceneExportState.Idle)
+        assertThat(folder.root.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+    }
+
     @Test
     fun `un second export pendant le bake est ignore`() = runTest {
         val gate = CompletableDeferred<Unit>()
@@ -243,17 +255,90 @@ class SceneExportCoordinatorTest {
     }
 
     @Test
-    fun `remis a une autre appli, le fichier reste et le prochain export balaie le dossier`() = runTest {
-        val c = coordinator(FakeRunner())
+    fun `remis a une autre appli, le fichier survit au prochain export, de cet ecran ou d un autre`() = runTest {
+        val directory = folder.newFolder()
+        val c = coordinator(FakeRunner(), directory = directory)
         c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
         advanceUntilIdle()
         val shared = File((c.state.value as SceneExportState.Ready).path)
         c.handedOver()
         assertThat(c.state.value).isEqualTo(SceneExportState.Idle)
-        assertThat(shared.exists()).isTrue()
+
+        val other = coordinator(FakeRunner(), directory = directory)
+        listOf(c, other).forEach { it.export(SceneExportDestination.SHARE) { out, _ -> job(out) } }
+        advanceUntilIdle()
+
+        assertThat(shared.readText()).isEqualTo("complet")
+        val paths = listOf(c, other).map { (it.state.value as SceneExportState.Ready).path } + shared.path
+        assertThat(paths.toSet()).hasSize(3)
+    }
+
+    @Test
+    fun `une course finie ne laisse aucun dossier derriere elle`() = runTest {
+        val directory = folder.newFolder()
+        val c = coordinator(FakeRunner(), directory = directory)
         c.export(SceneExportDestination.GALLERY) { out, _ -> job(out) }
         advanceUntilIdle()
-        assertThat(shared.exists()).isFalse()
+        assertThat(directory.listFiles()).isEmpty()
+
+        c.acknowledge()
+        c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
+        advanceUntilIdle()
+        c.finishSharing()
+        assertThat(directory.listFiles()).isEmpty()
+    }
+
+    @Test
+    fun `au lancement partent les courses d avant ce processus, au changement de compte toutes`() {
+        val cache = folder.newFolder()
+        val runs = listOf("vieille" to 1_000L, "vivante" to 9_000L).map { (name, at) ->
+            File(SceneExportFiles.directory(cache), name).apply { mkdirs(); File(this, "scene.mp4").writeText("x"); setLastModified(at) }
+        }
+
+        SceneExportFiles.sweepOrphans(cache, processStartedAt = 5_000L)
+        assertThat(runs.map { it.exists() }).containsExactly(false, true).inOrder()
+
+        SceneExportFiles.sweep(cache)
+        assertThat(runs.last().exists()).isFalse()
+    }
+
+    /** Une appli qui reste ouverte des jours ne garde pas en clair chaque rendu partagé. */
+    @Test
+    fun `un nouvel export efface les rendus partages depuis plus d une heure, jamais un plus jeune`() = runTest {
+        val directory = folder.newFolder()
+        val now = 1_700_000_000_000L
+        val runs = listOf("oublie" to 3_600_001L, "partage" to 3_599_000L).map { (name, age) ->
+            File(directory, name).apply {
+                mkdirs()
+                File(this, "scene.mp4").apply { writeText("x") }.setLastModified(now - age)
+                setLastModified(now - age)
+            }
+        }
+        val growing = File(directory, "ecriture").apply {
+            mkdirs()
+            File(this, "scene.mp4").apply { writeText("x") }.setLastModified(now)
+            setLastModified(now - 7_200_000L)
+        }
+
+        coordinator(FakeRunner(), directory = directory).export(SceneExportDestination.GALLERY) { out, _ -> job(out) }
+        advanceUntilIdle()
+
+        assertThat((runs + growing).map { it.exists() }).containsExactly(false, true, true).inOrder()
+    }
+
+    /** « Réessayer » reste offert tant que le toast n'est pas fermé, l'appli eût-elle dormi des heures. */
+    @Test
+    fun `un rendu prete au Kernel echappe a l age jusqu a ce qu on le rende`() {
+        val directory = folder.newFolder()
+        val rendered = File(File(directory, "pret").apply { mkdirs() }, "scene.mp4").apply { writeText("x") }
+        val later = System.currentTimeMillis() + 10 * SceneExportFiles.MAX_AGE_MILLIS
+        SceneExportFiles.lend(rendered)
+
+        SceneExportFiles.sweepExpired(directory, later)
+        assertThat(rendered.exists()).isTrue()
+
+        SceneExportFiles.discard(rendered)
+        assertThat(directory.listFiles()).isEmpty()
     }
 
     @Test

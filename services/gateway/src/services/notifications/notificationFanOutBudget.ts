@@ -1,3 +1,5 @@
+import { mapWithConcurrency, settleWithConcurrency } from '@meeshy/shared/utils/concurrency';
+
 /**
  * **COMBIEN DE CRÉATIONS DE NOTIFICATION EN VOL À LA FOIS** — la borne, et la
  * mesure qui la justifie, pour TOUS les éventails (#10819, #17081).
@@ -29,3 +31,16 @@
  * avant d'ajuster cette borne.
  */
 export const NOTIFICATION_FANOUT_CONCURRENCY = 16;
+
+/**
+ * Joue des créations PRÉPARÉES (`() => createNotification(…)`), jamais plus que
+ * la borne à la fois ; un échec n'emporte pas les suivantes.
+ */
+export async function settleFanOut(creations: ReadonlyArray<() => Promise<unknown>>): Promise<void> {
+  await settleWithConcurrency(creations, NOTIFICATION_FANOUT_CONCURRENCY, (create) => create());
+}
+
+/** Une création par destinataire, sous la même borne ; les résultats suivent l'ordre des destinataires. */
+export function mapFanOut<T, R>(recipients: readonly T[], create: (recipient: T) => Promise<R>): Promise<R[]> {
+  return mapWithConcurrency(recipients, NOTIFICATION_FANOUT_CONCURRENCY, create);
+}

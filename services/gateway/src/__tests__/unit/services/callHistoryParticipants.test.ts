@@ -15,7 +15,8 @@ import { resolveGroupCallParticipants } from '../../../services/calls/callHistor
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { PresenceViewer } from '../../../services/PresenceVisibilityService';
 import type { RosterCall } from '../../../services/calls/answeredCallRoster';
-import { findManyIn, type MongoDocument } from '../../helpers/mongo-where';
+import { callJournalWorld } from '../../helpers/call-journal-world';
+import type { MongoDocument } from '../../helpers/mongo-where';
 
 type FindMany = (args?: unknown) => Promise<unknown>;
 
@@ -23,8 +24,6 @@ const READER = '507f1f77bcf86cd799439022';
 const VIEWER: PresenceViewer = { userId: READER, role: 'USER' };
 
 const rosterRow = (callSessionId: string, participant: Record<string, unknown>, line: Record<string, unknown> = {}): MongoDocument => ({ callSessionId, participant, ...line });
-/** Les lignes comme documents MongoDB : une clé `answeredAt` absente est absente, et le `where` est évalué. */
-const callParticipantDocuments = (rows: ReadonlyArray<MongoDocument>) => ({ findMany: findManyIn(rows).findMany });
 const ANSWERED_AT = new Date('2026-09-20T10:00:05Z');
 /** Un appel de groupe décroché ; `tracksAnswers` : au moins une de ses lignes porte la clé `answeredAt`. */
 const answered = (id: string, call: Partial<RosterCall> = {}): RosterCall => ({ id, answeredAt: ANSWERED_AT, duo: false, tracksAnswers: true, ...call });
@@ -117,61 +116,65 @@ describe('resolveGroupCallParticipants', () => {
 });
 
 describe('listCallHistory — participants d’un appel de groupe', () => {
-  const groupRow = {
-    id: 'call-g',
+  const HOUR = 3_600_000;
+  const startedAt = new Date(Date.now() - HOUR);
+  const answeredAt = new Date(startedAt.getTime() + 5_000);
+  const conversation = (type: 'group' | 'direct', others: readonly MongoDocument[]) => ({
+    type,
+    title: type === 'group' ? 'Équipe' : null,
+    avatar: null,
+    participants: [reader, ...others],
+  });
+  const groupCall = (id: string, participants: readonly MongoDocument[], extra: MongoDocument = {}): MongoDocument => ({
+    id,
     conversationId: 'conv-g',
     mode: 'sfu',
     status: 'ended',
     endReason: null,
     initiatorId: READER,
-    startedAt: new Date('2026-09-20T10:00:00Z'),
-    answeredAt: new Date('2026-09-20T10:00:05Z'),
-    endedAt: new Date('2026-09-20T10:10:00Z'),
+    startedAt,
+    answeredAt,
+    endedAt: new Date(startedAt.getTime() + 600_000),
     duration: 595,
     bytesSent: null,
     bytesReceived: null,
     metadata: { type: 'audio' },
-    conversation: { type: 'group', title: 'Équipe', avatar: null, participants: [{ id: 'p-reader' }] },
+    conversation: conversation('group', [alice]),
+    participants,
+    ...extra,
+  });
+  const line = (participant: MongoDocument, extra: MongoDocument = {}): MongoDocument => ({ participant, ...extra });
+  const itemOf = async (calls: readonly MongoDocument[], callId: string) => {
+    const page = await listCallHistory(callJournalWorld(calls).prisma, READER, { limit: 30, filter: 'all', viewer: VIEWER });
+    return page.items.find((item) => item.callId === callId);
   };
 
   it('porte les participants sur la ligne d’un appel de groupe, une liste vide pour un appel direct', async () => {
-    const directRow = { ...groupRow, id: 'call-d', conversationId: 'conv-d', conversation: { type: 'direct', title: null, avatar: null, participants: [{ id: 'p-reader' }] } };
-    const prisma = {
-      callSession: { findMany: jest.fn<FindMany>().mockResolvedValue([groupRow, directRow]) },
-      participant: { findMany: jest.fn<FindMany>().mockResolvedValue([]) },
-      callParticipant: callParticipantDocuments([rosterRow('call-g', alice)]),
-    } as unknown as PrismaClient;
-    const page = await listCallHistory(prisma, READER, { limit: 30, filter: 'all', viewer: VIEWER });
-    expect(page.items.find((item) => item.callId === 'call-g')?.participants.map((p) => p.displayName)).toEqual(['alice-participant']);
-    expect(page.items.find((item) => item.callId === 'call-d')?.participants).toEqual([]);
+    const calls = [
+      groupCall('call-g', [line(alice)]),
+      groupCall('call-d', [line(alice)], { conversationId: 'conv-d', conversation: conversation('direct', [alice]) }),
+    ];
+    expect((await itemOf(calls, 'call-g'))?.participants.map((p) => p.displayName)).toEqual(['alice-participant']);
+    expect((await itemOf(calls, 'call-d'))?.participants).toEqual([]);
   });
 
+  const init = { id: 'p-init', userId: 'u-init', displayName: 'Init', avatar: null, user: null };
+
   it('#18242 — un membre qui a sonné puis refusé lit « manqué », jamais « entrant décroché »', async () => {
-    const karimCall = { ...groupRow, id: 'call-k', initiatorId: 'u-init' };
-    const init = { id: 'p-init', userId: 'u-init', displayName: 'Init', avatar: null, user: null };
-    const prisma = {
-      callSession: { findMany: jest.fn<FindMany>().mockResolvedValue([karimCall]) },
-      participant: { findMany: jest.fn<FindMany>().mockResolvedValue([]) },
-      callParticipant: callParticipantDocuments([
-        rosterRow('call-k', init, { role: 'initiator', answeredAt: ANSWERED_AT }),
-        rosterRow('call-k', alice, { role: 'participant', answeredAt: ANSWERED_AT }),
-        rosterRow('call-k', reader, { role: 'participant', answeredAt: null, leftAt: new Date('2026-09-20T10:00:02Z') }),
-      ]),
-    } as unknown as PrismaClient;
-    const page = await listCallHistory(prisma, READER, { limit: 30, filter: 'all', viewer: VIEWER });
-    expect(page.items.find((item) => item.callId === 'call-k')?.direction).toBe('missed');
+    const call = groupCall(
+      'call-k',
+      [
+        line(init, { role: 'initiator', answeredAt }),
+        line(alice, { role: 'participant', answeredAt }),
+        line(reader, { role: 'participant', answeredAt: null, leftAt: new Date(startedAt.getTime() + 2_000) }),
+      ],
+      { initiatorId: 'u-init' }
+    );
+    expect((await itemOf([call], 'call-k'))?.direction).toBe('missed');
   });
 
   it('#18242 — un membre qui a décroché lit « entrant »', async () => {
-    const awaCall = { ...groupRow, id: 'call-a', initiatorId: 'u-init' };
-    const prisma = {
-      callSession: { findMany: jest.fn<FindMany>().mockResolvedValue([awaCall]) },
-      participant: { findMany: jest.fn<FindMany>().mockResolvedValue([]) },
-      callParticipant: callParticipantDocuments([
-        rosterRow('call-a', reader, { role: 'participant', answeredAt: ANSWERED_AT }),
-      ]),
-    } as unknown as PrismaClient;
-    const page = await listCallHistory(prisma, READER, { limit: 30, filter: 'all', viewer: VIEWER });
-    expect(page.items.find((item) => item.callId === 'call-a')?.direction).toBe('incoming');
+    const call = groupCall('call-a', [line(reader, { role: 'participant', answeredAt })], { initiatorId: 'u-init' });
+    expect((await itemOf([call], 'call-a'))?.direction).toBe('incoming');
   });
 });

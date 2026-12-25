@@ -456,7 +456,7 @@ struct MediaComposerDoor: View {
                     composerMediaTexts: ComposerMediaTexts(alt: accessibility.mediaAlt ?? [:],
                                                            caption: accessibility.mediaCaption ?? [:]),
                     allowSoundExtraction: accessibility.allowSoundExtraction,
-                    alsoAsReel: accessibility.alsoAsReel
+                    alsoAsReel: accessibility.alsoAsReel, allowKeeping: accessibility.allowKeeping
                 )
                 // La publication accepte TOUJOURS : hors-ligne, elle part en
                 // file d'attente plutôt que de rester dans le composer.

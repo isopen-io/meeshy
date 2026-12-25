@@ -72,6 +72,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     userCommunityPreferences: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },
+    communityJoinRequest: { deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
     conversationShare: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },

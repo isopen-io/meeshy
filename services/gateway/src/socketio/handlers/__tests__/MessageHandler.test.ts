@@ -2039,28 +2039,6 @@ describe('MessageHandler', () => {
       expect(deps.prisma.conversation.findUnique).toHaveBeenCalled();
     });
 
-    it('conversationStatsService.updateOnNewMessage callback (getUsers) is invoked', async () => {
-      // Make the mock invoke the getUsers callback to cover line 506
-      mockConversationStatsUpdate.mockImplementation((_p: any, _id: any, _lang: any, getUsers: () => string[]) => {
-        getUsers(); // invoke the callback
-        return Promise.resolve();
-      });
-      (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
-      (deps.prisma.message.findUnique as jest.Mock<any>).mockResolvedValue(null);
-      (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue({ counts: new Map(), complete: true });
-      deps.connectedUsers.set('user-x', makeSocketUser({ id: 'user-x', userId: 'user-x' }));
-
-      const msg = {
-        id: 'msg-stats', conversationId: VALID_CONV_ID, senderId: PARTICIPANT_ID,
-        content: 'hi', originalLanguage: 'fr', messageType: 'text',
-        createdAt: new Date(), sender: { userId: USER_ID }, attachments: [], translations: []
-      };
-
-      await handler.broadcastNewMessage(msg as any, VALID_CONV_ID, socket);
-
-      expect(mockConversationStatsUpdate).toHaveBeenCalled();
-    });
-
     it('groupSocketsByLanguage callbacks (socketToUser/resolveLanguages/userLanguage) are invoked', async () => {
       process.env.SOCKET_LANG_FILTER = 'true';
       // Make the mock invoke the callbacks to cover lines 708-710

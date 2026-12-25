@@ -167,6 +167,10 @@ public object MeeshyChipRowRule {
      */
     public fun <T> revealTarget(order: List<T>, previous: Set<T>, current: Set<T>): T? =
         order.firstOrNull { it in current && it !in previous } ?: order.firstOrNull { it in current }
+
+    /** La pastille de la courante GLISSE quand l'hôte le demande, en choix simple seulement : plusieurs courantes ne partagent pas une pastille. */
+    public fun selectionGlides(requested: Boolean, mode: MeeshyChipRowMode): Boolean =
+        requested && (mode == MeeshyChipRowMode.Single || mode == MeeshyChipRowMode.SingleOrNone)
 }
 
 // endregion

@@ -1,9 +1,12 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -24,9 +27,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
+import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelLibraryState
@@ -35,6 +42,7 @@ import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.composer.ComposerConfirmationDialog
+import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyChip
@@ -42,6 +50,7 @@ import me.meeshy.ui.component.kit.MeeshyChipRow
 import me.meeshy.ui.component.kit.MeeshyChipRowLayout
 import me.meeshy.ui.component.kit.MeeshyChipRowMode
 import me.meeshy.ui.component.kit.MeeshyChipRowSurface
+import me.meeshy.ui.component.presentation.MeeshyCoverDialog
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -57,6 +66,7 @@ internal data class KernelHomeFacts(
     val statusReads: Int,
     /** Les dossiers dont des ajouts illisibles peuvent se retirer (#25158). */
     val discardable: Set<KernelCategory> = emptySet(),
+    val door: KernelDoorState = KernelDoorState(),
 )
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
@@ -70,7 +80,17 @@ internal class KernelHomeActions(
     val openSettings: () -> Unit,
     val exit: () -> Unit,
     val discardUnreadable: (KernelCategory) -> Unit = {},
+    val codePadShown: suspend () -> Unit = {},
 )
+
+/**
+ * Le Kernel ouvert pour CHOISIR (#24444, iOS `KernelRootView.Mode.pick`) : toucher montre l'élément avant de l'envoyer, un
+ * appui long en coche plusieurs, [cap] au plus, et [send] les remet à l'hôte. Rien ne s'y supprime d'une sélection.
+ */
+internal class KernelPick(val cap: Int, val send: (entries: List<KernelEntry>, decoded: Map<String, ByteArray>) -> Unit)
+
+/** Ce qu'on demande à supprimer : la sélection, qui s'achève alors, ou la ligne balayée, qui n'y touche pas. */
+private class DeleteAsk(val entries: List<KernelEntry>, val endsSelection: Boolean)
 
 /**
  * K2 / N7, miroir de `KernelHomeView` d'iOS (#23820, #23821, #23824) : des puces qui FILTRENT un seul contenu —
@@ -79,76 +99,152 @@ internal class KernelHomeActions(
  * long ouvre la sélection multiple, dans Récents comme dans chaque dossier ; une coche survit au changement de puce.
  */
 @Composable
-internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, actions: KernelHomeActions) {
+internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, actions: KernelHomeActions, pick: KernelPick? = null) {
     val haptics = rememberMeeshyHaptics()
     var shown by rememberSaveable { mutableStateOf(KernelHomeChip.HOME) }
     var selection by remember { mutableStateOf(KernelSelection()) }
     var viewing by remember { mutableStateOf<KernelEntry?>(null) }
-    var confirmingDelete by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf<DeleteAsk?>(null) }
+    val panelSearch = LocalComposerPanelPageSearch.current
+    val search = rememberKernelSearch(facts.library, facts.readable, chipTitle(shown))
     LaunchedEffect(facts.decodeKey) { actions.decodeEverything() }
+    val back = KernelBack.resolve(selecting = selection.isActive, shown = shown)
+    BackHandler(enabled = back != KernelBack.CLOSE) {
+        if (back == KernelBack.END_SELECTION) selection = selection.end() else shown = KernelHomeChip.HOME
+    }
 
-    val listed = KernelCategory.entries.flatMap { facts.library.entries[it].orEmpty() }
+    val picked = { selection.picked(KernelCategory.entries.flatMap { facts.library.entries[it].orEmpty() }) }
     val touch: (KernelEntry) -> Unit = { entry ->
-        when (KernelEntryTouch.resolve(picking = false, selecting = selection.isActive)) {
-            KernelEntryTouch.TOGGLE -> selection = selection.toggle(entry.id)
+        when (KernelEntryTouch.resolve(picking = pick != null, selecting = selection.isActive)) {
+            KernelEntryTouch.TOGGLE -> {
+                val next = selection.toggle(entry.id)
+                if (next == selection) haptics.warning() else selection = next
+            }
             KernelEntryTouch.VIEW, KernelEntryTouch.PREVIEW_TO_SEND -> viewing = entry
         }
     }
     val hold: (KernelEntry) -> Unit = { entry ->
         haptics.medium()
-        selection = selection.begin(entry.id)
+        selection = if (selection.isActive && entry.id !in selection) selection.toggle(entry.id) else selection.begin(entry.id, pick?.cap)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-            HomeChips(shown, onShow = { shown = it }, onSettings = actions.openSettings)
+            HomeChips(
+                shown.takeUnless { search?.isEverywhere == true },
+                onShow = {
+                    panelSearch?.onEverywhere?.invoke(false)
+                    shown = it
+                },
+                onSettings = actions.openSettings,
+            )
             Box(modifier = Modifier.weight(1f)) {
-                val folder = shown.folder
-                if (folder == null) {
-                    RecentsFeed(facts, selection, thumbnails, touch, hold)
-                } else {
-                    CategoryContent(folder, facts, selection, thumbnails, actions, touch, hold, onBack = { shown = KernelHomeChip.HOME })
-                }
+                val onBack = { shown = KernelHomeChip.HOME }
+                HomeContent(shown, facts, selection, thumbnails, actions, search, touch, hold, onSweep = { asked = DeleteAsk(listOf(it), endsSelection = false) }, onBack = onBack)
             }
-            if (selection.isActive) {
-                SelectionBar(
-                    count = selection.ids.size,
-                    onCancel = { selection = selection.end() },
-                    onDelete = { confirmingDelete = true },
-                )
-            } else {
-                MeeshyButton(
-                    title = stringResource(R.string.kernel_home_exit),
-                    onClick = actions.exit,
-                    kind = MeeshyButtonKind.Text,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding().padding(bottom = MeeshySpacing.sm),
-                )
-            }
+            HomeFoot(
+                selection = selection,
+                onCancel = { selection = selection.end() },
+                onDelete = { asked = DeleteAsk(picked(), endsSelection = true) },
+                onSend = pick?.let { choosing ->
+                    {
+                        val entries = picked()
+                        selection = selection.end()
+                        choosing.send(entries, emptyMap())
+                    }
+                },
+                onExit = actions.exit,
+            )
         }
-        viewing?.let { entry -> KernelViewer(entry, actions.read, onClose = { viewing = null }) }
+        viewing?.let { entry -> HomeViewer(entry, actions, pick) { viewing = null } }
     }
 
-    if (confirmingDelete) {
-        val count = selection.ids.size
-        ComposerConfirmationDialog(
-            title = pluralStringResource(R.plurals.kernel_selection_deleteQuestion, count, count),
-            destructiveLabel = stringResource(R.string.kernel_delete),
-            onDestructive = {
-                val picked = selection.picked(listed)
-                confirmingDelete = false
-                selection = selection.end()
-                actions.delete(picked)
+    asked?.let { ask ->
+        DeleteQuestion(
+            count = ask.entries.size,
+            onDelete = {
+                asked = null
+                if (ask.endsSelection) selection = selection.end()
+                actions.delete(ask.entries)
             },
-            safeLabel = stringResource(R.string.kernel_selection_cancel),
-            onSafe = { confirmingDelete = false },
-            onDismissRequest = { confirmingDelete = false },
+            onDismiss = { asked = null },
         )
     }
 }
 
+/** Ce que la puce choisie montre ; « Chercher partout » liste tous les dossiers ouverts, quelle que soit la puce. */
+@Composable
+private fun HomeContent(
+    shown: KernelHomeChip,
+    facts: KernelHomeFacts,
+    selection: KernelSelection,
+    thumbnails: KernelThumbnails,
+    actions: KernelHomeActions,
+    search: KernelSearch?,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+    onSweep: (KernelEntry) -> Unit,
+    onBack: () -> Unit,
+) {
+    val folder = shown.folder
+    when {
+        search?.isEverywhere == true -> {
+            val found = search.found()
+            if (found.isEmpty()) search.Nothing() else KernelEntryList(found, selection, onTouch, onHold, onDelete = onSweep)
+        }
+        folder == null -> RecentsFeed(facts, selection, thumbnails, search, onTouch, onHold)
+        else -> CategoryContent(folder, facts, selection, thumbnails, actions, search, onTouch, onHold, onSweep, onBack)
+    }
+}
+
+/** La barre de la sélection, ou « Sortir ». */
+@Composable
+private fun ColumnScope.HomeFoot(
+    selection: KernelSelection,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+    onSend: (() -> Unit)?,
+    onExit: () -> Unit,
+) {
+    if (selection.isActive) return SelectionBar(selection.ids.size, onCancel, onDelete, onSend)
+    MeeshyButton(
+        title = stringResource(R.string.kernel_home_exit),
+        onClick = onExit,
+        kind = MeeshyButtonKind.Text,
+        modifier = Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding().padding(bottom = MeeshySpacing.sm),
+    )
+}
+
+/** La visionneuse de l'accueil. Pour choisir, elle couvre l'écran — le panneau n'en est qu'un bout —, protégée des captures. */
+@Composable
+private fun HomeViewer(entry: KernelEntry, actions: KernelHomeActions, pick: KernelPick?, onClose: () -> Unit) {
+    if (pick == null) return KernelViewer(entry, actions.read, onClose)
+    MeeshyCoverDialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn),
+    ) {
+        KernelViewer(entry, actions.read, { dismiss() }, onSend = { plain ->
+            onClose()
+            pick.send(listOf(entry), plain?.let { mapOf(entry.id to it) }.orEmpty())
+        })
+    }
+}
+
+@Composable
+private fun DeleteQuestion(count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ComposerConfirmationDialog(
+        title = pluralStringResource(R.plurals.kernel_selection_deleteQuestion, count, count),
+        destructiveLabel = stringResource(R.string.kernel_delete),
+        onDestructive = onDelete,
+        safeLabel = stringResource(R.string.kernel_selection_cancel),
+        onSafe = onDismiss,
+        onDismissRequest = onDismiss,
+    )
+}
+
 /** Les puces qui filtrent défilent ; « Réglages », épinglée au bout, ouvre les réglages (miroir de `KernelHomeChipsBar`). */
 @Composable
-private fun HomeChips(shown: KernelHomeChip, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
+private fun HomeChips(shown: KernelHomeChip?, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
     val chips = KernelHomeChip.scrolling.map { MeeshyChip(id = it, title = chipTitle(it)) }
     val pinned = KernelHomeChip.pinned.map { MeeshyChip(id = it, title = chipTitle(it)) }
     Row(
@@ -158,7 +254,7 @@ private fun HomeChips(shown: KernelHomeChip, onShow: (KernelHomeChip) -> Unit, o
     ) {
         MeeshyChipRow(
             chips = chips,
-            selection = setOf(shown),
+            selection = setOfNotNull(shown),
             label = stringResource(R.string.kernel_home_chips),
             onChange = { _, tapped -> if (tapped.filters) onShow(tapped) },
             surface = MeeshyChipRowSurface.Theme,
@@ -191,6 +287,7 @@ private fun RecentsFeed(
     facts: KernelHomeFacts,
     selection: KernelSelection,
     thumbnails: KernelThumbnails,
+    search: KernelSearch?,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
 ) {
@@ -200,6 +297,10 @@ private fun RecentsFeed(
     when {
         entries.isEmpty() && waiting -> KernelTilePlaceholders()
         entries.isEmpty() -> KernelEmptyFolder()
+        search != null -> {
+            val found = search.found(entries)
+            if (found.isEmpty()) search.Nothing() else KernelEntryGrid(found, selection, thumbnails, onTouch, onHold)
+        }
         else -> KernelEntryGrid(
             entries = entries.take(window),
             selection = selection,
@@ -219,8 +320,10 @@ private fun CategoryContent(
     selection: KernelSelection,
     thumbnails: KernelThumbnails,
     actions: KernelHomeActions,
+    search: KernelSearch?,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onSweep: (KernelEntry) -> Unit,
     onBack: () -> Unit,
 ) {
     DisposableEffect(category) {
@@ -236,7 +339,9 @@ private fun CategoryContent(
             creationUnconfirmed = false,
             onUnlock = { code -> actions.unlockCategory(code, category) },
             onCancel = onBack,
+            door = facts.door,
             category = category,
+            onShown = actions.codePadShown,
         )
     }
     val unreadable = facts.library.unreadable[category].orEmpty().size
@@ -249,7 +354,7 @@ private fun CategoryContent(
             )
         }
         Box(modifier = Modifier.weight(1f)) {
-            FolderEntries(category, facts, hasUnreadable = unreadable > 0, selection, thumbnails, onTouch, onHold)
+            FolderEntries(category, facts, hasUnreadable = unreadable > 0, selection, thumbnails, search, onTouch, onHold, onSweep)
         }
     }
 }
@@ -261,39 +366,55 @@ private fun FolderEntries(
     hasUnreadable: Boolean,
     selection: KernelSelection,
     thumbnails: KernelThumbnails,
+    search: KernelSearch?,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onSweep: (KernelEntry) -> Unit,
 ) {
-    val entries = facts.library.entries[category]
+    val all = facts.library.entries[category]
+    val entries = all?.let { search?.found(it) ?: it }
     when {
         !entries.isNullOrEmpty() && KernelHomeChip.entries.first { it.folder == category }.showsGrid ->
             KernelEntryGrid(entries, selection, thumbnails, onTouch, onHold)
-        !entries.isNullOrEmpty() -> KernelEntryList(entries, selection, onTouch, onHold)
-        entries == null || category in facts.library.listing -> KernelTilePlaceholders()
+        !entries.isNullOrEmpty() -> KernelEntryList(entries, selection, onTouch, onHold, onDelete = onSweep)
+        !all.isNullOrEmpty() -> search?.Nothing()
+        all == null || category in facts.library.listing -> KernelTilePlaceholders()
         !hasUnreadable -> KernelEmptyFolder()
     }
 }
 
+/** Gérer compte et supprime ; choisir ([onSend]) envoie (iOS `KernelSelectionBar`). */
 @Composable
-private fun SelectionBar(count: Int, onCancel: () -> Unit, onDelete: () -> Unit) {
+private fun SelectionBar(count: Int, onCancel: () -> Unit, onDelete: () -> Unit, onSend: (() -> Unit)?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
     ) {
         MeeshyButton(title = stringResource(R.string.kernel_selection_cancel), onClick = onCancel, kind = MeeshyButtonKind.Text)
-        Text(
-            text = if (count == 0) stringResource(R.string.kernel_selection_empty) else pluralStringResource(R.plurals.kernel_selection_count, count, count),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MeeshyTheme.tokens.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        MeeshyButton(
-            title = stringResource(R.string.kernel_delete),
-            onClick = onDelete,
-            kind = MeeshyButtonKind.Danger,
-            enabled = count > 0,
-        )
+        if (onSend == null) {
+            Text(
+                text = pluralStringResource(R.plurals.kernel_selection_count, count, count),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.textPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            MeeshyButton(
+                title = stringResource(R.string.kernel_delete),
+                onClick = onDelete,
+                kind = MeeshyButtonKind.Danger,
+                enabled = count > 0,
+            )
+        } else {
+            Spacer(modifier = Modifier.weight(1f))
+            MeeshyButton(
+                title = stringResource(R.string.kernel_selection_send, count),
+                onClick = onSend,
+                tint = LocalKernelHostTint.current,
+                enabled = count > 0,
+                disabledReason = stringResource(R.string.kernel_selection_empty).takeIf { count == 0 },
+            )
+        }
     }
 }

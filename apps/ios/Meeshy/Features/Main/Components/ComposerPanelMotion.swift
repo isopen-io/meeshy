@@ -2,8 +2,8 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Ce que le doigt fait du panneau** (#26155, #26178), d'où qu'il le tire : la poignée, les filtres ou la rangée de
-/// la photothèque. Sous 10 % de course il porte la hauteur ; passé, l'animation va au bout et il n'agit plus.
+/// **Ce que le doigt fait du panneau** (#26155, #26178), d'où qu'il le tire : la poignée, les filtres ou une page
+/// qui défile. Le panneau ne fait que grandir ou rétrécir (#26511). Sous 10 % de course il porte la hauteur ; passé, l'animation va au bout et il n'agit plus.
 @MainActor
 struct ComposerPanelMotion {
     let stage: ComposerPanelStage
@@ -30,12 +30,10 @@ struct ComposerPanelMotion {
         guard !drag.isLaunched else { return }
         drag.track.drag(translation)
         headerFollows()
-        warmLibraryUp(scrolling: scrolling)
         guard let form = ComposerPanelFormLaw.launch(height: height, from: stage.detent, resting: resting,
                                                      scrolling: scrolling, in: stage.detents)
         else { return }
         drag.isLaunched = true
-        HapticFeedback.light()
         take(form)
     }
 
@@ -75,17 +73,12 @@ struct ComposerPanelMotion {
         animated {
             switch form {
             case .whole:
-                drag.library.remember(leaving: stage.detent, drag.track)
-                if let library = stage.library {
-                    library.mount()
-                    library.morph.show()
-                }
+                drag.remember(leaving: stage.detent)
                 drag.track.forget()
                 stage.detent = .whole
             case .attachment:
-                drag.library.hide()
-                drag.track = drag.library.originTrack
-                stage.detent = drag.library.origin
+                drag.track = drag.originTrack
+                stage.detent = drag.origin
             }
             headerFollows()
         }
@@ -93,7 +86,7 @@ struct ComposerPanelMotion {
 
     /// Une hauteur posée sans doigt (VoiceOver) : la détente, dans le ressort du kit.
     func step(up: Bool) {
-        let next = ComposerPanelFormLaw.step(from: stage.detent, origin: drag.library.origin, up: up, in: stage.detents)
+        let next = ComposerPanelFormLaw.step(from: stage.detent, origin: drag.origin, up: up, in: stage.detents)
         guard next != stage.detent else { return }
         guard next != .whole else { return take(.whole) }
         guard stage.detent != .whole else { return take(.attachment) }
@@ -104,15 +97,8 @@ struct ComposerPanelMotion {
         }
     }
 
-    /// « Ajouter » : le choix part à l'hôte, et le panneau reprend sa forme d'avant la photothèque.
-    func add(from library: ComposerPanelLibrary) {
-        library.morph.confirm(to: library.source)
-        take(.attachment)
-    }
-
-    /// Le clavier ou une page a posé le panneau plus bas : la grille y revient.
+    /// Le clavier ou une page a posé le panneau plus bas : l'en-tête de l'hôte revient.
     func detentChanged() {
-        if stage.detent != .whole { drag.library.hide() }
         animated { headerFollows() }
     }
 
@@ -122,15 +108,8 @@ struct ComposerPanelMotion {
     }
 
     func leave() {
-        stage.library?.morph.reset()
         drag.isLaunched = false
         animated { cover?.follow(0) }
-    }
-
-    private func warmLibraryUp(scrolling: Bool) {
-        guard let library = stage.library, !library.morph.isMounted,
-              ComposerPanelFormLaw.warmsUp(height: height, resting: resting, scrolling: scrolling, in: stage.detents) else { return }
-        library.mount()
     }
 
     private func animated(_ change: () -> Void) {

@@ -1,4 +1,5 @@
 import { KERNEL_DESTROY_AT, kernelAttemptPolicy, kernelOffersDestroy } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { alertPositionText, readAlertPosition } from '../../kernel/kernel-alert-position';
 import { composeKernelAlertEmail, type KernelAlertEmailData } from '../kernel-alert-email';
 
 const shell = { styles: '', footerHtml: '<i>pied</i>', footerText: 'pied' };
@@ -16,6 +17,15 @@ describe('composeKernelAlertEmail', () => {
     expect(html).not.toContain('Tout supprimer maintenant');
     expect(html).not.toContain('<script>');
   });
+
+  it('la position GPS paraît quand elle est donnée, et sa ligne disparaît sinon (#22777)', () => {
+    const position = alertPositionText({ latitude: 48.8566, longitude: 2.3522, accuracy: 12.4 });
+    expect(composeKernelAlertEmail({ ...base, position }, shell).text).toContain("Position déclarée par l'appareil (non vérifiée) : 48.85660, 2.35220 (± 12 m)");
+    expect(composeKernelAlertEmail(base, shell).html).not.toContain('Position déclarée');
+  });
+
+  it.each([null, {}, { latitude: 91, longitude: 0 }, { latitude: '48', longitude: 2 }, { latitude: NaN, longitude: 2 }])(
+    'une position illisible se lit comme une absence : %p', (value) => expect(readAlertPosition(value)).toBeNull());
 
   it('E2 : propose de tout supprimer avec le lien, qui ne détruit rien à lui seul', () => {
     const { html, text } = composeKernelAlertEmail({ ...base, kind: 'offer-destroy', consecutiveFailures: 5, destroyUrl: 'https://meeshy.me/kernel/destroy?token=abc' }, shell);
@@ -46,5 +56,12 @@ describe('composeKernelAlertEmail', () => {
     const { subject, text } = composeKernelAlertEmail({ ...base, language: 'en', kind: 'destroyed', consecutiveFailures: 10, lockedUntil: null }, shell);
     expect(subject).toContain('destroyed');
     expect(text).toContain('after 10 consecutive failures');
+  });
+
+  it('un effacement ne se dit demandé que s’il l’a été', () => {
+    const told = (byOwner?: boolean) => composeKernelAlertEmail({ ...base, kind: 'destroyed', consecutiveFailures: 0, lockedUntil: null, byOwner }, shell).text;
+    expect(told(true)).toContain('à ta demande');
+    expect(told(false)).toContain('Ton Kernel a été détruit. ');
+    expect(told()).not.toContain('demande');
   });
 });

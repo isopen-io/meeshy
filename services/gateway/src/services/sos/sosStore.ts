@@ -1,7 +1,7 @@
 /**
  * LE SOS d'une personne, au repos (#14148, #21115) : l'épisode (position, batterie, accusés,
  * escalade), SCELLÉ par `secret-at-rest` et lié au compte, avec les lecteurs servis (et par quel
- * chemin) et ceux qui ont VRAIMENT reçu l'alerte. Vit jusqu'à l'expiration, plus le délai qu'il faut
+ * chemin), ceux qui ont VRAIMENT reçu l'alerte et ceux à qui elle reste due. Vit jusqu'à l'expiration, plus le délai qu'il faut
  * au balayage pour annoncer l'expiration (`SOS_EXPIRY_GRACE_SEC`) : AUCUN historique. Un ENSEMBLE Redis
  * tient les SOS en cours pour le balayage (jamais `KEYS`) ; ses membres, comme toutes les clés, sont des
  * pseudonymes (HMAC) : rien dans Redis ne dit en clair QUI est en SOS. Le balayage retrouve le compte
@@ -9,9 +9,13 @@
  */
 import { SOS_ACK_KINDS, SOS_CONFIG, SOS_VIAS, type SosAck, type SosBattery, type SosPosition, type SosVia } from '@meeshy/shared/types/sos';
 import { sosExpiresAt, type SosRecord } from '@meeshy/shared/utils/sos';
+import { enhancedLogger } from '../../utils/logger-enhanced';
 import { openSecret, sealedPseudonym, sealSecret } from '../../utils/secret-at-rest';
 import type { BatteryCache } from '../battery/batteryStore';
+import { owedTo, parseOwed, type OwedAlert } from '../relations/alertResend';
 import { ReachabilityBusyError, withCacheLock } from '../phoneReachability/phoneReachabilityStore';
+
+const logger = enhancedLogger.child({ module: 'SosStore' });
 
 export type SosCache = BatteryCache;
 
@@ -22,6 +26,8 @@ export type StoredSos = SosRecord & {
   readonly servedTo: readonly SosReader[];
   /** Ceux à qui l'alerte a VRAIMENT été livrée par push : eux seuls reçoivent le push de fin. */
   readonly deliveredTo: readonly string[];
+  /** Ceux à qui l'alerte reste due : aucun de leurs appareils ne l'a reçue, et ils n'ont pas accusé. */
+  readonly owed: readonly OwedAlert[];
 };
 
 const id = (userId: string): string => userId.toLowerCase();
@@ -79,16 +85,22 @@ function parse(raw: string): StoredSos | null {
   if (!isRecord(value)) return null;
   const startedAt = text(value.startedAt);
   if (startedAt === null) return null;
+  const acks = listOf(value.acks, parseAck);
+  const servedTo = listOf(value.servedTo, parseReader);
+  const deliveredTo = listOf(value.deliveredTo, text);
+  const settled = new Set([...deliveredTo, ...acks.map((ack) => ack.userId)]);
   return {
     startedAt,
     discreet: value.discreet === true,
     position: parsePosition(value.position),
     battery: parseBattery(value.battery),
-    acks: listOf(value.acks, parseAck),
+    acks,
     escalatedAt: text(value.escalatedAt),
     emergencyNumberAnnouncedAt: text(value.emergencyNumberAnnouncedAt),
-    servedTo: listOf(value.servedTo, parseReader),
-    deliveredTo: listOf(value.deliveredTo, text),
+    servedTo,
+    deliveredTo,
+    /* Absente d'un épisode rangé par une version antérieure : due à tout lecteur servi, ni atteint ni accusé. */
+    owed: Array.isArray(value.owed) ? listOf(value.owed, parseOwed) : owedTo(servedTo.map((reader) => reader.userId).filter((readerId) => !settled.has(readerId)), startedAt),
   };
 }
 
@@ -100,7 +112,10 @@ export async function storeSos(cache: SosCache, userId: string, record: StoredSo
   const ttl = ttlSeconds(record, now);
   await cache.set(stateKey(userId), sealSecret(JSON.stringify(record), contextOf(userId)), ttl);
   await cache.set(whoKey(nameOf(userId)), sealSecret(id(userId), WHO_CONTEXT), ttl);
-  await cache.addMember(SOS_ACTIVE_SET, nameOf(userId));
+  /* L'épisode est rangé : un registre indisponible ne retient pas l'alerte, et chaque écriture suivante s'y réinscrit. */
+  await cache.addMember(SOS_ACTIVE_SET, nameOf(userId)).catch((error: unknown) => {
+    logger.warn('SOS stored but not registered for the sweep', { error: error instanceof Error ? error.message : 'unknown' });
+  });
 }
 
 /** Le SOS rangé, ou `null` (absent, expiré, illisible, scellé pour un autre compte). */
@@ -112,6 +127,16 @@ export async function readSos(cache: SosCache, userId: string): Promise<StoredSo
   } catch {
     return null;
   }
+}
+
+/**
+ * Le SOS que la personne arrête. « Aucun SOS » doit être CERTAIN : pendant une panne du cache, LÈVE au lieu de
+ * l'affirmer — l'app réessaie, et l'alerte ne reste pas affichée chez les lecteurs.
+ */
+export async function readSosToEnd(cache: SosCache, userId: string): Promise<StoredSos | null> {
+  const stored = await readSos(cache, userId);
+  if (stored === null) await cache.getStrict(stateKey(userId));
+  return stored;
 }
 
 export async function clearSos(cache: SosCache, userId: string): Promise<void> {

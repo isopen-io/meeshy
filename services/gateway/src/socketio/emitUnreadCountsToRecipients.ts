@@ -231,11 +231,12 @@ export async function emitUnreadCountsToRecipients(params: {
     // moitié du verdict qui décide ici — un émetteur qui lit le verdict sans
     // lire son grain rend le grain inutile.
     const served = recipients.filter((recipient) => !measured.unproven.has(recipient.id));
-    if (served.length < recipients.length) {
+    const beyondWindow = measured.beyondWindow?.size ?? 0;
+    if (recipients.length - served.length > beyondWindow) {
       logger.warn('unread counts unproven — badge withheld rather than zeroed', {
         conversationId,
         recipients: recipients.length,
-        withheld: recipients.length - served.length,
+        withheld: recipients.length - served.length - beyondWindow,
       });
     }
     if (served.length === 0) return;

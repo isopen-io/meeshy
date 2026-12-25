@@ -109,10 +109,14 @@ export function resolveAttachmentType(mimeType: string): string {
 }
 
 /** La fenêtre de `dailyActivity` conservée : 90 jours, sur les DEUX chemins. */
-export function pruneDailyActivity(daily: Record<string, number>): Record<string, number> {
-  const cutoff = new Date();
+export function dailyActivityCutoff(now: Date): string {
+  const cutoff = new Date(now);
   cutoff.setDate(cutoff.getDate() - 90);
-  const cutoffKey = cutoff.toISOString().slice(0, 10);
+  return cutoff.toISOString().slice(0, 10);
+}
+
+export function pruneDailyActivity(daily: Record<string, number>): Record<string, number> {
+  const cutoffKey = dailyActivityCutoff(new Date());
 
   const pruned: Record<string, number> = {};
   for (const [key, value] of Object.entries(daily)) {
@@ -254,7 +258,8 @@ export function shapeMessageStats(row: Record<string, unknown>): Record<string, 
 }
 
 /**
- * Combien de messages une fenêtre planchéisée matérialise à la fois.
+ * Combien de messages un pli matérialise à la fois — la fenêtre d'un lecteur
+ * planchéisé comme le recalcul de la conversation entière (#26457).
  *
  * **La borne n'est pas cosmétique, et la justification qu'elle remplace était
  * FAUSSE.** Ce module a d'abord adossé son coût à `GET …/messages` — « la
@@ -274,7 +279,7 @@ export function shapeMessageStats(row: Record<string, unknown>): Record<string, 
  * ne connaît ni `prisma`, ni cache, ni horloge autre que celle des messages
  * qu'on lui donne, et c'est ce qui le rend partageable par les deux fenêtres.
  */
-export const FLOORED_FOLD_PAGE = 500;
+export const FOLD_PAGE = 500;
 
 /**
  * Le recollement des pages. Il existe parce que le pli est une RÉDUCTION, donc
@@ -340,9 +345,7 @@ export function mergeFoldedStats(pages: readonly FoldedMessageStats[]): FoldedMe
       target.audioCount += entry.audioCount;
       target.videoCount += entry.videoCount;
       // Les deux extrêmes se recollent par comparaison, jamais par
-      // remplacement : les pages sont ordonnées par `id`, et un ObjectId n'est
-      // monotone qu'à la seconde — deux messages de la même seconde peuvent
-      // donc traverser la frontière de page dans l'ordre inverse de leur date.
+      // remplacement : ce pli ne suppose rien de l'ordre des pages.
       if (!target.firstMessageAt || (entry.firstMessageAt && entry.firstMessageAt < target.firstMessageAt)) {
         target.firstMessageAt = entry.firstMessageAt;
       }
