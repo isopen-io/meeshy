@@ -44,7 +44,6 @@ nonisolated struct FeedPostRowRenderInputs: Equatable {
     let trackedLinkMap: [String: String]
     let commentsDisabled: Bool
     let allowKeeping: Bool
-    let sourceAllowKeeping: Bool?
     let engagement: FeedPostEngagementSnapshot
     let authorStoryRing: StoryRingState
     let authorMoodEmoji: String?
@@ -70,7 +69,6 @@ nonisolated struct FeedPostRowRenderInputs: Equatable {
         trackedLinkMap = post.trackedLinkMap
         commentsDisabled = post.commentsDisabled
         allowKeeping = post.allowKeeping
-        sourceAllowKeeping = post.repost?.allowKeeping
         self.engagement = engagement
         self.authorStoryRing = authorStoryRing
         self.authorMoodEmoji = authorMoodEmoji

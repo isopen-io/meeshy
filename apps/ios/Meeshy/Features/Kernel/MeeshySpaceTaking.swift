@@ -11,13 +11,19 @@ nonisolated enum MeeshySpaceExit: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
-/// **Un média choisi dans l'espace Meeshy en plein écran** : sa clé, le fichier que la tuile a joint, et ce que le
-/// Kernel en garderait.
+/// Ce que le Kernel garde d'une sélection : les fichiers d'une conversation, ou le lien d'une publication (#26059).
+enum MeeshySpaceKeep: Equatable {
+    case files([MediaSaveRequest])
+    case link(KernelPublicationMark)
+}
+
+/// **Un média choisi dans l'espace Meeshy en plein écran** : sa clé, le fichier que la tuile a joint, et la publication
+/// d'où il vient.
 struct MeeshySpacePiece: Identifiable, Equatable {
     let key: String
     let url: URL
-    /// `nil` : une scène que le Kernel refuse (la copie de la story d'un autre).
-    let keep: MediaSaveRequest?
+    /// La publication d'une scène : le Kernel n'en garde que le lien. `nil` pour un média de conversation.
+    let mark: KernelPublicationMark?
 
     var id: String { key }
     var isScene: Bool { key.hasPrefix(SourcePieceKey.scene("").rawValue) }
@@ -40,7 +46,7 @@ final class MeeshySpaceTaking: ObservableObject {
     nonisolated deinit {}
     @Published private(set) var pieces: [MeeshySpacePiece] = []
     @Published private(set) var isChoosing = false
-    private var keeps: [String: MediaSaveRequest] = [:]
+    private var marks: [String: KernelPublicationMark] = [:]
     private var handedOver = false
     private let discard: (URL) -> Void
 
@@ -52,17 +58,16 @@ final class MeeshySpaceTaking: ObservableObject {
 
     func choose() { isChoosing = true }
 
-    /// Ce que la tuile touchée laisserait au Kernel, dit avant que son fichier n'arrive.
-    func note(_ key: String, keep: MediaSaveRequest?) {
-        keeps[key] = keep
+    /// La publication de la tuile touchée, dite avant que son fichier n'arrive.
+    func note(_ key: String, mark: KernelPublicationMark) {
+        marks[key] = mark
     }
 
     /// Un fichier joint par une tuile. Sans clé, il ne pourrait ni se numéroter ni se retirer : il n'entre pas.
     func take(_ urls: [URL]) {
         for url in urls {
             guard let key = SourceFiles.sourceKey(of: url), !attached.contains(key) else { discard(url); continue }
-            let piece = MeeshySpacePiece(key: key, url: url, keep: keeps[key])
-            pieces.append(piece.isScene ? piece : MeeshySpacePiece(key: key, url: url, keep: piece.saveRequest))
+            pieces.append(MeeshySpacePiece(key: key, url: url, mark: marks[key]))
             isChoosing = true
         }
     }
@@ -83,13 +88,19 @@ final class MeeshySpaceTaking: ObservableObject {
     func handOver() { handedOver = true }
 
     /// Le studio ne sème qu'UN média, et l'album ne reçoit que des photos et des vidéos ; un son seul s'exporte.
-    func exits(offersKernel: Bool) -> [MeeshySpaceExit] {
+    /// Le lien d'une publication demande une passerelle qui les garde.
+    func exits(offersKernel: Bool, keepsLinks: Bool) -> [MeeshySpaceExit] {
         guard !pieces.isEmpty else { return [] }
         return MeeshySpaceExit.allCases.filter { exit in
             switch exit {
             case .send: return true
             case .publish: return pieces.count == 1 && ComposableAttachment.form(mimeType: pieces[0].mimeType) != nil
-            case .keep: return offersKernel && pieces.allSatisfy { $0.keep != nil }
+            case .keep:
+                switch keep {
+                case .files: return offersKernel
+                case .link: return offersKernel && keepsLinks
+                case nil: return false
+                }
             case .save: return pieces.count == 1 || pieces.allSatisfy { MediaSaveCoordinator.savesStraightToAlbum($0.kind) }
             }
         }
@@ -103,10 +114,14 @@ final class MeeshySpaceTaking: ObservableObject {
         }, text: nil)
     }
 
-    var keepRequests: [MediaSaveRequest] { pieces.compactMap(\.keep) }
-
-    /// Des scènes seules viennent d'une publication ; un média de conversation parmi elles, d'une conversation.
-    var keepSource: KernelKeepSource { pieces.allSatisfy(\.isScene) ? .publication : .conversation }
+    /// Un lot du Kernel tient des fichiers OU un lien : des médias de conversation seuls, ou les scènes d'UNE publication.
+    /// `nil` pour un mélange, ou pour deux publications.
+    var keep: MeeshySpaceKeep? {
+        guard let first = pieces.first else { return nil }
+        guard pieces.contains(where: \.isScene) else { return .files(pieces.map(\.saveRequest)) }
+        guard let mark = first.mark, pieces.allSatisfy({ $0.isScene && $0.mark?.postId == mark.postId }) else { return nil }
+        return .link(mark)
+    }
 
     /// « Enregistrer » : l'album d'affilée pour les photos et les vidéos ; un autre fichier, seul, choisit sa destination.
     func save(with coordinator: MediaSaveCoordinator) async {

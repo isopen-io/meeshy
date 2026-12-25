@@ -62,7 +62,8 @@ zones:
     tests: { cwd: apps/web, files: ["apps/web/**"], run: "bun test {dot_files}" }
     checks:
       - { name: web types, cwd: apps/web, run: bun run type-check }
-      - { name: web suite, cwd: apps/web, run: bun test }
+      # About 13 minutes: the tests around the change answer first, this one judges the merged tree.
+      - { name: web suite, cwd: apps/web, run: bun test, slow: true }
       - { name: web build, cwd: apps/web, run: bun run build && node scripts/check-utilities.mjs && node scripts/measure-weight.mjs }
       - { name: web design, cwd: apps/web, run: bun run check:tokens && node scripts/check-design-harmony.mjs && node scripts/check-theme-engine.mjs }
   agent:

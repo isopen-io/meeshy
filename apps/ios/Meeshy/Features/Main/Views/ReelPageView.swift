@@ -28,8 +28,6 @@ struct ReelPageView: View {
     var onSend: () -> Void
     var onQuote: (() -> Void)? = nil
     var onImager: (() -> Void)? = nil
-    /// La page de carrousel montrée, pour l'hôte qui garde « ce média » (#22801).
-    var onShownMedia: (String) -> Void = { _ in }
     /// Author name tap → profile.
     var onTapAuthorName: () -> Void
     /// Avatar tap → story (if active) else profile.
@@ -429,10 +427,7 @@ struct ReelPageView: View {
                               revealCompleted: revealCompleted,
                               mayDownload: isActive || isWithinPreloadWindow, reelId: reel.id)
             case .image:
-                ReelImageView(reel: reel, safeAreaTop: safeAreaTop) {
-                    visibleCarouselMediaId = $0
-                    onShownMedia($0)
-                }
+                ReelImageView(reel: reel, safeAreaTop: safeAreaTop) { visibleCarouselMediaId = $0 }
             case .audio:
                 ReelAudioView(media: media, accentColor: accentColor, language: voiceLanguage, player: audioPlayer)
             default:

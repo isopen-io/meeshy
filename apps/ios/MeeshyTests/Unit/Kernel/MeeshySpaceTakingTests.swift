@@ -22,8 +22,8 @@ final class MeeshySpaceTakingTests: XCTestCase {
         return url
     }
 
-    private func keepRequest(_ id: String) -> MediaSaveRequest {
-        MediaSaveRequest(kind: .image, origin: .composed, remoteURLString: "/f/\(id)")
+    private func mark(_ postId: String) -> KernelPublicationMark {
+        KernelPublicationMark(postId: postId, type: "STORY", author: "awa", excerpt: nil)
     }
 
     func test_take_numbersThePiecesInTheOrderOfTheTouches() throws {
@@ -37,46 +37,64 @@ final class MeeshySpaceTakingTests: XCTestCase {
     }
 
     func test_exits_emptySelection_offersNothing() {
-        XCTAssertEqual(MeeshySpaceTaking().exits(offersKernel: true), [])
+        XCTAssertEqual(MeeshySpaceTaking().exits(offersKernel: true, keepsLinks: true), [])
     }
 
     func test_exits_oneStoryPhoto_offersTheFourDestinations() throws {
         let taking = MeeshySpaceTaking()
-        taking.note("scene.a", keep: keepRequest("a"))
+        taking.note("scene.a", mark: mark("p1"))
         taking.take([try file(.scene("a"), name: "a.jpg")])
-        XCTAssertEqual(taking.exits(offersKernel: true), [.send, .publish, .keep, .save])
-        XCTAssertEqual(taking.keepRequests.map(\.remoteURLString), ["/f/a"])
-        XCTAssertEqual(taking.keepSource, .publication)
+        XCTAssertEqual(taking.exits(offersKernel: true, keepsLinks: true), [.send, .publish, .keep, .save])
+        XCTAssertEqual(taking.keep, .link(mark("p1")), "le lien de la story, jamais une copie (#26059)")
     }
 
-    func test_exits_withoutAKernel_dropsKeep() throws {
+    func test_exits_withoutAKernel_orAGatewayThatKeepsLinks_dropsKeep() throws {
         let taking = MeeshySpaceTaking()
-        taking.note("scene.a", keep: keepRequest("a"))
+        taking.note("scene.a", mark: mark("p1"))
         taking.take([try file(.scene("a"), name: "a.jpg")])
-        XCTAssertFalse(taking.exits(offersKernel: false).contains(.keep))
+        XCTAssertFalse(taking.exits(offersKernel: false, keepsLinks: true).contains(.keep))
+        XCTAssertFalse(taking.exits(offersKernel: true, keepsLinks: false).contains(.keep))
     }
 
-    /// La copie de la story d'un autre n'entre pas au Kernel, même parmi d'autres médias.
-    func test_exits_aSceneTheKernelRefuses_dropsKeepForTheWholeSelection() throws {
+    /// Deux médias d'une même publication : un seul lien.
+    func test_keep_severalScenesOfOnePublication_isItsLink() throws {
         let taking = MeeshySpaceTaking()
-        taking.note("scene.a", keep: keepRequest("a"))
-        taking.note("scene.b", keep: nil)
+        taking.note("scene.a", mark: mark("p1"))
+        taking.note("scene.b", mark: mark("p1"))
         taking.take([try file(.scene("a"), name: "a.jpg"), try file(.scene("b"), name: "b.jpg")])
-        XCTAssertFalse(taking.exits(offersKernel: true).contains(.keep))
+        XCTAssertEqual(taking.keep, .link(mark("p1")))
+    }
+
+    /// Deux publications, une scène mêlée à un média de conversation, ou une scène sans publication connue : rien ne se garde.
+    func test_exits_aSelectionThatIsNeitherOneLinkNorFiles_dropsKeep() throws {
+        let selections: [(what: String, keys: [SourcePieceKey])] = [
+            ("deux publications", [.scene("a"), .scene("b")]),
+            ("mélange", [.scene("a"), .attachment("c")]),
+            ("mélange inversé", [.attachment("c"), .scene("a")]),
+            ("publication inconnue", [.scene("x")])
+        ]
+        for selection in selections {
+            let taking = MeeshySpaceTaking()
+            taking.note("scene.a", mark: mark("p1"))
+            taking.note("scene.b", mark: mark("p2"))
+            for key in selection.keys { taking.take([try file(key, name: "photo.jpg")]) }
+            XCTAssertNil(taking.keep, selection.what)
+            XCTAssertFalse(taking.exits(offersKernel: true, keepsLinks: true).contains(.keep), selection.what)
+        }
     }
 
     func test_exits_severalPieces_dropsPublish_theStudioSeedsOneMedia() throws {
         let taking = MeeshySpaceTaking()
         taking.take([try file(.attachment("a"), name: "a.jpg"), try file(.attachment("b"), name: "b.mp4")])
-        XCTAssertEqual(taking.exits(offersKernel: true), [.send, .keep, .save])
-        XCTAssertEqual(taking.keepSource, .conversation)
-        XCTAssertEqual(taking.keepRequests.count, 2)
+        XCTAssertEqual(taking.exits(offersKernel: true, keepsLinks: false), [.send, .keep, .save])
+        guard case .files(let requests) = taking.keep else { return XCTFail("un média de conversation se garde en fichier") }
+        XCTAssertEqual(requests.count, 2)
     }
 
     func test_exits_severalSounds_dropsSave_theAlbumTakesNone() throws {
         let taking = MeeshySpaceTaking()
         taking.take([try file(.attachment("a"), name: "a.mp3"), try file(.attachment("b"), name: "b.mp3")])
-        XCTAssertFalse(taking.exits(offersKernel: true).contains(.save))
+        XCTAssertFalse(taking.exits(offersKernel: true, keepsLinks: true).contains(.save))
     }
 
     func test_incoming_carriesEachFileWithItsNameAndSize() throws {
