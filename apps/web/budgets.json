@@ -1741,8 +1741,8 @@
       "apps/web/scripts/check-precache.mjs"
     ],
     "entries": {
-      "value": 572,
-      "status": "2026-12-22 (#25664) : MESURE 555 entrees (488 scripts) sur l'arbre fusionne avec dev 6cdb0620702 (`bun run build` puis `node scripts/check-precache.mjs`), contre 2 145 avant ce lot (2 019 scripts, dont les 61 `admin-*.js`). Plafond = mesure + 3 % : un ecran du socle qui grossit sa fermeture statique se voit ici avant d'etre paye par tous a l'installation."
+      "value": 590,
+      "status": "2026-12-25 (#26310) : MESURE 573 entrees (503 scripts) contre 554 avant le parcours unique de traduction, meme commande : le fil et les reglages portent la feuille de traduction, ses sept catalogues et le suivi des demandes, lus hors ligne. Le poids reste sous son plafond (1 112 Ko, +11). Plafond = mesure + 3 %. PRECEDEMMENT : 2026-12-22 (#25664) : MESURE 555 entrees (488 scripts) sur l'arbre fusionne avec dev 6cdb0620702 (`bun run build` puis `node scripts/check-precache.mjs`), contre 2 145 avant ce lot (2 019 scripts, dont les 61 `admin-*.js`). Plafond = mesure + 3 % : un ecran du socle qui grossit sa fermeture statique se voit ici avant d'etre paye par tous a l'installation."
     },
     "gzip_kb": {
       "value": 1136,
