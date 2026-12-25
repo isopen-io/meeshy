@@ -156,6 +156,8 @@ describe('le code qui ouvre est celui en vigueur', () => {
     const h = await setup();
     const session = door === 'VAULT' ? null : h.sessionToken;
     if (door !== 'VAULT') await (await h.change(h.sessionToken, OLD, door))();
+    // Le code du dossier vient d'un autre appareil : cette session ne l'a pas ouvert.
+    h.prisma.kernelSession.rows[0].openedCategories = [];
     const open = await h.prove(OLD, door, session);
     const row = door === 'VAULT' ? h.prisma.kernelVault.rows[0] : h.prisma.kernelCategoryKey.rows.find(({ category }) => category === door)!;
     row.opaqueRecord = `${row.opaqueRecord.slice(0, -2)}AA`;

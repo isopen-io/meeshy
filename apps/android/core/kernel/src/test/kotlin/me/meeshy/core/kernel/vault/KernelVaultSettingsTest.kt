@@ -79,6 +79,20 @@ class KernelVaultSettingsTest {
     }
 
     @Test
+    fun `sortir du Kernel pendant l'essai garde l'ancien code`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        gateway.onCodeTrial = { vault.leave() }
+
+        assertThat(vault.changeVaultCode("975318")).isFalse()
+        gateway.onCodeTrial = {}
+
+        assertThat(gateway.proofs).hasSize(1)
+        assertThat(vault.unlock("246813")).isEqualTo(KernelUnlockOutcome.Opened)
+    }
+
+    @Test
     fun `une creation dont la cle arrive alteree ne cree rien`() = runTest {
         val gateway = FakeGateway().apply { altersWrappedKeys = true }
 

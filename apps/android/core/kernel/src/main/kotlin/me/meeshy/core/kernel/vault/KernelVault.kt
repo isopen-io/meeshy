@@ -602,6 +602,8 @@ public class KernelVault(
         val login = opaque.startLogin(code)
         val proof = service.codeTrial(door.target, door.mode, finished.record, wrapped, login.request, token)
             ?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
+        // Sortir du Kernel pendant l'essai l'arrête là : l'ancien code reste.
+        if (ring.session(clock()) != token) throw KernelServiceError.SessionRequired
         withOwnEcho(reason) { origin -> service.codeFinish(door.target, door.mode, finished.record, wrapped, token, origin, proof) }
     }
 

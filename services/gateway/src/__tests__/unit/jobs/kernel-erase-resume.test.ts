@@ -142,6 +142,14 @@ describe('la reprise d’un effacement interrompu', () => {
       expect(h.told).toEqual(['journal', 'courriel', 'journal']);
     });
 
+    it('réservée puis coupée par un arrêt du serveur, une annonce tardive part quand même', async () => {
+      const h = await due({}, at(-8 * 24 * HOUR));
+      Object.assign(h.rows[0]!, { tries: 1 });
+      await h.pass();
+      expect(h.told).toEqual(['journal', 'courriel']);
+      expect(h.rows).toEqual([]);
+    });
+
     it('deux nœuds ensemble ne la disent qu’une fois', async () => {
       const h = await due();
       await Promise.all([h.pass(), h.pass()]);

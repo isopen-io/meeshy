@@ -159,6 +159,26 @@ describe('changer le code (#26067)', () => {
     await h.service.finishCodeChange(USER, session, { ...image, proof });
     expect(h.prisma.kernelCategoryKey.rows.find(({ category }) => category === 'IMAGE')!.mode).toBe('OWN_CODE');
     await expect(h.tryOpening(NEW, (request) => h.service.tryCodeChange(USER, session, { ...image, mode: 'INHERITED' }, request))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    // L'appareil qui vient de poser le code reste dans le dossier.
+    await expect(h.service.requireCategoryAccess(USER, session, 'IMAGE')).resolves.toBeDefined();
+  });
+
+  // Commencer ou essayer évalue un code au choix sous l'identifiant du code en vigueur : fermé, le dossier n'en offre aucun.
+  it('un dossier à code propre jamais ouvert ne laisse ni commencer, ni essayer, ni poser un nouveau code', async () => {
+    const h = await world();
+    const owner = await h.open();
+    await h.service.finishCodeChange(USER, owner, await h.newCode(owner, NEW, 'IMAGE'));
+    const start = opaque.client.startLogin({ password: OLD });
+    const { loginId, loginResponse } = await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null);
+    const done = opaque.client.finishLogin({ password: OLD, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching })!;
+    const result = await h.service.finishUnlock(USER, loginId, done.finishLoginRequest, null, null);
+    if (!result.ok) throw new Error('le Kernel devait s’ouvrir');
+    const session = result.grant.sessionToken;
+    const closed = { code: 'SESSION_REQUIRED', details: { category: 'IMAGE' } };
+    const proposal = { ...(await h.newCode(session, '555555')), target: 'IMAGE' as const };
+    await expect(h.service.startCodeChange(USER, session, 'IMAGE', opaque.client.startRegistration({ password: NEW }).registrationRequest)).rejects.toMatchObject(closed);
+    await expect(h.tryOpening(NEW, (request) => h.service.tryCodeChange(USER, session, proposal, request))).rejects.toMatchObject(closed);
+    await expect(h.service.finishCodeChange(USER, session, proposal)).rejects.toMatchObject(closed);
   });
 
   it('un client d’avant ne donne pas de preuve : son code se pose comme toujours', async () => {

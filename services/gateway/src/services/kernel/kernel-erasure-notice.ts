@@ -22,7 +22,7 @@ export const KERNEL_NOTICE_RETRY_MS = 60 * MINUTE_MS;
 const RETRY_GROWTH = 5;
 /** Un fournisseur peut livrer sans le confirmer : le propriétaire ne reçoit jamais plus de courriels que cela. */
 export const KERNEL_NOTICE_TRIES = 5;
-/** Au-delà, et après un essai au moins, l'adresse ne répondra plus : l'annonce s'arrête, le journal de sécurité garde l'effacement. */
+/** Au-delà, et après un envoi réellement tenté, l'adresse ne répondra plus : l'annonce s'arrête, le journal de sécurité garde l'effacement. */
 export const KERNEL_NOTICE_GIVE_UP_MS = 7 * 24 * 60 * MINUTE_MS;
 
 export type KernelErasureNotice = {
@@ -69,7 +69,10 @@ export async function announceErased(
     userId, vaultId, email: 'destroyed', consecutiveFailures, lockedUntil: null, destroyAt, context, destroyToken: null, at: erasedAt,
   })) !== false;
   if (mailed && !mailedAt) await mark({ mailedAt: now });
-  if (journaled && mailed) await prisma.kernelErasureNotice.deleteMany({ where: { id } });
+  // Trop vieille, elle s'arrête ici, l'envoi tenté : une réservation coupée par un arrêt du serveur n'a, elle, rien envoyé.
+  const late = now.getTime() - erasedAt.getTime() > KERNEL_NOTICE_GIVE_UP_MS;
+  if (late && !(journaled && mailed)) logger.error('Kernel erasure notice given up', undefined, { vaultId, epoch: notice.epoch });
+  if (late || (journaled && mailed)) await prisma.kernelErasureNotice.deleteMany({ where: { id } });
 }
 
 /** Un échec est journalisé, et l'annonce reste due : la reprise l'enverra. */
@@ -87,7 +90,7 @@ export async function resumeErasureNotices(prisma: KernelPrisma, notices: Kernel
   const due = await prisma.kernelErasureNotice.findMany({ where: { dueAt: { lte: now } }, orderBy: { dueAt: 'asc' }, take: 50 });
   for (const notice of due) {
     try {
-      if (notice.tries >= KERNEL_NOTICE_TRIES || (notice.tries > 0 && now.getTime() - notice.erasedAt.getTime() > KERNEL_NOTICE_GIVE_UP_MS)) {
+      if (notice.tries >= KERNEL_NOTICE_TRIES) {
         logger.error('Kernel erasure notice given up', undefined, { vaultId: notice.vaultId, epoch: notice.epoch });
         await prisma.kernelErasureNotice.deleteMany({ where: { id: notice.id } });
         continue;

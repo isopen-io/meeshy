@@ -78,6 +78,7 @@ import {
   requireFolderReady,
   type SessionItemInput,
 } from './kernel-deposit-store';
+import { openedFolderKey } from './kernel-folder-access';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readSetupKeys, type KernelCodeInput, type KernelSetupInput } from './kernel-setup-input';
 import { KernelServiceError, type KernelError } from './kernel-errors';
@@ -740,10 +741,7 @@ export class KernelVaultService {
   /** Une catégorie à code propre exige que la session l'ait ouverte. */
   async requireCategoryAccess(userId: string, sessionToken: string | null, category: KernelFolder) {
     const session = await this.requireSession(userId, sessionToken);
-    const key = await this.prisma.kernelCategoryKey.findFirst({ where: { vaultId: session.vaultId, category } });
-    if (key?.mode === 'OWN_CODE' && !session.openedCategories.includes(category)) {
-      throw new KernelServiceError('SESSION_REQUIRED', { category });
-    }
+    await openedFolderKey(this.prisma, session, category);
     return session;
   }
 
@@ -752,7 +750,7 @@ export class KernelVaultService {
   async startCodeChange(userId: string, sessionToken: string | null, target: KernelTarget, registrationRequest: string): Promise<{ registrationResponse: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('registrationRequest', registrationRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
-    const session = await this.requireSession(userId, sessionToken);
+    const session = target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, target);
     const registrationResponse = await this.registrationResponse(kernelCredentialId(session.vaultId, session.epoch, target), registrationRequest);
     return { registrationResponse };
   }
@@ -774,7 +772,7 @@ export class KernelVaultService {
   private async readCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput) {
     if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
-    const session = await this.requireSession(userId, sessionToken);
+    const session = input.target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, input.target);
     if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: null };
     await this.requireReadableRecord(input.registrationRecord);
     const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
@@ -823,12 +821,9 @@ export class KernelVaultService {
       return;
     }
     const mode = input.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED';
-    const key = await this.prisma.kernelCategoryKey.findFirst({ where: { vaultId: session.vaultId, category: input.target } });
-    if (!key) throw new KernelServiceError('NO_VAULT');
     // Retirer ou changer un code propre exige d'avoir ouvert cette catégorie.
-    if (key.mode === 'OWN_CODE' && !session.openedCategories.includes(input.target)) {
-      throw new KernelServiceError('SESSION_REQUIRED', { category: input.target });
-    }
+    const key = await openedFolderKey(this.prisma, session, input.target);
+    if (!key) throw new KernelServiceError('NO_VAULT');
     const recoded = await settledWrite(this.prisma, async (tx) => {
       // Comme pour le coffre : une session refermée au même instant ne change plus rien.
       const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: new Date(session.expiresAt.getTime() + 1) } });
@@ -841,6 +836,8 @@ export class KernelVaultService {
       if (written.count !== 1) return written;
       await withdrawAttempt(tx, session.vaultId, input.target);
       await closeFolderElsewhere(tx, session, input.target);
+      // L'appareil qui pose le code tient déjà la clé du dossier : il y reste.
+      if (mode === 'OWN_CODE') await openFolderHere(tx, session.id, input.target);
       return written;
     });
     if (recoded !== 1) throw new KernelServiceError('SESSION_REQUIRED', { category: input.target });

@@ -6,8 +6,11 @@
  * que la passerelle l'a reçu, puis prouve qu'elle a abouti.
  *
  * Rien n'est stocké : le jeton d'essai porte, chiffrés, l'état de l'échange et l'empreinte de la proposition. La fin
- * n'écrit que ces octets-là. L'essai ne touche ni le compteur d'échecs ni le code en place : il porte sur
- * l'enregistrement que l'appelant dépose lui-même, derrière les mêmes portes que `startSetup` et `startCodeChange`.
+ * n'écrit que ces octets-là. L'essai ne touche ni le compteur d'échecs ni le code en place.
+ *
+ * Il évalue pourtant un code au choix sous l'identifiant du code en vigueur : il pourrait donc servir à deviner celui-ci
+ * sans être compté. D'où ses deux bornes, communes à `startCodeChange` : un dossier à code propre doit être ouvert
+ * (`openedFolderKey`), et les routes limitent le nombre d'essais par compte (`codeChangeRateLimit`).
  */
 import { createHash } from 'node:crypto';
 import { KernelServiceError } from './kernel-errors';

@@ -96,6 +96,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     /** Vrai : la clé arrive altérée d'un bit. [knowsTrials] faux : une passerelle d'avant #26067. */
     var altersWrappedKeys = false
     var knowsTrials = true
+    var onCodeTrial: suspend () -> Unit = {}
     val proofs = mutableListOf<KernelCodeProof?>()
 
     private fun trial(record: String, wrapped: String): KernelCodeTrial? {
@@ -106,8 +107,10 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String) = trial(proposal.registrationRecord, proposal.wrappedMasterKey)
 
-    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String) =
-        trial(registrationRecord, wrappedKey)
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? {
+        onCodeTrial()
+        return trial(registrationRecord, wrappedKey)
+    }
 
     override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response", epoch = 4)
 

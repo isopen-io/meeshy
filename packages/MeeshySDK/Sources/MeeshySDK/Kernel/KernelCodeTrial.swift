@@ -136,12 +136,16 @@ extension KernelService {
         return try await trial(MeEndpoint.kernelCodeTrial, body, session: session)
     }
 
-    /// `nil` : une passerelle d'avant #26067 ne connaît pas la route, le code se pose alors comme avant. Tout autre refus remonte.
+    /// `nil` : une passerelle d'avant #26067 ne connaît pas la route, le code se pose alors comme avant. Tout autre refus
+    /// remonte, une panne passagère comprise : la confondre avec l'absence sauterait l'essai.
     private func trial(_ endpoint: MeEndpoint, _ body: some Encodable, session: String?) async throws -> KernelCodeTrial? {
         do {
-            return try decode(KernelCodeTrial.self, try await send(endpoint, method: "POST", json: body, session: session))
-        } catch KernelServiceError.server(status: 404) {
+            return try decode(KernelCodeTrial.self, try await send(endpoint, method: "POST", json: body, session: session, mayBeAbsent: true))
+        } catch is KernelRouteNotYetServed {
             return nil
         }
     }
 }
+
+/// Une route plus récente que cette passerelle : elle ne dit rien du Kernel lui-même, qui reste servi.
+struct KernelRouteNotYetServed: Error {}

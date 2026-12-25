@@ -24,7 +24,7 @@ import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kern
 import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
 import { sendError, sendSuccess } from '../../utils/response.js';
 import { validatePagination } from '../../utils/pagination';
-import { acceptKernelParts, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
+import { acceptKernelParts, codeChangeRateLimit, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
 
 export type { KernelRoutesOptions };
 
@@ -117,14 +117,14 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, { locked: true });
   }));
 
-  fastify.post('/kernel/code/start', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/code/start', { ...auth, config: { rateLimit: codeChangeRateLimit() } }, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const target = body.target ?? 'VAULT';
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     return sendSuccess(reply, await service.startCodeChange(userId, session, target, str(body.registrationRequest)));
   }));
 
-  fastify.post('/kernel/code/trial', auth, handle(async ({ userId, session, service, request, reply }) => {
+  fastify.post('/kernel/code/trial', { ...auth, config: { rateLimit: codeChangeRateLimit() } }, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     return sendSuccess(reply, await service.tryCodeChange(userId, session, codeInput(body), str(body.startLoginRequest)));
   }));

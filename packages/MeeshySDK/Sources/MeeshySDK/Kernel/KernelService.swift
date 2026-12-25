@@ -272,7 +272,8 @@ public final class KernelService: KernelServiceProviding {
         raw: Data? = nil,
         query: [URLQueryItem] = [],
         session: String? = nil,
-        depositToken: String? = nil
+        depositToken: String? = nil,
+        mayBeAbsent: Bool = false
     ) async throws -> Data {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -302,6 +303,8 @@ public final class KernelService: KernelServiceProviding {
 
         let (data, response) = try await network.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
+        if mayBeAbsent, GatewayRouteAbsence.isRouteAbsent(status: status, body: data) { throw KernelRouteNotYetServed() }
         if let capability = GatewayCapability.of(path: url.path) {
             capabilities.observe(capability, origin: GatewayCapabilityMemory.origin(ofAPIBaseURL: apiBaseURL), status: status, body: data)
         }
