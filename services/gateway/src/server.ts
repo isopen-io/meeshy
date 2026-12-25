@@ -50,6 +50,7 @@ import { registerGlobalRateLimiter } from './middleware/rate-limiter';
 import { registerClientMutationIdHook } from './middleware/clientMutationId';
 import { registerRouteUsageHook } from './plugins/route-usage.plugin';
 import { registerRequestTimingHooks } from './plugins/request-timing.plugin';
+import { httpObserverFromEnv } from './services/metrics/httpMetrics';
 import { redactReaderFileUrl } from './utils/redact-reader-file-url';
 import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
@@ -796,7 +797,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
 
     // Request timing — log slow requests (>2s); the address is redacted when
     // it is a reader-signed file address (#9600, audit L1-B).
-    registerRequestTimingHooks(this.server, { logger });
+    registerRequestTimingHooks(this.server, { logger, observe: httpObserverFromEnv(process.env) });
     logger.info('✅ Request timing hook registered');
 
     // Compteur d'acces par route et par version cliente (#4275). Quatre issues
