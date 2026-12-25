@@ -21,6 +21,7 @@ import { ConversationLanguages } from './ConversationLanguages';
 import { ArrivalHistoryBackfill } from './ArrivalHistoryBackfill';
 import { TranslationStats, TranslationServiceStats } from './TranslationStats';
 import { EncryptionHelper } from './EncryptionHelper';
+import { DeliveredTracks, withVoiceModel, type Delivery, type TranslatedAudioEvent } from './DeliveredTracks';
 import { MessageTranslationStore } from './MessageTranslationStore';
 import { gatewayKeyring, translatableTextOf, translationRequestRegime } from '../messaging/atRestTranslationSource';
 import { manualAudioRegime, MANUAL_AUDIO_REGIME_SELECT } from '../messaging/manualAudioRegime';
@@ -83,6 +84,7 @@ export class MessageTranslationService extends EventEmitter {
   // Déduplication — Map<key, timestampMs> avec TTL 1h pour éviter la fuite mémoire
   private readonly processedTasks = new Map<string, number>();
   private readonly PROCESSED_TASK_TTL_MS = 3_600_000; // 1 heure
+  private readonly deliveredTracks = new DeliveredTracks();
   private readonly retranslationTasksCleanupInterval: ReturnType<typeof setInterval>;
 
   // Ordering guard : dernier taskId de RETRADUCTION dispatché, par message ET
@@ -957,10 +959,9 @@ export class MessageTranslationService extends EventEmitter {
 
       if (namesPostAudio(data)) return await persistPostAudioTranslations(this.prisma, await verifiedPostAudioTarget(this.prisma, data), data.translatedAudios);
 
-      // 1. Récupérer les infos de l'attachment et traductions existantes
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: data.attachmentId },
-        select: { id: true, messageId: true, duration: true, translations: true }
+        select: { id: true, duration: true }
       });
 
       if (!attachment) {
@@ -998,16 +999,15 @@ export class MessageTranslationService extends EventEmitter {
 
       logger.info('transcription saved', { language: data.transcription.language, attachmentId: data.attachmentId });
 
-      // 3. Construire les NOUVELLES entrées de traduction (sauvegarde fichiers
-      // incluse). Le merge avec l'existant + l'update sont faits SOUS MUTEX
-      // plus bas (re-fetch dans le lock), pour éviter le lost-update avec le
-      // handler progressif _processTranslationEvent sur le même attachment.
+      // 3. Construire les entrées des langues que la tâche n'a pas encore livrées
+      // (sauvegarde fichiers incluse) ; merge et update SOUS MUTEX plus bas.
+      const delivered = await this.deliveredTracks.take(data);
       const newTranslationEntries: AttachmentTranslations = {};
 
       // Dossier de sortie commun, calculé une fois (pas par langue).
       const translatedDir = path.join(process.env.UPLOAD_PATH || '/app/uploads', 'translated');
 
-      for (const translatedAudio of data.translatedAudios) {
+      for (const translatedAudio of data.translatedAudios.filter(({ targetLanguage }) => !delivered.has(targetLanguage))) {
         // Toujours l'adresse au format gateway ; annoncée seulement si la piste est écrite (#13100)
         const ext = translatedAudio.audioMimeType?.replace('audio/', '') || 'mp3';
         const trackLocation = await saveTranslatedTrack(this.prisma, {
@@ -1046,7 +1046,9 @@ export class MessageTranslationService extends EventEmitter {
             where: { id: data.attachmentId },
             select: { translations: true }
           });
-          const merged = mergeTranslationEntries((fresh?.translations as unknown as AttachmentTranslations) || {}, newTranslationEntries);
+          const existing = (fresh?.translations as unknown as AttachmentTranslations) || {};
+          const finished = Object.fromEntries([...delivered].map(([lang, { entry }]) => [lang, withVoiceModel(entry, existing[lang], data.voiceModelUserId || undefined)]));
+          const merged = mergeTranslationEntries(existing, { ...finished, ...newTranslationEntries });
           await this.prisma.messageAttachment.update({
             where: { id: data.attachmentId },
             data: {
@@ -1058,10 +1060,10 @@ export class MessageTranslationService extends EventEmitter {
         }
       );
 
-      // Convertir les traductions BD vers format Socket.IO en utilisant la fonction officielle
-      const savedTranslatedAudios = Object.entries(translationsData).map(([lang, translation]) =>
-        toSocketIOTranslation(data.attachmentId, lang, translation)
-      );
+      // Seules les langues de la tâche s'annoncent. Une piste dite sous un autre nom se redit : des clients n'écoutent que `audioTranslationReady`.
+      const savedTranslatedAudios = data.translatedAudios
+        .filter(({ targetLanguage }) => delivered.get(targetLanguage)?.announcedAs !== 'audioTranslationReady')
+        .map(({ targetLanguage }) => toSocketIOTranslation(data.attachmentId, targetLanguage, translationsData[targetLanguage]!));
 
       logger.info(`✅ Attachment mis à jour avec transcription et ${Object.keys(translationsData).length} traduction(s)`);
 
@@ -1487,36 +1489,25 @@ export class MessageTranslationService extends EventEmitter {
    * Helper générique pour gérer les événements de traduction audio.
    * Sauvegarde la traduction en DB et émet l'événement Socket.IO approprié.
    */
-  private async _processTranslationEvent(
-    data: {
-      taskId: string;
-      messageId: string;
-      attachmentId: string;
-      language: string;
-      translatedAudio: {
-        targetLanguage: string;
-        translatedText: string;
-        audioUrl: string | null;  // #19648 — null sans piste (TTS en échec)
-        audioPath: string;
-        durationMs: number;
-        voiceCloned: boolean;
-        voiceQuality: number;
-        audioMimeType: string;
-        segments?: TranscriptionSegment[];
-        _audioBinary?: Buffer | null;  // AJOUT: support multipart
-        audioDataBase64?: string;  // AJOUT: support base64 legacy
-        textOnly?: boolean;  // #16340 — TTS en échec : texte traduit seul, aucune piste
-      };
-    },
+  private async _processTranslationEvent(...event: Parameters<MessageTranslationService['_deliverTranslatedAudio']>): Promise<void> {
+    const [data] = event;
+    const delivery = this._deliverTranslatedAudio(...event);
+    this.deliveredTracks.track(data, delivery);
+    await delivery;
+  }
+
+  /** Rend ce qui a été livré ; `null` quand aucune piste n'a été écrite. */
+  private async _deliverTranslatedAudio(
+    data: TranslatedAudioEvent,
     eventName: string,
     logPrefix: string
-  ) {
+  ): Promise<Delivery | null> {
     try {
       const startTime = Date.now();
 
       if (!data.translatedAudio) {
-        logger.error(`❌ [TranslationService] translatedAudio manquant dans _processTranslationEvent pour ${data.attachmentId}`);
-        return;
+        logger.error(`❌ [TranslationService] translatedAudio manquant pour ${data.attachmentId}`);
+        return null;
       }
 
       logger.info(
@@ -1524,15 +1515,15 @@ export class MessageTranslationService extends EventEmitter {
         `Lang: ${data.language} | Segments: ${data.translatedAudio.segments?.length || 0}`
       );
 
-      // 1. Récupérer l'attachment pour mise à jour
+      // 1. Une pièce supprimée ne reçoit plus de fichier.
       const attachment = await this.prisma.messageAttachment.findUnique({
         where: { id: data.attachmentId },
-        select: { id: true, messageId: true, translations: true }
+        select: { id: true }
       });
 
       if (!attachment) {
         logger.error(`❌ [TranslationService] Attachment non trouvé: ${data.attachmentId}`);
-        return;
+        return null;
       }
 
       // 1.5. Sauvegarder l'audio localement SI binaire disponible ; l'adresse
@@ -1607,10 +1598,13 @@ export class MessageTranslationService extends EventEmitter {
       logger.info(
         `   ⏱️ Traduction ${data.language} envoyée au client en ${totalTime}ms`
       );
+      const hasSound = data.translatedAudio._audioBinary || data.translatedAudio.audioDataBase64;
+      return hasSound && trackLocation.url ? { entry: translationEntry, announcedAs: eventName } : null;
 
     } catch (error) {
       logger.error(`❌ [TranslationService] Erreur traitement traduction: ${error}`);
       this.stats.incrementErrors();
+      return null;
     }
   }
 
@@ -1618,25 +1612,7 @@ export class MessageTranslationService extends EventEmitter {
    * Gère un événement de traduction audio unique (1 seule langue demandée).
    * ZmqMessageHandler émet translatedAudio (singulier), cohérent avec progressive/completed.
    */
-  private async _handleAudioTranslationReady(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio?: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationReady(data: Partial<Pick<TranslatedAudioEvent, 'translatedAudio'>> & Omit<TranslatedAudioEvent, 'translatedAudio'>) {
     try {
       const translatedAudio = data.translatedAudio;
 
@@ -1666,25 +1642,7 @@ export class MessageTranslationService extends EventEmitter {
   /**
    * Gère un événement de traduction progressive (multi-langues, pas la dernière).
    */
-  private async _handleAudioTranslationsProgressive(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationsProgressive(data: TranslatedAudioEvent) {
     try {
       await this._processTranslationEvent(data, 'audioTranslationsProgressive', '🔄');
     } catch (error) {
@@ -1696,25 +1654,7 @@ export class MessageTranslationService extends EventEmitter {
   /**
    * Gère un événement de dernière traduction terminée (multi-langues).
    */
-  private async _handleAudioTranslationsCompleted(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-      _audioBinary?: Buffer | null;
-      audioDataBase64?: string;
-    };
-  }) {
+  private async _handleAudioTranslationsCompleted(data: TranslatedAudioEvent) {
     try {
       await this._processTranslationEvent(data, 'audioTranslationsCompleted', '✅');
     } catch (error) {
@@ -1727,23 +1667,7 @@ export class MessageTranslationService extends EventEmitter {
    * Gère un événement de traduction individuelle prête (PROGRESSIVE).
    * @deprecated Utilisez _handleAudioTranslationReady, _handleAudioTranslationsProgressive ou _handleAudioTranslationsCompleted
    */
-  private async _handleTranslationReady(data: {
-    taskId: string;
-    messageId: string;
-    attachmentId: string;
-    language: string;
-    translatedAudio: {
-      targetLanguage: string;
-      translatedText: string;
-      audioUrl: string;
-      audioPath: string;
-      durationMs: number;
-      voiceCloned: boolean;
-      voiceQuality: number;
-      audioMimeType: string;
-      segments?: TranscriptionSegment[];
-    };
-  }) {
+  private async _handleTranslationReady(data: TranslatedAudioEvent) {
     await this._processTranslationEvent(data, 'translationReady', '🌍 [DEPRECATED]');
   }
 
@@ -1911,8 +1835,8 @@ export class MessageTranslationService extends EventEmitter {
         );
 
         // Convertir les traductions BD vers format Socket.IO en utilisant la fonction officielle
-        const savedTranslatedAudios = Object.entries(translationsData).map(([lang, translation]) =>
-          toSocketIOTranslation(jobMetadata.attachmentId, lang, translation)
+        const savedTranslatedAudios = Object.keys(newTranslationEntries).map((lang) =>
+          toSocketIOTranslation(jobMetadata.attachmentId, lang, translationsData[lang]!)
         );
 
         logger.info(`✅ Attachment mis à jour avec transcription et ${Object.keys(translationsData).length} traduction(s)`);
