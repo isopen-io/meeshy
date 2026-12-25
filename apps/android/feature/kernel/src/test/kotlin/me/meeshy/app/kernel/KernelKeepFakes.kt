@@ -206,6 +206,7 @@ internal class KeepParts(
     val pins: KernelDepositPins = memoryPins(),
     val stateEvents: KernelStateEvents = SilentStateEvents,
     val clock: KernelClock = SystemKernelClock(),
+    thumbnails: KernelKeepThumbnails = KernelKeepThumbnails { _, _ -> null },
 ) {
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
@@ -213,7 +214,7 @@ internal class KeepParts(
     val deposits = KernelBackgroundDeposit(
         KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
     )
-    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, stateEvents, appScope)
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, navigator, clock, stateEvents, appScope)
     val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(

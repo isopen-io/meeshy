@@ -161,4 +161,7 @@ internal interface KernelKeepModule {
 
     @Binds
     fun bindLabels(impl: ContextKernelKeepLabels): KernelKeepLabels
+
+    @Binds
+    fun bindThumbnails(impl: DeviceKernelKeepThumbnails): KernelKeepThumbnails
 }

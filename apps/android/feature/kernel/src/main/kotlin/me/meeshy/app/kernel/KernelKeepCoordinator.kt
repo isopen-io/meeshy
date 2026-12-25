@@ -112,6 +112,7 @@ class KernelKeepCoordinator @Inject constructor(
     private val account: KernelKeepAccount,
     private val fetcher: KernelKeepFetching,
     private val labels: KernelKeepLabels,
+    private val thumbnails: KernelKeepThumbnails,
     private val announcer: KernelKeepAnnouncing,
     private val navigator: KernelKeepNavigator,
     private val clock: KernelClock,
@@ -291,7 +292,13 @@ class KernelKeepCoordinator @Inject constructor(
     }
 
     private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
-        KernelKeepIncoming.of(source, request, stamp = KernelKeepCapture.stamp(source, request) ?: labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
+        KernelKeepIncoming.of(
+            source, request,
+            stamp = KernelKeepCapture.stamp(source, request) ?: labels.stamp(clock.now()),
+            untitled = labels::untitled,
+            thumbnail = thumbnails.make(source, source.mimeType(request)),
+            taken = taken,
+        )
 
     private companion object {
         /** Ce que `kernel:state` annonce quand le Kernel se ferme pour tous les appareils du compte. */
