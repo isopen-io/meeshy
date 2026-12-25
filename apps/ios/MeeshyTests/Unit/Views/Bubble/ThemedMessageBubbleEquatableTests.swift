@@ -73,6 +73,47 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
+    /// #26424 — la marque de traduction d'une suite change de porteur quand un voisin arrive, part ou devient
+    /// traduisible : rien d'autre ne bouge sur la bulle, et elle doit pourtant se redessiner.
+    func test_carriesGroupLanguageFlagsChange_invalidates() {
+        var carrier = makeBubble()
+        carrier.carriesGroupLanguageFlags = true
+        var member = makeBubble()
+        member.carriesGroupLanguageFlags = false
+
+        XCTAssertNotEqual(carrier, member)
+    }
+
+    func test_carriesGroupLanguageFlags_outsideTheThread_theBubbleCarriesItsOwnAction() {
+        XCTAssertTrue(makeBubble().carriesGroupLanguageFlags)
+    }
+
+    // MARK: - #26424 : une suite de bulles porte une seule marque de traduction
+
+    /// L'action que la bulle montre à son pied, lue comme elle la lit : son offre passe par la règle du porteur.
+    private func footAction(carriesGroupFlags: Bool, isBlurred: Bool = false) -> TranslationAction {
+        let offer = TranslationOffer(settings: .init(), interfaceLanguage: "en", readerLanguages: ["en"], canRequest: true)
+        var message = makeMessage(updatedAt: Date(timeIntervalSince1970: 0), effects: .none, reactions: [])
+        message.isBlurred = isBlurred
+        let content = BubbleContent(
+            message: message, translations: [], preferredTranslation: nil,
+            translationOffer: ThemedMessageBubble.carriedOffer(offer, carriesGroupFlags: carriesGroupFlags), currentUserId: "u1"
+        )
+        return content.translation?.action ?? TranslationAction.none
+    }
+
+    func test_carriedOffer_theGroupCarrier_showsItsOwnActionAtItsFoot() {
+        XCTAssertEqual(footAction(carriesGroupFlags: true), TranslationAction.translate(language: "en", state: .request))
+    }
+
+    func test_carriedOffer_anotherMemberOfTheGroup_showsNoMark() {
+        XCTAssertEqual(footAction(carriesGroupFlags: false), TranslationAction.none)
+    }
+
+    func test_carriedOffer_aVeiledCarrier_showsNoMark() {
+        XCTAssertEqual(footAction(carriesGroupFlags: true, isBlurred: true), TranslationAction.none)
+    }
+
     // MARK: - User-level prefs (settings flips that don't touch the message)
 
     func test_translationOfferChange_invalidates() {

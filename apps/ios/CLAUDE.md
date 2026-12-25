@@ -345,7 +345,7 @@ Toute évolution de la logique de normalisation doit toucher les **trois** sites
 - **Affichage par defaut** : l'ORIGINAL. Une traduction ne s'affiche que par le geste du lecteur ou par un réglage qu'il a allumé (compte, conversation).
 - **La marque** : au pied du texte qu'elle traduit, un glyphe et un verbe (« Voir en français », « Voir l'original », « Traduction en cours… »). Rien sur un contenu écrit dans une langue du lecteur.
 - **Un toucher** bascule la version ; **un appui long** ouvre la feuille K58 (autres langues, raison d'un échec, « Traduction incorrecte »).
-- **Dans une suite de messages**, la marque est portée par le dernier message traduisible et le geste vaut pour toute la suite (rangées plates aujourd'hui ; les bulles suivent avec #26424).
+- **Dans une suite de messages**, la marque est portée par le dernier message traduisible et le geste vaut pour toute la suite, en bulles comme en rangées plates (#24663, #26424) : le fil remet le porteur à la rangée (`MessageCellInputs.carriesGroupLanguageFlags`) et forme le geste une fois (`MessageCellHandlers.setActiveDisplayLanguageForGroup`). Hors du fil (menu d'appui long, aperçus), une bulle porte la sienne et agit sur son seul message.
 - **Menu du message** : « Traduire » ouvre la même feuille K58, pour ce message seul.
 - **Une demande** survit à l'app ; son retour s'annonce une fois si le contenu n'est plus à l'écran.
 
