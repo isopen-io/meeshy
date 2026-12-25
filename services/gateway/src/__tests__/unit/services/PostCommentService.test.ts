@@ -6,6 +6,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, beforeEach } from '@jest/globals';
 import { PostCommentService } from '../../../services/PostCommentService';
 import { encodeCursor } from '../../../routes/posts/types';
@@ -105,10 +106,10 @@ beforeEach(() => {
     } as unknown as PrismaClient['post'],
     // Les listes de commentaires lisent les blocages du lecteur (#20205) :
     // personne n'a bloqué personne dans ce harnais.
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn().mockResolvedValue([]),
       findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
-    } as unknown as PrismaClient['user'],
+    }) as unknown as PrismaClient['user'],
   } as unknown as PrismaClient;
 });
 

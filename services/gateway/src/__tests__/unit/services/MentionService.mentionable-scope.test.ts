@@ -35,6 +35,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { MentionService } from '../../../services/MentionService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { searchTokensFor } from '../../../utils/search-tokens';
@@ -208,7 +209,7 @@ function fakePrisma(world: World) {
     // préférences de confidentialité ; aucun document ⇒ personne ne se cache.
     userPreferences: { findMany: jest.fn(async () => []) },
     userPreference: { findMany: jest.fn(async () => []) },
-    user: {
+    user: withBlockRawRead({
       // L'annuaire mentionnable GARDE ses deux lectures ; seule manquait celle
       // du verdict unitaire de blocage, que la porte du post interroge avant de
       // suggérer quoi que ce soit (#20717). Ce monde n'a aucun blocage.
@@ -221,7 +222,7 @@ function fakePrisma(world: World) {
           .map(publicUser)
       ),
       findUnique: jest.fn(async () => ({ blockedUserIds: [] })),
-    },
+    }),
     conversationMessageStats: {
       findUnique: jest.fn(async () => null),
     },

@@ -8,6 +8,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals';
 import Fastify, { type FastifyInstance } from 'fastify';
 
@@ -125,11 +126,11 @@ const H3 = '65a0000000000000000000d3';
 const emptyTable = () => ({ findMany: jest.fn(async () => []), findFirst: jest.fn(async () => null) });
 
 const prisma = () => ({
-  user: {
+  user: withBlockRawRead({
     findUnique: jest.fn(async () => store.ownerState ?? { isActive: true, deletedAt: null, deactivatedAt: null }),
     // #16894 — « qui m'a bloqué », seconde lecture de `getBlockRelatedUserIds`.
     findMany: jest.fn(async () => []),
-  },
+  }),
   storyHighlight: {
     findMany: jest.fn(async (args: AnyRow = {}) =>
       store.highlights

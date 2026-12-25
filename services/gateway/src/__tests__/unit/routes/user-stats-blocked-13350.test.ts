@@ -6,6 +6,7 @@
  *
  * @jest-environment node
  */
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { computeUserAchievementStats } from '../../../routes/user-stats';
@@ -27,12 +28,12 @@ function fakePrisma(blocks: Record<string, string[]>) {
         requests.filter((r) => r.receiverId === where.receiverId && !(where.senderId?.notIn ?? []).includes(r.senderId)).length,
       ),
     },
-    user: {
+    user: withBlockRawRead({
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => ({ createdAt: new Date(), blockedUserIds: blockedOf(where.id) })),
       findMany: jest.fn(async ({ where }: { where: { blockedUserIds: { has: string } } }) =>
         Object.keys(blocks).filter((id) => blockedOf(id).includes(where.blockedUserIds.has)).map((id) => ({ id })),
       ),
-    },
+    }),
   } as unknown as PrismaClient;
 }
 

@@ -118,7 +118,7 @@ function makePrisma(opts: {
       findMany: jest.fn<any>().mockResolvedValue([]),
     },
     user: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      findMany: jest.fn<any>().mockResolvedValue([]), findRaw: jest.fn(async () => []),
       findUnique: jest.fn<any>().mockResolvedValue(null),
     },
     postComment: {

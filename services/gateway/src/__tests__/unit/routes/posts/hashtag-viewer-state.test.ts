@@ -22,6 +22,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -117,7 +118,7 @@ function doublePrisma(etat: {
       ),
     },
     // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
-    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
+    user: withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) }),
     communityMember: { findMany: jest.fn(async () => []) },
     post: {
       findMany: jest.fn(async ({ where, take }: any) => {

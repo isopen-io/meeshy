@@ -45,7 +45,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     },
     user: {
       findUnique: jest.fn(),
-      findMany: jest.fn().mockResolvedValue([]),
+      findMany: jest.fn().mockResolvedValue([]), findRaw: jest.fn().mockResolvedValue([]),
       findFirst: jest.fn().mockResolvedValue(null),
     },
     conversation: {

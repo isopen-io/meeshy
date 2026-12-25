@@ -56,7 +56,7 @@ jest.mock('../../../utils/logger', () => ({
 jest.mock('@meeshy/shared/prisma/client', () => {
   const mockPrisma = {
     userPreferences: { findMany: jest.fn(async () => []) }, userPreference: { findMany: jest.fn(async () => []) }, user: {
-      findMany: jest.fn(),
+      findMany: jest.fn(), findRaw: jest.fn(async () => []),
       findUnique: jest.fn(),
     },
     conversation: {

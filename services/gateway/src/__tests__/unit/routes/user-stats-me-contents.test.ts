@@ -9,6 +9,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -28,7 +29,7 @@ function statsPrisma(): PrismaClient {
     message: { count: jest.fn(async () => 0), groupBy: jest.fn(async () => []), findMany: jest.fn(async () => []) },
     participant: { findMany: jest.fn(async () => []), count: jest.fn(async () => 0) },
     friendRequest: { count: jest.fn(async () => 0) },
-    user: { findUnique: jest.fn(async () => ({ createdAt: new Date() })), findMany: jest.fn(async () => []) },
+    user: withBlockRawRead({ findUnique: jest.fn(async () => ({ createdAt: new Date() })), findMany: jest.fn(async () => []) }),
     post: { count: jest.fn(async () => 0) },
   } as unknown as PrismaClient;
 }
