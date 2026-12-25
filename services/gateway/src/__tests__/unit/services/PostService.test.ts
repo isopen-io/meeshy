@@ -764,8 +764,7 @@ describe('recordView', () => {
     );
   });
 
-  // #26475 — rendre `false` faisait répondre « enregistré » à une vue perdue.
-  it('lets a DB error through: a view that was not written must be sent again', async () => {
+  it('lets a DB error through: a view that was not written must be sent again (#26475)', async () => {
     const prisma = makePrisma({ postFindFirst: makePost({ authorId: 'author-1' }) });
     (prisma.postView.create as jest.Mock<any>).mockRejectedValue(new Error('DB error'));
     const { sut } = makeSut(prisma);
