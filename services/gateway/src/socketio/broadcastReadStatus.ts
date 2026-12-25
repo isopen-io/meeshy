@@ -18,6 +18,7 @@ import {
   type ParticipantRoomTarget,
 } from "./emitToConversationParticipants.js";
 import { maskedReadersByMessage } from "./maskedReaders.js";
+import { concernedByEachReceipt } from "./receiptLotAudience.js";
 import { bridgeComputed, bridgeNotComputed } from "./unreadBridgeField.js";
 
 import { enhancedLogger } from "../utils/logger-enhanced.js";
@@ -842,11 +843,20 @@ export async function broadcastReadStatus(
 
   // Un `read-status:updated` PAR résumé — un seul tour de boucle sur le repli
   // legacy (`summaries.length === 1`), autant que de messages figés en mode
-  // exact. Les DEUX audiences (éventail, room personnelle de l'acteur) sont
-  // servies pour CHAQUE résumé — jamais un agrégat qui rétrograderait au
+  // exact. Les DEUX audiences (à qui l'accusé sert, room personnelle de l'acteur)
+  // sont servies pour CHAQUE résumé — jamais un agrégat qui rétrograderait au
   // silence les messages qui ne sont pas le dernier de la conversation.
   // #26042 — l'accusé d'un message ne nomme pas ce message à qui l'a masqué.
   const maskedBy = await maskedReadersByMessage(prisma, summaries.map((summary) => summary.messageId));
+  // #26475 — l'accusé d'un message sert à son auteur et à qui tient le fil ouvert ; le dernier va à tous.
+  const lotIds = summaries.flatMap((summary) => (summary.messageId ? [summary.messageId] : []));
+  const concerned = await concernedByEachReceipt({
+    io,
+    prisma,
+    conversationId: args.conversationId,
+    participants: activeParticipants,
+    messageIds: lotIds,
+  });
 
   for (const summary of summaries) {
     const unaware = [...(maskedBy.get(summary.messageId) ?? [])].map((userId) => ROOMS.user(userId));
@@ -880,22 +890,29 @@ export async function broadcastReadStatus(
       };
       const masked = { ...peerPayload, summary: withoutReadCounters(summary) };
 
-      emitToConversationParticipants({
-        io,
-        conversationId: args.conversationId,
-        participants: activeParticipants,
-        event: SERVER_EVENTS.READ_STATUS_UPDATED,
-        payload: peerPayload,
-        exceptRooms: [
-          ...(actorReadSync ? [ROOMS.user(personalRoomKey)] : []),
-          ...readersWithheld,
-          ...readMasked,
-          ...bloodRooms,
-          ...unaware,
-        ],
-      });
+      const exceptRooms = [
+        ...(actorReadSync ? [ROOMS.user(personalRoomKey)] : []),
+        ...readersWithheld,
+        ...readMasked,
+        ...bloodRooms,
+        ...unaware,
+      ];
+      const only = summary.messageId && summary.messageId !== lotIds.at(-1) ? concerned?.(summary.messageId) : undefined;
 
-      emitToRooms(readMasked.filter((room) => !unaware.includes(room)), masked);
+      if (only) {
+        emitToRooms(only.filter((room) => !exceptRooms.includes(room)), peerPayload);
+      } else {
+        emitToConversationParticipants({
+          io,
+          conversationId: args.conversationId,
+          participants: activeParticipants,
+          event: SERVER_EVENTS.READ_STATUS_UPDATED,
+          payload: peerPayload,
+          exceptRooms,
+        });
+      }
+
+      emitToRooms(readMasked.filter((room) => !unaware.includes(room) && (!only || only.includes(room))), masked);
 
       // La version de l'acteur, dans sa seule room personnelle — celle que
       // toutes ses sessions ont rejointe à l'authentification, compte ou pas.
