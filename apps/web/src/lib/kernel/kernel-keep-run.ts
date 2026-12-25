@@ -62,6 +62,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
   let reading = false;
   let handed = false;
   let isAllowed = false;
+  let hasOpened = false;
   let isAlone = false;
 
   const isOpen = (): boolean => vault.store.getState().phase.kind === 'open';
@@ -131,6 +132,7 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
     store,
     allow(isOpenNow) {
       isAllowed = isOpenNow;
+      hasOpened ||= isOpenNow;
       step();
     },
     retry() {
@@ -145,7 +147,8 @@ export function createKernelKeepRun({ session, owner, items, keptBefore = [], on
       // Rien n'était en route : la fermer est un refus, sauf s'il faut dire ce qui manque d'un lot entamé.
       isAlone = isGoing || (kept.length > 0 && kept.length < total);
       if (isGoing) return step();
-      return end(isOpen() ? (problem ?? 'needs-code') : 'locked');
+      // Personne n'est « sorti du Kernel » sans y être entré : il manquait le code.
+      return end(isOpen() || !hasOpened ? (problem ?? 'needs-code') : 'locked');
     },
   };
 }

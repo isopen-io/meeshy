@@ -287,7 +287,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await s.says('2 sur 3 déjà gardés');
     await mounter.unmountAll();
     expect(s.seen.ends.map(({ kept, rest }) => [kept, rest.map(({ id }) => id)])).toEqual([[['VIDEO', 'IMAGE'], ['m1']]]);
-    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', message: expect.stringContaining('2 sur 3 déjà gardés') });
+    expect(pillOf(s.seen.ends[0])).toMatchObject({ kind: 'warning', message: '2 sur 3 déjà gardés' });
     expect(left(s)).toEqual(['m1']);
   });
 
