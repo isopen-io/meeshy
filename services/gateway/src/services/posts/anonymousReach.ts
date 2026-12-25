@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { incrementPostCounters } from './postCounters';
+import { incrementPostCounters, writePostCounters } from './postCounters';
 import { readServableToAnonymous, type AnonymousPostBatchPrisma } from '../../routes/posts/anonymousPostGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';
@@ -241,11 +241,11 @@ export async function creditAnonymousImpressions(
   const anonymousImpression = (increment: number) =>
     ({ impressionCount: { increment }, anonymousImpressionCount: { increment } });
 
-  await Promise.all([
-    ...byIncrement(countById(listed)).map(([increment, ids]) =>
-      incrementPostCounters(prisma, ids, anonymousImpression(increment))),
-    ...byIncrement(rootCredits).map(([increment, ids]) =>
-      incrementPostCounters(prisma, ids, anonymousImpression(increment), { liveOnly: true })),
+  await writePostCounters(prisma, [
+    ...byIncrement(countById(listed)).map(([increment, postIds]) =>
+      ({ postIds, increments: anonymousImpression(increment) })),
+    ...byIncrement(rootCredits).map(([increment, postIds]) =>
+      ({ postIds, increments: anonymousImpression(increment), scope: { liveOnly: true } })),
   ]);
   return listed.length;
 }

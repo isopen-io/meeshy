@@ -20,7 +20,7 @@ import {
   resolveAnonymousReader,
   ANONYMOUS_READER_BUDGET,
 } from './anonymousReader';
-import { incrementPostCounters } from '../../services/posts/postCounters';
+import { writePostCounters } from '../../services/posts/postCounters';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
 import { partySharesTrace, subjectTraceReaches } from '../../services/traces/traceSharing';
@@ -347,8 +347,8 @@ async function broadcastStoryViewed(
  * (aller-retour de défilement). `createMany` insère bien une ligne par
  * occurrence, mais `updateMany({ id: { in: [...] } })` n'incrémente chaque post
  * qu'UNE fois — le `in` est dédupliqué côté base. On regroupe donc par nombre
- * d'occurrences : un `updateMany` par valeur d'incrément distincte (en pratique
- * 1 à 3), et non un par post.
+ * d'occurrences : une écriture par valeur d'incrément distincte (en pratique
+ * 1 à 3), et non une par post, toutes dans la même commande.
  */
 async function applyImpressions(
   deps: SocialEventsDeps,
@@ -398,13 +398,13 @@ async function applyImpressions(
 
   // La ligne à clé est écrite AVANT ses compteurs : si eux échouent, elle est
   // retirée, sinon le renvoi du client serait un doublon et rien ne compterait.
-  await Promise.all([
-    ...groupesParIncrement(impressions).map(([increment, ids]) =>
-      incrementPostCounters(deps.prisma, ids, { impressionCount: { increment } })),
-    ...groupesParIncrement(ouvertures).map(([increment, ids]) =>
-      incrementPostCounters(deps.prisma, ids, { postOpenCount: { increment } })),
-    ...groupesParIncrement(creditsRacine).map(([increment, ids]) =>
-      incrementPostCounters(deps.prisma, ids, { impressionCount: { increment } }, { liveOnly: true })),
+  await writePostCounters(deps.prisma, [
+    ...groupesParIncrement(impressions).map(([increment, postIds]) =>
+      ({ postIds, increments: { impressionCount: { increment } } })),
+    ...groupesParIncrement(ouvertures).map(([increment, postIds]) =>
+      ({ postIds, increments: { postOpenCount: { increment } } })),
+    ...groupesParIncrement(creditsRacine).map(([increment, postIds]) =>
+      ({ postIds, increments: { impressionCount: { increment } }, scope: { liveOnly: true } })),
   ]).catch(async (error: unknown) => {
     await removeKeyedImpressions(deps.prisma, written);
     throw error;
@@ -545,12 +545,16 @@ export async function ingestSocialEvents(
     const vues = await applyViews(deps, parType('view'), actor, lot, montres);
     lot.askForReplay();
 
-    const [ouvertures, impressions, telechargements, sessions] = await Promise.all([
+    const effets = [
       applyOpens(deps, parType('open'), actor.userId).then((n) => { lot.counted(parType('open')); return n; }),
       applyImpressions(deps, [...parType('impression'), ...portees], actor.userId, situated, ownPostIds),
       applyDownloads(deps, parType('download'), actor.userId),
       applyDwell(deps, [...parType('dwell'), ...parType('dwell-start')], actor.userId, standing),
-    ]);
+    ] as const;
+    // Un effet en échec attend la fin des autres : une ouverture encore en cours
+    // verrait son reçu rendu, puis s'écrirait, et le renvoi la compterait deux fois (#26475).
+    await Promise.allSettled(effets);
+    const [ouvertures, impressions, telechargements, sessions] = await Promise.all(effets);
 
     return {
       recorded: vues + ouvertures + impressions + telechargements.events + sessions + rejoues.size,

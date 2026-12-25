@@ -3,11 +3,11 @@
  *
  * #26475 — UNE VUE DONT L'ÉCRITURE ÉCHOUE PEUT ÊTRE RENVOYÉE, et une vue rejouée ne
  * se compte jamais deux fois. Vraie porte, vrai `recordView`, vrai crédit : seul le
- * moteur est un double (`reach-prisma`). `views-survive-write-failures.mongo.test.ts`
+ * moteur est un double (`reach-prisma`). `viewsCountOnce.mongo.test.ts`
  * rejoue les mêmes pannes sur un MongoDB réel.
  */
 import { describe, it, expect, jest } from '@jest/globals';
-import { reachHarness, sendReach, visitorHeader, viewEvent, type ReachHarness } from '../../../helpers/reach-harness';
+import { impressionEvent, reachHarness, sendReach, visitorHeader, viewEvent, type ReachHarness } from '../../../helpers/reach-harness';
 
 jest.mock('../../../../services/PostService', () => ({ PostService: jest.fn() }));
 jest.mock('../../../../services/MediaService', () => ({ MediaService: jest.fn() }));
@@ -40,6 +40,7 @@ const failRaw = (h: ReachHarness, matches: (command: Record<string, unknown>) =>
 };
 
 const counterUpdate = (command: Record<string, unknown>) => command.update === 'Post';
+const counterNaming = (text: string) => (command: Record<string, unknown>) => counterUpdate(command) && JSON.stringify(command).includes(text);
 const receiptDelete = (command: Record<string, unknown>) => command.delete === 'ContentEvent';
 
 const sendThrice = async (h: ReachHarness, events: unknown[], headers: Record<string, string>) => [
@@ -159,4 +160,55 @@ it('la vue comptée d’un lot à renvoyer porte une impression : elle s’écri
   expect(h.store.read(OTHER)).toMatchObject({ viewCount: 1, impressionCount: 1 });
   expect(h.impressions).toHaveLength(2);
   await h.app.close();
+});
+
+// L'écriture d'une ouverture était parfois encore en cours quand son reçu était rendu : elle
+// s'écrivait quand même, et le renvoi la comptait une seconde fois.
+describe('une ouverture ne compte qu’une fois quand un autre effet du lot échoue (#26475)', () => {
+  const open = (postId: string, eventId: string) => ({ type: 'open', postId, eventId, origin: 'feed' });
+
+  it('l’impression échoue tout de suite, l’ouverture s’écrit 20 ms plus tard', async () => {
+    const h = await reachHarness([{ id: POST }]);
+    failRaw(h, counterNaming('impressionCount'));
+    const raw = (h.prisma as unknown as RawRunner).$runCommandRaw;
+    const real = raw.getMockImplementation()!;
+    raw.mockImplementation(async (command) => {
+      if (counterNaming('openCountByOrigin')(command)) await new Promise((resolve) => setTimeout(resolve, 20));
+      return real(command);
+    });
+
+    const replies = await sendThrice(h, [open(POST, EVENT_A), impressionEvent(POST, { source: 'feed', eventId: EVENT_B })], account);
+
+    expect(replies.map((res) => res.statusCode)).toEqual([500, 200, 200]);
+    expect(h.store.read(POST)).toMatchObject({ openCountByOrigin: { feed: 1 }, impressionCount: 1 });
+    await h.app.close();
+  });
+
+  it.each([['un compte', account], ['un lecteur sans compte', visitor]])('%s ouvre deux publications, dont une ne s’écrit pas', async (_who, headers) => {
+    const h = await reachHarness([{ id: POST }, { id: OTHER }]);
+    failRaw(h, counterNaming(OTHER));
+
+    await sendThrice(h, [open(POST, EVENT_A), open(OTHER, EVENT_B)], headers);
+
+    expect(h.store.read(POST)).toMatchObject({ openCountByOrigin: { feed: 1 } });
+    expect(h.store.read(OTHER)).toMatchObject({ openCountByOrigin: { feed: 1 } });
+    await h.app.close();
+  });
+
+  it.each([['un compte', account], ['un lecteur sans compte', visitor]])('%s voit deux publications passer, dont une ne s’écrit pas', async (_who, headers) => {
+    const h = await reachHarness([{ id: POST }, { id: OTHER }]);
+    failRaw(h, counterNaming(OTHER));
+    // Deux passages sur la seconde : ses compteurs montent de 2, ceux de la première de 1.
+    const lot = [
+      impressionEvent(POST, { source: 'feed', eventId: EVENT_A }),
+      impressionEvent(OTHER, { source: 'feed', eventId: EVENT_B }),
+      impressionEvent(OTHER, { source: 'feed', eventId: '0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a72' }),
+    ];
+
+    await sendThrice(h, lot, headers);
+
+    expect(h.store.read(POST)).toMatchObject({ impressionCount: 1 });
+    expect(h.store.read(OTHER)).toMatchObject({ impressionCount: 2 });
+    await h.app.close();
+  });
 });
