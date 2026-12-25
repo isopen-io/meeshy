@@ -237,6 +237,10 @@ export class ZmqTranslationClient extends EventEmitter {
    * pendant des heures, TCP établi mais aucun message délivré à l'app).
    */
   private static readonly SUB_SILENCE_RESET_MS = 120_000;
+  /** Un ping sans réponse depuis ce délai : le traducteur est `down` (#26468). Large, car il répond en retard pendant une longue transcription (#26342). */
+  private static readonly PING_UNANSWERED_MS = 90_000;
+  /** Le premier ping resté sans réponse. Seul un message REÇU l'efface, jamais la recréation du socket. */
+  private unansweredPingSince: number | null = null;
 
   private static readonly VOICE_LONG_RUNNING_TYPES = new Set<string>([
     'voice_translate',
@@ -648,6 +652,7 @@ export class ZmqTranslationClient extends EventEmitter {
           /* istanbul ignore else -- `ZmqConnectionManager.receive()` LÈVE quand aucun message n'est disponible (`throw new Error('No message available')`) : il ne rend jamais null/undefined. Vérifié le 2026-09-24. */
           if (message) {
             lastMessageAt = Date.now();
+            this.unansweredPingSince = null;
             await this.messageHandler.handleMessage(message);
           }
         }
@@ -879,8 +884,10 @@ export class ZmqTranslationClient extends EventEmitter {
         return false;
       }
 
+      // Un envoi réussi ne prouve rien : le socket PUSH met en file sans traducteur.
       await this.connectionManager.sendPing();
-      return true;
+      this.unansweredPingSince ??= Date.now();
+      return Date.now() - this.unansweredPingSince < ZmqTranslationClient.PING_UNANSWERED_MS;
 
     } catch (error) {
       // Chemin NOMINAL d'un ping qui échoue : `ZmqConnectionManager.sendPing`
