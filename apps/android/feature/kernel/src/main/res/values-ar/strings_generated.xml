@@ -53,12 +53,14 @@
     <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
     <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>
     <string name="kernel_keep_interrupted">توقف الحفظ: لقد خرجت من الـ Kernel.</string>
+    <string name="kernel_keep_maybeKept">ربما حُفظ هذا الوسيط بالفعل. المس «إعادة المحاولة»: لن يُحفظ مرتين.</string>
     <string name="kernel_keep_mediaCount">%1$d وسائط</string>
     <string name="kernel_keep_offline">لا يوجد اتصال. أعد المحاولة عند الاتصال بالإنترنت.</string>
     <string name="kernel_keep_open">فتح</string>
     <string name="kernel_keep_partial">حُفظ %1$d من %2$d بالفعل</string>
     <string name="kernel_keep_preparing">جارٍ التحضير…</string>
     <string name="kernel_keep_tooLarge">هذا الملف كبير جدًا على الـ Kernel.</string>
+    <string name="kernel_keep_unconfirmed">تعذّر التحقق من حفظ الوسيط. تحقّق في Kernel.</string>
     <string name="kernel_keep_unreadable">الملف غير موجود</string>
     <string name="kernel_loading">جارٍ فتح Kernel</string>
     <string name="kernel_pause_body">%1$d محاولات فاشلة متتالية. أُرسلت إليك رسالة بريد إلكتروني بالوقت والمكان والجهاز.</string>

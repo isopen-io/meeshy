@@ -53,12 +53,14 @@
     <string name="kernel_keep_done_many">%1$d mídias guardadas no Kernel</string>
     <string name="kernel_keep_filedIn">Fica em %1$s.</string>
     <string name="kernel_keep_interrupted">Guarda interrompida: você saiu do Kernel.</string>
+    <string name="kernel_keep_maybeKept">Talvez já esteja guardada. Toque em Tentar novamente: não será duplicada.</string>
     <string name="kernel_keep_mediaCount">%1$d mídias</string>
     <string name="kernel_keep_offline">Sem conexão. Tente de novo quando estiver online.</string>
     <string name="kernel_keep_open">Abrir</string>
     <string name="kernel_keep_partial">%1$d de %2$d já guardadas</string>
     <string name="kernel_keep_preparing">Preparando…</string>
     <string name="kernel_keep_tooLarge">Este arquivo é grande demais para o Kernel.</string>
+    <string name="kernel_keep_unconfirmed">Não foi possível verificar se a mídia está guardada. Veja no seu Kernel.</string>
     <string name="kernel_keep_unreadable">Arquivo não encontrado</string>
     <string name="kernel_loading">Abrindo o Kernel</string>
     <string name="kernel_pause_body">%1$d tentativas falhas seguidas. Um e-mail foi enviado a você com a hora, o local e o aparelho.</string>

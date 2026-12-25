@@ -70,6 +70,11 @@ public class KernelIncoming(
     @Volatile
     internal var provenance: KernelProvenance = KernelProvenance.None
 
+    /** Sa validation est partie sans réponse claire : la passerelle le tient peut-être. Un nouvel essai, même instance, le lève. */
+    @Volatile
+    public var mayBeKept: Boolean = false
+        internal set
+
     internal fun manifest(plain: Plain, addedAtEpochMillis: Long) = KernelManifest(
         name = name, mimeType = mimeType, plainSize = size, width = width, height = height, durationMs = durationMs,
         thumbnail = plain.thumbnail, addedAtEpochMillis = addedAtEpochMillis, source = origin,

@@ -14,14 +14,19 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.time.format.ResolverStyle
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
+import me.meeshy.sdk.feedback.FeedbackToastEnd
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 
 /** Les mots d'une garde finie : ce qui a échoué, par son nom, le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
@@ -65,10 +70,13 @@ class KernelKeepToasts @Inject constructor(
     @ApplicationContext private val context: Context,
     private val toasts: FeedbackToastCenter,
     private val navigator: KernelKeepNavigator,
+    @KernelAppScope private val appScope: CoroutineScope,
 ) : KernelKeepAnnouncing {
 
-    @Volatile
-    private var offered: Long? = null
+    /** Un nouvel essai proposé : [forget] dit que personne ne le demandera plus. */
+    private class Offer(val message: String, val forget: () -> Unit, val retry: () -> Unit)
+
+    private val offered = AtomicReference<Offer?>(null)
 
     override fun kept(items: List<KernelIncoming>) {
         val message = items.singleOrNull()
@@ -81,22 +89,44 @@ class KernelKeepToasts @Inject constructor(
         )
     }
 
-    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit) {
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
         val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
-        val partial = context.getString(R.string.kernel_keep_partial, kept, total).takeIf { kept > 0 }
-        val said = KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial), context.getString(R.string.kernel_retry))
-        toasts.show(
-            KernelKeepCopy.named(failed, said),
-            FeedbackToastKind.ERROR,
-            onTap = retry,
-        )
-        offered = toasts.current.value?.id
+        val said = KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial(kept, total)), context.getString(R.string.kernel_retry))
+        offer(Offer(KernelKeepCopy.named(failed, said), forget, retry))
+    }
+
+    override fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit, retry: () -> Unit) {
+        val said = KernelKeepCopy.failure(context.getString(R.string.kernel_keep_maybeKept), partial(kept, total))
+        offer(Offer(KernelKeepCopy.named(doubtful, said), forget, retry))
+    }
+
+    override fun unconfirmed() = toasts.show(context.getString(R.string.kernel_keep_unconfirmed), FeedbackToastKind.ERROR)
+
+    private fun partial(kept: Int, total: Int): String? = context.getString(R.string.kernel_keep_partial, kept, total).takeIf { kept > 0 }
+
+    private fun offer(made: Offer) {
+        offered.set(made)
+        toasts.show(made.message, FeedbackToastKind.ERROR, onTap = { offered.getAndSet(null)?.retry?.invoke() }, onEnd = ::ended)
+        if (toasts.current.value == null) ended(FeedbackToastEnd.DISMISSED)
+    }
+
+    /** Parti sans être touché, le nouvel essai s'oublie ; couvert par un AUTRE toast, il revient après lui. */
+    private fun ended(end: FeedbackToastEnd) {
+        val waiting = offered.get() ?: return
+        when (end) {
+            FeedbackToastEnd.DISMISSED -> if (offered.compareAndSet(waiting, null)) waiting.forget()
+            FeedbackToastEnd.REPLACED -> appScope.launch {
+                val left = toasts.current.first { it == null || it.message == waiting.message } == null
+                if (left && offered.get() === waiting) offer(waiting)
+            }
+        }
     }
 
     /** Seulement le sien : un autre toast montré depuis reste. */
     override fun retryWithdrawn() {
-        offered?.let(toasts::dismiss)
-        offered = null
+        val waiting = offered.getAndSet(null) ?: return
+        toasts.current.value?.takeIf { it.message == waiting.message }?.let { toasts.dismiss(it.id) }
+        waiting.forget()
     }
 
     /**

@@ -52,6 +52,8 @@ internal object KernelKeepCapture {
             null
         } catch (_: RuntimeException) {
             null
+        } catch (_: OutOfMemoryError) {
+            null
         }
     }
 }

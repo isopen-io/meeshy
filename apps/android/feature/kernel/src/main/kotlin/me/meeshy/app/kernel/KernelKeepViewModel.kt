@@ -35,7 +35,7 @@ class KernelKeepViewModel @Inject constructor(
     private val foreground: KernelForeground,
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
-    private val deposits: KernelBackgroundDeposit,
+    private val retries: KernelKeepRetries,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
@@ -112,7 +112,7 @@ class KernelKeepViewModel @Inject constructor(
         if (rest.size == items.value.size) return false
         if (rest.isEmpty()) return true
         mutableItems.value = rest
-        deposits.discard(listOf(item))
+        retries.discard(listOf(item), batch?.owner)
         return false
     }
 
@@ -125,7 +125,7 @@ class KernelKeepViewModel @Inject constructor(
         if (isHandedOff || isLeaving || !isMine) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, retry = coordinator.resumer)
+        background.keep(items.value, from = 0, vault = vault, owner = batch?.owner, retry = coordinator.resumerFor(batch?.owner))
         return true
     }
 
@@ -165,7 +165,7 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) deposits.discard(items.value)
+        if (!isHandedOff) retries.giveBack(items.value, batch?.owner, coordinator.resumerFor(batch?.owner))
         coordinator.sheetClosed()
         super.onCleared()
     }
