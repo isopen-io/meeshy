@@ -99,7 +99,7 @@ export function KernelThreshold({ state, waiting, names, sendPasswordLink, onLea
         </KernelNoticeView>
       );
     case 'locked':
-      return <KernelLocked vault={vault} info={phase.info} waiting={waiting} onCancel={onLeave} />;
+      return <KernelLocked vault={vault} info={phase.info} waiting={waiting} />;
     case 'paused':
       return <KernelPaused vault={vault} phase={phase} onDestroy={() => setAside('destroy')} />;
     case 'destroyed':

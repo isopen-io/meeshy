@@ -141,7 +141,7 @@ function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }:
                 </ActionButton>
               </KernelNoticeView>
             );
-          if (incoming !== null && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} onCancel={onClose} />;
+          if (incoming !== null && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
           return (
             <div className="grid justify-items-center gap-3 py-12">
               <MeeshyProgressRing label={text.say('kernel.web.sending')} diameter={48} tint={{ solid: 'var(--color-ios-brand)' }} />

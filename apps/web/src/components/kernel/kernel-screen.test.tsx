@@ -1,3 +1,4 @@
+import { KERNEL_DESTROY_AT } from '@meeshy/shared/utils/kernel-attempt-policy';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act, useState } from 'react';
 
@@ -131,6 +132,16 @@ describe('créer son Kernel', () => {
     expect(s.bench.gateway.state()).toBe('ACTIVE');
   });
 
+  test('avant l’accord, la destruction au dixième échec est écrite', async () => {
+    const s = await screen();
+    await s.press('[data-kernel-action="begin"]');
+    await s.button('Continuer');
+    await s.typeCode(CODE);
+    await s.typeCode(CODE);
+    await s.shows('[data-kernel-setup="consent"]');
+    expect(s.host.textContent).toContain(`destruction au ${KERNEL_DESTROY_AT}e`);
+  });
+
   test('sans l’accord, on n’avance pas ; une création qui échoue le dit et se reprend', async () => {
     const s = await screen();
     await s.press('[data-kernel-action="begin"]');
@@ -180,11 +191,32 @@ describe('ouvrir', () => {
     const s = await screen(bench);
     await s.says('Un échec de plus détruit définitivement ton Kernel');
     expect(s.find('[data-kernel-code-form]')).toBe(null);
+    await s.button('Annuler');
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([s.seen.left, bench.gateway.state()]).toEqual([0, 'ACTIVE']);
     await s.press('[data-kernel-action="final-continue"]');
     await s.typeCode('faux-code-3');
     await s.says('Ton Kernel a été détruit');
     await s.press('[data-kernel-action="recreate"]');
     await s.shows('[data-kernel-setup="welcome"]');
+  });
+
+  test('la porte d’un dossier avertit pareil : « Annuler » rend son pavé, et rien ne part sans l’accord', async () => {
+    const bench = await created();
+    const owner = bench.another();
+    await owner.unlock(CODE);
+    await owner.setOwnCode(FOLDER_CODE, 'DOCUMENT');
+    await owner.leave();
+    const s = await opened(bench);
+    bench.gateway.setFailures(9);
+    await act(() => bench.vault.refresh());
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.button('Annuler');
+    await s.press('[data-kernel-action="code-kind"]');
+    await s.typeCode('faux-code-3');
+    await s.says('Un échec de plus détruit définitivement ton Kernel');
+    expect([s.find('[data-kernel-home]')?.dataset.kernelHome, bench.gateway.state()]).toEqual(['DOCUMENT', 'ACTIVE']);
   });
 });
 

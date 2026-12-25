@@ -45,6 +45,14 @@ function useUnlock(vault: KernelVault, category: KernelCategory | null) {
   return { submit, trying, refusals, outcome, info: outcome?.kind === 'wrong' && tried?.reads === reads ? outcome.info : null };
 }
 
+/** Le dernier essai ne part qu'après « Saisir mon code » : « Annuler » rend le pavé, et un code tapé sans cet accord ramène l'avertissement. */
+function useLastTry(isLast: boolean, submit: (code: string) => Promise<void>) {
+  const [stage, setStage] = useState<'warning' | 'pad' | 'agreed'>('warning');
+  const warning = isLast && stage === 'warning' ? <FinalWarning onContinue={() => setStage('agreed')} onCancel={() => setStage('pad')} /> : null;
+  const send = (code: string): void => (isLast && stage !== 'agreed' ? setStage('warning') : void submit(code));
+  return { warning, send };
+}
+
 function FinalWarning({ onContinue, onCancel }: { readonly onContinue: () => void; readonly onCancel: () => void }) {
   const text = useKernelText();
   return (
@@ -59,14 +67,14 @@ function FinalWarning({ onContinue, onCancel }: { readonly onContinue: () => voi
   );
 }
 
-export function KernelLocked({ vault, info, waiting, onCancel }: { readonly vault: KernelVault; readonly info: KernelLockInfo; readonly waiting: number; readonly onCancel: () => void }) {
+export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelVault; readonly info: KernelLockInfo; readonly waiting: number }) {
   const text = useKernelText();
   const alertId = useId();
   const { status, createdWhileLeaving, creationUnconfirmed } = useStore(vault.store);
   const attempt = useUnlock(vault, null);
-  const [warned, setWarned] = useState(false);
   const shown = attempt.info ?? info;
-  if (shown.nextFailureDestroys && !warned) return <FinalWarning onContinue={() => setWarned(true)} onCancel={onCancel} />;
+  const { warning, send } = useLastTry(shown.nextFailureDestroys, attempt.submit);
+  if (warning !== null) return warning;
   const notice = creationUnconfirmed ? text.say('kernel.created.unconfirmed') : createdWhileLeaving ? text.say('kernel.created.locked') : waiting > 0 ? text.say('kernel.web.waitingLocked', waiting) : undefined;
   const kind = status?.codeKind ?? null;
   return (
@@ -75,24 +83,24 @@ export function KernelLocked({ vault, info, waiting, onCancel }: { readonly vaul
         <Glyph name="lock" size={32} />
       </span>
       <CodeTitle title={text.say('kernel.unlock.prompt')} detail={notice} alert={outcomeText(text, attempt.outcome, shown)} alertId={alertId} />
-      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={(code) => void attempt.submit(code)} />
+      <SwitchableCodeEntry key={kind ?? 'unknown'} initial={kind ?? 'digits'} canSwitch={kind === null} busy={attempt.trying} refusals={attempt.refusals} label={text.say('kernel.unlock.prompt')} describedBy={alertId} onSubmit={send} />
     </section>
   );
 }
 
 /** La porte d'un dossier qui a son propre code : mêmes échecs, même compteur que le Kernel. */
-export function KernelFolderDoor({ vault, category, onCancel }: { readonly vault: KernelVault; readonly category: KernelCategory; readonly onCancel: () => void }) {
+export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCategory }) {
   const text = useKernelText();
   const alertId = useId();
   const isLast = useStore(vault.store, (state) => state.status?.nextFailureDestroys ?? false);
   const attempt = useUnlock(vault, category);
-  const [warned, setWarned] = useState(false);
-  if (isLast && !warned) return <FinalWarning onContinue={() => setWarned(true)} onCancel={onCancel} />;
+  const { warning, send } = useLastTry(isLast, attempt.submit);
+  if (warning !== null) return warning;
   const title = text.say('kernel.unlock.category', text.say(TAB_NAMES[category]));
   return (
     <section className="mx-auto grid w-full max-w-md justify-items-center gap-4 py-6">
       <CodeTitle title={title} alert={outcomeText(text, attempt.outcome, attempt.info)} alertId={alertId} />
-      <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={(code) => void attempt.submit(code)} />
+      <SwitchableCodeEntry initial="digits" busy={attempt.trying} refusals={attempt.refusals} label={title} describedBy={alertId} onSubmit={send} />
     </section>
   );
 }

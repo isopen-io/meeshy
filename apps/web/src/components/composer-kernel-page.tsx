@@ -144,7 +144,7 @@ function Pick({ vault, session, attached, zone = null, onJoin, onLeave }: Pick<K
         </p>
       )}
       {isClosed ? (
-        <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+        <KernelFolderDoor key={tab} vault={vault} category={tab} />
       ) : entries.length === 0 && unread !== null && !isListing ? (
         <ShelfProblem vault={vault} problem={unread} />
       ) : entries.length === 0 ? (

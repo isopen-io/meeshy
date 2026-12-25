@@ -246,7 +246,7 @@ export function KernelHome({ vault, session, landing, onAdd, onProblem, onViewin
       <KernelLeftoverNotice session={session} />
       <AddingList adding={session.adding} />
       {isClosed ? (
-        <KernelFolderDoor key={tab} vault={vault} category={tab} onCancel={() => change('RECENTS')} />
+        <KernelFolderDoor key={tab} vault={vault} category={tab} />
       ) : entries.length === 0 && problem !== null && !isListing ? (
         <ShelfProblem vault={vault} problem={problem} />
       ) : entries.length === 0 ? (
