@@ -129,6 +129,7 @@ export class EngagementGameHooks {
       missions: { onSignal: (userId, signal, options) => this.onSignal(userId, signal, options) },
       creditPoints,
       groupChallenges: this.groupChallenges,
+      guard: this.abuse,
     });
   }
 
