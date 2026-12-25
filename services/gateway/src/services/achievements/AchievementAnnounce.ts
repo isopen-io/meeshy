@@ -87,25 +87,27 @@ export async function graveEtAnnonce(params: {
   readonly valeur: number;
   readonly origin: AchievementOrigin;
   /**
-   * Les clés DÉJÀ gravées, quand l'appelant les a lues (le balayage, #7909) :
-   * un palier connu ne repart pas en écriture pour se faire refuser par
-   * `P2002` — un aller-retour par palier et par ouverture de l'écran. Absent,
-   * l'anti-rejeu reste celui de la base, seul juge en cas de course.
+   * Les clés DÉJÀ gravées, quand l'appelant les a lues (le balayage, #7909).
+   * Absent, elles se lisent ici, en une fois. La contrainte unique reste seule
+   * juge en cas de course.
    */
   readonly dejaGraves?: ReadonlySet<string>;
 }): Promise<void> {
-  const { prisma, userId, family, valeur, origin, dejaGraves } = params;
+  const { prisma, userId, family, valeur, origin } = params;
+
+  const franchis = tiersOf(family).filter((palier) => valeur >= palier);
+  if (franchis.length === 0) return;
+  const dejaGraves = params.dejaGraves ?? (await clesGravees(prisma, userId, franchis.map((palier) => achievementKey(family, palier))));
 
   let plusHautNeuf: number | null = null;
-  for (const palier of tiersOf(family)) {
-    if (valeur < palier) continue;
-    if (dejaGraves?.has(achievementKey(family, palier))) continue;
+  for (const palier of franchis) {
+    const milestoneKey = achievementKey(family, palier);
+    if (dejaGraves.has(milestoneKey)) continue;
+    // La Gloire d'abord : si elle échoue, rien n'est gravé et le prochain passage rejoue les deux.
+    if (!(await creditAchievementGlory(prisma, userId, milestoneKey))) continue;
     try {
-      await prisma.engagementMilestone.create({
-        data: { userId, milestoneType: 'achievement', milestoneKey: achievementKey(family, palier) },
-      });
+      await prisma.engagementMilestone.create({ data: { userId, milestoneType: 'achievement', milestoneKey } });
       plusHautNeuf = palier;
-      await creditAchievementGlory(prisma, userId, achievementKey(family, palier));
     } catch (err) {
       // P2002 : déjà gravé — l'anti-rejeu a joué, et ce palier n'est PAS neuf,
       // donc il ne concourt pas à l'annonce.
@@ -116,6 +118,15 @@ export async function graveEtAnnonce(params: {
 
   if (origin !== 'geste' || plusHautNeuf === null) return;
   await annonce({ prisma, userId, family, tier: plusHautNeuf });
+}
+
+/** Un succès gravé avant que la Gloire existe (#9390) n'est pas payé après coup : il ne repasse pas par le crédit. */
+async function clesGravees(prisma: PrismaClient, userId: string, milestoneKeys: readonly string[]): Promise<ReadonlySet<string>> {
+  const rows = await prisma.engagementMilestone.findMany({
+    where: { userId, milestoneType: 'achievement', milestoneKey: { in: [...milestoneKeys] } },
+    select: { milestoneKey: true },
+  });
+  return new Set(rows.map((row) => row.milestoneKey));
 }
 
 /**
@@ -171,14 +182,19 @@ async function annonce(params: {
 }
 
 /**
- * La Gloire du succès gravé (#9390) — best-effort : la ligne `EngagementMilestone`
- * fait foi, la Gloire n'en est qu'une conséquence rejouable (une clé par succès).
- * Elle ne fait JAMAIS échouer une attribution.
+ * La Gloire du succès (#9390) — `false` si elle n'a pas pu s'écrire. La clé du
+ * registre (une ligne par succès) empêche le double paiement au passage suivant.
  */
-async function creditAchievementGlory(prisma: PrismaClient, userId: string, milestoneKey: string): Promise<void> {
+async function creditAchievementGlory(prisma: PrismaClient, userId: string, milestoneKey: string): Promise<boolean> {
   try {
     await new GloryService(prisma).creditAchievement(userId, milestoneKey);
-  } catch {
-    // Rattrapée par un prochain balayage : la clé du registre empêche le double paiement.
+    return true;
+  } catch (err) {
+    log.warn('gloire du succès non créditée — succès rejoué au prochain passage', {
+      userId,
+      milestoneKey,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return false;
   }
 }
