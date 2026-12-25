@@ -64,6 +64,7 @@ import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushDat
 import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
 import { NotificationCountsEmitter } from './notificationCountsEmitter';
+import { mergeNotificationDelivery } from '../../jobs/notification-delivery';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
 import { EmailService } from '../EmailService';
@@ -3394,18 +3395,8 @@ export class NotificationService {
   private async markPushDelivered(notificationId: string, results: unknown): Promise<void> {
     if (!pushReachedADevice(results)) return;
     try {
-      // RE-LIRE delivery juste avant d'écrire : un autre writer (digest
-      // email quotidien) a pu poser emailSent:true entre-temps — le
-      // snapshot de création { emailSent: false } est périmé.
-      const current = await this.prisma.notification.findUnique({
-        where: { id: notificationId },
-        select: { delivery: true },
-      });
-      const liveDelivery = ((current as { delivery?: unknown } | null)?.delivery ?? {}) as Record<string, unknown>;
-      await this.prisma.notification.update({
-        where: { id: notificationId },
-        data: { delivery: { ...liveDelivery, pushSent: true } as any },
-      });
+      // Une fusion atomique, jamais une relecture suivie d'une réécriture : le résumé par e-mail écrit le même objet (#26478).
+      await mergeNotificationDelivery(this.prisma, [notificationId], { pushSent: true });
     } catch (error) {
       notificationLogger.error('pushSent flip failed', { error, notificationId });
     }
