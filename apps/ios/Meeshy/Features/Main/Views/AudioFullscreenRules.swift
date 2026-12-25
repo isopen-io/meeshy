@@ -332,7 +332,6 @@ enum AudioFullscreenKernelKeep {
     }
 
     static func offers(_ attachment: MessageAttachment, context: KernelKeepContext, kernelAvailable: Bool) -> Bool {
-        KernelKeepMenuEntry.offers(request: request(for: attachment), attachment: attachment, withheld: context.withheld,
-                                   isRegistered: context.isRegistered, kernelAvailable: kernelAvailable)
+        context.offers(request(for: attachment), attachment, kernelAvailable: kernelAvailable)
     }
 }
