@@ -142,6 +142,59 @@ describeWithMongod('graver une remise ensemble', () => {
     expect(new Set([...first, ...second]).size).toBe(4);
   });
 
+  it('un curseur qui avance pendant la remise groupée ne recule pas', async () => {
+    await seed(9);
+    const conversationId = id(1, 9);
+    const newer = { id: messageId(9, NEWEST + 1), conversationId, senderId: id(0x39, 0xff), content: 'mot', originalLanguage: 'fr', createdAt: at(NEWEST + 1), deletedAt: null };
+    await prisma.message.create({ data: newer as never });
+    const overtaken = new Proxy(prisma, { get: (target, key) => key !== '$runCommandRaw' ? Reflect.get(target, key) as unknown : async (command: never) => {
+      await target.conversationReadCursor.updateMany({ where: { conversationId, participantId: readerId(9, 0) },
+        data: { lastDeliveredMessageId: newer.id, lastDeliveredMessageCreatedAt: newer.createdAt, lastDeliveredAt: at(NEWEST + 2) } });
+      return target.$runCommandRaw(command);
+    } });
+
+    await new MessageReadStatusService(overtaken).markReceivedTogether({ conversationId, messageId: messageId(9, NEWEST), participantIds: readerIds(9) });
+
+    const { lastDeliveredMessageId } = await prisma.conversationReadCursor.findFirstOrThrow({ where: { conversationId, participantId: readerId(9, 0) } });
+    expect(lastDeliveredMessageId).toBe(newer.id);
+  });
+
+  /** Le même client, devancé une fois : la remise groupée grave ses lignes entre la lecture et l'écriture d'un accusé. */
+  const overtakenBy = (deliver: () => Promise<unknown>): PrismaClient => {
+    let pending = true;
+    const entries = new Proxy(prisma.messageStatusEntry, { get: (model, method) => method !== 'createMany' ? Reflect.get(model, method) as unknown : async (args: never) => {
+      if (pending) { pending = false; await deliver(); }
+      return model.createMany(args);
+    } });
+    return new Proxy(prisma, { get: (target, key) => (key === 'messageStatusEntry' ? entries : Reflect.get(target, key)) as unknown });
+  };
+  const entryOf = (conversation: number, n: number) =>
+    prisma.messageStatusEntry.findFirst({ where: { messageId: messageId(conversation, n), participantId: readerId(conversation, 0) }, select: { readAt: true, deliveredAt: true } });
+
+  it('une lecture que la remise groupée devance se grave quand même', async () => {
+    await seed(10);
+    const conversationId = id(1, 10);
+    const newest = messageId(10, NEWEST);
+    const reading = new MessageReadStatusService(overtakenBy(() => service.markReceivedTogether({ conversationId, messageId: newest, participantIds: readerIds(10) })));
+
+    expect(await reading.markMessagesAsRead(readerId(10, 0), conversationId, newest, { messageIds: [newest] })).toBe(1);
+
+    expect(await entryOf(10, NEWEST)).toEqual({ readAt: expect.any(Date), deliveredAt: expect.any(Date) });
+  });
+
+  it('un accusé de deux messages, dont l’un vient d’être remis en groupe, grave l’autre', async () => {
+    await seed(11);
+    const conversationId = id(1, 11);
+    await prisma.message.create({ data: { id: messageId(11, NEWEST + 1), conversationId, senderId: id(0x3b, 0xff), content: 'mot', originalLanguage: 'fr', createdAt: at(NEWEST + 1), deletedAt: null } as never });
+    // La remise groupée a lu les curseurs avant cet accusé : elle pose sa ligne maintenant.
+    const receiving = new MessageReadStatusService(overtakenBy(() => prisma.messageStatusEntry.create({ data: {
+      messageId: messageId(11, NEWEST), conversationId, participantId: readerId(11, 0), deliveredAt: at(NEWEST), receivedAt: at(NEWEST), readAt: null } })));
+
+    await receiving.markMessagesAsReceived(readerId(11, 0), conversationId, messageId(11, NEWEST + 1));
+
+    expect(await entryOf(11, NEWEST + 1)).toEqual({ readAt: null, deliveredAt: expect.any(Date) });
+  });
+
   it('écrit les mêmes champs, du même type, que l’accusé unitaire', async () => {
     const fieldsOf = async (collection: string, conversation: number, reader: number) => {
       const { cursor } = await prisma.$runCommandRaw({ aggregate: collection, cursor: {}, pipeline: [
