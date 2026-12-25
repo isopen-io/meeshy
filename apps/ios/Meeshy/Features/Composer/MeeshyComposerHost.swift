@@ -403,15 +403,12 @@ struct MeeshyComposerHost: View {
 
 
 
-    /// **La langue DÉCLARÉE du document.** Semée sur
-    /// `DefaultComposerLanguage.resolve()` — le point de DÉPART du brouillon
-    /// qui RESTE la constante « fr » — mais ÉCRITE par l'auteur via
-    /// `documentLanguageCapsule` plutôt que rappelée telle quelle à l'envoi.
-    /// C'est le canal de la porte : sans
-    /// lui, un « Hello everyone » composé ici partirait étiqueté français, et le
-    /// Prisme le traduirait FR→EN sur un texte déjà anglais, sans que l'auteur
-    /// ait aucun moyen de corriger.
+    /// **La langue DÉCLARÉE du document** : celle de l'interface de l'auteur
+    /// (`DefaultComposerLanguage`), qu'il change par `documentLanguageCapsule`.
+    /// Une autre langue reconnue dans ses mots se signale à la publication
+    /// (`ComposerHostLanguage`), elle ne s'applique jamais en silence (#26317).
     @State var documentLanguage = DefaultComposerLanguage.resolve()
+    @State var publicationLanguage = ComposerPublicationLanguage()
 
 
     /// **L'ingestion de fichiers LOCAUX.** Trois sélecteurs, un état

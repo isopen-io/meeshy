@@ -61,10 +61,10 @@ final class StoryViewerExportRailTests: XCTestCase {
     func test_send_staysOnTheRail_forEveryReader() throws {
         XCTAssertTrue(try sidebar().contains("story.viewer.action.send"))
         let plan = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: false,
-                                               hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                               hasAudibleSound: false, commentCount: 0)
         XCTAssertTrue(plan.showsForward, "« Envoyer » transfère n'importe où dans l'app — auteur compris.")
         let other = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: false,
-                                                hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+                                                hasAudibleSound: false, commentCount: 0)
         XCTAssertTrue(other.showsForward)
     }
 }

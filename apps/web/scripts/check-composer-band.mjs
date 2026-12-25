@@ -443,7 +443,8 @@ const teinteDesIcones = async (page, scheme) => {
     await page.keyboard.press('Escape');
     await champ.focus();
   };
-  await champ.focus();
+  /* La pastille ne paraît qu'avec un texte (#26317). */
+  await champ.fill('Oui');
   await constater('repos', '--color-ios-ink-2');
 
   await armer(() => page.locator('[data-composer-view-once]').click());

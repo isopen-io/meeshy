@@ -295,6 +295,7 @@ export function CommentThread({
       readonly sticker?: CommentStickerSend;
       readonly pieces?: readonly PendingAttachment[];
       readonly effectFlags?: number;
+      readonly spoken: string;
     }): Promise<CommentComposerResult> => {
       const target = replyTarget;
       const sending = commentAction({
@@ -311,12 +312,7 @@ export function CommentThread({
           ...(viewer.handle === null ? {} : { username: viewer.handle }),
           ...(viewer.avatar === undefined ? {} : { avatar: viewer.avatar }),
         },
-        /* La langue d'INTERFACE est la meilleure approximation de la langue
-           d'écriture que ce client ait — la passerelle la détecte à défaut
-           (`CreateCommentSchema.originalLanguage`, « optional — when omitted
-           the translation pipeline detects the language »). L'envoyer évite
-           une détection sur un texte court, où elle se trompe le plus. */
-        originalLanguage: language,
+        originalLanguage: outgoing.spoken,
       });
       /* DÉPLIÉE APRÈS la pose optimiste (synchrone, avant le premier appel
          réseau) : la racine s'ouvre sur une caisse qui porte déjà la réponse. */
@@ -330,7 +326,7 @@ export function CommentThread({
         ? { ok: true, ...(result.notice === undefined ? {} : { message: result.notice }) }
         : { ok: false, message: result.message, ...(result.dailyLimit === undefined ? {} : { dailyLimit: result.dailyLimit }) };
     },
-    [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, language, replyTarget],
+    [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, replyTarget],
   );
 
   const onSend = useCallback(
@@ -343,13 +339,13 @@ export function CommentThread({
          échec le REND, texte et pièces, que le composeur soit encore là ou non. */
       keepDraft({ text: '', pending: [] });
       const uploaded = pending.length === 0 ? { ok: true as const, media: [] } : await uploadCommentMedia(pending, uploadMedia, { report, ...(scope === null ? {} : { owner: scope }) });
-      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending, ...commentScaleFlagsOf(sent) }) : { ok: false, message: 'comments.media.upload_failed' };
+      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending, spoken: sent?.language ?? language, ...commentScaleFlagsOf(sent) }) : { ok: false, message: 'comments.media.upload_failed' };
       /* Montées puis REFUSÉES pour de bon : ces pièces ne sont plus tenues pour « déjà sur le serveur ». */
       if (!result.ok && uploaded.ok) forgetUploadedCommentMedia(pending);
       if (!result.ok) keepDraft({ text: content, pending });
       return result;
     },
-    [uploadMedia, deliver, keepDraft],
+    [uploadMedia, deliver, keepDraft, language],
   );
 
   /**
@@ -359,10 +355,10 @@ export function CommentThread({
    * l'image au premier rang.
    */
   const onSendSticker = useCallback(
-    async ({ file, sticker }: PickedSticker, content: string): Promise<CommentComposerResult> => {
+    async ({ file, sticker }: PickedSticker, content: string, spoken: string): Promise<CommentComposerResult> => {
       const picture = await uploadMedia(file);
       if (!picture.ok) return { ok: false, message: 'comments.media.upload_failed' };
-      return deliver({ content, media: [], sticker: { sticker, picture: picture.data } });
+      return deliver({ content, media: [], sticker: { sticker, picture: picture.data }, spoken });
     },
     [uploadMedia, deliver],
   );

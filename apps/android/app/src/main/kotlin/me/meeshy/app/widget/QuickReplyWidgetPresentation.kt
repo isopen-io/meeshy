@@ -25,7 +25,7 @@ internal data class QuickReplyWidgetPresentation(
             conversations: List<ApiConversation>,
             currentUserId: String?,
             previewLabels: LastMessagePreviewLabels,
-            preferredLanguages: List<String> = emptyList(),
+            preferredLanguages: (conversationId: String) -> List<String> = { emptyList() },
             ephemeralLabel: String = "",
             nowMillis: Long = System.currentTimeMillis(),
         ): QuickReplyWidgetPresentation? {
@@ -43,7 +43,7 @@ internal data class QuickReplyWidgetPresentation(
                     showSender = featured.type.lowercase() !in directConversationTypes,
                     labels = previewLabels,
                     ephemeralLabel = ephemeralLabel,
-                    preferredLanguages = preferredLanguages,
+                    preferredLanguages = preferredLanguages(featured.id),
                     nowMillis = nowMillis,
                 ),
             )

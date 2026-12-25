@@ -42,7 +42,6 @@ class MessageThreadPurgeTest {
 
     private fun MessageCollaboratorHarness.repository(api: MessageApi) = MessageRepository(
         api,
-        mockk(relaxed = true),
         database,
         database.messageDao(),
         database.syncMetaDao(),

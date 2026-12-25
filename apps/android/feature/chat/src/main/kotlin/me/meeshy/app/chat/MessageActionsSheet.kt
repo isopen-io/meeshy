@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
@@ -77,8 +76,7 @@ internal fun MessageActionsSheet(
     onForward: () -> Unit,
     onPin: () -> Unit,
     onStar: () -> Unit,
-    onToggleOriginal: () -> Unit,
-    onExploreLanguages: () -> Unit,
+    onTranslate: () -> Unit,
     onReport: () -> Unit,
     onOpenFile: () -> Unit,
     onShareFile: () -> Unit,
@@ -139,21 +137,6 @@ internal fun MessageActionsSheet(
                 icon = Icons.AutoMirrored.Filled.Send,
                 label = stringResource(R.string.chat_action_forward),
                 onClick = onForward,
-            )
-            MessageAction.ShowOriginal -> OverlayRowSpec(
-                icon = Icons.Filled.Translate,
-                label = stringResource(R.string.chat_action_show_original),
-                onClick = onToggleOriginal,
-            )
-            MessageAction.ShowTranslation -> OverlayRowSpec(
-                icon = Icons.Filled.Translate,
-                label = stringResource(R.string.chat_action_show_translation),
-                onClick = onToggleOriginal,
-            )
-            MessageAction.ExploreLanguages -> OverlayRowSpec(
-                icon = Icons.Filled.Language,
-                label = stringResource(R.string.chat_action_explore_languages),
-                onClick = onExploreLanguages,
             )
             MessageAction.Copy -> OverlayRowSpec(
                 icon = Icons.Filled.ContentCopy,
@@ -275,7 +258,7 @@ internal fun MessageActionsSheet(
             MessageAction.Translate -> OverlayRowSpec(
                 icon = MeeshyIcons.Globe,
                 label = stringResource(R.string.chat_action_translate),
-                onClick = onExploreLanguages,
+                onClick = onTranslate,
             )
             MessageAction.SaveMedia -> OverlayRowSpec(
                 icon = MeeshyIcons.Download,
@@ -331,7 +314,7 @@ internal fun MessageActionsSheet(
         isOutgoing = bubble.isOutgoing,
         accentColor = accentColor,
         onDismiss = onDismiss,
-        onDragOutcome = { outcome -> if (outcome == MessageOverlayDragOutcome.OpenMore) onExploreLanguages() },
+        onDragOutcome = { outcome -> if (outcome == MessageOverlayDragOutcome.OpenMore) onTranslate() },
         emojiBar = if (ctx.offersReaction) {
             {
                 OverlayEmojiBand(

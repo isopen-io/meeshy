@@ -3,19 +3,18 @@ package me.meeshy.app.feed
 import me.meeshy.sdk.lang.ReaderPrism
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.lang.LanguageResolver
+import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiRepostOf
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.FeedReelKind
-import me.meeshy.sdk.model.RepostEmbedLanguages
-import me.meeshy.sdk.model.RepostLanguageFlag
-import me.meeshy.sdk.model.servedLanguage
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
-import me.meeshy.sdk.model.isTranslated
 import me.meeshy.sdk.story.toStoryItem
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.sdk.translation.TranslatableContent
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * A reposted/quoted post projected for the embedded quote cell rendered inside a
@@ -33,7 +32,6 @@ data class RepostEmbedPresentation(
     val authorAvatarUrl: String?,
     val createdAtIso: String?,
     val content: String,
-    val isTranslated: Boolean,
     val previewImageUrl: String?,
     val extraMediaCount: Int,
     val likeCount: Int,
@@ -75,12 +73,8 @@ data class RepostEmbedPresentation(
     val media: List<FeedMediaItem> = emptyList(),
     /** Langue d'origine du post cité : repli du Prisme audio de ses médias (iOS `DetailMediaAuthor.originalLanguage`). */
     val originalLanguage: String? = null,
-    /** La langue dans laquelle le texte du post CITÉ est lu (Prisme) : son propre état, jamais celui du post extérieur. */
-    val displayedLanguage: String? = null,
-    /** Les autres langues du post cité (drapeaux de l'embed) ; la puce active se calcule dans la carte, d'après le panneau ouvert. */
-    val languageFlags: List<RepostLanguageFlag> = emptyList(),
-    /** Le texte du post cité par langue : la matière du panneau secondaire de l'embed. */
-    val languageTexts: Map<String, String> = emptyMap(),
+    /** Ce qui se lit du post cité dans une autre langue : son propre choix, jamais celui du post extérieur. */
+    val texts: SocialTexts? = null,
     /** Le vocal du post cité (iOS `RepostContent.audioUrl`), `null` sans. */
     val audioUrl: String? = null,
     /** Les pseudos que le post cité nomme : `null` = pas d'avis (tout `@pseudo` reste cliquable), `[]` = personne. */
@@ -138,7 +132,6 @@ object RepostEmbedBuilder {
             authorAvatarUrl = null,
             createdAtIso = null,
             content = "",
-            isTranslated = false,
             previewImageUrl = null,
             extraMediaCount = 0,
             likeCount = 0,
@@ -176,7 +169,6 @@ object RepostEmbedBuilder {
                 ?.let { resolveFeedMediaUrl(it, mediaBaseUrl) },
             createdAtIso = repost.createdAt,
             content = repost.displayContent(preferences),
-            isTranslated = repost.isTranslated(preferences),
             previewImageUrl = repost.media
                 ?.firstOrNull()
                 ?.let { it.thumbnailUrl ?: it.fileUrl }
@@ -189,20 +181,16 @@ object RepostEmbedBuilder {
             isStory = repost.type.equals("story", ignoreCase = true),
             isReel = repost.type.equals("reel", ignoreCase = true),
             location = FeedPostLocationBuilder.build(repost.location),
-            media = FeedMediaMapper.map(repost.media, ReaderPrism.resolve(preferences), mediaBaseUrl),
+            media = FeedMediaMapper.map(repost.media, ReaderPrism.displayed(preferences, ContentKind.CAPTION), mediaBaseUrl),
             originalLanguage = repost.originalLanguage,
-            displayedLanguage = repost.servedLanguage(preferences),
-            languageFlags = RepostEmbedLanguages.flags(repost, displayed = repost.servedLanguage(preferences), secondary = null),
-            languageTexts = RepostEmbedLanguages.available(repost)
-                .mapNotNull { code -> RepostEmbedLanguages.textIn(repost, code)?.let { code to it } }
-                .toMap(),
+            texts = SocialTexts.of(TranslatableContent.of(repost), repost.media, mediaBaseUrl),
             audioUrl = repost.audioUrl?.takeIf { it.isNotBlank() }?.let { resolveFeedMediaUrl(it, mediaBaseUrl) },
             mentionUsernames = repost.mentions?.map { it.username.lowercase() }?.toSet(),
             expiresAtIso = repost.expiresAt?.takeIf { it.isNotBlank() },
             originalRepostOfId = repost.originalRepostOfId?.takeIf { it.isNotBlank() },
             reelCover = repost.takeIf { it.type.equals("reel", ignoreCase = true) }?.let {
                 ReelCoverResolver.resolve(
-                    media = FeedMediaMapper.map(it.media, ReaderPrism.resolve(preferences), mediaBaseUrl),
+                    media = FeedMediaMapper.map(it.media, ReaderPrism.displayed(preferences, ContentKind.CAPTION), mediaBaseUrl),
                     accentHex = DynamicColorGenerator.colorForName(repost.author?.id?.takeIf { id -> id.isNotBlank() } ?: authorLabel(repost).orEmpty()),
                 ) { null }
             },

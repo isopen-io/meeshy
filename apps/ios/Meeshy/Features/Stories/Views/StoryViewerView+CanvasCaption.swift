@@ -136,7 +136,7 @@ extension StoryCardView {
             // **Et « là où elle est », c'est posée sur le composeur** (#8431) :
             // son bord bas touche le haut de la plaque de verre MESURÉE, plus
             // la hauteur arbitraire qui la faisait flotter trop haut.
-            .padding(.bottom, captionBottomInset(geometry: geometry))
+            .padding(.bottom, captionBottomInset(geometry: geometry) + translationMarkReserve)
             .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: composerBlockHeight)
             // #8601 — écrire un commentaire tait la légende (`StoryComposingFocus`).
             .storyFocusFade(readerDecorationsShown)
@@ -189,7 +189,7 @@ extension StoryCardView {
                             .fill(MeeshyColors.mediaScrim)
                     )
                     .padding(.horizontal, MeeshySpacing.xl)
-                    .padding(.bottom, captionBottomInset(geometry: geometry))
+                    .padding(.bottom, captionBottomInset(geometry: geometry) + translationMarkReserve)
             }
             .allowsHitTesting(false)
             .opacity(readerDecorationsShown ? 1 : 0)

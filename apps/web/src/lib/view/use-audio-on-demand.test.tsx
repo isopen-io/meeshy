@@ -13,7 +13,6 @@ import {
   type MediaProcessingFailuresApi,
 } from '@/lib/api/media-processing-failures';
 import {
-  applyAudioTranslationFailed,
   applyTranscriptionFailed,
   isMediaProcessingFailed,
 } from '@/lib/api/realtime-media-processing-failed';
@@ -83,7 +82,7 @@ const queuingGateway = () => {
 const mount = (deps: ConversationsDeps) => {
   const state: { current: AudioOnDemand | null } = { current: null };
   function Probe() {
-    state.current = useAudioOnDemand({ attachment: bare(), fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps, stallAfterMs: 40 });
+    state.current = useAudioOnDemand({ attachment: bare(), fallbackLanguage: 'fr', deps, stallAfterMs: 40 });
     return null;
   }
   const container = document.createElement('div');
@@ -107,7 +106,7 @@ describe('un vocal que le serveur ne lit pas n’offre aucune demande (#21529)',
   const probe = (transcribable: boolean): AudioOnDemand => {
     const state: { current: AudioOnDemand | null } = { current: null };
     function Probe() {
-      state.current = useAudioOnDemand({ attachment: bare(), fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps: queuingGateway().deps, transcribable });
+      state.current = useAudioOnDemand({ attachment: bare(), fallbackLanguage: 'fr', deps: queuingGateway().deps, transcribable });
       return null;
     }
     const container = document.createElement('div');
@@ -119,16 +118,14 @@ describe('un vocal que le serveur ne lit pas n’offre aucune demande (#21529)',
     return read;
   };
 
-  test('lisible : « Transcrire » et les langues à demander sont offerts', () => {
+  test('lisible : « Transcrire » est offert', () => {
     const offered = probe(true);
     expect(offered.canTranscribe).toBe(true);
-    expect(offered.offers).toContain('en');
   });
 
-  test('illisible : ni « Transcrire » ni « Traduire », deux demandes vouées au refus', () => {
+  test('illisible : pas de « Transcrire », une demande vouée au refus', () => {
     const refused = probe(false);
     expect(refused.canTranscribe).toBe(false);
-    expect(refused.offers).toEqual([]);
   });
 });
 
@@ -156,21 +153,6 @@ describe('une demande mise en file ne fige pas le lecteur (#10629)', () => {
     expect(calls.filter((call) => call.path.endsWith('/transcribe'))).toHaveLength(1);
     probe.unmount();
   });
-
-  test('une traduction en attente cesse de l’être après le plafond, et se redemande', async () => {
-    const { calls, deps } = queuingGateway();
-    const probe = mount(deps);
-    await act(async () => probe.read().requestTranslation('en'));
-    expect(probe.read().pendingLanguages).toEqual(['en']);
-
-    await wait(80);
-    expect(probe.read().pendingLanguages).toEqual([]);
-
-    await act(async () => probe.read().requestTranslation('en'));
-    expect(calls.filter((call) => call.path.endsWith('/translate'))).toHaveLength(2);
-    expect(probe.read().pendingLanguages).toEqual(['en']);
-    probe.unmount();
-  });
 });
 
 /**
@@ -189,7 +171,7 @@ describe('une transcription lente n’est pas prise pour un silence (#10759)', (
   const mountLive = (deps: ConversationsDeps) => {
     const state: { current: AudioOnDemand | null } = { current: null };
     function Probe({ attachment }: { readonly attachment: Attachment }) {
-      state.current = useAudioOnDemand({ attachment, fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps });
+      state.current = useAudioOnDemand({ attachment, fallbackLanguage: 'fr', deps });
       return null;
     }
     const container = document.createElement('div');
@@ -278,7 +260,7 @@ describe('une panne dite par le temps réel lève l’attente et se dit (#18537)
       state.current = useAudioOnDemand({
         attachment: bare(),
         fallbackLanguage: 'fr',
-        readerLanguages: ['fr', 'en'],
+       
         deps,
         stallAfterMs: 10_000,
         failures,
@@ -339,21 +321,6 @@ describe('une panne dite par le temps réel lève l’attente et se dit (#18537)
     probe.unmount();
   });
 
-  test('« Traduction… » tombe pour TOUTES les langues en attente — l’événement n’en nomme aucune', async () => {
-    const { deps } = queuingGateway();
-    const failures = createMediaProcessingFailuresStore();
-    const probe = mountOn(deps, failures);
-    await act(async () => probe.read().requestTranslation('en'));
-    await act(async () => probe.read().requestTranslation('es'));
-    expect(probe.read().pendingLanguages).toEqual(['en', 'es']);
-
-    await act(async () => applyAudioTranslationFailed(failures, failedEvent('a-queued')));
-
-    expect(probe.read().pendingLanguages).toEqual([]);
-    expect(probe.read().notice).toBe('media.audio.translate_failed');
-    probe.unmount();
-  });
-
   test('redemander efface le verdict : la seconde demande affiche de nouveau son attente', async () => {
     const { calls, deps } = queuingGateway();
     const failures = createMediaProcessingFailuresStore();
@@ -405,7 +372,7 @@ describe('retranscrire un vocal déjà transcrit (#21749)', () => {
   const mountTranscribed = (deps: ConversationsDeps, transcribable = true) => {
     const state: { current: AudioOnDemand | null } = { current: null };
     function Probe({ attachment }: { readonly attachment: Attachment }) {
-      state.current = useAudioOnDemand({ attachment, fallbackLanguage: 'fr', readerLanguages: ['fr', 'en'], deps, stallAfterMs: 40, transcribable });
+      state.current = useAudioOnDemand({ attachment, fallbackLanguage: 'fr', deps, stallAfterMs: 40, transcribable });
       return null;
     }
     const container = document.createElement('div');

@@ -98,25 +98,6 @@ extension PostService {
         return response.data
     }
 
-    public func requestTranslation(postId: String, targetLanguage: String) async throws {
-        let body = ["targetLanguage": targetLanguage]
-        let bodyData = try JSONSerialization.data(withJSONObject: body)
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
-            PostsEndpoint.byPostIdTranslate(postId: postId),
-            method: "POST",
-            body: bodyData
-        )
-    }
-
-    public func requestMediaCaptionTranslation(mediaId: String, targetLanguage: String) async throws {
-        let bodyData = try JSONSerialization.data(withJSONObject: ["targetLanguage": targetLanguage])
-        let _: APIResponse<MediaCaptionTranslationRequestAck> = try await api.request(
-            PostsEndpoint.mediaByMediaIdCaptionTranslate(mediaId: mediaId),
-            method: "POST",
-            body: bodyData
-        )
-    }
-
     public func createStory(content: String?, storyEffects: StoryEffects?, visibility: String = "PUBLIC", visibilityUserIds: [String]? = nil, originalLanguage: String? = nil, mediaIds: [String]? = nil, repostOfId: String? = nil) async throws -> APIPost {
         try await createStory(content: content, storyEffects: storyEffects, visibility: visibility,
                               visibilityUserIds: visibilityUserIds, originalLanguage: originalLanguage,

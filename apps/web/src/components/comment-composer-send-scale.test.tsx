@@ -91,7 +91,7 @@ describe('le glissé sur Envoyer d’un commentaire', () => {
     await pointer(send(el), 'pointermove', 260, 444);
     expect(field(el).style.fontSize).toBe('calc(var(--text-body) * 1.25)');
     await pointer(send(el), 'pointerup', 300, 444);
-    expect(calls).toEqual([{ content: 'Superbe', sent: { textScaleStep: 2 } }]);
+    expect(calls).toEqual([{ content: 'Superbe', sent: { textScaleStep: 2, language: 'fr' } }]);
     expect(field(el).style.fontSize).toBe('');
   });
 
@@ -101,7 +101,7 @@ describe('le glissé sur Envoyer d’un commentaire', () => {
     await pointer(send(el), 'pointerdown', 0, 500);
     await pointer(send(el), 'pointerup', 80, 501);
     await act(async () => send(el).click());
-    expect(calls).toEqual([{ content: 'Merci', sent: { textScaleStep: 0 } }]);
+    expect(calls).toEqual([{ content: 'Merci', sent: { textScaleStep: 0, language: 'fr' } }]);
   });
 
   test('Maj+↓ sur Envoyer envoie en plus petit, annoncé au lecteur d’écran', async () => {
@@ -111,7 +111,7 @@ describe('le glissé sur Envoyer d’un commentaire', () => {
     await act(async () => {
       send(el).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true, cancelable: true }));
     });
-    expect(calls).toEqual([{ content: 'chut', sent: { textScaleStep: -1 } }]);
+    expect(calls).toEqual([{ content: 'chut', sent: { textScaleStep: -1, language: 'fr' } }]);
   });
 });
 

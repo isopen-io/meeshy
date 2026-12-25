@@ -25,7 +25,6 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.conversation.MessageRepository
-import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ConversationClearance
@@ -122,7 +121,7 @@ class AudioFullscreenActionsTest {
         val clock = object : CacheClock {
             override fun nowMillis(): Long = 1_000_000L
         }
-        val replies = AudioFullscreenReplyController(repo, session, mockk<WorkManager>(relaxed = true), clock, LanguageIdentifying.Unavailable)
+        val replies = AudioFullscreenReplyController(repo, session, mockk<WorkManager>(relaxed = true), clock)
         val host = FakeHost(backgroundScope, MutableStateFlow(loaded), state)
         replies.attach(host)
         val gestures = Gestures()

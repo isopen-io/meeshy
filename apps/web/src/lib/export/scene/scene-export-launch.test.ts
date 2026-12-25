@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import * as exportJobs from './scene-export-jobs';
-import { launchSceneExport, type SceneExportLaunchDeps, type SceneExportRunner } from './scene-export-launch';
+import { translationChoiceStore } from '@/lib/translation/choices';
+import { accountDisplayStore } from '@/lib/view/use-reader';
+
+import { exportedLanguagesOf, launchSceneExport, type SceneExportLaunchDeps, type SceneExportRunner } from './scene-export-launch';
 import type { SceneExportSubject } from './scene-export-subject';
 
 const subject: SceneExportSubject = {
@@ -94,5 +97,24 @@ describe('« Sauvegarder » d’une publication, au geste', () => {
     const deps = depsOf({ run: async () => Promise.reject(new Error('chunk')) });
     expect(await launchSceneExport({ subject, mode: 'save', deps })).toBe('failed');
     expect(exportJobs.getSnapshot().jobs).toEqual([]);
+  });
+});
+
+describe('la version exportée est la version lue (#26318)', () => {
+  afterEach(() => {
+    accountDisplayStore.setState({ languages: [] });
+    translationChoiceStore.setState({ byContent: new Map() });
+  });
+
+  test('sans réglage ni choix, l’original', () => {
+    expect(exportedLanguagesOf('story:st1')).toEqual([]);
+  });
+
+  test('le réglage automatique, puis le choix fait sur ce contenu', () => {
+    accountDisplayStore.setState({ languages: ['fr', 'en'] });
+    expect(exportedLanguagesOf('post:p1')).toEqual(['fr', 'en']);
+    translationChoiceStore.setState({ byContent: new Map([['p1', 'es']]) });
+    expect(exportedLanguagesOf('post:p1')).toEqual(['es']);
+    expect(exportedLanguagesOf('post:p2')).toEqual(['fr', 'en']);
   });
 });

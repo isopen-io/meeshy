@@ -7,9 +7,8 @@
  * lecteur), lecture et pause basculent réellement `audio.paused`, la flèche passe
  * au vocal suivant de la conversation, Échap ferme et rend le focus à la bulle.
  *
- * #9256 — les trois écarts avec iOS, sur le vocal SANS transcription du corpus
- * (media-17) : « Transcrire » rend la transcription servie au Prisme,
- * « Traduire » demande une langue dont la piste se joue aussitôt, et fermer
+ * #9256 — les écarts avec iOS, sur le vocal SANS transcription du corpus
+ * (media-17) : « Transcrire » rend la transcription servie au Prisme, et fermer
  * pendant la lecture confie le vocal au mini-lecteur, qui reprend à la même
  * seconde.
  *
@@ -129,6 +128,43 @@ export async function checkAudioFullscreen({ browser, BASE, expect, setScheme, s
   expect(true, `${label} « Mettre en pause » arrête réellement la lecture`);
   expect((await page.locator('[data-media-viewer] [data-viewer-top-bar]').evaluate((el) => getComputedStyle(el).opacity)) === '1', `${label} toucher les commandes laisse le chrome visible`);
 
+  // ===== A3 bis — la marque du fil change la version, et l'appui long ouvre SA feuille au-dessus du lecteur (#26318) =====
+  const mark = audioPage.locator('[data-viewer-audio-translation] button').first();
+  const trackIs = (code) =>
+    page.waitForFunction(
+      ({ aid, lang }) => {
+        const root = document.querySelector(`[data-media-viewer] [data-viewer-audio="${aid}"]`);
+        return root?.querySelector('audio')?.getAttribute('data-viewer-audio-track') === lang && root?.querySelector('[data-viewer-audio-transcript]')?.getAttribute('lang') === lang;
+      },
+      { aid: VOICE_EN_ATTACHMENT_ID, lang: code },
+      { timeout: 5000 },
+    );
+  const mentionContrast = await contrastOf(page, `[data-media-viewer] [data-viewer-audio="${VOICE_EN_ATTACHMENT_ID}"] [data-viewer-audio-translation] .kit-translation__mention`);
+  expect(mentionContrast >= 4.5, `${label} la marque se lit sur le noir du lecteur (${mentionContrast.toFixed(2)}:1)`);
+  await mark.click();
+  await trackIs('en');
+  expect(true, `${label} « Voir l'original » rend la piste ET le texte en anglais`);
+  const box = await mark.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const sheet = page.locator('dialog[open]').last();
+  await sheet.waitFor({ state: 'visible', timeout: 5000 });
+  expect(
+    await sheet.evaluate((el) => {
+      const at = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(at.x + at.width / 2, Math.min(at.bottom, innerHeight) - 40));
+    }),
+    `${label} la feuille de traduction du fil s'ouvre au-dessus du lecteur`,
+  );
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.querySelector('dialog[open]') === null, null, { timeout: 5000 });
+  expect((await page.locator('[data-media-viewer]').count()) === 1, `${label} fermer la feuille laisse le lecteur ouvert`);
+  await mark.click();
+  await trackIs('fr');
+  expect(true, `${label} « Voir en français » rend la piste ET le texte en français`);
+
   // ===== A4 — le balayage passe au vocal suivant de la conversation =====
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(
@@ -154,7 +190,7 @@ export async function checkAudioFullscreen({ browser, BASE, expect, setScheme, s
   await context.close();
 }
 
-/** #9256 — transcrire, traduire, puis fermer pendant la lecture : le mini-lecteur reprend. */
+/** #9256 — transcrire, puis fermer pendant la lecture : le mini-lecteur reprend. */
 async function checkOnDemandAndCarry({ page, label, expect }) {
   await scrollUntilMounted(page, UNTRANSCRIBED_MESSAGE_ID);
   await waitForRowSettled(page, UNTRANSCRIBED_MESSAGE_ID);
@@ -179,26 +215,6 @@ async function checkOnDemandAndCarry({ page, label, expect }) {
     `${label} « Transcrire » rend la transcription en français, et le bouton se retire`,
   );
 
-  // ===== A7 — « Traduire » demande une langue ; sa piste ET son texte se servent, d'une seule descente =====
-  await audioPage.locator('[data-viewer-audio-translate]').click();
-  const toEnglish = audioPage.locator('[data-viewer-audio-translate-to="en"]');
-  expect((await toEnglish.getAttribute('aria-label')) === 'Traduire en anglais', `${label} « Traduire » offre l'anglais (« Traduire en anglais »)`);
-  await toEnglish.click();
-  await page.waitForFunction(
-    (aid) => {
-      const root = document.querySelector(`[data-media-viewer] [data-viewer-audio="${aid}"]`);
-      const audio = root?.querySelector('audio');
-      return audio?.getAttribute('data-viewer-audio-track') === 'en' && audio.paused === false && root?.querySelector('[data-viewer-audio-transcript]')?.getAttribute('lang') === 'en';
-    },
-    UNTRANSCRIBED_ATTACHMENT_ID,
-    { timeout: 8000 },
-  );
-  expect(
-    (await audioPage.locator('[data-viewer-audio-language="en"]').getAttribute('aria-pressed')) === 'true' &&
-      (await transcript.innerText()).startsWith('Daily update'),
-    `${label} la version anglaise arrive, se joue, et la transcription la suit`,
-  );
-
   // ===== A8 — fermer pendant la lecture : le mini-lecteur reprend à la même seconde =====
   await page.waitForFunction(
     ({ aid, from }) => (document.querySelector(`[data-media-viewer] [data-viewer-audio="${aid}"] audio`)?.currentTime ?? 0) >= from,
@@ -218,8 +234,8 @@ async function checkOnDemandAndCarry({ page, label, expect }) {
   );
   const mini = page.locator(`[data-mini-audio-player="${UNTRANSCRIBED_ATTACHMENT_ID}"]`);
   expect(
-    (await mini.locator('audio').getAttribute('data-mini-audio-track')) === 'en' && (await mini.getAttribute('data-mini-audio-status')) === 'playing',
-    `${label} fermer pendant la lecture confie le vocal au mini-lecteur : même piste (en), lecture continue depuis ${closedAt.toFixed(2)} s`,
+    (await mini.locator('audio').getAttribute('data-mini-audio-track')) === 'fr' && (await mini.getAttribute('data-mini-audio-status')) === 'playing',
+    `${label} fermer pendant la lecture confie le vocal au mini-lecteur : même piste (fr), lecture continue depuis ${closedAt.toFixed(2)} s`,
   );
   /* #9279 — dans la conversation du vocal, le mini-lecteur s'efface et la
      bulle en devient la télécommande : la mettre en pause arrête LE son. */

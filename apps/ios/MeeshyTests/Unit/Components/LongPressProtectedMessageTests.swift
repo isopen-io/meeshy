@@ -252,8 +252,9 @@ final class LongPressProtectedMessageTests: XCTestCase {
         MessageOverlayMenu(
             message: koreanMessage(), contactColor: "#6366F1",
             messageBubbleFrame: CGRect(x: 0, y: 0, width: 240, height: 64), isPresented: .constant(true),
-            textTranslations: koreanTranslations, preferredTranslation: preferred,
-            threadLanguage: MessageOverlayMenu.ThreadLanguage(selection: .init(activeDisplayLangCode: chosen))
+            textTranslations: koreanTranslations,
+            threadLanguage: MessageOverlayMenu.ThreadLanguage(selection: .init(activeDisplayLangCode: chosen)),
+            preferredTranslation: preferred
         ).previewBubble
     }
 

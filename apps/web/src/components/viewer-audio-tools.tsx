@@ -1,25 +1,21 @@
-import '@/styles/viewer-audio-tools.css';
 import '@/styles/kit-motion.css';
 import type { ButtonHTMLAttributes, KeyboardEvent as ReactKeyboardEvent, ReactNode, SyntheticEvent } from 'react';
 
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { flag } from '@/lib/languages';
-import { spokenLanguageName } from '@/lib/view/language-name';
 import type { AudioOnDemandNotice } from '@/lib/view/use-audio-on-demand';
 
 import { Glyph } from './glyph';
 import { MeeshyGlass } from './kit/meeshy-glass-tone';
 
 /**
- * LES DEUX DEMANDES DE LA PAGE AUDIO (#9256) — « Transcrire » sous
- * « Aucune transcription », et « Traduire », qui déplie les langues qu'on
- * peut demander : miroir de `transcriptionEmptyState` et de la feuille de
- * traduction d'`AudioFullscreenView` iOS. Extraites de `viewer-audio-page.tsx`
- * pour le garder sous budget ; l'état vit dans `useAudioOnDemand`.
+ * LA DEMANDE DE LA PAGE AUDIO (#9256) — « Transcrire » sous « Aucune
+ * transcription », miroir de `transcriptionEmptyState` d'`AudioFullscreenView`
+ * iOS. Extraite de `viewer-audio-page.tsx` pour le garder sous budget ; l'état
+ * vit dans `useAudioOnDemand`.
  *
- * Comme les autres commandes de la page, elles COUPENT leurs événements : un
- * toucher n'y bascule pas le plateau, Espace y active le bouton sous le focus.
+ * Comme les autres commandes de la page, elle COUPE ses événements : un toucher
+ * n'y bascule pas le plateau, Espace y active le bouton sous le focus.
  */
 const contain = (event: SyntheticEvent): void => event.stopPropagation();
 
@@ -69,46 +65,6 @@ export function TranscribeAction({ language, busy, onTranscribe }: { readonly la
       <Glyph name="microphone" size={16} />
       <span>{translate(language, busy ? 'media.audio.transcribing' : 'media.audio.transcribe')}</span>
     </ViewerAudioChip>
-  );
-}
-
-export function TranslateOffers({
-  language,
-  offers,
-  pending,
-  expanded,
-  onToggle,
-  onRequest,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly offers: readonly string[];
-  readonly pending: readonly string[];
-  readonly expanded: boolean;
-  readonly onToggle: () => void;
-  readonly onRequest: (code: string) => void;
-}) {
-  if (offers.length === 0) return null;
-  return (
-    <div className="flex flex-col items-center gap-2" onClick={contain} onPointerDown={contain} onKeyDown={containKeys}>
-      <ViewerAudioChip data-viewer-audio-translate aria-expanded={expanded} onClick={onToggle}>
-        <Glyph name="translate" size={16} />
-        <span>{translate(language, 'media.audio.translate')}</span>
-      </ViewerAudioChip>
-      {expanded ? (
-        <div role="group" data-viewer-audio-offers="" aria-label={translate(language, 'media.audio.translate')} className="viewer-audio-offers flex flex-wrap justify-center gap-2">
-          {offers.map((code) => {
-            const isPending = pending.includes(code);
-            const name = spokenLanguageName(code);
-            return (
-              <ViewerAudioChip key={code} lang={code} data-viewer-audio-translate-to={code} aria-busy={isPending} aria-label={translate(language, 'media.audio.translate_to', { language: name })} onClick={() => onRequest(code)}>
-                <span aria-hidden>{flag(code)}</span>
-                <span>{isPending ? translate(language, 'media.audio.translating') : name}</span>
-              </ViewerAudioChip>
-            );
-          })}
-        </div>
-      ) : null}
-    </div>
   );
 }
 

@@ -39,9 +39,9 @@ extension ConversationViewModel {
 
     /// - Parameter language: `nil` rend l'original.
     func showLanguage(_ language: String?, for messageId: String) {
-        guard let index = messageIndex(for: messageId) else { return }
-        let message = messages[index]
+        guard let message = messageIndex(for: messageId).map({ messages[$0] }) else { return }
         let chosen = language ?? message.originalLanguage
+        translationDesk.noteReading(of: message, to: chosen)
         setBubbleActiveDisplayLanguage(chosen, for: message.id)
         guard !MeeshyUser.isSameLanguage(chosen, message.originalLanguage), DeviceTranslationEligibility.isUnprotected(message) else { return }
         translationDesk.requestWhatIsMissing(of: message, in: chosen)

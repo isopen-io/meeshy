@@ -2,25 +2,8 @@ import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { isSupportedLanguage } from '@meeshy/shared/utils/languages';
 
 /**
- * LA LOI DE COMPOSITION (#5828) — miroir pur de
- * `ConversationViewModel+Send.swift:66-71` (`composeLanguage(for:preferred:)`) :
- *
- * ```swift
- * nonisolated static func composeLanguage(for content: String, preferred: [String]) -> String {
- *     LanguageDetection.detectLanguageCode(for: content, fallback: preferred.first)
- *         ?? preferred.first ?? "fr"
- * }
- * ```
- *
- * Trois rangs, dans cet ordre : un CHOIX explicite (l'utilisateur a touché la
- * pastille pour CE message) → une DÉTECTION suffisamment sûre → le rang 1 du
- * PRISME du lecteur → `"fr"`. Jamais le rang 1 seul (le défaut que #5828
- * corrige, `thread.tsx:255` posait `originalLanguage: readerLocale`).
- *
- * PURE : aucun import de `lib/reader`, de `navigator`, de `document` — la loi
- * ne sait rien de QUI tape, seulement ce qu'on lui donne. `useComposeLanguage`
- * (`lib/view/use-compose-language.ts`) est le SEUL site qui la nourrit d'un
- * état vivant.
+ * CE QUE LA LANGUE D'ÉCRITURE COMPTE ET VÉRIFIE (#5828, #26317) — les lettres d'un texte, ses mots, et la garde d'un
+ * code. La langue elle-même se décide dans `use-compose-language.ts` : l'interface, ou le choix de l'auteur.
  */
 export type DetectedLanguage = { readonly language: string; readonly confidence: number };
 
@@ -29,15 +12,7 @@ export type DetectedLanguage = { readonly language: string; readonly confidence:
  * comptent pas), une détection n'est jamais consultée. */
 export const COMPOSE_MIN_LETTERS = 4;
 
-/** `ComposerLanguageResolver.confidenceFloor` (`ComposerModels.swift:153`) —
- * en dessous, la pastille n'adopte pas le verdict : « un utilisateur qui tape
- * "ok" ou "lol" envoie son message tagué français tant que le détecteur n'a
- * pas un signal franc » (`:146-152`). */
-export const COMPOSE_CONFIDENCE_FLOOR = 0.86;
-
-/** `DefaultComposerLanguage.resolve()` (`ComposerModels.swift:92-98`) — le
- * dernier repli, quand ni un choix, ni une détection, ni le Prisme du lecteur
- * ne tranchent. */
+/** Le dernier repli, quand aucune langue connue ne se lit. */
 export const COMPOSE_FALLBACK_LANGUAGE = 'fr';
 
 /**
@@ -50,9 +25,7 @@ export const COMPOSE_FALLBACK_LANGUAGE = 'fr';
  */
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
-/** `TextAnalyzer.languageLockWordCount` (`TextAnalyzer.swift:103`) — à ce nombre de mots, la langue détectée est
- * FIGÉE pour ce message, et la pastille de la barre part (§ H1 de `barre-de-saisie-une-ligne`). Une constante pour
- * le verrou du détecteur et pour la loi de la ligne, jamais deux littéraux. */
+/** À ce nombre de mots, la pastille de la barre part (§ H1 de `barre-de-saisie-une-ligne`). */
 export const COMPOSE_LOCK_WORDS = 10;
 
 /** Les mots d'un texte, séparés par les espaces et les retours — ceux que le verrou et la pastille comptent. */
@@ -81,21 +54,7 @@ export function letterCount(text: string): number {
   return count;
 }
 
-/**
- * LA LOI — ordre : `chosen` (normalisé) → `detected` (si le texte porte assez
- * de lettres ET que la confiance atteint le plancher, normalisé) →
- * `preferred[0]` (normalisé) → `"fr"`.
- *
- * Un `chosen`/`detected`/rang-1 qui ne normalise vers RIEN — ou vers un code
- * que Meeshy ne SUPPORTE pas (`isSupportedLanguage`, un `'xx'` inconnu que
- * `normalizeLanguageCode` conserve verbatim faute de mieux) — est IGNORÉ,
- * jamais transmis tel quel : fail-closed, comme tout ce que ce module rend.
- * La passerelle rejette de toute façon en 400 un code hors du motif
- * `CommonSchemas.language` (`packages/shared/utils/validation.ts:115`), donc
- * cette loi ne peut jamais produire une valeur qu'elle refuserait.
- */
-/** Exportée pour `use-compose-language.ts` (§ Étape 3) — le hook doit pouvoir
- * dire QUELLE part de la loi a tranché (`source`), pas seulement le résultat. */
+/** Un code que Meeshy sait traiter, ou rien : un code inconnu ne part jamais tel quel (la passerelle le refuserait). */
 export function normalizedSupportedCode(code: string | null | undefined): string | undefined {
   const normalized = normalizeLanguageCode(code);
   return normalized !== undefined && isSupportedLanguage(normalized) ? normalized : undefined;
@@ -104,9 +63,8 @@ export function normalizedSupportedCode(code: string | null | undefined): string
 /**
  * LA LANGUE QU'UNE **CORRECTION** DÉCLARE (#7135) — miroir exact de
  * `DefaultComposerLanguage.resolve(editing:current:)`
- * (`ComposerModels.swift:105-107`), et la DEUXIÈME moitié de la loi
- * ci-dessus : `composeLanguage` dit dans quelle langue on ÉCRIT, celle-ci
- * dans quelle langue on a DÉJÀ écrit.
+ * (`ComposerModels.swift:105-107`), et l'autre moitié de `useComposeLanguage` : celle-ci dit dans quelle
+ * langue on a DÉJÀ écrit.
  *
  * Corriger une faute ne change pas la langue d'un texte. Le rang 1 du
  * lecteur, la langue d'interface, le repli « fr » sont tous des estimations de
@@ -129,26 +87,4 @@ export function editedLanguage(
   current: string | null | undefined,
 ): string | undefined {
   return normalizedSupportedCode(original) ?? normalizedSupportedCode(current);
-}
-
-export function composeLanguage(input: {
-  readonly text: string;
-  readonly detected: DetectedLanguage | null;
-  readonly preferred: readonly string[];
-  readonly chosen?: string | null;
-}): string {
-  const { text, detected, preferred, chosen } = input;
-
-  const normalizedChoice = normalizedSupportedCode(chosen);
-  if (normalizedChoice !== undefined) return normalizedChoice;
-
-  if (detected !== null && detected.confidence >= COMPOSE_CONFIDENCE_FLOOR && letterCount(text) >= COMPOSE_MIN_LETTERS) {
-    const normalizedDetection = normalizedSupportedCode(detected.language);
-    if (normalizedDetection !== undefined) return normalizedDetection;
-  }
-
-  const normalizedPreferred = normalizedSupportedCode(preferred[0]);
-  if (normalizedPreferred !== undefined) return normalizedPreferred;
-
-  return COMPOSE_FALLBACK_LANGUAGE;
 }

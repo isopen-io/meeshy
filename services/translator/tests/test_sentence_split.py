@@ -101,3 +101,18 @@ def test_a_cjk_gap_is_given_a_space_toward_a_spaced_language_and_back():
 )
 def test_subtitle_artefacts_of_the_model_are_tidied(translated, source, target, expected):
     assert tidy_translation(translated, source, target) == expected
+
+
+@pytest.mark.parametrize(
+    ("translated", "source", "language", "expected"),
+    [
+        ("Where are you? - I'm not here.", "Où es-tu ?", "en", "Where are you?"),
+        ("Here? - No.", "Ici ? - Non.", "en", "Here? - No."),
+        ("A two - three", "Un deux", "en", "A two - three"),
+        ("I'm on my way.", "J'arrive", "en", "I'm on my way"),
+        ("I'm on my way.", "J'arrive.", "en", "I'm on my way."),
+        ("Meet at 6:30 p.m.", "Rendez-vous à 18 h 30", "en", "Meet at 6:30 p.m."),
+    ],
+)
+def test_ce_que_le_modele_ajoute_a_une_phrase_courte_se_retire(translated, source, language, expected):
+    assert tidy_translation(translated, source, language) == expected

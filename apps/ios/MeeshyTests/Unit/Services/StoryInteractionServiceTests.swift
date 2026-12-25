@@ -39,41 +39,6 @@ final class StoryInteractionServiceTests: XCTestCase {
         XCTAssertEqual(participation.notes.map { $0.mark }, [.commented])
     }
 
-    func test_requestTranslation_notesNothing() async {
-        let (sut, api, participation) = makeSUTWithParticipation()
-        api.stub("/posts/\(Self.storyId)/translate", result: makeEmptyResponse())
-
-        await sut.requestTranslation(storyId: Self.storyId, targetLanguage: "es")
-
-        XCTAssertTrue(participation.notes.isEmpty)
-    }
-
-    // MARK: - requestTranslation
-
-    func test_requestTranslation_hitsCorrectEndpoint() async {
-        let (sut, api) = makeSUT()
-        let endpoint = "/posts/\(Self.storyId)/translate"
-        api.stub(endpoint, result: makeEmptyResponse())
-
-        await sut.requestTranslation(storyId: Self.storyId, targetLanguage: "es")
-
-        XCTAssertEqual(api.postCount, 1)
-        XCTAssertEqual(api.requestEndpoints.last, endpoint)
-    }
-
-    func test_requestTranslation_apiFailure_doesNotThrow() async {
-        let (sut, api) = makeSUT()
-        api.errorToThrow = NSError(domain: "TestNetwork", code: 503)
-
-        // Must not crash. The error is intentionally swallowed (logged
-        // via os.Logger) — the user-visible UX is "translation didn't
-        // happen", surfaced through the absent translation in the
-        // socket payload.
-        await sut.requestTranslation(storyId: Self.storyId, targetLanguage: "es")
-
-        XCTAssertEqual(api.postCount, 1)
-    }
-
     // MARK: - react
 
     func test_react_hitsCorrectEndpoint() async throws {

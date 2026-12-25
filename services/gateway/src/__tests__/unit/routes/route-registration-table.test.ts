@@ -318,7 +318,9 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 116 : #26312 ajoute `translation-display` (`GET /api/v1/translation-display`), `admin-translation-display`
     // (`GET`/`PUT /api/v1/admin/translation-display`) et `translation-requests` (les demandes de traduction
     // qui durent). Aucun alias, aucune route retirée ni renommée.
-    expect(ROUTE_TABLE.length).toBe(116);
+    // 118 : #26319 ajoute `translation-quality` (`POST /api/v1/translation-quality`) et `admin-translation-quality`
+    // (`GET /api/v1/admin/translation-quality`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(118);
   });
 });
 

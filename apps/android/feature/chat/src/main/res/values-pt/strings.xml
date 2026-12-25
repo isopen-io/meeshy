@@ -18,9 +18,6 @@
     <string name="chat_file_download_failed_server">Não foi possível baixar o arquivo.</string>
     <string name="chat_file_download_dismiss">Fechar</string>
     <string name="chat_file_open_failed">Nenhum aplicativo pode abrir este arquivo.</string>
-    <string name="chat_action_show_original">Ver original</string>
-    <string name="chat_action_show_translation">Ver tradução</string>
-    <string name="chat_action_explore_languages">Explorar idiomas</string>
     <string name="chat_encryption_notice">As mensagens desta conversa são criptografadas de ponta a ponta. Ninguém, nem mesmo o Meeshy, pode lê-las.</string>
     <string name="chat_date_day_before_yesterday">Anteontem</string>
     <string name="chat_scroll_to_bottom">Ir para a última mensagem</string>

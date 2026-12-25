@@ -15,8 +15,6 @@ internal fun feedPostPresentation(
     authorAvatarUrl = null,
     createdAtIso = null,
     content = content,
-    isTranslated = false,
-    languageStrip = emptyList(),
     moodEmoji = null,
     images = emptyList(),
     likeCount = likeCount,

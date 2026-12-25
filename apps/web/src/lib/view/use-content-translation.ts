@@ -6,16 +6,19 @@ import type { TranslationAction } from '@meeshy/shared/utils/translation-display
 
 import { apiDeps } from '@/lib/api/deps';
 import { sessionStore } from '@/lib/api/session';
-import { canAskFor, type TranslatableContent, type TranslatablePart } from '@/lib/feed/content-translation';
+import { canAskFor, chosenLanguages, displayedLanguageOf, type TranslatableContent, type TranslatablePart } from '@/lib/feed/content-translation';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
+import { noteReading } from '@/lib/translation/quality';
 import { requestsForContent, translationRequestStore, type TranslationEntry } from '@/lib/translation/request-store';
 
+import { displayPrism } from './display-prism';
 import { contentTranslationAction, type TranslationSettings } from './message-translation';
 import { useTranslationSettings } from './use-display-languages';
 
 export type ContentTranslation = {
   readonly settings: TranslationSettings;
-  readonly chosen: string | undefined;
+  /** La langue que cette personne lit en ce moment. */
+  readonly displayed: string;
   readonly entries: readonly TranslationEntry[];
   readonly action: TranslationAction;
   /** Meeshy sait traduire ce contenu, et la personne a un compte pour le lui demander. */
@@ -43,16 +46,18 @@ export function useContentTranslation(content: TranslatableContent): ContentTran
     () => contentTranslationAction({ content, settings, chosen, requests: entries.map(({ request }) => request), canRequest }),
     [content, settings, chosen, entries, canRequest],
   );
+  const displayed = useMemo(() => displayedLanguageOf(content, chosenLanguages(chosen, content.originalLanguage, displayPrism(settings))), [content, chosen, settings]);
   const show = useCallback(
     (language: string): void => {
       chooseContentLanguage(content.id, language);
       const missing = isSameLanguage(content.originalLanguage, language) || !hasAccount ? [] : content.parts.filter((part) => canAskFor(part) && isMissing(part, language));
+      noteReading({ contentId: content.id, kind: content.kind, originalLanguage: content.originalLanguage, from: displayed, to: language, isThere: missing.length === 0 });
       if (missing.length === 0) return;
       void import('@/lib/translation/live').then(({ translationRequests }) =>
         missing.forEach(({ target }) => translationRequests.request({ target, language, place: content.place })),
       );
     },
-    [content, hasAccount],
+    [content, displayed, hasAccount],
   );
-  return { settings, chosen, entries, action, canRequest, show };
+  return { settings, displayed, entries, action, canRequest, show };
 }

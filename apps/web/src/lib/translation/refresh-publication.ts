@@ -7,7 +7,33 @@ import { findCardPost, updateCardText } from '../api/card-caches';
 import { commentsQueryKey } from '../api/publication-comments';
 import { loadPost, type PublicationDeps } from '../api/publication-detail';
 
+import { loadStoryPost, STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from '../api/stories';
+
 import type { TranslationEntry } from './request-store';
+
+/**
+ * La story lue reçoit ses textes à sa place : relire tout le corpus reclasserait les auteurs sous le lecteur
+ * (`markStoryViewedAction`).
+ */
+async function refreshTranslatedStory(storyId: string, { source, transport, queryClient }: PublicationDeps & { readonly queryClient: QueryClient }): Promise<void> {
+  const read = await loadStoryPost({ source, transport, postId: storyId });
+  if (!read.ok) return;
+  const { content, originalLanguage, translations, storyEffects, media, repostOf } = read.data;
+  const patch = (story: StoryFeedPost): StoryFeedPost =>
+    story.id === storyId
+      ? {
+          ...story,
+          ...(content === undefined ? {} : { content }),
+          ...(originalLanguage === undefined ? {} : { originalLanguage }),
+          ...(translations === undefined ? {} : { translations }),
+          ...(storyEffects === undefined ? {} : { storyEffects }),
+          ...(media === undefined ? {} : { media }),
+          ...(repostOf === undefined ? {} : { repostOf }),
+        }
+      : story;
+  queryClient.setQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY, (stories) => stories?.map(patch));
+  queryClient.setQueryData<StoryFeedPost>(storyPostQueryKey(storyId), (story) => (story === undefined ? story : patch(story)));
+}
 
 /**
  * RELIRE CE QU'UNE DEMANDE VIENT D'OBTENIR (#26315) — le texte traduit arrive
@@ -16,6 +42,7 @@ import type { TranslationEntry } from './request-store';
  * toucher à l'ordre du fil.
  */
 export async function refreshTranslatedPublication({ request, place }: TranslationEntry, deps: PublicationDeps & { readonly queryClient: QueryClient }): Promise<void> {
+  if (place?.kind === 'story') return refreshTranslatedStory(place.storyId, deps);
   if (place?.kind !== 'post') return;
   const { queryClient, source, transport } = deps;
   const { postId, commentId } = place;

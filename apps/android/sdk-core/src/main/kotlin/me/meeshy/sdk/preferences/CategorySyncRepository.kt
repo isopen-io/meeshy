@@ -4,6 +4,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.PendingPreferenceCategories
 import me.meeshy.sdk.model.PreferenceCategory
@@ -82,6 +84,15 @@ public class CategorySyncRepository @Inject constructor(
         )
         return outboxRepository.tryEnqueue(mutation) !is OutboxEnqueueResult.QueueFull
     }
+
+    /** Le seul choix « traduction automatique » du bloc application : la passerelle fusionne et garde le reste. */
+    public suspend fun enqueueTranslationDisplay(display: String, language: String): Boolean = enqueue(
+        PreferenceCategory.APPLICATION,
+        buildJsonObject {
+            put("translationDisplay", display)
+            put("translationLanguage", language)
+        },
+    )
 
     /**
      * Cette catégorie porte-t-elle une écriture que le serveur n'a pas encore reçue ? Une attente locale, ou une ligne

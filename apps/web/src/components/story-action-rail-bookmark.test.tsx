@@ -47,7 +47,6 @@ const inputs = (patch: Partial<StoryActionRailInputs> = {}): StoryActionRailInpu
   canReply: true,
   hasAudibleSound: false,
   commentCount: 0,
-  hasTranslatableContent: false,
   ...patch,
 });
 

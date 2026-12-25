@@ -254,16 +254,6 @@ class MessageRepositoryFacadeTest {
     }
 
     @Test
-    fun `on-demand translation returns the enrichment writer's verdict`() = runTest {
-        val fixture = Fixture()
-        coEvery { fixture.enrichment.requestTranslation("m1", "fr") } returns true
-        coEvery { fixture.enrichment.requestTranslation("m1", "xx") } returns false
-
-        assertThat(fixture.repository.requestTranslation("m1", "fr")).isTrue()
-        assertThat(fixture.repository.requestTranslation("m1", "xx")).isFalse()
-    }
-
-    @Test
     fun `read receipts belong to the receipt writer`() = runTest {
         val fixture = Fixture()
 

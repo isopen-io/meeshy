@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { generateDefaultConversationTitle, resolvePrismTranslation } from '@meeshy/shared/utils/conversation-helpers';
+import { contentPrismsFor, electForRecipient, type ContentPrism } from '../notifications/recipient-prism';
+import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/types/global-search';
@@ -316,15 +317,18 @@ async function conversationCards(prisma: PrismaClient, userId: string, ids: read
   }));
 }
 
-function toHit(row: HitRow, card: ConversationCard, languages: readonly string[], options: ScanOptions): MessageSearchHit {
+function toHit(row: HitRow, card: ConversationCard, prism: ContentPrism, options: ScanOptions): MessageSearchHit {
   const piece = options.transcripts && !textAnswers(row, options.needle) ? answeringPiece(row.attachments, row, options.needle) : null;
-  const transcript = piece ? servedTranscript(piece, row, options.needle, languages) : null;
+  const transcript = piece ? servedTranscript(piece, row, options.needle, prism) : null;
   const original = row.content ?? '';
-  const served = resolvePrismTranslation({
-    translations: buildLastMessagePreviewTranslations({ translations: row.translations, originalLanguage: row.originalLanguage, viewerLanguages: languages }),
-    originalLanguage: row.originalLanguage,
-    preferredLanguages: languages,
-  });
+  const served = electForRecipient(
+    {
+      translations: buildLastMessagePreviewTranslations({ translations: row.translations, originalLanguage: row.originalLanguage, viewerLanguages: prism.ordered }) ?? {},
+      originalLanguage: row.originalLanguage,
+    },
+    prism,
+    'message',
+  );
   const sender = row.sender;
   return {
     id: row.id,
@@ -370,9 +374,10 @@ export async function searchMessagesForReader(prisma: PrismaClient, params: Glob
       : null;
 
   const cards = await conversationCards(prisma, userId, [...new Set(rows.map((row) => row.conversationId))]);
+  const prismOf = await contentPrismsFor(prisma, { userId, languages }, [...cards.keys()]);
   const data = rows.flatMap((row) => {
     const card = cards.get(row.conversationId);
-    return card ? [toHit(row, card, languages, options)] : [];
+    return card ? [toHit(row, card, prismOf(row.conversationId), options)] : [];
   });
   return { data, pagination: { limit, hasMore: nextCursor !== null, nextCursor } };
 }

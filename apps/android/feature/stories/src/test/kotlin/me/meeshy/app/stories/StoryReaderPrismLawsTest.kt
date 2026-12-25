@@ -1,12 +1,14 @@
 package me.meeshy.app.stories
 
 import com.google.common.truth.Truth.assertThat
-import java.util.Locale
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.StoryTextObject
 import me.meeshy.sdk.model.StoryTranslation
+import me.meeshy.sdk.translation.TranslationDisplaySettings
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class StoryReaderPrismLawsTest {
@@ -22,17 +24,21 @@ class StoryReaderPrismLawsTest {
         override val deviceLocale = device
     }
 
+    @Before
+    fun readsInTheirLanguage() = TranslationDisplaySettings.adoptAccount("translated")
+
+    @After
+    fun reset() = TranslationDisplaySettings.reset()
+
     @Test
-    fun `no preference configured gives an empty prism, never fr`() {
-        val languages = StoryContentResolver.readerLanguages(prefs(), Locale.ROOT)
-        assertThat(languages).isEmpty()
+    fun `the original is the default - no language is served by itself`() {
+        TranslationDisplaySettings.reset()
+        assertThat(StoryContentResolver.readerLanguages(prefs(system = "fr", regional = "en"))).isEmpty()
     }
 
     @Test
-    fun `an anonymous reader is read in the device language and fr-FR is one language`() {
-        assertThat(StoryContentResolver.readerLanguages(prefs(), Locale.CANADA_FRENCH)).containsExactly("fr")
-        assertThat(StoryContentResolver.readerLanguages(prefs(system = "fr", device = "fr-FR"), Locale.ROOT))
-            .containsExactly("fr")
+    fun `fr and fr-FR are one language`() {
+        assertThat(StoryContentResolver.readerLanguages(prefs(system = "fr", device = "fr-FR"))).containsExactly("fr")
     }
 
     @Test

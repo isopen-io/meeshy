@@ -3,6 +3,7 @@ package me.meeshy.sdk.lang
 import me.meeshy.sdk.model.ApiAttachmentTranscription
 import me.meeshy.sdk.model.ApiAttachmentTranslation
 import me.meeshy.sdk.model.EffectiveAudioTrack
+import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
  * LA TRANSCRIPTION SERVIE d'une pièce audio ou vidéo, selon le Prisme (famille AUDIO du `CLAUDE.md` racine) — le site
@@ -27,7 +28,7 @@ object AttachmentTranscriptPrism {
         val translated = PrismTranslationResolver.resolve(
             originalLanguage = originalLanguage.takeIf { originalText != null },
             candidates = translations.orEmpty().map { (language, entry) -> PrismCandidate(language, entry.transcription.orEmpty()) },
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
         )
         if (translated != null) return Served(translated.text.trim(), translated.language, isTranslated = true)
         return originalText?.let { Served(it, originalLanguage, isTranslated = false) }
@@ -50,7 +51,7 @@ object AttachmentTranscriptPrism {
         val picked = PrismTranslationResolver.resolve(
             originalLanguage = transcription?.language?.trim()?.ifBlank { null },
             candidates = candidates,
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
             isServable = { true },
         ) ?: return null
         return Track(url = picked.value.url.orEmpty(), language = picked.language, durationMs = picked.value.durationMs)
@@ -103,7 +104,7 @@ object AttachmentTranscriptPrism {
         val elected = EffectiveAudioTrack.resolve(
             manualOverride = override,
             originalLanguage = EffectiveAudioTrack.originLanguage(transcription?.language, messageOriginal = ""),
-            preferredLanguages = ReaderPrism.resolve(preferences),
+            preferredLanguages = ReaderPrism.displayed(preferences, ContentKind.VOICE),
             availableLanguages = playable.map { it.first },
         )
         val picked = elected?.let { language -> playable.firstOrNull { it.first.equals(language, ignoreCase = true) } }

@@ -35,8 +35,9 @@ import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from '../../
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from '../../services/attachments/readerAttachmentLifecycle';
 import { servedSideContent } from '../../services/attachments/mediaSideContent';
 import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
-import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../../utils/recipient-language';
+import { resolveRecipientPrism } from '../../services/notifications/recipient-prism';
 import {
+  SUBTITLE_AUTO,
   SUBTITLE_LANG_PATTERN,
   servedSubtitles,
   subtitleSourceSelect,
@@ -347,9 +348,9 @@ export async function registerMetadataRoutes(
   /**
    * GET /attachments/:attachmentId/subtitles/:lang — #11329
    *
-   * La transcription d'une vidéo ou d'un vocal, en WebVTT. `auto` descend le
-   * prisme du LECTEUR (`recipientLanguages` pour un inscrit, la langue de sa
-   * participation pour un invité de lien) ; un code nomme une langue précise.
+   * La transcription d'une vidéo ou d'un vocal, en WebVTT. `auto` suit le réglage
+   * du LECTEUR (`resolveRecipientPrism`), l'original par défaut ; un code nomme
+   * une langue précise.
    * Mêmes bornes que la fiche ci-dessus, et le même 404 pour une pièce
    * PROTÉGÉE (`subtitlesMayTravel`) que pour une pièce inexistante.
    */
@@ -358,7 +359,7 @@ export async function registerMetadataRoutes(
     {
       onRequest: [authOptional],
       schema: {
-        description: 'Serve the transcription of a video or voice attachment as WebVTT subtitles. `auto` resolves the reader\'s language through the Prisme (rank by rank, original when no rank is served); a language code asks for that language. Protected attachments (view-once, blurred, ephemeral, encrypted) never serve subtitles.',
+        description: 'Serve the transcription of a video or voice attachment as WebVTT subtitles. `auto` follows the reader\'s translation setting (the original by default); a language code asks for that language. Protected attachments (view-once, blurred, ephemeral, encrypted) never serve subtitles.',
         tags: ['attachments'],
         summary: 'Get attachment subtitles (WebVTT)',
         params: {
@@ -394,7 +395,7 @@ export async function registerMetadataRoutes(
           select: subtitleSourceSelect,
         });
         const reader = source ? await attachmentDetailReader(request, source) : null;
-        const readerLanguages = reader ? await subtitleReaderLanguages(authContext, reader.readerParticipantId) : [];
+        const readerLanguages = reader && lang === SUBTITLE_AUTO ? await subtitleReaderLanguages(authContext) : [];
         const served = source && reader
           ? servedSubtitles({ attachment: source, carrier: reader.carrier, requested: lang, readerLanguages })
           : null;
@@ -413,18 +414,11 @@ export async function registerMetadataRoutes(
     }
   );
 
-  async function subtitleReaderLanguages(
-    authContext: UnifiedAuthRequest['authContext'],
-    readerParticipantId: string | null
-  ): Promise<readonly string[]> {
-    if (!authContext.isAnonymous) {
-      const user = await prisma.user.findUnique({ where: { id: authContext.userId }, select: RECIPIENT_LANG_SELECT });
-      return recipientLanguages(user);
-    }
-    const participantId = readerParticipantId ?? authContext.participantId;
-    if (!participantId) return [];
-    const participant = await prisma.participant.findUnique({ where: { id: participantId }, select: { language: true } });
-    return participant?.language ? [participant.language] : [];
+  /** `auto` suit la loi d'affichage (#26318) : l'original, sauf réglage automatique du lecteur. Un invité n'a pas de réglage. */
+  async function subtitleReaderLanguages(authContext: UnifiedAuthRequest['authContext']): Promise<readonly string[]> {
+    if (authContext.isAnonymous || !authContext.userId) return [];
+    const { ordered, rules } = await resolveRecipientPrism(prisma, authContext.userId);
+    return rules ? [] : ordered;
   }
 
   /**

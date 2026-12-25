@@ -19,6 +19,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
+from fixtures.real_recording import REAL_RECORDING
 import services.voice_profile_handler as module
 from services.voice_profile_handler import (
     MIN_PROFILE_AUDIO_DURATION_MS,
@@ -27,7 +28,7 @@ from services.voice_profile_handler import (
 
 SENTINEL = "SENTINELLE-18692 /secret/path"
 OBJECT_ID = "65a1f0c2b3d4e5f6a7b8c9d0"
-AUDIO_B64 = base64.b64encode(b"RIFF\x24\x00\x00\x00WAVEfmt fake-audio").decode()
+AUDIO_B64 = base64.b64encode(REAL_RECORDING).decode()
 
 
 class SecretLeakingError(RuntimeError):

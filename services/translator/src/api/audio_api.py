@@ -20,6 +20,7 @@ import shutil
 
 from api.service_auth import require_service_token
 from utils.audio_file_guard import find_served_audio_file
+from utils.media_input import write_recording
 from utils.served_audio_response import ServedAudioResponse
 from utils.served_audio_root import SERVED_AUDIO_SUBDIRS, served_audio_root
 from services.voice_profile_handler import ACCEPTED_AUDIO_FORMATS
@@ -210,14 +211,11 @@ def create_audio_router(
             if uploaded:
                 suffix = Path(file.filename).suffix
                 temp_path = UPLOAD_DIR / f"temp_{uuid.uuid4()}{suffix}"
-                with open(temp_path, "wb") as f:
-                    content = await file.read()
-                    f.write(content)
+                await asyncio.to_thread(write_recording, temp_path, await file.read())
             # Mode 2: Base64
             elif audio_bytes is not None:
                 temp_path = UPLOAD_DIR / f"temp_{uuid.uuid4()}.{base64_format}"
-                with open(temp_path, "wb") as f:
-                    f.write(audio_bytes)
+                await asyncio.to_thread(write_recording, temp_path, audio_bytes)
 
             # Transcrire
             result = await transcription_service.transcribe(
@@ -352,9 +350,7 @@ def create_audio_router(
             suffix = Path(audio.filename).suffix if audio.filename else ".m4a"
             temp_path = UPLOAD_DIR / f"voice_{user_id}_{uuid.uuid4()}{suffix}"
 
-            with open(temp_path, "wb") as f:
-                content = await audio.read()
-                f.write(content)
+            await asyncio.to_thread(write_recording, temp_path, await audio.read())
 
             # Extraire et sauvegarder l'embedding
             voice_model = await voice_clone_service.get_or_create_voice_model(
@@ -431,9 +427,7 @@ def create_audio_router(
             suffix = Path(audio.filename).suffix if audio.filename else ".m4a"
             temp_path = UPLOAD_DIR / f"msg_{uuid.uuid4()}{suffix}"
 
-            with open(temp_path, "wb") as f:
-                content = await audio.read()
-                f.write(content)
+            await asyncio.to_thread(write_recording, temp_path, await audio.read())
 
             # Exécuter le pipeline
             message_id = str(uuid.uuid4())

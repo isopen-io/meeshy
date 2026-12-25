@@ -404,13 +404,12 @@ const media17 = mediaMessage({
 
 /**
  * CE QUE LA PASSERELLE PRODUIT À LA DEMANDE (#9256) — la transcription
- * Whisper et les traductions (texte + piste TTS) d'un vocal, par pièce. Lu
- * par les ports `requestAttachmentTranscription` / `requestAttachmentTranslation`
- * sous `fixtures` ; une pièce absente répond « en cours », comme la passerelle
+ * Whisper d'un vocal, par pièce. Lu par `requestAttachmentTranscription` sous
+ * `fixtures` ; une pièce absente répond « en cours », comme la passerelle
  * qui a mis le travail en file.
  */
 export const MEDIA_ON_DEMAND: Readonly<
-  Record<string, { readonly transcription: NonNullable<Attachment['transcription']>; readonly translations: NonNullable<Attachment['translations']> }>
+  Record<string, { readonly transcription: NonNullable<Attachment['transcription']> }>
 > = {
   [media17Attachment.id]: {
     transcription: {
@@ -419,24 +418,6 @@ export const MEDIA_ON_DEMAND: Readonly<
       language: 'fr',
       confidence: 0.93,
       source: 'whisper',
-    },
-    translations: {
-      en: {
-        type: 'audio',
-        transcription: 'Daily update: the release is approved, see you tomorrow at nine.',
-        url: wavDataUri({ seconds: MEDIA_UNTRANSCRIBED_VOICE_SECONDS, tone: 370 }),
-        durationMs: MEDIA_UNTRANSCRIBED_VOICE_SECONDS * 1000,
-        format: 'wav',
-        createdAt: media17CreatedAt.toISOString(),
-      },
-      es: {
-        type: 'audio',
-        transcription: 'Resumen del día: la puesta en producción está aprobada, nos vemos mañana a las nueve.',
-        url: wavDataUri({ seconds: MEDIA_UNTRANSCRIBED_VOICE_SECONDS, tone: 415 }),
-        durationMs: MEDIA_UNTRANSCRIBED_VOICE_SECONDS * 1000,
-        format: 'wav',
-        createdAt: media17CreatedAt.toISOString(),
-      },
     },
   },
 };

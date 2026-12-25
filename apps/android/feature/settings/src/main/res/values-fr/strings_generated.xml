@@ -240,6 +240,8 @@
     <string name="settings_annex_folded">Repliées</string>
     <string name="settings_annex_title">Annexes</string>
     <string name="settings_annex_unfolded">Dépliées</string>
+    <string name="settings_auto_translation">Traduire automatiquement en %1$s</string>
+    <string name="settings_auto_translation_info">Une traduction peut contenir des erreurs. L’original reste à un geste.</string>
     <string name="settings_back">Retour</string>
     <string name="settings_blocked_users">Utilisateurs bloqués</string>
     <string name="settings_data_export_button_done">Export terminé</string>

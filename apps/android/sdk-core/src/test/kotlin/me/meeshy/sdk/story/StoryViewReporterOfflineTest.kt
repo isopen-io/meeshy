@@ -38,7 +38,7 @@ class StoryViewReporterOfflineTest {
     private val outbox get() = OutboxRepository(db, db.outboxDao())
 
     private fun reporter() = StoryViewReporter(
-        stories = StoryRepository(api, db, db.storyDao(), db.syncMetaDao(), outbox, mockk(relaxed = true)),
+        stories = StoryRepository(api, db, db.storyDao(), db.syncMetaDao(), outbox),
         outbox = outbox,
         flush = { scheduled++ },
         ledger = ledger,

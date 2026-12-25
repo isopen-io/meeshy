@@ -237,7 +237,7 @@ final class BringWordsSenderTests: XCTestCase {
         let destination = EndToEndDestinationGuard.isolated(remembering: remembering)
         let messenger = MoodReplySender(conversations: conversations, messages: messages, endToEnd: endToEnd, replyQueue: queue,
                                         messagePersistence: NoBubble(), currentUserId: { "me-1" }, writingAccount: { "me-1" }, prepareReplyQueue: {},
-                                        composingLanguages: { ["fr"] }, destinationGuard: destination)
+                                        composingLanguage: { "fr" }, destinationGuard: destination)
         let list = cached.map { mode in
             [MeeshyConversation(id: Self.conversationId, identifier: Self.conversationId, type: .direct, encryptionMode: mode, participantUserId: "alice")]
         } ?? []

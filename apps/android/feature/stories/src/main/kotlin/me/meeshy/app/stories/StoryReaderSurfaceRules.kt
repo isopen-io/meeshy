@@ -6,12 +6,10 @@ package me.meeshy.app.stories
  */
 internal object StoryReaderSurfaceRules {
     fun hasActiveReaderFeature(
-        showLanguageOptions: Boolean = false,
-        showFullLanguagePicker: Boolean = false,
         showEmojiStrip: Boolean = false,
         showFullEmojiPicker: Boolean = false,
         showCommentsOverlay: Boolean = false,
         showAudioTranscript: Boolean = false,
-    ): Boolean = showLanguageOptions || showFullLanguagePicker || showEmojiStrip ||
-        showFullEmojiPicker || showCommentsOverlay || showAudioTranscript
+    ): Boolean = showEmojiStrip || showFullEmojiPicker ||
+        showCommentsOverlay || showAudioTranscript
 }

@@ -44,7 +44,6 @@ import me.meeshy.sdk.net.api.PostTranslationRequest
 import me.meeshy.sdk.net.api.PostViewRequest
 import me.meeshy.sdk.net.api.QuotedPostMediaAnchor
 import me.meeshy.sdk.net.api.RepostPostRequest
-import me.meeshy.sdk.net.api.TranslationApi
 import me.meeshy.sdk.net.api.UpdatePostRequest
 import me.meeshy.sdk.net.api.toUpdateRequest
 import me.meeshy.sdk.model.PostTranslationMerge
@@ -80,7 +79,6 @@ import javax.inject.Singleton
 @Singleton
 class PostRepository @Inject constructor(
     private val postApi: PostApi,
-    private val translationApi: TranslationApi,
     private val outboxRepository: OutboxRepository,
     private val clock: CacheClock = SystemCacheClock,
     private val fence: AccountFence? = null,
@@ -764,37 +762,6 @@ class PostRepository @Inject constructor(
             )
         }
 
-    suspend fun requestTranslation(postId: String, targetLanguage: String): NetworkResult<Unit> =
-        apiCall { postApi.requestTranslation(postId, PostTranslationRequest(targetLanguage)) }
-
-    /**
-     * On-demand translation (Prisme, pull side): the viewer tapped a configured
-     * language the post has no content for yet. Blocking-translates the post's
-     * original text into [targetLanguage] and upserts the result into the in-memory
-     * feed cache via [PostTranslationMerge] so the open card can switch to it — the
-     * map-keyed sibling of [me.meeshy.sdk.conversation.MessageRepository.requestTranslation].
-     *
-     * Returns `true` only when a non-blank translation was actually stored. Inert
-     * (`false`, nothing stored) when the post is not in the cache, has no source
-     * text, the target is blank, the network call fails, the translator returns a
-     * blank string, or the translation already matches what is cached (idempotent).
-     */
-    suspend fun requestOnDemandTranslation(postId: String, targetLanguage: String): Boolean {
-        val ticket = fence?.currentTicket()
-        val post = _feedCache.value?.firstOrNull { it.id == postId } ?: return false
-        val target = targetLanguage.trim()
-        val translated = translationApi.translateSource(post.content, post.originalLanguage, target) ?: return false
-        // Fusionné sur la ligne COURANTE au moment d'écrire : un « j'aime » posé pendant la traduction survit, et la copie
-        // du compte qui a tapé n'est jamais écrite après la purge (#13577, #13580). Une ligne dont l'auteur a changé le
-        // texte pendant la traduction ne reçoit pas la traduction de l'ANCIEN texte.
-        return fence.commitOrWrite(ticket) {
-            foldIntoCache(postId) { current ->
-                PostTranslationMerge.mergeTranslation(current, target, translated)
-                    .takeIf { current.content == post.content && current.originalLanguage == post.originalLanguage }
-            }
-        } ?: false
-    }
-
     /** Remplace dans le fil la ligne [postId] COURANTE par [merge] de cette ligne ; `false` : ligne absente ou fusion sans effet. */
     private fun foldIntoCache(postId: String, merge: (ApiPost) -> ApiPost?): Boolean {
         var changed = false
@@ -812,8 +779,7 @@ class PostRepository @Inject constructor(
      * Realtime translation (Prisme, push side): the gateway translated a post server-side
      * and broadcast the finished [entry] over `post:translation-updated`. Folds it into the
      * in-memory feed cache via [PostTranslationMerge] so an open card re-renders in the
-     * reader's preferred language the instant it lands — the push sibling of
-     * [requestOnDemandTranslation], minus the translator call (the text is already done).
+     * reader's preferred language the instant it lands.
      *
      * Returns `true` only when the cache actually changed. Inert (`false`, nothing stored)
      * when the post is not in the cache or the merge is a no-op (blank language, blank text,
@@ -904,37 +870,6 @@ class PostRepository @Inject constructor(
     /** L'agrégat complet rendu par `post:reaction-request-sync` remplace le résumé de la ligne du fil ; `false` : rien à changer. */
     suspend fun applyReactionSync(sync: SocketPostReactionSyncData): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(sync.postId) { PostReactionSyncLaw.applying(it, sync) } } ?: false
-
-    /**
-     * On-demand translation for a post the caller already holds (the post-detail
-     * surface owns its post outside the feed cache): blocking-translates [post]'s
-     * original text into [targetLanguage] and returns the merged post the caller
-     * can swap in. Returns `null` — inert, no state to change — for the same reasons
-     * [requestOnDemandTranslation] returns `false` (blank target, no source text,
-     * network failure, blank translation, or an idempotent no-op). The cache-mutating
-     * [requestOnDemandTranslation] and this pull-and-return variant share the single
-     * translate-then-[PostTranslationMerge] law in [translateAndMerge].
-     */
-    suspend fun translatePost(post: ApiPost, targetLanguage: String): ApiPost? {
-        val target = targetLanguage.trim()
-        val translated = translationApi.translateSource(post.content, post.originalLanguage, target) ?: return null
-        return PostTranslationMerge.mergeTranslation(post, target, translated)
-    }
-
-    /**
-     * On-demand translation for a comment the caller already holds (the comment thread
-     * owns its rows outside the feed cache): blocking-translates [comment]'s original
-     * text into [targetLanguage] and returns the merged comment the caller can swap in.
-     * Returns `null` — inert, no state to change — for the same reasons [translatePost]
-     * does (blank target, no source text, network failure, blank translation, or an
-     * idempotent no-op). The comment-keyed sibling of [translatePost]; both share the
-     * single translate law in [translateSource] and the [PostTranslationMerge] upsert.
-     */
-    suspend fun translateComment(comment: ApiPostComment, targetLanguage: String): ApiPostComment? {
-        val target = targetLanguage.trim()
-        val translated = translationApi.translateSource(comment.content, comment.originalLanguage, target) ?: return null
-        return PostTranslationMerge.mergeTranslation(comment, target, translated)
-    }
 
     suspend fun viewPost(postId: String, duration: Int? = null): NetworkResult<Unit> =
         apiCall { postApi.viewPost(postId, PostViewRequest(duration)) }

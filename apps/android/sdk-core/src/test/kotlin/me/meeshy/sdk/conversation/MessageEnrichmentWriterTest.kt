@@ -3,45 +3,21 @@ package me.meeshy.sdk.conversation
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
-import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ApiTextTranslation
-import me.meeshy.sdk.net.api.TranslateRequest
-import me.meeshy.sdk.net.api.TranslateResponse
-import me.meeshy.sdk.net.api.TranslationApi
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
  * Characterisation of what the Prisme adds to a cached message, as it behaved inside the
- * monolithic repository: socket-pushed or pulled-on-demand derived server truth merged into the
+ * monolithic repository: socket-pushed derived server truth merged into the
  * row, idempotently, with no outbox.
  */
 @RunWith(RobolectricTestRunner::class)
 class MessageEnrichmentWriterTest {
 
-    private class StubTranslationApi(
-        var response: ApiResponse<TranslateResponse> = ApiResponse(success = false, error = "no translator"),
-    ) : TranslationApi {
-        var lastRequest: TranslateRequest? = null
-        var calls: Int = 0
-
-        override suspend fun translate(body: TranslateRequest): ApiResponse<TranslateResponse> {
-            calls += 1
-            lastRequest = body
-            return response
-        }
-
-        override suspend fun job(jobId: String): ApiResponse<me.meeshy.sdk.model.TranslationJob> = ApiResponse(success = false)
-
-        override suspend fun cancelJob(jobId: String): ApiResponse<kotlinx.serialization.json.JsonElement> = ApiResponse(success = false)
-    }
-
-    private fun translated(text: String) =
-        ApiResponse(success = true, data = TranslateResponse(translatedText = text))
-
-    private fun writer(harness: MessageCollaboratorHarness, translationApi: TranslationApi = StubTranslationApi()) =
-        MessageEnrichmentWriter(harness.updater, translationApi)
+    private fun writer(harness: MessageCollaboratorHarness) =
+        MessageEnrichmentWriter(harness.updater)
 
     private fun message(id: String = "m1") =
         ApiMessage(
@@ -145,61 +121,5 @@ class MessageEnrichmentWriterTest {
         assertThat(translation.transcription).isEqualTo("bonjour")
         assertThat(translation.cloned).isTrue()
         assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
-    }
-
-    @Test
-    fun `an on-demand translation is stored and reported`() = runHarnessTest { harness ->
-        harness.seedSynced(message())
-        val api = StubTranslationApi(translated("Bonjour"))
-
-        val stored = writer(harness, api).requestTranslation("m1", " fr ")
-
-        assertThat(stored).isTrue()
-        assertThat(api.lastRequest?.text).isEqualTo("hello")
-        assertThat(api.lastRequest?.sourceLanguage).isEqualTo("en")
-        assertThat(api.lastRequest?.targetLanguage).isEqualTo("fr")
-        assertThat(harness.cachedMessage("m1").translations.single { it.targetLanguage == "fr" }.translatedContent)
-            .isEqualTo("Bonjour")
-        assertThat(harness.outbox.deliverable("message:c1")).isEmpty()
-    }
-
-    @Test
-    fun `an on-demand translation is inert when the translator fails or answers blank`() = runHarnessTest { harness ->
-        harness.seedSynced(message())
-
-        val failed = writer(harness, StubTranslationApi()).requestTranslation("m1", "fr")
-        val blank = writer(harness, StubTranslationApi(translated("  "))).requestTranslation("m1", "fr")
-
-        assertThat(failed).isFalse()
-        assertThat(blank).isFalse()
-        assertThat(harness.cachedMessage("m1").translations).isEmpty()
-    }
-
-    @Test
-    fun `an on-demand translation never calls the translator for an unknown, deleted or blank case`() =
-        runHarnessTest { harness ->
-            harness.seedSynced(message("deleted").copy(deletedAt = "2026-06-01T10:00:00Z"))
-            harness.seedSynced(message("empty").copy(content = "  "))
-            harness.seedSynced(message())
-            val api = StubTranslationApi(translated("Bonjour"))
-            val writer = writer(harness, api)
-
-            assertThat(writer.requestTranslation("ghost", "fr")).isFalse()
-            assertThat(writer.requestTranslation("deleted", "fr")).isFalse()
-            assertThat(writer.requestTranslation("empty", "fr")).isFalse()
-            assertThat(writer.requestTranslation("m1", "   ")).isFalse()
-            assertThat(api.calls).isEqualTo(0)
-        }
-
-    @Test
-    fun `an on-demand translation is idempotent when the cache already holds it`() = runHarnessTest { harness ->
-        harness.seedSynced(
-            message().copy(translations = listOf(ApiTextTranslation(targetLanguage = "fr", translatedContent = "Bonjour"))),
-        )
-
-        val stored = writer(harness, StubTranslationApi(translated("Bonjour"))).requestTranslation("m1", "fr")
-
-        assertThat(stored).isFalse()
-        assertThat(harness.cachedMessage("m1").translations).hasSize(1)
     }
 }

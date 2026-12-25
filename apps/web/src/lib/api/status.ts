@@ -79,6 +79,8 @@ export async function publishStatusMood(
   params: StatusDeps & {
     readonly moodEmoji: string;
     readonly note?: string;
+    /** La langue de la note, annoncée par son auteur (#26317). */
+    readonly language?: string | undefined;
     readonly signal?: AbortSignal;
     /** La ville d'origine (spec 2026-12-06 § 1), arrondie, ou rien. */
     readonly origin?: OriginResolver;
@@ -88,7 +90,7 @@ export async function publishStatusMood(
   const body = {
     type: 'STATUS' as const,
     moodEmoji: params.moodEmoji,
-    ...(note === '' ? {} : { content: note }),
+    ...(note === '' ? {} : { content: note, ...(params.language === undefined ? {} : { originalLanguage: params.language }) }),
   };
 
   if (__FIXTURES__ && params.source === 'fixtures') {

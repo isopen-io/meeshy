@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.update as updateFlow
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.isAudio
 import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.mediahub.MediaHubRowExit
 import me.meeshy.sdk.model.piece.PieceSealing
@@ -212,6 +213,5 @@ internal class ChatFileDownloadController(
     }
 
     private val ApiMessageAttachment.isImage: Boolean get() = mimeType?.startsWith("image/") == true
-    private val ApiMessageAttachment.isAudio: Boolean get() = mimeType?.startsWith("audio/") == true
     private val ApiMessageAttachment.isLocation: Boolean get() = mimeType == "application/x-location"
 }

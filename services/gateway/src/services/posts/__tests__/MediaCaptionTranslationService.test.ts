@@ -251,6 +251,28 @@ describe('MediaCaptionTranslationService', () => {
       expect(socialEvents.broadcastMediaCaptionTranslationUpdated).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['un post supprimé', { post: { authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], deletedAt: new Date() } }],
+      ['un commentaire voilé', {
+        postMedia: { id: 'media-1', postId: null, commentId: 'comment-1', caption: 'Bonjour', captionLanguage: 'fr', captionTranslations: null },
+        postComment: { postId: 'post-9', authorId: 'c-1', deletedAt: null, effectFlags: 2 },
+      }],
+    ])('n’écrit ni ne diffuse la légende d’%s', async (_what, world) => {
+      const { zmqClient, prisma, socialEvents } = makeService(world as never);
+      zmqClient.emit('translationCompleted', { targetLanguage: 'en', result: { messageId: 'media-caption:media-1', translatedText: 'Hello' } });
+      await flushPromises();
+      expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+      expect(socialEvents.broadcastMediaCaptionTranslationUpdated).not.toHaveBeenCalled();
+    });
+
+    it('n’écrit une légende que si elle porte encore le texte traduit', async () => {
+      const { zmqClient, prisma } = makeService();
+      zmqClient.emit('translationCompleted', { targetLanguage: 'en', sourceText: 'Bonjour', result: { messageId: 'media-caption:media-1', translatedText: 'Hello' } });
+      await flushPromises();
+      const [command] = prisma.$runCommandRaw.mock.calls[0] as unknown as [{ updates: { q: object }[] }];
+      expect(command.updates[0].q).toEqual({ _id: { $oid: 'media-1' }, caption: 'Bonjour' });
+    });
+
     it('resolves the owning post through the comment when the media belongs to a comment', async () => {
       const { zmqClient, prisma, socialEvents } = makeService({
         postMedia: { id: 'media-1', postId: null, commentId: 'comment-1', caption: 'Bonjour', captionLanguage: 'fr', captionTranslations: null },
@@ -262,7 +284,7 @@ describe('MediaCaptionTranslationService', () => {
       });
       await flushPromises();
 
-      expect(prisma.postComment.findUnique).toHaveBeenCalledWith({ where: { id: 'comment-1' }, select: { postId: true, authorId: true } });
+      expect(prisma.postComment.findUnique).toHaveBeenCalledWith({ where: { id: 'comment-1' }, select: { postId: true, authorId: true, deletedAt: true, effectFlags: true } });
       expect(socialEvents.broadcastMediaCaptionTranslationUpdated).toHaveBeenCalledWith(
         expect.objectContaining({ mediaId: 'media-1', postId: 'post-9', commentId: 'comment-1', language: 'en' }),
         'author-1', 'PUBLIC', [], 'commentateur-1',

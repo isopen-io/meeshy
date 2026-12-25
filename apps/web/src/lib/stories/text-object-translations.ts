@@ -14,8 +14,7 @@
  * `servedTextIndex` (`repostCreditChips.ts`), c'est-à-dire le rang dans
  * `storyTranslatableTexts` (`storyEffectsV3.ts`) — TOUS les objets `kind:
  * 'text'` des scènes, dans l'ordre, puce de crédit retirée — tandis que la
- * seule énumération que le web possédait, `sceneTextObjects`
- * (`language-availability.ts`), ÉCARTE les textes blancs. Les deux rendent le
+ * lecture de `translatable-story.ts` ÉCARTE les textes blancs. Les deux rendent le
  * même tableau sur une story ordinaire et divergent dès qu'un texte vide
  * traîne dans une scène : la traduction serait alors fusionnée dans le MAUVAIS
  * objet, en silence. Réutiliser l'énumération voisine aurait eu l'air d'une

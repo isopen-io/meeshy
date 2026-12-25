@@ -56,39 +56,8 @@ extension MeeshyComposerHost {
     /// `AudioLanguagePickerView` tournent déjà en production, et en fabriquer
     /// une seconde paire ici donnerait deux listes de langues et deux mémoires
     /// à faire diverger.
-    /// Le nom LOCALISÉ de la langue déclarée, pour VoiceOver — un emoji drapeau
-    /// ne se lit pas utilement (contrat de `ComposerLanguageFlag`). Miroir de
-    /// `composerLanguageDisplayName` de la feuille.
-    var documentLanguageDisplayName: String {
-        let name = Locale.current.localizedString(forLanguageCode: documentLanguage) ?? documentLanguage
-        return name.prefix(1).uppercased() + name.dropFirst()
-    }
-
     var documentLanguageCapsule: some View {
-        Button {
-            presentedPortal = .language
-        } label: {
-            Text(ComposerLanguageFlag.writingLabel(for: documentLanguage))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                .foregroundStyle(MeeshyColors.indigo400)
-                .padding(.horizontal, MeeshySpacing.smPlus)
-                .padding(.vertical, MeeshySpacing.xsPlus)
-                .background(
-                    Capsule()
-                        .fill(MeeshyColors.indigo400.opacity(0.15))
-                        .overlay(
-                            Capsule()
-                                .stroke(MeeshyColors.indigo400.opacity(0.3), lineWidth: 1)
-                        )
-                )
-        }
-        .accessibilityLabel(Text(ComposerDocumentCopy.language))
-        .accessibilityValue(documentLanguageDisplayName)
-        // Même correctif que l'ancienne tuile de lieu (#4034, retirée) :
-        // `.padding(16)` datait
-        // de l'ancien `.overlay(alignment: .bottomTrailing)` et doublait la
-        // marge une fois la capsule devenue enfant du `HStack` de `toolRow`
-        // — cause du débordement horizontal mesuré au simulateur.
+        ComposerLanguageCapsule(language: documentLanguage) { presentedPortal = .language }
     }
 
     /// Le sélecteur du dépôt, monté tel quel — même raison que
@@ -102,7 +71,8 @@ extension MeeshyComposerHost {
             selectedLocale: Binding(
                 get: { Locale(identifier: documentLanguage) },
                 set: { newLocale in
-                    documentLanguage = newLocale.language.languageCode?.identifier ?? newLocale.identifier
+                    ComposerHostLanguage(host: self)
+                        .choose(newLocale.language.languageCode?.identifier ?? newLocale.identifier)
                 }
             ),
             // L'IDENTIFIANT, pas la phrase (#4621) : `"Langue du post"` était une

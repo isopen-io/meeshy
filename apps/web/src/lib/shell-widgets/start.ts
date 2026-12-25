@@ -2,6 +2,7 @@ import { currentDeviceLocale } from '@/lib/api/client';
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from '@/lib/api/conversations';
 import { flattenConversationPages, type ConversationsInfiniteData } from '@/lib/api/conversations-pages';
 import { apiDeps } from '@/lib/api/deps';
+import { translationDisplayOf } from '@/lib/api/preferences';
 import { rowAction } from '@/lib/api/query';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionState } from '@/lib/api/session';
@@ -9,6 +10,8 @@ import { conversationStore, effectiveUnreadOf } from '@/lib/conversation-store';
 import { currentInterfaceLanguage, subscribeInterfaceLanguage } from '@/lib/interface-language';
 import { coqueCourante } from '@/lib/native-shell';
 import { resolveReaderLanguages } from '@/lib/reader';
+import { displayPrism } from '@/lib/view/display-prism';
+import { accountDisplay, defaultRules } from '@/lib/view/use-display-languages';
 
 import { createWidgetChannel, widgetBridgeOf, type WidgetChannel } from './channel';
 import { ecouterDemandesDeReponse, focusComposerWhenReady } from './compose-focus';
@@ -52,7 +55,7 @@ function offerCurrent(channel: WidgetChannel): void {
     return;
   }
   const conversations = cachedConversations();
-  const languages = resolveReaderLanguages({
+  const readerLanguages = resolveReaderLanguages({
     source: apiDeps.source,
     session: { status: session.status, user: session.user, guest: {} },
     deviceLocale: currentDeviceLocale(),
@@ -65,7 +68,14 @@ function offerCurrent(channel: WidgetChannel): void {
           conversations,
           overrides: conversationStore.getState().overrides,
           viewerId: identity.id,
-          languages,
+          languagesOf: (conversation) =>
+            displayPrism({
+              accountDisplay: accountDisplay(),
+              conversationDisplay: translationDisplayOf(conversation),
+              defaultRules: defaultRules(),
+              interfaceLanguage: currentInterfaceLanguage(),
+              readerLanguages,
+            }),
           interfaceLanguage: currentInterfaceLanguage(),
           now: Date.now(),
         }),

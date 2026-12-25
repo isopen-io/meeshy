@@ -120,6 +120,7 @@ export const ACCOUNT_PURGE_INVENTORY: Readonly<Record<string, AccountPurgeVerdic
   serverEncryptionKey: kept('la clé de la conversation PARTAGÉE (une par conversation) : l\'effacer rendrait illisibles les pièces des autres participants ; userId n\'y nomme que son créateur, devenu pierre tombale'),
   adminBroadcast: kept("createdById / sentById / inAppSentById nomment l'administrateur qui a diffusé : preuve d'une action d'administration"),
   agentLlmConfig: kept("configuredBy nomme l'administrateur qui a réglé le modèle : preuve d'une action d'administration"),
+  translationPairDay: kept('des nombres par jour et par paire de langues : aucune personne, aucun contenu, aucun identifiant'),
   translationDisplayConfig: kept("updatedById nomme l'administrateur qui a réglé les langues traduites par défaut : preuve d'une action d'administration"),
   engagementScaleConfig: kept("updatedById nomme l'administrateur qui a réglé le barème : preuve d'une action d'administration"),
   gameSeasonDefinition: kept("updatedBy nomme l'administrateur qui a publié la saison : preuve d'une action d'administration"),

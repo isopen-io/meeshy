@@ -5,6 +5,7 @@ import { FEED_QUERY_KEY } from '../api/feed';
 import type { FeedInfiniteData, FeedPost } from '../api/feed-pages';
 import type { HttpTransport } from '../api/http';
 import { commentsQueryKey } from '../api/publication-comments';
+import { STORY_FEED_QUERY_KEY, type StoryFeedPost } from '../api/stories';
 
 import { refreshTranslatedPublication } from './refresh-publication';
 import type { TranslationEntry } from './request-store';
@@ -66,5 +67,16 @@ describe('relire la publication qu’une demande vient de traduire (#26315)', ()
     const { asked, run } = harness([]);
     await run(entryFor({ place: { kind: 'message', conversationId: 'v-1', messageId: 'm-1' } }));
     expect(asked).toEqual([]);
+  });
+
+  test('une story reçoit ses textes à sa place, sans relire ni reclasser le corpus (#26316)', async () => {
+    const { asked, queryClient, run } = harness([]);
+    queryClient.setQueryData(STORY_FEED_QUERY_KEY, [{ id: 'st-0' }, { id: 'p-1', content: 'See you tomorrow', translations: null, isViewedByMe: true }]);
+    await run(entryFor({ place: { kind: 'story', storyId: 'p-1' } }));
+    expect(queryClient.getQueryData<readonly Partial<StoryFeedPost>[]>(STORY_FEED_QUERY_KEY)?.map(({ id, translations, isViewedByMe }) => ({ id, translations, isViewedByMe }))).toEqual([
+      { id: 'st-0', translations: undefined, isViewedByMe: undefined },
+      { id: 'p-1', translations: FRENCH, isViewedByMe: true },
+    ]);
+    expect(asked).toHaveLength(1);
   });
 });

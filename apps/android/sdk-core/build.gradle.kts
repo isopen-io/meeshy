@@ -38,6 +38,7 @@ android {
             .map { File(it, "packages/shared/design/call-capture-frames/assets") }
             .first { it.isDirectory },
     )
+    sourceSets["test"].java.srcDir(rootProject.file("test-support/translation/kotlin"))
 }
 
 dependencies {
