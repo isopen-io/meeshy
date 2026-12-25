@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { stubGlobal } from '@/test-support/global-patch';
 import { kitMount } from '@/test-support/kit-mount';
 
 import { IOS_ALIAS_PATH, IOS_TOKENS_PATH, loadIosSchemes, resolveColor, wcagContrastRatio } from '../../../scripts/lib/glass-contrast.mjs';
@@ -222,12 +223,13 @@ describe('MeeshyTranslationMark — elle dit ce qui se passe (#26426, loi 4)', (
   });
 
   test('sous « réduire les animations », l’anneau reste fixe', () => {
-    const previous = Object.getOwnPropertyDescriptor(window, 'matchMedia');
-    Object.defineProperty(window, 'matchMedia', { configurable: true, writable: true, value: (query: string) => ({ matches: query.includes('reduce') }) });
-    const container = mount(markOf('pending'));
-    expect(container.querySelector('[data-kit-progress-ring-sweep]')?.hasAttribute('data-spins')).toBe(false);
-    if (previous === undefined) Reflect.deleteProperty(window, 'matchMedia');
-    else Object.defineProperty(window, 'matchMedia', previous);
+    const restore = stubGlobal(window, 'matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+    try {
+      const container = mount(markOf('pending'));
+      expect(container.querySelector('[data-kit-progress-ring-sweep]')?.hasAttribute('data-spins')).toBe(false);
+    } finally {
+      restore();
+    }
   });
 
   test('seul « en cours » porte un anneau et se dit occupé', () => {

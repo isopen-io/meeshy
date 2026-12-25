@@ -9,6 +9,7 @@ import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
@@ -54,13 +55,15 @@ async function mount(params: { readonly messages?: readonly Message[]; readonly 
 
 const untranslated = row('m-1', { translations: [] });
 
+let restoreNetwork: RendreGlobal = () => {};
 const setOnline = (isOnline: boolean): void => {
-  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => isOnline });
+  restoreNetwork();
+  restoreNetwork = stubGlobal(window.navigator, 'onLine', isOnline);
   window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
 };
 
 describe('le fil dit le réseau à ses rangées (#26426)', () => {
-  afterEach(() => setOnline(true));
+  afterEach(() => restoreNetwork());
 
   test('hors ligne, une demande gardée se dira en attente ; le réseau revenu, le fil le sait sans autre geste', async () => {
     const api = await mount();

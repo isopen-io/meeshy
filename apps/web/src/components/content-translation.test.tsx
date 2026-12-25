@@ -15,6 +15,7 @@ import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import { openTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CommentRow } from './comment-row';
@@ -36,8 +37,10 @@ beforeAll(async () => {
   await import('@/lib/translation/live');
 });
 beforeEach(() => translationRequestStore.bind('u-me'));
+let restoreNetwork: RendreGlobal = () => {};
 const setOnline = (isOnline: boolean): void => {
-  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => isOnline });
+  restoreNetwork();
+  restoreNetwork = stubGlobal(window.navigator, 'onLine', isOnline);
   window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
 };
 
@@ -46,7 +49,7 @@ afterEach(async () => {
   clearTranslationChoices();
   clearFeedbackPill();
   translationRequestStore.bind(null);
-  setOnline(true);
+  restoreNetwork();
 });
 afterAll(async () => {
   delete globals.IS_REACT_ACT_ENVIRONMENT;
