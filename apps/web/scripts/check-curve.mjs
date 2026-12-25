@@ -202,8 +202,6 @@ const FOCAL_MAPPINGS = [
   ['identityAvatarSize', 'IDENTITY_AVATAR_SIZE', "taille de l'avatar du chip d'identité (FocusStrip.identityAvatarSize)"],
   ['identityChipHeight', 'IDENTITY_CHIP_HEIGHT', "hauteur du chip d'identité (FocusStrip.identityChipHeight)"],
   ['identityNameSize', 'IDENTITY_NAME_SIZE', "taille du nom dans le chip d'identité (FocusStrip.identityNameSize)"],
-  ['flagLimitPlain', 'FLAG_LIMIT_PLAIN', 'plafond de drapeaux sur une rangée ordinaire (FocusStrip.flagLimitPlain)'],
-  ['flagLimitMagnified', 'FLAG_LIMIT_MAGNIFIED', 'plafond de drapeaux sur la bande de la rangée élue (FocusStrip.flagLimitMagnified)'],
   ['fadeDurationMs', 'REVEAL_FADE_DURATION_MS', 'durée du fondu du révélé (Pill.fadeDurationMs)'],
   // --- #5774 (travail 3/3) : le CHROME du fil (HiddenChrome).
   ['edgeTravel', 'HIDDEN_CHROME_EDGE_TRAVEL', "course de l'escamotage vers le bord (HiddenChrome.edgeTravel)"],

@@ -285,8 +285,8 @@
       "firstScreen": 74
     },
     "post-post": {
-      "total": 74,
-      "firstScreen": 74
+      "total": 75,
+      "firstScreen": 75
     },
     "privacy": {
       "total": 2126,
@@ -717,6 +717,18 @@
       },
       "motif": "L'avant-épure ne portait pas les compteurs de réactions et de commentaires de chaque story, que MyStoryActionBar.swift:63 d'iOS affiche à côté des vues : deux repères repris d'iOS, pas un retour du bavardage (décision porteur du 2026-12-21)",
       "issue": 21852
+    },
+    "post-post": {
+      "de": {
+        "total": 74,
+        "firstScreen": 74
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 75
+      },
+      "motif": "Une publication s'affiche dans sa langue d'origine, et « Original · Voir en français » mène à sa traduction (directive porteur 2026-12-24, #26310) : le seul accès à la traduction, pas de la prose. L'avant-épure ne portait pas cette mention : la traduction s'imposait d'elle-même.",
+      "issue": 26310
     }
   }
 }

@@ -165,3 +165,17 @@ async def test_a_synthesised_translation_keeps_its_audio_url():
 
     [metadata] = handler.pub_socket.metadata()
     assert metadata["translatedAudio"]["audioUrl"] == "/tts/es.ogg"
+
+
+@pytest.mark.unit
+async def test_a_text_ahead_of_its_voice_never_says_the_translation_is_finished():
+    handler = _handler()
+
+    await handler._publish_translation_ready("task-5", {
+        "message_id": "m1", "attachment_id": "a1", "language": "en",
+        "translation": _text_only(), "is_single_language": True, "sound_follows": True,
+    })
+
+    [metadata] = handler.pub_socket.metadata()
+    assert metadata["type"] == "audio_translations_progressive"
+    assert metadata["translatedAudio"]["textOnly"] is True
