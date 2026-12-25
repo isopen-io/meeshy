@@ -118,6 +118,9 @@ export function monde(options: { readonly role?: string; readonly consenti?: boo
     nonLivreA: (readerId: string) => {
       nonLivres.add(readerId);
     },
+    livreA: (readerId: string) => {
+      nonLivres.delete(readerId);
+    },
     retirerAccord,
     retirerEtPurger: () => withdrawFallConsent(deps, PERSONNE, async () => retirerAccord()),
     consentir: (version: string = FALL_CONSENT_VERSION) => {

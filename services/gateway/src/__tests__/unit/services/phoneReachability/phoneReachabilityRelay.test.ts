@@ -56,7 +56,11 @@ const LIENS: readonly CircleLink[] = [
 
 const ROLE: Readonly<Record<string, string>> = { [ANALYSTE]: 'ANALYST', [MODERATEUR]: 'MODERATOR', [ADMIN]: 'ADMIN' };
 
+/** D'autres émetteurs, chacun avec le même Sang. */
+const autreEmetteur = (n: number): string => `65000000000000000000${String(n).padStart(4, '0')}`;
+
 function monde(options: {
+  readonly autres?: number;
   readonly settings?: readonly Row[];
   readonly enConversation?: readonly string[];
   readonly emetteurRole?: string;
@@ -64,9 +68,10 @@ function monde(options: {
   readonly batterieBasse?: boolean;
   readonly fantome?: boolean;
 } = {}) {
+  const autres = Array.from({ length: options.autres ?? 0 }, (_, n) => autreEmetteur(n));
   const world = messagingWorld({
-    links: LIENS,
-    users: [EMETTEUR, SANG, SANG_REFUSE, PROCHE, PROCHE_CONSENTI, AMI, BLOQUEUR, ANALYSTE, MODERATEUR, ADMIN].map((id) => ({
+    links: [...LIENS, ...autres.map((id): CircleLink => [id, SANG, 'BLOOD'])],
+    users: [...autres, EMETTEUR, SANG, SANG_REFUSE, PROCHE, PROCHE_CONSENTI, AMI, BLOQUEUR, ANALYSTE, MODERATEUR, ADMIN].map((id) => ({
       id,
       birthDate: ADULT_BIRTH,
       role: id === EMETTEUR ? (options.emetteurRole ?? 'USER') : (ROLE[id] ?? 'USER'),
@@ -531,5 +536,29 @@ describe('quand la personne supprime son compte (#20832)', () => {
     await finir({ forget: true });
     expect(rapports.length).toBeGreaterThan(0);
     expect((await readReachability(m.deps.cache, EMETTEUR))?.servedTo).toEqual(expect.arrayContaining([SANG]));
+  });
+});
+
+describe('la passe tient à l\'échelle (#26472)', () => {
+  it('au plus 50 émetteurs à la fois, et l\'échec de l\'un n\'arrête pas les autres', async () => {
+    const m = monde({ autres: 120 });
+    for (let n = 0; n < 120; n += 1) await notePhoneAlive(m.deps, { userId: autreEmetteur(n), sessionId: 's1', answer: false });
+    m.avancer(10 * MIN);
+    let enVol = 0;
+    let pic = 0;
+    const deps: PhoneReachabilityRelayDeps = {
+      ...m.deps,
+      trackedSession: async (userId) => {
+        enVol += 1;
+        pic = Math.max(pic, enVol);
+        await new Promise((resolve) => setImmediate(resolve));
+        enVol -= 1;
+        if (userId === autreEmetteur(0)) throw new Error('lecture impossible');
+        return 's1';
+      },
+    };
+    await expect(sweepPhoneReachability(deps)).resolves.toBe(0);
+    expect(m.sondes).toHaveLength(119);
+    expect(pic).toBe(50);
   });
 });

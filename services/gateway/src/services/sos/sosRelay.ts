@@ -29,6 +29,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnRequest, dueOnSweep, owedTo, withoutOwed, type OwedAlert } from '../relations/alertResend';
+import { sharedReads } from '../relations/sharedReads';
 import { sosAudience, type SosDb } from './sosAccess';
 import { activeSosEmitters, amongActiveSos, clearSos, readSos, readSosToEnd, storeSos, withSosLock, type SosCache, type StoredSos } from './sosStore';
 
@@ -381,7 +382,8 @@ export async function ownSosState(deps: SosRelayDeps, userId: string): Promise<S
 
 /** Les SOS en cours servis à `readerId`, rejugés par la loi avant toute lecture servie. */
 export async function sosSnapshotFor(deps: SosRelayDeps, readerId: string): Promise<SosSnapshot> {
-  const candidates = await amongActiveSos(deps.cache, await batteryCandidatesOf(deps.prisma, readerId));
+  const reads = sharedReads(deps.prisma);
+  const candidates = await amongActiveSos(deps.cache, await batteryCandidatesOf(reads, readerId));
   const states = await Promise.all(candidates.map(async (emitterId): Promise<SosState | null> => {
     const stored = liveOrNull(deps, await readSos(deps.cache, emitterId));
     const reader = stored?.servedTo.find((entry) => entry.userId === readerId);
