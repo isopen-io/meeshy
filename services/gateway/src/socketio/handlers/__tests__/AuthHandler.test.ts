@@ -14,7 +14,7 @@ import jwt from 'jsonwebtoken';
 
 // Mocks
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
-  id: 'socket-123',
+  id: 'socket-123', connected: true,
   handshake: {
     auth: {},
     headers: {}
@@ -1548,7 +1548,7 @@ describe('AuthHandler', () => {
         deviceLocale: null
       } as any);
       const socket = createMockSocket({
-        id: socketId,
+        id: socketId, connected: true,
         handshake: { auth: { token: 'valid-jwt-token' } }
       });
       await authHandler.handleTokenAuthentication(socket);
@@ -1563,7 +1563,7 @@ describe('AuthHandler', () => {
         conversationId: 'conv-1'
       } as any);
       const socket = createMockSocket({
-        id: socketId,
+        id: socketId, connected: true,
         handshake: { auth: { sessionToken: 'anon-session' } }
       });
       await authHandler.handleTokenAuthentication(socket);

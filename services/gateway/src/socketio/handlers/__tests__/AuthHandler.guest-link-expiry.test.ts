@@ -119,8 +119,10 @@ function guestSocket() {
     on: jest.fn((event: string, listener: () => void) => {
       if (event === 'disconnect') disconnectListeners.push(listener);
     }),
+    connected: true,
     disconnected: false,
     disconnect: jest.fn((_close?: boolean) => {
+      socket.connected = false;
       socket.disconnected = true;
       disconnectListeners.forEach((listener) => listener());
     }),
@@ -316,7 +318,7 @@ describe('AuthHandler — le minuteur du lien d’un invité relit le lien et ne
     const world: World = { participants: [guestRow()], links: [{ id: LINK_ID, expiresAt: new Date(NOW.getTime() + HOUR) }], linkReadFails: false };
     const { handler } = buildHandler(world);
     const socket = guestSocket();
-    socket.join.mockImplementation(async () => { socket.disconnected = true; });
+    socket.join.mockImplementation(async () => { socket.connected = false; socket.disconnected = true; });
 
     await handler.handleTokenAuthentication(socket as never);
 

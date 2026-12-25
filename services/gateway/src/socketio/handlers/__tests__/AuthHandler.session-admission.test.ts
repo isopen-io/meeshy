@@ -55,6 +55,7 @@ function harness(session: Session | Error) {
 function socketWith(token: string): Socket {
   return {
     id: 'socket-10493',
+    connected: true,
     handshake: { auth: { token }, headers: {} },
     emit: jest.fn(),
     join: jest.fn(),
