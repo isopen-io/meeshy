@@ -37,13 +37,13 @@ class AfterReadController @Inject constructor(
      */
     private val closedViewOnce = ConcurrentHashMap.newKeySet<String>()
 
-    /** Le signal chiffré déjà parti : un effacement retenté ne l'annonce pas une seconde fois. */
+    /** Le signal chiffré parti ou en vol : seul un envoi échoué le libère, pour la sortie suivante. */
     private val announcedViewOnce = ConcurrentHashMap.newKeySet<String>()
 
     /** Les textes à vue unique révélés dans leur bulle : la sortie les consomme si rien ne les a refermés. */
     private val revealedViewOnce = ConcurrentHashMap.newKeySet<String>()
 
-    /** Les vues uniques refermées pendant la visite : la sortie retente celles dont l'effacement a échoué. */
+    /** Les vues uniques refermées pendant la visite : la sortie retente celles dont l'effacement ou le signal a échoué. */
     private val attemptedViewOnce = ConcurrentHashMap.newKeySet<String>()
     private val visit = AtomicReference(AfterReadVisit())
 
@@ -98,20 +98,23 @@ class AfterReadController @Inject constructor(
     fun consumeViewOnce(messageId: String) {
         val host = host ?: return
         attemptedViewOnce.add(messageId)
-        if (!closedViewOnce.add(messageId)) return
         val state = host.uiState.value
         val readByServer = host.messages.value.firstOrNull { it.message.id == messageId }?.let { PlainSignalAdmission.rowReadByServer(it.message) }
-        if (state.isEndToEnd && readByServer != true) {
-            releaseUnlessErased(messageId, consumption.forgetViewOnce(messageId))
-            state.directPeerUserId?.takeIf { announcedViewOnce.add(messageId) }?.let { endToEnd.perform(host.conversationId, it, EndToEndGesture.ViewOnceOpened(messageId)) }
+        if (!state.isEndToEnd || readByServer == true) {
+            closedViewOnce.attempt(messageId) { consumption.consumeViewOnce(host.conversationId, messageId) }
             return
         }
-        releaseUnlessErased(messageId, consumption.consumeViewOnce(host.conversationId, messageId))
+        closedViewOnce.attempt(messageId) { consumption.forgetViewOnce(messageId) }
+        val peer = state.directPeerUserId ?: return
+        announcedViewOnce.attempt(messageId) { endToEnd.perform(host.conversationId, peer, EndToEndGesture.ViewOnceOpened(messageId)) }
     }
 
+    /** Une seule tentative à la fois par message ; réussie, elle ne se refait plus. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun releaseUnlessErased(messageId: String, erased: Deferred<Boolean>) {
-        erased.invokeOnCompletion { failure -> if (failure != null || !erased.getCompleted()) closedViewOnce.remove(messageId) }
+    private fun MutableSet<String>.attempt(messageId: String, start: () -> Deferred<Boolean>) {
+        if (!add(messageId)) return
+        val outcome = start()
+        outcome.invokeOnCompletion { failure -> if (failure != null || !outcome.getCompleted()) remove(messageId) }
     }
 
     override fun detach() {

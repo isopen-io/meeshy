@@ -180,4 +180,29 @@ class AfterReadControllerTest {
 
         verify(exactly = 2) { consumption.consumeViewOnce("c1", "clear") }
     }
+
+    /** #26446 — le clair est parti d'ici, mais personne ne l'a su : la sortie suivante le redit, une fois. */
+    @Test
+    fun `an opened signal that failed leaves again on exit, never twice while in flight or once sent`() = runTest {
+        val outcomes = ArrayDeque(listOf(CompletableDeferred<Boolean>(), CompletableDeferred(true)))
+        val first = outcomes.first()
+        var sent = 0
+        val thread = object : EndToEndThreadAccess by EndToEndThreadAccess.None {
+            override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
+                outcomes.removeFirst().also { sent++ }
+        }
+        val consumption = mockk<MessageConsumption>(relaxed = true)
+        every { consumption.forgetViewOnce("sealed") } returns CompletableDeferred(true)
+        val controller = AfterReadController(consumption, session(), thread).apply { attach(FakeHost(backgroundScope)) }
+
+        controller.consumeViewOnce("sealed")
+        controller.consumeOnExit()
+        assertThat(sent).isEqualTo(1)
+
+        first.complete(false)
+        repeat(2) { controller.consumeOnExit() }
+
+        assertThat(sent).isEqualTo(2)
+        verify(exactly = 1) { consumption.forgetViewOnce("sealed") }
+    }
 }
