@@ -85,9 +85,15 @@ const splitList = (value: string | undefined): readonly string[] =>
     .map((token) => token.trim())
     .filter((token) => token.length > 0);
 
-/** Les clés qu'une catégorie CONNAÎT — celles de ses défauts. */
-const knownKeys = (category: PreferenceCategory): readonly string[] =>
-  Object.keys(PREFERENCE_REGISTRY[category].defaults);
+/**
+ * Les clés qu'une catégorie CONNAÎT — celles de ses défauts, et celles qui n'en
+ * portent pas à dessein (`keptWhenUnnamed` : « Traduire automatiquement », #26312,
+ * les traces du mode fantôme). Les oublier refusait la requête ENTIÈRE d'un écran.
+ */
+const knownKeys = (category: PreferenceCategory): readonly string[] => {
+  const { defaults, keptWhenUnnamed = [] } = PREFERENCE_REGISTRY[category];
+  return [...Object.keys(defaults), ...keptWhenUnnamed];
+};
 
 const inRegistryOrder = (
   categories: ReadonlySet<PreferenceCategory>
