@@ -160,9 +160,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: "Place les messages nommés par l'appelant (id, date) face à son plancher (#26215), et ne rend aucun contenu." },
   'me/export-sections.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
-      "Export RGPD des messages que l'utilisateur a ÉCRITS (#20163). Le masquage est " +
+      "Export RGPD des messages que l'utilisateur a ÉCRITS (#20163), et leur total sous la MÊME clause (#26460). Le masquage est " +
       "une préférence d'affichage, pas un effacement : l'export doit rendre la donnée " +
       'telle que le responsable de traitement la détient.',
   },
