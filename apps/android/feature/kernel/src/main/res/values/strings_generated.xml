@@ -4,7 +4,7 @@
     <string name="kernel_add_name_document">Document</string>
     <string name="kernel_add_name_photo">Photo</string>
     <string name="kernel_add_name_video">Video</string>
-    <string name="kernel_category_audio">Music</string>
+    <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documents</string>
     <string name="kernel_category_empty">Nothing here yet</string>
     <string name="kernel_category_image">Images</string>
@@ -41,7 +41,6 @@
     <string name="kernel_final_cancel">Cancel</string>
     <string name="kernel_final_continue">Enter my code</string>
     <string name="kernel_final_title">One more failure will permanently destroy your Kernel</string>
-    <string name="kernel_home_addHint">To add: long-press a photo, a file or a post, then “Add to Kernel”.</string>
     <string name="kernel_home_chips">Kernel folders</string>
     <string name="kernel_home_exit">Leave</string>
     <string name="kernel_home_recents">Recent</string>
@@ -105,6 +104,7 @@
     <string name="kernel_settings_journal">Attempt log</string>
     <string name="kernel_settings_newCode">New code</string>
     <string name="kernel_settings_ownCodes">Own code per category</string>
+    <string name="kernel_setup_a11y_info">Explanation</string>
     <string name="kernel_setup_alertsTo">Alerts sent to</string>
     <string name="kernel_setup_attempts_mail">An email goes out at each pause, with the time, place and device.</string>
     <string name="kernel_setup_attempts_title">If someone tries</string>
@@ -116,7 +116,6 @@
     <string name="kernel_setup_categories_skip">Skip, everything uses the Kernel code</string>
     <string name="kernel_setup_categories_title">Your categories</string>
     <string name="kernel_setup_categoryCode">%1$s code</string>
-    <string name="kernel_setup_categoryCode_hint">At least 6 characters. It can be the same as the Kernel code.</string>
     <string name="kernel_setup_categoryConfirm">Confirm the %1$s code</string>
     <string name="kernel_setup_code_digitsHint">6 digits, neither a sequence nor a date.</string>
     <string name="kernel_setup_code_placeholder">Code</string>
@@ -132,15 +131,8 @@
     <string name="kernel_setup_destroyed">destroyed</string>
     <string name="kernel_setup_forgot_detail">Your Kernel can\'t be opened. You can destroy it and create an empty one.</string>
     <string name="kernel_setup_forgot_title">If you forget your code</string>
-    <string name="kernel_setup_info">Explanation</string>
-    <string name="kernel_setup_info_categories">A category with its own code asks for a second code, even if it\'s the same as the Kernel\'s. You can set it now or later.</string>
     <string name="kernel_setup_info_code">Your code never leaves your phone: it builds the key that opens the vault. Avoid anything someone close could guess.</string>
-    <string name="kernel_setup_info_confirm">We check you remember it. A mistake here doesn\'t count: the Kernel doesn\'t exist yet.</string>
     <string name="kernel_setup_info_consent">At the 3rd, 5th and 7th failure in a row, the Kernel pauses and an email warns you. At the 10th, it is destroyed to protect your content.</string>
-    <string name="kernel_setup_info_interrupted">Creation happens in one go: without a network, nothing is created. Your code stays in memory while you try again.</string>
-    <string name="kernel_setup_info_kind">An alphanumeric code is much harder to guess. You can change the kind later in the Kernel settings.</string>
-    <string name="kernel_setup_info_pending">Until their code is set, these folders open with the Kernel code. The codes you chose stay in memory, never stored on your phone.</string>
-    <string name="kernel_setup_info_ready">The Kernel closes as soon as you leave it: another tab, the panel closed, the app in the background.</string>
     <string name="kernel_setup_interrupted_check">Nothing was created, and your code is not saved anywhere. Check your connection, then try again.</string>
     <string name="kernel_setup_interrupted_stopped">Creation interrupted</string>
     <string name="kernel_setup_kind_alphanumeric">Alphanumeric code</string>

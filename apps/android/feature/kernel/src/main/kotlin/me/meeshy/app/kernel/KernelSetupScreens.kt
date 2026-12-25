@@ -217,7 +217,10 @@ internal fun KernelSetupReady(ownCount: Int, onOpen: () -> Unit) {
                 modifier = Modifier.padding(MeeshySpacing.lg),
             )
         }
-        MeeshyNote(stringResource(R.string.kernel_home_addHint), lead = MeeshyNoteLead.Icon(MeeshyIcons.Lock))
+        MeeshyNote(
+            text = stringResource(R.string.kernel_intro_adding_body, stringResource(R.string.kernel_keep_action)),
+            lead = MeeshyNoteLead.Icon(MeeshyIcons.Lock),
+        )
     }
 }
 

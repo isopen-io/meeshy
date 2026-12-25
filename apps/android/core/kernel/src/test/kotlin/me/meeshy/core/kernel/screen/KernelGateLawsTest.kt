@@ -102,11 +102,4 @@ class KernelGateLawsTest {
     fun `un mot attendu vide ne vaut jamais confirmation`() {
         assertThat(KernelConfirmLaw.mayDestroy(word = "", expected = "", password = "secret", submitting = false)).isFalse()
     }
-
-    @Test
-    fun `la création exige l'aveu que personne ne pourra rendre le code, et ne part qu'une fois`() {
-        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = false)).isTrue()
-        assertThat(KernelConfirmLaw.mayCreate(understood = false, submitting = false)).isFalse()
-        assertThat(KernelConfirmLaw.mayCreate(understood = true, submitting = true)).isFalse()
-    }
 }

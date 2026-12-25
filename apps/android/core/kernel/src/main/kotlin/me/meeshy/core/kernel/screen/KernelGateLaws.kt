@@ -81,13 +81,11 @@ public object KernelEntryAvailability {
 }
 
 /**
- * Les deux gestes sans retour de l'écran — détruire le Kernel (N14), le créer sans recours (N1) — ne partent qu'une
- * fois leurs conditions remplies, et une seule fois : l'écran éteint le bouton ET revérifie au toucher.
+ * Détruire le Kernel (N14) est sans retour : le geste ne part qu'une fois ses conditions remplies, et une seule fois ;
+ * l'écran éteint le bouton ET revérifie au toucher. L'aveu de la création (N1) est tenu par `KernelSetupFlow`.
  */
 public object KernelConfirmLaw {
 
     public fun mayDestroy(word: String, expected: String, password: String, submitting: Boolean): Boolean =
         !submitting && expected.isNotEmpty() && word == expected && password.isNotEmpty()
-
-    public fun mayCreate(understood: Boolean, submitting: Boolean): Boolean = understood && !submitting
 }

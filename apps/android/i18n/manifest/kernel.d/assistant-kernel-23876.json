@@ -6,11 +6,6 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "kernel.home.addHint",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "kernel.intro.adding.body",
           "status": "adopted"
         },
@@ -111,11 +106,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "kernel.setup.categoryCode.hint",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "kernel.setup.categoryConfirm",
           "status": "adopted"
         },
@@ -142,41 +132,12 @@
         {
           "catalog": "app",
           "iosKey": "kernel.setup.info",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.categories",
+          "androidName": "kernel_setup_a11y_info",
           "status": "adopted"
         },
         {
           "catalog": "app",
           "iosKey": "kernel.setup.info.code",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.confirm",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.interrupted",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.kind",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.pending",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.info.ready",
           "status": "adopted"
         },
         {

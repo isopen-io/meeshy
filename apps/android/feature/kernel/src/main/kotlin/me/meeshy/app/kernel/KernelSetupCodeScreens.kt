@@ -165,7 +165,6 @@ internal fun KernelSetupCategoryCode(category: KernelCategory, mismatch: Boolean
     var refusals by remember { mutableIntStateOf(if (mismatch) 1 else 0) }
     KernelPinPad(
         title = stringResource(R.string.kernel_setup_categoryCode, categoryTitle(category)),
-        subtitle = stringResource(R.string.kernel_setup_categoryCode_hint),
         warning = refusal?.let { rejectionLine(it) } ?: if (mismatch) stringResource(R.string.kernel_setup_mismatch) else null,
         rejection = refusals,
         modifier = Modifier.fillMaxSize(),

@@ -138,7 +138,7 @@ private fun SetupScreen(step: KernelSetupStep, flow: KernelSetupFlow, assistant:
     }
 }
 
-/** Retour, titre, et un (i) dont l'explication se déplie dessous ; sur la présentation, « Passer » à la place du (i). */
+/** Retour, titre, et un (i) dont l'explication se déplie dessous là où [explanationOf] en a une ; « Passer » sur la présentation. */
 @Composable
 private fun SetupHeader(flow: KernelSetupFlow, assistant: KernelSetupAssistant) {
     var explaining by remember(flow.step) { mutableStateOf(false) }
@@ -161,22 +161,24 @@ private fun SetupHeader(flow: KernelSetupFlow, assistant: KernelSetupAssistant) 
             }
         }
         SetupTitle(isShown = flow.stepNumber != null, modifier = Modifier.weight(1f))
-        if (explanation != null) {
-            MeeshyGlassButton(
-                icon = if (explaining) MeeshyIcons.InfoFilled else MeeshyIcons.Info,
-                label = stringResource(R.string.kernel_setup_info),
-                onClick = { explaining = !explaining },
-                size = MeeshyGlassButtonSize.S36,
-                activation = MeeshyGlassButtonActivation.Expanded(explaining),
-                tone = MeeshyGlassTone.Theme,
-            )
-        } else if (flow.introPage.next != null) {
-            MeeshyButton(
-                title = stringResource(R.string.kernel_intro_skip),
-                onClick = { assistant.update { it.start() } },
-                kind = MeeshyButtonKind.Text,
-                size = MeeshyButtonSize.S36,
-            )
+        Box(contentAlignment = Alignment.CenterEnd, modifier = Modifier.widthIn(min = HEADER_SIDE)) {
+            if (explanation != null) {
+                MeeshyGlassButton(
+                    icon = if (explaining) MeeshyIcons.InfoFilled else MeeshyIcons.Info,
+                    label = stringResource(R.string.kernel_setup_a11y_info),
+                    onClick = { explaining = !explaining },
+                    size = MeeshyGlassButtonSize.S36,
+                    activation = MeeshyGlassButtonActivation.Expanded(explaining),
+                    tone = MeeshyGlassTone.Theme,
+                )
+            } else if (flow.step == KernelSetupStep.Welcome && flow.introPage.next != null) {
+                MeeshyButton(
+                    title = stringResource(R.string.kernel_intro_skip),
+                    onClick = { assistant.update { it.start() } },
+                    kind = MeeshyButtonKind.Text,
+                    size = MeeshyButtonSize.S36,
+                )
+            }
         }
     }
     AnimatedVisibility(
@@ -212,19 +214,13 @@ private fun SetupTitle(isShown: Boolean, modifier: Modifier) {
     }
 }
 
-/** Nulle sur la présentation : ses pages SONT l'explication. */
+/** Seules deux étapes ont une décision à éclairer (#23876) : le code et le consentement. Ailleurs, l'écran se suffit. */
 @Composable
 private fun explanationOf(step: KernelSetupStep): String? = when (step) {
-    KernelSetupStep.Welcome -> null
-    KernelSetupStep.CodeKind -> R.string.kernel_setup_info_kind
-    KernelSetupStep.CreateCode, is KernelSetupStep.CategoryCode -> R.string.kernel_setup_info_code
-    KernelSetupStep.ConfirmCode, is KernelSetupStep.CategoryConfirm -> R.string.kernel_setup_info_confirm
-    KernelSetupStep.Consent -> R.string.kernel_setup_info_consent
-    KernelSetupStep.Categories -> R.string.kernel_setup_info_categories
-    KernelSetupStep.Creating, KernelSetupStep.Ready -> R.string.kernel_setup_info_ready
-    KernelSetupStep.OwnCodesPending -> R.string.kernel_setup_info_pending
-    KernelSetupStep.Interrupted -> R.string.kernel_setup_info_interrupted
-}?.let { stringResource(it) }
+    KernelSetupStep.CreateCode -> stringResource(R.string.kernel_setup_info_code)
+    KernelSetupStep.Consent -> stringResource(R.string.kernel_setup_info_consent)
+    else -> null
+}
 
 /** La barre « Étape n sur 5 ». */
 @Composable

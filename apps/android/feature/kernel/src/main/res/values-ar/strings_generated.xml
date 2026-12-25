@@ -4,7 +4,7 @@
     <string name="kernel_add_name_document">مستند</string>
     <string name="kernel_add_name_photo">صورة</string>
     <string name="kernel_add_name_video">فيديو</string>
-    <string name="kernel_category_audio">موسيقى</string>
+    <string name="kernel_category_audio">الصوتيات</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
     <string name="kernel_category_image">صور</string>
@@ -41,7 +41,6 @@
     <string name="kernel_final_cancel">إلغاء</string>
     <string name="kernel_final_continue">أدخل رمزي</string>
     <string name="kernel_final_title">فشل واحد آخر سيدمّر الـ Kernel الخاص بك نهائيًا</string>
-    <string name="kernel_home_addHint">للإضافة: اضغط مطولًا على صورة أو ملف أو منشور، ثم «أضف إلى الـ Kernel».</string>
     <string name="kernel_home_chips">مجلدات Kernel</string>
     <string name="kernel_home_exit">خروج</string>
     <string name="kernel_home_recents">الأحدث</string>
@@ -117,6 +116,7 @@
     <string name="kernel_settings_journal">سجل المحاولات</string>
     <string name="kernel_settings_newCode">رمز جديد</string>
     <string name="kernel_settings_ownCodes">رمز خاص لكل فئة</string>
+    <string name="kernel_setup_a11y_info">شرح</string>
     <string name="kernel_setup_alertsTo">تُرسَل التنبيهات إلى</string>
     <string name="kernel_setup_attempts_mail">تُرسَل رسالة عند كل توقّف، مع الوقت والمكان والجهاز.</string>
     <string name="kernel_setup_attempts_title">إذا حاول أحدهم</string>
@@ -128,7 +128,6 @@
     <string name="kernel_setup_categories_skip">تخطٍّ، كل شيء يستخدم رمز الـ Kernel</string>
     <string name="kernel_setup_categories_title">فئاتك</string>
     <string name="kernel_setup_categoryCode">رمز %1$s</string>
-    <string name="kernel_setup_categoryCode_hint">6 أحرف على الأقل. يمكن أن يطابق رمز الـ Kernel.</string>
     <string name="kernel_setup_categoryConfirm">أكّد رمز %1$s</string>
     <string name="kernel_setup_code_digitsHint">6 أرقام، لا تسلسل ولا تاريخ.</string>
     <string name="kernel_setup_code_placeholder">الرمز</string>
@@ -144,15 +143,8 @@
     <string name="kernel_setup_destroyed">يُدمَّر</string>
     <string name="kernel_setup_forgot_detail">لن يمكن فتح الـ Kernel. يمكنك تدميره ثم إنشاء واحد فارغ.</string>
     <string name="kernel_setup_forgot_title">إذا نسيت رمزك</string>
-    <string name="kernel_setup_info">شرح</string>
-    <string name="kernel_setup_info_categories">الفئة ذات الرمز الخاص تطلب رمزًا ثانيًا، حتى لو طابق رمز الـ Kernel. يمكنك ضبطه الآن أو لاحقًا.</string>
     <string name="kernel_setup_info_code">رمزك لا يغادر هاتفك أبدًا: منه يُصنع المفتاح الذي يفتح الخزانة. تجنّب ما قد يخمّنه شخص قريب منك.</string>
-    <string name="kernel_setup_info_confirm">نتحقق من أنك تتذكّره. الخطأ هنا لا يُحتسب: الـ Kernel لم يُنشأ بعد.</string>
     <string name="kernel_setup_info_consent">عند الفشل الثالث والخامس والسابع على التوالي يتوقف الـ Kernel وتصلك رسالة تنبيه. وعند العاشر يُدمَّر لحماية محتواك.</string>
-    <string name="kernel_setup_info_interrupted">يتم الإنشاء دفعة واحدة: بلا شبكة لا يُنشأ شيء. يبقى رمزك في الذاكرة ريثما تعيد المحاولة.</string>
-    <string name="kernel_setup_info_kind">الرمز المكوّن من حروف وأرقام أصعب بكثير في التخمين. يمكنك تغيير نوعه لاحقًا من إعدادات الـ Kernel.</string>
-    <string name="kernel_setup_info_pending">إلى أن يُضبط رمزها، تُفتح هذه المجلدات برمز Kernel. تبقى الرموز المختارة في الذاكرة، ولا تُحفظ على هاتفك أبدًا.</string>
-    <string name="kernel_setup_info_ready">يُغلَق الـ Kernel بمجرد مغادرته: تبويب آخر، أو إغلاق اللوحة، أو انتقال التطبيق إلى الخلفية.</string>
     <string name="kernel_setup_interrupted_check">لم يُنشأ شيء، ورمزك غير محفوظ في أي مكان. تحقق من اتصالك ثم أعد المحاولة.</string>
     <string name="kernel_setup_interrupted_stopped">توقّف الإنشاء</string>
     <string name="kernel_setup_kind_alphanumeric">رمز من حروف وأرقام</string>

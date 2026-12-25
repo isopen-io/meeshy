@@ -83,6 +83,7 @@ class KernelSetupJourneyTest {
     private fun toField(flow: KernelSetupFlow) = toKind(flow).continueFromKind()
     private fun toDigits(flow: KernelSetupFlow) = toKind(flow).chooseKind(KernelCodeKind.DIGITS).continueFromKind()
     private fun toConfirmField(flow: KernelSetupFlow) = toField(flow).typed(WORDY).submitCode(emptyList())
+    private fun toConsentFrom(flow: KernelSetupFlow) = flow.typed(WORDY).submitCode(emptyList()).confirm(WORDY)
     private fun toConsent(flow: KernelSetupFlow) = toDigits(flow).typed(CODE).submitCode(emptyList()).confirm(CODE)
     private fun toCategories(flow: KernelSetupFlow) = toConsent(flow).accept(true).acceptConsent()
     private fun toCreating(flow: KernelSetupFlow) = toCategories(flow).finishCategories()
@@ -154,17 +155,49 @@ class KernelSetupJourneyTest {
     }
 
     @Test
-    fun `the information button unfolds the explanation of its step, and it folds with the step`() {
-        val vault = show(at = ::toKind)
-        assertThat(shows("much harder to guess. You can change")).isFalse()
+    fun `the information button unfolds the explanation of the code, and it folds with the step`() {
+        val vault = show(at = ::toField)
+        assertThat(shows("Your code never leaves your phone")).isFalse()
 
         compose.onNodeWithContentDescription("Explanation").performClick()
         compose.waitForIdle()
-        assertThat(shows("much harder to guess. You can change")).isTrue()
+        assertThat(shows("Your code never leaves your phone")).isTrue()
 
-        compose.runOnIdle { vault.setup.update(KernelSetupFlow::continueFromKind) }
+        compose.runOnIdle { vault.setup.update(::toConsentFrom) }
         compose.waitForIdle()
         assertThat(shows("Your code never leaves your phone")).isFalse()
+        compose.onNodeWithContentDescription("Explanation").performClick()
+        compose.waitForIdle()
+        assertThat(shows("At the 10th, it is destroyed")).isTrue()
+    }
+
+    /** Une étape bloquée ou finie n'offre rien à lire en plus : seuls le code et le consentement ont une décision à éclairer. */
+    @Test
+    fun `the information button is only offered on the code and on the consent`() {
+        val vault = show()
+        val offered = steps().filter { (_, flow) ->
+            compose.runOnIdle { vault.setup.update { flow } }
+            compose.waitForIdle()
+            shows("Explanation")
+        }.map { it.first }
+
+        assertThat(offered).containsExactly("code", "digits", "consent")
+    }
+
+    /** « Prêt » et la création suivent le coffre : leurs témoins sont plus bas. */
+    private fun steps(): List<Pair<String, KernelSetupFlow>> {
+        val folder = toCategories(KernelSetupFlow()).toggle(KernelCategory.VIDEO).finishCategories()
+        return listOf(
+            "presentation" to KernelSetupFlow(),
+            "kind" to toKind(KernelSetupFlow()),
+            "code" to toField(KernelSetupFlow()),
+            "digits" to toDigits(KernelSetupFlow()),
+            "confirm" to toConfirmField(KernelSetupFlow()),
+            "consent" to toConsent(KernelSetupFlow()),
+            "categories" to toCategories(KernelSetupFlow()),
+            "folder code" to folder,
+            "folder confirm" to folder.submitCategoryCode(OWN),
+        )
     }
 
     @Test
@@ -267,7 +300,8 @@ class KernelSetupJourneyTest {
         waitFor("Your Kernel is ready")
 
         assertThat(shows("4 categories, all with the Kernel code")).isTrue()
-        assertThat(shows("To add:")).isTrue()
+        assertThat(shows("Touch and hold a photo, video, sound or file")).isTrue()
+        assertThat(shows("Explanation")).isFalse()
         tapText("Open my Kernel")
         assertThat(vault.step).isEqualTo(KernelSetupStep.Welcome)
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
@@ -279,6 +313,7 @@ class KernelSetupJourneyTest {
         val vault = show(gateway, at = ::toCreating)
         waitFor("Creation interrupted")
         assertThat(gateway.hasVault).isFalse()
+        assertThat(shows("Explanation")).isFalse()
 
         gateway.setupFailure = null
         tapText("Try again")
