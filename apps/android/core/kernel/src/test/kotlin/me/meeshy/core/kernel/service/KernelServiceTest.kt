@@ -144,14 +144,14 @@ class KernelServiceTest {
     }
 
     @Test
-    fun `le journal demande les ouvertures interrompues et les distingue d'un echec`() = runTest {
+    fun `le journal se demande en entier, et une ligne sans type se lit`() = runTest {
         val transport = FakeTransport {
-            ok("""{"success":true,"data":[{"kind":"KERNEL_UNLOCK_INTERRUPTED","success":false,"at":"2026-12-23T10:00:00.000Z"},{"kind":"KERNEL_UNLOCK_FAILED","success":false,"at":"2026-12-23T09:00:00.000Z"}]}""")
+            ok("""{"success":true,"data":[{"kind":"KERNEL_UNLOCK_INTERRUPTED","success":false,"at":"2026-12-23T10:00:00.000Z"},{"success":false,"at":"2026-12-23T09:00:00.000Z"}]}""")
         }
         val rows = KernelService(transport).attempts(session = "ks")
 
-        assertThat(rows.map { it.isInterrupted }).containsExactly(true, false).inOrder()
-        assertThat(transport.requests.single().query).containsExactly("interrupted" to "1")
+        assertThat(rows.map { it.kind }).containsExactly("KERNEL_UNLOCK_INTERRUPTED", null).inOrder()
+        assertThat(transport.requests.single().query).containsExactly("all" to "1")
     }
 
     @Test

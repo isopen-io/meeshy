@@ -163,6 +163,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             pollPage = if (polls != null && pollOffered) { { current, onSent -> PollComposePage(current, polls, accentColor, onSent) } } else null,
             onPickUris = actions.stagePendingUris,
             joinedPieces = rememberJoinedPieces(pending.items, actions),
+            onKernelPick = actions.receiveKernelPiece,
             isEditing = state.isEditing,
             affordances = if (host.composerClosure != null) ComposerAffordances.CLOSED else state.composerAffordances,
             closure = host.composerClosure,

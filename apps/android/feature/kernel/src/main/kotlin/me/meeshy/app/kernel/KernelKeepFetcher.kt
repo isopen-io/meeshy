@@ -6,8 +6,13 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepAddress
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
@@ -157,33 +162,57 @@ object KernelKeepReader {
 /**
  * Le média par le réseau, comme « Enregistrer » le télécharge (`GalleryMediaSaver`) mais sans fichier : aucun cache HTTP,
  * aucune adresse autre que HTTPS ou HTTP. Une réponse en échec se dit « illisible » ; une coupure, « injoignable », qui se
- * réessaie.
+ * réessaie. [totalMs] borne TOUTE la lecture, qu'un serveur au compte-gouttes tiendrait ouverte sans fin ; annulée — le
+ * compte est sorti —, elle ferme sa connexion et s'arrête au premier bloc.
  */
-class KernelKeepHttpFetcher @Inject constructor() : KernelKeepFetching {
-    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
+class KernelKeepHttpFetcher internal constructor(private val totalMs: Long) : KernelKeepFetching {
+    @Inject constructor() : this(TOTAL_MS)
+
+    override suspend fun fetch(request: KernelKeepRequest): KernelKeepFetch =
+        withTimeoutOrNull(totalMs) { read(request) } ?: KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
+
+    private suspend fun read(request: KernelKeepRequest): KernelKeepFetch = withContext(Dispatchers.IO) {
         if (!KernelKeepAddress.isFetchable(request.url)) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         try {
             val connection = URL(request.url.trim()).openConnection() as HttpURLConnection
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.useCaches = false
+            val closer = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    connection.disconnect()
+                }
+            }
             try {
                 if (connection.responseCode !in SUCCESS) return@withContext KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
-                connection.inputStream.use { KernelKeepReader.read(it, connection.contentLengthLong.takeIf { length -> length >= 0 }) }
+                StoppableStream(connection.inputStream, coroutineContext::ensureActive).use { KernelKeepReader.read(it, connection.contentLengthLong.takeIf { length -> length >= 0 }) }
             } finally {
-                connection.disconnect()
+                closer.cancel()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: IOException) {
+            ensureActive()
             KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
         } catch (_: IllegalArgumentException) {
             KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE)
         }
     }
 
+    /** Un flux bloquant qui demande, avant chaque bloc, si sa lecture vaut encore. */
+    private class StoppableStream(private val input: InputStream, private val goOn: () -> Unit) : InputStream() {
+        override fun read(): Int = goOn().let { input.read() }
+
+        override fun read(into: ByteArray, offset: Int, length: Int): Int = goOn().let { input.read(into, offset, length) }
+
+        override fun close() = input.close()
+    }
+
     private companion object {
         const val TIMEOUT_MS = 30_000
+        const val TOTAL_MS = 600_000L
         val SUCCESS = 200..299
     }
 }

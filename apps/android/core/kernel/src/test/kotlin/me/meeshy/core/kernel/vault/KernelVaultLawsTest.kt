@@ -104,6 +104,17 @@ class KernelVaultLawsTest {
     }
 
     @Test
+    fun `au plafond de l'envoi, cocher ne change rien, et chaque coche dit son rang`() {
+        val full = KernelSelection().begin("a", cap = 2).toggle("b")
+
+        assertThat(full.toggle("c")).isEqualTo(full)
+        assertThat(full.number("b")).isEqualTo(2)
+        assertThat(full.number("c")).isNull()
+        assertThat(full.toggle("a").toggle("c").ids).containsExactly("b", "c").inOrder()
+        assertThat(full.end()).isEqualTo(KernelSelection())
+    }
+
+    @Test
     fun `la lecture garde le dernier dixième pour le déchiffrement`() {
         assertThat(KernelReading.fraction(received = 0, of = 4)).isEqualTo(0.0)
         assertThat(KernelReading.fraction(received = 4, of = 4)).isWithin(1e-9).of(0.9)

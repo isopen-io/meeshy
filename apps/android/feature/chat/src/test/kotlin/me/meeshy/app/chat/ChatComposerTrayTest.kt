@@ -238,6 +238,21 @@ class ChatComposerTrayTest {
     }
 
     @Test
+    fun `a piece held in memory leaves without any preview in the clear`() = runTest {
+        val r = rig()
+        r.tray.beginHeld("k1", "photo.jpg", "image/jpeg", thumbnail = null)
+        r.tray.completeHeld("k1", byteArrayOf(1, 2, 3))
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.uploads.enqueueAs("upload-0", any(), any(), any(), any(), any()) }
+        assertThat(r.previews.kept).isEmpty()
+        assertThat(r.previews.playable).isEmpty()
+        assertThat(r.tray.state.value.items).isEmpty()
+    }
+
+    @Test
     fun `a staged photo leaves with its dimensions`() = runTest {
         val r = rig()
         r.ingestor.thumbnail = AttachmentThumbnail(width = 1024, height = 768)

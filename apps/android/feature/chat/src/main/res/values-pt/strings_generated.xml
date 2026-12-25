@@ -173,6 +173,7 @@
     <string name="common_unknown">Desconhecido</string>
     <string name="composer_a11y_addSelection">Adicionar a seleção</string>
     <string name="composer_a11y_cancelSelection">Cancelar a seleção</string>
+    <string name="composer_a11y_keepSelection">Adicionar a seleção ao Kernel</string>
     <string name="composer_a11y_openFullLibrary">Abrir toda a fototeca</string>
     <string name="composer_a11y_recentPhoto">Foto recente</string>
     <string name="composer_a11y_recentVideo">Vídeo recente</string>
@@ -242,6 +243,7 @@
     <string name="composer_recent_edit">Editar</string>
     <string name="composer_recent_grantAccess">Permitir acesso às fotos</string>
     <string name="composer_recent_grantAccess_hint">Para encontrar suas mídias recentes aqui</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">Selecionar</string>
     <string name="composer_recording_add_image">Adicionar uma imagem</string>
     <string name="composer_recording_placeholder">Escrever…</string>
@@ -587,6 +589,8 @@
     <string name="guest_attach_refused_size">%1$s é grande demais: no máximo %2$s.</string>
     <string name="guest_attach_title">Compartilhar em %1$s</string>
     <string name="imager_more">Mais opções</string>
+    <string name="kernel_piece_onlineOnly">Um arquivo do seu Kernel só sai com conexão: ele nunca fica esperando no aparelho. Tente de novo quando estiver online.</string>
+    <string name="kernel_search">Buscar no Kernel</string>
     <string name="location_geocoding">Buscando o endereço…</string>
     <string name="location_move_prompt">Mova o mapa para escolher</string>
     <string name="location_precision_badge_around">~100 m</string>

@@ -188,6 +188,7 @@
     <string name="common_unknown">غير معروف</string>
     <string name="composer_a11y_addSelection">إضافة التحديد</string>
     <string name="composer_a11y_cancelSelection">إلغاء التحديد</string>
+    <string name="composer_a11y_keepSelection">إضافة التحديد إلى Kernel</string>
     <string name="composer_a11y_openFullLibrary">فتح مكتبة الصور كاملة</string>
     <string name="composer_a11y_recentPhoto">صورة حديثة</string>
     <string name="composer_a11y_recentVideo">فيديو حديث</string>
@@ -260,6 +261,7 @@
     <string name="composer_recent_edit">تحرير</string>
     <string name="composer_recent_grantAccess">السماح بالوصول إلى الصور</string>
     <string name="composer_recent_grantAccess_hint">لعرض وسائطك الأخيرة هنا</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">تحديد</string>
     <string name="composer_recording_add_image">إضافة صورة</string>
     <string name="composer_recording_placeholder">اكتب…</string>
@@ -608,6 +610,8 @@
     <string name="guest_attach_refused_size">%1$s كبير جدًا: %2$s كحد أقصى.</string>
     <string name="guest_attach_title">مشاركة في %1$s</string>
     <string name="imager_more">خيارات أخرى</string>
+    <string name="kernel_piece_onlineOnly">لا يُرسَل ملف من Kernel الخاص بك إلا مع وجود اتصال: لا ينتظر أبدًا على الجهاز. أعد المحاولة عند الاتصال.</string>
+    <string name="kernel_search">البحث في Kernel</string>
     <string name="location_geocoding">جارٍ البحث عن العنوان…</string>
     <string name="location_move_prompt">حرّك الخريطة للاختيار</string>
     <string name="location_precision_badge_around">~100 م</string>

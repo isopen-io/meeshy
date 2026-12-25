@@ -2,6 +2,7 @@ package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -215,6 +216,32 @@ class KernelKeepPreparingTest {
         val fetched = KernelKeepHttpFetcher().fetch(keepRequest(server.url("/a.jpg").toString()))
 
         assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
+    }
+
+    /** Un serveur au compte-gouttes répond toujours avant son délai de lecture : seul le délai total l'arrête (#24653). */
+    @Test
+    fun `a media served drop by drop ends with the total time`() = runBlocking {
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes(300))).throttleBody(1, 50, TimeUnit.MILLISECONDS))
+
+        val fetched = withTimeout(5_000) { KernelKeepHttpFetcher(totalMs = 400).fetch(keepRequest(server.url("/a.jpg").toString())) }
+
+        assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
+    }
+
+    @Test
+    fun `the account leaving stops the reading, says nothing and frees the verb`() = runBlocking {
+        val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
+        val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+        assertThat(available(parts)).isTrue()
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/a.jpg")))
+        withTimeout(2_000) { while (fetcher.reads.get() == 0) delay(5) }
+
+        parts.account.state.value = "elle"
+
+        preparingEnds(parts)
+        assertThat(fetcher.gate.isCompleted).isFalse()
+        assertThat(parts.announcer.anything).isFalse()
+        assertThat(parts.navigator.navigation.value).isNull()
     }
 
     @Test

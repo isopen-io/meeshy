@@ -1,7 +1,6 @@
 package me.meeshy.core.kernel.screen
 
 import java.time.LocalDate
-import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 
 /**
@@ -35,10 +34,6 @@ public object KernelSettingsLaw {
     /** Activer le code propre d'un dossier demande ce code ; le retirer part tout de suite. */
     public fun ownCodeToggled(category: KernelCategory, enabled: Boolean): KernelOwnCodeToggle =
         if (enabled) KernelOwnCodeToggle.AskCode(category) else KernelOwnCodeToggle.Remove(category)
-
-    /** N13 — sous la date : le lieu, l'IP partielle, l'appareil, dans cet ordre et sans les absents. */
-    public fun attemptDetail(row: KernelAttemptRow): String =
-        listOfNotNull(row.location, row.ip, row.device).filter { it.isNotBlank() }.joinToString(" · ")
 }
 
 /**

@@ -34,7 +34,19 @@ public class KernelIncoming(
     public val origin: String? = null,
 ) {
     /** Ce que l'élément porte en clair : son contenu et sa vignette. Une garde en cours tient SA référence jusqu'à sa fin. */
-    internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?)
+    internal class Plain(val source: KernelPlainSource, val thumbnail: ByteArray?) {
+        private var holders = 1
+
+        /** Retient le contenu pour une garde ; `false` s'il est déjà rendu. */
+        @Synchronized
+        fun retain(): Boolean = (holders > 0).also { if (it) holders++ }
+
+        /** Le dernier à le tenir ferme un média lu par plages sur l'appareil. */
+        fun letGo() {
+            val last = synchronized(this) { --holders == 0 }
+            if (last) runCatching { (source as? AutoCloseable)?.close() }
+        }
+    }
 
     @Volatile
     internal var plain: Plain? = Plain(source, thumbnail)
@@ -58,6 +70,11 @@ public class KernelIncoming(
     @Volatile
     internal var provenance: KernelProvenance = KernelProvenance.None
 
+    /** Sa validation est partie sans réponse claire : la passerelle le tient peut-être. Un nouvel essai, même instance, le lève. */
+    @Volatile
+    public var mayBeKept: Boolean = false
+        internal set
+
     internal fun manifest(plain: Plain, addedAtEpochMillis: Long) = KernelManifest(
         name = name, mimeType = mimeType, plainSize = size, width = width, height = height, durationMs = durationMs,
         thumbnail = plain.thumbnail, addedAtEpochMillis = addedAtEpochMillis, source = origin,
@@ -70,8 +87,11 @@ public class KernelIncoming(
      */
     internal fun release() {
         itemKey.release()
-        plain = null
+        synchronized(itemKey) { plain.also { plain = null } }?.letGo()
     }
+
+    /** Le contenu, retenu jusqu'à son [Plain.letGo] même si l'élément se relâche entre-temps ; `null` : déjà relâché. */
+    internal fun hold(): Plain? = plain?.takeIf { it.retain() }
 
     public val isReleased: Boolean get() = itemKey.isReleased
 
@@ -119,19 +139,27 @@ public object KernelFeed {
     }
 }
 
-/** La sélection multiple (#23821) : l'appui long l'ouvre en cochant, un toucher coche ou décoche, l'ordre des coches est l'ordre d'envoi. */
-public data class KernelSelection(val ids: List<String> = emptyList(), val isActive: Boolean = false) {
-    public fun begin(id: String): KernelSelection = KernelSelection(if (id in ids) ids else ids + id, isActive = true)
+/**
+ * La sélection multiple (#23821) : l'appui long l'ouvre en cochant, un toucher coche ou décoche, l'ordre des coches est
+ * l'ordre d'envoi. [cap] : ce qu'un envoi admet au plus ; au plafond, cocher ne change rien. `null` pour gérer, sans plafond.
+ */
+public data class KernelSelection(val ids: List<String> = emptyList(), val isActive: Boolean = false, val cap: Int? = null) {
+    public fun begin(id: String, cap: Int? = null): KernelSelection =
+        KernelSelection(if (id in ids) ids else ids + id, isActive = true, cap = cap)
 
     public fun toggle(id: String): KernelSelection = when {
         !isActive -> this
         id in ids -> copy(ids = ids - id)
+        cap != null && ids.size >= cap -> this
         else -> copy(ids = ids + id)
     }
 
     public fun end(): KernelSelection = KernelSelection()
 
     public operator fun contains(id: String): Boolean = id in ids
+
+    /** Le rang de l'élément dans l'ordre d'envoi, à partir de 1 ; `null` s'il n'est pas coché. */
+    public fun number(of: String): Int? = ids.indexOf(of).takeIf { it >= 0 }?.plus(1)
 
     /** Les éléments cochés encore présents, dans l'ordre des coches. */
     public fun picked(from: List<KernelEntry>): List<KernelEntry> = ids.mapNotNull { wanted -> from.firstOrNull { it.id == wanted } }

@@ -357,6 +357,8 @@ internal class ChatHostActions(
     val stageFile: (File, String?) -> Unit = { _, _ -> },
     /** Un élément du panneau d'ajout rejoint la zone sous sa clé d'origine (#23090) : fichier, nom, type, clé. */
     val joinFile: (File, String, String?, String) -> Unit = { file, _, _, _ -> file.delete() },
+    /** #24444 — une pièce choisie dans le Kernel s'annonce, puis arrive en mémoire. */
+    val receiveKernelPiece: me.meeshy.ui.component.composer.ComposerKernelDelivery = {},
     /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
     val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
     /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
@@ -458,6 +460,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
     },
     joinFile = { file, name, mime, key -> controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, sourceKey = key) ?: file.delete() },
+    receiveKernelPiece = { event -> controllers.find<ComposerTrayController>()?.receive(event) },
     pickPastedFile = { file, name, mime ->
         controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
     },

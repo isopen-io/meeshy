@@ -194,6 +194,7 @@ private fun <T> TabsRow(
         label = label,
         onChange = { _, tapped -> onSelect(tapped) },
         semantics = MeeshyChipRowSemantics.Tabs,
+        glidingSelection = MeeshyAddPanelRule.selectionGlides(MeeshyAddPanelRow.Tabs),
         surface = surface,
         size = MeeshyChipRowSize.Compact,
         inset = MeeshySpacing.md,
@@ -220,6 +221,7 @@ private fun FiltersRow(served: MeeshyAddPanelFilters, surface: MeeshyChipRowSurf
                 size = MeeshyChipRowSize.Compact,
                 inset = MeeshySpacing.md,
                 onAction = served.onAction,
+                glidingSelection = MeeshyAddPanelRule.selectionGlides(MeeshyAddPanelRow.Filters),
                 modifier = Modifier.weight(1f),
             )
         }
