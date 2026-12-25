@@ -10,9 +10,22 @@ nonisolated enum KernelPhase: Equatable {
     case intro
     case locked(KernelLockInfo)
     case pausedUntil(Date, failures: Int)
-    case destroyed(at: Date?, byFailures: Bool)
+    case destroyed(at: Date?, cause: KernelErasureCause)
     case open
     case failed(String)
+}
+
+/// Pourquoi un Kernel a été effacé. Une raison absente ou inconnue ne se prête à personne.
+nonisolated enum KernelErasureCause: Equatable {
+    case failures, request, unknown
+
+    init(reason: String?) {
+        self = switch reason {
+        case "FAILURES": .failures
+        case "USER_REQUEST", "EMAIL_LINK": .request
+        default: .unknown
+        }
+    }
 }
 
 nonisolated struct KernelLockInfo: Equatable {
@@ -221,7 +234,7 @@ final class KernelVaultModel: ObservableObject {
         case .noVault:
             return .intro
         case .destroyed:
-            return .destroyed(at: status.destroyedAt, byFailures: status.reason == "FAILURES")
+            return .destroyed(at: status.destroyedAt, cause: KernelErasureCause(reason: status.reason))
         case .active:
             if status.ready != true { return .intro }
             if let until = status.lockedUntil, until > now {

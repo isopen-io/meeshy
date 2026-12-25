@@ -76,39 +76,39 @@ final class KernelNewCodeFlowTests: XCTestCase {
 
     // MARK: - Le pavé s'ouvre dans la forme du code (#22929)
 
-    func test_kindLaw_theServedKindWins_andHidesTheSwitch() {
+    func test_kindLaw_theServedKindOnlyChoosesTheStart() {
         for served in [KernelCodeKind.digits, .alphanumeric] {
-            let shown = KernelPinKindLaw.shown(served: served, chosen: .digits, typed: "")
-            XCTAssertEqual(shown, served)
-            XCTAssertFalse(KernelPinKindLaw.offersSwitch(served: served, shown: shown))
+            XCTAssertEqual(KernelPinKindLaw.shown(served: served, chosen: nil), served)
+            for chosen in [KernelCodeKind.digits, .alphanumeric] {
+                XCTAssertEqual(KernelPinKindLaw.shown(served: served, chosen: chosen), chosen, "une forme servie peut être périmée")
+            }
         }
     }
 
-    func test_kindLaw_withoutAServedKind_theChoiceAndItsSwitchStay() {
+    func test_kindLaw_withoutAServedKind_opensOnDigits_andFollowsTheChoice() {
+        XCTAssertEqual(KernelPinKindLaw.shown(served: nil, chosen: nil), .digits)
         for chosen in [KernelCodeKind.digits, .alphanumeric] {
-            XCTAssertEqual(KernelPinKindLaw.shown(served: nil, chosen: chosen, typed: "28"), chosen)
-            XCTAssertTrue(KernelPinKindLaw.offersSwitch(served: nil, shown: chosen))
+            XCTAssertEqual(KernelPinKindLaw.shown(served: nil, chosen: chosen), chosen)
         }
-    }
-
-    /// La forme arrive après le pavé : un code en lettres commencé au champ y reste, avec de quoi en sortir.
-    func test_kindLaw_digitsServedWhileTypingLetters_keepsTheFieldUntilItIsEmpty() {
-        XCTAssertEqual(KernelPinKindLaw.shown(served: .digits, chosen: .alphanumeric, typed: "ab1"), .alphanumeric)
-        XCTAssertTrue(KernelPinKindLaw.offersSwitch(served: .digits, shown: .alphanumeric))
-        XCTAssertEqual(KernelPinKindLaw.shown(served: .digits, chosen: .alphanumeric, typed: "28491736"), .alphanumeric)
-        XCTAssertEqual(KernelPinKindLaw.shown(served: .digits, chosen: .alphanumeric, typed: "28"), .digits)
-        XCTAssertEqual(KernelPinKindLaw.shown(served: .digits, chosen: .alphanumeric, typed: ""), .digits)
     }
 
     private static let digitsSwitch = String(localized: "kernel.pin.useDigits", defaultValue: "Code à chiffres")
     private static let alphanumericSwitch = String(localized: "kernel.pin.useAlphanumeric", defaultValue: "Code alphanumérique")
 
-    func test_pad_servedAlphanumeric_showsTheField_withoutASwitch() {
+    func test_pad_servedAlphanumeric_showsTheField_andTheSwitch() {
         let screen = RenderedScreen(KernelPinPad(title: "Pave", kind: .alphanumeric) { _, _ in })
         XCTAssertNil(screen.frame(labeled: "5"), "aucune touche")
         XCTAssertTrue(screen.says(String(localized: "kernel.pin.submit", defaultValue: "Valider")))
-        XCTAssertFalse(screen.says(Self.digitsSwitch))
+        XCTAssertTrue(screen.says(Self.digitsSwitch))
         XCTAssertFalse(screen.says(Self.alphanumericSwitch))
+        screen.dismount()
+    }
+
+    /// Le code est en lettres, la forme servie dit encore « chiffres » : le champ reste à un geste.
+    func test_pad_servedDigits_stillOffersTheField() {
+        let screen = RenderedScreen(KernelPinPad(title: "Pave", kind: .digits) { _, _ in })
+        XCTAssertNotNil(screen.frame(labeled: "5"))
+        XCTAssertTrue(screen.says(Self.alphanumericSwitch))
         screen.dismount()
     }
 
@@ -136,7 +136,7 @@ final class KernelNewCodeFlowTests: XCTestCase {
         var body: some View { KernelPinPad(title: "Pave", kind: served.kind) { _, _ in } }
     }
 
-    /// Le statut relu arrive après le pavé : il change de forme, et la bascule s'en va.
+    /// Le statut relu arrive après le pavé : il change de forme, et la bascule en propose l'autre.
     func test_pad_theKindArrivesAfterThePad_thePadFollows() {
         let served = ServedKind()
         let screen = RenderedScreen(PadHost(served: served))
@@ -145,8 +145,24 @@ final class KernelNewCodeFlowTests: XCTestCase {
         served.kind = .alphanumeric
 
         XCTAssertTrue(waits { screen.says(String(localized: "kernel.pin.submit", defaultValue: "Valider")) })
-        XCTAssertFalse(screen.says(Self.digitsSwitch))
+        XCTAssertTrue(screen.says(Self.digitsSwitch))
         screen.dismount()
+    }
+
+    // MARK: - Un Kernel effacé
+
+    /// Une raison que cette version ne connaît pas ne se dit jamais « à ta demande ».
+    func test_anErasedKernel_saysItsCause_andBlamesNobodyForAnUnknownOne() throws {
+        let causes: [(json: String, cause: KernelErasureCause)] = [
+            (#","reason":"FAILURES""#, .failures), (#","reason":"USER_REQUEST""#, .request), (#","reason":"EMAIL_LINK""#, .request),
+            (#","reason":"AUTRE""#, .unknown), ("", .unknown),
+        ]
+        let at = Date(timeIntervalSince1970: 1_700_000_000)
+        for (json, cause) in causes {
+            let status = try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(#"{"state":"DESTROYED"\#(json)}"#.utf8))
+            XCTAssertEqual(KernelVaultModel.phase(for: status, isOpen: false), .destroyed(at: nil, cause: cause), json)
+        }
+        XCTAssertNotEqual(KernelDestroyedView.sentence(at: at, cause: .unknown), KernelDestroyedView.sentence(at: at, cause: .request))
     }
 
     // MARK: - « Annuler » (#22845)
