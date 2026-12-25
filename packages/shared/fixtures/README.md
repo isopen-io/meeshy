@@ -51,7 +51,7 @@ Lus par les 3 plateformes : shared/web (Jest, import direct), iOS (XCTest, resso
 
 ## `conversation-trace.vectors.json` (#26335)
 
-- La trace d'un regard (`utils/conversation-trace.ts`). `text` : `{ _label, language, metadata, expected }`, la phrase lue pour un `Message.metadata`. `unreadable` : ce qui n'est pas une trace, le client garde alors `content`. **Écrits à la main.** Rejoués par `utils/__tests__/conversation-trace.test.ts`, puis par les miroirs iOS (MeeshySDK) et Android (`:core:model`), par chemin relatif ; `sdk-tests.yml` et `android.yml` se déclenchent dessus.
+- La trace d'un regard (`utils/conversation-trace.ts`). `text` : `{ _label, language, metadata, expected }`, la phrase lue pour un `Message.metadata`. `actor.username` : le pseudo d'un inscrit, facultatif, dit à côté du nom (« Awa (@awa.diop) ») ; chez un invité il s'ignore, comme dans un avis de capture. `unreadable` : ce qui n'est pas une trace, le client garde alors `content`. **Écrits à la main.** Rejoués par `utils/__tests__/conversation-trace.test.ts`, puis par les miroirs iOS (MeeshySDK) et Android (`:core:model`), par chemin relatif ; `sdk-tests.yml` et `android.yml` se déclenchent dessus.
 
 ## `keyframe-scale.vectors.json` (#14316)
 

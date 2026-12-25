@@ -30,17 +30,23 @@ describe('#26335 — la fabrique de la métadonnée', () => {
     expect(parseConversationTrace(JSON.parse(JSON.stringify(thrice)))).toEqual({ ...once, action: 'recording', count: 3 });
   });
 
-  it('nettoie le nom et ne garde que les champs déclarés', () => {
-    const actor = { ...awa, displayName: 'Bo\u202eb', username: 'bob' };
+  it('nettoie le nom et le pseudo, et ne garde que les champs déclarés', () => {
+    const actor = { ...awa, displayName: 'Bo\u202eb', username: 'bo\u202eb', role: 'admin' };
     expect(conversationTraceMetadata({ actor, action: 'peek', count: 5000 })).toEqual({
       kind: 'conversation-trace',
-      actor: { participantId: 'p-1', displayName: 'Bob', isAnonymous: false },
+      actor: { participantId: 'p-1', displayName: 'Bob', username: 'bob', isAnonymous: false },
       action: 'peek',
       count: 999,
     });
   });
 
+  it('un pseudo ne s’écrit que pour un inscrit, et seulement s’il dit quelque chose', () => {
+    expect(conversationTraceMetadata({ actor: { ...awa, isAnonymous: true, username: 'awa' }, action: 'peek' }).actor).toEqual({ ...awa, isAnonymous: true });
+    expect(conversationTraceMetadata({ actor: { ...awa, username: '\u200b ' }, action: 'peek' }).actor).toEqual(awa);
+  });
+
   it('le repli stocké est la phrase française', () => {
     expect(conversationTraceFallbackText(conversationTraceMetadata({ actor: awa, action: 'screenshot' }))).toBe('Awa a fait une capture d’écran');
+    expect(conversationTraceFallbackText(conversationTraceMetadata({ actor: { ...awa, username: 'awa.diop' }, action: 'peek', count: 3 }))).toBe('Awa (@awa.diop) a épié la conversation · 3 fois');
   });
 });

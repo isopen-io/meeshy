@@ -95,7 +95,8 @@ export function sanitizeNoticeName(raw: string): string {
   return bounded === '' ? '?' : bounded;
 }
 
-function sanitizedActor(actor: CaptureNoticeActor): CaptureNoticeActor {
+/** L'acteur tel qu'un avis l'écrit : nom et pseudo nettoyés, le pseudo pour un inscrit seulement. */
+export function sanitizedNoticeActor(actor: CaptureNoticeActor): CaptureNoticeActor {
   const username = !actor.isAnonymous && actor.username ? sanitizeNoticeName(actor.username) : undefined;
   return {
     participantId: actor.participantId,
@@ -117,7 +118,7 @@ export function captureNoticeMetadata(input: {
 }): CaptureNoticeMetadata {
   return {
     kind: CAPTURE_NOTICE_KIND,
-    actor: sanitizedActor(input.actor),
+    actor: sanitizedNoticeActor(input.actor),
     capturedMessageId: input.capturedMessageId,
     nature: input.nature,
     outcome: outcomeOf(input.nature),
@@ -142,6 +143,15 @@ const isCapturedNature = (value: unknown): value is CapturedNature =>
 const isInstant = (value: unknown): value is string =>
   typeof value === 'string' && !Number.isNaN(new Date(value).getTime());
 
+/** Lit l'acteur d'un avis, ou rend `null` : sans `isAnonymous` il ne se lit pas, et un pseudo trouvé chez un invité s'ignore. */
+export function parseCaptureNoticeActor(value: unknown): CaptureNoticeActor | null {
+  const base = parseNoticeActor(value);
+  const raw = asRecord(value);
+  if (!base || !raw || typeof raw.isAnonymous !== 'boolean') return null;
+  if (raw.username !== undefined && typeof raw.username !== 'string') return null;
+  return { ...base, isAnonymous: raw.isAnonymous, ...(raw.username && !raw.isAnonymous ? { username: raw.username } : {}) };
+}
+
 /**
  * Lit `Message.metadata` comme un avis de capture, ou rend `null`. VALIDE
  * plutôt que caste : une issue qui contredit la nature (vue unique « annoncée »,
@@ -150,15 +160,8 @@ const isInstant = (value: unknown): value is string =>
 export function parseCaptureNotice(metadata: unknown): CaptureNoticeMetadata | null {
   const raw = asRecord(metadata);
   if (!raw || raw.kind !== CAPTURE_NOTICE_KIND) return null;
-  const base = parseNoticeActor(raw.actor);
-  const rawActor = asRecord(raw.actor);
-  if (!base || !rawActor || typeof rawActor.isAnonymous !== 'boolean') return null;
-  if (rawActor.username !== undefined && typeof rawActor.username !== 'string') return null;
-  const actor: CaptureNoticeActor = {
-    ...base,
-    isAnonymous: rawActor.isAnonymous,
-    ...(typeof rawActor.username === 'string' && rawActor.username && !rawActor.isAnonymous ? { username: rawActor.username } : {}),
-  };
+  const actor = parseCaptureNoticeActor(raw.actor);
+  if (!actor) return null;
   if (typeof raw.capturedMessageId !== 'string' || !raw.capturedMessageId) return null;
   if (!isCapturedNature(raw.nature)) return null;
   const outcome = outcomeOf(raw.nature);
@@ -187,7 +190,7 @@ const GUEST: Readonly<Record<ConversationPreviewLanguage, string>> = {
 };
 
 /** « Bob (@bob) » pour un inscrit, « Bob (invité) » pour un invité. */
-function actorLabel(actor: CaptureNoticeActor, language: ConversationPreviewLanguage): string {
+export function captureNoticeActorLabel(actor: CaptureNoticeActor, language: ConversationPreviewLanguage): string {
   const name = sanitizeNoticeName(actor.displayName);
   if (actor.isAnonymous) return `${name} (${GUEST[language]})`;
   return actor.username ? `${name} (@${sanitizeNoticeName(actor.username)})` : name;
@@ -338,7 +341,7 @@ export function captureNoticeText(notice: CaptureNoticeMetadata, reader: Capture
 
 function baseText(notice: CaptureNoticeMetadata, language: ConversationPreviewLanguage, timeZone: string | null | undefined): string {
   const { date, time } = formatSentAt(notice.sentAt, language, validTimeZone(timeZone));
-  const params: Readonly<Record<string, string>> = { actor: actorLabel(notice.actor, language), date, time };
+  const params: Readonly<Record<string, string>> = { actor: captureNoticeActorLabel(notice.actor, language), date, time };
   return templateOf(notice, language).replace(/\{(\w+)\}/g, (_match, token: string) => params[token] ?? '');
 }
 

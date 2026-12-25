@@ -40,6 +40,13 @@
     {"_label": "un invité est dit invité", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bob", "isAnonymous": true}, "action": "screenshot"}, "expected": "Bob (invité) a fait une capture d’écran"},
     {"_label": "un invité est dit invité", "language": "en", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bob", "isAnonymous": true}, "action": "peek", "count": 2}, "expected": "Bob (guest) peeked at the conversation · 2 times"},
     {"_label": "un invité est dit invité", "language": "ar", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bob", "isAnonymous": true}, "action": "peek"}, "expected": "استرق Bob (ضيف) النظر إلى المحادثة"},
+    {"_label": "un inscrit se dit par son nom et son pseudo", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "username": "awa.diop", "isAnonymous": false}, "action": "peek", "count": 3}, "expected": "Awa (@awa.diop) a épié la conversation · 3 fois"},
+    {"_label": "un inscrit se dit par son nom et son pseudo", "language": "en", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "username": "awa.diop", "isAnonymous": false}, "action": "screenshot"}, "expected": "Awa (@awa.diop) took a screenshot"},
+    {"_label": "un inscrit se dit par son nom et son pseudo", "language": "ar", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "username": "awa.diop", "isAnonymous": false}, "action": "recording"}, "expected": "سجّل Awa (@awa.diop) الشاشة"},
+    {"_label": "sans pseudo, le nom seul", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "awa.diop", "isAnonymous": false}, "action": "peek"}, "expected": "awa.diop a épié la conversation"},
+    {"_label": "un pseudo vide ne se dit pas", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "username": "", "isAnonymous": false}, "action": "peek"}, "expected": "Awa a épié la conversation"},
+    {"_label": "un invité n’a pas de pseudo, celui qu’il porterait s’ignore", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bob", "username": "bob", "isAnonymous": true}, "action": "screenshot"}, "expected": "Bob (invité) a fait une capture d’écran"},
+    {"_label": "un pseudo ne retourne pas la phrase", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bob", "username": "bo\u202eb", "isAnonymous": false}, "action": "peek"}, "expected": "Bob (@bob) a épié la conversation"},
     {"_label": "un nom ne retourne pas la phrase", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Bo\u202eb  \u200bDiop", "isAnonymous": false}, "action": "peek"}, "expected": "Bob Diop a épié la conversation"},
     {"_label": "un nom vide", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "\u200b ", "isAnonymous": false}, "action": "peek"}, "expected": "? a épié la conversation"},
     {"_label": "un nom qui ressemble à un gabarit reste un nom", "language": "fr", "metadata": {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "$& {actor}", "isAnonymous": false}, "action": "peek"}, "expected": "$& {actor} a épié la conversation"},
@@ -54,6 +61,7 @@
     {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "isAnonymous": false}, "action": "shout"},
     {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa"}, "action": "peek"},
     {"kind": "conversation-trace", "actor": {"participantId": "", "displayName": "Awa", "isAnonymous": false}, "action": "peek"},
+    {"kind": "conversation-trace", "actor": {"participantId": "p-1", "displayName": "Awa", "username": 7, "isAnonymous": false}, "action": "peek"},
     {"kind": "conversation-trace", "actor": null, "action": "peek"}
   ]
 }
