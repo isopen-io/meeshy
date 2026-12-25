@@ -34,7 +34,11 @@ type InvitationEmailData = {
   readonly language?: string;
 };
 
-type InvitationMailer = { sendInvitationEmail: (data: InvitationEmailData) => Promise<unknown> };
+type InvitationMailer = { sendInvitationEmail: (data: InvitationEmailData) => Promise<{ readonly success: boolean } | undefined> };
+
+/** L'e-mail est-il PARTI ? `EmailService` ne lève pas : il rend `success: false` quand aucun fournisseur ne l'a pris. */
+export const invitationEmailLeft = async (mailer: InvitationMailer, data: InvitationEmailData): Promise<boolean> =>
+  (await mailer.sendInvitationEmail(data))?.success !== false;
 
 export const invitationMailerOf = (fastify: FastifyInstance): InvitationMailer | undefined =>
   (fastify as unknown as { emailService?: InvitationMailer }).emailService;
@@ -118,7 +122,7 @@ async function resendHandler(fastify: FastifyInstance, request: FastifyRequest, 
       return sendError(reply, refusal.status, refusal.error, { code: refusal.code });
     }
     try {
-      await mailer.sendInvitationEmail({
+      const left = await invitationEmailLeft(mailer, {
         to: claim.email,
         senderName: sender.displayName ?? sender.username,
         senderAvatar: sender.avatar,
@@ -126,6 +130,10 @@ async function resendHandler(fastify: FastifyInstance, request: FastifyRequest, 
         optOutUrl: invitationOptOutUrl(claim.email),
         language: recipientLanguage(sender, 'fr'),
       });
+      if (!left) {
+        await claim.release();
+        return sendError(reply, 503, 'Envoi d\'e-mail indisponible', { code: 'EMAIL_UNAVAILABLE' });
+      }
     } catch (error) {
       await claim.release().catch((releaseError: unknown) => logWarn(fastify.log, 'invitation resend not released', releaseError));
       throw error;
