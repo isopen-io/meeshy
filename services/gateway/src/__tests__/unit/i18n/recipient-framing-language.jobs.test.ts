@@ -209,7 +209,7 @@ describe('diffusion admin in-app — le sujet/corps descend le Prisme', () => {
           targeting: {},
           ...broadcast,
         }),
-        update: jest.fn<any>().mockResolvedValue({}),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
       user: {
         count: jest.fn<any>().mockResolvedValue(1),
@@ -301,7 +301,7 @@ describe('diffusion admin e-mail — le sujet/corps descend le Prisme', () => {
           translatedBodies: { es: 'Cuerpo ES', pt: 'Corpo PT', de: 'Inhalt DE' },
           targeting: {},
         }),
-        update: jest.fn<any>().mockResolvedValue({}),
+        updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       },
       user: {
         count: jest.fn<any>().mockResolvedValue(1),
@@ -315,7 +315,7 @@ describe('diffusion admin e-mail — le sujet/corps descend le Prisme', () => {
           }])
           .mockResolvedValue([]),
       },
-      userPreferences: { findUnique: jest.fn<any>().mockResolvedValue(null) },
+      userPreferences: { findMany: jest.fn<any>().mockResolvedValue([]) },
     } as any;
 
     const sendBroadcastEmail = jest.fn<any>().mockResolvedValue({ success: true });

@@ -32,6 +32,7 @@
  * | forme | exemple du dépôt |
  * |---|---|
  * | liaison directe | `const user = await this.prisma.user.findUnique({ select })` |
+ * | lecture rejouée | `const users = await readAgain(() => this.prisma.user.findMany({ select }), …)` |
  * | absence de `select` | `findUnique({ where })` — Prisma rend TOUS les scalaires ⇒ complet |
  * | itération | `for (const user of users)`, `users.map(deliverTo)`, `mapFanOut(users, (user) => …)` |
  * | relation | `const user = resetToken.user` avec `include: { user: { select } } }` |
@@ -670,7 +671,9 @@ const resoudreInitialiseur = (
   chemin: readonly string[],
   profondeur: number,
 ): Resolution => {
-  const init = brut.trim().replace(/^await\s+/, '');
+  // `await readAgain(() => prisma.user.findMany(…))` — la lecture rejouée d'une
+  // diffusion (#26478) : ce qu'elle charge est ce que charge sa requête.
+  const init = brut.trim().replace(/^await\s+/, '').replace(/^readAgain\s*\(\s*\(\s*\)\s*=>\s*/, '');
   const requete = /^[\w$.()\s]*\bprisma\b[\w$.]*\s*\(/.exec(init);
   if (requete !== null) {
     const ouvrante = init.indexOf('(', requete[0].length - 1);
