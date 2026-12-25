@@ -161,8 +161,8 @@ describe('aucun stockage durable (#24420)', () => {
 test('aucun module du coffre ne nomme un stockage durable ni le cache de requêtes', () => {
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const under = (folder: string) => readdirSync(join(root, folder), { recursive: true, encoding: 'utf8' }).map((name) => join(root, folder, name));
-  const files = under('lib/kernel').filter((path) => /\.tsx?$/.test(path) && !path.includes('.test.'));
-  expect(files.length).toBeGreaterThan(15);
+  const files = [...under('lib/kernel'), ...under('components/kernel'), join(root, 'routes/kernel.tsx')].filter((path) => /\.tsx?$/.test(path) && !path.includes('.test.'));
+  expect(files.length).toBeGreaterThan(25);
   for (const path of files) {
     const source = readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect([path, /localStorage|sessionStorage|indexedDB|caches\.|react-query|console\.|clipboard|showSaveFilePicker/.exec(source)?.[0]]).toEqual([path, undefined]);

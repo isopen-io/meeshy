@@ -6760,3 +6760,18 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne fait pas.** Les exemples d'un pack (`GET /publishers/:slug/shops`) ne sont pas dessinés : mesuré sur l'index du dépôt, 47 des 65 packs officiels en rayon n'ont que des films `.lottie` parmi leurs sept premiers stickers (422 exemples sur 455), et le plafond des films vivants (3 à 8 selon l'appareil) ne tient pas une liste. Il y faut une image fixe par sticker. Les mots restent « Installer » et « Retirer » ; iOS dit « Télécharger » et « Supprimer ».
 
 **Gardes.** `lib/api/sticker-packs-shop.test.ts`, `components/composer-sticker-shop-catalogue.test.tsx`, `components/composer-sticker-sheet.test.tsx`, `routes/settings-packs.test.tsx`.
+
+## D-283 — My Kernel s'ouvre sur le web, et rien de ce qu'il montre ne quitte la mémoire de l'onglet (2026-12-25, #21489, garanties de #24420)
+
+**Pourquoi.** Un élément gardé sur un iPhone s'ouvre sur le web, et l'inverse. Un navigateur n'a ni Secure Enclave ni fenêtre protégée : ce qu'on ne sait pas y garder en sécurité, on ne l'y garde pas.
+
+**Ce qui est décidé.**
+- **Mêmes formats que les apps.** OPAQUE (RFC 9807, `@serenity-kit/opaque` 1.1.0, la version de la passerelle), étirement Argon2id `memory-constrained`, HKDF-SHA256 et AES-256-GCM par WebCrypto. Les vecteurs croisés d'iOS et d'Android sont rejoués par `lib/kernel/kernel-crypto.test.ts`. Le moteur OPAQUE vit dans un Worker chargé au premier code, jamais au premier rendu.
+- **En mémoire seulement.** Clés, noms et contenus ne touchent ni IndexedDB, ni Cache Storage, ni `localStorage`, ni le cache de requêtes ; `/me/kernel` est exclu du cache du service worker. Quitter l'écran, masquer l'onglet, fermer la page, se déconnecter ou changer de compte efface tout et révoque la session serveur. Ce qui revient après est jeté.
+- **La file d'ajout survit au verrouillage.** Sur un téléphone, choisir un fichier masque l'onglet, donc referme le coffre. Elle ne tient que des références à des fichiers de l'appareil et la clé qui les scellera, jamais un contenu sorti du Kernel.
+- **Un document sans aperçu se télécharge**, au geste de la personne et averti qu'il sort du Kernel : la CSP interdit les cadres, donc le lecteur PDF du navigateur.
+- **`keepInKernel()` est la seule porte des autres écrans** (#23089, #24422, #22603) : ils remettent des octets et rien d'autre.
+
+**Ce que ce lot ne couvre pas.** Un serveur web compromis sert un client compromis ; une extension ou un appareil infecté lit ce que l'onglet lit ; le ramasse-miettes peut garder des copies d'une clé ou d'un code, et le navigateur paginer un gros contenu sur le disque. Une revue cryptographique externe reste nécessaire.
+
+**Gardes.** `lib/kernel/*.test.ts`, `components/kernel/*.test.tsx`, `lib/i18n-kernel.test.ts`.

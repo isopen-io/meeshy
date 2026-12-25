@@ -25,9 +25,19 @@ const newsOf = (payload: unknown): KernelStateNews | null => {
 
 const availability = createKernelAvailability();
 const openings = createKernelOpenings();
+// Des données d'exemple n'ont pas de coffre.
+if (apiConfig.source !== 'gateway') availability.learnAbsent();
+
+const service = createKernelService({ transport, availability, openings });
+
+/** La porte des réglages : montrée seulement si la passerelle sert le Kernel à CE compte ; ni sans session, ni sur des données d'exemple. */
+export const kernelIsServed = (): Promise<boolean> => {
+  const canAsk = apiConfig.source === 'gateway' && sessionStore.getState().session.status === 'authenticated' && globalThis.crypto?.subtle !== undefined;
+  return canAsk ? service.status().then(() => true, () => false) : Promise.resolve(false);
+};
 
 export const kernelSession: KernelSession = createKernelSession({
-  createVault: () => createKernelVault({ service: createKernelService({ transport, availability, openings }), opaque: createKernelOpaque() }),
+  createVault: () => createKernelVault({ service, opaque: createKernelOpaque() }),
   identity,
   watchIdentity: (listener) => sessionStore.subscribe(listener),
   watchState: (listener) =>
@@ -36,8 +46,13 @@ export const kernelSession: KernelSession = createKernelSession({
       socket.on(SERVER_EVENTS.KERNEL_STATE, heard);
       return () => socket.off(SERVER_EVENTS.KERNEL_STATE, heard);
     }),
-  document,
-  window,
+  // Lus à l'entrée de l'écran : importer ce module ne demande pas de page.
+  get document() {
+    return globalThis.document;
+  },
+  get window() {
+    return globalThis.window;
+  },
 });
 
 /** « Garder ces octets » : la seule porte des autres écrans. Ils attendent ici que le coffre s'ouvre, puis se rangent. */

@@ -1,3 +1,4 @@
+import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import { kernelAttemptPolicy, kernelAttemptsBeforeNextConsequence, kernelNextFailureDestroys } from '@meeshy/shared/utils/kernel-attempt-policy';
 import * as opaque from '@serenity-kit/opaque';
 
@@ -193,7 +194,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
 
   const respond = (request: KernelRequest): KernelResponse => {
     const url = new URL(request.path, 'https://kernel.test');
-    const route = url.pathname.replace('/api/v1/me/kernel', '').replace(/^\//, '');
+    const route = url.pathname.replace(meEndpoints.kernel, '').replace(/^\//, '');
     const body = request.json ?? {};
     if (options.served === false) return absent(request);
     if (route === '') return ok(status());
@@ -233,7 +234,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     /** Remplace la réponse d'une route, jusqu'à `restore`. */
     answer: (path: string, response: () => Promise<KernelResponse> | KernelResponse) => void overrides.set(path, response),
     restore: () => overrides.clear(),
-    paths: () => seen.map(({ method, path }) => `${method} ${path.replace('/api/v1/me/kernel', '')}`),
+    paths: () => seen.map(({ method, path }) => `${method} ${path.replace(meEndpoints.kernel, '')}`),
     failures: () => failures,
     setFailures: (count: number) => {
       failures = count;

@@ -44,7 +44,8 @@ export function PasswordInput({
   readonly id: string;
   readonly value: string;
   readonly onValue: (value: string) => void;
-  readonly autoComplete: 'current-password' | 'new-password';
+  /** `off` : un secret que ni le trousseau ni le navigateur ne doit proposer (le code du Kernel, #21489). */
+  readonly autoComplete: 'current-password' | 'new-password' | 'off';
   readonly placeholder?: string | undefined;
   readonly autoFocus?: boolean | undefined;
   readonly describedBy?: string | undefined;

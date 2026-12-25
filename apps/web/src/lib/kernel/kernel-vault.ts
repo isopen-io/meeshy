@@ -135,6 +135,8 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   /** Une réponse doublée par une lecture plus récente ne s'applique pas : elle rendrait l'état d'avant une création. */
   const refresh = async (): Promise<void> => {
     const read = ++lastRead;
+    // Hors d'une page sûre (http), le navigateur ne chiffre pas : le Kernel n'existe pas.
+    if (globalThis.crypto?.subtle === undefined) return patch({ phase: { kind: 'unavailable' } });
     try {
       const status = await service.status();
       if (read !== lastRead) return;
