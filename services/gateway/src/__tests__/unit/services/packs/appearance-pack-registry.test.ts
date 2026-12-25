@@ -3,7 +3,8 @@
  * `loadPackIndex` : quatre packs de fonds (14 modèles) installés comme la spec
  * le dit, un pack de bannières, un pack de contours dont l'usage est `avatar` ;
  * chaque fichier référencé existe, a la bonne empreinte et est servi ; le pack
- * d'exemple PAYANT n'existe que sous `PACK_SAMPLES=1`.
+ * d'exemple PAYANT n'est lu par aucun registre servi (#26352), et reste le jeu
+ * d'essai d'un pack à prix.
  *
  * @jest-environment node
  */
@@ -13,12 +14,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadPackIndex } from '../../../../services/packs/PackIndex';
 import { appearancePackDetail } from '../../../../services/packs/appearancePackSpec';
+import { SAMPLE_WALLPAPER_REGISTRY, loadPackIndexFrom } from '../../../helpers/pack-sample-index';
 
 const GATEWAY = resolve(__dirname, '../../../../..');
 const DESIGN = resolve(GATEWAY, '../../packages/shared/design');
 const ASSETS = join(GATEWAY, 'assets/packs');
 
-const load = (env: NodeJS.ProcessEnv = {}) => loadPackIndex([DESIGN], env, ASSETS);
+const load = () => loadPackIndex([DESIGN], ASSETS);
 
 /** Les collections Meeshy de #15158 ont leur propre bloc ; les comptes ci-dessous portent sur le catalogue qui les précède. */
 const COLLECTIONS = ['meeshy-signature', 'meeshy-vivants', 'meeshy-fonds', 'meeshy-fonds-vivants', 'meeshy-bordures', 'meeshy-bordures-vivantes'];
@@ -263,15 +265,17 @@ describe('registres d’apparence générés', () => {
     expect(pack?.downloadBytes.story).toBeGreaterThan(100_000);
   });
 
-  it('le pack d’exemple PAYANT n’est lu que sous PACK_SAMPLES=1', () => {
-    expect(index.entries('wallpaper').some((pack) => pack.slug === 'exemple-prestige')).toBe(false);
-
-    const staging = load({ PACK_SAMPLES: '1' });
-    const sample = staging.entries('wallpaper').find((pack) => pack.slug === 'exemple-prestige');
+  it('le pack d’exemple PAYANT n’est servi par aucun registre du dépôt ; posé à la place du registre des fonds, son prix et ses modèles se lisent', () => {
+    const placed = loadPackIndexFrom({ 'appearance/wallpapers/packs.json': SAMPLE_WALLPAPER_REGISTRY }, ASSETS);
+    const sample = placed.entries('wallpaper').find((pack) => pack.slug === 'exemple-prestige');
 
     expect(sample).toMatchObject({ origin: 'official', price: 20, installedByDefault: false, removable: true });
-    expect(staging.itemKeys(sample as never)).toEqual(['aurore', 'maille']);
-    expect(staging.rejected).toBe(0);
+    expect(placed.itemKeys(sample as never)).toEqual(['aurore', 'maille']);
+    expect(placed.rejected).toBe(0);
+
+    expect(index.entries('wallpaper').some((pack) => pack.slug === 'exemple-prestige')).toBe(false);
+    expect(index.entries('wallpaper').every((pack) => pack.price === undefined)).toBe(true);
+    expect([sample?.cover.src, sample?.contract.src].map((src) => index.isServedAsset(src ?? ''))).toEqual([false, false]);
   });
 
   it('chaque pack de contours illustrés ou de Noël a son pack de cadres de bannière, aux mêmes clés, au même nom, proposé par la boutique (#15553)', () => {

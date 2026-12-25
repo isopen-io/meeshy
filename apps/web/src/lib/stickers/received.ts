@@ -27,8 +27,9 @@ export const stickerKeyOf = (sticker: MessageSticker, picture: Picture): string 
 /** Seule une image jointe se dépose en bibliothèque : un sticker sans elle (glyphe emoji, gabarit seul) n'offre aucun ajout. */
 export const stickerAddable = (picture: Picture): boolean => picture !== undefined && picture.fileUrl !== '';
 
-/** Le pack d'où vient le sticker, quand son gabarit le dit (`pack.<slug>.<clé>`). */
-export const stickerPackSlugOf = (sticker: MessageSticker): string | null => parseStickerPackTemplateId(sticker.templateId)?.slug ?? null;
+/** Le pack d'où vient le sticker : celui que sa référence nomme (#23142), sinon celui que dit son gabarit (`pack.<slug>.<clé>`). */
+export const stickerPackSlugOf = (sticker: MessageSticker): string | null =>
+  sticker.ref?.kind === 'pack' ? sticker.ref.pack : (parseStickerPackTemplateId(sticker.templateId)?.slug ?? null);
 
 export function stickerInLibrary(params: {
   readonly sticker: MessageSticker;
