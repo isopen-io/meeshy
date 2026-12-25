@@ -674,10 +674,13 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     /// #22821 — la permission de garder le rendu, à l'édition et à la création.
     var setAllowKeepingCalls: [(postId: String, allowed: Bool)] = []
     var setAllowKeepingResult: Result<Bool, Error>?
+    /// Ce que la réponse attend avant d'arriver : un témoin y retient la première pour la rendre en dernier.
+    var beforeSetAllowKeepingAnswers: (@Sendable (Bool) async -> Void)?
     var createCanvasAllowKeeping: [Bool?] = []
 
     func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool {
         setAllowKeepingCalls.append((postId, allowed))
+        await beforeSetAllowKeepingAnswers?(allowed)
         return try setAllowKeepingResult?.get() ?? allowed
     }
 
