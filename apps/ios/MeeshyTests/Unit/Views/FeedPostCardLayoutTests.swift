@@ -152,6 +152,22 @@ final class PostTextFootTests: XCTestCase {
         XCTAssertEqual(PostTextFoot.line(isFoldable: false, showsTranslation: false), [])
     }
 
+    /// Sur la carte, « voir moins » ne part pas quand la version choisie tient sans repli : la marque s'y ajoute, elle
+    /// ne retire rien de ce que la carte montrait avant elle.
+    func test_foldsOnCard_anExpandedText_keepsSeeLess_evenWhenTheShownVersionIsShort() {
+        XCTAssertTrue(PostTextFoot.foldsOnCard(isTruncated: false, isExpanded: true))
+        XCTAssertTrue(PostTextFoot.foldsOnCard(isTruncated: true, isExpanded: true))
+        XCTAssertEqual(
+            PostTextFoot.line(isFoldable: PostTextFoot.foldsOnCard(isTruncated: false, isExpanded: true), showsTranslation: true),
+            [.fold, .translate]
+        )
+    }
+
+    func test_foldsOnCard_aCollapsedText_foldsOnlyWhenItIsCut() {
+        XCTAssertTrue(PostTextFoot.foldsOnCard(isTruncated: true, isExpanded: false))
+        XCTAssertFalse(PostTextFoot.foldsOnCard(isTruncated: false, isExpanded: false))
+    }
+
     // MARK: - Ce qui donne sa marque à un post
 
     private static func makeTranslation() -> SocialTranslation {
@@ -234,8 +250,10 @@ final class PostTextFootTests: XCTestCase {
         let card = try source(Self.card)
         let expanded = try XCTUnwrap(card.range(of: "MessageTextRenderer.render(effectiveContent"))
         let collapsed = try XCTUnwrap(card.range(of: "MessageTextRenderer.render(truncation.text", range: expanded.upperBound..<card.endIndex))
-        let foot = try XCTUnwrap(card.range(of: "textFoot(isFoldable: truncation.isTruncated)", range: collapsed.upperBound..<card.endIndex),
-                                 "le pied suit le texte, replié comme déplié")
+        let foot = try XCTUnwrap(
+            card.range(of: "textFoot(isFoldable: PostTextFoot.foldsOnCard(isTruncated: truncation.isTruncated, isExpanded: isTextExpanded))",
+                       range: collapsed.upperBound..<card.endIndex),
+            "le pied suit le texte, replié comme déplié, et garde « voir moins » tant que le texte est déplié")
         let references = try XCTUnwrap(card.range(of: "ReferenceNoteRow("))
         XCTAssertLessThan(foot.lowerBound, references.lowerBound, "la marque est sous le texte, avant ce qui le suit")
     }
