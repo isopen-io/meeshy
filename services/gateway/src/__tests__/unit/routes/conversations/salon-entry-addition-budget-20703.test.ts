@@ -96,7 +96,6 @@ function prismaDouble(monde: Monde) {
     conversation: {
       findUnique: jest.fn<any>(async () => ({
         id: CONV_ID, title: 'Salon', type: 'group', isActive: true, closedAt: null, communityId: COMMUNITY,
-        participants: monde.rows.filter((r) => r.isActive).map((r) => ({ ...r, user: { id: r.userId, username: 'x', role: 'USER' } })),
       })),
       update: jest.fn<any>().mockResolvedValue(undefined),
     },

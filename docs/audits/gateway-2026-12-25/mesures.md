@@ -102,6 +102,13 @@ Relevées le 2026-12-25. « `dev` » ou « avant » : le code d'avant la relectu
 | Un commentaire sur une publication de 5 000 | durée | 45 ms | 27 ms, 11 ms avec index | #26460, #26461 |
 | Supprimer un commentaire | durée | 30,2 ms | 0,7 ms avec index | #26461 |
 | Quitter une conversation | durée | 17,9 ms | 1,4 ms avec index | #26461 |
+| Départ d'un groupe de 5 000 membres | durée | 2 291 ms | 86 ms | #26473 |
+| Retrait d'un membre (5 000 membres) | durée | 2 083 ms | 85 ms | #26473 |
+| Bannissement (5 000 membres) | durée | 2 475 ms | 104 ms | #26473 |
+| Invitation dans un groupe de 5 000 membres | durée | 2 919 ms | 284 ms | #26473 |
+| Compter un échange, à chaque message (5 000 membres) | documents lus | 4 980 | 1 | #26473 |
+| « N en ligne » d'une communauté de 5 000 membres | durée | 792 ms | 136 ms | #26473 |
+| Médias « En commun » (30 000 messages) | durée | 2 207 ms | 624 ms | #26473 |
 
 
 **Le seul recul** : un retrait de commentaire isolé coûte 3 ms de plus, le prix de l'exactitude (il ne peut plus être décompté deux fois).

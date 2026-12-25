@@ -223,6 +223,7 @@ describe('la sortie d’un invité de lien est annoncée aux autres', () => {
 describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui y ont droit', () => {
   const ADMIN_USER = '507f1f77bcf86cd799439266';
   const ADMIN_PARTICIPANT = '507f1f77bcf86cd799439277';
+  const STAFF_USER = '507f1f77bcf86cd799439288';
   /** 243 vivants : au-dessus de `MEMBER_COUNT_DISPLAY_CAP` (199). */
   const REMAINING_TOTAL = 243;
 
@@ -251,14 +252,15 @@ describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui 
     (h as any).io = { to: (room: string | string[]) => chain([room].flat()), in: h.io.in };
     (h as any).emitted = emitted;
     const rows = [
-      { id: ADMIN_PARTICIPANT, userId: ADMIN_USER, role: 'admin', user: { role: 'USER' } },
-      ...Array.from({ length: REMAINING_TOTAL - 1 }, (_, i) => ({
+      { id: ADMIN_PARTICIPANT, userId: ADMIN_USER, role: 'admin' },
+      { id: '507f1f77bcf86cd799439299', userId: STAFF_USER, role: 'member' },
+      ...Array.from({ length: REMAINING_TOTAL - 2 }, (_, i) => ({
         id: `507f1f77bcf86cd7994${String(40000 + i).slice(0, 5)}`,
         userId: `507f1f77bcf86cd7994${String(50000 + i).slice(0, 5)}`,
         role: 'member',
-        user: { role: 'USER' },
       })),
     ];
+    (h.prisma as any).user = { findMany: jest.fn(async () => [{ id: STAFF_USER, role: 'MODERATOR' }]) };
     h.prisma.participant.findMany = jest.fn(async (args: any) => {
       const keys = Object.keys(args?.select ?? {});
       return rows.map((row: any) =>
@@ -300,7 +302,9 @@ describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui 
   // Le témoin de PROJECTION, qui ne subsume pas celui de VALEUR et n'en est pas
   // subsumé : il tombe même si un jour le fanout cesse de lire ces colonnes,
   // et c'est le seul instrument là où un double ne juge pas la requête.
-  it('la lecture qui alimente le fanout DEMANDE les deux titres', async () => {
+  // Le rôle de plateforme se lit dans la liste de l'équipe (#26473) : le demander
+  // par la relation cherchait chaque compte.
+  it('la lecture qui alimente le fanout DEMANDE le rang, et l’équipe de la plateforme lit l’effectif ENTIER', async () => {
     const h = projectingHarness();
 
     await endGuestSession({
@@ -311,6 +315,7 @@ describe('#23832 — au-dessus du plafond, l’effectif entier atteint ceux qui 
     });
 
     const select = (h.prisma.participant.findMany as any).mock.calls[0][0].select;
-    expect(select).toMatchObject({ id: true, userId: true, role: true, user: { select: { role: true } } });
+    expect(select).toEqual({ id: true, userId: true, role: true });
+    expect(leftTo(h, `user:${STAFF_USER}`)[0].payload.memberCount).toBe(REMAINING_TOTAL);
   });
 });

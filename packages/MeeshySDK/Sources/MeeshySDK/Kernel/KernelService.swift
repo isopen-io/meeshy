@@ -297,7 +297,7 @@ public final class KernelService: KernelServiceProviding {
     private let capabilities: GatewayCapabilityMemory
     private let openings: KernelOpenings
     /// Le compte de l'app : chacun a sa première ouverture (#22782).
-    private let account: @Sendable () async -> String?
+    private let account: @Sendable @concurrent () async -> String?
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
@@ -307,7 +307,7 @@ public final class KernelService: KernelServiceProviding {
     }
 
     init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings,
-         account: @escaping @Sendable () async -> String? = { await AuthManager.shared.activeAccountId }) {
+         account: @escaping @Sendable @concurrent () async -> String? = { await AuthManager.shared.activeAccountId }) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
