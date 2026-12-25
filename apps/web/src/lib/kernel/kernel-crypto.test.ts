@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import { failureOf } from '@/test-support/kernel-bench';
+
 import vectors from '../../../../../packages/shared/fixtures/kernel-crypto.vectors.json';
 
 import { bytesOf, decodeBase64Url, encodeBase64Url, type Bytes } from './bytes';
@@ -93,14 +95,14 @@ describe('KernelCrypto — garanties', () => {
 
   test("une DEK ne passe pas d'un élément à l'autre, ni une clé de dossier d'un dossier à l'autre", async () => {
     const [key, wrapping] = [randomKey(), randomKey()];
-    await expect(unwrapItemKey(await wrapItemKey(key, wrapping, 'A'), wrapping, 'B')).rejects.toBeInstanceOf(KernelCryptoError);
-    await expect(unwrapCategoryKey(await wrapCategoryKey(key, wrapping, 'IMAGE'), wrapping, 'VIDEO')).rejects.toBeInstanceOf(KernelCryptoError);
-    await expect(unwrapMasterKey(await wrapCategoryKey(key, wrapping, 'IMAGE'), wrapping)).rejects.toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(unwrapItemKey(await wrapItemKey(key, wrapping, 'A'), wrapping, 'B'))).toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(unwrapCategoryKey(await wrapCategoryKey(key, wrapping, 'IMAGE'), wrapping, 'VIDEO'))).toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(unwrapMasterKey(await wrapCategoryKey(key, wrapping, 'IMAGE'), wrapping))).toBeInstanceOf(KernelCryptoError);
   });
 
   test('une clé effacée ne scelle rien', async () => {
-    await expect(wrapMasterKey(new Uint8Array(32), randomKey())).rejects.toBeInstanceOf(KernelCryptoError);
-    await expect(wrapMasterKey(randomKey(), new Uint8Array(32))).rejects.toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(wrapMasterKey(new Uint8Array(32), randomKey()))).toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(wrapMasterKey(randomKey(), new Uint8Array(32)))).toBeInstanceOf(KernelCryptoError);
   });
 
   test('un contenu de deux parts revient entier ; tronqué, permuté ou altéré, il est refusé', async () => {
@@ -114,12 +116,12 @@ describe('KernelCrypto — garanties', () => {
     const opened = [await openPart(parts[0], 0, size, dek), await openPart(parts[1], 1, size, dek)];
     expect(Buffer.concat(opened).equals(Buffer.from(plain))).toBe(true);
 
-    await expect(openPart(parts[0].subarray(0, -1), 0, size, dek)).rejects.toBeInstanceOf(KernelCryptoError);
-    await expect(openPart(parts[0], 0, 7 * SEGMENT_SIZE, dek)).rejects.toBeInstanceOf(KernelCryptoError);
-    await expect(openPart(parts[1], 0, 5, dek)).rejects.toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(openPart(parts[0].subarray(0, -1), 0, size, dek))).toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(openPart(parts[0], 0, 7 * SEGMENT_SIZE, dek))).toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(openPart(parts[1], 0, 5, dek))).toBeInstanceOf(KernelCryptoError);
     const altered = bytesOf(parts[1]);
     altered[20] = (altered[20] ?? 0) ^ 1;
-    await expect(openPart(altered, 1, size, dek)).rejects.toBeInstanceOf(KernelCryptoError);
+    expect(await failureOf(openPart(altered, 1, size, dek))).toBeInstanceOf(KernelCryptoError);
   });
 
   test('un contenu vide garde un segment', async () => {

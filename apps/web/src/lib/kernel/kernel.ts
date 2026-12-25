@@ -1,0 +1,44 @@
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+
+import { currentCredential, sessionRenewal } from '../api/client';
+import { apiConfig } from '../api/config';
+import { sessionIdentityKey, sessionStore } from '../api/session';
+import { watchRealtime } from '../api/watch-realtime';
+
+import { createKernelAvailability } from './kernel-availability';
+import type { KernelIncoming } from './kernel-incoming';
+import { createKernelOpenings } from './kernel-openings';
+import { createKernelService } from './kernel-service';
+import { createKernelSession, type KernelSession } from './kernel-session';
+import { createKernelTransport, type KernelTransport } from './kernel-transport';
+import { createKernelVault, type KernelStateNews } from './kernel-vault';
+import { createKernelOpaque } from './opaque-port';
+
+const identity = (): string | null => sessionIdentityKey(sessionStore.getState().session);
+
+const transport: KernelTransport = createKernelTransport({ base: apiConfig.base, credential: currentCredential, identity, renewal: sessionRenewal });
+
+const newsOf = (payload: unknown): KernelStateNews | null => {
+  if (typeof payload !== 'object' || payload === null || !('reason' in payload) || typeof payload.reason !== 'string') return null;
+  return { reason: payload.reason, origin: 'origin' in payload && typeof payload.origin === 'string' ? payload.origin : undefined };
+};
+
+const availability = createKernelAvailability();
+const openings = createKernelOpenings();
+
+export const kernelSession: KernelSession = createKernelSession({
+  createVault: () => createKernelVault({ service: createKernelService({ transport, availability, openings }), opaque: createKernelOpaque() }),
+  identity,
+  watchIdentity: (listener) => sessionStore.subscribe(listener),
+  watchState: (listener) =>
+    watchRealtime((socket) => {
+      const heard = (payload: unknown): void => listener(newsOf(payload));
+      socket.on(SERVER_EVENTS.KERNEL_STATE, heard);
+      return () => socket.off(SERVER_EVENTS.KERNEL_STATE, heard);
+    }),
+  document,
+  window,
+});
+
+/** « Garder ces octets » : la seule porte des autres écrans. Ils attendent ici que le coffre s'ouvre, puis se rangent. */
+export const keepInKernel = (incoming: readonly KernelIncoming[]): void => kernelSession.adding.add(incoming);

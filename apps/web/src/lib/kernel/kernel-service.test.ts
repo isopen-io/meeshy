@@ -12,7 +12,7 @@ import { decodeStatus, KernelUnreadable } from './kernel-wire';
 const refusal = (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => (error instanceof KernelRefused ? error.refusal : error));
 
 describe('les refus du Kernel', () => {
-  test.each([
+  const refused = [
     [401, { code: 'KERNEL_WRONG_CODE' }, 'account-expired'],
     [503, { code: 'KERNEL_UNAVAILABLE' }, 'unavailable'],
     [404, { code: 'KERNEL_NO_VAULT' }, 'no-vault'],
@@ -27,9 +27,12 @@ describe('les refus du Kernel', () => {
     [400, {}, 'invalid'],
     [500, {}, 'server'],
     [429, {}, 'server'],
-  ] as const)('%i %j ⇒ %s', (status, body, kind) => {
-    expect(refusalOf(status, body, { erasing: false }).kind).toBe(kind);
-  });
+  ] as const;
+  for (const [status, body, kind] of refused) {
+    test(`${String(status)} ${JSON.stringify(body)} ⇒ ${kind}`, () => {
+      expect(refusalOf(status, body, { erasing: false }).kind).toBe(kind);
+    });
+  }
 
   test('un 429 sans code, en effaçant, parle du mot de passe', () => {
     expect(refusalOf(429, {}, { erasing: true }).kind).toBe('too-many-attempts');
@@ -104,7 +107,7 @@ describe('l’état servi', () => {
   });
 
   test('un état inconnu est illisible, jamais deviné', () => {
-    expect(() => decodeStatus({ state: 'FROZEN' })).toThrow(KernelUnreadable);
+    expect(() => decodeStatus({ state: 'FROZEN' })).toThrow('unreadable');
   });
 });
 

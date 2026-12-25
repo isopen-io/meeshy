@@ -1,0 +1,474 @@
+import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { createStore, type StoreApi } from 'zustand/vanilla';
+
+import { wipe, type Bytes } from './bytes';
+import { doorMode, doorTarget, proveDoor, proveFolders, proveReturned, withKey, wrapDoor, type KernelCodeDoor } from './kernel-code-door';
+import { kek, ownCategoryWrappingKey, randomKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey } from './kernel-crypto';
+import { createKernelKeyRing, type KernelKeys } from './kernel-key-ring';
+import {
+  createCategoryGrace,
+  createOwnEchoes,
+  KernelCategoryClosed,
+  KernelLeftDuringOperation,
+  newOrigin,
+  phaseOf,
+  problemOf,
+  type KernelCreateOutcome,
+  type KernelLockInfo,
+  type KernelPhase,
+  type KernelProblem,
+  type KernelUnlockOutcome,
+} from './kernel-laws';
+import { createKernelLibrary, EMPTY_LIBRARY, type KernelLibrary, type KernelLibraryState } from './kernel-library';
+import type { KernelOpaque } from './kernel-opaque';
+import { KernelRefused, mayHaveBeenApplied, type KernelRefusal } from './kernel-refusal';
+import type { KernelCodeChange, KernelService } from './kernel-service';
+import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCategoryMode, type KernelCodeKind, type KernelCodeProof, type KernelGrant, type KernelStatus } from './kernel-wire';
+
+export type KernelVaultState = {
+  readonly phase: KernelPhase;
+  readonly status: KernelStatus | null;
+  /** Avance à chaque état posé, même identique : l'échec que l'essai vient de rendre prime jusque-là. */
+  readonly statusReads: number;
+  readonly readable: readonly KernelCategory[];
+  readonly expiresAt: number | null;
+  readonly library: KernelLibraryState;
+  readonly isWorking: boolean;
+  readonly createdWhileLeaving: boolean;
+  readonly creationUnconfirmed: boolean;
+};
+
+export type KernelStateNews = { readonly reason: string; readonly origin?: string | undefined };
+export type KernelAttemptsRead = { readonly kind: 'rows'; readonly rows: readonly KernelAttemptRow[] } | { readonly kind: 'failed'; readonly problem: KernelProblem };
+export type KernelOwnCodes = ReadonlyMap<KernelCategory, string>;
+
+export type KernelVault = {
+  readonly store: StoreApi<KernelVaultState>;
+  readonly library: KernelLibrary;
+  now(): number;
+  mode(category: KernelCategory): KernelCategoryMode;
+  isReadable(category: KernelCategory): boolean;
+  refresh(): Promise<void>;
+  create(code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome>;
+  unlock(code: string, category?: KernelCategory | null): Promise<KernelUnlockOutcome>;
+  /** Clés et clair effacés AVANT le retour, session serveur révoquée dans la foulée. */
+  leave(): Promise<void>;
+  lock(): Promise<void>;
+  hidden(): void;
+  shown(): void;
+  stateChanged(news: KernelStateNews | null): void;
+  /** À l'échéance d'une session, d'une pause ou de la minute d'un dossier. */
+  tick(): void;
+  categoryEntered(category: KernelCategory): void;
+  categoryLeft(category: KernelCategory): void;
+  nextGraceDeadline(): number | null;
+  changeVaultCode(code: string, codeKind: KernelCodeKind): Promise<KernelProblem | null>;
+  setOwnCode(code: string, category: KernelCategory): Promise<KernelProblem | null>;
+  removeOwnCode(category: KernelCategory): Promise<KernelProblem | null>;
+  /** Les codes propres choisis à la création ; rend ceux qui n'ont PAS pu être posés. */
+  applyOwnCodes(codes: KernelOwnCodes): Promise<KernelOwnCodes>;
+  attempts(): Promise<KernelAttemptsRead>;
+  destroy(accountPassword: string): Promise<KernelProblem | null>;
+};
+
+const HOUR_MS = 3_600_000;
+
+const INITIAL: KernelVaultState = {
+  phase: { kind: 'loading' },
+  status: null,
+  statusReads: 0,
+  readable: [],
+  expiresAt: null,
+  library: EMPTY_LIBRARY,
+  isWorking: false,
+  createdWhileLeaving: false,
+  creationUnconfirmed: false,
+};
+
+const eraseKeys = ({ masterKey, categories }: KernelKeys): void => wipe(masterKey, ...categories.values());
+
+/** La clé maîtresse puis chaque dossier qui hérite ; un échec efface ce qui a déjà été déchiffré. */
+async function unwrapAll(exportKey: Bytes, wrappedMasterKey: string, grant: KernelGrant): Promise<KernelKeys> {
+  const masterKey = await withKey(await kek(exportKey, VAULT), (wrapping) => unwrapMasterKey(wrappedMasterKey, wrapping));
+  const categories = new Map<KernelCategory, Bytes>();
+  try {
+    for (const { category, mode, wrappedKey } of grant.categories) {
+      if (mode === 'INHERITED' && wrappedKey !== null) categories.set(category, await unwrapCategoryKey(wrappedKey, masterKey, category));
+    }
+  } catch (error) {
+    eraseKeys({ masterKey, categories });
+    throw error;
+  }
+  return { masterKey, categories };
+}
+
+/**
+ * Le coffre (conception § 3.2) : OPAQUE, AES-GCM et les routes, même règles que `KernelVaultModel` d'iOS et `KernelVault`
+ * d'Android. Les clés et tout manifeste déchiffré vivent EN MÉMOIRE et s'effacent dès qu'on sort : écran quitté, onglet
+ * masqué, compte changé, session échue, ou `kernel:state` venu d'ailleurs. Il n'y a pas de délai de verrouillage.
+ */
+export function createKernelVault(params: { readonly service: KernelService; readonly opaque: KernelOpaque; readonly now?: () => number }): KernelVault {
+  const { service, opaque } = params;
+  const now = params.now ?? Date.now;
+  const store = createStore<KernelVaultState>(() => INITIAL);
+  const ring = createKernelKeyRing();
+  const echoes = createOwnEchoes();
+  const grace = createCategoryGrace();
+  let isAway = false;
+  let working = 0;
+  let lastRead = 0;
+
+  const patch = (change: Partial<KernelVaultState>): void => store.setState(change);
+  const publishKeys = (): void => patch({ readable: ring.readable(), expiresAt: ring.expiresAt() });
+
+  const busy = async <T>(work: () => Promise<T>): Promise<T> => {
+    working += 1;
+    patch({ isWorking: true });
+    try {
+      return await work();
+    } finally {
+      working -= 1;
+      patch({ isWorking: working > 0 });
+    }
+  };
+
+  /** Une réponse doublée par une lecture plus récente ne s'applique pas : elle rendrait l'état d'avant une création. */
+  const refresh = async (): Promise<void> => {
+    const read = ++lastRead;
+    try {
+      const status = await service.status();
+      if (read !== lastRead) return;
+      const phase = phaseOf(status, ring.isOpen(), now());
+      // Détruit ou mis en pause depuis un autre appareil : aucune clé ne survit à un coffre qui n'est plus ouvert.
+      if (phase.kind !== 'open' && ring.isOpen()) void leave();
+      store.setState((state) => ({ status, statusReads: state.statusReads + 1, phase }));
+    } catch (error) {
+      if (read !== lastRead) return;
+      if (error instanceof KernelRefused && error.refusal.kind === 'unavailable') {
+        if (ring.isOpen()) void leave();
+        return patch({ phase: { kind: 'unavailable' } });
+      }
+      store.setState(({ phase }) => (phase.kind === 'loading' || phase.kind === 'failed' ? { phase: { kind: 'failed', problem: problemOf(error) } } : {}));
+    }
+  };
+
+  const revoke = (token: string): Promise<void> => service.lock(token).catch(() => undefined);
+
+  /** Efface toute clé et tout manifeste déchiffré ; rend le jeton à révoquer. */
+  const forgetKeys = (): string | null => {
+    const token = ring.forget();
+    grace.reset();
+    library.forget();
+    opaque.close();
+    store.setState(({ phase }) => ({ readable: [], expiresAt: null, library: EMPTY_LIBRARY, phase: phase.kind === 'open' ? { kind: 'loading' } : phase }));
+    return token;
+  };
+
+  const leave = async (): Promise<void> => {
+    const token = forgetKeys();
+    if (token !== null) await revoke(token);
+  };
+  const lock = async (): Promise<void> => {
+    await leave();
+    await refresh();
+  };
+
+  /** Une session échue ici l'est peut-être pas là-bas : on SORT, révocation comprise. */
+  const session = (): string => {
+    const token = ring.session(now());
+    if (token !== null) return token;
+    if (ring.isOpen()) void lock();
+    throw new KernelRefused({ kind: 'session-required' });
+  };
+
+  const masterKeyOf = (): Bytes => {
+    const key = ring.masterKey();
+    if (key === null) throw new KernelRefused({ kind: 'session-required' });
+    return key;
+  };
+  const categoryKeyOf = (category: KernelCategory): Bytes => {
+    const key = ring.categoryKey(category);
+    if (key === null) throw new KernelCategoryClosed();
+    return key;
+  };
+
+  const handle = (error: unknown): KernelProblem => {
+    if (error instanceof KernelLeftDuringOperation) return 'locked';
+    if (error instanceof KernelRefused && error.refusal.kind === 'session-required' && ring.isOpen()) void lock();
+    return problemOf(error);
+  };
+
+  const servedCategory = (category: KernelCategory) => store.getState().status?.categories.find((row) => row.category === category);
+  const mode = (category: KernelCategory): KernelCategoryMode => servedCategory(category)?.mode ?? 'INHERITED';
+
+  const library = createKernelLibrary(service, {
+    epoch: ring.epoch,
+    now,
+    session,
+    categoryKey: categoryKeyOf,
+    isReadable: ring.isReadable,
+    servedCount: (category) => servedCategory(category)?.itemCount ?? null,
+    state: () => store.getState().library,
+    publish: (change) => store.setState((state) => ({ library: change(state.library) })),
+    refresh,
+    handle,
+    working: busy,
+  });
+
+  const adopt = (startedAt: number, grant: KernelGrant, keys: KernelKeys): boolean => {
+    const adoption = isAway ? null : ring.adopt(startedAt, { token: grant.sessionToken, expiresAt: grant.expiresAt }, keys);
+    eraseKeys(keys);
+    if (adoption === null) return false;
+    if (adoption.previous !== null) void revoke(adoption.previous);
+    patch({ readable: ring.readable(), expiresAt: ring.expiresAt(), phase: { kind: 'open' }, createdWhileLeaving: false, creationUnconfirmed: false });
+    return true;
+  };
+
+  // Création
+
+  const propose = async (code: string, codeKind: KernelCodeKind, keys: KernelKeys) => {
+    const door: KernelCodeDoor = { category: null, key: keys.masterKey, masterKey: keys.masterKey };
+    const registration = await opaque.startRegistration(code);
+    const started = await service.setupStart(registration.request);
+    const finished = await opaque.finishRegistration(code, registration.state, started.registrationResponse);
+    const wrappedMasterKey = await withKey(finished.exportKey, (exportKey) => wrapDoor(door, exportKey));
+    const categories = await Promise.all([...keys.categories].map(async ([category, key]) => ({ category, wrappedKey: await wrapCategoryKey(key, keys.masterKey, category) })));
+    const proposal = { registrationRecord: finished.record, wrappedMasterKey, categories, epoch: started.epoch, codeKind };
+    const login = await opaque.startLogin(code);
+    const trial = await service.setupTrial(proposal, login.request);
+    if (trial === null) return { proposal, proof: null };
+    const proof = await proveDoor({ door, trial, code, state: login.state, opaque });
+    await proveFolders(trial, keys.categories, keys.masterKey);
+    return { proposal, proof };
+  };
+
+  const create = (code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome> =>
+    busy(async () => {
+      if (isAway) return 'failed';
+      const startedAt = ring.epoch();
+      const keys: KernelKeys = { masterKey: randomKey(), categories: new Map(KERNEL_FOLDER_ORDER.map((category) => [category, randomKey()])) };
+      const origin = newOrigin();
+      let finishSent = false;
+      try {
+        const { proposal, proof } = await propose(code, codeKind, keys);
+        if (ring.epoch() !== startedAt) return 'failed';
+        echoes.expect('created', origin, now());
+        finishSent = true;
+        const grant = await service.setupFinish(proposal, origin, proof);
+        const adopted = adopt(startedAt, grant, keys);
+        if (!adopted) {
+          await revoke(grant.sessionToken);
+          patch({ createdWhileLeaving: true });
+        }
+        await refresh();
+        return adopted ? 'created' : 'created-but-locked';
+      } catch (error) {
+        const lost = finishSent && mayHaveBeenApplied(error);
+        if (!lost) echoes.cancel(origin);
+        else patch({ creationUnconfirmed: !echoes.wasAbsorbed(origin) });
+        return lost ? 'unconfirmed' : 'failed';
+      } finally {
+        eraseKeys(keys);
+      }
+    });
+
+  // Ouverture
+
+  const outcomeOf = async (refusal: KernelRefusal): Promise<KernelUnlockOutcome> => {
+    await refresh();
+    if (refusal.kind === 'locked') return { kind: 'paused', until: refusal.until ?? now() + HOUR_MS };
+    if (refusal.kind === 'destroyed') return { kind: 'destroyed' };
+    if (refusal.kind !== 'wrong-code') return { kind: 'failed', problem: problemOf(new KernelRefused(refusal)) };
+    const { failure } = refusal;
+    if (failure.destroyed) return { kind: 'destroyed' };
+    if (failure.lockedUntil !== null && failure.lockedUntil > now()) return { kind: 'paused', until: failure.lockedUntil };
+    const plan = kernelAttemptsBeforeNextConsequence(failure.consecutiveFailures);
+    const info: KernelLockInfo = {
+      failures: failure.consecutiveFailures,
+      attemptsBeforeNextConsequence: failure.attemptsBeforeNextConsequence,
+      nextConsequenceIsDestroy: plan.consequence === 'destroy',
+      nextPauseMs: plan.lockForMs,
+      nextFailureDestroys: failure.nextFailureDestroys,
+    };
+    return { kind: 'wrong', info };
+  };
+
+  const openCategory = async (startedAt: number, grant: KernelGrant, exportKey: Bytes, category: KernelCategory): Promise<boolean> => {
+    const wrapped = grant.categories.find((row) => row.category === category)?.wrappedKey ?? null;
+    if (wrapped === null) return false;
+    const key = await withKey(masterKeyOf(), async (masterKey) =>
+      withKey(await ownCategoryWrappingKey(masterKey, exportKey, category), (wrapping) => unwrapCategoryKey(wrapped, wrapping, category)),
+    );
+    const added = await withKey(key, async (opened) => ring.addCategory(startedAt, category, opened, grant.expiresAt));
+    if (added) publishKeys();
+    return added;
+  };
+
+  const openWith = async (startedAt: number, grant: KernelGrant, exportKey: Bytes, category: KernelCategory | null): Promise<boolean> => {
+    if (category !== null) return openCategory(startedAt, grant, exportKey, category);
+    if (grant.wrappedMasterKey === null) return false;
+    return adopt(startedAt, grant, await unwrapAll(exportKey, grant.wrappedMasterKey, grant));
+  };
+
+  /** L'accord reçu et aussitôt perdu ne laisse pas de session ouverte chez la passerelle. */
+  const unlock = (code: string, category: KernelCategory | null = null): Promise<KernelUnlockOutcome> =>
+    busy(async () => {
+      if (isAway) return { kind: 'failed', problem: 'locked' };
+      const startedAt = ring.epoch();
+      const held = category === null ? null : ring.session(now());
+      let orphan: string | null = null;
+      try {
+        const login = await opaque.startLogin(code);
+        const started = await service.unlockStart(category ?? VAULT, login.request, held);
+        const done = await opaque.finishLogin(code, login.state, started.loginResponse);
+        if (done === null) return outcomeOf(await service.unlockAbort(started.loginId));
+        const opened = await withKey(done.exportKey, async (exportKey) => {
+          const grant = await service.unlockFinish(started.loginId, done.finishRequest, held);
+          orphan = grant.sessionToken === held ? null : grant.sessionToken;
+          return ring.epoch() === startedAt && (await openWith(startedAt, grant, exportKey, category));
+        });
+        if (opened) orphan = null;
+        await refresh();
+        return opened ? { kind: 'opened' } : { kind: 'failed', problem: 'locked' };
+      } catch (error) {
+        return error instanceof KernelRefused ? outcomeOf(error.refusal) : { kind: 'failed', problem: ring.epoch() === startedAt ? problemOf(error) : 'locked' };
+      } finally {
+        if (orphan !== null) await revoke(orphan);
+      }
+    });
+
+  // Codes
+
+  const finishChange = async (change: KernelCodeChange, reason: string, options: { readonly session: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }) => {
+    // Sortir du Kernel pendant l'essai l'arrête là : l'ancien code reste.
+    if (ring.session(now()) !== options.session) throw new KernelLeftDuringOperation();
+    const origin = newOrigin();
+    echoes.expect(reason, origin, now());
+    try {
+      await service.codeFinish(change, { ...options, origin });
+    } catch (error) {
+      echoes.cancel(origin);
+      throw error;
+    }
+  };
+
+  /** Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste. */
+  const pose = async (door: KernelCodeDoor, code: string, codeKind: KernelCodeKind | null): Promise<void> => {
+    const token = session();
+    const registration = await opaque.startRegistration(code);
+    const response = await service.codeStart(doorTarget(door), registration.request, token);
+    const finished = await opaque.finishRegistration(code, registration.state, response);
+    const wrappedKey = await withKey(finished.exportKey, (exportKey) => wrapDoor(door, exportKey));
+    const change: KernelCodeChange = { target: doorTarget(door), mode: doorMode(door), registrationRecord: finished.record, wrappedKey };
+    const login = await opaque.startLogin(code);
+    const trial = await service.codeTrial(change, login.request, token);
+    const proof = trial === null ? null : await proveDoor({ door, trial, code, state: login.state, opaque });
+    await finishChange(change, door.category === null ? 'code-changed' : 'category-code-changed', { session: token, proof, codeKind });
+  };
+
+  const attempt = (work: () => Promise<void>): Promise<KernelProblem | null> =>
+    busy(async () => {
+      try {
+        await work();
+        await refresh();
+        return null;
+      } catch (error) {
+        return handle(error);
+      }
+    });
+
+  const changeVaultCode = (code: string, codeKind: KernelCodeKind) =>
+    attempt(() => withKey(masterKeyOf(), (masterKey) => pose({ category: null, key: masterKey, masterKey }, code, codeKind)));
+
+  const setOwnCode = (code: string, category: KernelCategory) =>
+    attempt(() => withKey(masterKeyOf(), (masterKey) => withKey(categoryKeyOf(category), (key) => pose({ category, key, masterKey }, code, null))));
+
+  const removeOwnCode = (category: KernelCategory) =>
+    attempt(async () => {
+      const token = session();
+      const { change, proof } = await withKey(masterKeyOf(), (masterKey) =>
+        withKey(categoryKeyOf(category), async (key) => {
+          const wrapped: KernelCodeChange = { target: category, mode: 'INHERITED', registrationRecord: null, wrappedKey: await wrapCategoryKey(key, masterKey, category) };
+          const trial = await service.codeTrial(wrapped, '', token);
+          return { change: wrapped, proof: trial === null ? null : await proveReturned(trial, category, key, masterKey) };
+        }),
+      );
+      await finishChange(change, 'category-code-changed', { session: token, proof, codeKind: null });
+    });
+
+  const closeCategories = (categories: readonly KernelCategory[]): void => {
+    ring.close(categories);
+    store.setState(({ library: { entries, listing } }) => ({
+      library: {
+        entries: Object.fromEntries(Object.entries(entries).filter(([category]) => !categories.some((closed) => closed === category))),
+        listing: listing.filter((category) => !categories.includes(category)),
+      },
+    }));
+    publishKeys();
+  };
+
+  return {
+    store,
+    library,
+    now,
+    mode,
+    isReadable: ring.isReadable,
+    refresh,
+    create,
+    unlock,
+    leave,
+    lock,
+    hidden() {
+      isAway = true;
+      if (ring.isOpen() || working > 0) void lock();
+    },
+    shown() {
+      isAway = false;
+      void refresh();
+    },
+    stateChanged(news) {
+      if (news !== null && echoes.absorb(news.reason, news.origin, now())) {
+        if (news.reason === 'created') patch({ creationUnconfirmed: false });
+        return;
+      }
+      void lock();
+    },
+    tick() {
+      const until = ring.expiresAt();
+      if (until !== null && until <= now()) return void lock();
+      const expired = grace.takeExpired(now());
+      if (expired.length > 0) closeCategories(expired);
+      const { phase, status } = store.getState();
+      if (phase.kind !== 'paused' || phase.until > now() || status === null) return;
+      patch({ phase: phaseOf(status, ring.isOpen(), now()) });
+      void refresh();
+    },
+    categoryEntered: grace.entered,
+    categoryLeft(category) {
+      if (mode(category) === 'OWN_CODE' && ring.isReadable(category)) grace.left(category, now());
+    },
+    nextGraceDeadline: grace.nextDeadline,
+    changeVaultCode,
+    setOwnCode,
+    removeOwnCode,
+    async applyOwnCodes(codes) {
+      const remaining = new Map(codes);
+      for (const [category, code] of codes) {
+        if (ring.isOpen() && (await setOwnCode(code, category)) === null) remaining.delete(category);
+      }
+      return remaining;
+    },
+    async attempts() {
+      try {
+        return { kind: 'rows', rows: await service.attempts(session()) };
+      } catch (error) {
+        return { kind: 'failed', problem: handle(error) };
+      }
+    },
+    destroy: (accountPassword) =>
+      attempt(async () => {
+        await service.destroy(accountPassword);
+        forgetKeys();
+      }),
+  };
+}

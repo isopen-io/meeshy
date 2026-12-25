@@ -278,8 +278,10 @@ describe('une réponse de l’annuaire chiffré ne va JAMAIS dans le cache du se
 
 /** My Kernel (#24420) : ses clés enveloppées et ses parts scellées ne restent pas sur le disque du poste. */
 describe('My Kernel ne se range pas', () => {
-  test.each(['/api/v1/me/kernel', '/api/v1/me/kernel/items?category=IMAGE&limit=60', '/api/v1/me/kernel/items/64b0/parts/0', '/api/v1/me/kernel/attempts?interrupted=1'])('%s', (path) => {
-    expect(apiResponseMayBeCached(path)).toBe(false);
+  test('le statut, les manifestes scellés, les parts et le journal sont exclus', () => {
+    for (const path of ['/api/v1/me/kernel', '/api/v1/me/kernel/items?category=IMAGE&limit=60', '/api/v1/me/kernel/items/64b0/parts/0', '/api/v1/me/kernel/attempts?interrupted=1']) {
+      expect(apiResponseMayBeCached(path)).toBe(false);
+    }
   });
 
   test('le reste de `/me` se garde', () => {

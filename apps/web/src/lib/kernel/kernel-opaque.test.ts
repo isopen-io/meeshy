@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import * as opaque from '@serenity-kit/opaque';
 
+import { failureOf } from '@/test-support/kernel-bench';
+
 import { KernelOpaqueFailed, answerOpaque, createKernelOpaque, type KernelOpaqueWorker } from './opaque-port';
 import type { KernelOpaqueReply } from './kernel-opaque';
 import { opaqueEngine } from './opaque-engine';
@@ -43,7 +45,8 @@ describe('OPAQUE du web', () => {
 
   test('une réponse malformée lève : jamais un essai compté', async () => {
     const login = await opaqueEngine.startLogin('correct-horse-7');
-    await expect(opaqueEngine.finishLogin('correct-horse-7', login.state, 'A'.repeat(428))).rejects.toBeDefined();
+    expect(await failureOf(opaqueEngine.finishLogin('correct-horse-7', login.state, 'A'.repeat(428)))).toBeDefined();
+    expect(await failureOf(opaqueEngine.finishLogin('correct-horse-7', login.state, 'A'.repeat(428)))).not.toBeNull();
   });
 
   test("l'identité du serveur et l'étirement font partie du contrat : un autre réglage refuse un code juste", async () => {

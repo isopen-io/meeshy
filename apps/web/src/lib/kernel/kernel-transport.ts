@@ -71,23 +71,29 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
     }
   };
 
+  /** Se déconnecter efface le crédential AVANT que la révocation du coffre ne parte : elle parle au nom du compte qui l'a ouvert. */
+  let opener: { readonly identity: string | null; readonly credential: Credential | null } = { identity: null, credential: null };
+
   return async (request) => {
     const asked = options.identity();
+    if (request.keepalive === true) return attempt(request, opener.identity === asked ? options.credential() : opener.credential);
     const sameAccount = (): void => {
       if (options.identity() !== asked) throw new KernelRefused({ kind: 'account-expired' });
     };
-    if (request.keepalive !== true && options.renewal?.isDue() === true) {
+    if (options.renewal?.isDue() === true) {
       await options.renewal.ensureFresh();
       sameAccount();
     }
     const credential = options.credential();
+    opener = { identity: asked, credential };
     const response = await attempt(request, credential);
-    if (request.keepalive === true) return response;
     sameAccount();
     if (response.status !== 401 || credential?.kind !== 'registered' || options.renewal === undefined) return response;
     if ((await options.renewal.renewAfterRefusal(credential.token)) !== 'renewed') return response;
     sameAccount();
-    const replayed = await attempt(request, options.credential());
+    const renewed = options.credential();
+    opener = { identity: asked, credential: renewed };
+    const replayed = await attempt(request, renewed);
     sameAccount();
     return replayed;
   };
