@@ -12,6 +12,7 @@ import {
   SEND_CONTENT_COLUMNS,
   SEND_CONTENT_KINDS,
   inlineVideoOf,
+  mintsTrackedLink,
   planSendContent,
   sendContentCardRatio,
   sendContentChoices,
@@ -174,6 +175,52 @@ describe('« Lui envoyer un contenu » : l envoi', () => {
   test('jamais vers soi-même', () => {
     const planned = planSendContent({ post: post({ id: 'p1' }), person: { id: 'me', name: 'Moi' }, viewerId: 'me' });
     expect(planned).toEqual({ ok: false, error: { kind: 'self-target' } });
+  });
+});
+
+describe('« Lui envoyer un contenu » : le lien suivi frappé (#20245)', () => {
+  test('une publication et un réel se frappent, sans égard à la casse ; une story et une humeur jamais', () => {
+    expect(mintsTrackedLink('POST')).toBe(true);
+    expect(mintsTrackedLink('REEL')).toBe(true);
+    expect(mintsTrackedLink('post')).toBe(true);
+    expect(mintsTrackedLink('reel')).toBe(true);
+    expect(mintsTrackedLink('STORY')).toBe(false);
+    expect(mintsTrackedLink('story')).toBe(false);
+    expect(mintsTrackedLink('STATUS')).toBe(false);
+    expect(mintsTrackedLink('')).toBe(false);
+    expect(mintsTrackedLink('MOOD')).toBe(false);
+  });
+
+  test('avec `url` frappée, l’étape texte et le payload portent le `shortUrl`, le type est gardé', () => {
+    const shortUrl = 'https://meeshy.me/l/abc123';
+    const publication = planSendContent({ post: post({ id: 'p1', content: 'Coucher de soleil' }), person: { id: 'leo', name: 'Léo' }, viewerId: 'me', url: shortUrl });
+    expect(publication.ok).toBe(true);
+    if (publication.ok) {
+      expect(publication.entries[0]?.steps[1]).toEqual({ kind: 'text', text: shortUrl });
+      expect(publication.payload).toMatchObject({ kind: 'publication', postId: 'p1', postType: 'POST', url: shortUrl });
+    }
+    const reel = planSendContent({ post: post({ id: 'r1', type: 'REEL', media: [video] }), person: { id: 'leo', name: 'Léo' }, viewerId: 'me', url: shortUrl });
+    expect(reel.ok).toBe(true);
+    if (reel.ok) {
+      expect(reel.entries[0]?.steps[1]).toEqual({ kind: 'text', text: shortUrl });
+      expect(reel.payload).toMatchObject({ kind: 'publication', postId: 'r1', postType: 'REEL', url: shortUrl });
+    }
+  });
+
+  test('sans `url`, l’adresse canonique par nature part (réel et story compris)', () => {
+    const reel = planSendContent({ post: post({ id: 'r1', type: 'REEL', media: [video] }), person: { id: 'leo', name: 'Léo' }, viewerId: 'me' });
+    expect(reel.ok).toBe(true);
+    if (reel.ok) {
+      expect(reel.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/reel/r1' });
+      expect(reel.payload).toMatchObject({ url: 'https://meeshy.me/reel/r1' });
+    }
+    const [mine] = sendContentChoices({ kind: 'story', posts: [], stories: [story({ id: 's1' })] });
+    const sent = mine === undefined ? null : planSendContent({ post: mine, person: { id: 'leo', name: 'Léo' }, viewerId: 'me' });
+    expect(sent?.ok).toBe(true);
+    if (sent?.ok) {
+      expect(sent.entries[0]?.steps[1]).toEqual({ kind: 'text', text: 'https://meeshy.me/story/s1' });
+      expect(sent.payload).toMatchObject({ url: 'https://meeshy.me/story/s1' });
+    }
   });
 });
 
