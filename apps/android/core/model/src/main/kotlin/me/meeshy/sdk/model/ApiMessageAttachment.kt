@@ -117,7 +117,9 @@ data class ApiMessageAttachment(
     // ── Protection PAR PIÈCE : vue unique / flou / bitfield (voir AttachmentProtection) ──
     @Serializable(with = ProtectionBooleanSerializer::class)
     val isViewOnce: Boolean? = null,
+    @Serializable(with = ServedCountSerializer::class)
     val maxViewOnceCount: Int? = null,
+    @Serializable(with = ServedCountSerializer::class)
     val viewOnceCount: Int? = null,
     @Serializable(with = ProtectionBooleanSerializer::class)
     val isBlurred: Boolean? = null,
