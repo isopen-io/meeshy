@@ -59,13 +59,11 @@ Faible. Les suites de la liste ont un double `participant.findMany` : il doit re
 
 ## lecture-2 · Pour afficher 30 aperçus, la liste charge tous les messages et tous les membres des 30 conversations : un `take` imbriqué est appliqué en mémoire
 
-**Gravité** : critique · **Effort** : M · **État au 2026-12-25** : en partie corrigé (f2b6e457509) · **Issue** : #26456
+**Gravité** : critique · **Effort** : M · **État au 2026-12-25** : corrigé (74e484aa99a) · **Issue** : #26456
 
 **Où** : `src/routes/conversations/core-selects.ts:372`, `src/routes/conversations/core-selects.ts:388`, `src/routes/conversations/core-selects.ts:403`, `src/routes/conversations/core-list.ts:293`, `src/routes/conversations/search.ts:168`, `src/routes/conversations/search.ts:194`, `src/routes/users/preferences.ts:231`
 
-**Vérifié dans le code** : La liste (core-list.ts:282) et la recherche (search.ts:243) lisent un aperçu par conversation et 200 membres au plus, via utils/list-rows.ts:64-65. Mais routes/users/preferences.ts:231-234 garde le `take` imbriqué sur `messages` et `participants` pour cinq conversations.
-
-**Ce qui reste** : Appliquer la même lecture à GET /users/me/dashboard-stats (routes/users/preferences.ts:231).
+**Vérifié dans le code** : La même lecture sert GET /users/me/dashboard-stats.
 
 ### Preuve
 
@@ -328,11 +326,13 @@ Le corps de `/sync` change une fois : son ETag aussi, donc un seul rechargement 
 
 ## lecture-7 · La recherche ne lit les traductions que des 200 messages candidats les plus récents et annonce qu'il n'y a rien d'autre
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26457
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : en partie corrigé (d2bd7661a67) · **Issue** : #26457
 
 **Où** : `src/routes/conversations/messages-list-views.ts:301`, `src/routes/conversations/messages-list-views.ts:323`, `src/routes/conversations/messages-search.ts:269`, `src/routes/conversations/messages-search.ts:281`
 
-**Vérifié dans le code** : routes/conversations/messages-list-views.ts:301 et 344 gardent la fenêtre de 200 messages traduits, et routes/conversations/messages-search.ts:281 garde `take: 200`. Aucune recherche en base dans les traductions.
+**Vérifié dans le code** : La vue de recherche du fil trouve un mot traduit où qu'il soit et ne lit que la fenêtre demandée : une page lointaine passe de 18 468 à 2 ms (routes/conversations/messages-list-translated-term.ts).
+
+**Ce qui reste** : GET /conversations/:id/messages/search (routes/conversations/messages-search.ts) garde sa limite de 200 traductions.
 
 ### Preuve
 
