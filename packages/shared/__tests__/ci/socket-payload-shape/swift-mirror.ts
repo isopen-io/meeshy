@@ -112,7 +112,6 @@ export const MINIMUM_SWIFT_ROUTES = 120;
 // 200 le 2026-12-19 : `location:share-forgotten` (#24979), iOS oublie la position d'une personne passée en fantôme, bloquée ou baissée.
 // 201 le 2026-12-19 : `e2ee:live-location-point` (#24660, lot 3b-2), le SDK iOS lit le point scellé par Sender Key.
 // 204 le 2026-12-24 : `peeking:start`, `peeking:stop` et `peeking:snapshot` (#26257), iOS montre 👀 sur une conversation épiée.
-// 205 le 2026-12-25 : `translation:request-updated` (#26314), iOS lit la fin d'une demande de traduction.
 export const SWIFT_SWEPT_EVENTS_AT_LAST_MEASURE = 205;
 
 export type SwiftProperty = {
