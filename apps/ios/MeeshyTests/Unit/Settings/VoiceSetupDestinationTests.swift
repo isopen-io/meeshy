@@ -81,26 +81,6 @@ final class VoiceSetupDestinationTests: XCTestCase {
         XCTAssertFalse(VoiceProfileManageView.opensWizard(requested: true, profile: nil, loadError: "offline"))
     }
 
-    // MARK: - L'erreur de la vue Langue dit ce qui manque
-
-    func test_audioFailure_consentRefusal_carriesItsGap() {
-        let refusal = AttachmentConsentError(code: "AUDIO_TRANSCRIPTION_NOT_ENABLED", message: "Activez la transcription", requiredConsents: [])
-
-        let failure = ConversationTranslationRequestFailure.audio(messageId: "m", language: "en", error: refusal)
-
-        XCTAssertEqual(failure.consentGap, .transcription)
-        XCTAssertEqual(failure.message, "Activez la transcription")
-        XCTAssertEqual(failure.kind, .audio)
-    }
-
-    func test_audioFailure_otherError_isNotTouchable() {
-        let failure = ConversationTranslationRequestFailure.audio(
-            messageId: "m", language: "en", error: NSError(domain: "net", code: -1009)
-        )
-
-        XCTAssertNil(failure.consentGap)
-    }
-
     // MARK: - Chaque indicateur passe par la loi (gardes de source)
 
     func test_indicators_routeThroughTheLauncher() throws {
@@ -108,7 +88,5 @@ final class VoiceSetupDestinationTests: XCTestCase {
         XCTAssertTrue(notice.contains("VoiceSetupLauncher.open(.voice)"))
         let popup = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/ConversationLayers/ConversationBodyPresentations.swift")
         XCTAssertTrue(popup.contains("onConfigure: { VoiceSetupLauncher.open(.voice)"))
-        let language = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Components/MessageDetail/MessageLanguageDetailView.swift")
-        XCTAssertTrue(language.contains("VoiceSetupDestination.resolve(gap"))
     }
 }

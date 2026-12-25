@@ -128,7 +128,8 @@ struct AudioFullscreenPage: View, Equatable {
 
     /// La langue de piste servie. Initialisée par le Prisme dans `init` (#4926).
     @State var selectedLanguage: String
-    @State var showTranslationSheet = false
+    /// La langue demandée pour cette voix, sa marque et sa feuille (#26315).
+    @StateObject var translation = SocialTranslation()
     @State var selectedProfileUser: ProfileSheetUser?
     @State var isRequestingTranscription = false
     /// L'instant de la dernière demande : le plafond d'une demande dépassée ne ferme pas la suivante.
@@ -230,7 +231,8 @@ struct AudioFullscreenPage: View, Equatable {
         // Pas de `.onDisappear` : fermer le plein écran laisse la lecture
         // continuer (mini-player + carte système) — le moteur est
         // coordinator-owned, plus cette page (ni stop, ni unregister ici).
-        .sheet(isPresented: $showTranslationSheet) { translationSheet }
+        .modifier(SocialTranslated(content: voiceContent, translation: translation))
+        .adaptiveOnChange(of: translation.displayedLanguage(of: voiceContent)) { _, language in follow(language) }
         .profileCover(item: $selectedProfileUser) { user in profileSheet(user) }
         // Transcription serveur (long-press) : le résultat revient par socket.
         .onReceive(
@@ -623,7 +625,7 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
-    /// **Le rail et les langues restent à l'écran** (porteur):
+    /// **Le rail et la marque de traduction restent à l'écran** (porteur):
     /// seuls la barre du haut et le transport s'effacent pendant l'écoute. Les
     /// boutons sont NUS — leurs disques de verre, sans plaque derrière.
     private var actionRail: some View {
@@ -633,7 +635,7 @@ struct AudioFullscreenPage: View, Equatable {
     private var captionAndLanguages: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             caption
-            inlineLanguageFlags
+            SocialTranslationMark(content: voiceContent, translation: translation, tint: accent)
         }
     }
 

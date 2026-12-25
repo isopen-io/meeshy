@@ -161,16 +161,7 @@ extension BubbleStandardLayout {
                     showShareSheet = true
                 },
                 onShowTranslationDetail: onShowTranslationDetail,
-                onRequestTranslation: onRequestTranslation,
                 activeAudioLanguageOverride: activeAudioLanguage,
-                // La bande interne écrit le CANAL DU MESSAGE (binding routé
-                // vers le VM par ThemedMessageBubble) — la piste jouée, le
-                // texte et le drapeau de rangée suivent le même tap.
-                onSelectAudioLanguage: { code in
-                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                        activeDisplayLangCode = code
-                    }
-                },
                 footerModel: footer?.0,
                 footerActions: footer?.1 ?? .none,
                 replyReference: replyReference,

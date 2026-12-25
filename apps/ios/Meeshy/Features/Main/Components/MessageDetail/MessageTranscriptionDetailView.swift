@@ -62,7 +62,7 @@ struct MessageTranscriptionDetailView: View {
                     .foregroundStyle(langColor)
                     .accessibilityHidden(true)
 
-                Text(MessageLanguageDetailView.languageName(for: transcription.language))
+                Text((LanguageDisplay.from(code: transcription.language)?.name ?? transcription.language.uppercased()))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
 
@@ -324,7 +324,7 @@ struct MessageTranscriptionDetailView: View {
     /// — remplace le rendu ambigu « 0:12 » pour VoiceOver. Zéro chaîne à traduire.
     private func transcriptionBannerA11yLabel(_ transcription: MessageTranscription) -> String {
         var parts: [String] = [
-            String(format: String(localized: "a11y.transcription.in-language", defaultValue: "Transcription en %@", bundle: .main), MessageLanguageDetailView.languageName(for: transcription.language))
+            String(format: String(localized: "a11y.transcription.in-language", defaultValue: "Transcription en %@", bundle: .main), (LanguageDisplay.from(code: transcription.language)?.name ?? transcription.language.uppercased()))
         ]
         if let conf = transcription.confidence {
             parts.append(String(format: String(localized: "a11y.transcription.confidence", defaultValue: "confiance %d %%", bundle: .main), Int((conf * 100).rounded())))

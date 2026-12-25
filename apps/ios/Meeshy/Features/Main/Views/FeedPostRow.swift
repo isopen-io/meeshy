@@ -240,9 +240,6 @@ struct FeedPostRow: View {
             onBookmark: { postId in
                 actions.onBookmark(postId)
             },
-            onSelectLanguage: { postId, language in
-                viewModel.setTranslationOverride(postId: postId, language: language)
-            },
             onTapPost: { openTappedPost($0) },
             onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },
             onDelete: isOwnPost ? { postId in

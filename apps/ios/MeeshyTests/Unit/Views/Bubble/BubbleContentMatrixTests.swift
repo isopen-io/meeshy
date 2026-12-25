@@ -279,130 +279,65 @@ final class BubbleContentMatrixTests: XCTestCase {
 
     // MARK: - Pure helper tests (Step 2.4)
 
-    func test_buildAvailableFlags_excludesActiveLang() {
-        let flags = BubbleContent.buildAvailableFlags(
-            activeLang: "fr",
-            originalLang: "fr",
-            preferredLang: "en",
-            regional: "es",
-            custom: nil,
-            translations: [
-                MessageTranslation(
-                    id: "t1",
-                    messageId: "m1",
-                    sourceLanguage: "fr",
-                    targetLanguage: "en",
-                    translatedContent: "Hi",
-                    translationModel: "nllb",
-                    confidenceScore: nil
-                ),
-                MessageTranslation(
-                    id: "t2",
-                    messageId: "m1",
-                    sourceLanguage: "fr",
-                    targetLanguage: "es",
-                    translatedContent: "Hola",
-                    translationModel: "nllb",
-                    confidenceScore: nil
-                ),
-            ],
-            translatedAudios: []
-        )
-        XCTAssertEqual(flags, ["en", "es"])
+    // MARK: - « Voir en français » / « Voir l'original » (#26314)
+
+    private func englishTranslation() -> MessageTranslation {
+        MessageTranslation(id: "t1", messageId: "m1", sourceLanguage: "fr", targetLanguage: "en",
+                           translatedContent: "Hello", translationModel: "nllb", confidenceScore: nil)
     }
 
-    /// Prisme étendu 2026-05-26 — 4e axe de résolution (`deviceLocale`), gated
-    /// EXACTLY like `regional`/`custom`: only surfaced when a translation (text
-    /// or audio) actually exists for it. See CLAUDE.md "Prisme Linguistique".
-    func test_buildAvailableFlags_includesDeviceLocale_whenTranslationExists() {
-        let flags = BubbleContent.buildAvailableFlags(
-            activeLang: "fr",
-            originalLang: "fr",
-            preferredLang: nil,
-            regional: nil,
-            custom: nil,
-            deviceLocale: "de",
-            translations: [
-                MessageTranslation(
-                    id: "t1",
-                    messageId: "m1",
-                    sourceLanguage: "fr",
-                    targetLanguage: "de",
-                    translatedContent: "Hallo",
-                    translationModel: "nllb",
-                    confidenceScore: nil
-                ),
-            ],
-            translatedAudios: []
-        )
-        XCTAssertEqual(flags, ["de"])
+    private func offer(display: String? = nil, canRequest: Bool = false, running: [String] = []) -> TranslationOffer {
+        TranslationOffer(settings: .init(account: .init(rawValue: display)), interfaceLanguage: "en", readerLanguages: ["en"],
+                         canRequest: canRequest, runningLanguages: running)
     }
 
-    /// Same gating as `regional`/`custom`: no translation → no flag, even
-    /// though a `deviceLocale` value was supplied.
-    func test_buildAvailableFlags_excludesDeviceLocale_whenNoTranslationExists() {
-        let flags = BubbleContent.buildAvailableFlags(
-            activeLang: "fr",
-            originalLang: "fr",
-            preferredLang: nil,
-            regional: nil,
-            custom: nil,
-            deviceLocale: "de",
-            translations: [],
-            translatedAudios: []
-        )
-        XCTAssertEqual(flags, [])
+    private func content(
+        _ message: Message, translated: Bool = true, preferred: MessageTranslation? = nil,
+        offer: TranslationOffer?, chosen: String? = nil
+    ) -> BubbleContent {
+        BubbleContent(message: message, translations: translated ? [englishTranslation()] : [], preferredTranslation: preferred,
+                      translationOffer: offer, activeDisplayLangCode: chosen, currentUserId: "u1")
     }
 
-    /// Deduplication: a `deviceLocale` equal to an already-included code
-    /// (here `regional`) must not produce a duplicate flag.
-    func test_buildAvailableFlags_deduplicatesDeviceLocale_againstRegional() {
-        let flags = BubbleContent.buildAvailableFlags(
-            activeLang: "fr",
-            originalLang: "fr",
-            preferredLang: nil,
-            regional: "de",
-            custom: nil,
-            deviceLocale: "de",
-            translations: [
-                MessageTranslation(
-                    id: "t1",
-                    messageId: "m1",
-                    sourceLanguage: "fr",
-                    targetLanguage: "de",
-                    translatedContent: "Hallo",
-                    translationModel: "nllb",
-                    confidenceScore: nil
-                ),
-            ],
-            translatedAudios: []
-        )
-        XCTAssertEqual(flags, ["de"])
+    func test_translation_byDefault_showsTheOriginalAndProposesTheReadersLanguage() {
+        let shown = content(makeMessage(content: "Bonjour"), offer: offer())
+        XCTAssertEqual(shown.text?.raw, "Bonjour")
+        XCTAssertEqual(shown.translation?.action, .translate(language: "en", state: .ready))
     }
 
-    /// End-to-end: the `BubbleContent` init plumbs `deviceLocale` all the way
-    /// through to `content.translation.availableFlags` — not just the pure
-    /// helper.
-    func test_init_deviceLocale_surfacesInAvailableFlags() {
-        let msg = makeMessage(content: "Bonjour")
-        let content = BubbleContent(
-            message: msg,
-            translations: [
-                MessageTranslation(
-                    id: "t1",
-                    messageId: "m1",
-                    sourceLanguage: "fr",
-                    targetLanguage: "de",
-                    translatedContent: "Hallo",
-                    translationModel: "nllb",
-                    confidenceScore: nil
-                ),
-            ],
-            preferredTranslation: nil,
-            currentUserId: "u1",
-            deviceLocale: "de"
-        )
-        XCTAssertEqual(content.translation?.availableFlags, ["de"])
+    func test_translation_languageChosen_showsItAndProposesTheOriginal() {
+        let shown = content(makeMessage(content: "Bonjour"), offer: offer(), chosen: "en")
+        XCTAssertEqual(shown.text?.raw, "Hello")
+        XCTAssertEqual(shown.translation?.action, .showOriginal)
+    }
+
+    func test_translation_automatic_showsTheTranslationAndProposesTheOriginal() {
+        let shown = content(makeMessage(content: "Bonjour"), preferred: englishTranslation(), offer: offer(display: "translated"))
+        XCTAssertEqual(shown.text?.raw, "Hello")
+        XCTAssertEqual(shown.translation?.action, .showOriginal)
+    }
+
+    func test_translation_missing_isRequestedThenPending_theOriginalStaying() {
+        let message = makeMessage(content: "Bonjour")
+        XCTAssertEqual(content(message, translated: false, offer: offer(canRequest: true)).translation?.action,
+                       .translate(language: "en", state: .request))
+        let waiting = content(message, translated: false, offer: offer(canRequest: true, running: ["en"]), chosen: "en")
+        XCTAssertEqual(waiting.translation?.action, .translate(language: "en", state: .pending))
+        XCTAssertEqual(waiting.text?.raw, "Bonjour")
+    }
+
+    func test_translation_missingAndNobodyCanTranslate_proposesNothing() {
+        XCTAssertNil(content(makeMessage(content: "Bonjour"), translated: false, offer: offer()).translation)
+    }
+
+    func test_translation_emojiOnly_proposesNothing() {
+        XCTAssertNil(content(makeMessage(content: "❤️"), translated: false, offer: offer(canRequest: true)).translation)
+    }
+
+    func test_translation_veiledMessage_proposesNothing() {
+        var message = makeMessage(content: "Bonjour")
+        message.isBlurred = true
+        XCTAssertEqual(content(message, offer: offer(canRequest: true)).translation?.action ?? .none, .none)
     }
 
     func test_resolveEffectiveContent_returnsOriginalWhenActiveLangIsOriginal() {

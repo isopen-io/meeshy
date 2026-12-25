@@ -367,7 +367,7 @@ private struct MediaHubGalleryCover: View {
         .captureShieldScope(MessageExitOffer.captureShieldScope(
             for: pieces.compactMap { catalog.snapshot.carrier(ofAttachment: $0.id) }
         ))
-        .onAppear { catalog.open(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)) }
+        .onAppear { catalog.open(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)) }
         .onDisappear { catalog.close() }
     }
 }

@@ -38,7 +38,7 @@ import { useSceneGallery } from '@/lib/feed/use-scene-gallery';
 import { SceneFullscreenGallery } from '@/components/scene-fullscreen-gallery';
 import { useCommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
 import { CommentsSheetPortal } from '@/components/publication-comments-sheet-lazy';
-import { useDisplayLanguages } from '@/lib/view/use-display-languages';
+import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { returnToOrigin } from '@/lib/view/header-back';
 import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
@@ -212,6 +212,7 @@ export default function BookmarksScreen() {
   const language = currentInterfaceLanguage();
   const online = useOnline();
   const displayLanguages = useDisplayLanguages();
+  const chosen = useContentChoices();
   const minute = useMinute();
   const [filter, setFilter] = useState<BookmarkFilter>('all');
 
@@ -240,11 +241,11 @@ export default function BookmarksScreen() {
   const applied = effectiveBookmarkFilter(posts, filter);
   const visibles = useMemo(() => visibleBookmarks(posts, applied), [posts, applied]);
   const models = useMemo(
-    () => visibles.map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, now: new Date() })),
+    () => visibles.map((post) => resolveFeedCardModel(post, { preferredLanguages: displayLanguages, chosen, now: new Date() })),
     // `minute` n'entre dans AUCUNE expression : elle est la clé qui fait
     // réévaluer `new Date()` — même motif que `feed.tsx`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibles, displayLanguages, minute],
+    [visibles, displayLanguages, chosen, minute],
   );
 
   const { observe: observeTail } = useLoadMoreSentinel({

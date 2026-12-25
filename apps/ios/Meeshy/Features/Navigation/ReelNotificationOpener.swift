@@ -40,7 +40,7 @@ struct ReelNotificationOpener {
                     return nil
                 }
             },
-            preferredLanguages: { ReaderPrism.resolve(for: AuthManager.shared.currentUser) },
+            preferredLanguages: { ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post) },
             drainPrefetchedPosts: { await NSEPendingPostConsumer.shared.consumeAll() }
         )
     }

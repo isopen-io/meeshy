@@ -37,18 +37,21 @@ enum QuotedAudioFullscreen {
         quotingMessages: [Message],
         conversationId: String,
         conversationName: String?,
-        queueTail: @escaping (String) -> [QueuedAudio]
+        queueTail: @escaping (String) -> [QueuedAudio],
+        serverMayRead: (Message) -> Bool = { _ in false }
     ) -> [AudioFullscreenSource] {
         let contextName = (conversationName?.isEmpty ?? true) ? nil : conversationName
         guard items.contains(where: { $0.id == start.id }) else {
-            return [standalone(start, messages: quotingMessages, conversationId: conversationId, contextName: contextName)]
+            return [standalone(start, messages: quotingMessages, conversationId: conversationId, contextName: contextName,
+                               serverMayRead: serverMayRead)]
         }
         return items.map { item in
             let attachmentId = item.attachment.id
             return AudioFullscreenSource(
                 from: item,
                 nowPlayingContextName: contextName,
-                queueTailProvider: { queueTail(attachmentId) }
+                queueTailProvider: { queueTail(attachmentId) },
+                serverMayRead: serverMayRead(item.message)
             )
         }
     }
@@ -68,7 +71,8 @@ enum QuotedAudioFullscreen {
     private static func standalone(_ start: MessageAttachment,
                                    messages: [Message],
                                    conversationId: String,
-                                   contextName: String?) -> AudioFullscreenSource {
+                                   contextName: String?,
+                                   serverMayRead: (Message) -> Bool) -> AudioFullscreenSource {
         let citation = messages.lazy
             .compactMap(\.replyTo)
             .first { $0.messageId == start.messageId && !$0.isStoryReply }
@@ -91,6 +95,7 @@ enum QuotedAudioFullscreen {
             messageId: start.messageId,
             conversationId: conversationId,
             nowPlayingContextName: contextName,
+            serverMayRead: messages.first { $0.id == start.messageId }.map(serverMayRead) ?? false,
             isSealed: isSealed(start, among: messages)
         )
     }
@@ -113,7 +118,8 @@ extension ConversationMediaGalleryLayer {
                 quotingMessages: viewModel.messages,
                 conversationId: viewModel.conversationId,
                 conversationName: viewModel.currentConversationName,
-                queueTail: { id in viewModel.audioQueueTail(after: id) }
+                queueTail: { id in viewModel.audioQueueTail(after: id) },
+                serverMayRead: { message in MessageTranslationDesk(thread: viewModel).serverMayHear(message) }
             ),
             startAttachmentId: start.id,
             contactColor: accentColor,

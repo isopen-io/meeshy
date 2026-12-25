@@ -12,6 +12,7 @@ INTÉGRATION: Ce backend utilise le ModelManager centralisé pour:
 """
 
 import os
+import copy
 import asyncio
 import logging
 import io
@@ -53,6 +54,18 @@ _background_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="tts
 # La durée de l'audio est maintenant déterminée automatiquement par le modèle
 
 
+def speaking_with(model: Any, voice: Optional[Any] = None) -> Any:
+    """
+    Le modèle, avec une voix qui n'appartient qu'à cet appel (#26330) : celle donnée, sinon la sienne.
+
+    Chatterbox range la voix à dire sur l'objet lui-même (`conds`) ; écrite sur
+    l'objet partagé, elle resterait celle des synthèses suivantes.
+    """
+    view = copy.copy(model)
+    view.conds = copy.copy(voice if voice is not None else model.conds)
+    return view
+
+
 class ChatterboxBackend(BaseTTSBackend):
     """Backend Chatterbox (Resemble AI) - MODÈLE PAR DÉFAUT ET FALLBACK
 
@@ -85,6 +98,7 @@ class ChatterboxBackend(BaseTTSBackend):
 
         # ChatterBox n'est pas thread-safe : une synthèse à la fois.
         self._synthesis_turn = SynthesisTurn()
+        self._loading_turn = SynthesisTurn()
 
         try:
             from chatterbox.tts import ChatterboxTTS
@@ -299,10 +313,13 @@ class ChatterboxBackend(BaseTTSBackend):
             return False
 
     async def initialize_multilingual(self) -> bool:
-        """Initialise le modèle multilingue (23 langues)."""
+        """Initialise le modèle multilingue (23 langues), une seule fois même demandé de plusieurs côtés."""
         if self._initialized_multilingual:
             return True
+        async with self._loading_turn:
+            return self._initialized_multilingual or await self._load_multilingual()
 
+    async def _load_multilingual(self) -> bool:
         # Vérifier si déjà dans le ModelManager
         if self._has_model(self._model_id_multi):
             logger.debug(f"[TTS] Chatterbox multilingue récupéré depuis ModelManager")
@@ -496,7 +513,7 @@ class ChatterboxBackend(BaseTTSBackend):
             # #5610, #26330 — attendre son tour ne gèle pas la boucle et n'occupe aucun fil partagé.
             async with self._synthesis_turn:
                 if use_multilingual:
-                    _model = model_multi
+                    _model = speaking_with(model_multi, conditionals)
                     _text = text
                     _lang_code = lang_code
                     _speaker = speaker_audio_path
@@ -507,7 +524,6 @@ class ChatterboxBackend(BaseTTSBackend):
                     # Si des conditionals pré-calculés sont fournis
                     if _conditionals is not None:
                         logger.info("[CHATTERBOX] 🎤 Utilisation des conditionals pré-calculés")
-                        _model.conds = _conditionals
                         gen_fn = lambda: _model.generate(
                             text=_text,
                             language_id=_lang_code,
@@ -533,7 +549,7 @@ class ChatterboxBackend(BaseTTSBackend):
                     sample_rate = model_multi.sr
                     logger.debug(f"[TTS] Synthèse multilingue: {lang_code}")
                 else:
-                    _model = model_mono
+                    _model = speaking_with(model_mono, conditionals)
                     _text = text
                     _speaker = speaker_audio_path
                     _exp = exaggeration
@@ -542,7 +558,6 @@ class ChatterboxBackend(BaseTTSBackend):
 
                     if _conditionals is not None:
                         logger.info("[CHATTERBOX] 🎤 Utilisation des conditionals pré-calculés")
-                        _model.conds = _conditionals
                         gen_fn = lambda: _model.generate(
                             _text,
                             exaggeration=_exp,
@@ -686,8 +701,9 @@ class ChatterboxBackend(BaseTTSBackend):
             loop = asyncio.get_event_loop()
 
             def _prepare():
-                model.prepare_conditionals(audio_path, exaggeration=exaggeration)
-                return model.conds
+                view = speaking_with(model)
+                view.prepare_conditionals(audio_path, exaggeration=exaggeration)
+                return view.conds
 
             conditionals = await loop.run_in_executor(None, _prepare)
             logger.info(f"[CHATTERBOX] ✅ Conditionals préparés depuis {audio_path}")

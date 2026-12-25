@@ -7,8 +7,7 @@ import MeeshyUI
 // Extrait d'`AudioFullscreenView.swift` avec la page (le fichier était à 1 191
 // lignes sur 1 200). Rien n'y change de règle : la transcription reste servie
 // dans la langue élue par le Prisme (`selectedLanguage`, né de
-// `SocialAudioTrack.openingSelection`), la feuille des langues reste celle des
-// messages, et l'enregistrement passe toujours par le portillon de sortie.
+// `SocialAudioTrack.openingSelection`), et l'enregistrement passe toujours par le portillon de sortie.
 // Seules les ENCRES changent : elles suivent le thème au lieu d'un blanc figé.
 
 extension AudioFullscreenPage {
@@ -39,10 +38,6 @@ extension AudioFullscreenPage {
         return attachment.fileUrl
     }
 
-    private func languageTint(_ code: String) -> Color {
-        Color(hex: LanguageDisplay.colorHex(for: code))
-    }
-
     private var currentLangColorHex: String {
         LanguageDisplay.colorHex(for: selectedLanguage == SocialAudioTrack.originalSentinel
                                  ? item.originalLanguage : selectedLanguage)
@@ -66,26 +61,6 @@ extension AudioFullscreenPage {
             )]
         }
         return built
-    }
-
-    /// Message synthétique (contenu vide → chemin audio de la feuille de
-    /// traduction) : la feuille de traduction des messages est couplée à
-    /// `Message`, mais pour l'audio elle n'a besoin que de l'attachment, de la
-    /// langue d'origine et de l'auteur.
-    private var translationMessage: Message {
-        Message(
-            id: item.messageId ?? item.attachment.id,
-            conversationId: "",
-            content: "",
-            originalLanguage: item.originalLanguage,
-            messageType: .audio,
-            createdAt: item.createdAt,
-            attachments: [item.attachment],
-            senderName: item.authorName,
-            senderColor: item.author.accentColor,
-            senderAvatarURL: item.authorAvatarURL,
-            senderUserId: item.authorUserId
-        )
     }
 
     // MARK: - La transcription
@@ -128,7 +103,7 @@ extension AudioFullscreenPage {
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
                 .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
 
-            if VoiceTranscriptionDesk.shared.offers(item.transcribable) {
+            if offersTranscription {
                 transcribeButton
             }
         }
@@ -138,6 +113,17 @@ extension AudioFullscreenPage {
             RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
                 .fill(MeeshyColors.surfaceFill(isDark: isDark))
         )
+    }
+
+    /// Le serveur peut entendre ce vocal : il a le droit de le lire, et ni le
+    /// message ni la conversation n'est chiffré de bout en bout.
+    private var serverMayTranscribe: Bool {
+        item.serverMayRead && !VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable)
+    }
+
+    /// Un bouton sans effet n'existe pas : l'appareil reconnaît la langue, ou le serveur peut entendre.
+    private var offersTranscription: Bool {
+        serverMayTranscribe || VoiceTranscriptionDesk.shared.recognizesOnDevice(item.originalLanguage)
     }
 
     /// Tap = transcription LOCALE (on-device, instantané, sans réseau). Appui
@@ -156,7 +142,7 @@ extension AudioFullscreenPage {
             action: { runLocalTranscription() }
         )
         .disabled(isRequestingTranscription)
-        if VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable) {
+        if !serverMayTranscribe {
             button
         } else {
             button.contextMenu {
@@ -184,7 +170,7 @@ extension AudioFullscreenPage {
         guard !isRequestingTranscription else { return }
         let desk = VoiceTranscriptionDesk.shared
         let onDeviceLocale = desk.onDeviceLocale(for: item.originalLanguage)
-        guard onDeviceLocale != nil || desk.staysOnDevice(item.transcribable) else { return requestServerTranscription() }
+        guard onDeviceLocale != nil || !serverMayTranscribe else { return requestServerTranscription() }
         isRequestingTranscription = true
         guard !VoiceTranscriptionDesk.shared.staysOnDevice(item.transcribable) else {
             VoiceTranscriptionDesk.shared.transcribe(item.transcribable, on: .page(attachmentId: attachment.id))
@@ -295,109 +281,35 @@ extension AudioFullscreenPage {
         }
     }
 
-    /// Bascule la langue écoutée et lance sa lecture (original ou version TTS).
-    func selectLanguage(_ code: String) {
-        onChromeInteraction()
+    // MARK: - La traduction
+
+    /// Cette voix et ses versions : une piste demandée arrive par le serveur, jamais d'elle-même.
+    var voiceContent: TranslatableContent {
+        TranslatableContent(
+            voice: .init(kind: item.messageId == nil ? .postMedia : .attachment, id: attachment.id),
+            url: attachment.fileUrl,
+            spokenLanguage: transcription?.language ?? (item.originalLanguage.isEmpty ? nil : item.originalLanguage),
+            tracks: translatedAudios,
+            in: voicePlace,
+            isRequestable: item.serverMayRead
+        )
+    }
+
+    private var voicePlace: TranslationRequestLedger.Place {
+        guard let messageId = item.messageId else { return .post(postId: item.conversationId ?? attachment.id, commentId: nil) }
+        return .message(conversationId: item.conversationId ?? "", messageId: messageId)
+    }
+
+    /// La piste et la transcription suivent la langue montrée ; une voix en pause ne se met pas à jouer.
+    func follow(_ language: String?) {
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-            selectedLanguage = code
+            selectedLanguage = language ?? SocialAudioTrack.originalSentinel
         }
-        if code == SocialAudioTrack.originalSentinel {
-            playThroughCoordinator(urlString: attachment.fileUrl)
-        } else if let audio = translatedAudios.first(where: { $0.targetLanguage.lowercased() == code.lowercased() }) {
-            playThroughCoordinator(urlString: audio.url)
+        let coordinator = ConversationAudioCoordinator.sharedForTesting
+        if coordinator.isActive(attachmentId: attachment.id) {
+            coordinator.syncActiveTrack(urlString: currentAudioUrl, language: language ?? item.originalLanguage, isTranslated: language != nil)
         }
         loadWaveform()
-    }
-
-    // MARK: - Les langues
-
-    var inlineLanguageFlags: some View {
-        // Strip horizontalement scrollable des langues disponibles + bouton
-        // "ajouter une langue" ancré à droite (hors du scroll, toujours
-        // accessible).
-        HStack(spacing: MeeshySpacing.xs) {
-            MeeshyChipRow(
-                languageChips,
-                selection: [selectedLanguageChipId],
-                label: String(localized: "audio.fullscreen.language.choose", defaultValue: "Traduire l'audio", bundle: .main),
-                surface: .theme,
-                inset: MeeshySpacing.xxs,
-                haptic: .none,
-                onChange: { _, tapped in selectLanguage(tapped) }
-            )
-
-            Button {
-                onChromeInteraction()
-                showTranslationSheet = true
-            } label: {
-                // Le disque partagé du chrome (36 pt visibles, cible de 44) :
-                // le cercle de 26 pt et son glyphe de 12 se perdaient au pied
-                // de l'écran (porteur).
-                FullscreenChromeDisc(systemImage: "translate", tone: .adaptive)
-                    .background(Circle().fill(MeeshyColors.controlFill(isDark: isDark))
-                        .frame(width: FullscreenChromeMetrics.discDiameter, height: FullscreenChromeMetrics.discDiameter))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(String(localized: "audio.fullscreen.language.choose", defaultValue: "Traduire l'audio", bundle: .main))
-        }
-    }
-
-    /// Les langues écoutables, une rangée de CHOIX du kit (K04, #21694) : l'original d'abord, puis chaque piste
-    /// traduite, chacune à la couleur de sa langue ; la langue écoutée est dite par le remplissage et, pour
-    /// VoiceOver, par le trait de sélection que la rangée pose.
-    private var languageChips: [MeeshyChip<String>] {
-        let original = MeeshyChip(
-            id: SocialAudioTrack.originalSentinel,
-            title: LanguageFlagChip.flag(for: item.originalLanguage) + " "
-                + (LanguageDisplay.from(code: item.originalLanguage)?.name
-                   ?? String(localized: "audio.fullscreen.language.original", defaultValue: "Original", bundle: .main)),
-            tint: languageTint(item.originalLanguage))
-        return [original] + translatedAudios.map { audio in
-            MeeshyChip(
-                id: audio.targetLanguage,
-                title: LanguageFlagChip.flag(for: audio.targetLanguage) + " "
-                    + (LanguageDisplay.from(code: audio.targetLanguage)?.name ?? audio.targetLanguage),
-                tint: languageTint(audio.targetLanguage))
-        }
-    }
-
-    private var selectedLanguageChipId: String {
-        guard selectedLanguage != SocialAudioTrack.originalSentinel else { return SocialAudioTrack.originalSentinel }
-        return translatedAudios.first { $0.targetLanguage.lowercased() == selectedLanguage.lowercased() }?
-            .targetLanguage ?? selectedLanguage
-    }
-
-    // MARK: - Les feuilles
-
-    /// LA feuille de traduction des messages (couleurs par langue + boutons
-    /// Traduire / retraduire), réutilisée pour l'audio (Prisme).
-    var translationSheet: some View {
-        NavigationStack {
-            // La vue des langues est un contenu, pas un écran : sans défilement
-            // ni marge, elle se collait aux bords de la feuille et sa liste ne
-            // se parcourait pas (porteur) — même hôte que la galerie.
-            ScrollView(showsIndicators: false) {
-                MessageLanguageDetailView(
-                    message: translationMessage,
-                    transcription: transcription,
-                    translatedAudios: translatedAudios,
-                    onSelectAudioLanguage: { lang in
-                        selectLanguage(lang ?? SocialAudioTrack.originalSentinel)
-                        showTranslationSheet = false
-                    }
-                )
-                .padding(MeeshySpacing.lg)
-            }
-            .navigationTitle(String(localized: "audio.fullscreen.languages.title", defaultValue: "Langues", bundle: .main))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main)) { showTranslationSheet = false }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     func knownPresence(of userId: String) -> PresenceState? {

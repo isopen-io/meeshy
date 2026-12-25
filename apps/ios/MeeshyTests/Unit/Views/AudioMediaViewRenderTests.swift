@@ -230,6 +230,7 @@ final class AudioMediaViewRenderTests: XCTestCase {
     /// Prisme rule §1: a match on the preferred language resolves to that
     /// language's translated-audio transcript.
     func test_resolvedPreferredTranscriptionLanguage_matchesSystemLanguage() {
+        translateAutomatically()
         let user = MeeshyUser(id: "u1", username: "u1", displayName: "U1", systemLanguage: "es", deviceLocale: "xx")
         withCurrentUser(user) {
             let sut = AudioMediaView.makeForTest(
@@ -237,6 +238,15 @@ final class AudioMediaViewRenderTests: XCTestCase {
                 translatedAudios: [makeTranslatedAudio(lang: "es"), makeTranslatedAudio(lang: "de")]
             )
             XCTAssertEqual(sut.resolvedPreferredTranscriptionLanguage, "es")
+        }
+    }
+
+    /// Sans choix de la personne, le vocal se lit et s'écoute dans sa langue d'origine.
+    func test_resolvedPreferredTranscriptionLanguage_byDefault_isTheOriginal() {
+        let user = MeeshyUser(id: "u1", username: "u1", displayName: "U1", systemLanguage: "es", deviceLocale: "xx")
+        withCurrentUser(user) {
+            let sut = AudioMediaView.makeForTest(originalLanguage: "fr", translatedAudios: [makeTranslatedAudio(lang: "es")])
+            XCTAssertNil(sut.resolvedPreferredTranscriptionLanguage)
         }
     }
 
@@ -324,37 +334,6 @@ final class AudioMediaViewFirstRenderHeightTests: XCTestCase {
         guard case .needsDownload = availability else {
             return XCTFail("un vocal absent du disque reste à télécharger, pas \(availability)")
         }
-    }
-}
-
-// MARK: - #10691 — les drapeaux du vocal partent de la langue de SA piste
-
-@MainActor
-final class AudioMediaViewTrackOriginFlagsTests: XCTestCase {
-    private func frenchTrack() -> MessageTranslatedAudio {
-        MessageTranslatedAudio(
-            id: "t-fr", attachmentId: "att-test-1", targetLanguage: "fr",
-            url: "https://cdn/voix-fr.m4a", transcription: "Bonjour", durationMs: 1_000,
-            format: "m4a", cloned: false, quality: 0.9, ttsModel: "tts"
-        )
-    }
-
-    /// Message étiqueté `fr`, piste transcrite en anglais, traduction française : le pied
-    /// montre la V.O. ANGLAISE et la traduction française — deux drapeaux. Lu depuis le
-    /// message, la traduction française se confondait avec l'« original » et disparaissait.
-    func test_audioFooter_trackTranscribedInEnglish_showsItsOriginalAndTheFrenchTranslation() {
-        let view = AudioMediaView.makeForTest(
-            originalLanguage: "fr",
-            translatedAudios: [frenchTrack()],
-            transcription: MessageTranscription(attachmentId: "att-test-1", text: "Hello", language: "en"),
-            footerModel: BubbleFooterModel(
-                sender: nil, flags: [], showsTranslate: false, timestamp: "10:00",
-                delivery: nil, isOffline: false, isMe: false, sendStartedAt: nil
-            )
-        )
-
-        let codes = view.audioFooter?.0.flags.map { $0.code }
-        XCTAssertEqual(codes, ["en", "fr"])
     }
 }
 

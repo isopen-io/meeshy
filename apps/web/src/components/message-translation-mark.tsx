@@ -6,12 +6,11 @@ import { useStore } from 'zustand/react';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 
 import type { Message } from '@/lib/api/types';
-import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
-import { spokenLanguageName } from '@/lib/view/language-name';
 import { servedMessageLanguage } from '@/lib/view/message';
 import { MessageTranslationContext, messageTranslationAction, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { translationMarkWords } from '@/lib/view/translation-mark-words';
 
 import { MeeshyTranslationMark } from './kit/meeshy-translation-mark';
 
@@ -51,16 +50,9 @@ export function useMessageTranslation(params: { readonly message: Message; reado
  */
 export function MessageTranslationMark({ translation, message, members }: { readonly translation: MessageTranslation; readonly message: Message; readonly members?: readonly string[] | undefined }) {
   const { host, action } = translation;
-  const language = currentInterfaceLanguage();
   const isShowingOriginal = action.action === 'translate';
   const isPending = action.action === 'translate' && action.state === 'pending';
-  const words = {
-    translated: translate(language, 'translation.action.translated'),
-    original: translate(language, 'translation.action.source'),
-    showOriginal: translate(language, 'translation.action.original'),
-    showTranslation:
-      action.action !== 'translate' ? '' : isPending ? translate(language, 'translation.action.pending') : translate(language, 'translation.action.see', { language: spokenLanguageName(action.language) }),
-  };
+  const words = translationMarkWords(currentInterfaceLanguage(), action);
   return (
     <MeeshyTranslationMark
       className="message-translation"

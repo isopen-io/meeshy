@@ -347,7 +347,7 @@ extension ConversationListView {
                 moodStatus: conversationMoodStatus(for: conversation),
                 typingUsername: conversationViewModel.typingUsernames[conversation.id],
                 draftSummary: conversationViewModel.draftSummaries[conversation.id],
-                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                preferredContentLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: conversation.id),
                 deviceText: conversationViewModel.endToEndTexts.text(for: conversation.id)
             )
         }

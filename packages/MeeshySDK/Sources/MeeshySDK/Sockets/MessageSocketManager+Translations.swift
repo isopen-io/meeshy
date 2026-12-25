@@ -67,6 +67,7 @@ extension MessageSocketManager {
             route(.messageTranslationShared, SharedTranslation.self) { _, shared in
                 SharedTranslationSocketChannel.events.send(shared)
             },
+            route(.translationRequestUpdated, TranslationRequest.self) { $0.translationRequestUpdated.send($1) },
         ]
     }
 }

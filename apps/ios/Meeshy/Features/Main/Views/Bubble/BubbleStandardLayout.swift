@@ -10,7 +10,7 @@
 // the public init API of the wrapper stays unchanged. We accept those values
 // via `@Binding` here so the orchestrator stays a leaf-friendly composition
 // of sub-views (Bubble*Indicator, BubbleQuotedReply, BubbleAttachmentView,
-// BubbleExpandableText, BubbleSecondaryContent, BubbleReactionsOverlay,
+// BubbleExpandableText, BubbleReactionsOverlay,
 // BubbleBackground, MessageProtectionChrome, BubbleMediaTimestampOverlay…).
 //
 // Visual fidelity is the strongest constraint of this refactor: this body
@@ -74,7 +74,6 @@ struct BubbleStandardLayout: View {
     let highlightSearchTerm: String?
     let activeVideoURL: String?
     let currentUserId: String
-    let userLanguages: (regional: String?, custom: String?)
 
     // MARK: - Callbacks (passed through from wrapper)
 
@@ -109,7 +108,6 @@ struct BubbleStandardLayout: View {
     let onConsumeViewOnce: ((String, @escaping (Bool) -> Void) -> Void)?
     /// BUG2 A' — réaction par-image (attachmentId, emoji). Threadé jusqu'à BubbleGridCell.
     let onReactToAttachment: ((String, String) -> Void)?
-    let onRequestTranslation: ((String, String) -> Void)?
     let onShowTranslationDetail: ((String) -> Void)?
     /// Phase 5 wiring (audio playback persistence): a tap on the play button
     /// of an audio bubble forwards the attachmentId here so the parent VM
@@ -129,7 +127,6 @@ struct BubbleStandardLayout: View {
     // MARK: - Bindings (state owned by ThemedMessageBubble wrapper)
 
     @Binding var activeDisplayLangCode: String?
-    @Binding var secondaryLangCode: String?
     @Binding var selectedProfileUser: ProfileSheetUser?
     @Binding var showShareSheet: Bool
     @Binding var shareURL: URL?
@@ -229,18 +226,12 @@ struct BubbleStandardLayout: View {
         !isDirect && isLastInGroup && !content.isMe
     }
 
-    var hasAnyTranslation: Bool { content.translation != nil }
-
     var effectiveContent: String {
         // Driven by `content.text?.raw` (post-translation, post-active-lang
         // resolution by BubbleContentBuilder). Falls back to `message.content`
         // only when the content has no text payload at all (attachment-only
         // bubble); legacy linkPreview/etc. read from this.
         content.text?.raw ?? message.content
-    }
-
-    var secondaryContent: String? {
-        content.translation?.secondaryContent
     }
 
     var isEmojiOnly: Bool { content.isEmojiOnly }
@@ -297,7 +288,7 @@ struct BubbleStandardLayout: View {
     }
 
     /// Whether the bubble's inner content stack (non-media attachments,
-    /// expandable text, link preview, inline translation panel) has anything
+    /// expandable text, link preview) has anything
     /// to render. Gates the padded VStack so a quote-only bubble never draws
     /// an empty padded strip below its content. Behavior-preserving: every
     /// branch mirrors a child of the stack, so non-empty bubbles render
@@ -309,7 +300,6 @@ struct BubbleStandardLayout: View {
         if !nonMediaAttachments.isEmpty { return true }
         if !(content.text?.raw.isEmpty ?? true) { return true }
         if content.text?.firstLinkURL != nil { return true }
-        if secondaryContent != nil, secondaryLangCode != nil { return true }
         return false
     }
 
@@ -734,7 +724,6 @@ struct BubbleStandardLayout: View {
                         showShareSheet = true
                     },
                     onShowTranslationDetail: onShowTranslationDetail,
-                    onRequestTranslation: onRequestTranslation,
                     onPlayAudio: onPlayAudio,
                     conversationName: conversationName,
                     audioQueueTailProvider: audioQueueTailProvider,

@@ -168,27 +168,3 @@ struct FocalAuthorWandGlyph: View {
         .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
     }
 }
-
-/// **L'icône « traduire » après les drapeaux d'une rangée ordinaire** (#24725).
-///
-/// Même glyphe et même libellé que l'icône de la bande du message magnifié, même
-/// destination : la vue Langue. Elle ne porte pas d'horloge : l'hôte la pose dans
-/// `FocalRevealedDetail`, la fenêtre qui montre déjà l'heure et les coches.
-struct FocalTranslationDoor: View {
-    static let symbol = "translate"
-
-    let accentColor: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: Self.symbol)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(Color(hex: accentColor))
-                .frame(minWidth: FocalAuthorWand.hitSide, minHeight: LanguageFlagChip.Metrics.compact.hitSide)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "focal.focus.translation_detail", defaultValue: "Détails de traduction", bundle: .main))
-    }
-}

@@ -39,6 +39,12 @@ describe('the voice job is recorded before it leaves (#26330)', () => {
     expect(order).toEqual([`inscrit ${jobId} att`, `envoyé ${jobId}`]);
   });
 
+  it('names the piece its translated text completes before the voice', async () => {
+    await run(async (id) => ({ jobId: id, status: 'pending' }));
+
+    expect(translateAsync).toHaveBeenLastCalledWith('reader', expect.objectContaining({ announcesTo: { messageId: 'msg', attachmentId: 'att' } }));
+  });
+
   it('also records the id an older translator chooses by itself', async () => {
     const { jobId } = await run(async () => ({ jobId: 'mshy_old', status: 'pending' }));
 

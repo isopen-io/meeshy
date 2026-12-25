@@ -59,21 +59,6 @@ final class FeedTranslationPatchTests: XCTestCase {
         XCTAssertEqual(post.translatedContent, "Hello", "la comparaison de langue est insensible à la casse")
     }
 
-    /// Un choix MANUEL du lecteur (`setTranslationOverride`, tap d'un
-    /// drapeau) n'est jamais écrasé par une traduction qui arrive ensuite —
-    /// elle est mergée dans `translations`, l'affichage n'est pas retouché.
-    func test_applyPostTranslation_manualOverride_isNotOverwritten() {
-        var post = makePost(translatedContent: "Déjà traduit")
-
-        FeedViewModel.applyPostTranslation(
-            PostTranslation(text: "Hello"), language: "en",
-            preferredLanguages: ["en"], preserveManualOverride: true, to: &post
-        )
-
-        XCTAssertEqual(post.translatedContent, "Déjà traduit")
-        XCTAssertEqual(post.translations?["en"]?.text, "Hello")
-    }
-
     /// #6531 — la langue d'origine concourt à SON rang, jamais en
     /// court-circuit : Prisme `[fr, pt]`, original `fr`, une traduction `pt`
     /// arrive (rang 2) → le français (rang 1, l'original) reste affiché.

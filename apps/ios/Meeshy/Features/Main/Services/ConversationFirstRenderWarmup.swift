@@ -176,9 +176,7 @@ enum ConversationFirstRenderWarmup {
         let vm = ConversationViewModel(conversationId: "metadata-warmup")
         _ = vm.topActiveMembersList(accentColor: "#6366F1")
         _ = vm.accessRevoked
-        _ = vm.activeAudioLanguageOverrides
         _ = vm.activeLiveLocations
-        _ = vm.activeTranslationOverrides
         _ = vm.bubbleLanguageSelections
         _ = vm.burningEphemeralIds
         _ = vm.currentConversation
@@ -218,11 +216,10 @@ enum ConversationFirstRenderWarmup {
         _ = vm.revealedViewOnceIds
         _ = vm.searchHasMore
         _ = vm.searchResults
-        _ = vm.translatingAudioLanguages
-        _ = vm.translatingTextLanguages
+        _ = vm.translationsUnderWay
         _ = vm.unreadSeparatorCount
         _ = vm.voiceConsentMissing
-        MeeshyLog.logger(.firstRenderWarmup).debug("[ConversationFirstRenderWarmup] viewmodel keypaths warmed (47)")
+        MeeshyLog.logger(.firstRenderWarmup).debug("[ConversationFirstRenderWarmup] viewmodel keypaths warmed (44)")
     }
 
     /// Même patron que `warmUpViewModelKeyPaths`, pour `ReadingModeController`

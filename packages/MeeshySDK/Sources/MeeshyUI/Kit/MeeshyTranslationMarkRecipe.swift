@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// Les trois densités : le glyphe seul devant un aperçu, la ligne sous un texte, la
-/// légende de verre sur un média.
+/// Les densités : le glyphe seul devant un aperçu, la ligne sous un texte, la légende
+/// de verre sur un média, et l'action, réduite au glyphe et à son verbe, là où la
+/// place manque (le pied d'une bulle, d'un commentaire).
 public nonisolated enum MeeshyTranslationMarkDensity: String, Sendable, Equatable, CaseIterable {
     case icon
     case line
     case legend
+    case action
 }
 
 /// Les trois modes : la traduction est servie, l'original est servi, ou l'annonce d'avant l'envoi.
@@ -22,6 +24,8 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
 
     /// En deçà de cette largeur, le point s'en va et la bascule passe sous la mention.
     public static let narrowWidth: Double = 320
+    /// Ce que la cible de l'action déborde, en haut et en bas, sur une ligne de texte.
+    public static let actionOverflow: Double = 14
     public static let pressedScale: Double = 0.94
     public static let pressedInkOpacity: Double = 0.62
 
@@ -50,7 +54,7 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
                                width: Double,
                                reduceMotion: Bool) -> MeeshyTranslationMarkRecipe {
         let showsToggle = hasToggle && mode != .announce && density != .icon
-        let wraps = showsToggle && width < narrowWidth
+        let wraps = showsToggle && density != .action && width < narrowWidth
         return MeeshyTranslationMarkRecipe(
             glyphSize: 16,
             textSize: mode == .announce ? 13 : 12.5,
@@ -58,9 +62,9 @@ public nonisolated struct MeeshyTranslationMarkRecipe: Sendable, Equatable {
             toggleWeight: 700,
             separatorSpacing: 7,
             tapTarget: 44,
-            showsMention: density != .icon,
+            showsMention: density == .line || density == .legend,
             showsToggle: showsToggle,
-            showsSeparator: showsToggle && !wraps,
+            showsSeparator: showsToggle && density != .action && !wraps,
             wrapsToggle: wraps,
             glyphIsMuted: mode == .original,
             toggleScale: showsToggle && isPressed ? pressedScale : 1,
@@ -104,6 +108,16 @@ public enum MeeshyTranslationMarkWords {
                      bundle: bundle ?? .module, locale: locale)
             : String(localized: "kit.translation_mark.show_original", defaultValue: "Voir l'original",
                      bundle: bundle ?? .module, locale: locale)
+    }
+
+    /// « Voir en français » : le verbe quand la langue proposée est connue. Le nom vient du système.
+    public static func see(in code: String, bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        let name = locale.localizedString(forLanguageCode: code) ?? code
+        return String(localized: "kit.translation_mark.see_in", defaultValue: "Voir en \(name)", bundle: bundle ?? .module, locale: locale)
+    }
+
+    public static func pending(bundle: Bundle? = nil, locale: Locale = .current) -> String {
+        String(localized: "kit.translation_mark.pending", defaultValue: "Traduction en cours…", bundle: bundle ?? .module, locale: locale)
     }
 
     /// La valeur du bouton : ce qui est affiché en ce moment.

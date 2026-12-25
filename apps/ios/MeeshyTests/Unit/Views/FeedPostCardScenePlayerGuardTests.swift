@@ -153,8 +153,8 @@ final class FeedPostCardScenePlayerGuardTests: XCTestCase {
         // (#11832) : `preferredContentLanguages` (repli « fr ») sert les défauts
         // de COMPOSITION, jamais ce qui s'affiche.
         XCTAssertTrue(
-            text.contains("ReaderPrism.resolve(for: AuthManager.shared.currentUser)"),
-            "La scène de carte lit ses langues sur ReaderPrism.resolve(for:) — la descente " +
+            text.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
+            "La scène de carte lit ses langues sur ReaderPrism.displayed(for:as:) — la descente " +
             "stricte rangs 1→4, sans repli « fr » — jamais une résolution locale divergente " +
             "ni une liste vide en dur."
         )

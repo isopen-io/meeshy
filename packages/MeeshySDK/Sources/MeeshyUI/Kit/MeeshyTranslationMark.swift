@@ -13,7 +13,8 @@ import MeeshySDK
 ///
 /// Avec sa bascule, elle occupe la largeur offerte (contenu calé au bord de début) :
 /// c'est cette largeur, et non celle de son propre contenu, qui décide si la bascule
-/// passe sous la mention.
+/// passe sous la mention. En `.action`, elle se réduit au glyphe et à son verbe et n'occupe
+/// que leur largeur. `verb` : le verbe dit par l'hôte (« Voir en français »).
 public struct MeeshyTranslationMark: View {
     private let sourceLanguageName: String?
     private let originalLanguageName: String?
@@ -27,6 +28,7 @@ public struct MeeshyTranslationMark: View {
     private let tone: MeeshyGlassTone?
     private let onExplore: (() -> Void)?
     private let label: String?
+    private let verb: String?
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -47,7 +49,8 @@ public struct MeeshyTranslationMark: View {
                 tint: Color? = nil,
                 tone: MeeshyGlassTone? = nil,
                 onExplore: (() -> Void)? = nil,
-                label: String? = nil) {
+                label: String? = nil,
+                verb: String? = nil) {
         self.sourceLanguageName = sourceLanguageName
         self.originalLanguageName = originalLanguageName
         self.isShowingOriginal = isShowingOriginal
@@ -60,6 +63,7 @@ public struct MeeshyTranslationMark: View {
         self.tone = tone
         self.onExplore = onExplore
         self.label = label
+        self.verb = verb
     }
 
     private var accent: Color { tint ?? .accentColor }
@@ -70,7 +74,7 @@ public struct MeeshyTranslationMark: View {
                                                          isPressed: false, isPending: isPending, width: width,
                                                          reduceMotion: reduceMotion)
         content(recipe: recipe, mode: resolvedMode)
-            .frame(maxWidth: recipe.showsToggle ? .infinity : nil, alignment: .leading)
+            .frame(maxWidth: recipe.showsToggle && density != .action ? .infinity : nil, alignment: .leading)
             .background(GeometryReader { proxy in
                 Color.clear.preference(key: MeeshyTranslationMarkWidthKey.self, value: Double(proxy.size.width))
             })
@@ -89,6 +93,8 @@ public struct MeeshyTranslationMark: View {
                 .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.vertical, MeeshySpacing.xs)
                 .meeshyGlass(in: RoundedRectangle(cornerRadius: 13, style: .continuous), tone: tone)
+        case .action:
+            action(recipe: recipe, mode: mode)
         }
     }
 
@@ -97,6 +103,32 @@ public struct MeeshyTranslationMark: View {
             .meeshyScaledFont(recipe.glyphSize, weight: .semibold)
             .foregroundStyle(recipe.glyphIsMuted ? Color.secondary : accent)
             .accessibilityHidden(true)
+    }
+
+    /// Une seule cible, glyphe compris. Elle fait 44 pt sans pousser sa rangée : le surplus déborde.
+    private func action(recipe: MeeshyTranslationMarkRecipe, mode: MeeshyTranslationMarkMode) -> some View {
+        Button {
+            guard recipe.acceptsToggle else { return }
+            onToggle?()
+        } label: {
+            HStack(spacing: MeeshySpacing.xs) {
+                Image(systemName: "translate").accessibilityHidden(true)
+                Text(verbatim: words(mode)).lineLimit(1)
+            }
+            .meeshyScaledFont(recipe.textSize, weight: .semibold)
+            .foregroundStyle(accent)
+            .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
+        .padding(.vertical, -MeeshyTranslationMarkRecipe.actionOverflow)
+        .opacity(recipe.toggleOpacity)
+        .accessibilityLabel(label ?? words(mode))
+        .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore))
+    }
+
+    private func words(_ mode: MeeshyTranslationMarkMode) -> String {
+        verb ?? MeeshyTranslationMarkWords.toggle(mode: mode, locale: locale)
     }
 
     @ViewBuilder
@@ -129,14 +161,14 @@ public struct MeeshyTranslationMark: View {
             guard recipe.acceptsToggle else { return }
             onToggle?()
         } label: {
-            Text(verbatim: MeeshyTranslationMarkWords.toggle(mode: mode, locale: locale))
+            Text(verbatim: words(mode))
                 .meeshyScaledFont(recipe.textSize, weight: .bold)
                 .foregroundStyle(accent)
                 .frame(minWidth: recipe.tapTarget, minHeight: recipe.tapTarget, alignment: .leading)
         }
         .buttonStyle(MeeshyTranslationMarkToggleStyle(recipe: recipe, reduceMotion: reduceMotion))
         .opacity(recipe.toggleOpacity)
-        .accessibilityLabel(label ?? MeeshyTranslationMarkWords.toggle(mode: mode, locale: locale))
+        .accessibilityLabel(label ?? words(mode))
         .accessibilityValue(MeeshyTranslationMarkWords.toggleValue(mode: mode, locale: locale))
         .modifier(MeeshyTranslationMarkExplore(onExplore: onExplore))
     }

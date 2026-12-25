@@ -197,7 +197,7 @@ extension StarredMessagesStore {
     ) async {
         switch mutation {
         case let .starred(messageId, conversationId, starredAt):
-            let languages = await MessagePersistenceActor.readerPrism()
+            let languages = await MessagePersistenceActor.readerPrism(in: conversationId)
             let source: StarredMessageSource?
             do {
                 source = try persistence.starredSource(messageId: messageId, preferredLanguages: languages)

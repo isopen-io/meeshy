@@ -630,7 +630,6 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
     private static let wrappedBy: [String: String] = [
         "Main/Views/Bubble/BubbleStandardLayout.swift": "Main/Views/ThemedMessageBubble.swift",
         "Main/Views/Bubble/BubbleStandardLayout+TextBubble.swift": "Main/Views/ThemedMessageBubble.swift",
-        "Main/Components/MessageDetail/MessageLanguageDetailView.swift": "Main/Components/MessageMoreSheet.swift",
     ]
 
     func test_noRawMessageText_escapesTheShield() throws {

@@ -34,7 +34,7 @@ import { maskedByEffects } from '@/lib/export/message-card-subject';
  *
  * Une rangée EN VOL n'a pas d'adresse chez la passerelle : aucune entrée.
  */
-export type CommentMenuEntry = 'copy' | 'imageWithReplies' | 'edit' | 'delete' | 'remove' | 'report';
+export type CommentMenuEntry = 'copy' | 'translate' | 'imageWithReplies' | 'edit' | 'delete' | 'remove' | 'report';
 
 /** « IMAGER » (#8693, #16541) — l'icône du rail : la garde de la carte, ou la composition d'un post. */
 export function commentImageable(params: {
@@ -63,6 +63,8 @@ export function commentMenuEntries(params: {
   /** Le texte que la rangée affiche en ce moment. */
   readonly servedText: string;
   readonly canCopy: boolean;
+  /** « TRADUIRE » (#26315) ouvre la feuille de traduction. Absent ⇒ non. */
+  readonly canTranslate?: boolean;
   readonly canImage: boolean;
   readonly canReport: boolean;
   /** La modération de plateforme peut retirer le commentaire d'un autre (#11150). Absent ⇒ non. */
@@ -81,6 +83,7 @@ export function commentMenuEntries(params: {
   const hasReplies = typeof comment.replyCount === 'number' && comment.replyCount > 0;
   return [
     ...(copyable ? (['copy'] as const) : []),
+    ...(params.canTranslate === true ? (['translate'] as const) : []),
     ...(imageable && isRoot && hasReplies && postComposition === undefined ? (['imageWithReplies'] as const) : []),
     ...(isMine && params.commentsClosed !== true && !carriesStickerRef(comment) ? (['edit'] as const) : []),
     ...(isMine ? (['delete'] as const) : []),

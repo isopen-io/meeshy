@@ -177,7 +177,8 @@ class AudioHandler:
             }
             logger.debug(f"[TRANSLATOR] Profil vocal reconstruit: {len(voice_profile_bytes)} bytes")
 
-        task_id = str(uuid.uuid4())
+        # #26330 — la passerelle solde sa requête par ce numéro : en inventer un la laissait échouer 15 min plus tard.
+        task_id = request_data.get('taskId') or str(uuid.uuid4())
         start_time = time.time()
 
         if not _retry_audio_pipeline_import():
@@ -869,10 +870,13 @@ class AudioHandler:
             total_languages = translation_data.get('total_languages', 1)
 
             # Logique de choix du type d'événement:
+            # - Texte en avance sur sa voix → 'audio_translations_progressive' : rien n'est fini
             # - 1 seule langue → 'audio_translation_ready'
             # - Dernière langue (multi) → 'audio_translations_completed'
             # - Autre langue (multi) → 'audio_translations_progressive'
-            if is_single_language:
+            if translation_data.get('sound_follows'):
+                event_type = 'audio_translations_progressive'
+            elif is_single_language:
                 event_type = 'audio_translation_ready'
                 logger.info(f"[ZMQ] 📤 Événement: AUDIO_TRANSLATION_READY (langue unique)")
             elif is_last_language:

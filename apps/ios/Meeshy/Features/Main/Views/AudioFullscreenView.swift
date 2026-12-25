@@ -45,6 +45,9 @@ struct AudioFullscreenSource: Identifiable {
     /// l'appareil, jamais par le serveur (#26306). Sans défaut : chaque surface
     /// doit le dire, un oubli ouvrirait le serveur.
     let isSealed: Bool
+    /// Le serveur a le droit de lire cette voix : lui seul peut alors la transcrire ou en produire une version. Faux par
+    /// défaut (chiffrée, protégée, ou provenance inconnue).
+    let serverMayRead: Bool
 
     var authorName: String { author.displayName ?? author.username }
     var authorAvatarURL: String? { author.avatarURL }
@@ -62,6 +65,7 @@ struct AudioFullscreenSource: Identifiable {
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
          queueTailProvider: (() -> [QueuedAudio])? = nil,
+         serverMayRead: Bool = false,
          isSealed: Bool) {
         self.id = id
         self.attachment = attachment
@@ -76,6 +80,7 @@ struct AudioFullscreenSource: Identifiable {
         self.nowPlayingContextName = nowPlayingContextName ?? (author.displayName ?? author.username)
         self.queueTailProvider = queueTailProvider
         self.isSealed = isSealed
+        self.serverMayRead = serverMayRead
     }
 
     /// Chemin conversation : dérive l'auteur et les métadonnées du `Message`.
@@ -87,7 +92,8 @@ struct AudioFullscreenSource: Identifiable {
     init(from item: ConversationViewModel.AudioItem,
          conversationId: String? = nil,
          nowPlayingContextName: String? = nil,
-         queueTailProvider: (() -> [QueuedAudio])? = nil) {
+         queueTailProvider: (() -> [QueuedAudio])? = nil,
+         serverMayRead: Bool = false) {
         self.init(
             id: item.id,
             attachment: item.attachment,
@@ -101,6 +107,7 @@ struct AudioFullscreenSource: Identifiable {
             conversationId: conversationId ?? item.message.conversationId,
             nowPlayingContextName: nowPlayingContextName,
             queueTailProvider: queueTailProvider,
+            serverMayRead: serverMayRead,
             isSealed: BubbleContent.LinkExposure.isReadOnlyOnDevice(item.message)
         )
     }

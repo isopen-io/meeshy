@@ -2,27 +2,18 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// **Le Prisme Linguistique du détail d'un post** — langue affichée, contenu
-/// servi et langues de l'en-tête. Extrait de
+/// **Le Prisme Linguistique du détail d'un post** — le texte servi. Extrait de
 /// `PostDetailView.swift` (#10956).
 extension PostDetailView {
 
-    private var currentDisplayLangCode: String {
-        guard let post = displayPost else { return "fr" }
-        return activeDisplayLangCode ?? PostDisplayLanguage.code(
-            originalLanguage: post.originalLanguage, translations: post.translations,
-            prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-        ) ?? "fr"
+    /// Le texte de cette publication, tel qu'il se traduit. Le texte d'une story vit dans sa scène : rien ici.
+    var translatable: TranslatableContent? {
+        displayPost.flatMap { $0.isStory ? nil : TranslatableContent(post: $0) }
     }
 
+    /// Le texte affiché : l'original, ou la version choisie sur ce post ou dans les réglages.
     var effectiveContent: String {
-        guard let post = displayPost else { return "" }
-        let code = currentDisplayLangCode
-        if code == post.originalLanguage?.lowercased() { return post.content }
-        if let translation = post.translations?[code] ?? post.translations?.first(where: { $0.key.lowercased() == code })?.value {
-            return translation.text
-        }
-        return post.displayContent
+        translatable.map { translation.text(of: $0) } ?? displayPost?.displayContent ?? ""
     }
 
     /// `[rawURL: token]` outbound-link tracking map du post (nil si aucun lien
@@ -37,17 +28,5 @@ extension PostDetailView {
         if words.count <= 60 { return (effectiveContent, false) }
         let truncated = words.prefix(60).joined(separator: " ")
         return (truncated, true)
-    }
-
-    /// Les langues vers lesquelles l'en-tête permet de basculer (#24315) :
-    /// toutes les langues disponibles sauf celle qu'on lit.
-    var headerLanguages: PostDetailHeaderLanguages {
-        guard let post = displayPost else { return PostDetailHeaderLanguages(switchable: []) }
-        return PostDetailHeaderLanguages.resolve(
-            served: currentDisplayLangCode,
-            originalLanguage: post.originalLanguage,
-            translatedLanguages: Array((post.translations ?? [:]).keys),
-            prism: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-        )
     }
 }

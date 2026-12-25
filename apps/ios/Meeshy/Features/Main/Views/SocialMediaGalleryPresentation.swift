@@ -310,7 +310,7 @@ struct SocialMediaGalleryContent: View {
     /// Le Prisme du LECTEUR — la descente stricte qui gouverne ce qui s'AFFICHE
     /// (`ReaderPrism`, jamais le repli « fr » des défauts de composition).
     private var readerLanguages: [String] {
-        ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)
     }
 
     var body: some View {
@@ -356,8 +356,7 @@ struct SocialMediaGalleryContent: View {
                 post: affiche,
                 scenes: lot.scenes,
                 captions: lot.sceneCaptions,
-                playerLanguages: playerLanguages.isEmpty ? langues : playerLanguages,
-                captionLanguages: langues
+                playerLanguages: playerLanguages.isEmpty ? langues : playerLanguages
             )
         )
         // Une pièce de publication n'est pas un contenu de conversation qui

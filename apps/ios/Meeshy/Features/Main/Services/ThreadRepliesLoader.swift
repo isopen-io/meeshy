@@ -48,7 +48,7 @@ final class ThreadRepliesLoader {
         // une descente CALCULÉE qui construit un tableau neuf à chaque lecture
         // (quatre insertions distinctes + une normalisation de locale). Écrite
         // dans la fermeture, elle se payait cinquante fois par ouverture de fil.
-        let prism = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        let prism = ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message)
         return response.data.map {
             $0.toMessage(currentUserId: currentUserId, currentUsername: currentUsername, preferredLanguages: prism)
         }

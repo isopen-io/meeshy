@@ -42,10 +42,12 @@ export type TranslationRequestDeps = {
   readonly queryClient: QueryClient;
   /** Dit la fin d'une demande, une fois. */
   readonly announce: (entry: TranslationEntry) => void;
+  /** Relit la publication dont la traduction vient d'aboutir. */
+  readonly refreshPublication?: (entry: TranslationEntry) => Promise<void>;
   readonly now?: () => number;
 };
 
-export function createTranslationRequests({ requests, transport, queryClient, announce, now = Date.now }: TranslationRequestDeps) {
+export function createTranslationRequests({ requests, transport, queryClient, announce, refreshPublication, now = Date.now }: TranslationRequestDeps) {
   const { store } = requests;
 
   const conclude = (key: string): void => {
@@ -54,7 +56,9 @@ export function createTranslationRequests({ requests, transport, queryClient, an
     requests.markAnnounced(key);
     announce(entry);
     /* Le texte arrive d'ordinaire par son propre événement ; un fil rouvert ou un événement manqué le relit. */
-    if (entry.place?.kind === 'message' && entry.request.state !== 'failed') void queryClient.invalidateQueries({ queryKey: messagesQueryKey(entry.place.conversationId) });
+    if (entry.request.state === 'failed') return;
+    if (entry.place?.kind === 'message') void queryClient.invalidateQueries({ queryKey: messagesQueryKey(entry.place.conversationId) });
+    if (entry.place?.kind === 'post') void refreshPublication?.(entry);
   };
 
   const receive = (raw: unknown): void => {
