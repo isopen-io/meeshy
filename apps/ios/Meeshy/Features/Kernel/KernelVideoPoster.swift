@@ -87,16 +87,17 @@ nonisolated enum KernelVideoPoster {
 }
 
 extension KernelVaultModel {
-    /// L'affiche d'une vidéo gardée avant qu'on sache la tirer (#23136) : prise du contenu qu'on vient d'ouvrir, avec la durée
-    /// qui lui manque. En mémoire seulement : ni la passerelle ni le disque ne la reçoivent, elle s'efface avec les clés.
+    /// L'affiche (#23136) ou la durée (#23820) qui manque à une vidéo gardée avant qu'on sache les lire : prises du contenu
+    /// qu'on vient d'ouvrir. En mémoire seulement : ni la passerelle ni le disque ne les reçoivent, elles s'effacent avec les clés.
     func drawMissingPoster(of entry: KernelEntry, from data: Data) async {
-        guard entry.manifest.thumbnail == nil else { return }
+        let known = entry.manifest
+        guard known.thumbnail == nil || known.durationMs == nil else { return }
         let startedAt = epoch
-        guard let reading = await KernelVideoPoster.read(from: data, mimeType: entry.manifest.mimeType),
-              let poster = reading.poster, let image = UIImage(data: poster),
+        guard let reading = await KernelVideoPoster.read(from: data, mimeType: known.mimeType, withPoster: known.thumbnail == nil),
+              reading.poster != nil || reading.durationMs != nil,
               epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
-        thumbnails.store(image, for: entry.id)
-        let drawn = KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.drawn(with: reading, poster: poster))
+        if let image = reading.poster.flatMap(UIImage.init(data:)) { thumbnails.store(image, for: entry.id) }
+        let drawn = KernelEntry(id: entry.id, row: entry.row, manifest: known.drawn(with: reading))
         setEntries(listed.map { $0.id == entry.id ? drawn : $0 }, for: entry.row.category)
     }
 
@@ -117,9 +118,9 @@ private extension KernelManifest {
                        thumbnail: thumbnail, addedAt: addedAt, source: source)
     }
 
-    func drawn(with reading: KernelVideoPoster.Reading, poster: Data) -> KernelManifest {
+    func drawn(with reading: KernelVideoPoster.Reading) -> KernelManifest {
         KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width ?? reading.width, height: height ?? reading.height,
-                       durationMs: durationMs ?? reading.durationMs, thumbnail: poster, addedAt: addedAt, source: source)
+                       durationMs: durationMs ?? reading.durationMs, thumbnail: thumbnail ?? reading.poster, addedAt: addedAt, source: source)
     }
 }
 
