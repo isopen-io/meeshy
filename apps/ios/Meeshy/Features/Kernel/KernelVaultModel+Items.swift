@@ -52,14 +52,16 @@ nonisolated struct KernelIncoming: Identifiable {
     /// La pièce d'un partage venu d'une autre app, dont une copie attend sur le disque que celle-ci soit gardée.
     var sharedPiece: KernelSharedPiece?
 
-    /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, tirées du clair en mémoire (#23119, #23820) :
-    /// toutes les entrées passent par là.
+    /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
+    /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.
     func manifest() async -> KernelManifest {
         let video = await KernelVideoPoster.read(from: data, mimeType: mimeType, withPoster: thumbnail == nil)
         var vignette = thumbnail ?? video?.poster
         if vignette == nil, video == nil { vignette = await KernelThumbnail.make(from: data, mimeType: mimeType, existing: nil) }
+        var duration = durationMs ?? video?.durationMs
+        if duration == nil { duration = await KernelVideoPoster.soundDurationMs(from: data, mimeType: mimeType) }
         return KernelManifest(name: name, mimeType: mimeType, plainSize: data.count, width: width ?? video?.width,
-                              height: height ?? video?.height, durationMs: durationMs ?? video?.durationMs, thumbnail: vignette, source: source)
+                              height: height ?? video?.height, durationMs: duration, thumbnail: vignette, source: source)
     }
 }
 
@@ -430,16 +432,21 @@ extension KernelVaultModel {
         return try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
-    func delete(_ entry: KernelEntry) async {
+    func delete(_ entry: KernelEntry) async { _ = await deletes(entry) }
+
+    /// `true` : l'élément n'existe plus. `false` : il reste, `lastError` dit pourquoi.
+    func deletes(_ entry: KernelEntry) async -> Bool {
         do {
             let startedAt = epoch
             try await service.deleteItem(itemId: entry.id, session: try session())
-            guard epoch == startedAt else { return }
+            guard epoch == startedAt else { return true }
             withdraw([entry.id], from: entry.row.category)
             await loadEntries(entry.row.category)
             await refresh()
+            return true
         } catch {
             handle(error)
+            return false
         }
     }
 }

@@ -17,6 +17,7 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
+    @State private var exporting: KernelExport?
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
     @Environment(\.composerPanelSelectionCap) private var panelCap
@@ -41,6 +42,7 @@ struct KernelHomeView: View {
         .sheet(item: $viewing) { entry in
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
+        .modifier(KernelExportFlow(asked: $exporting))
         .task(id: decodeKey) { await model.decodeEverything() }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
@@ -99,7 +101,7 @@ struct KernelHomeView: View {
     @ViewBuilder private var bottomBar: some View {
         if selection.isActive {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
-                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection)
+                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection, onExport: exportSelection)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if showsExit {
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
@@ -151,6 +153,11 @@ struct KernelHomeView: View {
         let picked = selection.picked(from: listed, id: \.id)
         endSelection()
         model.send(picked, deliver: deliver)
+    }
+
+    private func exportSelection() {
+        exporting = KernelExport(selection.picked(from: listed, id: \.id), from: model)
+        endSelection()
     }
 
     private func deleteSelection() {

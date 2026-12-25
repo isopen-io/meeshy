@@ -52,7 +52,7 @@ struct KernelEntryList: View {
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.manifest.name).lineLimit(1)
-                    Text(MediaFormat.bytes(Int64(entry.manifest.plainSize))).font(.caption).foregroundStyle(.secondary)
+                    Text(KernelEntryDetail.text(entry.manifest)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -170,13 +170,15 @@ struct KernelEmptyFolder: View {
     }
 }
 
-/// La barre de la sélection (#23821) : Annuler · Envoyer (n) pour choisir (#22931) ; Annuler · le compte · Supprimer pour gérer.
+/// La barre de la sélection (#23821) : Annuler · Envoyer (n) pour choisir (#22931) ; Annuler · le compte · Exporter ·
+/// Supprimer pour gérer.
 struct KernelSelectionBar: View {
     let count: Int
     let sends: Bool
     let onCancel: () -> Void
     let onSend: () -> Void
     let onDelete: () -> Void
+    var onExport: (() -> Void)?
     @State private var confirmsDelete = false
 
     var body: some View {
@@ -192,6 +194,10 @@ struct KernelSelectionBar: View {
                              action: onSend)
                     .disabled(count == 0)
             } else {
+                if let onExport {
+                    MeeshyGlassButton(systemImage: "square.and.arrow.up", label: KernelExportCopy.export, size: .s44, tone: .theme, action: onExport)
+                        .disabled(count == 0)
+                }
                 MeeshyButton(KernelHomeCopy.delete, kind: .danger, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
                              action: { confirmsDelete = true })
                     .disabled(count == 0)
