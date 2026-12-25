@@ -65,6 +65,18 @@ class CallRecordingApiTest {
     }
 
     @Test
+    fun `a bubble that is gone is not waited for`() = runTest {
+        val http = RecordingHttp(responseBody = linked, outer = refusing(1, 404, """{"success":false,"error":"gone","code":"CALL_BUBBLE_GONE"}"""))
+        val waits = mutableListOf<Long>()
+
+        val result = api(http).link("c1", "r1", "a1", wait = { waits += it })
+
+        assertThat((result as NetworkResult.Failure).error.code).isEqualTo("CALL_BUBBLE_GONE")
+        assertThat(waits).isEmpty()
+        assertThat(http.requests).isEmpty()
+    }
+
+    @Test
     fun `another refusal is not retried`() = runTest {
         val http = RecordingHttp(responseBody = linked, outer = refusing(10, 403, """{"success":false,"error":"no","code":"FORBIDDEN"}"""))
         val waits = mutableListOf<Long>()

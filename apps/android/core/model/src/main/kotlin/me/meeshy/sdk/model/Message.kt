@@ -291,6 +291,12 @@ data class ApiMessage(
      */
     @Transient
     val endToEndSeal: EndToEndSeal? = null,
+    /**
+     * Cette charge dit qu'il n'y a plus rien à montrer du message cité (#26334) ; `false` ⇒ elle n'en dit rien, la citation déjà
+     * en cache reste. En mémoire seulement, posé par [me.meeshy.sdk.model.socket.SocketMessageFrame] et [QuotePropagation.asThreadServes].
+     */
+    @Transient
+    val quoteWithdrawn: Boolean = false,
 ) {
     /**
      * Content to display under the Prisme Linguistique: the preferred translation,

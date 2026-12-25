@@ -70,8 +70,8 @@ internal object MessageEntityFactory {
         .copy(sendState = state.name, serverId = null)
 
     /**
-     * [row] when its message moves from [held] to [next]: the device's own count of a lifetime stands, or starts again at
-     * [receivedAtMillis] when the gateway has just rewritten the line ([MessageLifetimeDeadline.keepsCount]).
+     * [row] when its message moves from [held] to [next]: the device's own count of a lifetime stands
+     * ([MessageLifetimeDeadline.keepsCount]), or starts at [receivedAtMillis] when it had none.
      */
     fun recounted(
         row: MessageEntity,

@@ -257,6 +257,21 @@ class BubbleQuotedReplyTest {
     }
 
     @Test
+    fun `une reponse dont le cite n'est plus la garde son texte, sans citation (26334)`() {
+        val alone = BubbleContentBuilder.build(
+            ApiMessage(id = "m1", conversationId = "c1", senderId = "awa", content = "d'accord", replyToId = "q"),
+            currentUserId = "me",
+            preferences = ReaderPrefs("fr"),
+        )
+
+        assertThat(alone.text).isEqualTo("d'accord")
+        assertThat(alone.isDeleted).isFalse()
+        assertThat(alone.replyToId).isNull()
+        assertThat(alone.replyToText).isNull()
+        assertThat(alone.replyToDeleted).isFalse()
+    }
+
+    @Test
     fun `la citation d'un message arrive au bout de sa duree s'en va, celle d'un message supprime le dit (26334)`() {
         val ended = replyingTo(
             ApiMessageReplyPreview(

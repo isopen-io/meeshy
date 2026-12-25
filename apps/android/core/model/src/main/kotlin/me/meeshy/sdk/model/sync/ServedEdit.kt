@@ -34,20 +34,33 @@ object ServedEdit {
     fun accepts(stored: ApiMessage, incoming: ApiMessage): Boolean =
         MessageEditOrdering.acceptsIso(revisionIso(stored), revisionIso(incoming))
 
+    /** [incoming] est-elle une NOUVELLE écriture de la ligne [stored] par la passerelle, et non la même livrée deux fois ? */
+    fun isRewritten(stored: ApiMessage, incoming: ApiMessage): Boolean =
+        isCompletedInPlace(incoming) && incoming.updatedAt != stored.updatedAt
+
     /**
-     * La ligne [stored] après [incoming], ou [stored] elle-même quand la trame est périmée. Une ligne du système est
-     * remplacée en entier, sa durée retirée comprise, et garde sa place. L'édition d'un membre tait les échéances du
-     * message : ce qu'elle tait reste, sans quoi le message ne partirait plus à son heure.
+     * La ligne [stored] après [incoming], ou [stored] elle-même quand la trame est périmée. Une ligne que la passerelle
+     * réécrit repart avec la durée et l'échéance servies, `null` compris, et garde sa place.
      */
     fun applied(stored: ApiMessage, incoming: ApiMessage): ApiMessage {
         if (!accepts(stored, incoming)) return stored
-        val next = normalized(incoming)
-        if (isCompletedInPlace(incoming)) return next.copy(createdAt = stored.createdAt ?: next.createdAt)
-        return next.copy(
-            expiresAt = next.expiresAt ?: stored.expiresAt,
-            ephemeralDuration = next.ephemeralDuration ?: stored.ephemeralDuration,
-            lifetimeSeconds = next.lifetimeSeconds ?: stored.lifetimeSeconds,
-            lifetimeEndsAt = next.lifetimeEndsAt ?: stored.lifetimeEndsAt,
-        )
+        val next = normalized(incoming).keepingQuoteOf(stored)
+        val timed = if (isRewritten(stored, incoming)) next else next.keepingDeadlinesOf(stored)
+        return if (isCompletedInPlace(incoming)) timed.copy(createdAt = stored.createdAt ?: timed.createdAt) else timed
     }
+
+    /** Une trame muette sur la citation la laisse à la ligne ; seule celle qui la retire l'enlève ([ApiMessage.quoteWithdrawn]). */
+    private fun ApiMessage.keepingQuoteOf(stored: ApiMessage): ApiMessage = copy(
+        replyToId = replyToId ?: stored.replyToId,
+        replyTo = replyTo ?: stored.replyTo.takeUnless { quoteWithdrawn },
+        quoteWithdrawn = false,
+    )
+
+    /** L'édition d'un membre tait les échéances du message : ce qu'elle tait reste, sans quoi il ne partirait plus à son heure. */
+    private fun ApiMessage.keepingDeadlinesOf(stored: ApiMessage): ApiMessage = copy(
+        expiresAt = expiresAt ?: stored.expiresAt,
+        ephemeralDuration = ephemeralDuration ?: stored.ephemeralDuration,
+        lifetimeSeconds = lifetimeSeconds ?: stored.lifetimeSeconds,
+        lifetimeEndsAt = lifetimeEndsAt ?: stored.lifetimeEndsAt,
+    )
 }

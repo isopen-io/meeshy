@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
@@ -128,7 +129,7 @@ internal class MessageHistoryReader(
         val from = stamps.minOrNull()
         if (page.none { it.id == messageId } || from == null) return MessageLanding.NotFound
         val hasNewer = response.hasNewer == true
-        fence.commitOrWrite(ticket) { ingestion().ingest(page, clock.nowMillis()) } ?: return MessageLanding.NotFound
+        fence.commitOrWrite(ticket) { ingest(page, clock.nowMillis()) } ?: return MessageLanding.NotFound
         historyWindow(conversationId).value = HistoryWindow.Anchored(from, if (hasNewer) stamps.max() else null)
         return MessageLanding.Anchored(hasNewer = hasNewer, hasOlder = response.cursorPagination?.hasMore ?: true)
     }
@@ -149,7 +150,7 @@ internal class MessageHistoryReader(
         }
         if (!response.success) throw MessageSyncException("newer page refused")
         val page = response.data
-        fence.commitOrWrite(ticket) { ingestion().ingest(page, clock.nowMillis()) } ?: return true
+        fence.commitOrWrite(ticket) { ingest(page, clock.nowMillis()) } ?: return true
         val newest = page.mapNotNull { isoToEpochMillisOrNull(it.createdAt) }.maxOrNull()
         val reachedPresent = response.cursorPagination?.hasMore != true || newest == null || newest <= through
         // The window may have moved meanwhile (an older page lowered its bound): the newer bound moves on the
@@ -174,7 +175,9 @@ internal class MessageHistoryReader(
                 ?.let { it.createdAt >= window.fromMillis && it.createdAt <= (window.throughMillis ?: Long.MAX_VALUE) } == true
         }
 
-    private fun ingestion() = MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures, fence = fence)
+    private suspend fun ingest(page: List<ApiMessage>, nowMillis: Long): Set<String> =
+        MessageIngestPipeline(database, regime = regime, events = events, erasures = erasures, fence = fence)
+            .ingest(QuotePropagation.asThreadServes(page), nowMillis)
 
     /** Explicit refresh of a conversation's messages (pull / retry): always reads, joining a flight in progress. Throws on failure. */
     suspend fun refresh(conversationId: String) {
@@ -222,7 +225,7 @@ internal class MessageHistoryReader(
             ?: return fence.commitOrWrite(ticket) { MessageReadBack.Absent } ?: MessageReadBack.Unknown
         val served = if (limit > 1) page else listOf(target)
         val now = clock.nowMillis()
-        fence.commitOrWrite(ticket) { ingestion().ingest(served, now) } ?: return MessageReadBack.Unknown
+        fence.commitOrWrite(ticket) { ingest(served, now) } ?: return MessageReadBack.Unknown
         return MessageReadBack.Served(target)
     }
 
@@ -296,7 +299,7 @@ internal class MessageHistoryReader(
         val hasMore = response.pagination?.hasMore ?: (page.size >= pageSize)
         val now = clock.nowMillis()
         fence.commitOrWrite(ticket) {
-            ingestion().ingest(page, now)
+            ingest(page, now)
             if (gapTop != null) crossGap(conversationId, gapTop, cursor.createdAt, page, exhausted = !hasMore)
             Unit
         } ?: return true

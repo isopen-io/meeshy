@@ -82,6 +82,36 @@ class MessageSocketManagerChannelNamesTest {
     }
 
     @Test
+    fun `an edit that shows nothing of the quoted message withdraws the quote, a silent one does not (26334)`() = runTest {
+        val (manager, handlers) = managerWithHandlers()
+        val edited = """{"id":"m1","conversationId":"c1","content":"entendu","isEdited":true,"replyToId":"m0""""
+
+        manager.messageEdited.test {
+            handlers.getValue("message:edited").invoke(arrayOf(JSONObject("""$edited,"replyTo":null}""")))
+            assertThat(awaitItem().quoteWithdrawn).isTrue()
+
+            handlers.getValue("message:edited").invoke(arrayOf(JSONObject("$edited}")))
+            assertThat(awaitItem().quoteWithdrawn).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a new message tells an empty quote from one it says nothing of (26334)`() = runTest {
+        val (manager, handlers) = managerWithHandlers()
+        val sent = """{"id":"m1","conversationId":"c1","content":"entendu","replyToId":"m0""""
+
+        manager.messageReceived.test {
+            handlers.getValue("message:new").invoke(arrayOf(JSONObject("""$sent,"replyTo":null}""")))
+            assertThat(awaitItem().quoteWithdrawn).isTrue()
+
+            handlers.getValue("message:new").invoke(arrayOf(JSONObject("$sent}")))
+            assertThat(awaitItem().quoteWithdrawn).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `a ready transcript arrives on the channel the gateway emits, nested payload and all`() = runTest {
         val (manager, handlers) = managerWithHandlers()
 

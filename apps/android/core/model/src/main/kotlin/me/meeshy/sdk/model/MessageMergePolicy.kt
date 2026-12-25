@@ -61,7 +61,9 @@ data class MessageMergeOutcome(
  *     une vue unique ouverte, une échéance d'éphémère ne s'effacent jamais.
  *  2. **Un canal allégé n'efface pas un canal riche** : l'écho socket et la charge minimale d'une
  *     notification omettent des blocs (expéditeur, citation, pièces, lieu, métadonnées…) ; un bloc
- *     absent de la charge reçue garde la valeur en cache au lieu de la vider.
+ *     absent de la charge reçue garde la valeur en cache au lieu de la vider. Une seule exception : la citation
+ *     dont la charge dit qu'il n'y a plus rien à montrer ([ApiMessage.quoteWithdrawn], #26334). Nommer le message cité sans le
+ *     montrer ne le dit pas : la recherche et une trame rejouée le font aussi.
  *  3. **L'outbox a le dernier mot** tant qu'elle n'a pas livré : édition, suppression, réaction et
  *     épinglage en file gardent leur valeur locale ([MessageMergeGuards]).
  *  4. **Une vue unique ouverte par ce lecteur reste scellée** : dès que le fusionné est une vue unique et
@@ -165,8 +167,7 @@ object MessageMergePolicy {
         if (isStaleRewrite(incoming, existing)) {
             return next.copy(lifetimeSeconds = existing.lifetimeSeconds, lifetimeEndsAt = existing.lifetimeEndsAt)
         }
-        val rewritten = ServedEdit.isCompletedInPlace(incoming) && incoming.updatedAt != existing.updatedAt
-        if (rewritten) return next
+        if (ServedEdit.isRewritten(existing, incoming)) return next
         return next.copy(
             lifetimeSeconds = incoming.lifetimeSeconds ?: existing.lifetimeSeconds,
             lifetimeEndsAt = incoming.lifetimeEndsAt ?: existing.lifetimeEndsAt,
@@ -235,7 +236,8 @@ object MessageMergePolicy {
             createdAt = incoming.createdAt ?: existing.createdAt,
             updatedAt = latestInstant(incoming.updatedAt, existing.updatedAt),
             replyToId = incoming.replyToId ?: existing.replyToId,
-            replyTo = incoming.replyTo ?: existing.replyTo,
+            replyTo = incoming.replyTo ?: existing.replyTo.takeUnless { incoming.quoteWithdrawn },
+            quoteWithdrawn = false,
             storyReplyToId = incoming.storyReplyToId ?: existing.storyReplyToId,
             postReplyTo = incoming.postReplyTo ?: existing.postReplyTo,
             clientMessageId = incoming.clientMessageId ?: existing.clientMessageId,

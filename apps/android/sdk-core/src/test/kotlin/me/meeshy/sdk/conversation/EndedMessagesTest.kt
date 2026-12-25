@@ -3,6 +3,7 @@ package me.meeshy.sdk.conversation
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
@@ -22,9 +23,11 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.MessageRemoved
 import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.StarredMessage
+import me.meeshy.sdk.model.sync.MessageMutation
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.sdk.sync.MessageRealtimeApplier
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,24 +65,33 @@ class EndedMessagesTest {
         ).jsonObject,
     )
 
+    private fun reply(id: String, parent: String) = message(id, minutesAgo = 5, lifetimeSeconds = null).copy(
+        replyToId = parent,
+        replyTo = ApiMessageReplyPreview(id = parent, content = "texte $parent", senderId = "awa"),
+    )
+
+    private fun callThatTellsNoLifetime(id: String, minutesAgo: Long) =
+        message(id, minutesAgo, lifetimeSeconds = null).copy(messageType = "system", messageSource = "system")
+
     private class Rig(private val harness: MessageCollaboratorHarness, api: ConversationApi) {
         val stars = InMemoryStarredMessagesStore()
         private val session = mockk<SessionRepository> {
             every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me", systemLanguage = "fr"))
         }
+        val patcher = ConversationLivePatcher(
+            database = harness.database,
+            conversationDao = harness.database.conversationDao(),
+            messageDao = harness.database.messageDao(),
+            conversationApi = api,
+            session = session,
+            readerLabel = object : ReaderLabelProvider {
+                override fun youLabel(): String = "Vous"
+            },
+        )
         val ended = EndedMessages(
             messageDao = harness.database.messageDao(),
             updater = harness.updater,
-            patcher = ConversationLivePatcher(
-                database = harness.database,
-                conversationDao = harness.database.conversationDao(),
-                messageDao = harness.database.messageDao(),
-                conversationApi = api,
-                session = session,
-                readerLabel = object : ReaderLabelProvider {
-                    override fun youLabel(): String = "Vous"
-                },
-            ),
+            patcher = patcher,
             stars = stars,
             clock = harness.clock,
         )
@@ -121,22 +133,41 @@ class EndedMessagesTest {
         assertThat(rig.stars.starred.value.items).isEmpty()
     }
 
+    private suspend fun MessageCollaboratorHarness.assertQuotesNothing(replyId: String, parent: String) {
+        val reply = cachedMessage(replyId)
+        assertThat(reply.content).isEqualTo("texte $replyId")
+        assertThat(reply.deletedAt).isNull()
+        assertThat(reply.replyTo).isNull()
+        assertThat(reply.replyToId).isEqualTo(parent)
+    }
+
     @Test
-    fun `une reponse ne garde rien du message parti et ne le dit pas supprime`() = runHarnessTest(now) { harness ->
+    fun `une reponse au message parti garde son texte, sans citation`() = runHarnessTest(now) { harness ->
         val rig = harness.rig()
         harness.seedSynced(message("m1", minutesAgo = 61, endsAt = iso(minutesAgo = 1)))
-        harness.seedSynced(
-            message("r1", minutesAgo = 5, lifetimeSeconds = null).copy(
-                replyToId = "m1",
-                replyTo = ApiMessageReplyPreview(id = "m1", content = "texte m1", senderId = "awa"),
-            ),
-        )
+        harness.seedSynced(reply("r1", parent = "m1"))
 
         rig.ended.sweep()
 
-        val quote = harness.cachedMessage("r1").replyTo!!
-        assertThat(quote.content).isEmpty()
-        assertThat(QuotePropagation.hasLeft(quote)).isTrue()
+        harness.assertQuotesNothing("r1", parent = "m1")
+    }
+
+    @Test
+    fun `la citation d'un message supprime le dit, puis part a l'echeance de ce message`() = runHarnessTest(now) { harness ->
+        val rig = harness.rig()
+        harness.seedSynced(message("m1", minutesAgo = 10, endsAt = iso(minutesAgo = -50)))
+        harness.seedSynced(reply("r1", parent = "m1"))
+
+        MessageTombstoneWriter(harness.updater).markDeleted("m1", iso(minutesAgo = 0))
+        rig.ended.sweep()
+        val told = harness.cachedMessage("r1").replyTo!!
+        assertThat(QuotePropagation.isSealed(told)).isTrue()
+        assertThat(QuotePropagation.hasLeft(told)).isFalse()
+
+        rig.ended.sweep(nowMillis = now + 3_600_000L)
+
+        assertThat(rig.isCached("m1")).isFalse()
+        harness.assertQuotesNothing("r1", parent = "m1")
     }
 
     @Test
@@ -147,7 +178,47 @@ class EndedMessagesTest {
         rig.ended.sweep()
 
         assertThat(rig.isCached("flamme")).isTrue()
-        assertThat(rig.ended.leave("flamme")).isFalse()
+        assertThat(rig.ended.leave("flamme", "c1")).isFalse()
+    }
+
+    @Test
+    fun `une expiration annoncee retire la citation d'une flamme et celle d'un message que l'appareil n'avait pas`() = runHarnessTest(now) { harness ->
+        val rig = harness.rig()
+        harness.seedSynced(message("flamme", minutesAgo = 10, lifetimeSeconds = null, expiresAt = iso(minutesAgo = 1)))
+        harness.seedSynced(reply("r1", parent = "flamme"))
+        harness.seedSynced(reply("r2", parent = "ancien"))
+
+        assertThat(rig.ended.leave("flamme", "c1")).isFalse()
+        assertThat(rig.ended.leave("ancien", "c1")).isFalse()
+
+        harness.assertQuotesNothing("r1", parent = "flamme")
+        harness.assertQuotesNothing("r2", parent = "ancien")
+    }
+
+    @Test
+    fun `une ligne d'appel qui ne dit pas sa duree part comme les autres, fil ferme compris`() = runHarnessTest(now) { harness ->
+        val rig = harness.rig()
+        harness.seedSynced(message("m1", minutesAgo = 90, endsAt = iso(minutesAgo = -30)))
+        harness.seedSynced(callThatTellsNoLifetime("appel", minutesAgo = 61))
+        rig.listShows("appel", iso(minutesAgo = 61))
+        val messages = mockk<MessageRepository>()
+
+        MessageRealtimeApplier(mockk(), rig.patcher, messages, rig.ended).apply(MessageMutation.Expired("c1", "appel"))
+
+        assertThat(rig.isCached("appel")).isFalse()
+        assertThat(rig.preview()).isEqualTo("m1")
+        coVerify(exactly = 0) { messages.markDeleted(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `la reponse a cet appel ne le dit pas supprime`() = runHarnessTest(now) { harness ->
+        val rig = harness.rig()
+        harness.seedSynced(callThatTellsNoLifetime("appel", minutesAgo = 61))
+        harness.seedSynced(reply("r1", parent = "appel"))
+
+        assertThat(rig.ended.leave("appel", "c1")).isTrue()
+
+        harness.assertQuotesNothing("r1", parent = "appel")
     }
 
     @Test
@@ -155,9 +226,9 @@ class EndedMessagesTest {
         val rig = harness.rig()
         harness.seedSynced(message("m1", minutesAgo = 10))
 
-        assertThat(rig.ended.leave("m1")).isTrue()
+        assertThat(rig.ended.leave("m1", "c1")).isTrue()
         assertThat(rig.isCached("m1")).isFalse()
-        assertThat(rig.ended.leave("inconnu")).isFalse()
+        assertThat(rig.ended.leave("inconnu", "c1")).isFalse()
     }
 
     @Test

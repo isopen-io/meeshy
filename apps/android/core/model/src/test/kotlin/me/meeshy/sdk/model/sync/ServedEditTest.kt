@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageReplyPreview
 import org.junit.Test
 
 class ServedEditTest {
@@ -84,6 +85,31 @@ class ServedEditTest {
     }
 
     @Test
+    fun `a rewritten line starts over with the lifetime it is served`() {
+        val stored = trace(count = 1, updatedAt = "2026-12-24T10:01:00.000Z")
+            .copy(lifetimeSeconds = 3600, lifetimeEndsAt = "2026-12-24T11:00:00.000Z")
+        val rewritten = trace(count = 2, updatedAt = "2026-12-24T10:50:00.000Z")
+            .copy(lifetimeSeconds = 7200, lifetimeEndsAt = "2026-12-24T12:50:00.000Z")
+
+        val applied = ServedEdit.applied(stored, rewritten)
+
+        assertThat(applied.lifetimeSeconds).isEqualTo(7200)
+        assertThat(applied.lifetimeEndsAt).isEqualTo("2026-12-24T12:50:00.000Z")
+    }
+
+    @Test
+    fun `the same rewrite delivered again never forgets the deadline served meanwhile`() {
+        val rewritten = trace(count = 2, updatedAt = "2026-12-24T10:02:00.000Z")
+        val read = rewritten.copy(lifetimeSeconds = 3600, lifetimeEndsAt = "2026-12-24T11:05:00.000Z")
+
+        val applied = ServedEdit.applied(read, rewritten)
+
+        assertThat(applied.lifetimeSeconds).isEqualTo(3600)
+        assertThat(applied.lifetimeEndsAt).isEqualTo("2026-12-24T11:05:00.000Z")
+        assertThat(applied.createdAt).isEqualTo(read.createdAt)
+    }
+
+    @Test
     fun `an edited text keeps the deadlines its frame does not carry`() {
         val stored = text(
             "salut",
@@ -100,6 +126,37 @@ class ServedEditTest {
         assertThat(applied.ephemeralDuration).isEqualTo(1800)
         assertThat(applied.lifetimeSeconds).isEqualTo(3600)
         assertThat(applied.lifetimeEndsAt).isEqualTo("2026-12-24T11:00:00.000Z")
+    }
+
+    private fun reply(quoted: String = "avant") =
+        text("d'accord").copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = quoted))
+
+    @Test
+    fun `an edited reply keeps the quote its frame does not mention`() {
+        val applied = ServedEdit.applied(reply(), text("entendu", editedAt = "2026-12-24T10:05:00.000Z"))
+
+        assertThat(applied.content).isEqualTo("entendu")
+        assertThat(applied.replyToId).isEqualTo("m0")
+        assertThat(applied.replyTo?.content).isEqualTo("avant")
+    }
+
+    @Test
+    fun `an edited reply lets go of the quote its frame withdraws, and keeps what it named`() {
+        val frame = text("entendu", editedAt = "2026-12-24T10:05:00.000Z").copy(quoteWithdrawn = true)
+
+        val applied = ServedEdit.applied(reply(), frame)
+
+        assertThat(applied.content).isEqualTo("entendu")
+        assertThat(applied.replyTo).isNull()
+        assertThat(applied.replyToId).isEqualTo("m0")
+        assertThat(applied.quoteWithdrawn).isFalse()
+    }
+
+    @Test
+    fun `the quote an edit serves replaces the one the line held`() {
+        val frame = reply(quoted = "corrigé").copy(content = "entendu", isEdited = true, editedAt = "2026-12-24T10:05:00.000Z")
+
+        assertThat(ServedEdit.applied(reply(), frame).replyTo?.content).isEqualTo("corrigé")
     }
 
     @Test

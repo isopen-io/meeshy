@@ -47,7 +47,7 @@ class MessageRealtimeApplier @Inject constructor(
                 patcher.applyDeleted(MessageDeletedEvent(mutation.messageId, mutation.conversationId, mutation.deletedAt))
             }
             is MessageMutation.Expired -> {
-                if (ended.leave(mutation.messageId)) return
+                if (ended.leave(mutation.messageId, mutation.conversationId)) return
                 messages.markDeleted(mutation.messageId, now, expired = true)
                 patcher.applyDeleted(MessageDeletedEvent(mutation.messageId, mutation.conversationId))
             }

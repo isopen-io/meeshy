@@ -1,6 +1,5 @@
 package me.meeshy.sdk.conversation
 
-import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,9 +22,9 @@ data class EndedMessage(val messageId: String, val conversationId: String)
 
 /**
  * CE QUI PART QUAND UN MESSAGE EST AU BOUT DE SA DURÉE DE VIE (#26334), hors ligne compris : sa citation dans les réponses,
- * l'aperçu de la liste, qui reprend le message d'avant, sa ligne et ses lignes filles (avec elles la recherche locale et les
- * épinglés), sa place dans la galerie et parmi les favoris. Ce qui vit hors d'ici, notification affichée et lecture en cours,
- * suit [left].
+ * qui restent, l'aperçu de la liste, qui reprend le message d'avant, sa ligne et ses lignes filles (avec elles la recherche
+ * locale et les épinglés), sa place dans la galerie et parmi les favoris. Ce qui vit hors d'ici, notification affichée et
+ * lecture en cours, suit [left].
  *
  * Le clair d'un message chiffré reste au coffre, comme pour une expiration annoncée (#24341) : la durée vient de la
  * passerelle, et une échéance fabriquée ne doit pas détruire la seule copie d'un texte.
@@ -67,21 +66,28 @@ class EndedMessages internal constructor(
             .forEach { (conversationId, messages) -> remove(ticket, conversationId, messages, nowMillis) }
     }
 
-    /** La passerelle annonce [messageId] expiré. `false` : ce n'est pas une durée de vie qui s'achève, ou il n'est pas en cache. */
-    suspend fun leave(messageId: String): Boolean {
+    /**
+     * La passerelle annonce [messageId] expiré dans [conversationId] : aucune réponse ne le cite plus, même quand il n'est pas
+     * en cache. `false` : rien d'autre à retirer ici, il n'y est pas ou c'est sa flamme qui s'achève.
+     */
+    suspend fun leave(messageId: String, conversationId: String): Boolean {
         val now = clock.nowMillis()
-        val message = updater.find(messageId)?.takeIf { MessageLifetimeDeadline.endsWhenAnnounced(it, now) } ?: return false
-        remove(updater.ticket(), message.conversationId, listOf(message), now)
+        val ticket = updater.ticket()
+        val message = updater.find(messageId)
+        if (message == null || !MessageLifetimeDeadline.endsWhenAnnounced(message, now)) {
+            withdrawQuotes(ticket, conversationId, listOfNotNull(messageId, message?.clientMessageId))
+            return false
+        }
+        remove(ticket, message.conversationId, listOf(message), now)
         return true
     }
 
+    private suspend fun withdrawQuotes(ticket: AccountTicket?, conversationId: String, named: List<String>) =
+        updater.updateCiting(ticket, conversationId, named) { reply -> QuotePropagation.withoutQuote(reply, named) }
+
     private suspend fun remove(ticket: AccountTicket?, conversationId: String, messages: List<ApiMessage>, nowMillis: Long) {
-        val endedAt = Instant.ofEpochMilli(nowMillis).toString()
         val ids: Set<String> = messages.mapTo(LinkedHashSet()) { it.id }
-        messages.forEach { message ->
-            val named = listOfNotNull(message.id, message.clientMessageId)
-            updater.updateCiting(ticket, conversationId, named) { reply -> QuotePropagation.sealEnded(reply, named, endedAt) }
-        }
+        withdrawQuotes(ticket, conversationId, messages.flatMap { listOfNotNull(it.id, it.clientMessageId) })
         val replaced = updater.commit(ticket) { patcher.applyEnded(conversationId, ids, nowMillis) } ?: return
         updater.purge(ticket, ids)
         ids.forEach { id ->

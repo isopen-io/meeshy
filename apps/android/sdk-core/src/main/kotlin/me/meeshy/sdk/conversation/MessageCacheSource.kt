@@ -22,6 +22,7 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.SwrCacheSource
 import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
@@ -365,7 +366,8 @@ internal class MessageCacheSource(
         val settlements = media?.let { mutableListOf<MessageIngestPipeline.LocalFilesSettlement>() }
         database.withTransaction {
             if (purgedDuringFlight(held)) return@withTransaction
-            val merged = ingestion.mergeInTransaction(window.messages + gap.messages, now, conversationId, settlements, held.versions)
+            val served = QuotePropagation.asThreadServes(window.messages + gap.messages)
+            val merged = ingestion.mergeInTransaction(served, now, conversationId, settlements, held.versions)
             prune(window.messages, held.ids)
             syncMetaDao.upsert(
                 SyncMetaEntity(resourceKey, now, contiguity.watermark, window.etag.takeUnless { merged.disavowedServed }, null),

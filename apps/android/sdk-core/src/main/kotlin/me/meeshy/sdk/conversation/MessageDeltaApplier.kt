@@ -201,7 +201,7 @@ class MessageDeltaApplier internal constructor(
         // l'ont ouverte, ce n'est pas une suppression pour qui la voit passer. Un message encore inconnu
         // garde sa pierre tombale, rejouée à l'arrivée de sa ligne ; une expiration retire la ligne.
         if (event.expired) {
-            if (ended?.leave(event.messageId) != true && !purgeKnown(event.messageId)) {
+            if (ended?.leave(event.messageId, event.conversationId) != true && !purgeKnown(event.messageId)) {
                 events?.rememberTombstone(event.messageId, PendingTombstone(deletedAt, sparingOpenedViewOnce = true, expired = true))
             }
         } else {

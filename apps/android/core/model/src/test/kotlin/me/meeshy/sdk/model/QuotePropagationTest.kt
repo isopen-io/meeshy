@@ -65,24 +65,42 @@ class QuotePropagationTest {
     }
 
     @Test
-    fun `au bout de sa duree de vie un message quitte ses citations sans se dire supprime`() {
-        val left = QuotePropagation.sealEnded(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
+    fun `au bout de sa duree de vie un message quitte la reponse, qui garde son texte et ce qu elle nommait`() {
+        val left = QuotePropagation.withoutQuote(reply(), listOf("p1"))
 
         assertThat(left.content).isEqualTo("ok")
-        assertThat(left.replyTo?.content).isEmpty()
-        assertThat(QuotePropagation.hasLeft(left.replyTo!!)).isTrue()
-        assertThat(QuotePropagation.sealEnded(left, listOf("p1"), "2027-01-01T00:00:00Z")).isSameInstanceAs(left)
+        assertThat(left.replyTo).isNull()
+        assertThat(left.replyToId).isEqualTo("p1")
+        assertThat(QuotePropagation.withoutQuote(left, listOf("p1"))).isSameInstanceAs(left)
     }
 
     @Test
-    fun `une suppression ne laisse aucune trace dans la citation d un message a duree de vie`() {
-        val at = "2026-02-02T00:00:00Z"
-        val plain = QuotePropagation.sealRemoved(reply(), parent(), listOf("p1"), at)
-        val timed = QuotePropagation.sealRemoved(reply(), parent { it.copy(lifetimeSeconds = 3_600) }, listOf("p1"), at)
+    fun `une citation deja supprimee part aussi, celle d un autre message reste`() {
+        val deleted = QuotePropagation.sealDeleted(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
 
-        assertThat(QuotePropagation.hasLeft(plain.replyTo!!)).isFalse()
-        assertThat(QuotePropagation.hasLeft(timed.replyTo!!)).isTrue()
-        assertThat(timed.replyTo?.content).isEmpty()
+        assertThat(QuotePropagation.withoutQuote(deleted, listOf("cid_x", "p1")).replyTo).isNull()
+        assertThat(QuotePropagation.withoutQuote(deleted, listOf("autre"))).isSameInstanceAs(deleted)
+    }
+
+    @Test
+    fun `une page du fil qui nomme le cite sans le montrer dit qu il n en reste rien`() {
+        val shown = reply()
+        val emptied = reply().copy(replyTo = null)
+        val plain = parent()
+
+        val page = QuotePropagation.asThreadServes(listOf(shown, emptied, plain))
+
+        assertThat(page[0]).isSameInstanceAs(shown)
+        assertThat(page[1]).isEqualTo(emptied.copy(quoteWithdrawn = true))
+        assertThat(page[2]).isSameInstanceAs(plain)
+    }
+
+    @Test
+    fun `une reponse que sa seule citation reliait garde l identifiant du cite`() {
+        val left = QuotePropagation.withoutQuote(reply().copy(replyToId = null), listOf("p1"))
+
+        assertThat(left.replyTo).isNull()
+        assertThat(left.replyToId).isEqualTo("p1")
     }
 
     @Test

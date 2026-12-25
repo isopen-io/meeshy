@@ -492,6 +492,44 @@ class MessageMergePolicyTest {
     }
 
     @Test
+    fun `a reply served with nothing left to show of what it quotes loses the quote, once`() {
+        val cached = message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant"))
+        val served = message().copy(replyToId = "m0", quoteWithdrawn = true)
+
+        val outcome = MessageMergePolicy.merge(cached, served)
+
+        assertThat(outcome.message.replyTo).isNull()
+        assertThat(outcome.message.replyToId).isEqualTo("m0")
+        assertThat(outcome.message.content).isEqualTo("salut")
+        assertThat(outcome.changed).isTrue()
+        assertThat(MessageMergePolicy.merge(outcome.message, served).changed).isFalse()
+    }
+
+    @Test
+    fun `a payload that says nothing of the quote leaves it alone, whether or not it names the quoted message`() {
+        val cached = message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant"))
+
+        for (served in listOf(message(), message().copy(replyToId = "m0"))) {
+            val outcome = MessageMergePolicy.merge(cached, served)
+
+            assertThat(outcome.message.replyTo?.content).isEqualTo("avant")
+            assertThat(outcome.changed).isFalse()
+        }
+    }
+
+    @Test
+    fun `a page gives back the quote a former edit had lost`() {
+        val cached = message().copy(replyToId = "m0")
+
+        val outcome = MessageMergePolicy.merge(
+            cached,
+            message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant")),
+        )
+
+        assertThat(outcome.message.replyTo?.content).isEqualTo("avant")
+    }
+
+    @Test
     fun `the common deadline once known is never forgotten`() {
         val cached = message().copy(lifetimeSeconds = 3600, lifetimeEndsAt = "2026-06-01T11:00:00Z")
 

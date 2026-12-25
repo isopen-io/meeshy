@@ -209,7 +209,7 @@ internal class MessageMutationWriter(
         if (deletedAt != null) {
             val parentIds = listOfNotNull(updated.id, updated.clientMessageId)
             updater.updateCiting(updater.ticket(), updated.conversationId, parentIds) { reply ->
-                QuotePropagation.sealRemoved(reply, updated, parentIds, deletedAt)
+                QuotePropagation.sealDeleted(reply, parentIds, deletedAt)
             }
         }
         outboxRepository.enqueue(

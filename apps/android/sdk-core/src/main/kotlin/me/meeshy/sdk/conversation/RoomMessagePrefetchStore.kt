@@ -11,6 +11,7 @@ import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.dao.MessageDao
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.QuotePropagation
 import me.meeshy.sdk.model.chat.HeldMessageWindow
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.MessageApi
@@ -49,7 +50,7 @@ internal class RoomMessagePrefetchStore @Inject constructor(
         return fence.commitOrWrite(ticket) {
             database.withTransaction {
                 MessageIngestPipeline(database, regime = regime, erasures = erasures, fence = fence)
-                    .mergeInTransaction(page, now, conversationId)
+                    .mergeInTransaction(QuotePropagation.asThreadServes(page), now, conversationId)
             }
             true
         } ?: false

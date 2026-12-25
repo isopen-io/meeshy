@@ -47,9 +47,13 @@ class MessageLifetimeIngestTest {
     }
 
     @Test
-    fun `le mien attend d'etre recu`() = runHarnessTest(now) { harness ->
+    fun `le mien n'a que l'echeance que la passerelle me sert, meme recu`() = runHarnessTest(now) { harness ->
+        val received = message(senderId = "me").copy(deliveredToAllAt = "2026-12-24T12:05:00Z")
         pipeline(harness).ingest(listOf(message(senderId = "me")), now)
-
+        pipeline(harness).ingest(listOf(received), now + 600_000L)
         assertThat(harness.leavesAt()).isNull()
+
+        pipeline(harness).ingest(listOf(received.copy(lifetimeEndsAt = "2026-12-24T13:05:00Z")), now + 660_000L)
+        assertThat(harness.leavesAt()).isEqualTo(Instant.parse("2026-12-24T13:05:00Z").toEpochMilli())
     }
 }
