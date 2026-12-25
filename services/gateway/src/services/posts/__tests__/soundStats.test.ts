@@ -1,8 +1,10 @@
 import { foldSoundStats, loadSoundStats, EMPTY_SOUND_STATS } from '../soundStats';
+import { getCacheStore, resetCacheStore } from '../../CacheStore';
 
-jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() },
-}));
+jest.mock('../../../utils/logger-enhanced', () => {
+  const quiet = { warn: jest.fn(), error: jest.fn(), info: jest.fn(), debug: jest.fn() };
+  return { enhancedLogger: { ...quiet, child: () => quiet } };
+});
 
 describe('foldSoundStats — dédoublonnage par publication', () => {
   it('ne compte qu_une_fois_une_publication_qui_pose_le_son_sur_plusieurs_pistes', () => {
@@ -75,6 +77,9 @@ describe('foldSoundStats — dédoublonnage par publication', () => {
 });
 
 describe('loadSoundStats', () => {
+  // Les compteurs d'un son sont gardés une minute : un banc neuf repart sans eux.
+  beforeEach(() => resetCacheStore());
+
   const makePrisma = (overrides: any = {}) => ({
     soundUsage: { findMany: jest.fn().mockResolvedValue([]) },
     post: { findMany: jest.fn().mockResolvedValue([]) },
@@ -179,5 +184,56 @@ describe('loadSoundStats', () => {
     });
 
     await expect(loadSoundStats(prisma as any, ['s1'])).resolves.toEqual(new Map());
+  });
+
+  // #26475 — toutes les lignes d'usage de la page étaient relues à CHAQUE ouverture du sélecteur.
+  describe('une minute durant', () => {
+    const popular = () => makePrisma({
+      soundUsage: { findMany: jest.fn().mockResolvedValue([{ soundId: 's1', postId: 'p1' }]) },
+      post: { findMany: jest.fn().mockResolvedValue([{ id: 'p1', viewCount: 5 }]) },
+    });
+
+    it('relit les usages une seule fois, et rend les mêmes compteurs', async () => {
+      const prisma = popular();
+      await loadSoundStats(prisma as any, ['s1']);
+      const again = await loadSoundStats(prisma as any, ['s1']);
+
+      expect(again.get('s1')).toEqual({ postCount: 1, playCount: 5 });
+      expect(prisma.soundUsage.findMany).toHaveBeenCalledTimes(1);
+      expect(prisma.post.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('un son sans usage n’est pas recherché de nouveau', async () => {
+      const prisma = makePrisma();
+      await loadSoundStats(prisma as any, ['s1']);
+      const again = await loadSoundStats(prisma as any, ['s1']);
+
+      expect(again.get('s1') ?? EMPTY_SOUND_STATS).toEqual(EMPTY_SOUND_STATS);
+      expect(prisma.soundUsage.findMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('ne cherche que les sons qu’il ne connaît pas', async () => {
+      const prisma = popular();
+      await loadSoundStats(prisma as any, ['s1']);
+      await loadSoundStats(prisma as any, ['s1', 's2']);
+
+      expect(prisma.soundUsage.findMany.mock.calls.map(([args]: any) => args.where.soundId.in)).toEqual([['s1'], ['s2']]);
+    });
+
+    it('un échec n’est pas gardé : l’appel suivant relit la base', async () => {
+      const prisma = popular();
+      prisma.soundUsage.findMany.mockRejectedValueOnce(new Error('mongo down'));
+
+      expect(await loadSoundStats(prisma as any, ['s1'])).toEqual(new Map());
+      expect((await loadSoundStats(prisma as any, ['s1'])).get('s1')).toEqual({ postCount: 1, playCount: 5 });
+    });
+
+    it('un registre injoignable ne fait pas perdre les compteurs', async () => {
+      const store = getCacheStore();
+      const refused = [jest.spyOn(store, 'get'), jest.spyOn(store, 'set')].map((spy) => (spy as jest.SpyInstance).mockRejectedValue(new Error('redis down')));
+
+      expect((await loadSoundStats(popular() as any, ['s1'])).get('s1')).toEqual({ postCount: 1, playCount: 5 });
+      refused.forEach((spy) => spy.mockRestore());
+    });
   });
 });

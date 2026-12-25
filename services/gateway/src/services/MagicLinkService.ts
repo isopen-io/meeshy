@@ -1,11 +1,12 @@
 /**
  * Magic Link Service - Passwordless authentication via email
  *
+ * Ce service VALIDE les liens et émet ceux du résumé quotidien. La demande de
+ * connexion par e-mail passe par `auth/account-from-email.ts` (#8033).
+ *
  * Security Features:
  * - SHA-256 hashed tokens
- * - 10 minute token expiry (returned as expiresInSeconds to clients)
  * - Single-use tokens
- * - Rate limiting (3 requests per hour per email, 10 per hour per IP)
  * - Device tracking (IP, location, browser)
  * - Security event logging
  * - Automatic session creation with full context
@@ -13,11 +14,9 @@
 
 import { SessionOpeningRefusedError } from '../errors/custom-errors';
 import crypto from 'crypto';
-import { passwordSettingsUrl, profileEditUrl } from './email/account-identity-block';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
-import { EmailService } from './EmailService';
-import { GeoIPService, RequestContext } from './GeoIPService';
+import type { RequestContext } from './GeoIPService';
 import { createSession, initSessionService, generateSessionToken, type SessionData } from './SessionService';
 import { signSessionToken } from './auth/session-jwt';
 import { proveEmailAddress } from './auth/email-address-proof';
@@ -28,22 +27,10 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
 import { getJwtSecret } from '../utils/secrets';
-import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../utils/recipient-language';
 import { AUTO_TRANSLATE_PREFERENCE_SELECT, resolveAutoTranslateEnabled } from '../utils/auto-translate-preference';
-import { EMAIL_LINK_PATHS, emailSecretLink } from '../utils/email-secret-link';
 import { linkConfirmation, linkDeviceVerdict, type LinkAccountIdentity, type LinkConfirmationIntent } from './auth/link-device-binding';
 
 const logger = enhancedLogger.child({ module: 'MagicLinkService' });
-
-const TOKEN_EXPIRY_MINUTES = 10; // 10 minutes
-// Higher limit in development for testing, strict in production
-const MAX_REQUESTS_PER_HOUR = process.env.NODE_ENV === 'production' ? 3 : 20;
-// Second, wider bound on the CALLER's address — mirrors
-// `PasswordResetService.checkRateLimit`. Without it, a single IP throttled
-// only by email could exhaust the magic-link pipeline (SMTP sends, token
-// creation) by rotating through distinct addresses, each under its own
-// untouched quota.
-const MAX_IP_REQUESTS_PER_HOUR = process.env.NODE_ENV === 'production' ? 10 : 50;
 
 /**
  * L'état du second facteur d'un compte, en TROIS valeurs — pas deux (#4534).
@@ -66,42 +53,6 @@ export function resolveSecondFactor(twoFactorEnabledAt: unknown): SecondFactorSt
     return Number.isNaN(Date.parse(twoFactorEnabledAt)) ? 'indeterminate' : 'required';
   }
   return 'indeterminate';
-}
-
-export interface MagicLinkRequest {
-  email: string;
-  deviceFingerprint?: string;
-  ipAddress: string;
-  userAgent: string;
-  rememberDevice?: boolean; // Stored server-side for security
-  /**
-   * OÙ REVENIR une fois connecté (#6742) — `/login?next=` clampé côté client
-   * (`safeNextPath`, web-v2), jamais crue ici pour autant : embarquée dans un
-   * lien envoyé PAR E-MAIL, elle est reclampée à la sortie
-   * (`clampMagicLinkReturnUrl`) avant d'atteindre `sendMagicLinkEmail`.
-   */
-  returnUrl?: string;
-}
-
-/**
- * `returnUrl` clampé à un chemin MÊME-ORIGINE, jamais une URL absolue ni un
- * chemin protocole-relatif (#6742) — même doctrine que le web
- * (`apps/web/src/lib/view/magic-link.ts:safeReturnPath`, la garde qui lit
- * `returnUrl` en sortie du lien de digest, `jobs/notification-digest.ts`).
- * Une valeur suspecte est ABSENTE du lien envoyé, jamais recopiée telle
- * quelle : la valeur vient du CLIENT et n'est jamais crue avant d'être
- * embarquée dans un lien qui quitte l'application.
- */
-export function clampMagicLinkReturnUrl(raw: string | null | undefined): string | undefined {
-  if (raw === null || raw === undefined || raw === '') return undefined;
-  if (!raw.startsWith('/')) return undefined;
-  if (raw.startsWith('//')) return undefined;
-  if (raw.includes('\\')) return undefined;
-  for (const character of raw) {
-    const code = character.charCodeAt(0);
-    if (character.trim() === '' || code < 0x20 || code === 0x7f) return undefined;
-  }
-  return raw;
 }
 
 export interface MagicLinkValidation {
@@ -131,8 +82,6 @@ export class MagicLinkService {
   constructor(
     private prisma: PrismaClient,
     private cache: CacheStore,
-    private emailService: EmailService,
-    private geoIPService: GeoIPService,
     options: MagicLinkServiceOptions = {}
   ) {
     this.now = options.now ?? (() => new Date());
@@ -141,141 +90,17 @@ export class MagicLinkService {
   }
 
   /**
-   * Request a magic link to be sent to the user's email
-   * Always returns success to prevent email enumeration
-   */
-  async requestMagicLink(
-    request: MagicLinkRequest
-  ): Promise<{ success: boolean; message: string; expiresInSeconds?: number; error?: string }> {
-    const { email, deviceFingerprint, ipAddress, userAgent, rememberDevice, returnUrl } = request;
-    const normalizedEmail = email.toLowerCase().trim();
-    const clampedReturnUrl = clampMagicLinkReturnUrl(returnUrl);
-
-    try {
-      // 1. Check rate limit
-      const isRateLimited = await this.checkRateLimit(normalizedEmail, ipAddress);
-      if (isRateLimited) {
-        // Rate limiting can be signaled without revealing if email exists
-        // because it's checked BEFORE user lookup
-        logger.warn('Rate limit exceeded');
-        return {
-          success: false,
-          message: 'Too many requests. Please try again in about an hour.',
-          error: 'RATE_LIMITED'
-        };
-      }
-
-      // 2. Find user by email
-      const user = await this.prisma.user.findFirst({
-        where: {
-          email: { equals: normalizedEmail, mode: 'insensitive' },
-          isActive: true
-        },
-        select: {
-          id: true,
-          email: true,
-          username: true,
-          displayName: true,
-          firstName: true,
-          lastName: true,
-          /**
-           * LU pour être réduit à un booléen, jamais pour être confronté
-           * (#6424). Tant qu'aucun mot de passe n'est posé, cet e-mail est la
-           * seule porte du compte — c'est donc le seul endroit où rappeler
-           * qu'on peut cesser d'en dépendre, et le savoir demande de lire la
-           * colonne. La valeur est convertie deux lignes plus bas et n'est
-           * plus jamais référencée : elle ne voyage pas jusqu'au gabarit.
-           */
-          password: true,
-          ...RECIPIENT_LANG_SELECT
-        }
-      });
-
-      if (!user) {
-        // Return success to prevent email enumeration
-        logger.info('No user found for email');
-        return { success: true, message: 'If an account exists, a login link has been sent.', expiresInSeconds: TOKEN_EXPIRY_MINUTES * 60 };
-      }
-
-      // 3. Revoke any existing magic link tokens
-      //
-      // `usedAt: null` n'atteignait AUCUN lien : `create` ne renseigne pas la
-      // colonne, elle est donc absente du document de tout lien encore cliquable.
-      // Demander un nouveau lien laissait les précédents valides jusqu'à leur
-      // expiration. Jumeau de `PasswordResetService.revokeExistingTokens` ; voir
-      // `utils/prisma-unset.ts`.
-      await this.prisma.magicLinkToken.updateMany({
-        where: {
-          userId: user.id,
-          isRevoked: false,
-          ...unsetOrNull('usedAt')
-        },
-        data: {
-          isRevoked: true,
-          revokedReason: 'NEW_REQUEST'
-        }
-      });
-
-      // 4. Generate token
-      const rawToken = crypto.randomBytes(32).toString('base64url');
-      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
-
-      // 5. Get geolocation
-      const geoData = await this.geoIPService.lookup(ipAddress);
-
-      // 6. Store token
-      const expiresAt = new Date(Date.now() + TOKEN_EXPIRY_MINUTES * 60 * 1000);
-
-      await this.prisma.magicLinkToken.create({
-        data: {
-          userId: user.id,
-          tokenHash,
-          expiresAt,
-          ipAddress,
-          userAgent,
-          deviceFingerprint,
-          geoLocation: geoData?.location || 'Unknown',
-          rememberDevice: rememberDevice || false // Store server-side for security
-        }
-      });
-
-      // 7. Send magic link email
-      await this.sendMagicLinkEmail(user, rawToken, geoData?.location || 'Unknown', {
-        username: user.username,
-        displayName: user.displayName ?? user.username,
-        hasPassword: user.password !== null && user.password !== undefined,
-      }, clampedReturnUrl);
-
-      // 8. Log security event
-      await this.logSecurityEvent(user.id, 'MAGIC_LINK_REQUESTED', 'LOW', {
-        ipAddress,
-        geoLocation: geoData?.location
-      });
-
-      logger.info('Token sent');
-      return { success: true, message: 'If an account exists, a login link has been sent.', expiresInSeconds: TOKEN_EXPIRY_MINUTES * 60 };
-
-    } catch (error) {
-      logger.error('Error requesting magic link', error as Error);
-      // Return success to prevent info leakage
-      return { success: true, message: 'If an account exists, a login link has been sent.', expiresInSeconds: TOKEN_EXPIRY_MINUTES * 60 };
-    }
-  }
-
-  /**
    * Issue a passwordless-login token for an ALREADY-KNOWN user, without sending
    * an email. Used by flows that already resolved the user and already own the
    * delivery channel (e.g. the notification digest email embeds the link itself).
    *
-   * Reuses the same hashed-token storage and single-use semantics as
-   * requestMagicLink — only the email send + email-enumeration guard are skipped.
-   * Returns the RAW token (to embed in a URL), or null on failure so the caller
-   * can gracefully fall back to an unauthenticated link.
+   * Hashed-token storage, single use. Returns the RAW token (to embed in a
+   * URL), or null on failure so the caller can gracefully fall back to an
+   * unauthenticated link.
    *
-   * Unlike requestMagicLink it does NOT revoke the user's other unused tokens:
-   * the interactive and digest flows share one token pool, and revoking here
-   * would silently invalidate a login link the user explicitly requested. The
-   * short (24h) TTL bounds accumulation; each token stays single-use.
+   * It does NOT revoke the user's other unused tokens: a link from an earlier
+   * digest stays valid. The short (24h) TTL bounds accumulation; each token
+   * stays single-use.
    */
   async issueLoginTokenForUser(
     userId: string,
@@ -410,10 +235,8 @@ export class MagicLinkService {
 
       const user = magicLinkToken.user;
 
-      // Reject deactivated/banned accounts. requestMagicLink filters isActive at
-      // issuance, but tokens can outlive that check (especially the 24h digest
-      // token), so re-verify here — the single gate covering every magic-link
-      // path (interactive + proactive digest).
+      // Reject deactivated/banned accounts: a 24h digest token can outlive the
+      // isActive check made at issuance, so it is verified again here.
       if (!user.isActive) {
         logger.warn('Token for inactive user');
         await this.logSecurityEvent(magicLinkToken.userId, 'MAGIC_LINK_REUSE_ATTEMPT', 'MEDIUM', {
@@ -627,76 +450,6 @@ export class MagicLinkService {
   }
 
   /**
-   * Check rate limit for magic link requests
-   */
-  private async checkRateLimit(email: string, ipAddress: string): Promise<boolean> {
-    const emailKey = `ratelimit:magic-link:email:${email}`;
-    const ipKey = `ratelimit:magic-link:ip:${ipAddress}`;
-
-    try {
-      // Check email rate limit
-      const emailCount = await this.cache.get(emailKey);
-      const count = emailCount ? parseInt(emailCount) : 0;
-
-      if (count >= MAX_REQUESTS_PER_HOUR) {
-        return true;
-      }
-
-      // Check IP rate limit — see MAX_IP_REQUESTS_PER_HOUR above
-      const ipCount = await this.cache.get(ipKey);
-      const ipCountNum = ipCount ? parseInt(ipCount) : 0;
-
-      if (ipCountNum >= MAX_IP_REQUESTS_PER_HOUR) {
-        return true;
-      }
-
-      // Increment counters using set with expiry
-      await this.cache.set(emailKey, (count + 1).toString(), 3600); // 1 hour
-      await this.cache.set(ipKey, (ipCountNum + 1).toString(), 3600); // 1 hour
-
-      return false;
-    } catch (error) {
-      logger.error('Rate limit check error', error as Error);
-      return false; // Allow on error to not block users
-    }
-  }
-
-  /**
-   * Send magic link email
-   */
-  private async sendMagicLinkEmail(
-    user: { email: string; firstName: string; lastName: string } & RecipientLanguagePrefs,
-    token: string,
-    location: string,
-    /**
-     * L'identité SANS son hash (#6424) — le booléen est calculé par l'appelant,
-     * qui seul a lu la colonne. Passer l'utilisateur entier ferait voyager le
-     * hash jusqu'au gabarit, où rien n'en a l'usage : c'est la question
-     * « qu'est-ce qui part À CÔTÉ ? » posée à un argument.
-     */
-    identite: { username: string; displayName: string; hasPassword: boolean },
-    /** Déjà clampé par l'appelant (`clampMagicLinkReturnUrl`) — absent quand la
-     * demande n'en portait aucun, ou qu'il sortait de la même origine. */
-    returnUrl?: string,
-  ): Promise<void> {
-    const baseUrl = process.env.FRONTEND_URL || 'https://meeshy.me';
-    const magicLinkUrl = emailSecretLink({ base: baseUrl, path: EMAIL_LINK_PATHS.magicLink, secret: { token }, query: returnUrl ? { returnUrl } : {} });
-
-    await this.emailService.sendMagicLinkEmail({
-      to: user.email,
-      name: user.firstName,
-      magicLink: magicLinkUrl,
-      location,
-      language: recipientLanguage(user, 'fr'),
-      identity: {
-        ...identite,
-        profileUrl: profileEditUrl(baseUrl),
-        passwordUrl: passwordSettingsUrl(baseUrl),
-      },
-    });
-  }
-
-  /**
    * Log security event
    */
   private async logSecurityEvent(
@@ -729,9 +482,7 @@ export class MagicLinkService {
  */
 export function createMagicLinkService(
   prisma: PrismaClient,
-  cache: CacheStore,
-  emailService: EmailService,
-  geoIPService: GeoIPService
+  cache: CacheStore
 ): MagicLinkService {
-  return new MagicLinkService(prisma, cache, emailService, geoIPService);
+  return new MagicLinkService(prisma, cache);
 }

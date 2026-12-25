@@ -12,7 +12,6 @@ import {
   errorResponseSchema,
 } from '@meeshy/shared/types/api-schemas';
 import { sendSuccess, sendNotFound, sendForbidden, sendInternalError } from '../utils/response';
-import { logWarn } from '../utils/logger';
 import {
   cursorPage,
   cursorPaginationSchema,
@@ -769,58 +768,32 @@ export async function notificationRoutes(fastify: FastifyInstance) {
   );
 
   // ============================================
-  // DELETE /notifications/admin/clear-all - Nettoyer toutes les notifications (ADMIN ONLY)
+  // DELETE /notifications/admin/clear-all — FERMÉE (#26481)
   // ============================================
 
+  // Aucun client ne l'appelle et personne n'y a jamais été admis : elle refuse, sans aucun
+  // effacement derrière. Son adresse part avec la prochaine régénération des catalogues de routes.
   fastify.delete(
     '/notifications/admin/clear-all',
     {
       onRequest: [fastify.authenticate],
       schema: {
-        description: 'Delete ALL notifications (admin only - for testing)',
+        description: 'Closed: always refused.',
         tags: ['notifications', 'admin'],
-        summary: 'Clear all notifications',
+        summary: 'Closed',
         response: {
+          // Jamais servi : toute route déclare un code de succès.
           200: {
             type: 'object',
             properties: {
               success: { type: 'boolean' },
-              // `deletedCount` était déclaré à la RACINE alors que `sendSuccess`
-              // l'enveloppe sous `data` (#4192) : la clé ne figurant pas dans
-              // `data`, le sérialiseur vidait l'objet. L'administrateur voyait
-              // « succès » sans jamais savoir combien de lignes il venait de
-              // supprimer — sur un geste irréversible.
-              data: {
-                type: 'object',
-                properties: {
-                  deletedCount: { type: 'number' },
-                },
-              },
+              data: { type: 'object', properties: { deletedCount: { type: 'number' } } },
             },
           },
           403: errorResponseSchema,
-          500: errorResponseSchema,
         },
       },
     },
-    async (request: FastifyRequest, reply: FastifyReply) => {
-      try {
-        const user = request.user!;
-
-        // Vérification admin
-        if (user.role !== 'ADMIN' && user.role !== 'BIGBOSS') {
-          return sendForbidden(reply, 'Admin access required');
-        }
-
-        logWarn(fastify.log, `Admin clearing all notifications (userId=${user.userId})`);
-
-        const result = await fastify.prisma.notification.deleteMany({});
-
-        return sendSuccess(reply, { deletedCount: result.count });
-      } catch (error) {
-        logError(fastify.log, 'Error clearing notifications', error);
-        return sendInternalError(reply, 'Failed to clear notifications');
-      }
-    }
+    async (_request: FastifyRequest, reply: FastifyReply) => sendForbidden(reply, 'Admin access required')
   );
 }

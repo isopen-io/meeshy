@@ -195,7 +195,6 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   '__tests__/unit/services/ZmqMessageHandler.test.ts': 1150,
   '__tests__/unit/routes/friends-routes.test.ts': 1141,
   '__tests__/unit/services/ConversationMessageStatsService.test.ts': 1139,
-  '__tests__/unit/services/MagicLinkService.test.ts': 1136,
   '__tests__/unit/SocialEventsHandler.test.ts': 1134,
   'services/zmq-translation/__tests__/ZmqMessageHandler.test.ts': 1121,
   // 1090 → 1061 (#7093, 2026-09-19) : `pushCategoryForNotificationType` a

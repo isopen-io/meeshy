@@ -20,6 +20,7 @@ import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 const mockLikePost = jest.fn<any>();
 const mockUnlikePost = jest.fn<any>();
 const mockGetPostById = jest.fn<any>();
+const mockViewedPost = jest.fn<any>();
 const mockRecordView = jest.fn<any>();
 const mockPinPost = jest.fn<any>();
 const mockUnpinPost = jest.fn<any>();
@@ -38,7 +39,8 @@ jest.mock('../../../../services/PostService', () => ({
     unlikePost: (...a: any[]) => mockUnlikePost(...a),
     bookmarkPost: jest.fn<any>().mockResolvedValue({ bookmarkCount: 1 }),
     unbookmarkPost: jest.fn<any>().mockResolvedValue({ bookmarkCount: 0 }),
-    recordView: (...a: any[]) => mockRecordView(...a),
+    // Le vrai `recordView` dit à l'appelant ce qu'il vient d'admettre (type, auteur).
+    recordView: async (...a: any[]) => { a[3]?.onAdmitted?.(await mockViewedPost()); return mockRecordView(...a); },
     getPostById: (...a: any[]) => mockGetPostById(...a),
     recordEngagementBatch: (...a: any[]) => mockRecordEngagementBatch(...a),
     sharePost: (...a: any[]) => mockSharePost(...a),
@@ -149,7 +151,7 @@ function makePrisma() {
       // `interactions-audience.test.ts`.
       findFirst: jest.fn<any>().mockResolvedValue({
         id: POST_ID, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
-        isQuote: false, repostOfId: null, originalRepostOfId: null,
+        isQuote: false, repostOfId: null, originalRepostOfId: null, viewCount: 5,
       }),
       // Résolution repostOfId/originalRepostOfId pour le crédit de racine du
       // batch d'impressions (chantier reposts cohérents, tâche 1) — par
@@ -231,6 +233,7 @@ beforeEach(() => {
   mockGetPostById.mockResolvedValue({
     id: POST_ID, type: 'POST', authorId: AUTHOR_ID, viewCount: 1,
   });
+  mockViewedPost.mockResolvedValue({ type: 'POST', authorId: AUTHOR_ID });
   mockRecordView.mockResolvedValue(true);
   mockPinPost.mockResolvedValue({ id: POST_ID });
   mockUnpinPost.mockResolvedValue({ id: POST_ID });
@@ -633,21 +636,17 @@ describe('POST /posts/:postId/view — STORY type triggers broadcastStoryViewed'
   afterAll(async () => { await app.close(); });
 
   it('calls broadcastStoryViewed when post type is STORY and viewer is not the author', async () => {
-    mockGetPostById.mockResolvedValueOnce({
-      id: POST_ID, type: 'STORY', authorId: AUTHOR_ID, viewCount: 5,
-    });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: AUTHOR_ID });
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
     expect(socialEvents.broadcastStoryViewed).toHaveBeenCalledWith(
-      expect.objectContaining({ storyId: POST_ID, viewerId: '', viewerUsername: '' }), // #20443 — l'ALIAS ne nomme pas plus que `POST /social/events`
+      expect.objectContaining({ storyId: POST_ID, viewerId: '', viewerUsername: '', viewCount: 5 }), // #20443 — l'ALIAS ne nomme pas plus que `POST /social/events`
       AUTHOR_ID, [],
     );
   });
 
   it('does NOT call broadcastStoryViewed when the viewer is the author', async () => {
-    mockGetPostById.mockResolvedValueOnce({
-      id: POST_ID, type: 'STORY', authorId: USER_ID, viewCount: 5,
-    });
+    mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: USER_ID });
     socialEvents.broadcastStoryViewed.mockClear();
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
@@ -655,9 +654,7 @@ describe('POST /posts/:postId/view — STORY type triggers broadcastStoryViewed'
   });
 
   it('does NOT call broadcastStoryViewed when post type is POST', async () => {
-    mockGetPostById.mockResolvedValueOnce({
-      id: POST_ID, type: 'POST', authorId: AUTHOR_ID, viewCount: 5,
-    });
+    mockViewedPost.mockResolvedValueOnce({ type: 'POST', authorId: AUTHOR_ID });
     socialEvents.broadcastStoryViewed.mockClear();
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);

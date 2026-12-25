@@ -38,7 +38,7 @@
  * | relation | `const user = resetToken.user` avec `include: { user: { select } } }` |
  * | étalement | `...RECIPIENT_LANG_SELECT`, `...this.LANG_SELECT` |
  * | projection nommée | `select: this.LANG_SELECT` |
- * | paramètre de fonction LOCALE | `sendMagicLinkEmail(user, …)` — résolu par ses appels |
+ * | paramètre de fonction LOCALE | `envoyer(user, …)` — résolu par ses appels |
  * | RESTE de destructuration | `const { password, ...user } = account` — remonte à `account` |
  *
  * Un étalement se résout sur sa DÉFINITION — dans le fichier, ou chez le voisin
@@ -411,7 +411,7 @@ const derniereEntre = (
  * la dernière étant le module.
  *
  * Chercher la liaison d'un identifiant « la dernière avant l'appel » sans
- * portée est faux et le dépôt en donne le cas : `MagicLinkService` porte un
+ * portée est faux et le dépôt en a donné le cas : un service portait un
  * `const user = …` dans une méthode ET un appel de cadrage dans une AUTRE,
  * quatre cents lignes plus bas. Le balayage y résolvait la projection d'une
  * méthode voisine — un verdict crédible, rendu sur la mauvaise requête.
