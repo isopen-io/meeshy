@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest } from './http';
 import { mediaLibraryAvailability } from './media-library-availability';
-import { fetchMediaLibrary, mediaLibraryQueryOptions } from './media-library';
+import { fetchMediaLibrary, keepableOf, mediaLibraryQueryOptions, type SceneMedia } from './media-library';
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', duration: null, fileSize: 42, originalName: null,
@@ -21,7 +21,7 @@ describe('mes Scènes, une à une (#21489)', () => {
     const page = await fetchMediaLibrary({ transport }, { kind: 'story', cursor: 'c1' });
     expect(sent.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /api/v1/me/media-library?kind=story&limit=30&cursor=c1']);
     expect(page).toEqual({
-      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), isCopy: false }],
+      items: [{ id: 'm1', mimeType: 'image/jpeg', fileUrl: '/uploads/plage.jpg', thumbnailUrl: '/uploads/plage-mini.jpg', fileSize: 42, originalName: '', postedAt: Date.parse('2026-12-02T10:00:00.000Z'), postId: 'p1', mediaIndex: 0, mediaCount: 1, isCopy: false }],
       nextCursor: 'c2',
     });
   });
@@ -49,5 +49,24 @@ describe('mes Scènes, une à une (#21489)', () => {
     expect(await fetchMediaLibrary({ transport }, { kind: 'post', cursor: null }).then(() => 'lue', () => 'refusée')).toBe('refusée');
     const { getNextPageParam } = mediaLibraryQueryOptions({ transport }, 'post');
     expect([getNextPageParam({ items: [], nextCursor: 'c3' }), getNextPageParam({ items: [], nextCursor: null })]).toEqual(['c3', undefined]);
+  });
+});
+
+describe('ce qu’un appui long garde dans le Kernel (#24422)', () => {
+  const media = (id: string, over: Partial<SceneMedia> = {}): SceneMedia => ({ id, mimeType: 'image/jpeg', fileUrl: `/${id}`, thumbnailUrl: null, originalName: id, postedAt: 0, postId: 'p1', mediaIndex: 0, mediaCount: 1, isCopy: false, ...over });
+  const pair = [media('b', { mediaIndex: 1, mediaCount: 2 }), media('a', { mediaCount: 2 })] as const;
+
+  test('la publication entière, dans son ordre, et la place du média touché', () => {
+    const keep = keepableOf(pair[0], [...pair, media('z', { postId: 'p2' })]);
+    expect([keep?.medias.map(({ id }) => id), keep?.shown]).toEqual([['a', 'b'], 1]);
+  });
+
+  test('une publication lue à moitié : le seul média touché, jamais « toute la publication »', () => {
+    expect(keepableOf(pair[0], [pair[0]])?.medias.map(({ id }) => id)).toEqual(['b']);
+  });
+
+  test('la story d’un autre, même par un seul de ses médias : rien', () => {
+    expect(keepableOf(media('c', { isCopy: true }), [])).toBeNull();
+    expect(keepableOf(pair[0], [pair[0], { ...pair[1], isCopy: true }])).toBeNull();
   });
 });

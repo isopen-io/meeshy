@@ -6,7 +6,7 @@ import { deviceFile } from '@/lib/kernel/device-file';
 import { kernelSession } from '@/lib/kernel/kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
-import type { KernelKeepSource } from '@/lib/kernel/kernel-offer';
+import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import { href, navigate } from '@/routes/route-table';
 
@@ -27,7 +27,7 @@ const AccountKeep = (props: Omit<KernelKeepSheetProps, 'names' | 'sendPasswordLi
 };
 
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
-export async function openKernelKeep({ media, source, owner }: { readonly media: SavableMedia; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
+export async function openKernelKeep({ lot, source, owner }: { readonly lot: KernelKeepLot; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
   const language = currentInterfaceLanguage();
   await loadKernelCatalog(language);
   if (owner === null || kernelSession.account() !== owner) return;
@@ -47,5 +47,5 @@ export async function openKernelKeep({ media, source, owner }: { readonly media:
     close();
     navigate(href('kernel'));
   };
-  root.render(<AccountKeep session={kernelSession} owner={owner} name={media.originalName} read={(signal) => readMedia(media, source, signal)} text={kernelTextOf(language)} onClose={close} onOpenKernel={openKernel} />);
+  root.render(<AccountKeep session={kernelSession} owner={owner} items={lot.medias.map((media) => ({ id: media.id, name: media.originalName, read: (signal) => readMedia(media, source, signal) }))} {...(lot.shown === undefined ? {} : { shown: lot.shown })} text={kernelTextOf(language)} onClose={close} onOpenKernel={openKernel} />);
 }

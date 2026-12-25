@@ -5,6 +5,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import { sessionStore } from '@/lib/api/session';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
 import type { PendingAttachment, PendingMark } from '@/lib/send/attachments';
 
 import type { ComposerAttachmentPanelProps } from './composer-attachment-panel';
@@ -22,9 +23,9 @@ const LazyKernelPage = lazy(async () => {
 /** Le panneau, son texte et ses lectures n'arrivent qu'au premier toucher : le fil n'en paie rien. */
 const LazyOwnMedia = lazy(async () => {
   const language = currentInterfaceLanguage();
-  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { kernelOffer }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
+  const [{ default: Panel }, { kernelTextOf, loadKernelCatalog }, { fetchPiece }, { appQueryClient }, { kernelOffer, keepMediaInKernel }] = await Promise.all([import('./composer-own-media-panel'), import('@/lib/i18n-kernel'), import('@/lib/media/save-piece'), import('@/lib/api/query-client'), import('@/lib/kernel/kernel-offer')]);
   await loadKernelCatalog(language);
-  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, Page: LazyKernelPage } };
+  const deps = { client: appQueryClient, transport: apiDeps.transport, fetchPiece, kernel: { ...kernelOffer, keep: (lot: KernelKeepLot) => keepMediaInKernel(lot, 'publication').catch(() => undefined), Page: LazyKernelPage } };
   const text = kernelTextOf(language);
   return { default: (props: Omit<Parameters<typeof Panel>[0], 'deps' | 'text'>) => <Panel {...props} deps={deps} text={text} /> };
 });

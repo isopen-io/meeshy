@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
 import { expect, test } from 'bun:test';
 
-const WEB = readFileSync(join(import.meta.dir, 'kernel.css'), 'utf8');
-const IOS = readFileSync(join(import.meta.dir, '../../../ios/Meeshy/Features/Kernel/KernelPinPad.swift'), 'utf8');
+const WEB = readFileSync(new URL('./kernel.css', import.meta.url), 'utf8');
+const IOS = readFileSync(new URL('../../../ios/Meeshy/Features/Kernel/KernelPinPad.swift', import.meta.url), 'utf8');
 const ios = (name: string): number => Number(new RegExp(`static let ${name}[^=]*= ([\\d.]+)`).exec(IOS)?.[1]);
 const [atRest = '', moving = ''] = WEB.split('@media (prefers-reduced-motion: no-preference)');
 

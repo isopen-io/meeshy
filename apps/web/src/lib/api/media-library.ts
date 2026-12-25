@@ -12,6 +12,10 @@ export type SceneMedia = SavableMedia & {
   readonly thumbnailUrl: string | null;
   readonly durationMs?: number;
   readonly postedAt: number;
+  readonly postId: string;
+  /** Sa place parmi les médias de sa publication, et leur nombre. */
+  readonly mediaIndex: number;
+  readonly mediaCount: number;
   /** Une story d'un autre, recopiée sous mon nom : elle ne se garde pas dans mon Kernel. */
   readonly isCopy: boolean;
 };
@@ -26,7 +30,7 @@ const record = (value: unknown): Readonly<Record<string, unknown>> => (typeof va
 
 function sceneMediaOf(raw: unknown): SceneMedia | null {
   const { id, mimeType, fileUrl, thumbnailUrl, duration, fileSize, originalName, origin } = record(raw);
-  const { createdAt, copiesEphemeralSource } = record(origin);
+  const { postId, mediaIndex, mediaCount, createdAt, copiesEphemeralSource } = record(origin);
   const postedAt = typeof createdAt === 'string' ? Date.parse(createdAt) : Number.NaN;
   if (typeof id !== 'string' || typeof mimeType !== 'string' || typeof fileUrl !== 'string' || fileUrl === '' || Number.isNaN(postedAt)) return null;
   return {
@@ -38,8 +42,22 @@ function sceneMediaOf(raw: unknown): SceneMedia | null {
     ...(typeof fileSize === 'number' ? { fileSize } : {}),
     originalName: typeof originalName === 'string' ? originalName : '',
     postedAt,
+    postId: typeof postId === 'string' ? postId : id,
+    mediaIndex: typeof mediaIndex === 'number' ? mediaIndex : 0,
+    mediaCount: typeof mediaCount === 'number' ? mediaCount : 1,
     isCopy: copiesEphemeralSource === true,
   };
+}
+
+/**
+ * CE QU'UN APPUI LONG GARDE DANS LE KERNEL (#22451, #24422) : la publication entière si tous ses médias sont lus, sinon le seul
+ * média touché ; rien pour la story d'un autre recopiée sous mon nom, dont une seule marque ferme toute la publication.
+ */
+export function keepableOf(media: SceneMedia, loaded: readonly SceneMedia[]): { readonly medias: readonly SceneMedia[]; readonly shown: number } | null {
+  const publication = loaded.filter(({ postId }) => postId === media.postId).toSorted((a, b) => a.mediaIndex - b.mediaIndex);
+  if (media.isCopy || publication.some(({ isCopy }) => isCopy)) return null;
+  const medias = publication.length === media.mediaCount ? publication : [media];
+  return { medias, shown: medias.findIndex(({ id }) => id === media.id) };
 }
 
 export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, signal }: { readonly kind: SceneKind; readonly cursor: string | null; readonly signal?: AbortSignal }): Promise<SceneMediaPage> {

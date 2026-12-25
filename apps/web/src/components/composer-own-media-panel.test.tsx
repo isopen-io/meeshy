@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { settle } from '@/test-support/kernel-bench';
@@ -25,6 +26,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
+  const kept: KernelKeepLot[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
     transport: {
@@ -35,7 +37,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
       },
     },
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
-    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
+    kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, keep: async (lot) => void kept.push(lot), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
   };
   const host = await mounter.mount(
     <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => undefined} />,
@@ -48,7 +50,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
     await until(selector, () => host.querySelector(selector) !== null);
     await act(async () => host.querySelector<HTMLElement>(selector)?.click());
   };
-  return { host, asked, joined, left, until, press };
+  return { host, asked, joined, left, kept, until, press };
 }
 
 describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
@@ -86,6 +88,23 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(s.host.querySelector('[data-scene-kind]')).toBeNull();
     await s.press('[data-page]');
     expect([s.host.querySelector('[data-page]'), s.host.querySelector('[data-scene-kind]') === null]).toEqual([null, false]);
+  });
+
+  test('l’appui long garde la publication dans le Kernel ; jamais la story d’un autre, ni sans Kernel (#24422)', async () => {
+    const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', mediaCount: 2 };
+    const answer = () => ({ ok: true, data: [row('b', { origin: { ...mine, mediaIndex: 1 } }), row('a', { origin: { ...mine, mediaIndex: 0 } }), row('copie', { origin: { ...mine, postId: 'p2', mediaCount: 1, copiesEphemeralSource: true } })] }) as ApiResult<unknown>;
+    const hold = async (s: Awaited<ReturnType<typeof panel>>, id: string): Promise<void> => {
+      await s.until(id, () => s.host.querySelector(`[data-scene-media="${id}"]`) !== null);
+      await act(async () => void s.host.querySelector(`[data-scene-media="${id}"]`)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    };
+    const s = await panel({ hasKernel: true, answer });
+    await hold(s, 'b');
+    await hold(s, 'copie');
+    expect(s.kept.map(({ medias, shown }) => [medias.map(({ id }) => id), shown])).toEqual([[['a', 'b'], 1]]);
+    expect(s.joined).toEqual([]);
+    const without = await panel({ answer });
+    await hold(without, 'b');
+    expect(without.kept).toEqual([]);
   });
 
   test('un média qui ne descend pas le dit, une liste en panne se redemande', async () => {
