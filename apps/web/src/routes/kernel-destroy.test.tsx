@@ -128,11 +128,12 @@ describe('/kernel/destroy — avec le mot de passe, sous session', () => {
     expect(script.links).toEqual(['sent']);
   });
 
-  test.each([true, null])('mot de passe présent ou inconnu (%p) : le champ reste, la passerelle tranche', async (hasPassword) => {
-    const script = scriptedFor(hasPassword);
-    const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
-    expect(passwordField(host)).not.toBeNull();
-  });
+  for (const hasPassword of [true, null])
+    test(`mot de passe présent ou inconnu (${hasPassword}) : le champ reste, la passerelle tranche`, async () => {
+      const script = scriptedFor(hasPassword);
+      const host = await mount(<KernelDestroyPage token="tok" signedIn language="fr" deps={script.deps} />);
+      expect(passwordField(host)).not.toBeNull();
+    });
 
   test('un jeton refusé se dit, sans proposer de réessayer', async () => {
     const script = scripted(refused(400, 'KERNEL_INVALID_INPUT'));

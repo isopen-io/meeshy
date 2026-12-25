@@ -58,11 +58,12 @@ describe('le lien pour créer un mot de passe', () => {
 });
 
 describe('le compte a-t-il un mot de passe ?', () => {
-  test.each([true, false])('la passerelle le dit : %p', async (hasPassword) => {
-    const { deps, sent } = wire({ ok: true, data: { user: { id: 'u', security: { hasPassword } } } });
-    expect(await kernelAccountHasPassword(deps)).toBe(hasPassword);
-    expect(sent.map(({ method, path }) => [method, path])).toEqual([['GET', '/api/v1/me?fields=id&expand=security']]);
-  });
+  for (const hasPassword of [true, false])
+    test(`la passerelle le dit : ${hasPassword}`, async () => {
+      const { deps, sent } = wire({ ok: true, data: { user: { id: 'u', security: { hasPassword } } } });
+      expect(await kernelAccountHasPassword(deps)).toBe(hasPassword);
+      expect(sent.map(({ method, path }) => [method, path])).toEqual([['GET', '/api/v1/me?fields=id&expand=security']]);
+    });
 
   test('un refus ou une réponse muette reste inconnu', async () => {
     expect(await kernelAccountHasPassword(wire(refusal(503)).deps)).toBe(null);
