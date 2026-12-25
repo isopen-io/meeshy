@@ -10,7 +10,7 @@ import { releaseAllPreviewUrls } from './attachment-preview-url';
 import { pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { memoryDeviceRecords } from './device-records';
 import { createOutboxDurability, outboxRecordKey } from './outbox-durability';
-import { createOutboxStore, entriesOf } from './outbox-store';
+import { createOutboxStore, entriesOf, type OutboxEntry } from './outbox-store';
 import { performSend, retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 
 /** Une pièce du Kernel ne laisse RIEN sur l'appareil : ni nom, ni poids, ni dimensions, ni empreinte visuelle (#24421). */
@@ -58,7 +58,27 @@ function device() {
     const rows = await records.load(outboxRecordKey('u-lea'));
     return JSON.stringify([[...disk], rows], (_, value: unknown) => (value instanceof File ? { name: value.name, size: value.size } : value));
   };
-  return { deps, outbox, session, durabilityOf, everything };
+  return { deps, records, outbox, session, durabilityOf, everything };
+}
+
+/** Ferme et rouvre l'onglet `times` fois, en ligne : chaque réouverture relit ce que la précédente a réécrit. */
+async function reopened(d: ReturnType<typeof device>, times: number) {
+  const calls: string[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    return new Response(JSON.stringify({ success: true, data: { id: 'srv-9', conversationId: 'c-a', createdAt: '2026-12-25T10:00:00.000Z' } }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const online: SendDeps = { ...d.deps, online: true, transport: createHttpTransport({ base: '', fetchImpl }) };
+  const posts = { deps: online, count: () => calls.length };
+  const once = async () => {
+    const store = createOutboxStore();
+    const durability = createOutboxDurability({ outbox: store, records: d.records, activeViewer: () => 'u-lea', deps: () => ({ ...online, outbox: store }) });
+    await durability.start();
+    await durability.settled();
+    return store;
+  };
+  for (let left = times; left > 1; left -= 1) await once();
+  return { store: await once(), posts };
 }
 
 const send = (deps: SendDeps, content: string, attachments: readonly PendingAttachment[]) =>
@@ -115,4 +135,38 @@ describe('un envoi du Kernel qui n’aboutit pas', () => {
     await retrySend({ conversationId: 'c-a', clientMessageId: entry?.message.clientMessageId ?? '', deps: { ...d.deps, outbox: after, online: true } });
     expect(entriesOf(after.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
   });
+
+  test('trois rechargements plus tard, réessayer n’envoie toujours ni le texte seul ni rien', async () => {
+    const d = device();
+    const writer = d.durabilityOf();
+    await writer.start();
+    await send(d.deps, 'texte important', [secret()]);
+    await writer.settled();
+    const { store, posts } = await reopened(d, 3);
+    expect(entriesOf(store.getState(), 'c-a')[0]?.message.attachments).toHaveLength(1);
+    await retrySend({ conversationId: 'c-a', clientMessageId: entriesOf(store.getState(), 'c-a')[0]?.message.clientMessageId ?? '', deps: { ...posts.deps, outbox: store } });
+    expect(posts.count()).toBe(0);
+    expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
+  });
+});
+
+describe('une pièce ordinaire dont le fichier a disparu de l’appareil', () => {
+  const LOSSES: readonly (readonly [string, (entry: OutboxEntry) => OutboxEntry])[] = [
+    ['l’envoi n’a plus sa phase de téléversement', (entry: OutboxEntry): OutboxEntry => { const { upload: _upload, ...rest } = entry; return rest; }],
+    ['la phase est là, sans fichier', (entry: OutboxEntry): OutboxEntry => ({ ...entry, upload: { files: [] } })],
+  ];
+  LOSSES.forEach(([name, lose]) => test(`${name} : trois rechargements, zéro message amputé`, async () => {
+    const d = device();
+    const writer = d.durabilityOf();
+    await writer.start();
+    await send(d.deps, 'à table', [pendingAttachmentOf(new File(['a'], 'menu.jpg', { type: 'image/jpeg' }))]);
+    d.outbox.setState(({ entries }) => ({ entries: { ...entries, 'c-a': (entries['c-a'] ?? []).map(lose) } }));
+    await writer.settled();
+    const { store, posts } = await reopened(d, 3);
+    const [entry] = entriesOf(store.getState(), 'c-a');
+    expect(entry?.message.attachments?.map(({ fileName }) => fileName)).toEqual(['menu.jpg']);
+    await retrySend({ conversationId: 'c-a', clientMessageId: entry?.message.clientMessageId ?? '', deps: { ...posts.deps, outbox: store } });
+    expect(posts.count()).toBe(0);
+    expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
+  }));
 });

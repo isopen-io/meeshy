@@ -249,7 +249,8 @@ async function uploadPhase(params: {
     (e) => e.message.clientMessageId === message.clientMessageId,
   );
   const upload = entry?.upload;
-  if (upload === undefined) {
+  if (upload?.attachmentIds !== undefined) return upload.attachmentIds;
+  if (upload === undefined || upload.files.length === 0) {
     /**
      * L'ENTRÉE NE PORTE PLUS SA PHASE D'UPLOAD, MAIS LE MESSAGE DÉCLARE DES
      * PIÈCES (revue-correction #5668) — rendre `[]` enverrait le message
@@ -272,9 +273,6 @@ async function uploadPhase(params: {
     }
     return [];
   }
-  if (upload.attachmentIds !== undefined) return upload.attachmentIds;
-  if (upload.files.length === 0) return [];
-
   const uploaded = await cancellableUpload(message.clientMessageId, async (signal) =>
     uploadPending({
       deps,
