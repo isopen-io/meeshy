@@ -34,6 +34,5 @@ export async function rolesByConversation(prisma: ParticipantReader, where: Pris
 
 /** Les conversations où une participation répond à `where`, chacune une fois. */
 export async function conversationIdsWith(prisma: ParticipantReader, where: Prisma.ParticipantWhereInput): Promise<string[]> {
-  const rows = await prisma.participant.findMany({ where, select: { conversationId: true } });
-  return [...new Set(rows.map((row) => row.conversationId))];
+  return [...(await rolesByConversation(prisma, where)).keys()];
 }

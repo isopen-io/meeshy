@@ -46,12 +46,12 @@ const loaded = async ({ messages, participants, betweenReads }: World, seesExact
     preview: {
       where: { deletedAt: null },
       orderBy: { createdAt: 'desc' },
-      read: (where, take) => prisma.message.findMany({ where, take } as never) as Promise<Array<{ id: string }>>,
+      read: (ids) => prisma.message.findMany({ where: { id: { in: ids }, AND: [{ deletedAt: null }] }, take: ids.length } as never) as Promise<Array<{ id: string }>>,
     },
     members: {
       where: { isActive: true },
       take: 5,
-      read: (where, take) => prisma.participant.findMany({ where, take } as never) as Promise<Array<{ id: string }>>,
+      read: (ids) => prisma.participant.findMany({ where: { id: { in: ids }, AND: [{ isActive: true }] }, take: ids.length } as never) as Promise<Array<{ id: string }>>,
     },
   });
   return { relations, reads };

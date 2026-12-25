@@ -226,20 +226,22 @@ export function registerSearchRoutes(
         platformRole: authRequest.authContext.registeredUser?.role ?? null,
         conversationRole: memberRoleByConversation.get(conversationId) ?? null
       });
+      // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne.
+      const previewWhere = withoutCaptureNotices({ deletedAt: null });
+      const memberWhere = { isActive: true };
       const relations = await loadRowRelations({
         prisma,
         conversationIds,
         seesExactCount: viewerSeesExactCount,
         preview: {
-          // #9630 — un avis de capture n'est jamais l'aperçu d'une ligne.
-          where: withoutCaptureNotices({ deletedAt: null }),
+          where: previewWhere,
           orderBy: { createdAt: 'desc' },
-          read: (where, take) => prisma.message.findMany({ where, take, include: conversationSearchPreviewInclude }),
+          read: (ids) => prisma.message.findMany({ where: { id: { in: ids }, AND: [previewWhere] }, take: ids.length, include: conversationSearchPreviewInclude }),
         },
         members: {
-          where: { isActive: true },
+          where: memberWhere,
           take: 5,
-          read: (where, take) => prisma.participant.findMany({ where, take, select: conversationSearchMemberSelect }),
+          read: (ids) => prisma.participant.findMany({ where: { id: { in: ids }, AND: [memberWhere] }, take: ids.length, select: conversationSearchMemberSelect }),
         },
       });
       const conversations = page.map((conversation) => ({ ...conversation, ...relations(conversation.id) }));

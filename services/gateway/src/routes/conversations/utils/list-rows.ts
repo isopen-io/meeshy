@@ -36,12 +36,14 @@ export type RowRelationsRequest<Preview extends Identified, Member extends Ident
   readonly preview: {
     readonly where: Prisma.MessageWhereInput;
     readonly orderBy: Prisma.MessageOrderByWithRelationInput;
-    readonly read: (where: Prisma.MessageWhereInput, take: number) => Promise<Preview[]>;
+    /** Les lignes complètes de ces identifiants, sous la MÊME condition `where`. */
+    readonly read: (ids: string[]) => Promise<Preview[]>;
   };
   readonly members: {
     readonly where: Prisma.ParticipantWhereInput;
     readonly take: number;
-    readonly read: (where: Prisma.ParticipantWhereInput, take: number) => Promise<Member[]>;
+    /** Les lignes complètes de ces identifiants, sous la MÊME condition `where`. */
+    readonly read: (ids: string[]) => Promise<Member[]>;
   };
   /** Ce lecteur reçoit-il l'effectif ENTIER de cette conversation ? La réponse servie doit poser la même question. */
   readonly seesExactCount: (conversationId: string) => boolean;
@@ -73,9 +75,8 @@ export async function loadRowRelations<Preview extends Identified, Member extend
   const previewIds = keys.flatMap((key) => key.previewIds);
   const shownIds = keys.flatMap((key) => key.memberIds);
   const [previews, shown] = await Promise.all([
-    withOrphanedSenderRepair({ prisma, conversationIds }, () =>
-      preview.read({ id: { in: previewIds }, AND: [preview.where] }, previewIds.length)).then(byId),
-    members.read({ id: { in: shownIds }, AND: [members.where] }, shownIds.length).then(byId),
+    withOrphanedSenderRepair({ prisma, conversationIds }, () => preview.read(previewIds)).then(byId),
+    members.read(shownIds).then(byId),
   ]);
 
   const relations = new Map(keys.map(({ conversationId, previewIds, memberIds, memberCount }) => [conversationId, {
@@ -111,12 +112,12 @@ export async function completeListRows(
     preview: {
       where: messages.where,
       orderBy: messages.orderBy,
-      read: (where, take) => prisma.message.findMany({ where, take, select: messages.select }),
+      read: (ids) => prisma.message.findMany({ where: { id: { in: ids }, AND: [messages.where] }, take: ids.length, select: messages.select }),
     },
     members: {
       where: participants.where,
       take: participants.take,
-      read: (where, take) => prisma.participant.findMany({ where, take, select: participants.select }),
+      read: (ids) => prisma.participant.findMany({ where: { id: { in: ids }, AND: [participants.where] }, take: ids.length, select: participants.select }),
     },
   });
   // Dans l'ordre du `select` : l'ETag signe le JSON de la ligne, l'ordre de ses clés compris.
