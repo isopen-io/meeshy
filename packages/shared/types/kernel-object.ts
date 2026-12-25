@@ -127,13 +127,22 @@ const repeatsKey = (json: string): boolean => {
   return false;
 };
 
+/** Une moitié d'emoji isolée (demi-paire UTF-16), reste d'un texte coupé. */
+const LONE_SURROGATE = /\p{Surrogate}/u;
+
+const readField = (key: string, field: unknown): unknown => {
+  if (LONE_SURROGATE.test(key) || (typeof field === 'string' && LONE_SURROGATE.test(field))) throw new TypeError('kernel object: lone surrogate');
+  return field === null ? undefined : field;
+};
+
 /**
  * Le manifeste brut, sans ses nuls : un nul vaut absent, comme dans `readKernelKept`.
  * Une clé répétée ne se juge pas : un lecteur garde la première, un autre la dernière.
+ * Une demi-paire non plus : elle n'a pas d'octets UTF-8, et Swift refuse le manifeste qui la porte.
  */
 const parseManifest = (json: string): JsonObject | null => {
   try {
-    const value: unknown = JSON.parse(json, (_key, field: unknown) => (field === null ? undefined : field));
+    const value: unknown = JSON.parse(json, readField);
     return isJsonObject(value) && !repeatsKey(json) ? value : null;
   } catch {
     return null;
@@ -193,7 +202,7 @@ const isReadableMedia = ({ name, mimeType, plainSize, addedAt, width, height, du
   && (thumbnail === undefined || (isText(thumbnail) && thumbnail.length % 4 === 0 && BASE64_BODY.test(thumbnail)))
   && (source === undefined || isText(source));
 
-/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, clé répétée, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
+/** L'objet d'une ligne ouverte ; `null` si rien ne le dit : contenu illisible ou plus récent, clé répétée, demi-paire Unicode, identifiant vide, média sans marque ni empreinte. Ne lève jamais. */
 export function kernelObjectOf(input: KernelObjectInput): KernelObjectReading | null {
   const manifest = parseManifest(input.json);
   if (manifest === null) return null;
