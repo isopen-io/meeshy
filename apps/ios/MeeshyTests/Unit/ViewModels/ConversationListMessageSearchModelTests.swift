@@ -568,7 +568,8 @@ final class ConversationMessageSearchServiceTests: XCTestCase {
         XCTAssertEqual(leg.items.map(\.id), ["msg-old"], "une passerelle d'avant la route sert encore ses résultats")
     }
 
-    func test_localMessages_servesTheCachedTranslationOfTheReader() async throws {
+    /// Un message anglais et sa version française, dans l'index d'un lecteur dont l'interface parle français.
+    private func localResults(accountDisplay: String?) async throws -> [GlobalSearchMessageResult] {
         let pool = try DatabaseQueue()
         try MessageDatabaseMigrations.runAll(on: pool)
         try await pool.write { db in
@@ -581,16 +582,29 @@ final class ConversationMessageSearchServiceTests: XCTestCase {
                 sourceLanguage: "en", receivedAt: Date(timeIntervalSince1970: 0)
             ).insert(db)
         }
+        let displays = TranslationDisplayStore(suiteName: "meeshy.tests.message-search.\(UUID().uuidString)")
+        displays.adoptAccount(accountDisplay)
         let service = ConversationMessageSearchService(
             api: MockAPIClientForApp(),
             searchService: MessageSearchService(reader: pool),
-            cachedConversations: { [] }
+            cachedConversations: { [] },
+            displays: displays,
+            interfaceLanguage: { "fr" }
         )
-
-        let results = await service.localMessages(
+        return await service.localMessages(
             query: "tomorrow",
-            reader: MeeshyUser(id: "user-001", username: "lecteur", systemLanguage: "fr")
+            reader: MeeshyUser(id: "user-001", username: "lecteur", systemLanguage: "fr", deviceLocale: "fr")
         )
+    }
+
+    func test_localMessages_byDefault_servesTheOriginal() async throws {
+        let results = try await localResults(accountDisplay: nil)
+
+        XCTAssertEqual(results.map(\.content), ["see you tomorrow"])
+    }
+
+    func test_localMessages_translatingAutomatically_servesTheCachedTranslationOfTheReader() async throws {
+        let results = try await localResults(accountDisplay: "translated")
 
         XCTAssertEqual(results.map(\.content), ["à demain"])
         XCTAssertEqual(results.first?.conversationId, "conv-1")

@@ -30,15 +30,22 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
     private let api: APIClientProviding
     private let searchService: MessageSearchService
     private let cachedConversations: @concurrent @Sendable () async -> [MeeshyConversation]
+    /// Ce que la personne a réglé, et la langue de son interface : un résultat local les lit ici (#26454).
+    private let displays: TranslationDisplayStore
+    private let interfaceLanguage: @Sendable () -> String?
 
     init(
         api: APIClientProviding,
         searchService: MessageSearchService,
-        cachedConversations: @escaping @concurrent @Sendable () async -> [MeeshyConversation] = Self.listCache
+        cachedConversations: @escaping @concurrent @Sendable () async -> [MeeshyConversation] = Self.listCache,
+        displays: TranslationDisplayStore = .shared,
+        interfaceLanguage: @escaping @Sendable () -> String? = { AppGroupInterfaceLanguageStore().publishedCode }
     ) {
         self.api = api
         self.searchService = searchService
         self.cachedConversations = cachedConversations
+        self.displays = displays
+        self.interfaceLanguage = interfaceLanguage
     }
 
     /// Le cache de la liste, frais ou périmé : il ne sert qu'à nommer la
@@ -136,7 +143,8 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
                     original: record.content ?? "",
                     originalLanguage: record.originalLanguage,
                     translations: (translations[record.localId] ?? []).map { ($0.targetLanguage, $0.translatedContent) },
-                    preferredLanguages: ReaderPrism.displayed(for: reader, as: .message, in: record.conversationId)
+                    preferredLanguages: ReaderPrism.displayed(
+                        for: reader, as: .message, in: record.conversationId, store: displays, interfaceLanguage: interfaceLanguage())
                 ),
                 senderName: record.senderName ?? record.senderUsername ?? "?",
                 senderAvatar: record.senderAvatarURL,
