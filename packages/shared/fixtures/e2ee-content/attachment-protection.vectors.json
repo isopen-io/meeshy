@@ -1,0 +1,247 @@
+{
+  "_doc": "L’union de la protection scellée d’une pièce et de la ligne servie (#26446). Voir README.md.",
+  "contract": "meeshy-e2ee-attachment-protection",
+  "version": 1,
+  "unions": [
+    {
+      "name": "both-open",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      }
+    },
+    {
+      "name": "nothing-served",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {},
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      }
+    },
+    {
+      "name": "server-hides-view-once",
+      "sealed": {
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4
+      },
+      "served": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
+      "name": "server-hides-blur",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": true,
+        "effectFlags": 0
+      },
+      "served": {},
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": true,
+        "effectFlags": 2
+      }
+    },
+    {
+      "name": "server-hides-after-read-flame",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 9
+      },
+      "served": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 9
+      }
+    },
+    {
+      "name": "server-adds-blur",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {
+        "isBlurred": true
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": true,
+        "effectFlags": 2
+      }
+    },
+    {
+      "name": "server-adds-view-once",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 3
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4,
+        "maxViewOnceCount": 3
+      }
+    },
+    {
+      "name": "server-raises-the-openings",
+      "sealed": {
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 50
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
+      "name": "server-lowers-the-openings",
+      "sealed": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 2,
+        "isBlurred": true,
+        "effectFlags": 6
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 1
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": true,
+        "effectFlags": 6,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
+      "name": "bit-without-boolean",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 6
+      },
+      "served": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": true,
+        "effectFlags": 6,
+        "maxViewOnceCount": 1
+      }
+    },
+    {
+      "name": "high-bit-stays-unsigned",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 2147483648
+      },
+      "served": {
+        "effectFlags": 1
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 2147483649
+      }
+    },
+    {
+      "name": "older-sender-served-open",
+      "sealed": null,
+      "served": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "expected": {
+        "known": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      }
+    },
+    {
+      "name": "older-sender-served-view-once",
+      "sealed": null,
+      "served": {
+        "isViewOnce": true,
+        "effectFlags": 4
+      },
+      "expected": {
+        "known": false,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4
+      }
+    },
+    {
+      "name": "older-sender-nothing-served",
+      "sealed": null,
+      "served": {},
+      "expected": {
+        "known": false,
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      }
+    }
+  ]
+}

@@ -60,6 +60,11 @@ const VOICE = {
   transcript: { text: 'On se voit à 18 h ?', language: 'fr' },
 };
 const VOICE_JSON = `{"contentType":"audio/mp4","digest":"${DIGEST}","durationMs":3000,"id":"${BLOB}","key":"${KEY}","kind":"audio","scheme":"client-v1","size":48000,"transcript":{"language":"fr","text":"On se voit à 18 h ?"}}`;
+const OPEN = { isViewOnce: false, isBlurred: false, effectFlags: 0 };
+const OPEN_JSON = '{"effectFlags":0,"isBlurred":false,"isViewOnce":false}';
+const TWICE = { isViewOnce: true, maxViewOnceCount: 2, isBlurred: true, effectFlags: 6 };
+const TWICE_JSON = '{"effectFlags":6,"isBlurred":true,"isViewOnce":true,"maxViewOnceCount":2}';
+const withProtection = (json, protection) => json.replace(/"kind":"(\w+)",/, `"kind":"$1","protection":${protection},`);
 const FUTURE_SCHEME = { ...FILE, scheme: 'client-v9' };
 
 const PLACE = { latitude: 48.85837, longitude: 2.294481, name: 'Tour Eiffel', address: '5 Av. Anatole France, Paris', category: 'MKPOICategoryLandmark' };
@@ -102,6 +107,20 @@ const attachmentCases = [
     `{"attachments":[${VOICE_JSON},${FILE_JSON.replace('client-v1', 'client-v9')}],${AUTHOR},"conversationId":"${CONV}",${TAIL},"text":"${NOTICE}","v":1}`,
     1,
   ),
+  roundTrip(
+    'protection-said-open',
+    'L’auteur DIT que rien ne protège la pièce (#26446) : une protection connue, au contraire d’une protection absente.',
+    { text: NOTICE, attachments: [{ ...FILE, protection: OPEN }] },
+    `{"attachments":[${withProtection(FILE_JSON, OPEN_JSON)}],${AUTHOR},"conversationId":"${CONV}",${TAIL},"text":"${NOTICE}","v":1}`,
+    1,
+  ),
+  roundTrip(
+    'protection-view-once-twice-and-blurred',
+    'Vue unique ouvrable deux fois, et flou : la protection voyage scellée avec la pièce (#26446).',
+    { text: NOTICE, attachments: [{ ...VIDEO, protection: TWICE }] },
+    `{"attachments":[${withProtection(VIDEO_JSON, TWICE_JSON)}],${AUTHOR},"conversationId":"${CONV}",${TAIL},"text":"${NOTICE}","v":1}`,
+    2,
+  ),
 ];
 
 const reading = (name, description, json, expected) => ({ name, description, json, expected: { ...base, ...expected } });
@@ -112,6 +131,15 @@ const attachmentReadings = [
   reading('null-is-absent', 'Une clé facultative à null se lit absente.', withPieces(`[${FILE_JSON.replace('"kind":"file"', '"fileName":null,"kind":"file","thumbnail":null')}]`), { text: NOTICE, attachments: [FILE] }),
   reading('foreign-key-is-not-copied', 'Une clé étrangère d’un pointeur (une URL) n’est jamais recopiée.', withPieces(`[${FILE_JSON.replace('}', ',"url":"https://evil.example/x"}')}]`), { text: NOTICE, attachments: [FILE] }),
   reading('malformed-pointer-drops-them-all', 'Un pointeur sans clé : aucune pièce, jamais une liste amputée en silence ; le repli s’affiche, et la légende tombe avec elles.', withPieces(`[${FILE_JSON},{"id":"${THUMB}"}]`, ',"caption":"La mer"'), { text: NOTICE }),
+  ...[
+    ['protection-null-is-unknown', 'Une protection à null est inconnue ; la pièce se lit.', 'null'],
+    ['protection-not-an-object', 'Une protection qui n’est pas un objet est inconnue ; la pièce se lit.', '"none"'],
+    ['protection-missing-field-is-unknown', 'Une protection amputée est inconnue, jamais complétée par « rien ».', '{"isBlurred":false,"isViewOnce":false}'],
+    ['protection-no-coercion', 'Aucune coercition : un drapeau en nombre rend la protection inconnue.', '{"effectFlags":0,"isBlurred":0,"isViewOnce":false}'],
+    ['protection-flags-out-of-range', 'Des effets hors de 32 bits non signés rendent la protection inconnue.', '{"effectFlags":4294967296,"isBlurred":false,"isViewOnce":false}'],
+    ['protection-zero-openings', 'Un plafond d’ouvertures nul rend la protection inconnue.', '{"effectFlags":4,"isBlurred":false,"isViewOnce":true,"maxViewOnceCount":0}'],
+  ].map(([name, description, protection]) => reading(name, description, withPieces(`[${withProtection(FILE_JSON, protection)}]`), { text: NOTICE, attachments: [FILE] })),
+  reading('protection-foreign-key-is-not-copied', 'Une clé étrangère ou à null dans la protection s’ignore ; la protection reste connue.', withPieces(`[${withProtection(FILE_JSON, OPEN_JSON.replace('}', ',"maxViewOnceCount":null,"note":"x"}'))}]`), { text: NOTICE, attachments: [{ ...FILE, protection: OPEN }] }),
   reading('empty-list-is-absent', 'Une liste vide est une absence.', withPieces('[]'), { text: NOTICE }),
   reading('not-a-list', 'Pas une liste : le message reste lisible.', withPieces('"x"'), { text: NOTICE }),
 ];
@@ -121,6 +149,9 @@ const attachmentRefusals = [
   { name: 'with-blank-fallback-text', object: { ...base, text: ' ', attachments: [FILE] } },
   { name: 'empty-list', object: { ...base, text: 'x', attachments: [] } },
   { name: 'foreign-key-in-pointer', object: { ...base, text: 'x', attachments: [{ ...FILE, url: 'https://evil.example/x' }] } },
+  { name: 'foreign-key-in-protection', object: { ...base, text: 'x', attachments: [{ ...FILE, protection: { ...OPEN, note: 'x' } }] } },
+  { name: 'protection-flags-negative', object: { ...base, text: 'x', attachments: [{ ...FILE, protection: { ...OPEN, effectFlags: -1 } }] } },
+  { name: 'protection-zero-openings', object: { ...base, text: 'x', attachments: [{ ...FILE, protection: { ...TWICE, maxViewOnceCount: 0 } }] } },
   { name: 'caption-alone', object: { ...base, text: 'x', caption: 'x' } },
 ];
 
@@ -211,3 +242,28 @@ const write = (file, doc, contract, cases, readings, refusals) =>
 
 write('attachments.vectors.json', 'Les pièces jointes scellées dans le contenu chiffré, E2EEContent v1 + `attachments` / `caption` (#10789). Voir README.md.', 'meeshy-e2ee-content-attachments', attachmentCases, attachmentReadings, attachmentRefusals);
 write('location.vectors.json', 'Le lieu fixe scellé dans le contenu chiffré, E2EEContent v1 + `location` / `caption` (#12526). Voir README.md.', 'meeshy-e2ee-content-location', locationCases, locationReadings, locationRefusals);
+
+// L'UNION de la protection scellée et de la ligne servie (#26446). `known` : l'auteur l'a dite dans le chiffré ;
+// sinon la pièce s'affiche, mais ne se garde ni ne sort. Écrit à la main, jamais dérivé d'une implémentation.
+const effective = (isViewOnce, isBlurred, effectFlags, maxViewOnceCount, known) => ({ known, isViewOnce, isBlurred, effectFlags, ...(maxViewOnceCount === null ? {} : { maxViewOnceCount }) });
+const VIEW_ONCE = { isViewOnce: true, isBlurred: false, effectFlags: 4 };
+const unions = [
+  { name: 'both-open', sealed: OPEN, served: OPEN, expected: effective(false, false, 0, null, true) },
+  { name: 'nothing-served', sealed: OPEN, served: {}, expected: effective(false, false, 0, null, true) },
+  { name: 'server-hides-view-once', sealed: VIEW_ONCE, served: OPEN, expected: effective(true, false, 4, 1, true) },
+  { name: 'server-hides-blur', sealed: { ...OPEN, isBlurred: true }, served: {}, expected: effective(false, true, 2, null, true) },
+  { name: 'server-hides-after-read-flame', sealed: { ...OPEN, effectFlags: 9 }, served: OPEN, expected: effective(false, false, 9, null, true) },
+  { name: 'server-adds-blur', sealed: OPEN, served: { isBlurred: true }, expected: effective(false, true, 2, null, true) },
+  { name: 'server-adds-view-once', sealed: OPEN, served: { isViewOnce: true, maxViewOnceCount: 3 }, expected: effective(true, false, 4, 3, true) },
+  { name: 'server-raises-the-openings', sealed: VIEW_ONCE, served: { isViewOnce: true, maxViewOnceCount: 50 }, expected: effective(true, false, 4, 1, true) },
+  { name: 'server-lowers-the-openings', sealed: TWICE, served: { isViewOnce: true, maxViewOnceCount: 1 }, expected: effective(true, true, 6, 1, true) },
+  { name: 'bit-without-boolean', sealed: { ...OPEN, effectFlags: 6 }, served: OPEN, expected: effective(true, true, 6, 1, true) },
+  { name: 'high-bit-stays-unsigned', sealed: { ...OPEN, effectFlags: 2147483648 }, served: { effectFlags: 1 }, expected: effective(false, false, 2147483649, null, true) },
+  { name: 'older-sender-served-open', sealed: null, served: OPEN, expected: effective(false, false, 0, null, false) },
+  { name: 'older-sender-served-view-once', sealed: null, served: { isViewOnce: true, effectFlags: 4 }, expected: effective(true, false, 4, null, false) },
+  { name: 'older-sender-nothing-served', sealed: null, served: {}, expected: effective(false, false, 0, null, false) },
+];
+writeFileSync(
+  join(contentDir, 'attachment-protection.vectors.json'),
+  `${JSON.stringify({ _doc: 'L’union de la protection scellée d’une pièce et de la ligne servie (#26446). Voir README.md.', contract: 'meeshy-e2ee-attachment-protection', version: 1, unions }, null, 2)}\n`,
+);
