@@ -129,11 +129,11 @@ Très faible : le 409 existe déjà sur cette route et la console le connaît.
 
 ## administration-outils-complet-8 · Le journal d'audit refuse de filtrer neuf des genres de cible qu'il enregistre
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (ee5d06acd18) · **Issue** : #26481
 
 **Où** : `src/routes/admin/audit-logs.ts:53`, `src/routes/admin/audit-logs.ts:173`
 
-**Vérifié dans le code** : services/gateway/src/routes/admin/audit-logs.ts:53-67 : la liste fermée du filtre a toujours treize genres, sans Message, Comment, Sound ni les six autres.
+**Vérifié dans le code** : La liste du filtre porte les neuf genres manquants, côté passerelle et côté web, avec leurs libellés dans les quatre langues de l'administration. Une garde relève les écrivains du journal : neuf genres refusés avant, zéro après.
 
 ### Preuve
 
