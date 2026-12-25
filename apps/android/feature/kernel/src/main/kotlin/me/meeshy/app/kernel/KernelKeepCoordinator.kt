@@ -98,7 +98,11 @@ object KernelKeepPreparation {
             }
             when (val fetched = read) {
                 is KernelKeepFetch.Read -> items += try {
-                    if (!isPermitted(request)) throw IOException("permission")
+                    val refusal = permissionRefusal(request)
+                    if (refusal != null) {
+                        (fetched.source as? AutoCloseable)?.close()
+                        return refused(items, refusal, request)
+                    }
                     build(fetched.source, request, items.map { it.name }.toSet())
                 } catch (_: IOException) {
                     (fetched.source as? AutoCloseable)?.close()
@@ -114,13 +118,13 @@ object KernelKeepPreparation {
         return Outcome.Ready(items.toList())
     }
 
-    /** La permission relue une fois le média tenu (#22821) ; une lecture qui échoue est un refus. */
-    private suspend fun isPermitted(request: KernelKeepRequest): Boolean = try {
-        request.isStillPermitted?.invoke() ?: true
+    /** La permission relue une fois le média tenu (#22821) : retirée, c'est fini ; illisible, la garde se réessaie. */
+    private suspend fun permissionRefusal(request: KernelKeepRequest): KernelKeepRefusal? = try {
+        KernelKeepRefusal.UNREADABLE.takeIf { request.isStillPermitted?.invoke() == false }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        KernelKeepRefusal.UNREACHABLE
     }
 
     private fun refused(read: List<KernelIncoming>, reason: KernelKeepRefusal, request: KernelKeepRequest): Outcome {

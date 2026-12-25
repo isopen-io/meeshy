@@ -2,7 +2,6 @@ package me.meeshy.app.kernel
 
 import com.google.common.truth.Truth.assertThat
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -424,24 +423,40 @@ class KernelKeepPreparingTest {
         release = onRelease, isStillPermitted = permission,
     ).from(null)
 
-    /** #22821 : l'auteur a retiré sa permission pendant le rendu, ou elle ne se relit pas : rien ne se garde, le fichier s'efface. */
+    /** #22821 : l'auteur a retiré sa permission pendant le rendu : rien ne se garde, le fichier s'efface. */
     @Test
-    fun `a rendering whose permission is withdrawn or unreadable is never kept`() = runBlocking {
-        val answers = listOf<suspend () -> Boolean>({ false }, { throw IOException("illisible") })
-        for (answer in answers) {
-            var released = 0
-            val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8)))))
-            assertThat(available(parts)).isTrue()
+    fun `a rendering whose permission is withdrawn is never kept`() = runBlocking {
+        var released = 0
+        val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8)))))
+        assertThat(available(parts)).isTrue()
 
-            parts.coordinator.keep(listOf(rendered(answer) { released++ }))
-            preparingEnds(parts)
-            withTimeout(2_000) { while (released == 0) delay(5) }
+        parts.coordinator.keep(listOf(rendered({ false }) { released++ }))
+        preparingEnds(parts)
+        withTimeout(2_000) { while (released == 0) delay(5) }
 
-            assertThat(parts.navigator.navigation.value).isNull()
-            assertThat(parts.coordinator.take()).isNull()
-            assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
-            assertThat(released).isEqualTo(1)
-        }
+        assertThat(parts.navigator.navigation.value).isNull()
+        assertThat(parts.coordinator.take()).isNull()
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREADABLE)
+        assertThat(released).isEqualTo(1)
+    }
+
+    /** Coupée du réseau, la relecture ne dit rien de l'auteur : rien ne s'ouvre, et le rendu attend le nouvel essai. */
+    @Test
+    fun `a rendering whose permission the network hides waits for a new try`() = runBlocking {
+        var released = 0
+        val parts = KeepParts(HostGateway(), appScope, fetcher = SequenceFetcher(listOf(KernelKeepFetch.Read(bytes(8)))))
+        assertThat(available(parts)).isTrue()
+
+        parts.coordinator.keep(listOf(rendered(permissionReadLater()) { released++ }))
+        withTimeout(2_000) { while (parts.announcer.retries.isEmpty()) delay(5) }
+        preparingEnds(parts)
+        assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.UNREACHABLE)
+        assertThat(parts.navigator.navigation.value).isNull()
+        assertThat(released).isEqualTo(0)
+
+        parts.announcer.retries.single().invoke()
+
+        assertThat(withTimeout(2_000) { parts.navigator.navigation.filterNotNull().first() }).isEqualTo(KernelKeepNavigation.SHEET)
     }
 
     @Test

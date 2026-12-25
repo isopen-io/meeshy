@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.keep.KernelKeepRun
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelKeepPermit
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.sdk.session.SessionRepository
@@ -113,14 +114,21 @@ class KernelBackgroundKeep @Inject constructor(
         vault.clearError()
         val job = appScope.launch(start = CoroutineStart.ATOMIC) {
             var done = from
+            var isUnread = false
             val refused = mutableListOf<KernelIncoming>()
             try {
                 KernelKeepRun.resume(items, from) { item ->
                     if (!isActive || account.current() != owner) return@resume false
-                    if (!item.isStillPermitted()) {
-                        refused += item
-                        done++
-                        return@resume true
+                    val permit = item.permit()
+                    if (!isActive) return@resume false
+                    when (permit) {
+                        KernelKeepPermit.GRANTED -> Unit
+                        KernelKeepPermit.UNREADABLE -> return@resume false.also { isUnread = true }
+                        KernelKeepPermit.WITHDRAWN -> {
+                            refused += item
+                            done++
+                            return@resume true
+                        }
                     }
                     isActive && account.current() == owner && vault.library.add(item, relists = false).also { added -> if (added) done++ }
                 }
@@ -128,7 +136,7 @@ class KernelBackgroundKeep @Inject constructor(
                 vault.deposits.settled()
             } finally {
                 withContext(NonCancellable) {
-                    val problem = vault.state.value.lastError
+                    val problem = vault.state.value.lastError ?: KernelProblem.GENERIC.takeIf { isUnread }
                     vault.leave()
                     finish(vault, run, items, done, refused, problem, retry)
                 }

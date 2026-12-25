@@ -23,7 +23,7 @@ import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
  * **Garder le rendu** (#22821, miroir de `KernelRenderedKeep` d'iOS) : le fichier que l'export vient d'écrire part au Kernel
  * par l'adresse du `FileProvider`, est lu, puis effacé — gardé, refusé, abandonné, ou le compte du geste sorti. L'appeler,
  * c'est faire le geste ; ce qu'elle rend reçoit le fichier. `null` : l'export a échoué ou s'est arrêté, et l'a déjà dit.
- * La permission de l'œuvre se relit au serveur juste avant de garder ; retirée ou illisible, le rendu s'efface.
+ * La permission de l'œuvre se relit au serveur juste avant de garder ; retirée, le rendu s'efface ; illisible, « Réessayer » le garde.
  */
 @Composable
 fun rememberRenderedKernelKeep(): (RenderedKeepWork, KeepProvenance?) -> (File?) -> Unit {

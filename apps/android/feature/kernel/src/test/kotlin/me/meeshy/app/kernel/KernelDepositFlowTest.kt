@@ -133,21 +133,36 @@ class KernelDepositFlowTest {
 
     /** #22821 : la permission se relit quand l'ajout part, sans code comme avec lui. */
     @Test
-    fun `une permission retiree ou illisible au moment d'ajouter n'envoie rien, et le dit`() = runBlocking<Unit> {
-        for (permission in WITHDRAWN_PERMISSIONS) {
-            val gateway = Gateway()
-            val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
-            val rendered = keptMedia("oeuvre.jpg", permission = permission)
-            val mine = keptMedia("a.jpg")
+    fun `une permission retiree au moment d'ajouter n'envoie rien, et le dit`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val rendered = keptMedia("oeuvre.jpg", permission = { false })
+        val mine = keptMedia("a.jpg")
 
-            parts.coordinator.resumer(listOf(rendered, mine))
+        parts.coordinator.resumer(listOf(rendered, mine))
 
-            until { parts.announcer.kept.isNotEmpty() }
-            assertThat(parts.announcer.kept.single()).containsExactly(mine)
-            assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.jpg")
-            assertThat(rendered.isReleased).isTrue()
-            assertThat(gateway.calls).containsExactly("C", "D", "E").inOrder()
-        }
+        until { parts.announcer.kept.isNotEmpty() }
+        assertThat(parts.announcer.kept.single()).containsExactly(mine)
+        assertThat(parts.announcer.refusedNames).containsExactly("oeuvre.jpg")
+        assertThat(rendered.isReleased).isTrue()
+        assertThat(gateway.calls).containsExactly("C", "D", "E").inOrder()
+    }
+
+    @Test
+    fun `une permission que le reseau cache n'envoie rien, et Reessayer garde le rendu`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val parts = KeepParts(gateway, appScope, pins = pinned()).ready()
+        val rendered = keptMedia("oeuvre.jpg", permission = permissionReadLater())
+
+        parts.coordinator.resumer(listOf(rendered))
+
+        until { parts.announcer.stops.isNotEmpty() }
+        assertThat(gateway.calls).isEmpty()
+        assertThat(parts.announcer.refusals).isEmpty()
+        assertThat(rendered.isReleased).isFalse()
+        parts.announcer.stops.single().retry()
+        until { parts.announcer.kept.isNotEmpty() }
+        assertThat(parts.announcer.kept.single()).containsExactly(rendered)
     }
 
     @Test

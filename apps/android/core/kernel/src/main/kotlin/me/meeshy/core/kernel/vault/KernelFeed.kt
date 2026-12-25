@@ -20,6 +20,9 @@ public data class KernelEntry(val id: String, val row: KernelItemRow, val manife
     val isDeposit: Boolean get() = row.isDeposit
 }
 
+/** Ce que dit la relecture d'une permission : seule [WITHDRAWN] est définitive, [UNREADABLE] se redemande. */
+public enum class KernelKeepPermit { GRANTED, WITHDRAWN, UNREADABLE }
+
 /**
  * Ce qu'on range dans le Kernel. Son identifiant CLIENT et sa DEK naissent avec lui, une fois : un nouvel essai
  * retrouve l'élément du premier sur la passerelle (dépôt idempotent) au lieu d'en créer un second.
@@ -40,14 +43,14 @@ public class KernelIncoming(
 ) {
     /**
      * Le rendu d'une œuvre d'un autre se garde tant que son auteur le permet : relu juste avant de sceller, quand l'attente
-     * d'un code a pu être longue (#22821). Une lecture qui échoue est un refus ; un média sans permission à tenir se garde.
+     * d'un code a pu être longue (#22821). Une lecture qui échoue ne dit rien de l'auteur ; un média sans permission à tenir se garde.
      */
-    public suspend fun isStillPermitted(): Boolean = try {
-        permission?.invoke() ?: true
+    public suspend fun permit(): KernelKeepPermit = try {
+        if (permission?.invoke() != false) KernelKeepPermit.GRANTED else KernelKeepPermit.WITHDRAWN
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        KernelKeepPermit.UNREADABLE
     }
 
     /** Ce que l'élément porte en clair : son contenu et sa vignette. Une garde en cours tient SA référence jusqu'à sa fin. */

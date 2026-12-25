@@ -70,7 +70,7 @@ class KernelKeepRetries @Inject constructor(
         appScope.launch { sayDoubts(depositor.abandon(items), owner) }
     }
 
-    /** L'auteur a retiré sa permission au moment de garder [items], ou elle ne se relit pas : rien n'est gardé, et ça se dit. */
+    /** L'auteur a retiré sa permission au moment de garder [items] : rien n'est gardé, et ça se dit. */
     fun refuse(items: List<KernelIncoming>, owner: String?) {
         discard(items, owner)
         items.forEach { announcer.refused(KernelKeepRefusal.UNREADABLE, it.name, forget = {}, retry = {}) }
