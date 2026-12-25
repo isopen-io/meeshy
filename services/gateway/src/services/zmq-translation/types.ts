@@ -49,6 +49,8 @@ export interface TranslationCompletedEvent {
   targetLanguage: string;
   timestamp: number;
   metadata?: any;
+  /** Le texte envoyé, posé par la passerelle depuis sa propre demande : le traducteur ne le rend pas. */
+  sourceText?: string;
 }
 
 /**
@@ -645,6 +647,8 @@ export interface StoryTextObjectTranslationCompletedEvent {
   postId: string;
   textObjectIndex: number;
   translations: Record<string, string>;
+  /** Empreinte du texte envoyé, rendue telle quelle ; absente d'un traducteur plus ancien. */
+  sourceVersion?: string;
   timestamp: number;
 }
 

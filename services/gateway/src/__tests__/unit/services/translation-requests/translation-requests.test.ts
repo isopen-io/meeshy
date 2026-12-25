@@ -161,6 +161,14 @@ describe('demander', () => {
     expect(onSettled).toHaveBeenCalledTimes(2);
   });
 
+  it('une partie inventée ne rouvre pas la même demande', async () => {
+    const { service, table, launch } = setup();
+    await accepted(service);
+    await service.request(ALICE, { ...INPUT, target: { ...INPUT.target, part: 'inventée' } });
+    expect(table.rows).toHaveLength(1);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
   it('échoue tout de suite quand personne ne peut faire le travail, et « Réessayer » relance', async () => {
     const { service, launch } = setup();
     launch.mockResolvedValueOnce(false);

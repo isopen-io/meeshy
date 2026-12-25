@@ -6,22 +6,42 @@
  *   en plus est refusé, et personne n'est noté comme auteur du signalement.
  * - `GET /admin/translation-quality` : les nombres par paire, pour l'administration.
  */
+import { createHmac } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import {
   TRANSLATION_PAIR_COUNTERS,
   TRANSLATION_QUALITY_SIGNALS,
   TranslationQualityReportSchema,
+  type TranslationQualityReport,
 } from '@meeshy/shared/types/translation-quality';
 import { TRANSLATABLE_CONTENT_KINDS, TRANSLATION_ENGINES } from '@meeshy/shared/utils/translation-display';
 import { requireAdminRank } from '../middleware/authorize';
 import { TranslationQualityCounters } from '../services/translation-quality/TranslationQualityCounters';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../utils/response';
-import { createTranslationQualityRateLimitConfig } from './posts/socialRateLimit';
+import type { UnifiedAuthRequest } from '../middleware/auth';
+import { getCacheStore } from '../services/CacheStore';
+import { readerKeySecret } from '../services/posts/readerKey';
+import { checkSharedRateLimit, createTranslationQualityRateLimitConfig } from './posts/socialRateLimit';
 
 const logger = enhancedLogger.child({ module: 'routes/translation-quality' });
 const onError = (error: unknown) => logger.error('translation quality counters failed', error);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAILY_SHARE = 30;
+
+/**
+ * Une personne ne pèse que `DAILY_SHARE` fois par jour, par signal et par paire : au-delà, le
+ * geste est reçu mais ne compte plus. La clé est une empreinte secrète qui s'efface en un jour,
+ * hors de la base ; sans Redis, la limite par minute reste seule.
+ */
+async function withinDailyShare(userId: string, { signal, sourceLanguage, targetLanguage, engine }: TranslationQualityReport): Promise<boolean> {
+  const redis = getCacheStore().getNativeClient();
+  if (!redis) return true;
+  const share = createHmac('sha256', readerKeySecret()).update(['translation-quality', userId, signal, sourceLanguage ?? '', targetLanguage, engine].join(':')).digest('hex');
+  return (await checkSharedRateLimit({ redis, key: `translation-quality:day:${share}`, max: DAILY_SHARE, windowMs: DAY_MS })).allowed;
+}
 
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 365;
@@ -94,8 +114,9 @@ export async function translationQualityRoutes(fastify: FastifyInstance): Promis
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const report = TranslationQualityReportSchema.safeParse(request.body);
     if (!report.success) return sendBadRequest(reply, 'Signalement de traduction invalide');
-    await counters.reported(report.data);
-    return sendSuccess(reply, { counted: true });
+    const counted = await withinDailyShare((request as UnifiedAuthRequest).authContext?.userId ?? '', report.data);
+    if (counted) await counters.reported(report.data);
+    return sendSuccess(reply, { counted });
   });
 }
 

@@ -857,6 +857,8 @@ class TranslationHandler:
             'textObjectIndex': text_object_index,
             'translations': translations,
             'timestamp': int(time.time() * 1000),
+            # Rendue telle quelle : la passerelle y reconnaît un texte modifié entre-temps.
+            **({'sourceVersion': request_data['sourceVersion']} if request_data.get('sourceVersion') else {}),
         }
 
         if self.pub_socket:

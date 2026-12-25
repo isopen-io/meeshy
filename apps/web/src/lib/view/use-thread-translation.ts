@@ -9,7 +9,7 @@ import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared
 import type { Conversation, Message } from '@/lib/api/types';
 import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { endToEndSealed } from './end-to-end-sealed';
-import { protectionOf } from '@/lib/reading-mode/protection';
+import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
 import { noteReading } from '@/lib/translation/quality';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
@@ -51,7 +51,7 @@ export function useThreadTranslation(params: {
   );
   const canRequest = useCallback(
     (message: Message): boolean => {
-      if (conversation === undefined || protectionOf(message, Date.now()) !== 'standard' || endToEndSealed(message)) return false;
+      if (conversation === undefined || !isOpenToTranslation(message) || endToEndSealed(message)) return false;
       const hasText = message.content.trim() !== '';
       if (serverReads(message)) return hasAccount && isServerTranslatableLanguage(message.originalLanguage) && (hasText || messageCarriesVoice(message));
       return (
@@ -67,7 +67,7 @@ export function useThreadTranslation(params: {
       const run = members === undefined ? [message] : messages.filter((candidate) => candidate.id === message.id || members.includes(candidate.id));
       run.forEach((member) => {
         const isThere = isSameLanguage(member.originalLanguage, language) || translatedLanguagesOf(member).some((known) => isSameLanguage(known, language));
-        if (serverReads(member) && protectionOf(member, Date.now()) === 'standard') {
+        if (serverReads(member) && isOpenToTranslation(member)) {
           const from = servedMessageLanguage({ message: member, chosen: translationChoiceStore.getState().byContent.get(member.id), languages: displayPrism(settings) });
           noteReading({ contentId: member.id, kind: translatedKindOf(member), originalLanguage: member.originalLanguage, from, to: language, isThere });
         }

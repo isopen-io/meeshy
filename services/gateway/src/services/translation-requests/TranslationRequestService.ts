@@ -113,6 +113,9 @@ const progressOf = (stages: readonly TranslationStage[]): Progress => ({
 
 type Reread = { readonly failure?: TranslationFailureCode };
 
+/** Au-delà, une demande n'est plus suivie à l'événement : le balayage la conclut. */
+const RESUMED_REQUESTS = 5_000;
+
 export class TranslationRequestService {
   private readonly now: () => Date;
   private readonly wait: (ms: number) => Promise<void>;
@@ -128,11 +131,17 @@ export class TranslationRequestService {
 
   /** Les demandes laissées ouvertes par le processus précédent. */
   async resume(): Promise<void> {
-    const rows = await this.deps.prisma.translationRequest.findMany({ where: { state: { in: OPEN_STATES } } });
+    const rows = await this.deps.prisma.translationRequest.findMany({
+      where: { state: { in: OPEN_STATES } },
+      orderBy: { updatedAt: 'desc' },
+      take: RESUMED_REQUESTS,
+    });
     rows.forEach((row) => this.track(row));
   }
 
-  async request(requesterId: string, input: TranslationRequestInput): Promise<RequestOutcome> {
+  async request(requesterId: string, asked: TranslationRequestInput): Promise<RequestOutcome> {
+    // Aucun contenu ne se découpe encore : une `part` inventée ouvrirait une demande de plus pour le même texte.
+    const input = { ...asked, target: { kind: asked.target.kind, id: asked.target.id } };
     const targetLanguage = normalizeLanguageForDedup(input.targetLanguage);
     const loaded = await this.load(requesterId, { target: input.target, targetLanguage });
     if (loaded.found === false) return { accepted: false, refusal: loaded.refusal };

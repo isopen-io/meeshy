@@ -8,7 +8,7 @@ import { sessionStore } from '../api/session';
 import { watchRealtime } from '../api/watch-realtime';
 import { loadTranslationSheetCatalog, translateTranslationSheet } from '../i18n-translation-sheet-catalog';
 import { currentInterfaceLanguage } from '../interface-language';
-import { protectionOf } from '../reading-mode/protection';
+import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { showFeedbackPill } from '../view/feedback-pill';
 import { spokenLanguageName } from '../view/language-name';
 import { THREAD_ANCHOR_PARAM } from '../view/thread-anchor';
@@ -39,7 +39,7 @@ const isOnScreen = (contentId: string): boolean => {
 const isClosedToReader = ({ place }: TranslationEntry): boolean => {
   if (place?.kind !== 'message') return false;
   const message = findCachedThreadMessage(appQueryClient, place.conversationId, place.messageId);
-  return message !== undefined && protectionOf(message, Date.now()) !== 'standard';
+  return message !== undefined && !isOpenToTranslation(message);
 };
 
 const goTo = ({ place }: TranslationEntry): (() => void) | null => {

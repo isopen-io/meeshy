@@ -11,7 +11,7 @@ import type { Message } from '@/lib/api/types';
 import { OPUS_MT_LANGUAGES } from '@/lib/device-translation/opus-mt-routes';
 import { interfaceLanguageOf } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
-import { protectionOf } from '@/lib/reading-mode/protection';
+import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { reportIncorrectTranslation } from '@/lib/translation/quality';
@@ -75,7 +75,7 @@ export function MessageTranslationSheet({
             available: false,
             automatic: false,
             encryptionMode: serverReads ? null : 'e2ee',
-            isProtected: protectionOf(message, Date.now()) !== 'standard',
+            isProtected: !isOpenToTranslation(message),
             isDeleted: message.deletedAt != null,
             /* En clair, une traduction de l'appareil se partage aux autres membres : la feuille ne promet donc pas « rien n'est envoyé ». */
             device: serverReads ? 'unsupported' : canRequest ? 'ready' : 'unsupported',
@@ -93,7 +93,7 @@ export function MessageTranslationSheet({
       engine,
       transcript: transcriptOf(message),
     });
-    const mayReport = isTranslated && serverReads && protectionOf(message, Date.now()) === 'standard';
+    const mayReport = isTranslated && serverReads && isOpenToTranslation(message);
     return { sheet, reported: mayReport ? { contentId: message.id, kind: translatedKindOf(message), originalLanguage: message.originalLanguage, language: displayed } : null };
   }, [message, chosen, entries, host, encryptionMode, isOnline]);
 

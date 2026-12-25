@@ -1,7 +1,7 @@
 import { useStore } from 'zustand/react';
 
 import type { Message } from '@/lib/api/types';
-import { protectionOf } from '@/lib/reading-mode/protection';
+import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { translationChoiceStore } from '@/lib/translation/choices';
 
 import { MessageTranslationMark, useMessageTranslation } from './message-translation-mark';
@@ -13,6 +13,6 @@ import { MessageTranslationMark, useMessageTranslation } from './message-transla
  */
 export function ViewerMessageTranslation({ message, languages }: { readonly message: Message; readonly languages: readonly string[] }) {
   const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(message.id));
-  const translation = useMessageTranslation({ message, chosen, languages, isProtected: protectionOf(message, Date.now()) !== 'standard' });
+  const translation = useMessageTranslation({ message, chosen, languages, isProtected: !isOpenToTranslation(message) });
   return translation === null ? null : <MessageTranslationMark translation={translation} message={message} onMedia />;
 }

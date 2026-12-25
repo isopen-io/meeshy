@@ -286,7 +286,7 @@ export function createSharedWriteRateLimitPreHandler() {
   };
 }
 
-/** `POST /translation-quality` : un geste, un compteur ; assez large pour lire vite, trop court pour gonfler une paire (#26319). */
+/** `POST /translation-quality` : un geste, un compteur ; assez large pour lire vite. La part d'une personne sur une paire se borne par jour, dans la route (#26319). */
 export function createTranslationQualityRateLimitConfig(): object {
   return withUserKeyedFailClosed({
     max: 60,

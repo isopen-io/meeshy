@@ -11,6 +11,12 @@ import type { TranslationRequest } from '@meeshy/shared/types/translation-reques
 import { translationQualityAdminRoutes, translationQualityRoutes } from '../../../routes/translation-quality';
 import { TranslationQualityCounters } from '../../../services/translation-quality/TranslationQualityCounters';
 
+const mockNativeClient = jest.fn<() => unknown>(() => null);
+jest.mock('../../../services/CacheStore', () => ({
+  ...(jest.requireActual('../../../services/CacheStore') as object),
+  getCacheStore: () => ({ getNativeClient: mockNativeClient }),
+}));
+
 const READER = '507f1f77bcf86cd799439001';
 const REPORT = { signal: 'incorrect', sourceLanguage: 'en', targetLanguage: 'fr', engine: 'meeshy', kind: 'message' };
 
@@ -34,6 +40,7 @@ const makePrisma = () => {
 };
 
 const apps: FastifyInstance[] = [];
+afterEach(() => { mockNativeClient.mockReturnValue(null); });
 const buildApp = async (prisma: PrismaClient, role = 'USER') => {
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
@@ -85,6 +92,26 @@ describe('POST /translation-quality', () => {
     const world = makePrisma();
     expect((await report(await buildApp(world.prisma), payload)).statusCode).toBe(400);
     expect(world.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('la part d’une personne', () => {
+  it('ne compte plus au-delà d’un nombre de gestes par jour, et la clé ne la nomme pas', async () => {
+    const counts = new Map<string, number>();
+    const redis = {
+      incr: jest.fn(async (key: string) => { counts.set(key, (counts.get(key) ?? 0) + 1); return counts.get(key) ?? 0; }),
+      pexpire: jest.fn(async () => 1),
+      pttl: jest.fn(async () => 1000),
+    };
+    mockNativeClient.mockReturnValue(redis);
+    const world = makePrisma();
+    const app = await buildApp(world.prisma);
+    for (const _ of Array.from({ length: 31 })) await report(app, REPORT);
+    expect([...world.rows.values()][0]).toMatchObject({ incorrect: 30 });
+    expect((await report(app, REPORT)).json()).toMatchObject({ success: true, data: { counted: false } });
+    expect((await report(app, { ...REPORT, targetLanguage: 'es' })).json()).toMatchObject({ data: { counted: true } });
+    expect([...counts.keys()].join()).not.toContain(READER);
+    expect(redis.pexpire).toHaveBeenCalledTimes(2);
   });
 });
 
