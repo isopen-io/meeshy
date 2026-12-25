@@ -340,14 +340,12 @@ extension ConversationView {
     /// trois choses qui ne se voient pas casser.
     func handleComposerIngest(_ items: [ComposerIngest], origin: ContentOrigin = .imported) {
         var textParts: [String] = []
-        var ingestedAny = false
 
         for item in items {
             switch item {
             case .text(let snippet):
                 textParts.append(snippet)
             case .file(let url, let name, let mime):
-                ingestedAny = true
                 switch ComposerIngestRouter.route(mime: mime) {
                 case .image:
                     ingestImageFile(at: url, name: name, origin: origin)
@@ -377,10 +375,7 @@ extension ConversationView {
         if !textParts.isEmpty {
             composerText.notePaste()
             insertComposerText(textParts.joined(separator: "\n"))
-            ingestedAny = true
         }
-
-        if ingestedAny { HapticFeedback.light() }
     }
 
     /// Image déposée / collée : octets lus hors du main, puis remise au
