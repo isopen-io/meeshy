@@ -125,12 +125,14 @@ nonisolated extension FeedPost {
 
     /// La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni
     /// dans sa source : pas d'effets, aucun effet servi que ce client n'a su
-    /// lire, pas une story — l'absence d'un champ ne prouve rien d'autre.
+    /// lire, pas une story — l'absence d'un champ ne prouve rien d'autre. Une
+    /// copie d'une source éphémère n'en donne aucune : ce qu'elle recopie,
+    /// seule sa source le disait.
     private var isProvablyPlainForKernel: Bool {
-        guard !isRepostSourceUnavailable, storyEffects == nil, !storyEffectsUndecodable,
+        guard !isRepostSourceUnavailable, !copiesEphemeralSource, storyEffects == nil, !storyEffectsUndecodable,
               !Self.isScene(type: type) else { return false }
         guard let repost else { return true }
-        return repost.storyEffects == nil && !repost.storyEffectsUndecodable && !Self.isScene(type: repost.type)
+        return !repost.copiesEphemeralSource && repost.storyEffects == nil && !repost.storyEffectsUndecodable && !Self.isScene(type: repost.type)
     }
 
     private static func isScene(type: String?) -> Bool {
