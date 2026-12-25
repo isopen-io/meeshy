@@ -53,11 +53,11 @@ extension DiskCacheStore {
     /// Rend l'URL du fichier en cache, ou `nil` quand il n'est pas gardé.
     @discardableResult
     public func adopt(downloadedFile fileURL: URL, for key: String, honoring response: URLResponse?) async -> URL? {
-        guard MediaCacheDirective(response: response).mayPersist else {
+        let fileKey = Self.fileKey(for: key)
+        guard keeping.mayPersist(response, as: fileKey) else {
             await refuseStorage(for: key)
             return nil
         }
-        let fileKey = Self.fileKey(for: key)
         let destination = diskFilePath(for: fileKey)
         do {
             if fileManager.fileExists(atPath: destination.path) {
@@ -72,7 +72,7 @@ extension DiskCacheStore {
         touchModificationDate(atPath: destination.path)
         memoryCache.removeObject(forKey: fileKey as NSString)
         fileTimestamps[fileKey] = Date()
-        transientKeys.remove(fileKey)
+        keeping.admit(fileKey)
         let size = (try? fileManager.attributesOfItem(atPath: destination.path))?[.size] as? Int ?? 0
         await runBudgetEvictionIfNeeded(latestWriteSize: size)
         return destination
@@ -82,7 +82,7 @@ extension DiskCacheStore {
     /// niveaux et ses octets ne seront gardés nulle part.
     func refuseStorage(for key: String) async {
         await invalidate(for: key)
-        transientKeys.insert(Self.fileKey(for: key))
+        keeping.refuse(Self.fileKey(for: key))
     }
 
     /// Branche `streamedToFile` du funnel réseau. Le fichier de transit est

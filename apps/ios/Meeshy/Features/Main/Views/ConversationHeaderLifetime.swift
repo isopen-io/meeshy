@@ -4,29 +4,41 @@ import MeeshyUI
 
 // MARK: - La durée de vie des messages, dans l'en-tête du fil (#26334, planche #26338)
 
-/// Ce que l'en-tête dit de la durée de vie des messages : la valeur qui se lit, la phrase que VoiceOver dit. Il dit la
-/// CONVERSATION ; la flamme reste au message. Désactivée, il n'y a rien à dire.
+/// Ce que l'en-tête dit de la durée de vie des messages : « 7 jours », ou « 7 j » là où la place manque, et la phrase
+/// que VoiceOver dit. Il dit la CONVERSATION ; la flamme reste au message. Désactivée, il n'y a rien à dire.
 nonisolated struct ConversationHeaderLifetime: Equatable {
-    let value: String
+    let long: String
+    let short: String
     let spoken: String
 
     init?(seconds: Int?, language: String? = Bundle.main.preferredLocalizations.first) {
         guard let seconds,
-              let value = MessageLifetimeText.text(seconds: seconds, language: language, style: .compact),
-              let phrase = MessageLifetimeText.text(seconds: seconds, language: language) else { return nil }
-        self.value = value
-        spoken = String(format: String(localized: "conversation.header.lifetime", defaultValue: "Durée de vie des messages : %@", bundle: .main), phrase)
+              let phrase = MessageLifetimeText.text(seconds: seconds, language: language),
+              let compact = MessageLifetimeText.text(seconds: seconds, language: language, style: .compact) else { return nil }
+        // En arabe, c'est la phrase qui abrège l'heure et la minute.
+        let forms = phrase.count < compact.count ? (long: compact, short: phrase) : (long: phrase, short: compact)
+        long = forms.long
+        short = forms.short
+        spoken = String(format: String(localized: "conversation.header.lifetime", defaultValue: "Durée de vie des messages : %@", bundle: .main), forms.long)
     }
 }
 
-/// Le sablier et sa valeur, sur une ligne : très agrandie, la valeur se réduit avant de se couper.
+/// Le sablier et sa valeur, sur une ligne : la forme longue quand elle tient, la courte sinon. Très agrandie, la courte
+/// se réduit avant de se couper.
 private struct ConversationHeaderLifetimeLine: View {
-    let value: String
+    let lifetime: ConversationHeaderLifetime
     let glyphSize: CGFloat
     let textSize: CGFloat
     let gap: CGFloat
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(lifetime.long)
+            row(lifetime.short)
+        }
+    }
+
+    private func row(_ value: String) -> some View {
         HStack(spacing: gap) {
             Image(systemName: "hourglass")
                 .font(MeeshyFont.relative(glyphSize, weight: .semibold))
@@ -49,7 +61,7 @@ struct ConversationHeaderLifetimePill: View {
 
     var body: some View {
         Button(action: onOpen) {
-            ConversationHeaderLifetimeLine(value: lifetime.value, glyphSize: MeeshyIconSize.sm, textSize: MeeshyFont.subheadSize, gap: MeeshySpacing.xs)
+            ConversationHeaderLifetimeLine(lifetime: lifetime, glyphSize: MeeshyIconSize.sm, textSize: MeeshyFont.subheadSize, gap: MeeshySpacing.xs)
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: colorScheme == .dark))
                 .padding(.leading, MeeshySpacing.sm)
                 .padding(.trailing, MeeshySpacing.smPlus)
@@ -87,7 +99,7 @@ struct ConversationHeaderLifetimeChip: View {
     }
 
     private var line: some View {
-        ConversationHeaderLifetimeLine(value: lifetime.value, glyphSize: MeeshyIconSize.xxs, textSize: MeeshyFont.microSize, gap: MeeshySpacing.xxs)
+        ConversationHeaderLifetimeLine(lifetime: lifetime, glyphSize: MeeshyIconSize.xxs, textSize: MeeshyFont.microSize, gap: MeeshySpacing.xxs)
             .foregroundStyle(Color(hex: accentColor))
             .padding(.vertical, MeeshySpacing.xxs)
     }
@@ -127,10 +139,15 @@ private struct HeaderHangingBottomReport: ViewModifier {
 }
 
 nonisolated enum ConversationHeaderFoldedFit {
-    /// Rangée pleine (un direct avec Bring et talkie) : le sablier passe SOUS les actions plutôt que d'en pousser une
-    /// hors de l'écran ou d'y perdre sa valeur.
+    /// Rangée où même la forme courte ne tient pas (un direct avec Bring et talkie) : le sablier passe SOUS les actions
+    /// plutôt que d'en pousser une hors de l'écran ou d'y perdre sa valeur.
     static func hangs(lifetime: CGFloat, actions: CGFloat, width: CGFloat) -> Bool {
         lifetime + actions > width
+    }
+
+    /// La place laissée au sablier, qui y prend sa forme longue si elle tient : sous la rangée, il a toute sa largeur.
+    static func room(lifetime: CGFloat, actions: CGFloat, width: CGFloat) -> CGFloat {
+        hangs(lifetime: lifetime, actions: actions, width: width) ? width : width - actions
     }
 }
 
@@ -143,22 +160,23 @@ private nonisolated struct ConversationHeaderFoldedLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let actions = actionsSize(subviews, width: proposal.width)
-        let lifetime = lifetimeSize(subviews)
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? lifetime.width + actions.width
-        let hangs = ConversationHeaderFoldedFit.hangs(lifetime: lifetime.width, actions: actions.width, width: width)
-        return CGSize(width: width, height: hangs ? actions.height : max(actions.height, lifetime.height))
+        let lifetime = lifetimeSizes(subviews)
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? lifetime.long.width + actions.width
+        let hangs = ConversationHeaderFoldedFit.hangs(lifetime: lifetime.short.width, actions: actions.width, width: width)
+        return CGSize(width: width, height: hangs ? actions.height : max(actions.height, lifetime.long.height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let actions = actionsSize(subviews, width: bounds.width)
-        let lifetime = lifetimeSize(subviews)
-        let hangs = ConversationHeaderFoldedFit.hangs(lifetime: lifetime.width, actions: actions.width, width: bounds.width)
+        let lifetime = lifetimeSizes(subviews)
+        let hangs = ConversationHeaderFoldedFit.hangs(lifetime: lifetime.short.width, actions: actions.width, width: bounds.width)
+        let room = ConversationHeaderFoldedFit.room(lifetime: lifetime.short.width, actions: actions.width, width: bounds.width)
         for subview in subviews {
             if subview[ConversationHeaderLifetimeSlot.self] {
                 subview.place(
                     at: CGPoint(x: bounds.minX, y: hangs ? bounds.maxY : bounds.midY),
                     anchor: hangs ? .topLeading : .leading,
-                    proposal: ProposedViewSize(width: min(lifetime.width, bounds.width), height: lifetime.height)
+                    proposal: ProposedViewSize(width: room, height: lifetime.long.height)
                 )
             } else {
                 subview.place(
@@ -174,7 +192,10 @@ private nonisolated struct ConversationHeaderFoldedLayout: Layout {
         return actions.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 
-    private func lifetimeSize(_ subviews: Subviews) -> CGSize {
-        subviews.first(where: { $0[ConversationHeaderLifetimeSlot.self] })?.sizeThatFits(.unspecified) ?? .zero
+    /// Les deux places du sablier : la courte est celle qu'il prend dès que la longue ne tient plus.
+    private func lifetimeSizes(_ subviews: Subviews) -> (long: CGSize, short: CGSize) {
+        guard let lifetime = subviews.first(where: { $0[ConversationHeaderLifetimeSlot.self] }) else { return (.zero, .zero) }
+        let long = lifetime.sizeThatFits(.unspecified)
+        return (long, lifetime.sizeThatFits(ProposedViewSize(width: long.width - 1, height: nil)))
     }
 }

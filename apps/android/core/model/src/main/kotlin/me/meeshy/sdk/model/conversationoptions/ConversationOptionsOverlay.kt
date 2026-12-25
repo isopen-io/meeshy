@@ -58,6 +58,11 @@ sealed interface ConversationOptionsEdit {
         override fun applyTo(values: ConversationOptionsValues) = values.copy(mentionsOnly = value)
     }
 
+    /** La ligne « Notifications » de la page « Réglages » : les deux préférences en un geste. */
+    data class Notifications(val choice: ConversationNotificationChoice) : ConversationOptionsEdit {
+        override fun applyTo(values: ConversationOptionsValues) = values.copy(isMuted = choice.muted, mentionsOnly = choice.mentionsOnly)
+    }
+
     data class Archived(val value: Boolean) : ConversationOptionsEdit {
         override fun applyTo(values: ConversationOptionsValues) = values.copy(isArchived = value)
     }

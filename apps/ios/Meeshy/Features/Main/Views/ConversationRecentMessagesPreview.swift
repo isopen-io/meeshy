@@ -362,15 +362,21 @@ struct ConversationRecentMessagesPreview: View {
         }
     }
 
-    /// Comme le fil : une panne passagère garde le voile ; une pièce disparue,
-    /// refusée ou chiffrée rend la carte — et le verdict est retenu, pour que
-    /// l'appui long suivant ne la retélécharge pas.
+    /// Comme le fil : une panne passagère garde le voile, une adresse échue se
+    /// remplace par celle que la passerelle vient de rendre ; une pièce
+    /// disparue, refusée ou chiffrée rend la carte — et le verdict est retenu,
+    /// pour que l'appui long suivant ne la retélécharge pas.
     private func settleFailedPhoto(_ attachmentId: String) {
+        let isVideo = backdrop.resolution.isVideo
         Task {
-            guard await ConversationBackgroundPhotoProbe.live.fallsBackToSignature(attachmentId: attachmentId) else { return }
-            ConversationPreviewPhotoFallbacks.shared.remember(attachmentId)
+            let answer = await ConversationBackgroundPieces.refresh(attachmentId, isVideo: isVideo)
+            if answer == .gone { ConversationPreviewPhotoFallbacks.shared.remember(attachmentId) }
             guard ConversationBackgroundPhotoVerdict.settles(probed: attachmentId, current: backdrop.resolution) else { return }
-            photoFellBack = true
+            switch answer {
+            case .gone: photoFellBack = true
+            case .fresh(let piece): photo = piece.photo.picture(isVideo: isVideo)
+            case .unavailable: break
+            }
         }
     }
 

@@ -46,7 +46,8 @@ struct ConversationAppearanceSheet: View {
     private var isDark: Bool { colorScheme == .dark }
     private var scheme: AppearanceScheme { isDark ? .dark : .light }
     private var theme: ThemeManager { ThemeManager.shared }
-    private let columns = [GridItem(.adaptive(minimum: 72), spacing: MeeshySpacing.md)]
+    private static let tileSize = CGSize(width: 72, height: 96)
+    private let columns = [GridItem(.adaptive(minimum: Self.tileSize.width), spacing: MeeshySpacing.md, alignment: .top)]
 
     init(conversation: Conversation, accentColor: String) {
         self.accentColor = accentColor
@@ -103,6 +104,7 @@ struct ConversationAppearanceSheet: View {
         }
         .task { media.select(.visual) }
         .task { await loadInstalledWallpapers() }
+        .task { await loadSharedWallpaper() }
         // « Plus dans la boutique » installe puis revient : le sélecteur relit les packs installés.
         .sheet(isPresented: $showsShop, onDismiss: { Task { await loadInstalledWallpapers() } }) {
             PacksSettingsView(initialDomain: .wallpaper, leadsToMinting: false)
@@ -137,46 +139,64 @@ struct ConversationAppearanceSheet: View {
 
     /// Le fond choisi, le voile et le flou des CURSEURS (pas la valeur enregistrée au lâcher), dans le mode d'affichage courant.
     private var livePreview: some View {
-        ConversationAppearancePreview(
+        let resolution = resolved(appearance)
+        return ConversationAppearancePreview(
             background: ConversationAppearancePreviewBackground.resolve(
-                ConversationBackgroundResolution.resolve(appearance, shared: sharedBackground, conversationType: conversationType, isDark: isDark),
+                resolution,
+                mine: appearance.background,
                 veilDraft: veilDraft,
                 blurDraft: blurDraft
             ),
-            photo: previewPhoto,
+            isVideo: resolution.isVideo,
             signature: signatureConfig(isDark),
             accentColor: effectiveAccent,
             readingMode: readingMode.mode,
-            isDark: isDark
+            isDark: isDark,
+            knownAttachment: { galleryPhoto($0) }
         )
     }
 
-    /// L'image du fond élu : la pièce de la galerie lue, sinon celle que cet appareil a retenue, sinon la route qui
-    /// vérifie l'appartenance (un fond commun choisi par un autre) ; d'une vidéo, sa vignette.
-    private var previewPhoto: ConversationBackgroundPhoto? {
-        let elected = ConversationBackgroundResolution.elected(appearance, shared: sharedBackground)
-        guard let attachmentId = elected.file?.attachmentId else { return nil }
-        let remembered = ConversationBackgroundPhotoMemory().photo(for: attachmentId)
-        let serverOrigin = MeeshyConfig.shared.serverOrigin
-        if case .video = elected {
-            return ConversationBackgroundPhoto.still(attachmentId: attachmentId, known: nil, remembered: remembered, serverOrigin: serverOrigin)
+    private func resolved(_ appearance: ConversationAppearance) -> ConversationBackgroundResolution {
+        ConversationBackgroundResolution.resolve(appearance, shared: sharedBackground, conversationType: conversationType, isDark: isDark)
+    }
+
+    private func galleryPhoto(_ attachmentId: String) -> MessageAttachment? {
+        photoCandidates.first { $0.id == attachmentId }
+    }
+
+    // MARK: Commun, Signature (#26356)
+
+    private func choice(of base: ConversationBackgroundBaseTile) -> ConversationBackground {
+        base.background(shared: sharedBackground, conversationType: conversationType)
+    }
+
+    private func label(of base: ConversationBackgroundBaseTile) -> String {
+        switch base {
+        case .shared: return String(localized: "conversation.appearance.shared", defaultValue: "Commun", bundle: .main)
+        case .signature: return String(localized: "conversation.appearance.signature", defaultValue: "Signature", bundle: .main)
         }
-        let known = photoCandidates.first { $0.id == attachmentId }
-        return ConversationBackgroundPhoto.resolve(attachmentId: attachmentId, known: known, remembered: remembered, serverOrigin: serverOrigin)
     }
 
-    /// Sans fond commun, « Signature » veut dire « rien de choisi » ; par-dessus un fond commun, c'est le modèle du
-    /// type, choisi pour moi (#26356). « Réinitialiser » ramène au fond de tous.
-    private var signatureChoice: ConversationBackground {
-        sharedBackground == nil ? .signature : ConversationBackground.explicitSignature(forConversationType: conversationType.rawValue)
-    }
-
-    private func selectSignature() {
-        if case .design(let pack, let design) = signatureChoice {
+    private func select(_ base: ConversationBackgroundBaseTile) {
+        if case .design(let pack, let design) = choice(of: base) {
             viewModel.selectDesign(pack: pack, design: design)
         } else {
             viewModel.selectSignature()
         }
+    }
+
+    /// La vignette montre ce que le toucher peindrait.
+    private func thumbnail(of base: ConversationBackgroundBaseTile) -> some View {
+        let resolution = resolved(ConversationAppearance(background: choice(of: base)))
+        return ConversationAppearanceBackdrop(
+            background: ConversationAppearancePreviewBackground(resolution),
+            isVideo: resolution.isVideo,
+            signature: signatureConfig(isDark),
+            accentColor: effectiveAccent,
+            isDark: isDark,
+            size: Self.tileSize,
+            knownAttachment: { galleryPhoto($0) }
+        )
     }
 
     // MARK: Affichage du fil (#24154)
@@ -206,6 +226,13 @@ struct ConversationAppearanceSheet: View {
         await ServedAppearanceStore.shared.prepare(domain: .wallpaper, installed: list)
     }
 
+    /// Le fond de tous peut venir d'un pack que je n'ai pas : sa vignette le charge, comme le fil.
+    private func loadSharedWallpaper() async {
+        guard ConversationBackgroundResolution.needsServedWallpaper(nil, shared: sharedBackground),
+              case .design(let pack, _) = ConversationBackgroundResolution.elected(nil, shared: sharedBackground) else { return }
+        await ServedAppearanceStore.shared.prepare(domain: .wallpaper, slug: pack)
+    }
+
     private func syncDrafts() {
         guard let settings = viewModel.currentPhotoSettings else { return }
         veilDraft = settings.veil
@@ -217,18 +244,18 @@ struct ConversationAppearanceSheet: View {
     private var modelsSection: some View {
         section(String(localized: "conversation.appearance.section.models", defaultValue: "Modèles", bundle: .main)) {
             LazyVGrid(columns: columns, spacing: MeeshySpacing.md) {
-                tile(
-                    label: String(localized: "conversation.appearance.signature", defaultValue: "Signature", bundle: .main),
-                    selected: appearance.background == signatureChoice
-                ) {
-                    LinearGradient(colors: [Color(hex: effectiveAccent).opacity(0.25), MeeshyColors.backgroundPrimary(isDark: isDark)], startPoint: .top, endPoint: .bottom)
-                } action: { selectSignature() }
+                ForEach(ConversationBackgroundBaseTile.offered(shared: sharedBackground)) { base in
+                    tile(label: label(of: base), isNamed: true, selected: appearance.background == choice(of: base)) {
+                        thumbnail(of: base)
+                    } action: { select(base) }
+                }
 
                 ForEach(WallpaperPackOptions.packs(installed: installedWallpapers, catalog: catalog)) { pack in
                     ForEach(pack.designs) { design in
                         tile(
                             label: ServedAppearanceStore.shared.designLabel(design.key, pack: pack.slug, domain: .wallpaper,
                                                                             language: language, catalog: catalog),
+                            isNamed: true,
                             selected: appearance.background == .design(pack: pack.slug, design: design.key)
                         ) {
                             AppearanceDesignView(design: design, isDark: isDark, accentHex: effectiveAccent)
@@ -284,7 +311,7 @@ struct ConversationAppearanceSheet: View {
                             label: ConversationBackgroundPhotoVerdict.accessibilityLabel(createdAt: attachment.createdAt),
                             selected: isSelectedPhoto(attachment.id)
                         ) {
-                            CachedAsyncImage(url: attachment.thumbnailUrl ?? attachment.fileUrl, targetSize: CGSize(width: 72, height: 96), thumbHash: attachment.thumbHash)
+                            CachedAsyncImage(url: attachment.thumbnailUrl ?? attachment.fileUrl, targetSize: Self.tileSize, thumbHash: attachment.thumbHash)
                                 .scaledToFill()
                         } action: {
                             viewModel.selectPhoto(
@@ -403,15 +430,16 @@ struct ConversationAppearanceSheet: View {
     }
 
     private var resetButton: some View {
-        Button(role: .destructive) {
-            viewModel.reset()
+        let signature = choice(of: .signature)
+        return Button(role: .destructive) {
+            viewModel.reset(to: signature)
             syncDrafts()
         } label: {
             Text(String(localized: "conversation.appearance.reset", defaultValue: "Rétablir Signature", bundle: .main))
                 .frame(maxWidth: .infinity, minHeight: 44)
         }
         .buttonStyle(.bordered)
-        .disabled(appearance.isDefault)
+        .disabled(appearance == ConversationAppearance(background: signature))
     }
 
     // MARK: Briques
@@ -426,25 +454,35 @@ struct ConversationAppearanceSheet: View {
         }
     }
 
-    private func tile<Preview: View>(label: String, selected: Bool, @ViewBuilder preview: () -> Preview, action: @escaping () -> Void) -> some View {
+    private func tile<Preview: View>(label: String, isNamed: Bool = false, selected: Bool, @ViewBuilder preview: () -> Preview, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            preview()
-                .frame(width: 72, height: 96)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                        .strokeBorder(selected ? Color(hex: effectiveAccent) : theme.textMuted.opacity(0.3), lineWidth: selected ? 3 : 1)
-                )
-                .overlay(alignment: .bottomTrailing) {
-                    if selected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Color(hex: effectiveAccent))
-                            .background(Circle().fill(.white))
-                            .padding(MeeshySpacing.xs)
-                            .accessibilityHidden(true)
+            VStack(spacing: MeeshySpacing.xs) {
+                preview()
+                    .frame(width: Self.tileSize.width, height: Self.tileSize.height)
+                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: MeeshyRadius.sm)
+                            .strokeBorder(selected ? Color(hex: effectiveAccent) : theme.textMuted.opacity(0.3), lineWidth: selected ? 3 : 1)
+                    )
+                    .overlay(alignment: .bottomTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(Color(hex: effectiveAccent))
+                                .background(Circle().fill(.white))
+                                .padding(MeeshySpacing.xs)
+                                .accessibilityHidden(true)
+                        }
                     }
+                if isNamed {
+                    Text(label)
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? theme.textPrimary : theme.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
                 }
-                .frame(minWidth: 44, minHeight: 44)
+            }
+            .frame(minWidth: 44, minHeight: 44)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

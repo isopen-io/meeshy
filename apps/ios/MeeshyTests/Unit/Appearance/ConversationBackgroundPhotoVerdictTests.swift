@@ -29,19 +29,26 @@ final class ConversationBackgroundPhotoVerdictTests: XCTestCase {
         XCTAssertEqual(ConversationBackgroundPhotoVerdict.of(URLError(.timedOut)), .transient)
     }
 
+    private static func card(isEncrypted: Bool) -> ConversationBackgroundPieceCard {
+        ConversationBackgroundPieceCard(attachment: .init(
+            messageId: nil, fileUrl: "/api/v1/attachments/a", thumbnailUrl: nil, thumbHash: nil, fileSize: nil, isEncrypted: isEncrypted
+        ))
+    }
+
     func test_probe_signatureOnlyWhenTheMetadataRouteSaysGoneOrEncrypted() async {
         let gone = ConversationBackgroundPhotoProbe { _ in throw APIError.serverError(404, nil) }
         let outage = ConversationBackgroundPhotoProbe { _ in throw URLError(.notConnectedToInternet) }
-        let reachable = ConversationBackgroundPhotoProbe { _ in false }
-        let encrypted = ConversationBackgroundPhotoProbe { _ in true }
-        let isGone = await gone.fallsBackToSignature(attachmentId: "a")
-        let isOutageSignature = await outage.fallsBackToSignature(attachmentId: "a")
-        let isReachableSignature = await reachable.fallsBackToSignature(attachmentId: "a")
-        let isEncryptedSignature = await encrypted.fallsBackToSignature(attachmentId: "a")
-        XCTAssertTrue(isGone)
-        XCTAssertFalse(isOutageSignature)
-        XCTAssertFalse(isReachableSignature)
-        XCTAssertTrue(isEncryptedSignature, "une pièce chiffrée hors de la fenêtre chargée : faute de clé, Signature — comme le web")
+        let reachable = ConversationBackgroundPhotoProbe { _ in Self.card(isEncrypted: false) }
+        let encrypted = ConversationBackgroundPhotoProbe { _ in Self.card(isEncrypted: true) }
+        let whenGone = await gone.ask("a")
+        let duringAnOutage = await outage.ask("a")
+        let whenReachable = await reachable.ask("a")
+        let whenEncrypted = await encrypted.ask("a")
+        let photo = ConversationBackgroundPhoto(thumbnailUrl: nil, fullUrl: "/api/v1/attachments/a", thumbHash: nil)
+        XCTAssertEqual(whenGone, .gone)
+        XCTAssertEqual(duringAnOutage, .unavailable)
+        XCTAssertEqual(whenReachable, .fresh(ConversationBackgroundPiece(photo: photo, byteSize: nil, isDeposited: true)))
+        XCTAssertEqual(whenEncrypted, .gone, "une pièce chiffrée hors de la fenêtre chargée : faute de clé, Signature — comme le web")
     }
 
     func test_aLateVerdict_settlesOnlyThePhotoStillShown() {

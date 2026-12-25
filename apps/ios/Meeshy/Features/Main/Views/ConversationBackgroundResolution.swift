@@ -105,20 +105,49 @@ enum ConversationBackgroundResolution: Equatable {
     }
 }
 
+// MARK: - Les deux tuiles sans modèle (#26356, loi 6 de la planche)
+
+/// « Commun » suit le fond de tous, et n'est là que s'il y en a un ; « Signature » est le fond du type de la conversation.
+nonisolated enum ConversationBackgroundBaseTile: Hashable, Identifiable {
+    case shared
+    case signature
+
+    var id: Self { self }
+
+    static func offered(shared: SharedConversationBackground?) -> [ConversationBackgroundBaseTile] {
+        shared == nil ? [.signature] : [.shared, .signature]
+    }
+
+    /// Ce que la tuile écrit pour moi. « Rien de choisi » suit le fond de tous dès qu'il y en a un : par-dessus lui,
+    /// Signature s'écrit donc en modèle.
+    func background(shared: SharedConversationBackground?, conversationType: Conversation.ConversationType) -> ConversationBackground {
+        guard self == .signature, shared != nil else { return .signature }
+        return ConversationBackground.explicitSignature(forConversationType: conversationType.rawValue)
+    }
+}
+
 // MARK: - D'où vient la photo d'un fond
 
-struct ConversationBackgroundPhoto: Equatable, Codable {
+nonisolated struct ConversationBackgroundPhoto: Equatable, Codable, Sendable {
     let thumbnailUrl: String?
     let fullUrl: String
     let thumbHash: String?
+
+    init(thumbnailUrl: String?, fullUrl: String, thumbHash: String?) {
+        self.thumbnailUrl = thumbnailUrl
+        self.fullUrl = fullUrl
+        self.thumbHash = thumbHash
+    }
+
+    init(_ piece: MeeshyMessageAttachment) {
+        self.init(thumbnailUrl: piece.thumbnailUrl, fullUrl: piece.fileUrl, thumbHash: piece.thumbHash)
+    }
 
     /// La pièce connue (messages chargés, mémoire de cet appareil) d'abord ; à défaut, la route de
     /// téléchargement de la pièce, qui vérifie l'appartenance à CHAQUE lecture (un ancien membre ne
     /// la voit plus : le chargement échoue et le fond retombe sur Signature).
     static func resolve(attachmentId: String, known: MeeshyMessageAttachment?, remembered: ConversationBackgroundPhoto?, serverOrigin: String) -> ConversationBackgroundPhoto {
-        if let known {
-            return ConversationBackgroundPhoto(thumbnailUrl: known.thumbnailUrl, fullUrl: known.fileUrl, thumbHash: known.thumbHash)
-        }
+        if let known { return ConversationBackgroundPhoto(known) }
         if let remembered { return remembered }
         return ConversationBackgroundPhoto(
             thumbnailUrl: nil,
@@ -154,16 +183,21 @@ struct ConversationBackgroundPhotoMemory {
     }
 
     func remember(_ photo: ConversationBackgroundPhoto, for attachmentId: String) {
-        var kept = entries().filter { $0.id != attachmentId }
-        kept.append(Entry(id: attachmentId, photo: photo))
-        if let data = try? JSONEncoder().encode(Array(kept.suffix(capacity))) {
-            defaults.set(data, forKey: key)
-        }
+        keep(entries().filter { $0.id != attachmentId } + [Entry(id: attachmentId, photo: photo)])
+    }
+
+    func forget(_ attachmentId: String) {
+        keep(entries().filter { $0.id != attachmentId })
     }
 
     private struct Entry: Codable {
         let id: String
         let photo: ConversationBackgroundPhoto
+    }
+
+    private func keep(_ entries: [Entry]) {
+        guard let data = try? JSONEncoder().encode(Array(entries.suffix(capacity))) else { return }
+        defaults.set(data, forKey: key)
     }
 
     private func entries() -> [Entry] {

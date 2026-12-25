@@ -396,6 +396,19 @@ final class CallRecordingControllerTests: XCTestCase {
         XCTAssertEqual(env.sut.notice, .saveFailed)
     }
 
+    /// #26334 — la bulle de l'appel n'est plus là, et le serveur a effacé le fichier : le rattacher encore échouerait pareil.
+    func test_link_whenTheBubbleIsGone_reportsTheFailure_withoutRetrying() async {
+        let env = makeSUT()
+        env.remote.failures = [APIError.serverError(404, "CALL_BUBBLE_GONE")]
+        env.sut.receive(started())
+
+        env.sut.callEnded()
+        await env.sut.pendingSave?.value
+
+        XCTAssertEqual(env.remote.links.count, 1)
+        XCTAssertEqual(env.sut.notice, .saveFailed)
+    }
+
     // MARK: - Type d'enregistrement (#8437)
 
     func test_request_video_asksForAVideoRecording() async {

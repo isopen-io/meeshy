@@ -75,8 +75,9 @@ final class ConversationAppearanceViewModel: ObservableObject {
         commit { $0.accent = key }
     }
 
-    func reset() {
-        commit { $0 = .default }
+    /// Tout revient à la Signature donnée, accent compris : `.signature` tant qu'aucun fond commun ne prendrait sa place.
+    func reset(to signature: ConversationBackground = .signature) {
+        commit { $0 = ConversationAppearance(background: signature) }
     }
 
     /// L'écho d'un autre appareil (ou un refus d'ailleurs) : adopté sans réécrire au serveur.
