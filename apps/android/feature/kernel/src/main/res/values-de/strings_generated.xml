@@ -4,7 +4,7 @@
     <string name="kernel_add_name_document">Dokument</string>
     <string name="kernel_add_name_photo">Foto</string>
     <string name="kernel_add_name_video">Video</string>
-    <string name="kernel_category_audio">Musik</string>
+    <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Dokumente</string>
     <string name="kernel_category_empty">Hier ist noch nichts</string>
     <string name="kernel_category_image">Bilder</string>
