@@ -1,10 +1,13 @@
 import { act, type ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
+import * as translationRequestsEndpoints from '@meeshy/shared/api/endpoints/translation-requests';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import type { TranslationFailureCode, TranslationRequest, TranslationTarget } from '@meeshy/shared/types/translation-request';
 
+import { apiDeps } from '@/lib/api/deps';
 import type { FeedPost } from '@/lib/api/feed-pages';
+import type { HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { PostComment } from '@/lib/api/publication-comments';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
@@ -15,8 +18,10 @@ import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import { openTranslationSheet, translationSheetOpener } from '@/lib/translation/sheet-opener';
 import { useContentChoices, useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { createActMounter } from '@/test-support/act-mount';
-import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
+import type { RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubOnline } from '@/test-support/navigator-online';
+import { scriptedTransport } from '@/test-support/scripted-transport';
 
 import { CommentRow } from './comment-row';
 import { FeedPostCard } from './feed-post-card';
@@ -29,9 +34,21 @@ import { FeedPostCard } from './feed-post-card';
 const mounter = createActMounter();
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
+/*
+ * Aucun témoin ne joint la passerelle : une demande posée par un geste part par le transport de l'app, qui
+ * vise la production sous `bun test`. Il répond ici « réseau absent » (la demande reste gardée sur
+ * l'appareil) et retient ce qui serait parti.
+ */
+const gateway = scriptedTransport({ [`POST ${translationRequestsEndpoints.root}`]: { ok: false, status: 0, error: 'réseau absent' } });
+const transport = apiDeps.transport as { request: HttpTransport['request'] };
+const realRequest = transport.request;
+const askedOf = (target: TranslationTarget): readonly HttpRequest[] =>
+  gateway.calls().filter(({ body }) => (body as { readonly target?: TranslationTarget } | undefined)?.target?.id === target.id);
+
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
+  transport.request = gateway.transport.request;
   await loadTranslationSheetCatalog('fr');
   await import('./content-translation-sheet');
   await import('@/lib/translation/live');
@@ -40,7 +57,7 @@ beforeEach(() => translationRequestStore.bind('u-me'));
 let restoreNetwork: RendreGlobal = () => {};
 const setOnline = (isOnline: boolean): void => {
   restoreNetwork();
-  restoreNetwork = stubGlobal(window.navigator, 'onLine', isOnline);
+  restoreNetwork = stubOnline(isOnline);
   window.dispatchEvent(new Event(isOnline ? 'online' : 'offline'));
 };
 
@@ -52,6 +69,7 @@ afterEach(async () => {
   restoreNetwork();
 });
 afterAll(async () => {
+  transport.request = realRequest;
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
@@ -214,8 +232,10 @@ for (const [name, surface] of Object.entries(SURFACES))
       expect(actionOf(host)?.getAttribute('aria-busy')).toBe('true');
       expect(host.querySelector('[data-content-translation] [data-kit-progress-ring]')).not.toBeNull();
       const before = entry();
+      const sent = askedOf(target).length;
       await press(actionOf(host));
       expect(entry()).toBe(before);
+      expect(askedOf(target).length).toBe(sent);
       expect(host.textContent).toContain('See you tomorrow');
     });
 
@@ -224,19 +244,27 @@ for (const [name, surface] of Object.entries(SURFACES))
       const host = await asked();
       expect(actionOf(host)?.textContent).toBe('En attente du réseau');
       const before = entry();
+      const sent = askedOf(target).length;
       await press(actionOf(host));
       expect(entry()).toBe(before);
+      expect(askedOf(target).length).toBe(sent);
       await act(async () => setOnline(true));
       expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
     });
 
-    test('après un échec : « Réessayer », et un toucher relance la demande', async () => {
+    test('après un échec : « Réessayer », et la demande repart une seule fois, même touchée deux fois de suite', async () => {
       const host = await failed('timeout');
       expect(actionOf(host)?.textContent).toBe('Réessayer');
       expect(actionOf(host)?.hasAttribute('aria-disabled')).toBe(false);
-      await press(actionOf(host));
+      const sent = askedOf(target).length;
+      await act(async () => {
+        actionOf(host)?.click();
+        actionOf(host)?.click();
+      });
       await mounter.settleUntil(() => entry()?.request.contentVersion === 'local', 'la demande relancée');
       expect(entry()?.request.requestedAt).not.toBe(new Date(AT).toISOString());
+      expect(askedOf(target).slice(sent).map(({ method, body }) => [method, body])).toEqual([['POST', { target, targetLanguage: 'fr' }]]);
+      expect(actionOf(host)?.textContent).toBe('Traduction en cours…');
       expect(sheetIsOpen()).toBe(false);
     });
 
