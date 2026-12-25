@@ -1,4 +1,4 @@
-import { useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, type QueryClient, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
@@ -17,7 +17,7 @@ import type { fetchPiece } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, RankBadge, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, LoadProblem, RankBadge, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
 
 export type OwnMediaDeps = {
@@ -115,6 +115,24 @@ function useJoining({ deps, attached, onJoin, onLeave }: PageProps) {
   return { coming, hasFailed, join };
 }
 
+type Scenes = Pick<UseInfiniteQueryResult, 'fetchStatus' | 'isPending' | 'isError' | 'hasNextPage' | 'isFetchNextPageError' | 'refetch'>;
+
+/** Hors ligne, la demande attend le réseau et repartira seule : rien ne tourne en attendant, et rien n'est à retoucher. */
+const isCut = ({ fetchStatus }: Pick<Scenes, 'fetchStatus'>): boolean => fetchStatus === 'paused';
+
+/** Aucune tuile : ce qui bloque, la suite qui descend encore, ou rien du tout — « Aucun média » ne se dit que là. */
+function NoScene({ scenes }: { readonly scenes: Scenes }) {
+  const text = useKernelText();
+  if (isCut(scenes)) return <LoadProblem message={text.say('kernel.web.offline')} onRetry={null} />;
+  if (scenes.isError && !scenes.isFetchNextPageError) return <LoadProblem message={text.say('kernel.web.space.error')} onRetry={() => void scenes.refetch()} data="scene-retry" />;
+  if (scenes.isFetchNextPageError) return null;
+  return (
+    <div role="status" className="grid justify-items-center py-10 text-center text-body" style={INK_2}>
+      {scenes.isPending || scenes.hasNextPage ? <MeeshyProgressRing label={text.say('kernel.web.space.loading')} diameter={40} tint={{ solid: 'var(--accent)' }} /> : <p>{text.say('kernel.web.space.empty')}</p>}
+    </div>
+  );
+}
+
 /** L'onglet Meeshy : les médias de mes stories, réels et publications, à joindre d'un toucher (#21489, écran P4). */
 function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
   const text = useKernelText();
@@ -123,6 +141,7 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
   const scenes = useInfiniteQuery(mediaLibraryQueryOptions(deps, kind), deps.client);
   const { coming, hasFailed, join } = useJoining(props);
   const items = scenes.data?.pages.flatMap((page) => page.items) ?? [];
+  const nextProblem = isCut(scenes) && scenes.isFetchingNextPage ? 'kernel.web.offline' : scenes.isFetchNextPageError ? 'kernel.web.space.error' : null;
   const keepOf = (media: SceneMedia): (() => void) | null => {
     const lot = canKeep ? keepableOf(media, items) : null;
     return lot === null ? null : () => void deps.kernel.keep(lot);
@@ -143,16 +162,9 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
           ))}
         </div>
       ) : (
-        <div role="status" className="grid justify-items-center gap-2 py-10 text-center text-body" style={INK_2}>
-          {scenes.isPending ? <MeeshyProgressRing label={text.say('kernel.web.space.loading')} diameter={40} tint={{ solid: 'var(--accent)' }} /> : <p>{text.say(scenes.isError ? 'kernel.web.space.error' : 'kernel.web.space.empty')}</p>}
-          {scenes.isError ? (
-            <button type="button" data-scene-retry onClick={() => void scenes.refetch()} className={`btn-press min-h-11 rounded-chip px-4 font-medium ${FOCUS}`} style={{ color: 'var(--accent)' }}>
-              {text.say('kernel.retry')}
-            </button>
-          ) : null}
-        </div>
+        <NoScene scenes={scenes} />
       )}
-      {scenes.hasNextPage ? <NextPage isLoading={scenes.isFetchingNextPage} onReach={() => void scenes.fetchNextPage()} /> : null}
+      {scenes.hasNextPage ? <NextPage isLoading={scenes.isFetchingNextPage} problem={nextProblem === null ? null : text.say(nextProblem)} onReach={() => void scenes.fetchNextPage()} /> : null}
     </div>
   );
 }

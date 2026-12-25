@@ -66,6 +66,23 @@ export function TextButton({ children, onClick, disabled = false, danger = false
   );
 }
 
+/** Une liste qui n'a pas pu se charger : ce qui bloque, et le geste qui la redemande quand il peut aboutir. */
+export function LoadProblem({ message, onRetry, data = 'load-retry' }: { readonly message: string; readonly onRetry: (() => void) | null; readonly data?: string }) {
+  const text = useKernelText();
+  return (
+    <div data-load-problem className="grid justify-items-center gap-1 py-4 text-center">
+      <p role="alert" className="text-body" style={INK_2}>
+        {message}
+      </p>
+      {onRetry === null ? null : (
+        <TextButton data={data} onClick={onRetry}>
+          {text.say('kernel.retry')}
+        </TextButton>
+      )}
+    </div>
+  );
+}
+
 /** Un écran centré : une figure, un titre, une phrase, puis ce qu'on peut faire. */
 export function KernelNoticeView({ glyph, title, body, danger = false, children }: { readonly glyph: GlyphShape; readonly title: string; readonly body?: string | undefined; readonly danger?: boolean; readonly children?: ReactNode }) {
   return (

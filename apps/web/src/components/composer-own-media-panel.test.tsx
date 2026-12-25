@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -7,6 +7,7 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubGlobal } from '@/test-support/global-patch';
 import { settle } from '@/test-support/kernel-bench';
 
 import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
@@ -17,7 +18,11 @@ beforeAll(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   await loadKernelCatalog('fr');
 });
-afterEach(() => mounter.unmountAll());
+const mounted: QueryClient[] = [];
+afterEach(async () => {
+  await mounter.unmountAll();
+  mounted.splice(0).forEach((client) => client.unmount());
+});
 afterAll(() => releaseHappyDomIfRegistered());
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType: 'image/jpeg', fileUrl: `/uploads/${id}.jpg`, thumbnailUrl: null, originalName: `${id}.jpg`, origin: { createdAt: '2026-12-02T10:00:00.000Z' }, ...over });
@@ -39,6 +44,8 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
     fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
     kernel: { isOffered: () => options.hasKernel === true, prepare: async () => undefined, keep: async (lot) => void kept.push(lot), Page: ({ onExit }) => <button type="button" data-page onClick={onExit} /> },
   };
+  deps.client.mount();
+  mounted.push(deps.client);
   const host = await mounter.mount(
     <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => undefined} />,
   );
@@ -114,7 +121,48 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     expect(s.joined).toEqual([]);
     const broken = await panel({ answer: () => ({ ok: false, status: 500, error: 'x' }) as never });
     await broken.until('la panne', () => broken.host.textContent?.includes('Impossible de charger tes médias') === true);
-    await broken.press('[data-scene-retry]');
+    await broken.press('[data-kernel-action="scene-retry"]');
     await broken.until('une seconde demande', () => broken.asked.length === 2);
+  });
+
+  test('une suite en échec se dit et ne se redemande qu’au geste, même quand sa fin reste à l’écran', async () => {
+    const reached = new Set<() => void>();
+    const rendre = stubGlobal(globalThis, 'IntersectionObserver', class {
+      constructor(private readonly seen: (entries: readonly { readonly isIntersecting: boolean }[]) => void) {}
+      private readonly reach = (): void => this.seen([{ isIntersecting: true }]);
+      observe(): void { reached.add(this.reach); queueMicrotask(() => reached.has(this.reach) && this.reach()); }
+      disconnect(): void { reached.delete(this.reach); }
+    });
+    try {
+      const s = await panel({ answer: (path) => (path.includes('cursor=') ? { ok: false, status: 502, error: 'x' } : { ok: true, data: [row('m1')], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown> });
+      await s.until('l’échec', () => s.host.querySelector('[role="alert"]') !== null);
+      await act(() => settle(60));
+      expect([s.asked.length, reached.size, s.host.querySelector('[role="alert"]')?.textContent]).toEqual([2, 0, 'Impossible de charger tes médias']);
+      await s.press('[data-kernel-action="scene-more"]');
+      await s.until('une nouvelle demande', () => s.asked.length === 3);
+    } finally {
+      rendre();
+    }
+  });
+
+  test('hors ligne sans rien en mémoire, la phrase le dit : aucun anneau ne tourne', async () => {
+    onlineManager.setOnline(false);
+    try {
+      const s = await panel();
+      expect(s.host.querySelector('[role="alert"]')?.textContent).toBe('Pas de connexion. Réessaie une fois en ligne.');
+      expect(s.host.querySelector('[role="progressbar"], [role="status"]')).toBeNull();
+      await act(async () => onlineManager.setOnline(true));
+      await s.until('les médias', () => s.host.querySelector('[data-scene-media="m1"]') !== null);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  test('une page sans tuile qui a une suite charge encore : « Aucun média » ne se dit qu’au bout', async () => {
+    const s = await panel({ answer: (path) => (path.includes('cursor=') ? { ok: true, data: [] } : { ok: true, data: [], pagination: { nextCursor: 'c2' } }) as ApiResult<unknown> });
+    await s.until('la suite', () => s.host.querySelector('[data-kernel-action="scene-more"]') !== null);
+    expect(s.host.textContent).not.toContain('Aucun média');
+    await s.press('[data-kernel-action="scene-more"]');
+    await s.until('le vide', () => s.host.textContent?.includes('Aucun média dans tes Scènes') === true);
   });
 });

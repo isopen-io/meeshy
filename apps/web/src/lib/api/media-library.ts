@@ -3,6 +3,7 @@ import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import type { SavableMedia } from '@/lib/media/save-piece';
 
 import type { HttpTransport } from './http';
+import { ApiError } from './client';
 import { mediaLibraryAvailability } from './media-library-availability';
 
 export type SceneKind = 'story' | 'reel' | 'post';
@@ -68,7 +69,7 @@ export async function fetchMediaLibrary({ transport }: Deps, { kind, cursor, sig
     mediaLibraryAvailability.learnAbsent();
     return { items: [], nextCursor: null };
   }
-  if (!answer.ok) throw new Error(`media library: ${answer.status}`);
+  if (!answer.ok) throw new ApiError(answer);
   const rows = Array.isArray(answer.data) ? answer.data : [];
   const { nextCursor } = record(answer.pagination);
   return { items: rows.map(sceneMediaOf).filter((media) => media !== null), nextCursor: typeof nextCursor === 'string' ? nextCursor : null };
