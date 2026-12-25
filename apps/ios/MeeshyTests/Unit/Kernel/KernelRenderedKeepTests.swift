@@ -122,7 +122,7 @@ final class KernelRenderedKeepTests: XCTestCase {
         let coordinator = coordinator(resolver)
 
         XCTAssertNotNil(action(permitted, coordinator, service(exporter)))
-        await KernelRenderedKeep.keep(permitted, coordinator: coordinator, service: service(exporter))
+        await KernelRenderedKeep.keep(permitted, coordinator: coordinator, service: service(exporter), reread: rereads(allowKeeping: true))
 
         let item = try XCTUnwrap(coordinator.kernelBatch?.items.first)
         XCTAssertEqual(coordinator.kernelBatch?.items.count, 1)
@@ -166,6 +166,37 @@ final class KernelRenderedKeepTests: XCTestCase {
         guard case .failed = coordinator.lastOutcome else { return XCTFail("l'échec doit se dire") }
     }
 
+    // MARK: - La permission se relit juste avant de garder
+
+    /// Ce que la passerelle resservirait à l'instant de garder.
+    private func rereads(allowKeeping: Bool) -> KernelRenderedKeep.Reread {
+        { id in
+            JSONStub.decode("""
+            {"id":"\(id)","type":"POST","content":"Souvenirs","createdAt":"2026-12-08T10:00:00.000Z","allowKeeping":\(allowKeeping),
+             "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"}}
+            """)
+        }
+    }
+
+    func test_aPermissionWithdrawnSinceTheCache_keepsNothing_andErasesTheRendering() async throws {
+        var permitted = post()
+        permitted.allowKeeping = true
+        let cachedStory = story(allowKeeping: true)
+        let offer = try XCTUnwrap(StoryKernelKeep.offer(for: cachedStory, in: group(cachedStory), viewerId: viewerId))
+        let unreadable: KernelRenderedKeep.Reread = { _ in throw MediaSaveError.sourceUnavailable }
+        for reread in [rereads(allowKeeping: false), unreadable] {
+            let exporter = BytesExporter()
+            let coordinator = coordinator(RefusingResolver())
+            await KernelRenderedKeep.keep(permitted, coordinator: coordinator, service: service(exporter), reread: reread)
+            XCTAssertNil(coordinator.kernelBatch)
+            guard case .failed = coordinator.lastOutcome else { return XCTFail("le refus doit se dire") }
+            await KernelRenderedKeep.keep(offer, coordinator: coordinator, service: service(exporter), reread: reread)
+            XCTAssertNil(coordinator.kernelBatch)
+            XCTAssertEqual(exporter.rendered.count, 2)
+            XCTAssertFalse(exporter.rendered.contains { FileManager.default.fileExists(atPath: $0.path) })
+        }
+    }
+
     // MARK: - Republication
 
     func test_aRepost_followsThePermissionOfTheOriginal() throws {
@@ -196,7 +227,7 @@ final class KernelRenderedKeepTests: XCTestCase {
         let resolver = RefusingResolver()
         let coordinator = coordinator(resolver)
 
-        await KernelRenderedKeep.keep(offer, coordinator: coordinator, service: service(exporter))
+        await KernelRenderedKeep.keep(offer, coordinator: coordinator, service: service(exporter), reread: rereads(allowKeeping: true))
 
         XCTAssertEqual(coordinator.kernelBatch?.items.map(\.data), [BytesExporter.bytes])
         XCTAssertEqual(resolver.asked, [])

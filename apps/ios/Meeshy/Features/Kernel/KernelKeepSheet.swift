@@ -188,8 +188,8 @@ struct KernelKeepSheet: View {
     @State private var isAskedOnce = false
     private let accounts: AnyPublisher<String?, Never>
     private let keeper: KernelBackgroundKeep
-    /// Le compte pour qui la feuille s'est ouverte.
-    @State private var owner: String?
+    /// Le compte du geste. Un autre ne voit ni ne garde ce lot : la feuille se ferme au premier compte annoncé.
+    private let owner: String?
     @StateObject private var model: KernelVaultModel
     /// Remis à la garde en arrière-plan : le modèle et ses clés sont à elle, la fermeture ne les touche plus.
     @State private var handedOff = false
@@ -209,11 +209,10 @@ struct KernelKeepSheet: View {
     private let onClose: (() -> Void)?
 
     init(batch: KernelKeepBatch, model: @escaping @autoclosure () -> KernelVaultModel = KernelVaultModel(),
-         owner: String? = AuthManager.shared.activeAccountId,
          accounts: AnyPublisher<String?, Never> = KernelBackgroundKeep.activeAccounts(),
          keeper: KernelBackgroundKeep = .shared, onClose: (() -> Void)? = nil) {
         self.keeper = keeper
-        _owner = State(initialValue: owner)
+        owner = batch.owner
         isRetry = batch.isRetry
         folders = batch.folders
         self.accounts = accounts
@@ -362,7 +361,7 @@ struct KernelKeepSheet: View {
 
     /// Le Kernel ouvert et tout lisible : la garde part en arrière-plan avec le modèle, une fois, et la feuille se ferme.
     private func handOffWhenOpen() {
-        guard !isSettled, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
+        guard !isSettled, keeper.owner() == owner, KernelKeepStage.handsOff(stage, alreadyHandedOff: handedOff) else { return }
         handedOff = true
         if let message {
             keeper.keep(message, with: model)

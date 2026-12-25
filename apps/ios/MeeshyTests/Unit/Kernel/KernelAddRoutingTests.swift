@@ -69,6 +69,55 @@ final class KernelAddRoutingTests: XCTestCase {
         }
     }
 
+    // MARK: - Le compte du geste
+
+    /// Le compte change pendant que le contenu se rend, se télécharge ou se lit : ni dépôt, ni feuille chez le suivant.
+    func test_theAccountChangesWhileTheContentArrives_nothingReachesTheNextOne() async throws {
+        let picture = try file("plage.jpg", in: try directory())
+        let parcel = try KernelKeptVaultTests.parcel()
+        let local = KernelLocalFile(url: picture, name: "plage.jpg", mimeType: "image/jpeg")
+        let ways: [(String, @MainActor (MediaSaveCoordinator, KernelPhone) async -> Void)] = [
+            ("rendu", { coordinator, phone in
+                await coordinator.keepInKernel(rendering: { phone.around.account = "compte-b"; return picture }, provenance: nil, discard: { _ in })
+            }),
+            ("fichier rapatrié", { coordinator, phone in
+                await coordinator.keepInKernel(fetching: { phone.around.account = "compte-b"; return local }, discard: { _ in })
+            }),
+            ("message", { coordinator, phone in
+                await coordinator.keepInKernel(messageId: parcel.messageId, keeper: phone.keeper) { _ in
+                    phone.around.account = "compte-b"
+                    return .ready(parcel)
+                }
+            }),
+        ]
+        for (way, goIn) in ways {
+            let phone = KernelPhone(KernelGatewayDouble())
+            try await phone.openOnce()
+            let before = phone.gateway.depositCalls.count
+            let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) },
+                                                   account: { phone.around.account })
+
+            await goIn(coordinator, phone)
+            await phone.depositsAreOver()
+
+            XCTAssertNil(coordinator.kernelBatch, way)
+            XCTAssertEqual(phone.gateway.depositCalls.count, before, way)
+            XCTAssertEqual(phone.gateway.items.count, 0, way)
+        }
+    }
+
+    /// La garde elle-même refuse le lot d'un autre compte : elle le prend pour l'oublier, sans pavé.
+    func test_aBatchOfAnotherAccount_isRefusedByTheKeeper() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        try await phone.openOnce()
+
+        let isTaken = await phone.keeper.takes(KernelKeepBatch(items: [.photo("plage.jpg")], owner: "compte-b"))
+        await phone.depositsAreOver()
+
+        XCTAssertTrue(isTaken)
+        XCTAssertEqual(phone.gateway.items.count, 0)
+    }
+
     // MARK: - Le partage
 
     private struct Relay {
@@ -97,7 +146,8 @@ final class KernelAddRoutingTests: XCTestCase {
     private func consumer(sheets: URL, media: URL, phone: KernelPhone) -> ShareRelayConsumer {
         ShareRelayConsumer(directory: { sheets }, mediaRoot: { media }, pendingSends: { nil },
                            now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { KernelKeptVaultTests.account },
-                           kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) }),
+                           kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { await phone.keeper.takes($0) },
+                                                            account: { phone.around.account }),
                            isHeld: { phone.keeper.holds(share: $0) })
     }
 
