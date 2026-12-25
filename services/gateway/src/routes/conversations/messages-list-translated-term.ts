@@ -62,7 +62,7 @@ const someTranslationMatches = (pattern: string): Expression => ({
   },
 });
 
-/** Le terme du lecteur, cherché à la lettre : sur MongoDB, `contains` de Prisma lit lui aussi une expression régulière (« C++ », « :) »). */
+/** Le terme du lecteur, cherché à la lettre : un signe (« C++ », « :) ») s'y cherche comme un mot. */
 export const literally = (term: string): string => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Les messages suivants, du plus récent au plus ancien, dont une traduction porte le mot et dont le contenu ne le porte pas. */
