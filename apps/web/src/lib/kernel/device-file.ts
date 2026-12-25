@@ -64,12 +64,12 @@ const factsOf = (file: File): Promise<Facts> => {
 };
 
 /** Un fichier de l'appareil, prêt à ranger. Un média que le navigateur ne décode pas se garde sans vignette ni durée. */
-export async function deviceFile(file: File): Promise<KernelIncoming> {
+export async function deviceFile(file: File, origin?: string): Promise<KernelIncoming> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<Facts>((done) => {
     timer = setTimeout(() => done({}), READING_MS);
   });
   const facts = await Promise.race([factsOf(file).catch((): Facts => ({})), late]);
   clearTimeout(timer);
-  return kernelIncoming({ source: file, name: file.name, mimeType: file.type === '' ? 'application/octet-stream' : file.type, ...facts });
+  return kernelIncoming({ source: file, name: file.name, mimeType: file.type === '' ? 'application/octet-stream' : file.type, ...facts, ...(origin === undefined ? {} : { origin }) });
 }

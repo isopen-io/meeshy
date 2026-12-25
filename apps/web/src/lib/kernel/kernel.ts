@@ -6,7 +6,6 @@ import { sessionIdentityKey, sessionStore } from '../api/session';
 import { watchRealtime } from '../api/watch-realtime';
 
 import { createKernelAvailability } from './kernel-availability';
-import type { KernelIncoming } from './kernel-incoming';
 import { createKernelOpenings } from './kernel-openings';
 import { createKernelService } from './kernel-service';
 import { createKernelSession, type KernelSession } from './kernel-session';
@@ -61,9 +60,3 @@ export const kernelSession: KernelSession = createKernelSession({
     return globalThis.window;
   },
 });
-
-/**
- * « Garder ces octets » : la seule porte des autres écrans. Ils attendent ici que le coffre s'ouvre, puis se rangent.
- * `owner` se relève AU GESTE (`kernelSession.account()`), avant tout téléchargement : un compte changé depuis ne reçoit rien.
- */
-export const keepInKernel = (incoming: readonly KernelIncoming[], owner: string | null): void => kernelSession.adding.add(incoming, owner);

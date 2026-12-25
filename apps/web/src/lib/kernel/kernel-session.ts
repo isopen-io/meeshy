@@ -17,6 +17,8 @@ export type KernelSession = {
   readonly adding: KernelAddingQueue;
   /** Le compte connecté maintenant : à relever au geste, et à remettre avec ce qu'on garde (`adding.add`). */
   account(): string | null;
+  /** Dit chaque compte qui prend la place : une feuille ouverte pour un autre se ferme. */
+  watchAccount(listener: (account: string | null) => void): () => void;
   /** L'écran entre : le coffre du compte courant, et la sortie à appeler quand il se démonte. */
   enter(): { readonly vault: KernelVault; readonly exit: () => void };
 };
@@ -30,6 +32,7 @@ export type KernelSession = {
 export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   let owner = deps.identity();
   let current: KernelVault | null = null;
+  const listeners = new Set<(account: string | null) => void>();
 
   const followAccount = (): void => {
     const account = deps.identity();
@@ -38,6 +41,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     current?.retire();
     current = null;
     adding.clear();
+    [...listeners].forEach((listener) => listener(account));
   };
   const openVault = (): KernelVault | null => {
     followAccount();
@@ -55,6 +59,10 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   return {
     adding,
     account: deps.identity,
+    watchAccount(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     enter() {
       const vault = vaultNow();
       const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());
