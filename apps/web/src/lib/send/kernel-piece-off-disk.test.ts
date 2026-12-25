@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from 'bun:test';
 
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
 import { createHttpTransport } from '@/lib/api/http';
+import { messagesQueryKey } from '@/lib/api/messages';
 import { createAppQueryClient } from '@/lib/api/query-client';
 import { createSessionStore } from '@/lib/api/session';
+import type { Message } from '@/lib/api/types';
 import { forgetGeometry, rememberGeometry } from '@/lib/media/pending-geometry';
 import { sharePieceOf } from '@/lib/view/forward';
-import { localMessage } from '@/test-support/thread-cache';
+import { localMessage, threadPages } from '@/test-support/thread-cache';
 
 import { releaseAllPreviewUrls } from './attachment-preview-url';
 import { attachmentPreviewOf, pendingAttachmentOf, type PendingAttachment } from './attachments';
@@ -54,7 +56,7 @@ function device() {
     outbox,
     online: false,
   };
-  const durabilityOf = (store = outbox) => createOutboxDurability({ outbox: store, records, activeViewer: () => 'u-lea', deps: () => ({ ...deps, outbox: store }) });
+  const durabilityOf = (store = outbox) => createOutboxDurability({ outbox: store, records, threads: queryClient, activeViewer: () => 'u-lea', deps: () => ({ ...deps, outbox: store }) });
   const everything = async (): Promise<string> => {
     queryClient.persist();
     const rows = await records.load(outboxRecordKey('u-lea'));
@@ -149,6 +151,46 @@ describe('un envoi du Kernel qui n’aboutit pas', () => {
     await retrySend({ conversationId: 'c-a', clientMessageId: entriesOf(store.getState(), 'c-a')[0]?.message.clientMessageId ?? '', deps: { ...posts.deps, outbox: store } });
     expect(posts.count()).toBe(0);
     expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
+  });
+});
+
+describe('le serveur a accepté le message, l’onglet s’est fermé avant sa réponse', () => {
+  const lostAnswer = async (d: ReturnType<typeof device>) => {
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      if (!String(input).includes('/attachments/upload')) throw new TypeError('coupé après l’envoi');
+      return new Response(JSON.stringify({ success: true, data: { attachments: [{ id: 'att-1' }] } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const writer = d.durabilityOf();
+    await writer.start();
+    await send({ ...d.deps, online: true, transport: createHttpTransport({ base: '', fetchImpl }) }, 'texte important', [secret()]);
+    await writer.settled();
+    return entriesOf(d.outbox.getState(), 'c-a')[0]?.message.clientMessageId ?? '';
+  };
+  const served = (clientMessageId: string, id = 'srv-1') => threadPages([{ ...localMessage({ id, senderId: 'u-lea', content: 'texte important' }), clientMessageId } as Message]);
+
+  test('la réouverture le croit non envoyé ; le fil servi le retrouve et la file se vide, sur l’appareil aussi', async () => {
+    const d = device();
+    const cid = await lostAnswer(d);
+    const store = createOutboxStore();
+    const reopenedFile = d.durabilityOf(store);
+    await reopenedFile.start();
+    expect(entriesOf(store.getState(), 'c-a')[0]?.delivery).toBe('failed');
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), served('cid_autre'));
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), served(cid, cid));
+    expect(entriesOf(store.getState(), 'c-a')).toHaveLength(1);
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), served(cid));
+    expect(entriesOf(store.getState(), 'c-a')).toEqual([]);
+    await reopenedFile.settled();
+    expect(await d.records.load(outboxRecordKey('u-lea'))).toBeUndefined();
+  });
+
+  test('le fil est servi avant que la file ne soit relue : même issue', async () => {
+    const d = device();
+    const cid = await lostAnswer(d);
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), served(cid));
+    const store = createOutboxStore();
+    await d.durabilityOf(store).start();
+    expect(entriesOf(store.getState(), 'c-a')).toEqual([]);
   });
 });
 

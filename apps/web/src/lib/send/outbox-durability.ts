@@ -1,10 +1,13 @@
+import type { QueryClient } from '@tanstack/react-query';
 import type { StoreApi } from 'zustand/vanilla';
 
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { ApiFailure } from '@/lib/api/http';
-import type { Attachment } from '@/lib/api/types';
+import type { MessagesInfiniteData } from '@/lib/api/messages-pages';
+import type { Attachment, Message } from '@/lib/api/types';
 import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 
+import { retirePreviewUrl } from './attachment-preview-url';
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
 import type { DeviceRecords } from './device-records';
 import { withoutMemoryOnlyDetail } from '@/lib/api/ephemeral-cache';
@@ -177,6 +180,45 @@ const stillCutOff = (outbox: StoreApi<OutboxState>, conversationId: string, clie
   return entry !== undefined && neverReachedServer(entry);
 };
 
+const isThreadKey = (key: readonly unknown[]): boolean => key[0] === 'conversations' && key[2] === 'messages';
+
+/** Les clés d'envoi que le SERVEUR a redites à leur auteur — jamais celles d'une bulle locale, dont l'id est la clé. */
+const servedClientIds = (data: unknown): readonly string[] => {
+  const pages = (data as MessagesInfiniteData | undefined)?.pages;
+  if (!Array.isArray(pages)) return [];
+  return (pages as MessagesInfiniteData['pages']).flatMap((page) =>
+    (page.messages as readonly (Message & { readonly clientMessageId?: string | null })[]).flatMap(({ id, clientMessageId }) =>
+      typeof clientMessageId === 'string' && clientMessageId !== id ? [clientMessageId] : [],
+    ),
+  );
+};
+
+/**
+ * LE FIL SERVI FAIT FOI (#24421) — accepté par le serveur, sa réponse perdue avec l'onglet, un envoi revient « non envoyé » alors
+ * que son message est dans le fil. Dès que le serveur redit son `clientMessageId`, la file l'oublie.
+ */
+function settleServed(outbox: StoreApi<OutboxState>, data: unknown): void {
+  const waiting = Object.entries(outbox.getState().entries).flatMap(([conversationId, entries]) => entries.map(({ message }) => ({ conversationId, message })));
+  if (waiting.length === 0) return;
+  const served = new Set(servedClientIds(data));
+  waiting
+    .filter(({ message }) => served.has(message.clientMessageId))
+    .forEach(({ conversationId, message }) => {
+      outbox.getState().remove(conversationId, message.clientMessageId);
+      (message.attachments ?? []).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
+    });
+}
+
+function followServedThreads(outbox: StoreApi<OutboxState>, queryClient: QueryClient): () => void {
+  const cache = queryClient.getQueryCache();
+  return cache.subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'success' && isThreadKey(event.query.queryKey)) settleServed(outbox, event.query.state.data);
+  });
+}
+
+const settleCached = (outbox: StoreApi<OutboxState>, queryClient: QueryClient): void =>
+  queryClient.getQueryCache().getAll().filter(({ queryKey }) => isThreadKey(queryKey)).forEach(({ state }) => settleServed(outbox, state.data));
+
 export function createOutboxDurability(params: {
   readonly outbox: StoreApi<OutboxState>;
   readonly records: DeviceRecords;
@@ -189,11 +231,14 @@ export function createOutboxDurability(params: {
    * IndexedDB survit à la session. Défaut : la garde unique du régime.
    */
   readonly mayPersist?: (conversationId: string) => boolean;
+  /** Le cache des fils : un envoi que le serveur y redit quitte la file. */
+  readonly threads?: QueryClient;
 }): OutboxDurability {
-  const { outbox, records, activeViewer, mayPersist = mayPersistConversationContent } = params;
+  const { outbox, records, activeViewer, threads, mayPersist = mayPersistConversationContent } = params;
   let restoredFor: string | null = null;
   let writing: Promise<void> = Promise.resolve();
   let replaying: Promise<void> | null = null;
+  let following: (() => void) | null = null;
 
   const write = (work: () => Promise<void>): void => {
     writing = writing.then(work).catch(() => undefined);
@@ -224,6 +269,7 @@ export function createOutboxDurability(params: {
   };
 
   const start = async (): Promise<void> => {
+    if (threads !== undefined) following ??= followServedThreads(outbox, threads);
     const viewer = activeViewer();
     if (viewer === null || viewer === restoredFor) return flush();
     restoredFor = null;
@@ -231,6 +277,7 @@ export function createOutboxDurability(params: {
     if (activeViewer() !== viewer) return;
     restoredFor = viewer;
     if (isStoredOutbox(stored)) outbox.setState((state) => ({ entries: merged(state, stored) }));
+    if (threads !== undefined) settleCached(outbox, threads);
     return flush();
   };
 
