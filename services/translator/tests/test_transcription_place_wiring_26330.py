@@ -51,6 +51,19 @@ async def test_a_vocal_is_transcribed_while_another_one_waits_for_its_voices(tmp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("asked", ["task-de-la-passerelle", None])
+async def test_the_answer_carries_the_task_number_of_the_gateway(monkeypatch, asked):
+    monkeypatch.setattr(mod, "_retry_audio_pipeline_import", lambda: False)
+    handler = mod.AudioHandler.__new__(mod.AudioHandler)
+    handler._publish_audio_error = AsyncMock()
+
+    await handler._handle_audio_process_request({"messageId": "b" * 24, "attachmentId": "a" * 24, **({"taskId": asked} if asked else {})})
+
+    answered = handler._publish_audio_error.await_args.kwargs["task_id"]
+    assert answered == asked if asked else len(answered) == 36
+
+
+@pytest.mark.asyncio
 async def test_a_vocal_abandoned_when_the_service_stops_leaves_no_file(tmp_path, monkeypatch):
     audio, forgotten, started = tmp_path / "in.m4a", [], asyncio.Event()
 

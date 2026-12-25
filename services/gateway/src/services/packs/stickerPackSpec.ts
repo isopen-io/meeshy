@@ -29,6 +29,7 @@ import { PACK_ASSET_PATH } from './gloryFramePackSpec';
 import { defaultPackPublishers, servedAuthor, withPublishers, type PackPublishers } from './PackPublishers';
 import type { StickerPackAliases } from '@meeshy/shared/types/sticker-pack-aliases';
 import { aliasedPackSuccessors, startupStickerPackAliases } from '../stickers/stickerPackAliases';
+import { listedStickerPacks } from './retiredStickerPacks';
 
 export type StickerItemRow = {
   readonly key: string;
@@ -209,13 +210,17 @@ export const officialStickerRegistry = (index: PackIndex): readonly RegistryPack
       };
     });
 
-/** Le magasin communautaire des stickers : la table `StickerPack`, ses packs publiés du plus installé au moins installé, chacun avec son éditeur (#16274). */
+/**
+ * Le magasin communautaire des stickers : la table `StickerPack`, ses packs publiés du plus installé au moins installé,
+ * chacun avec son éditeur (#16274). Sa boutique est le seul endroit qui LISTE les packs publiés : un pack retiré de
+ * l'offre (#26352) n'y paraît qu'à qui l'a installé ; les lectures par slug ne le distinguent pas.
+ */
 export function prismaStickerPackStore(prisma: PrismaClient, publishers: PackPublishers = defaultPackPublishers(prisma)): CommunityPackStore<StickerPackDetail> {
   const publisherOf = async (row: StickerPackRow): Promise<PackPublisherRef | undefined> => (await publishers.servedFor([row])).get(row.submitterId);
   return {
     async catalogue(installedOf) {
       const rows = await prisma.stickerPack.findMany({ where: { status: 'approved' }, include: STICKER_PACK_INCLUDE, orderBy: { installCount: 'desc' } });
-      return withPublishers(publishers, rows, (row) => stickerPackDetail(row, installedOf(row.slug)));
+      return withPublishers(publishers, listedStickerPacks(rows, installedOf), (row) => stickerPackDetail(row, installedOf(row.slug)));
     },
     async installed(slugs) {
       const rows = await prisma.stickerPack.findMany({ where: { slug: { in: [...slugs] }, status: 'approved' }, include: STICKER_PACK_INCLUDE });

@@ -236,7 +236,7 @@ final class FocalThreadTighteningTests: XCTestCase {
             moreSheet: { record("more:\($0)") }, rowOffer: { _ in offer }, openReactPicker: nil, showInfo: nil,
             showReadStatus: nil, retry: nil, showReactions: nil, showTranslation: nil, tapLocation: nil,
             shareFile: nil, callBack: nil, callDetail: nil, greetArrivals: nil, mediaTap: nil,
-            consumeViewOnce: nil, requestTranslation: nil
+            consumeViewOnce: nil
         )
     }
 

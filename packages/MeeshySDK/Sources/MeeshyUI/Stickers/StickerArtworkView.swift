@@ -5,7 +5,7 @@ import MeeshySDK
 struct StickerArtworkView: View {
     let artwork: StickerRefArtwork
     let labels: StickerRefLabels
-    /// En attente de la première lecture : le texte alternatif tient la place, sans « indisponible ».
+    /// En attente de la première lecture : la place est tenue, et rien ne s'y écrit.
     let isPending: Bool
 
     var body: some View {
@@ -35,15 +35,16 @@ struct StickerArtworkView: View {
 }
 
 /// Un item de pack : son actif, ses jauges (#23532) puis les textes de ses zones par-dessus, dans le carré de
-/// référence (512).
+/// référence (512). L'actif est identifié par son empreinte : une case qui change d'item repart de ce que la
+/// mémoire garde du NOUVEL actif, jamais du dessin du précédent.
 struct StickerPackArtworkView: View {
     let pack: StickerPackArtwork
 
     var body: some View {
         ZStack {
             switch pack.format {
-            case .lottie: StickerLottieArtwork(data: pack.data, sha256: pack.sha256)
-            case .webp: StickerImageArtwork(data: pack.data)
+            case .lottie: StickerLottieArtwork(data: pack.data, sha256: pack.sha256).id(pack.sha256)
+            case .webp: StickerImageArtwork(data: pack.data, memoKey: pack.sha256).id(pack.sha256)
             }
             if !pack.gauges.isEmpty { StickerGaugeOverlay(gauges: pack.gauges) }
             if !pack.texts.isEmpty { StickerZoneTextOverlay(texts: pack.texts) }
@@ -52,20 +53,27 @@ struct StickerPackArtworkView: View {
 }
 
 /// Un `.lottie` joué par le moteur partagé. lottie-ios lit un FICHIER : les octets vérifiés du magasin se
-/// posent sous leur empreinte (immuable) dans un dossier de cache, une fois, hors du fil principal.
+/// posent sous leur empreinte (immuable) dans un dossier de cache, une fois, hors du fil principal. Un film
+/// déjà lu revient avec la case, dès sa première image (`StickerRefMemory`, #26351).
 struct StickerLottieArtwork: View {
     let data: Data
     let sha256: String
     @State private var film: LottieFilmSource?
+
+    init(data: Data, sha256: String) {
+        self.data = data
+        self.sha256 = sha256
+        _film = State(initialValue: StickerRefMemory.film(for: sha256))
+    }
 
     var body: some View {
         ZStack {
             if let film { LottieLayerView(film: film, contentMode: .fit) }
         }
         .task(id: sha256) {
-            guard let url = await StickerFilmFile.url(for: data, sha256: sha256),
-                  let loaded = await LottieFilm.load(url: url), !Task.isCancelled else { return }
-            film = loaded
+            guard film == nil else { return }
+            guard let read = await StickerRefMemory.readFilm(data, sha256: sha256), !Task.isCancelled else { return }
+            film = read
         }
     }
 }
@@ -93,10 +101,20 @@ nonisolated enum StickerFilmFile {
     }
 }
 
-/// Une image (WebP de pack, sticker de bibliothèque) : animée si elle l'est, sa première image sinon.
+/// Une image (WebP de pack, sticker de bibliothèque) : animée si elle l'est, sa première image sinon. L'image
+/// d'un actif de PACK déjà décodée revient avec la case, dès sa première image (`StickerRefMemory`, #26351).
 struct StickerImageArtwork: View {
     let data: Data
+    /// L'empreinte d'un actif de pack, sous laquelle son image décodée se garde. `nil` pour un sticker de
+    /// bibliothèque et un média de fournisseur : rien d'eux ne se garde ici.
+    let memoKey: String?
     @State private var presentation: StickerImagePresentation?
+
+    init(data: Data, memoKey: String? = nil) {
+        self.data = data
+        self.memoKey = memoKey
+        _presentation = State(initialValue: memoKey.flatMap { StickerRefMemory.image(for: $0) })
+    }
 
     var body: some View {
         ZStack {
@@ -107,7 +125,13 @@ struct StickerImageArtwork: View {
             }
         }
         .task(id: data) {
-            presentation = await StickerImagePresentation.decode(data)
+            if let memoKey, let kept = StickerRefMemory.image(for: memoKey) {
+                if presentation == nil { presentation = kept }
+                return
+            }
+            let decoded = await StickerImagePresentation.decode(data)
+            if let memoKey, let decoded { StickerRefMemory.keep(decoded, for: memoKey) }
+            presentation = decoded
         }
     }
 }
@@ -245,31 +269,55 @@ struct StickerGlyphView: View {
     }
 }
 
-/// Le repli : ce que le sticker REPRÉSENTE (son texte alternatif, souvent un emoji), son titre, et
-/// « Sticker indisponible » une fois la lecture finie.
+/// **Ce que le repli montre (#26351).** Le texte alternatif est le DERNIER repli (#23141 § 6) : l'actif en
+/// cache, puis son téléchargement, et seulement après un échec ce que le sticker représente. Tant que la
+/// lecture court, la place est tenue et rien ne s'y écrit — un emoji peint une image avant le dessin se lit
+/// comme un autre sticker.
+nonisolated enum StickerFallbackDisplay: Equatable, Sendable {
+    /// En attente de la première lecture : la place seule, ni texte alternatif, ni « Sticker indisponible ».
+    case reserved
+    /// La lecture est finie et rien ne se dessine : le texte alternatif, le titre, « Sticker indisponible ».
+    case unavailable(alt: String?, title: String?)
+
+    static func of(_ fallback: StickerRefFallback, isPending: Bool) -> StickerFallbackDisplay {
+        guard !isPending else { return .reserved }
+        return .unavailable(alt: filled(fallback.alt), title: filled(fallback.title))
+    }
+
+    private static func filled(_ text: String?) -> String? {
+        guard let text, !text.isEmpty else { return nil }
+        return text
+    }
+}
+
+/// Le repli : rien tant que la lecture court ; ensuite ce que le sticker REPRÉSENTE (son texte alternatif,
+/// souvent un emoji), son titre, et « Sticker indisponible ».
 struct StickerFallbackView: View {
     let fallback: StickerRefFallback
     let labels: StickerRefLabels
     let isPending: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
-            if let alt = fallback.alt, !alt.isEmpty {
-                Text(alt)
-                    .font(.title)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.5)
-            }
-            if let title = fallback.title, !title.isEmpty {
-                Text(title).font(.footnote.weight(.semibold)).lineLimit(2)
-            }
-            if !isPending {
+        switch StickerFallbackDisplay.of(fallback, isPending: isPending) {
+        case .reserved:
+            Color.clear
+        case .unavailable(let alt, let title):
+            VStack(spacing: 4) {
+                if let alt {
+                    Text(alt)
+                        .font(.title)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.5)
+                }
+                if let title {
+                    Text(title).font(.footnote.weight(.semibold)).lineLimit(2)
+                }
                 Text(labels.unavailable).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(8)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(8)
     }
 }

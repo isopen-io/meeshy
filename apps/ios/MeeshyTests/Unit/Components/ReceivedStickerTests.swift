@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 @testable import Meeshy
 
@@ -369,5 +370,16 @@ final class StickerFloatAndSizeTests: XCTestCase {
 
     func test_float_isCutByReduceMotion() {
         XCTAssertEqual(StickerFloatLaw.offsetY(isLifted: true, reduceMotion: true), 0)
+    }
+
+    func test_cutoutEdge_lightScheme_isVisibleAndThinnerThanAPoint() {
+        XCTAssertEqual(StickerCutoutLaw.edgeOpacity(in: .light), StickerCutoutLaw.lightEdgeOpacity)
+        XCTAssertGreaterThan(StickerCutoutLaw.lightEdgeOpacity, 0)
+        XCTAssertGreaterThan(StickerCutoutLaw.edgeRadius, 0)
+        XCTAssertLessThan(StickerCutoutLaw.edgeRadius, 1)
+    }
+
+    func test_cutoutEdge_darkScheme_isAbsent() {
+        XCTAssertEqual(StickerCutoutLaw.edgeOpacity(in: .dark), 0)
     }
 }
