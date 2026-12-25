@@ -45,6 +45,8 @@ import { exportPackData } from '../../services/packs/PackPrivacy';
 
 const DEFAULT_LIMIT = 500;
 const MAX_LIMIT = 2000;
+/** Une archive se lit jusqu'au bout : `skip` ne parcourt que les lignes du compte, qui le bornent déjà (#26460). */
+const MAX_OFFSET = 1_000_000_000;
 
 export type ExportPage = { readonly limit: number; readonly offset: number };
 
@@ -59,6 +61,7 @@ export function resolveExportPage(query: { limit?: string; offset?: string }): E
   return validatePagination(query.offset ?? '0', query.limit, {
     defaultLimit: DEFAULT_LIMIT,
     maxLimit: MAX_LIMIT,
+    maxOffset: MAX_OFFSET,
   });
 }
 
@@ -302,8 +305,13 @@ export async function exportVoiceProfile(prisma: PrismaClient, userId: string) {
     : profile;
 }
 
-/** Le plafond de la section `messages` — hérité de `me/export.ts`, qui le portait. */
+/**
+ * Une page de la section `messages` — héritée de `me/export.ts`, qui la portait. Plus grande que `limit`, elle ne le
+ * suit pas : un client qui ne lit qu'une page garde les siens. La suite se demande à `nextOffset` (#26460).
+ */
 export const MESSAGES_LIMIT = 10000;
+
+export type MessagesSection<T> = ExportSection<T> & { readonly nextOffset: number | null };
 
 /**
  * Les messages ENVOYÉS par le compte (RGPD art. 15(3) et 20(1)) — **ouverts**
@@ -366,28 +374,39 @@ export const MESSAGES_LIMIT = 10000;
 export async function exportMessages(
   prisma: PrismaClient,
   participantIds: readonly string[],
-  keyring: AtRestKeyring
+  keyring: AtRestKeyring,
+  offset: number
 ) {
-  const rows = await prisma.message.findMany({
-    where: {
-      senderId: { in: [...participantIds] },
-      ...unsetOrNull('deletedAt'),
-    },
-    select: {
-      id: true,
-      conversationId: true,
-      content: true,
-      originalLanguage: true,
-      messageType: true,
-      messageSource: true,
-      createdAt: true,
-      editedAt: true,
-      ...AT_REST_MESSAGE_SELECT,
-    },
-    orderBy: { createdAt: 'desc' },
-    take: MESSAGES_LIMIT,
-  });
-  return revealAtRestRowsForWire(rows, keyring);
+  const where = { senderId: { in: [...participantIds] }, ...unsetOrNull('deletedAt') };
+  const [rows, total] = await Promise.all([
+    prisma.message.findMany({
+      where,
+      select: {
+        id: true,
+        conversationId: true,
+        content: true,
+        originalLanguage: true,
+        messageType: true,
+        messageSource: true,
+        createdAt: true,
+        editedAt: true,
+        ...AT_REST_MESSAGE_SELECT,
+      },
+      // `id` départage deux messages de la même date : sans lui, une ligne peut manquer entre deux pages.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MESSAGES_LIMIT,
+      skip: offset,
+    }),
+    prisma.message.count({ where }),
+  ]);
+  return toMessagesSection(await revealAtRestRowsForWire(rows, keyring), total, offset);
+}
+
+/** Une page vide est toujours la dernière : un message retiré pendant l'export ne fait pas tourner le client en rond. */
+function toMessagesSection<T>(items: readonly T[], total: number, offset: number): MessagesSection<T> {
+  const reached = offset + items.length;
+  const hasMore = items.length > 0 && reached < total;
+  return { items, total, hasMore, nextOffset: hasMore ? reached : null };
 }
 
 /**

@@ -132,7 +132,10 @@ nonisolated struct ShareRelayHandoff: Codable, Equatable, Sendable {
     /// La fiche demandée, sinon la plus ancienne encore valable, parmi celles que
     /// `userId` a le droit de voir. Une fiche d'une version FUTURE est ignorée,
     /// jamais devinée ; une fiche périmée est effacée.
-    static func next(id: String?, in directory: URL, servableTo userId: String, now: Date = Date()) -> ShareRelayHandoff? {
+    ///
+    /// `isHeld` : une fiche que l'app tient déjà en mémoire (une garde au Kernel en vol) ne se sert pas une seconde fois.
+    static func next(id: String?, in directory: URL, servableTo userId: String, now: Date = Date(),
+                     isHeld: (String) -> Bool = { _ in false }) -> ShareRelayHandoff? {
         guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
         let decoder = MeeshyCoders.decoder(.persistence)
         let fiches = files.filter { $0.pathExtension == "json" }.compactMap { url -> ShareRelayHandoff? in
@@ -142,10 +145,26 @@ nonisolated struct ShareRelayHandoff: Codable, Equatable, Sendable {
                 try? FileManager.default.removeItem(at: url)
                 return nil
             }
-            return fiche.isServable(to: userId) ? fiche : nil
+            return fiche.isServable(to: userId) && !isHeld(fiche.shareId) ? fiche : nil
         }
         if let id { return fiches.first { $0.shareId == id } }
         return fiches.min { $0.createdAt < $1.createdAt }
+    }
+
+    /// Le texte du partage, parmi ses pièces ; un fichier porte son `relPath`.
+    static let textPiece = "text"
+
+    /// La fiche sans `piece` ; `nil` quand il ne reste rien à reprendre.
+    func without(_ piece: String) -> ShareRelayHandoff? {
+        let rest = ShareRelayHandoff(
+            shareId: shareId, createdAt: createdAt, text: piece == Self.textPiece ? nil : text, media: media.filter { $0.relPath != piece },
+            conversationIds: conversationIds, ownerUserId: ownerUserId, destination: destination)
+        return rest.text == nil && rest.media.isEmpty ? nil : rest
+    }
+
+    static func read(shareId: String, in directory: URL) -> ShareRelayHandoff? {
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent("\(shareId).json")) else { return nil }
+        return try? MeeshyCoders.decoder(.persistence).decode(ShareRelayHandoff.self, from: data)
     }
 
     static func remove(shareId: String, in directory: URL) {

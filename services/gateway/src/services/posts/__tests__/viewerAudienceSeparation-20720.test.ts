@@ -21,6 +21,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
 import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
@@ -46,7 +47,7 @@ type Blocage = 'aucun' | 'l-auteur-a-bloque' | 'le-lecteur-a-bloque' | 'panne';
 
 function fauxPrisma(blocage: Blocage) {
   return {
-    user: {
+    user: withBlockRawRead({
       /* « qui a bloqué le lecteur ? » */
       findMany: jest.fn<any>(async () => {
         if (blocage === 'panne') throw new Error('mongo indisponible');
@@ -57,7 +58,7 @@ function fauxPrisma(blocage: Blocage) {
         if (blocage === 'panne') throw new Error('mongo indisponible');
         return { blockedUserIds: blocage === 'le-lecteur-a-bloque' ? [AUTEUR] : [] };
       }),
-    },
+    }),
     participant: { findMany: jest.fn<any>(async () => []) },
   } as any;
 }

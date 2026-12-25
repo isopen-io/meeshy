@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import me.meeshy.ui.component.composer.ComposerDrawerTab
+import me.meeshy.ui.component.composer.ComposerKernelDelivery
+import me.meeshy.ui.component.composer.ComposerKernelPage
 import me.meeshy.ui.component.composer.LocalComposerPanelPageSearch
 
 /**
@@ -27,6 +29,17 @@ internal fun composerPanelPages(
     }
     files?.let { page -> put(ComposerDrawerTab.Meeshy, page) }
     put(ComposerDrawerTab.Contact, contact)
+}
+
+/** L'onglet My Kernel (#24444) : la page de l'application, avec la recherche du panneau et l'accent de la conversation ; [isOpen] = le panneau est ouvert. */
+internal fun composerKernelTab(
+    page: ComposerKernelPage,
+    searches: ComposerPanelSearches,
+    tint: Color,
+    isOpen: Boolean,
+    onPick: ComposerKernelDelivery,
+): @Composable (current: Boolean, onLeave: () -> Unit) -> Unit = { current, onLeave ->
+    Searched(searches, ComposerDrawerTab.Kernel, tint) { page(current && isOpen, tint, onLeave, onPick) }
 }
 
 @Composable

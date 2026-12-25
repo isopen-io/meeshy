@@ -3,13 +3,14 @@ import type { CacheStore } from './CacheStore';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import {
   DELIVERY_QUEUE_MAX_PER_USER,
-  DELIVERY_QUEUE_MESSAGE_INDEX_PREFIX,
   DELIVERY_QUEUE_PREFIX,
   DELIVERY_QUEUE_TTL_SECONDS,
 } from '@meeshy/shared/types/delivery-queue';
 import { carriesMessageText } from '../socketio/queuedEventContract';
 import { destroyedAtBound, readBoundedPushReply } from './deliveryQueueBound';
+import { markDestroyed, messageIndexKey, pushToQueue, putBackInQueue, queueKey, removeFromQueue, takeWholeQueue } from './deliveryQueueScripts';
 import { byEnqueuedAt, dedupIdentity, normalizedEventType } from './deliveryQueueOrdering';
+import type { ReplayHold } from './deliveryQueueHold';
 import {
   countInHeap, heapSlice, putInHeap, restoreInHeap, sweepHeap, takeFromHeap,
   type BoundEviction, type HeapSlice,
@@ -23,206 +24,6 @@ import { UNVERIFIED_SOLE_INSTANCE, type SoleInstanceWitness } from './gatewayIns
 import { processDeliveryQueueSealMetrics, type DeliveryQueueSealMetrics } from './metrics/deliveryQueueSealMetrics';
 
 const logger = enhancedLogger.child({ module: 'RedisDeliveryQueue' });
-
-// Atomically read-all + delete in a single Redis round-trip.
-// Using eval (Lua) instead of pipeline prevents duplicate delivery
-// when two workers race to drain the same key simultaneously.
-const DRAIN_LUA = `
-local entries = redis.call('LRANGE', KEYS[1], 0, -1)
-redis.call('DEL', KEYS[1])
-return entries
-`.trim();
-
-// Idempotent-vs-superseding enqueue, keyed on (dedup identity, eventType).
-// The dedup identity is the entry's `dedupKey` if set, else its `messageId` —
-// a queued 'new' must NOT block a later 'edited' or 'deleted' for the same
-// message — those are distinct events that must all replay on drain, in FIFO
-// order, so the recipient's final state matches the sender's (edit/delete
-// after an offline 'new' must not be dropped). Reactions set `dedupKey` to
-// something finer than messageId (see QueuedMessagePayload.dedupKey) so two
-// different reactors on the same message don't collapse into one entry.
-//
-// 'new' is the only truly IMMUTABLE eventType (a retry of an identical event) —
-// a matching 'new' is dropped (return 0), keeping the first entry. Every other
-// eventType ('edited'/'deleted'/'reaction-added'/'reaction-removed') is
-// MUTABLE: the LATEST payload must win. A message edited twice while a
-// recipient is offline enqueues two 'edited' entries under the same dedup
-// identity; keeping the first would replay stale intermediate content on
-// drain. So a matching mutable entry is SUPERSEDED (return 2) rather than
-// dropped — preserving the one-entry-per-(dedup identity, eventType) invariant
-// the drain/prune paths rely on while carrying the newest content and
-// enqueuedAt.
-//
-// The superseded entry is REMOVED from its old slot and re-pushed at the TAIL,
-// rather than overwritten in place. The two are equivalent for the drain, which
-// re-sorts by `enqueuedAt` — but only the tail form keeps slot order equal to
-// arrival order, and that equality is what makes the bound below correct: an
-// entry superseded in place carries the NEWEST enqueuedAt while sitting at the
-// OLDEST slot, so a slot-ordered trim would evict the freshest edit/delete/
-// reaction and strand the recipient on stale content. (Exactly the array-slot-
-// vs-enqueuedAt divergence the memory path documents at its own eviction.)
-// The value is unique per (dedup identity, eventType) — the invariant this
-// script maintains and PRUNE_STALE_LUA already relies on — so `LREM … 1 entry`
-// removes precisely the entry being superseded.
-//
-// LTRIM bounds the list to DELIVERY_QUEUE_MAX_PER_USER after every push, from
-// the HEAD (`-N .. -1` keeps the newest N arrivals). It is what stops the
-// LRANGE scan above from growing with the backlog: the scan can never read more
-// than the cap, so the cost of one enqueue no longer depends on how much is
-// already queued for that user. See DELIVERY_QUEUE_MAX_PER_USER for the three
-// costs this bounds. The supersede path needs no trim — it removes one entry
-// and pushes one, leaving the length unchanged.
-//
-// #16706 — l'INDEX INVERSE `messageId -> clés de file` s'écrit ICI, dans le
-// MÊME script, et c'est tout l'argument de cette piste : le tableau de coûts de
-// l'issue la chiffrait à « une écriture Redis de plus par destinataire hors
-// ligne, sur le chemin le plus chaud », ce qui est vrai d'une COMMANDE et faux
-// d'un ALLER-RETOUR. Deux `redis.call` de plus dans un script déjà en vol ne
-// coûtent pas une latence réseau ; un `sadd` séparé en coûterait une, et
-// DOUBLERAIT le chemin d'enfilage, qui fait déjà une passe par destinataire.
-//
-// Il n'est écrit que pour les familles qui portent du TEXTE (ARGV[6] === '1',
-// décidé par `carriesMessageText` côté TypeScript) : une suppression, une
-// épingle ou une réaction n'a pas de clair à purger, donc rien à indexer.
-//
-// Il est écrit sur les TROIS issues, y compris le dédoublonnage (`return 0`) où
-// rien d'autre n'est écrit. Ce n'est pas une symétrie décorative : la seule
-// chose que `return 0` prouve est que l'entrée EST déjà en file, et un index qui
-// aurait expiré pendant que son entrée survit est exactement l'état où le clair
-// redevient introuvable. Deux commandes sur un chemin rare achètent la seule
-// propriété qui compte — l'index ne meurt pas avant ce qu'il désigne.
-//
-// Returns a PAIR — `{code, lengthAfterPush}`. The code is what it always was:
-// 1 when pushed as a new entry, 0 when an identical 'new' was deduped, 2 when a
-// mutable entry was superseded. The second element is the length `RPUSH` just
-// returned, and it exists so the eviction at the bound above stops being
-// INVISIBLE (#18733): everything else on this path logs — dedup, supersede,
-// memory fallback, map full, malformed entry — while the LTRIM that DESTROYS
-// replay for a recipient said nothing, with the value already in hand. It costs
-// no extra command: RPUSH returns the length anyway.
-//
-// It is a second element rather than a fourth code VALUE so that `1` keeps
-// meaning « pushed » whatever the bound did. It is 0 on the two branches that
-// run no LTRIM — dedup pushes nothing, supersede removes one and pushes one, so
-// neither destroys anything — and TypeScript reads 0 as « not measured », never
-// as « the queue is empty » (see `readBoundedPushReply`).
-// KEYS[1] = queue key, KEYS[2] = message index key,
-// ARGV[1] = serialized entry, ARGV[2] = dedup id,
-// ARGV[3] = TTL, ARGV[4] = normalized eventType, ARGV[5] = max entries per user,
-// ARGV[6] = '1' when the entry carries message text, ARGV[7] = queue key (index member)
-const ENQUEUE_DEDUP_LUA = `
-local function indexHolder()
-  if ARGV[6] == '1' then
-    redis.call('SADD', KEYS[2], ARGV[7])
-    redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
-  end
-end
-local entries = redis.call('LRANGE', KEYS[1], 0, -1)
-for i, entry in ipairs(entries) do
-  local ok, decoded = pcall(cjson.decode, entry)
-  if ok and decoded then
-    local decodedDedupId = decoded.dedupKey or decoded.messageId
-    if decodedDedupId == ARGV[2] then
-      local decodedEventType = decoded.eventType or 'new'
-      if decodedEventType == ARGV[4] then
-        if ARGV[4] == 'new' then
-          indexHolder()
-          return {0, 0}
-        end
-        redis.call('LREM', KEYS[1], 1, entry)
-        redis.call('RPUSH', KEYS[1], ARGV[1])
-        redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
-        indexHolder()
-        return {2, 0}
-      end
-    end
-  end
-end
-local len = redis.call('RPUSH', KEYS[1], ARGV[1])
-redis.call('LTRIM', KEYS[1], -tonumber(ARGV[5]), -1)
-redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
-indexHolder()
-return {1, len}
-`.trim();
-
-// Atomically remove specific expired entries by exact value in a single
-// round-trip. Only the entries the caller identified as stale (passed as ARGV)
-// are removed; a message enqueued concurrently — AFTER the caller's LRANGE
-// snapshot — is a DIFFERENT value and is never touched. The previous
-// DEL + RPUSH(fresh) rebuild wiped the whole key then restored only the stale
-// snapshot, silently dropping any message enqueued between the read and the
-// rewrite (the very read-modify-write race the DRAIN_LUA comment warns about).
-// (dedupId, eventType) dedup at enqueue guarantees each raw value is unique,
-// so LREM with count 0 removes exactly the intended entry. Returns the count
-// actually removed.
-// KEYS[1] = queue key, ARGV[1..N] = raw serialized entries to remove
-const PRUNE_STALE_LUA = `
-local removed = 0
-for i = 1, #ARGV do
-  removed = removed + redis.call('LREM', KEYS[1], 0, ARGV[i])
-end
-return removed
-`.trim();
-
-// #12822 (M3) — remet en tête de file les entrées scellées qu'un drain n'a pas
-// pu rouvrir pour une raison PASSAGÈRE. Une entrée n'est remise que si aucune
-// entrée de même identité (dedup identity + eventType) n'est arrivée entre le
-// drain et la remise : la plus récente gagne toujours, jamais la remise.
-// LPUSH dans l'ordre inverse : la tête garde l'ordre chronologique (le drain
-// retrie de toute façon par `enqueuedAt`), et le LTRIM borne par la queue,
-// comme à l'enfilage.
-//
-// Et il ÉVINCE comme à l'enfilage, donc il le DIT comme à l'enfilage (#18733) :
-// ce `LTRIM` détruit des entrées scellées qu'un drain n'a pas pu rouvrir — du
-// rejeu perdu, exactement comme au plafond de l'enfilage, et dans le même
-// silence. Le script rend donc `{restored, len}`, où `len` est la longueur que
-// le DERNIER `LPUSH` a rendue : aucune commande de plus, sur un chemin qui en
-// fait déjà une par entrée remise. `len` reste 0 quand rien n'a été remis,
-// c'est-à-dire quand aucun `LTRIM` n'a tourné.
-// KEYS[1] = queue key, ARGV[1] = TTL, ARGV[2] = max entries per user,
-// ARGV[3..] = serialized entries, oldest first
-const RESTORE_LUA = `
-local entries = redis.call('LRANGE', KEYS[1], 0, -1)
-local present = {}
-for i, entry in ipairs(entries) do
-  local ok, decoded = pcall(cjson.decode, entry)
-  if ok and decoded then
-    present[(decoded.dedupKey or decoded.messageId) .. '\n' .. (decoded.eventType or 'new')] = true
-  end
-end
-local restored = 0
-local len = 0
-for i = #ARGV, 3, -1 do
-  local ok, decoded = pcall(cjson.decode, ARGV[i])
-  if ok and decoded and not present[(decoded.dedupKey or decoded.messageId) .. '\n' .. (decoded.eventType or 'new')] then
-    len = redis.call('LPUSH', KEYS[1], ARGV[i])
-    restored = restored + 1
-  end
-end
-if restored > 0 then
-  redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
-  redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
-end
-return {restored, len}
-`.trim();
-
-function queueKey(userId: string): string {
-  return `${DELIVERY_QUEUE_PREFIX}${userId}`;
-}
-
-/**
- * La clé de l'index inverse d'un message (#16706).
- *
- * Son préfixe est DÉLIBÉRÉMENT hors de `DELIVERY_QUEUE_PREFIX` : `cleanup()`
- * balaie `SCAN MATCH ${DELIVERY_QUEUE_PREFIX}*` et fait un `LRANGE` sur chaque
- * clé appariée. Un `SET` y répondrait `WRONGTYPE`, l'exception tomberait dans le
- * `catch` du balayage, et le nettoyage de TOUTES les files s'arrêterait — un
- * index posé pour empêcher le clair de survivre 48 h aurait désarmé la seule
- * unité qui le fait expirer. Détail : `DELIVERY_QUEUE_MESSAGE_INDEX_PREFIX`.
- */
-function messageIndexKey(messageId: string): string {
-  return `${DELIVERY_QUEUE_MESSAGE_INDEX_PREFIX}${messageId}`;
-}
 
 /**
  * Cette ligne brute est-elle une copie PORTEUSE DE TEXTE de ce message ?
@@ -242,11 +43,14 @@ function messageIndexKey(messageId: string): string {
  */
 function isTextBearingCopyOf(raw: string, messageId: string): boolean {
   try {
-    const entry = JSON.parse(raw) as QueuedMessagePayload;
-    return entry.messageId === messageId && carriesMessageText(entry.eventType);
+    return isTextOf(JSON.parse(raw) as QueuedMessagePayload, messageId);
   } catch {
     return false;
   }
+}
+
+function isTextOf(entry: QueuedMessagePayload, messageId: string): boolean {
+  return entry.messageId === messageId && carriesMessageText(entry.eventType);
 }
 
 // Parse a Redis LRANGE result into typed entries, dropping (not throwing on)
@@ -386,6 +190,12 @@ function isPastRetention(entry: QueuedMessagePayload, cutoff: number): boolean {
   return !Number.isFinite(millis) || millis <= cutoff;
 }
 
+/** Ce qu'un drain a retiré, et le tas d'où vient chaque entrée que Redis ne portait pas. */
+type TakenEntries = {
+  readonly entries: QueuedMessagePayload[];
+  readonly heapOf: ReadonlyMap<QueuedMessagePayload, HeapSlice>;
+};
+
 type ReplayPlan = { readonly replay: QueuedMessagePayload[]; readonly retry: QueuedMessagePayload[] };
 
 /** #12822 — `sealAtRest` : la charge appartient à une conversation chiffrée au repos. */
@@ -405,6 +215,8 @@ export class RedisDeliveryQueue {
   private readonly outageHeap: HeapSlice = heapSlice('outage', this.memoryQueue);
   private readonly unsealedHeap: HeapSlice = heapSlice('unsealed', this.unsealedQueue);
   private readonly heaps: readonly HeapSlice[] = [this.outageHeap, this.unsealedHeap];
+  /** Les prises dont le rejeu n'a pas encore de sort connu (#26458). */
+  private readonly holds = new Set<ReplayHold>();
   private readonly note = (eviction: BoundEviction): void => this.noteBoundEviction(eviction);
   private readonly metrics: Pick<DeliveryQueueSealMetrics, 'unsealed'>;
   private readonly heapAdmission: HeapAdmission;
@@ -529,23 +341,33 @@ export class RedisDeliveryQueue {
     const redis = this.getRedis();
     if (redis) {
       try {
-        const reply = readBoundedPushReply(await redis.eval(
-          RESTORE_LUA, 1, queueKey(userId),
-          String(DELIVERY_QUEUE_TTL_SECONDS), String(DELIVERY_QUEUE_MAX_PER_USER),
-          ...live.map((entry) => JSON.stringify(entry)),
-        ));
+        const reply = readBoundedPushReply(await putBackInQueue(redis, userId, live));
         this.noteBoundEviction({
           scope: 'restore', slice: 'redis', bound: 'per-account', userId,
           destroyed: destroyedAtBound(reply.lengthAfterPush, DELIVERY_QUEUE_MAX_PER_USER), cap: DELIVERY_QUEUE_MAX_PER_USER,
         });
         return;
       } catch (error) {
-        logger.warn('Redis restore failed, keeping the sealed entries in memory', { userId, error });
+        logger.warn('Redis restore failed, keeping the entries in memory', { userId, error });
       }
     }
-    // Une remise ne porte que des entrées SCELLÉES (`openedForReplay` exige
-    // un `sealedPayload` pour classer `retry`) : elle revient au repli de panne.
+    // Une remise ne porte que des entrées que Redis tenait déjà telles quelles
+    // (scellées si elles l'étaient) : elle revient au repli de panne.
     restoreInHeap(this.outageHeap, userId, live, this.note);
+  }
+
+  /**
+   * #26458 — rend une prise que son appareil n'a pas reçue. Chaque entrée
+   * retourne D'OÙ ELLE VIENT : le clair gardé faute de sceau (`unsealed`) reste
+   * dans le tas et n'atteint pas Redis.
+   */
+  private async putBack(userId: string, taken: TakenEntries, entries: readonly QueuedMessagePayload[]): Promise<void> {
+    const now = Date.now();
+    for (const heap of this.heaps) {
+      const fromHeap = entries.filter((entry) => taken.heapOf.get(entry) === heap && isStillLive(entry, now));
+      if (fromHeap.length > 0) restoreInHeap(heap, userId, fromHeap, this.note);
+    }
+    await this.restoreForRetry(userId, entries.filter((entry) => !taken.heapOf.has(entry)));
   }
 
   /**
@@ -578,9 +400,9 @@ export class RedisDeliveryQueue {
     // la tranche mémoire, qui n'est jamais écrite sur disque et dont le drain,
     // la purge par message et le plafond s'occupent déjà.
     //
-    // Elle n'en ressort pas non plus par la remise : `restoreForRetry` ne reçoit
-    // que ce que `openedForReplay` a classé `retry`, qui exige un
-    // `sealedPayload` — une entrée non scellée n'y entre pas.
+    // Elle n'en ressort pas non plus par la remise : `openedForReplay` ne classe
+    // `retry` que des entrées scellées, et `putBack` rend chaque entrée au tas
+    // d'où elle vient.
     const heapOnly = verdict.outcome === 'keep';
     const redis = heapOnly ? null : this.getRedis();
     const serialized = JSON.stringify(entry);
@@ -591,17 +413,12 @@ export class RedisDeliveryQueue {
 
     if (redis) {
       try {
-        const key = queueKey(userId);
         // `carriesMessageText` décide de l'indexation, et c'est le MÊME
         // prédicat que la garde de vivacité du drain (#16685) : ce qui doit
         // être revérifié avant d'être REMIS est exactement ce qui doit pouvoir
         // être retrouvé pour être PURGÉ. Un second prédicat aurait divergé.
         const indexed = carriesMessageText(entry.eventType);
-        const reply = readBoundedPushReply(await redis.eval(
-          ENQUEUE_DEDUP_LUA, 2, key, messageIndexKey(entry.messageId),
-          serialized, dedupId, String(DELIVERY_QUEUE_TTL_SECONDS), normalizedEventType(entry),
-          String(DELIVERY_QUEUE_MAX_PER_USER), indexed ? '1' : '0', userId
-        ));
+        const reply = readBoundedPushReply(await pushToQueue(redis, { userId, entry, serialized, indexed }));
         this.noteBoundEviction({
           scope: 'enqueue', slice: 'redis', bound: 'per-account', userId,
           destroyed: destroyedAtBound(reply.lengthAfterPush, DELIVERY_QUEUE_MAX_PER_USER), cap: DELIVERY_QUEUE_MAX_PER_USER,
@@ -676,11 +493,11 @@ export class RedisDeliveryQueue {
     let removed = this.purgeMemorySlice(messageId);
 
     const redis = this.getRedis();
-    if (!redis) return removed;
+    if (!redis) return removed + this.purgeHolds(messageId);
 
     const indexKey = messageIndexKey(messageId);
     try {
-      const holders = await redis.smembers(indexKey);
+      const holders = await markDestroyed(redis, messageId);
       for (const holder of holders) {
         const key = queueKey(holder);
         const raw = await redis.lrange(key, 0, -1);
@@ -692,8 +509,7 @@ export class RedisDeliveryQueue {
         // donc jamais touchée. Un `DEL` + réécriture du reste perdrait ce qui est
         // arrivé entre la lecture et l'écriture — l'erreur que `cleanup()` a déjà
         // commise une fois.
-        const pruned = await redis.eval(PRUNE_STALE_LUA, 1, key, ...doomed);
-        removed += typeof pruned === 'number' ? pruned : doomed.length;
+        removed += await removeFromQueue(redis, key, doomed);
       }
       // `SREM` des porteurs TRAITÉS, et jamais `DEL` de la clé (#16706, cycle
       // 143 bis). L'enfilage et la purge ne sont pas ordonnés : une entrée qui
@@ -718,7 +534,18 @@ export class RedisDeliveryQueue {
       logger.warn('Delivery queue purge failed for a destroyed message', { messageId, error });
     }
 
-    return removed;
+    return removed + this.purgeHolds(messageId);
+  }
+
+  /**
+   * #26458 — les entrées en cours de rejeu ne sont plus ni dans Redis, ni dans
+   * le tas : sans ce balayage, une prise rendue ramènerait le texte détruit.
+   * En DERNIER : la réponse d'un drain parti avant nos lectures est alors arrivée.
+   * Et le tas se relit : une prise rendue pendant ces lectures y est revenue.
+   */
+  private purgeHolds(messageId: string): number {
+    const held = [...this.holds].reduce((removed, hold) => removed + hold.forget((entry) => isTextOf(entry, messageId)), 0);
+    return held + this.purgeMemorySlice(messageId);
   }
 
   /**
@@ -730,16 +557,29 @@ export class RedisDeliveryQueue {
    * clair d'un message détruit, puisque l'index inverse ne désigne pas le tas.
    */
   private purgeMemorySlice(messageId: string): number {
-    return sweepHeap(this.heaps, (entry) => entry.messageId === messageId && carriesMessageText(entry.eventType));
+    return sweepHeap(this.heaps, (entry) => isTextOf(entry, messageId));
   }
 
-  async drain(userId: string): Promise<QueuedMessagePayload[]> {
-    const { replay, retry } = await this.openedForReplay(userId, await this.drainStored(userId));
-    if (retry.length > 0) await this.restoreForRetry(userId, retry);
+  /**
+   * Retire et rend la file d'un compte. Avec `hold`, les entrées retirées y
+   * restent jusqu'à ce que l'appelant sache si l'appareil les a reçues ; sans
+   * lui, le retrait est définitif.
+   */
+  async drain(userId: string, hold?: ReplayHold): Promise<QueuedMessagePayload[]> {
+    const taken = await this.drainStored(userId);
+    if (hold && taken.entries.length > 0) {
+      hold.keep(taken.entries, (entries) => this.putBack(userId, taken, entries), () => this.holds.delete(hold));
+      this.holds.add(hold);
+    }
+    const { replay, retry } = await this.openedForReplay(userId, taken.entries);
+    if (retry.length > 0) {
+      hold?.forget((entry) => retry.includes(entry));
+      await this.restoreForRetry(userId, retry);
+    }
     return replay;
   }
 
-  private async drainStored(userId: string): Promise<QueuedMessagePayload[]> {
+  private async drainStored(userId: string): Promise<TakenEntries> {
     const redis = this.getRedis();
 
     // Entries stashed here were queued during a transient Redis outage before
@@ -751,15 +591,16 @@ export class RedisDeliveryQueue {
     // `byEnqueuedAt` below, not by concatenation order — a mid-sequence blip can
     // leave a memory entry NEWER than a Redis one (e.g. an edit that fell back
     // to memory after its `new` reached Redis).
-    const memoryEntries = takeFromHeap(this.heaps, userId);
+    const heapOf = new Map(this.heaps.flatMap((heap) =>
+      takeFromHeap([heap], userId).map((entry): [QueuedMessagePayload, HeapSlice] => [entry, heap])));
+    const memoryEntries = [...heapOf.keys()];
 
     if (redis) {
       try {
-        const key = queueKey(userId);
-        const rawEntries = await redis.eval(DRAIN_LUA, 1, key);
+        const rawEntries = await takeWholeQueue(redis, userId);
 
         const redisEntries = !Array.isArray(rawEntries) ? [] : parseRawEntries(rawEntries as string[], userId, 'drain');
-        return collapseCrossSliceDuplicates([...memoryEntries, ...redisEntries].sort(byEnqueuedAt));
+        return { entries: collapseCrossSliceDuplicates([...memoryEntries, ...redisEntries].sort(byEnqueuedAt)), heapOf };
       } catch (error) {
         logger.warn('Redis drain failed, falling back to memory', { userId, error });
       }
@@ -773,7 +614,7 @@ export class RedisDeliveryQueue {
     // converging the reconnecting offline user to a state the sender never had.
     // Le tas a DEUX cartes depuis #19946 : une même identité peut vivre dans
     // chacune (scellée au repli, puis gardée en clair), d'où le même repli.
-    return collapseCrossSliceDuplicates([...memoryEntries].sort(byEnqueuedAt));
+    return { entries: collapseCrossSliceDuplicates([...memoryEntries].sort(byEnqueuedAt)), heapOf };
   }
 
   async size(userId: string): Promise<number> {
@@ -822,8 +663,7 @@ export class RedisDeliveryQueue {
             });
 
             if (stale.length > 0) {
-              const removed = await redis.eval(PRUNE_STALE_LUA, 1, key, ...stale);
-              totalRemoved += typeof removed === 'number' ? removed : stale.length;
+              totalRemoved += await removeFromQueue(redis, key, stale);
             }
           }
         } while (cursor !== '0');

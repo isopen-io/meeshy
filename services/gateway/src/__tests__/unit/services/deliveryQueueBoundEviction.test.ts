@@ -255,7 +255,7 @@ describe("L'éviction au plafond de la file de remise se NOMME (#18733)", () => 
     await queue.enqueue('user-script', makePayload());
     await queue.drain('user-script');
 
-    const enqueueScript = scripts.find((script) => script.includes('RPUSH') && script.includes('LTRIM'));
+    const enqueueScript = scripts.find((script) => script.includes('RPUSH') && script.includes('LPOP'));
     const restoreScript = scripts.find((script) => script.includes('LPUSH'));
 
     // La longueur est celle que la poussée REND — aucune commande de plus sur

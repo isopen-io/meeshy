@@ -15,11 +15,11 @@ struct KernelKeptShelf: Equatable {
     /// Vide ne se dit qu'une fois tout lu : une page sans ligne, suivie d'une autre, ne le prouve pas.
     var isKnownEmpty: Bool { entries?.isEmpty == true && cursor == nil && !hasFailed }
 
-    /// Les deux puces que ces pages remplissent (#26081) : les publications d'un côté, tout le reste de l'autre.
-    enum Folder { case conversations, publications }
+    /// Les puces que ces pages remplissent (#26081) : les liens des publications, ceux des communautés, tout le reste.
+    enum Folder { case conversations, publications, communities }
 
     func entries(of folder: Folder) -> [KernelKeptEntry]? {
-        entries?.filter { $0.isPublication == (folder == .publications) }
+        entries?.filter { $0.folder == folder }
     }
 
     func isKnownEmpty(_ folder: Folder) -> Bool { entries(of: folder)?.isEmpty == true && cursor == nil && !hasFailed }
@@ -33,10 +33,19 @@ struct KernelKeptShelf: Equatable {
 }
 
 extension KernelKeptEntry {
-    /// Le lien d'une publication (#26059), et non un message.
-    var isPublication: Bool {
-        guard case .link(let link) = summary, case .post = link.target else { return false }
-        return true
+    /// Un lien (#26059) a sa puce ; un message, ou ce qui ne se lit pas, va aux conversations.
+    var folder: KernelKeptShelf.Folder {
+        guard case .link(let link) = summary else { return .conversations }
+        return switch link.target {
+        case .post: .publications
+        case .community: .communities
+        }
+    }
+
+    /// Ce que désigne le lien ; `nil` : ce n'en est pas un.
+    var linkedId: String? {
+        guard case .link(let link) = summary else { return nil }
+        return switch link.target { case .post(let id, _), .community(let id): id }
     }
 }
 
@@ -150,8 +159,7 @@ extension KernelVaultModel {
             let folder = try await openKeptFolder()
             opened = folder
             narrowKeys(to: [], keepsMessages: true)
-            let recheck = parcel.recheck
-            return try await folder.keep(parcel.draft, recheck: { await recheck() })
+            return try await KernelLookup(folder: folder).keep(parcel)
         } catch {
             guard epoch == startedAt, !(error is KernelKeptFolder.Left) else {
                 // La validation a pu partir avant la sortie, ici ou à l'essai d'avant : l'issue est connue, ou se dit incertaine.

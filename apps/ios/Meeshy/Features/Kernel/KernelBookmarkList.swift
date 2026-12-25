@@ -2,22 +2,21 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// La puce « Publications » du Kernel (#26081) : les liens gardés, chacun relu en direct quand sa carte paraît.
+/// Les puces « Publications » (#26081) et « Communautés » (#26059) du Kernel : les liens gardés, chacun relu en direct quand sa carte paraît.
 struct KernelBookmarkList: View {
     @ObservedObject var model: KernelVaultModel
     @ObservedObject var bookmarks: KernelLiveBookmarks
     /// Dans le panneau d'ajout, on lit sans rien retirer ni quitter ce qu'on écrit.
+    var folder = KernelKeptShelf.Folder.publications
     var isBrowsing = true
-    var open: @MainActor (TranslationRequestLedger.Place) -> Void = {
-        NotificationCenter.default.post(name: .meeshyOpenTranslatedContent, object: $0)
-    }
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
-        KernelKeptShelfView(model: model, folder: .publications, emptySymbol: "link", empty: KernelBookmarkCopy.empty) { entries in
+        KernelKeptShelfView(model: model, folder: folder, emptySymbol: "link",
+                            empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty) { entries in
             ForEach(entries) { row($0) }
         }
-        .alert(KernelBookmarkCopy.deleteQuestion,
+        .alert(folder == .communities ? KernelBookmarkCopy.communityDeleteQuestion : KernelBookmarkCopy.deleteQuestion,
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
                 guard let entry = pendingDelete else { return }
@@ -29,20 +28,39 @@ struct KernelBookmarkList: View {
     }
 
     @ViewBuilder private func row(_ entry: KernelKeptEntry) -> some View {
-        if case .link(let link) = entry.summary, case .post(let id, let type) = link.target {
-            KernelBookmarkCard(postId: id, type: type, keptAt: entry.createdAt, bookmarks: bookmarks,
-                               onOpen: isBrowsing ? { open(Self.place(of: id, type: type)) } : nil)
+        if case .link(let link) = entry.summary, let id = entry.linkedId {
+            KernelBookmarkCard(postId: id, type: Self.type(of: link.target), keptAt: entry.createdAt, bookmarks: bookmarks,
+                               onOpen: isBrowsing ? { Self.open(link.target) } : nil)
                 .modifier(KernelKeptRowActions(onDelete: isBrowsing ? { pendingDelete = entry } : nil))
         }
     }
 
-    /// Une story s'ouvre dans son lecteur, tout le reste dans sa page.
+    private static func type(of target: KernelKeptLink.Target) -> String {
+        switch target {
+        case .post(_, let type): type
+        case .community: KernelCommunityMark.type
+        }
+    }
+
+    /// Là où elle vit. Une communauté passe par la porte des liens touchés, qui referme le Kernel d'abord, sur iPhone et iPad.
+    static func open(_ target: KernelKeptLink.Target, ask: (DeepLink) -> Void = { DeepLinkRouter.shared.pendingDeepLink = $0 }) {
+        switch target {
+        case .post(let id, let type): NotificationCenter.default.post(name: .meeshyOpenTranslatedContent, object: place(of: id, type: type))
+        case .community(let id): ask(.community(id: id))
+        }
+    }
+
+    /// Une story s'ouvre dans son lecteur, une humeur dans sa surface, tout le reste dans sa page.
     static func place(of postId: String, type: String) -> TranslationRequestLedger.Place {
-        type.uppercased() == "STORY" ? .story(storyId: postId, commentId: nil) : .post(postId: postId, commentId: nil)
+        switch type.uppercased() {
+        case "STORY": .story(storyId: postId, commentId: nil)
+        case "STATUS": .mood(statusId: postId)
+        default: .post(postId: postId, commentId: nil)
+        }
     }
 }
 
-/// Une publication gardée : ce que le serveur en sert à cet instant, sous les droits du lecteur. Une panne n'est jamais dite
+/// Une publication ou une communauté gardée : ce que le serveur en sert à cet instant, sous les droits du lecteur. Une panne n'est jamais dite
 /// « supprimée », et rien ne retire un lien de lui-même.
 struct KernelBookmarkCard: View {
     let postId: String
@@ -66,14 +84,14 @@ struct KernelBookmarkCard: View {
             let kind = KernelBookmarkCopy.kind(type)
             switch card {
             case .shown:
-                return Line(title: content?.author ?? kind, subtitle: [kind, content?.text].compactMap { $0 }.joined(separator: " · "),
+                return Line(title: content?.title ?? kind, subtitle: [kind, content?.text].compactMap { $0 }.joined(separator: " · "),
                             isMuted: false, press: .open)
             case .opensElsewhere:
                 return Line(title: kind, subtitle: opens ? KernelBookmarkCopy.open : nil, isMuted: false, press: .open)
             case .deleted:
                 return Line(title: KernelBookmarkCopy.deleted, subtitle: nil, isMuted: true, press: .none)
             case .unavailable:
-                return Line(title: KernelBookmarkCopy.unavailable, subtitle: KernelKeepCopy.retry, isMuted: true, press: .retry)
+                return Line(title: KernelBookmarkCopy.unavailable(type), subtitle: KernelKeepCopy.retry, isMuted: true, press: .retry)
             case .unreachable:
                 return Line(title: KernelBookmarkCopy.unreachable, subtitle: KernelKeepCopy.retry, isMuted: true, press: .retry)
             case .signedOut:
@@ -97,7 +115,7 @@ struct KernelBookmarkCard: View {
                 .accessibilityLabel(KernelBookmarkCopy.kind(type))
             }
         }
-        .task { await bookmarks.read(postId) }
+        .task { await bookmarks.read(postId, type: type) }
         // L'échéance passe pendant que la carte est à l'écran : elle se ferme à l'heure.
         .task(id: bookmarks.expiry(of: postId)) {
             now = Date()
@@ -127,7 +145,7 @@ struct KernelBookmarkCard: View {
         switch press {
         case .none: nil
         case .open: onOpen
-        case .retry: { Task { await bookmarks.retry(postId) } }
+        case .retry: { Task { await bookmarks.retry(postId, type: type) } }
         }
     }
 }

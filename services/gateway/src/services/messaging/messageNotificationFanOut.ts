@@ -28,6 +28,8 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 // (`createNotification`), pas avec l'éventail qui l'a mesurée la première
 // (#17081). Elle n'est PAS réexportée d'ici : un ré-export ne traverse pas un
 // double qui énumère ses clés à la main, et ce module est doublé partout.
+import { MESSAGE_NOTIFICATION_CONVERSATION_SELECT } from '../notifications/message-notification-params';
+import { loadRecipientContexts, RECIPIENT_CONTEXT_BATCH } from '../notifications/recipientContexts';
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
 import { departedAccountUserIds } from './departedAccounts';
@@ -87,6 +89,7 @@ export type FanOutPrisma = Pick<
   | 'messageAttachment'
   | 'userConversationPreferences'
   | 'userCommunityPreferences'
+  | 'userPreferences'
   | 'notification'
   | 'messageStatusEntry'
   | 'conversationShareLink'
@@ -379,10 +382,8 @@ export async function notifyMessageRecipients(params: {
     const conversation = await prisma.conversation.findUnique({
       where: { id: conversationId },
       select: {
-        title: true,
-        type: true,
+        ...MESSAGE_NOTIFICATION_CONVERSATION_SELECT,
         communityId: true,
-        encryptionMode: true,
         participants: {
           // #20100 — la LOI, pas `isActive` nu. Cette lecture est l'AUDIENCE de
           // la bannière : `memberIds` en sort, et avec lui le lot `regular`, le
@@ -878,29 +879,42 @@ export async function notifyMessageRecipients(params: {
       // hoquette ne doit pas emporter le compte rendu de ses voisins, dont les
       // notifications sont déjà parties.
       // Débit BORNÉ (#10819) : cf. `NOTIFICATION_FANOUT_CONCURRENCY`.
-      const results = await settleWithConcurrency(regularRecipients, NOTIFICATION_FANOUT_CONCURRENCY, recipientUserId =>
-        notificationService.createMessageNotification({
-          recipientUserId,
-          senderId: sender.actorId,
-          senderProfile: sender.profile,
-          messageId: message.id,
-          conversationId,
-          messagePreview: notificationPreviewForPush,
-          encryptedContent: deviceEnvelope,
-          notificationLocKey,
-          // La transcription d'un vocal n'est PAS `Message.content` : ses
-          // traductions vivent sur `MessageAttachment.translations`. Le cycle 122
-          // s'en tenait à ne RIEN substituer ; le cycle 123 lui donne sa propre
-          // source, et la bannière d'un vocal descend enfin le Prisme.
-          previewBasis: pushPreviewBasis,
-          ...attachmentInfo,
-          ...detailFields,
-          // Cycle 128 — les candidates de PISTE. L'élection est par lecteur, et
-          // elle suit la langue du texte SERVI : cf. `servedAttachmentMedia`.
-          attachmentTracks,
-          ...voicemailType,
-        })
-      );
+      //
+      // #26453 — par TRANCHES : la conversation est déjà lue, et ce qu'on sait
+      // de chacun se lit en trois requêtes pour toute la tranche.
+      const { participants: _audience, communityId: _community, ...bannerConversation } = conversation;
+      const notifySlice = async (slice: readonly string[]) => {
+        const contexts = await loadRecipientContexts(prisma, slice, conversationId);
+        return settleWithConcurrency(slice, NOTIFICATION_FANOUT_CONCURRENCY, recipientUserId =>
+          notificationService.createMessageNotification({
+            conversation: bannerConversation,
+            recipientContext: contexts.get(recipientUserId),
+            recipientUserId,
+            senderId: sender.actorId,
+            senderProfile: sender.profile,
+            messageId: message.id,
+            conversationId,
+            messagePreview: notificationPreviewForPush,
+            encryptedContent: deviceEnvelope,
+            notificationLocKey,
+            // La transcription d'un vocal n'est PAS `Message.content` : ses
+            // traductions vivent sur `MessageAttachment.translations`. Le cycle 122
+            // s'en tenait à ne RIEN substituer ; le cycle 123 lui donne sa propre
+            // source, et la bannière d'un vocal descend enfin le Prisme.
+            previewBasis: pushPreviewBasis,
+            ...attachmentInfo,
+            ...detailFields,
+            // Cycle 128 — les candidates de PISTE. L'élection est par lecteur, et
+            // elle suit la langue du texte SERVI : cf. `servedAttachmentMedia`.
+            attachmentTracks,
+            ...voicemailType,
+          })
+        );
+      };
+      const results: PromiseSettledResult<unknown>[] = [];
+      for (let start = 0; start < regularRecipients.length; start += RECIPIENT_CONTEXT_BATCH) {
+        results.push(...(await notifySlice(regularRecipients.slice(start, start + RECIPIENT_CONTEXT_BATCH))));
+      }
 
       // Un signalement pour tout l'éventail, pas un par destinataire : sur un
       // groupe large, une panne commune produirait autant de lignes de log que

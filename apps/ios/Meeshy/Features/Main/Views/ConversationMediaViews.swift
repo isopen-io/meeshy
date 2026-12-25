@@ -21,9 +21,13 @@ struct ShareSheet: UIViewControllerRepresentable {
     let activityItems: [Any]
     /// `true` quand l'utilisateur a effectivement mené le partage à son terme.
     var onCompletion: ((Bool) -> Void)? = nil
+    /// Des contenus lus à la demande, sans fichier (#22774) ; servis, ils remplacent `activityItems`.
+    var providers: [NSItemProvider] = []
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let controller = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        let controller = providers.isEmpty
+            ? UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+            : UIActivityViewController(activityItemsConfiguration: UIActivityItemsConfiguration(itemProviders: providers))
         if let onCompletion {
             controller.completionWithItemsHandler = { _, completed, _, _ in
                 onCompletion(completed)

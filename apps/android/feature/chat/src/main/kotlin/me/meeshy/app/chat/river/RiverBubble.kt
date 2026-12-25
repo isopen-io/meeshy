@@ -214,7 +214,14 @@ private fun SpeechRow(content: RiverBubbleContent, contentWidth: Dp, actions: Ri
 private fun StickerBox(sticker: BubbleStickerSpec, content: RiverBubbleContent, contentWidth: Dp) {
     val side = StickerBoxLaw.filmSideWithin(width = contentWidth.value, preferred = FocalMetrics.Sticker.SIDE.toFloat()).dp
     Column(verticalArrangement = Arrangement.spacedBy(RiverMetrics.Bubble.BASE_GAP.dp), modifier = Modifier.width(contentWidth)) {
-        MessageStickerArtwork(sticker, side = side)
+        val spec = content.blurReveal
+        if (spec == null) {
+            MessageStickerArtwork(sticker, side = side)
+        } else {
+            BubbleBlurReveal(content.bubble.messageId, spec, shape = RoundedCornerShape(MeeshyRadius.md)) {
+                MessageStickerArtwork(sticker, side = side)
+            }
+        }
         if (content.timeString.isNotEmpty()) {
             Text(text = content.timeString, color = metaTint(), fontSize = FocalMetrics.Time.SIZE.toFloat().sp)
         }

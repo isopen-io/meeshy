@@ -58,6 +58,7 @@ function makeMocks() {
       .mockResolvedValueOnce([{ id: 'part-1' }])  // for messages: participant ids
       .mockResolvedValueOnce(mockParticipations),  // for contacts
     messageFindMany: jest.fn<any>().mockResolvedValue(mockMessages),
+    messageCount: jest.fn<any>().mockResolvedValue(mockMessages.length),
   };
 }
 
@@ -73,7 +74,7 @@ async function buildApp(opts: {
   app.decorate('prisma', {
     user: { findUnique: mocks.userFindUnique },
     participant: { findMany: mocks.participantFindMany },
-    message: { findMany: mocks.messageFindMany },
+    message: { findMany: mocks.messageFindMany, count: mocks.messageCount },
     // Les liens d'adresse (#18863) : un compte qui n'en a aucun.
     trackingLink: { findMany: jest.fn().mockResolvedValue([]) },
     // Les visites du lien de profil (#19206) : aucune, sauf mention contraire.
@@ -224,6 +225,33 @@ describe('GET /export — messages only', () => {
     expect(mocks.participantFindMany).toHaveBeenCalled();
     expect(mocks.messageFindMany).toHaveBeenCalled();
     expect(mocks.userFindUnique).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
+describe('GET /export — plus de messages qu’une page n’en porte (#26460)', () => {
+  const tenThousand = Array.from({ length: 10_000 }, (_, index) => ({ ...mockMessages[0], id: `msg-${index}` }));
+  const heavyAccount = (page: readonly unknown[]) => ({
+    ...makeMocks(),
+    participantFindMany: jest.fn<any>().mockResolvedValue([{ id: 'part-1' }]),
+    messageFindMany: jest.fn<any>().mockResolvedValue(page),
+    messageCount: jest.fn<any>().mockResolvedValue(12_000),
+  });
+
+  it('dit le total, dit qu’il en reste, et dit où reprendre', async () => {
+    const { app } = await buildApp({ mocks: heavyAccount(tenThousand) });
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=messages' })).json();
+    expect(data.messages).toHaveLength(10_000);
+    expect(data).toMatchObject({ messagesCount: 12_000, messagesHasMore: true, messagesNextOffset: 10_000 });
+    await app.close();
+  });
+
+  it('reprend où la page précédente s’arrête, et dit que c’est la dernière', async () => {
+    const mocks = heavyAccount(tenThousand.slice(0, 2_000));
+    const { app } = await buildApp({ mocks });
+    const { data } = (await app.inject({ method: 'GET', url: '/export?types=messages&offset=10000' })).json();
+    expect(mocks.messageFindMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 10_000 }));
+    expect(data).toMatchObject({ messagesCount: 12_000, messagesHasMore: false, messagesNextOffset: null });
     await app.close();
   });
 });

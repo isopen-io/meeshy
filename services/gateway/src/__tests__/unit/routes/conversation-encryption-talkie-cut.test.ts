@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
-import { findConversationsIn, type DirectDoc } from '../../helpers/direct-pair-world';
+import { findConversationsIn, participationsOf, type DirectDoc } from '../../helpers/direct-pair-world';
 
 const cutStore = new Map<string, string>();
 const cutWrite = { fail: false };
@@ -99,6 +99,7 @@ function makeWorld(params: { readonly conversation?: MongoDocument; readonly mem
       findMany: jest.fn(async ({ where }: { where: { userId: { in: string[] } } }) => where.userId.in.map((userId) => ({ userId }))),
     },
     participant: {
+      findMany: jest.fn(participationsOf(params.others ?? [])),
       findFirst: jest.fn(async () => ({ id: 'p-alice', displayName: 'Alice' })),
     },
     message: {

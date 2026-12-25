@@ -79,9 +79,12 @@ nonisolated struct KernelOwnEchoes: Equatable, Sendable {
 /// Le passage d'une page à l'écran : `true` au seul instant où elle en sort.
 nonisolated struct KernelPageDeparture: Equatable, Sendable {
     private var wasOnScreen = true
+    private var isFirst = true
 
-    mutating func observe(onScreen: Bool) -> Bool {
-        defer { wasOnScreen = onScreen }
+    /// `arriving` : la page courante, vue hors de l'écran avant d'y avoir été, y glisse encore ; elle n'en sort pas.
+    mutating func observe(onScreen: Bool, arriving: Bool = false) -> Bool {
+        defer { (wasOnScreen, isFirst) = (onScreen, false) }
+        if isFirst, arriving { return false }
         return wasOnScreen && !onScreen
     }
 }
@@ -112,6 +115,7 @@ final class KernelSentOrigins {
 struct KernelLeavesWithThePage: ViewModifier {
     let onLeave: () -> Void
     @State private var departure = KernelPageDeparture()
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
 
     func body(content: Content) -> some View {
         content
@@ -120,9 +124,15 @@ struct KernelLeavesWithThePage: ViewModifier {
                 return KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
                                                        in: CGRect(origin: .zero, size: window))
             } action: { onScreen in
-                if departure.observe(onScreen: onScreen) { onLeave() }
+                if departure.observe(onScreen: onScreen, arriving: isCurrentPage) { leave(.offScreen) }
             }
-            .onDisappear(perform: onLeave)
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if !isCurrent { leave(.anotherTab) } }
+            .onDisappear { leave(.disappeared) }
+    }
+
+    private func leave(_ page: KernelTrace.Page) {
+        KernelTrace.note(.page(page))
+        onLeave()
     }
 }
 
@@ -141,7 +151,7 @@ extension KernelVaultModel {
     @discardableResult
     func stateChanged(_ event: KernelStateEvent?, now: Date = Date()) -> Task<Void, Never>? {
         if let event, !stateEventLocks(event, now: now) { return nil }
-        forgetKeys()
+        forgetKeys(.stateChanged)
         return Task { await self.refresh() }
     }
 
@@ -167,6 +177,7 @@ extension KernelVaultModel {
     /// Un dossier qui hérite du code du Kernel reste ouvert avec le Kernel.
     func categoryLeft(_ category: KernelCategory, now: Date = Date()) {
         guard mode(of: category) == .ownCode, isReadable(category) else { return }
+        KernelTrace.note(.folderLeft, epoch: epoch)
         categoryGrace.left(category, at: now)
         scheduleGraceExpiry()
     }
@@ -175,6 +186,7 @@ extension KernelVaultModel {
     func expireCategoryGrace(now: Date = Date()) {
         let expired = categoryGrace.expired(at: now)
         guard !expired.isEmpty else { return }
+        KernelTrace.note(.folderMinuteOver, epoch: epoch)
         categoryGrace.drop(expired)
         closeCategories(expired)
     }

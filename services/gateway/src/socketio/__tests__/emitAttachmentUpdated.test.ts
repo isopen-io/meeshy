@@ -37,7 +37,7 @@ function makeDeps(
   // Mirrors Socket.IO's BroadcastOperator: `to()` accumulates rooms and the
   // final `emit()` delivers ONCE per socket across the whole chain.
   const makeOperator = (rooms: string[]) => ({
-    to: (room: string) => makeOperator([...rooms, room]),
+    to: (room: string | string[]) => makeOperator([...rooms, ...[room].flat()]),
     emit: (event: string, payload: unknown) => {
       // #17026 — `emit` LÈVE quand l'adaptateur ou l'encodeur est en défaut :
       // c'est une affirmation du dépôt (`emitWithSeq`), pas une hypothèse.
@@ -59,7 +59,7 @@ function makeDeps(
     findMany,
     enqueue,
     deps: {
-      io: { to: (room: string) => makeOperator([room]) } as any,
+      io: { to: (room: string | string[]) => makeOperator([room].flat()) } as any,
       // #12822 — le régime du message décide du sceau de la file : une conversation en clair ici.
       prisma: { userMessageDeletion: { findMany: async () => [] }, participant: { findMany }, message: { findUnique: async () => ({ encryptionMode: null, conversation: { encryptionMode: null } }) } } as any,
       deliveryQueue: { enqueue } as any,

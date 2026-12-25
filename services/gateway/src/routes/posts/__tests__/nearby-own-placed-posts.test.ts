@@ -4,6 +4,7 @@
  * publications des autres reste gouvernée par leur consentement (`geoPoint`).
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 import { registerNearbyRoutes } from '../nearby';
@@ -43,7 +44,7 @@ function world(options: { ownRows: unknown[]; nearbyRows?: unknown[]; densityRow
 
 async function buildApp(prisma: { runCommandRaw: unknown; findMany: unknown }, userId = VIEWER) {
   const app = Fastify();
-  const user = { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) };
+  const user = withBlockRawRead({ findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) });
   registerNearbyRoutes(
     app,
     { user, $runCommandRaw: prisma.runCommandRaw, post: { findMany: prisma.findMany } } as unknown as import('@meeshy/shared/prisma/client').PrismaClient,

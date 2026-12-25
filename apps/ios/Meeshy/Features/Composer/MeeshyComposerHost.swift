@@ -670,17 +670,14 @@ struct MeeshyComposerHost: View {
     @State var soundExtractionChoice: Bool?
     @State var sceneLayout = ComposerSceneLayoutState()
     @State var commentsDisabledChoice = false
+    /// La permission de garder le RENDU dans un Kernel (#22821), éteinte par défaut.
+    @State var allowKeepingChoice = false
 
     /// La sauvegarde automatique de la création en cours.
     @StateObject var autosave = ComposerAutosaveController()
 
     /// Le brouillon de « Mes stories » repris, ou l'édition d'une story (#15629).
     @StateObject var storedDraft = ComposerStoredDraftKeeper()
-
-    /// **La section description est-elle DÉPLIÉE ?** Repliée par
-    /// défaut (une barre compacte qui ne mange pas le canvas) ; un tap la
-    /// déplie sur un champ lié au CONTENU partagé (`documentText`). Vit dans le
-    /// MEUBLE, comme tout état de chrome de la scène.
 
     /// **La POSITION posée sur le brouillon.** Vit dans le MEUBLE, comme
     /// `documentLocalMedia` juste au-dessus : `ComposerDocumentDraft.location`

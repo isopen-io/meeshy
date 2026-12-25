@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useId, useRef, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
@@ -7,7 +7,7 @@ import { InfoNoted } from '@/components/info-hint';
 import type { AppPreferences, PreferencesPatch } from '@/lib/api/app-preferences';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircleNotify, type CircleNotifyCatalogKey } from '@/lib/i18n-circle-notify-catalog';
-import type { InterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import type { DevicePushRow } from '@/lib/push/use-device-push';
 import { E2EE_DEVICES_PANEL, PANEL_PARAM } from '@/lib/settings/panels';
 import { Link } from '@/routes/route-table';
@@ -281,6 +281,14 @@ type PreferenceSectionProps = {
 
 const sectionTitle = (language: InterfaceLanguage, title: string): string => title.toLocaleUpperCase(language);
 
+/** My Kernel (#21489) : sa rangée, ses phrases et son client arrivent avec elle, et seulement si le serveur le sert. */
+const KernelEntryRow = lazy(() =>
+  import('@/components/kernel/kernel-entry').then(async (module) => {
+    await module.prepareKernelEntry(currentInterfaceLanguage());
+    return module;
+  }),
+);
+
 function E2eeDevicesLink({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <Link
@@ -325,6 +333,9 @@ export function PrivacySection({ language, view, disabled, onToggle, onRetry }: 
           </p>
         </InfoNoted>
         <E2eeDevicesLink language={language} />
+        <Suspense fallback={null}>
+          <KernelEntryRow />
+        </Suspense>
       </GroupedSection>
       {view.kind === 'error' ? null : (
         <GroupedSection id="settings-privacy-data" title={sectionTitle(language, translateCircleNotify(language, 'settings.privacy.data'))} icon={SECTION_ICON({ set: 'ecran', name: 'chartBar' })}>

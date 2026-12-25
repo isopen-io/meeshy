@@ -177,9 +177,8 @@ export class PostInteractiveResponseService {
     assertValidObjectRef(objectId);
 
     // Ventilation par choix recalculée depuis la table (source de vérité),
-    // jamais un compteur dénormalisé — même patron que
-    // `PostReactionService.updatePostReactionSummary`, auto-réparant quel que
-    // soit l'état après une course concurrente.
+    // jamais un compteur dénormalisé : elle reste juste quel que soit
+    // l'état après une course concurrente.
     const grouped = await this.prisma.postInteractiveResponse.groupBy({
       by: ['choice'],
       where: { postId, objectId, choice: { not: null } },

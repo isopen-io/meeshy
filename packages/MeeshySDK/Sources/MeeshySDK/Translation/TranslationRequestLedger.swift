@@ -10,12 +10,15 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         case message(conversationId: String, messageId: String)
         case post(postId: String, commentId: String?)
         case story(storyId: String, commentId: String?)
+        /// Une humeur, dans sa propre surface.
+        case mood(statusId: String)
 
         public var contentId: String {
             switch self {
             case .message(_, let messageId): messageId
             case .post(let postId, let commentId): commentId ?? postId
             case .story(let storyId, let commentId): commentId ?? storyId
+            case .mood(let statusId): statusId
             }
         }
     }

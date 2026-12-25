@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import type { Conversation } from '@/lib/api/types';
 import type { LocalMessage } from '@/lib/send/local-message';
+import { previewUrlCacheSizeForTests, resetPreviewUrlCacheForTests } from '@/lib/send/attachment-preview-url';
+import { attachmentPreviewOf, pendingAttachmentOf } from '@/lib/send/attachments';
 import { createOutboxStore } from '@/lib/send/outbox-store';
 
 import { createWriteRestrictionStore, dropGlobalRefusals, servedWriteRestriction, writeRestrictionOf } from './write-restriction';
@@ -51,9 +53,10 @@ describe('writeRestrictionOf — le servi, ou ce qu’un refus a appris pendant 
 });
 
 describe('dropGlobalRefusals — le message optimiste refusé quitte le fil', () => {
+  const entry = (id: string) => ({ message: message(id), delivery: 'pending' as const, attempts: 1, startedAt: 0 });
+
   test('seules les entrées refusées par GLOBAL_ADULTS_ONLY partent, sans compter de confirmation', () => {
     const outbox = createOutboxStore();
-    const entry = (id: string) => ({ message: message(id), delivery: 'pending' as const, attempts: 1, startedAt: 0 });
     outbox.getState().enqueue('c-global', entry('m1'));
     outbox.getState().enqueue('c-global', entry('m2'));
     outbox.getState().markFailed('c-global', 'm1', { ok: false, status: 403, error: 'adultes', code: 'GLOBAL_ADULTS_ONLY' });
@@ -63,5 +66,17 @@ describe('dropGlobalRefusals — le message optimiste refusé quitte le fil', ()
     expect(outbox.getState().entries['c-global']?.map((e) => e.message.clientMessageId)).toEqual(['m2']);
     expect(outbox.getState().confirmed['c-global']).toBeUndefined();
     expect(dropGlobalRefusals(outbox, 'c-global')).toBe(0);
+  });
+
+  test('l’envoi retiré rend l’adresse blob: de sa pièce', () => {
+    resetPreviewUrlCacheForTests();
+    const outbox = createOutboxStore();
+    const refused = entry('m1');
+    const preview = attachmentPreviewOf(pendingAttachmentOf(new File(['a'], 'a.jpg', { type: 'image/jpeg' })));
+    outbox.getState().enqueue('c-global', { ...refused, message: { ...refused.message, attachments: [preview] } });
+    outbox.getState().markFailed('c-global', 'm1', { ok: false, status: 403, error: 'adultes', code: 'GLOBAL_ADULTS_ONLY' });
+    expect(previewUrlCacheSizeForTests()).toBe(1);
+    dropGlobalRefusals(outbox, 'c-global');
+    expect(previewUrlCacheSizeForTests()).toBe(0);
   });
 });

@@ -9,17 +9,40 @@
  * lire comme « course perdue » laissait la session `active`, `leftAt` vide et
  * la bulle « en cours · Rejoindre » jusqu'au ramasse-miettes.
  *
- * La règle : après un P2034, RELIRE. Terminal ⇒ la course est perdue, rien ne
- * se réécrit. Encore ouvert ⇒ retenter, au plus `maxAttempts` fois, après un
- * court délai ; le conflit qui persiste remonte tel quel. Un conflit de
- * VERSION, lui, est bien la trace d'un autre rédacteur : il ne se retente pas.
+ * La règle : après un conflit, RELIRE. Terminal ⇒ la course est perdue, rien ne
+ * se réécrit. Encore ouvert après un P2034 ⇒ la même écriture se retente, au
+ * plus `maxAttempts` fois, après un court délai ; le conflit qui persiste
+ * remonte tel quel.
+ *
+ * Un conflit de VERSION sur un appel encore ouvert n'est pas une course perdue
+ * non plus (#26465) : la jointure de l'appelé avance la version, elle ne
+ * termine rien. Mais l'écriture préparée ne vaut plus, puisqu'elle décrit
+ * l'appel d'avant : l'issue `stale` rend l'appel relu, et l'appelant décide à
+ * nouveau depuis lui, un nombre borné de fois (`nextStaleRead`).
  */
+import { CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 
 export type CallEndWriteResult = 'written' | 'version-conflict';
 
 export type CallEndOutcome<T> =
   | { readonly kind: 'written' }
-  | { readonly kind: 'lost'; readonly current: T };
+  | { readonly kind: 'lost'; readonly current: T }
+  | { readonly kind: 'stale'; readonly current: T };
+
+/** MongoDB a annulé la transaction sur un conflit d'écriture : elle n'a rien écrit. */
+export const isTransientWriteConflict = (error: unknown): boolean =>
+  (error as { readonly code?: unknown } | null)?.code === 'P2034';
+
+export const callStateConflict = (): Error =>
+  new Error(`${CALL_ERROR_CODES.CALL_STATE_CONFLICT}: Call state changed concurrently, please retry`);
+
+export const MAX_STALE_READS = 3;
+
+/** Le rang de la relecture à venir ; au-delà de la borne, le conflit remonte. */
+export function nextStaleRead(previous: number = 0): number {
+  if (previous >= MAX_STALE_READS) throw callStateConflict();
+  return previous + 1;
+}
 
 export type CommitCallEndOptions<T> = {
   readonly write: () => Promise<CallEndWriteResult>;
@@ -54,7 +77,8 @@ export async function commitCallEnd<T>(options: CommitCallEndOptions<T>): Promis
     });
     if (result === 'written') return { kind: 'written' };
     const current = await readCurrent();
-    if (result === 'version-conflict' || isTerminal(current)) return { kind: 'lost', current };
+    if (isTerminal(current)) return { kind: 'lost', current };
+    if (result === 'version-conflict') return { kind: 'stale', current };
     await sleep(delayMs);
     return attempt(index + 1);
   };

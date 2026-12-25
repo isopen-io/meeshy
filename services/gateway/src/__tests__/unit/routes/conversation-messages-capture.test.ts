@@ -101,9 +101,9 @@ async function buildApp(params: { member?: boolean; allowed?: boolean; closed?: 
   const broadcasts: Array<{ room: string; event: string; id: unknown }> = [];
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   const io = {
-    to: (room: string) => ({
+    to: (rooms: string | string[]) => ({
       emit: (event: string, payload: { id?: unknown }) => {
-        broadcasts.push({ room, event, id: payload.id });
+        broadcasts.push(...[rooms].flat().map((room) => ({ room, event, id: payload.id })));
         return true;
       },
     }),

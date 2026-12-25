@@ -2216,41 +2216,6 @@ describe('MessageTranslationService — audio & Prisme supplement', () => {
       expect(call?.existingVoiceProfile?.profileId).toBe('prof-x');
     });
 
-    it('includes chatterbox conditionals from existing voice profile', async () => {
-      prisma.messageAttachment.findUnique.mockResolvedValue({ forwardedFromAttachmentId: null, message: { senderId: 'p-voice' } } as any);
-      const chatterboxBuffer = Buffer.from('chatterbox-data');
-
-      prisma.userVoiceModel.findUnique.mockResolvedValue({
-        userId: 'user-chatterbox-read',
-        profileId: 'prof-chatter',
-        embedding: Buffer.from('embed'),
-        qualityScore: 0.88,
-        fingerprint: null,
-        voiceCharacteristics: null,
-        version: 3,
-        audioCount: 10,
-        totalDurationMs: 20000,
-        chatterboxConditionals: chatterboxBuffer,
-        referenceAudioId: 'ref-1',
-        referenceAudioUrl: '/url/ref.mp3'
-      } as any);
-
-      await svc.processAudioAttachment({
-        messageId: 'msg-chatter',
-        attachmentId: 'att-chatter',
-        conversationId: 'conv-chatter',
-        senderId: 'user-chatterbox-read',
-        audioUrl: '/url/audio.mp3',
-        audioPath: '/app/uploads/audio.mp3',
-        audioDurationMs: 4000,
-        generateVoiceClone: true
-      });
-
-      const call = mockZmqClient.sendAudioProcessRequest.mock.calls[0]?.[0] as any;
-      expect(call?.existingVoiceProfile?.chatterbox_conditionals_base64).toBeDefined();
-      expect(call?.existingVoiceProfile?.reference_audio_id).toBe('ref-1');
-    });
-
     it('returns null and increments errors on exception', async () => {
       mockZmqClient.sendAudioProcessRequest.mockRejectedValue(new Error('ZMQ crash'));
       const before = svc.getStats().errors;

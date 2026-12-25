@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import me.meeshy.sdk.model.ReelAutostartGate
@@ -74,6 +75,7 @@ internal fun ReelPage(
     onChromeHidden: (Boolean) -> Unit,
     onOpenAuthor: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
+    onShownImage: (Int) -> Unit = {},
 ) {
     val translation = rememberSocialTranslation(source.texts)
     val reel = remember(source, translation) { source.reading(translation) }
@@ -90,6 +92,10 @@ internal fun ReelPage(
     var resumeAtMs by rememberSaveable(reel.id) { mutableLongStateOf(0L) }
     val imagesState = rememberPagerState(pageCount = { reel.imageUrls.size })
     val showsCarousel = !stage.showsVideoSurface && reel.imageUrls.size > 1
+    val currentOnShownImage by rememberUpdatedState(onShownImage)
+    LaunchedEffect(imagesState, showsCarousel) {
+        if (showsCarousel) snapshotFlow { imagesState.currentPage }.collect { currentOnShownImage(it) }
+    }
     val accent = hexColor(DynamicColorGenerator.colorForName(reel.authorName ?: reel.id), MeeshyPalette.Indigo500)
     val currentChromeHidden by rememberUpdatedState(chromeHidden)
     val currentOnChromeHidden by rememberUpdatedState(onChromeHidden)

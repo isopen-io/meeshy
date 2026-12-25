@@ -17,10 +17,12 @@ struct KernelHomeView: View {
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
-    /// Les publications relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
+    @State private var exporting: KernelExport?
+    /// Les publications et les communautés relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
     @StateObject private var bookmarks = KernelLiveBookmarks()
     @Environment(\.composerPanelQuery) private var panelQuery
     @Environment(\.composerPanelTint) private var panelTint
+    @Environment(\.composerPanelSelectionCap) private var panelCap
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
@@ -42,6 +44,7 @@ struct KernelHomeView: View {
         .sheet(item: $viewing) { entry in
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
+        .modifier(KernelExportFlow(asked: $exporting))
         .task(id: decodeKey) { await model.decodeEverything() }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
@@ -79,8 +82,10 @@ struct KernelHomeView: View {
     @ViewBuilder private var content: some View {
         if current == .messages {
             KernelKeptList(model: model, deletes: deliver == nil)
-        } else if current == .publications {
-            KernelBookmarkList(model: model, bookmarks: bookmarks, isBrowsing: deliver == nil)
+        } else if current == .publications || current == .communities {
+            KernelBookmarkList(model: model, bookmarks: bookmarks, folder: current == .communities ? .communities : .publications,
+                               isBrowsing: deliver == nil)
+                .id(current)
         } else if searchesEverywhere, let search {
             let found = KernelSearch.found(listed, words: search.words)
             if found.isEmpty {
@@ -100,7 +105,7 @@ struct KernelHomeView: View {
     @ViewBuilder private var bottomBar: some View {
         if selection.isActive {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
-                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection)
+                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection, onExport: exportSelection)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if showsExit {
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
@@ -118,13 +123,14 @@ struct KernelHomeView: View {
 
     private func touch(_ entry: KernelEntry) {
         switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
-        case .toggle: selection.toggle(entry.id)
+        case .toggle: if !selection.toggle(entry.id) { HapticFeedback.warning() }
         case .view, .previewToSend: viewing = entry
         }
     }
 
     private func hold(_ entry: KernelEntry) {
         HapticFeedback.medium()
+        selection.cap = deliver == nil ? nil : panelCap
         meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.begin(with: entry.id) }
     }
 
@@ -151,6 +157,11 @@ struct KernelHomeView: View {
         let picked = selection.picked(from: listed, id: \.id)
         endSelection()
         model.send(picked, deliver: deliver)
+    }
+
+    private func exportSelection() {
+        exporting = KernelExport(selection.picked(from: listed, id: \.id), from: model)
+        endSelection()
     }
 
     private func deleteSelection() {

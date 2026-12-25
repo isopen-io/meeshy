@@ -1,11 +1,22 @@
 import Foundation
 
-/// Lit en direct la publication d'un signet (#26059), comme n'importe quel écran : aucun en-tête du Kernel, aucune vue
+/// Lit en direct la publication ou la communauté d'un signet (#26059), comme n'importe quel écran : aucun en-tête du Kernel, aucune vue
 /// comptée. Rien ne se pose sur l'appareil : ni base, ni cache d'images, ni cache HTTP. L'appelant tient la réponse en
-/// mémoire et l'oublie avec ses clés.
-public struct KernelLivePostReader: Sendable {
+/// mémoire et l'oublie avec ses clés. Une classe : sa session réseau se ferme avec elle.
+public final class KernelLivePostReader: Sendable {
     public enum Reading: Sendable {
         case served(APIPost)
+        case refused(KernelKeptCard)
+    }
+
+    /// Une communauté fermée, supprimée ou perdue répond pareil, exprès (#21978) : « indisponible », jamais « supprimée ».
+    public enum CommunityReading: Sendable {
+        case served(APICommunity)
+        case refused(KernelKeptCard)
+    }
+
+    private enum Answer<Served: Decodable & Sendable>: Sendable {
+        case served(Served)
         case refused(KernelKeptCard)
     }
 
@@ -14,7 +25,7 @@ public struct KernelLivePostReader: Sendable {
         let reason: String?
     }
 
-    private struct Envelope: Decodable { let data: APIPost }
+    private struct Envelope<Served: Decodable>: Decodable { let data: Served }
 
     /// Une image de carte plus lourde ne se tient pas en mémoire.
     private static let imageCeiling = 32 << 20
@@ -27,9 +38,25 @@ public struct KernelLivePostReader: Sendable {
         network = KernelService.uncached(api.urlSession)
     }
 
+    /// Une session qui a un délégué se retient, et le retient, tant qu'on ne la ferme pas.
+    deinit { network.finishTasksAndInvalidate() }
+
     public func read(postId: String) async -> Reading {
+        switch await answer(from: PostsEndpoint.byPostId(postId: postId).absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL), as: APIPost.self) {
+        case .served(let post): .served(post)
+        case .refused(let card): .refused(card)
+        }
+    }
+
+    public func read(communityId: String) async -> CommunityReading {
+        switch await answer(from: CommunitiesEndpoint.byId(id: communityId).absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL), as: APICommunity.self) {
+        case .served(let community): .served(community)
+        case .refused(let card): .refused(card)
+        }
+    }
+
+    private func answer<Served: Decodable & Sendable>(from address: String, as served: Served.Type) async -> Answer<Served> {
         guard let token = await api.freshAuthToken(), !token.isEmpty else { return .refused(.signedOut) }
-        let address = PostsEndpoint.byPostId(postId: postId).absoluteURLString(apiBaseURL: MeeshyConfig.shared.apiBaseURL)
         guard let url = try? APIRequestBuilder.url(urlString: address, queryItems: nil) else { return .refused(.unreachable) }
         var request = APIRequestBuilder.request(
             url: url, method: "GET", clientHeaders: await ClientInfoProvider.shared.buildHeaders(),
@@ -41,8 +68,8 @@ public struct KernelLivePostReader: Sendable {
             let refusal = try? JSONDecoder().decode(Refusal.self, from: data)
             return .refused(.refused(status: status, code: refusal?.code, reason: refusal?.reason))
         }
-        guard let post = await Self.decode(data) else { return .refused(.unreachable) }
-        return .served(post)
+        guard let served = await Self.decode(data, as: served) else { return .refused(.unreachable) }
+        return .served(served)
     }
 
     /// Ce que dit la carte d'une publication servie. À relire à chaque affichage : l'échéance passe pendant que la carte
@@ -64,7 +91,7 @@ public struct KernelLivePostReader: Sendable {
         return data
     }
 
-    @concurrent private static func decode(_ data: Data) async -> APIPost? {
-        try? MeeshyCoders.decoder(.api).decode(Envelope.self, from: data).data
+    @concurrent private static func decode<Served: Decodable & Sendable>(_ data: Data, as served: Served.Type) async -> Served? {
+        try? MeeshyCoders.decoder(.api).decode(Envelope<Served>.self, from: data).data
     }
 }

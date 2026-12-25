@@ -97,6 +97,16 @@ class ComposerFilesSourceTest {
     }
 
     @Test
+    fun `un média publié se télécharge à son adresse, sans être demandé comme pièce jointe`() {
+        server.enqueue(MockResponse().setBody("data"))
+        answer = AttachmentAddress.Gone
+        seals = { ConversationSeal.UNKNOWN }
+        val file = (copy(contrat.copy(attachmentId = "scene", conversationId = "", fileUrl = "/api/v1/media/scene.pdf")) as ComposerFileCopy.Ready).file
+        assertThat(file.readText()).isEqualTo("data")
+        assertThat(server.takeRequest().path).isEqualTo("/api/v1/media/scene.pdf")
+    }
+
+    @Test
     fun `un réseau muet ne retient pas une copie gardée`() {
         kept = folder.newFile().apply { writeText("gardé") }
         slow = CompletableDeferred()

@@ -215,7 +215,11 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   // les deux extractions tiennent ensemble. Recopier l'un des deux chiffres
   // aurait annulé l'autre lot au cliquet — un cliquet se repose sur ce qu'on
   // MESURE, jamais sur ce qu'un côté du conflit affirme.
-  'socketio/MeeshySocketIOManager.ts': 3555,
+  //
+  // #26458, #26459 — 3555 → 3083 : la file hors ligne et l'instantané de
+  // présence ont chacun leur fichier (`offlineReplay.ts`,
+  // `presenceSnapshotEntries.ts`), et leurs lignes sont rendues au dépôt.
+  'socketio/MeeshySocketIOManager.ts': 3083,
   'services/message-translation/MessageTranslationService.ts': 3303,
   'services/MessageReadStatusService.ts': 3194,
   'services/CallService.ts': 3049,

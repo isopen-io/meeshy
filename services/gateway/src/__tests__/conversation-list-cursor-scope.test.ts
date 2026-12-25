@@ -42,7 +42,7 @@ const LECTEUR = 'u-lecteur';
 const UNE_CONVERSATION = '68f3808baf186ffd9583b0fa';
 const QUAND = new Date('2026-09-18T09:00:00.000Z');
 
-/** Un Prisma qui ne rend une conversation QUE si la requête porte le scope. */
+/** Un Prisma où seul le LECTEUR participe : la conversation, elle, répond à qui la lit (#26456). */
 type LigneCurseur = {
   lastMessageAt: Date | null;
   lastReactionAt?: Date | null;
@@ -51,12 +51,9 @@ type LigneCurseur = {
 };
 
 const prismaQuiRespecteLeScope = (ligne: LigneCurseur | null) => {
-  const findFirst = jest.fn(async (args: { where: Record<string, unknown> }) => {
-    const scope = args.where.participants as { some?: { userId?: string } } | undefined;
-    if (scope?.some?.userId !== LECTEUR) return null;
-    return ligne;
-  });
-  return { conversation: { findFirst } } as never;
+  const participation = jest.fn(async (args: { where: Record<string, unknown> }) =>
+    args.where.userId === LECTEUR && ligne !== null ? { id: 'p-lecteur' } : null);
+  return { participant: { findFirst: participation }, conversation: { findFirst: jest.fn(async () => ligne) } } as never;
 };
 
 describe('le curseur de GET /conversations', () => {
@@ -129,8 +126,8 @@ describe('le curseur de GET /conversations', () => {
     // `[]` et `calls[0][0]` ne compile pas (TS2493) — un témoin qui ne compile
     // pas sous Jest passe pourtant `tsc -p tsconfig.json`, qui n'inclut pas ce
     // dossier : les deux couvrent ici des ensembles DISJOINTS.
-    const findFirst = jest.fn(async (_args: { where: Record<string, unknown> }) => ({ lastMessageAt: QUAND }));
-    const prisma = { conversation: { findFirst } } as never;
+    const findFirst = jest.fn(async (_args: { where: Record<string, unknown> }) => ({ id: 'p-lecteur' }));
+    const prisma = { participant: { findFirst }, conversation: { findFirst: async () => ({ lastMessageAt: QUAND }) } } as never;
 
     await resolveListCursor({ prisma, beforeCursor: UNE_CONVERSATION, userId: LECTEUR });
 
@@ -146,8 +143,17 @@ describe('le curseur de GET /conversations', () => {
     // Re-écrire la clause à la main en ferait une JUMELLE libre de diverger de
     // la loi.
     expect(premierAppel?.[0]?.where).toEqual({
-      id: UNE_CONVERSATION,
-      participants: { some: { userId: LECTEUR, ...PARTICIPATION_VIVANTE } },
+      conversationId: UNE_CONVERSATION,
+      userId: LECTEUR,
+      ...PARTICIPATION_VIVANTE,
     });
+  });
+
+  it('ne lit RIEN de la conversation de qui n’y participe pas (#26456)', async () => {
+    const conversation = { findFirst: jest.fn(async () => ({ lastMessageAt: QUAND })) };
+    const prisma = { participant: { findFirst: async () => null }, conversation } as never;
+
+    expect(await resolveListCursor({ prisma, beforeCursor: UNE_CONVERSATION, userId: 'u-intrus' })).toEqual({ genre: 'refus' });
+    expect(conversation.findFirst).not.toHaveBeenCalled();
   });
 });

@@ -93,6 +93,7 @@ struct ComposerGlassDoorGlyph: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .modifier(DiscGlyphScale())
             .foregroundColor(tint)
             .frame(width: min(width, 30), height: 30)
             .frame(width: width, height: ComposerBottomClearance.doorDiameter)
@@ -113,6 +114,7 @@ struct ComposerFieldGlassDisc: View {
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
+            .modifier(DiscGlyphScale())
             .foregroundStyle(tint)
             .frame(width: Self.side, height: Self.side)
             .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))
@@ -162,7 +164,6 @@ struct ComposerCameraDoorButton: View {
     private func fireLongPress(_ open: () -> Void) {
         hold.fire()
         onInteraction?()
-        HapticFeedback.medium()
         open()
     }
 }

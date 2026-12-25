@@ -333,7 +333,9 @@ services:
       # PRÉ-REQUIS AVANT DE DÉPLOYER AVEC CETTE VALEUR, dans cet ordre :
       #   1. sauver /tmp/meeshy-uploads (docker cp) — le conteneur recréé le perd ;
       #   2. volume `gateway_sounds` monté sur /app/sounds ;
-      #   3. `prisma db push` (index unique, @@index([fileUrl]), coverUrl…).
+      #   3. les index de la bibliothèque de sons, par
+      #      `packages/shared/prisma/migrations/2026-10-01-schema-indexes.mongodb.js`,
+      #      jamais par `prisma db push`.
       # Ouvrir sans le 2 écrirait les sons dans un répertoire éphémère.
       - SOUND_LIBRARY_ENABLED=true
       # Le Bring (#13936) : ÉTEINT en production (audit #14441, B2). Il ne s'allume qu'une fois

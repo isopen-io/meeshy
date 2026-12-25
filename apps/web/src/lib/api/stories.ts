@@ -98,6 +98,9 @@ export type StoryTrayPost = {
   readonly type: string;
   readonly createdAt: string | Date;
   readonly expiresAt?: string | Date;
+  /** L'AUDIENCE (`trayStorySelect.visibility`, servie par la passerelle) — lue par
+   * « Lui envoyer un contenu » pour frapper une story PUBLIQUE seulement (#20245). */
+  readonly visibility?: string | null;
   readonly viewCount?: number;
   readonly isViewedByMe?: boolean;
   readonly author?: StoryTrayAuthor;

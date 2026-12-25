@@ -79,6 +79,19 @@ function userIdOf(request: FastifyRequest): string | null {
   return ctx?.isAuthenticated && ctx.registeredUser ? ctx.registeredUser.id : null;
 }
 
+/** Changer de code, essais compris : bien plus qu'il n'en faut à une personne, bien trop peu pour parcourir les codes. */
+export const KERNEL_CODE_CHANGES_PER_HOUR = 20;
+
+/** Par compte, sur chacune des deux étapes. Un compteur en panne refuse : cette borne garde le code en vigueur. */
+export const codeChangeRateLimit = () => ({
+  max: KERNEL_CODE_CHANGES_PER_HOUR,
+  timeWindow: '1 hour',
+  hook: 'preHandler' as const,
+  skipOnError: false,
+  keyGenerator: (request: FastifyRequest) => `kernel:code-change:${userIdOf(request) ?? request.ip}`,
+  errorResponseBuilder: () => ({ success: false, error: 'Too many code changes. Try again later.', code: 'KERNEL_TOO_MANY_CODE_CHANGES', statusCode: 429 }),
+});
+
 type KernelCall<S> = {
   readonly userId: string;
   readonly session: string | null;

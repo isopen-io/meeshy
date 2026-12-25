@@ -20,6 +20,7 @@ jest.mock('../../../../utils/rate-limiter.js', () => ({
 jest.mock('../../../../utils/socket-broadcast', () => ({ broadcastToUser: jest.fn() }));
 
 import { directoryContactNameRoutes } from '../../../../routes/directory/contact-name';
+import { sharedParticipations } from '../../../helpers/direct-pair-world';
 
 const PREFIXE = '/api/v1/directory';
 const MOI = '507f1f77bcf86cd799439011';
@@ -53,7 +54,7 @@ function prismaDouble(monde: Monde) {
           monde.nomDeConversation === undefined ? [] : (monde.conversations ?? []).map((conversationId) => ({ conversationId, customName: monde.nomDeConversation }))),
         upsert: prefUpsert,
       },
-      participant: { findFirst: jest.fn<any>(async () => ({ id: 'p1' })) },
+      participant: { findFirst: jest.fn<any>(async () => ({ id: 'p1' })), findMany: jest.fn<any>(sharedParticipations(...(monde.conversations ?? []))) },
     },
   };
 }

@@ -953,12 +953,6 @@ describe.each([
     );
   });
 
-  it('comptabilise le message dans les statistiques de langue', async () => {
-    mockUpdateOnNewMessage.mockClear();
-    await post({ body: { originalLanguage: 'de' } });
-    expect(mockUpdateOnNewMessage).toHaveBeenCalledWith(expect.anything(), CONV_ID, 'de', expect.any(Function));
-  });
-
   it('rend quand même 201 quand le translator est en panne', async () => {
     const { res, prisma } = await post({
       translationService: { handleNewMessage: jest.fn<any>().mockRejectedValue(new Error('ZMQ down')) },

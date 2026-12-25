@@ -2,10 +2,7 @@ import Foundation
 import MeeshySDK
 
 /// Le type du code du Kernel (N1a) : l'alphanumérique est recommandé.
-nonisolated enum KernelCodeKind: Equatable, Sendable {
-    case alphanumeric
-    case digits
-
+nonisolated extension KernelCodeKind {
     var minimumLength: Int { self == .alphanumeric ? 8 : 6 }
 }
 

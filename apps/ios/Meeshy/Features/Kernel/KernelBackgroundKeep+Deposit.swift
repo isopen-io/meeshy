@@ -14,15 +14,17 @@ extension KernelBackgroundKeep {
 
     /// `true` : rien à montrer, le lot part sans code. `false` : le pavé doit s'ouvrir.
     func takes(_ batch: KernelKeepBatch) async -> Bool {
-        let asking = owner()
+        guard owner() == batch.owner else { return refuse(batch) }
         let decision = await depositor.decide(batch)
-        // Le compte a changé pendant la lecture : ce lot n'est à personne ici.
-        guard owner() == asking else {
-            batch.message?.draft.discard()
-            return true
-        }
-        guard case .deposit(let pin) = decision, let asking else { return false }
+        guard owner() == batch.owner else { return refuse(batch) }
+        guard case .deposit(let pin) = decision, let asking = batch.owner else { return false }
         deposit(batch, under: pin, for: asking)
+        return true
+    }
+
+    /// Le compte a changé depuis le geste : ce lot n'est à personne ici, et rien ne s'en dit.
+    private func refuse(_ batch: KernelKeepBatch) -> Bool {
+        batch.message?.draft.discard()
         return true
     }
 
@@ -40,7 +42,7 @@ extension KernelBackgroundKeep {
                     ending = { $0.stopped(batch, rest: [], by: error) }
                 }
             } else {
-                let end = await depositor.deposit(batch.items, under: pin, for: account)
+                let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
                 var rest = Array(batch.items.dropFirst(end.kept))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in
@@ -61,7 +63,7 @@ extension KernelBackgroundKeep {
     private func stopped(_ batch: KernelKeepBatch, rest: [KernelIncoming], by error: any Error) {
         switch KernelDepositObstacle(error) {
         case .needsCode, .codeRequired:
-            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry)) { return }
+            if askCode(KernelKeepBatch(items: rest, message: batch.message, isRetry: batch.isRetry, owner: batch.owner)) { return }
         case .vaultFull, .accountSessionExpired, .unanswered:
             break
         }

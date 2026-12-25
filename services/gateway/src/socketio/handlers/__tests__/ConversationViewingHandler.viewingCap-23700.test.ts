@@ -17,6 +17,7 @@
  * - la carte d'INSTANCE ne se lit QUE lorsque la lecture de grappe TOMBE : le
  *   verdict ne peut alors venir que d'`isHereLocally`, donc de `byConversation`.
  */
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { ConversationViewingHandler, MAX_VIEWED_CONVERSATIONS } from '../ConversationViewingHandler';
@@ -45,10 +46,10 @@ function makeNode(options: { readonly clusterReadFails?: boolean } = {}) {
           nickname: null,
         })),
       },
-      user: {
+      user: withBlockRawRead({
         findMany: jest.fn<any>().mockResolvedValue([]),
         findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
-      },
+      }),
     } as any,
     privacyPreferencesService: { shouldShowOnlineStatus: jest.fn<any>().mockResolvedValue(true), shouldShareTrace: jest.fn<any>().mockResolvedValue(true) } as any,
     connectedUsers,

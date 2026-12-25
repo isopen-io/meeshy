@@ -21,6 +21,7 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.theme.MeeshyMotion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
 import me.meeshy.sdk.model.composer.ComposerTrayPresenter
 import me.meeshy.sdk.model.composer.PendingPlace
+import me.meeshy.ui.component.composer.LocalComposerStickerReferenceSend
 
 /**
  * Bottom bar layer. The multi-selection bar (#13294) REPLACES the composer while the mode is open
@@ -50,7 +52,10 @@ internal fun ChatBottomBarHost(host: ChatHostContext) {
         },
         label = "composer-or-selection",
     ) { selecting ->
-        if (selecting) ChatSelectionBar(host) else ChatComposerDock(host)
+        if (selecting) return@AnimatedContent ChatSelectionBar(host)
+        val sendReference = host.actions.sendStickerReference
+            .takeIf { StickerReferenceAdmission.admits(LocalChatSignalClearance.current, host.state.isEndToEnd) }
+        CompositionLocalProvider(LocalComposerStickerReferenceSend provides sendReference) { ChatComposerDock(host) }
     }
 }
 
@@ -165,6 +170,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             pollPage = if (polls != null && pollOffered) { { current, onSent -> PollComposePage(current, polls, accentColor, onSent) } } else null,
             onPickUris = actions.stagePendingUris,
             joinedPieces = rememberJoinedPieces(pending.items, actions),
+            onKernelPick = actions.receiveKernelPiece,
             isEditing = state.isEditing,
             affordances = if (host.composerClosure != null) ComposerAffordances.CLOSED else state.composerAffordances,
             closure = host.composerClosure,

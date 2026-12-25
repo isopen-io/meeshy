@@ -32,13 +32,13 @@ type Emission = { rooms: string[]; excluded: string[]; event: string; payload: a
 function makeRecorder() {
   const emissions: Emission[] = [];
   const chain = (rooms: string[], excluded: string[]): any => ({
-    to: (room: string) => chain([...rooms, room], excluded),
-    except: (room: string) => chain(rooms, [...excluded, room]),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excluded),
+    except: (room: string | string[]) => chain(rooms, [...excluded, ...[room].flat()]),
     emit: (event: string, payload: any) => {
       emissions.push({ rooms, excluded, event, payload });
     },
   });
-  return { io: { to: (room: string) => chain([room], []) } as never, emissions };
+  return { io: { to: (room: string | string[]) => chain([room].flat(), []) } as never, emissions };
 }
 
 const conversationId = 'c_1';

@@ -197,9 +197,6 @@ export async function languagesRoutes(fastify: FastifyInstance) {
       // Utilisateurs par langue préférée (langue système)
       const usersByLanguage = await fastify.prisma.user.groupBy({
         by: ['systemLanguage'],
-        where: {
-          systemLanguage: { not: null }
-        },
         _count: {
           id: true
         }

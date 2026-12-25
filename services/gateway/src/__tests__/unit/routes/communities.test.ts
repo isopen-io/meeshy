@@ -137,6 +137,7 @@ async function buildApp(): Promise<FastifyInstance> {
     userCommunityPreferences: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    communityJoinRequest: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     conversationShare: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },

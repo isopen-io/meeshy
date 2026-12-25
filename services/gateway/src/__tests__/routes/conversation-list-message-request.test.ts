@@ -20,6 +20,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { servingRowRelations } from '../helpers/row-relations-double';
 
 const USER_ID = '507f1f77bcf86cd799439001';
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -124,7 +125,7 @@ async function buildApp(prisma: PrismaClient): Promise<FastifyInstance> {
     };
   };
   const { registerCoreRoutes } = await import('../../routes/conversations/core');
-  registerCoreRoutes(app, prisma, optionalAuth, optionalAuth);
+  registerCoreRoutes(app, servingRowRelations(prisma), optionalAuth, optionalAuth);
   await app.ready();
   return app;
 }
@@ -182,9 +183,8 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const prisma = makePrisma([]);
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/conversations?requests=exclude', headers: { authorization: 'Bearer x' } });
-    const where = JSON.stringify(prisma.conversation.findMany.mock.calls[0][0].where);
-    expect(where).toContain('"messageRequestAt":null');
-    expect(where).toContain(`"userId":"${USER_ID}"`);
+    const asked = prisma.participant.findMany.mock.calls.map(([args]: any) => args.where).filter((where: any) => 'messageRequestAt' in JSON.parse(JSON.stringify(where.OR?.[0] ?? {})));
+    expect(asked).toEqual([{ userId: USER_ID, isActive: true, OR: [{ messageRequestAt: null }, { messageRequestAt: { isSet: false } }] }]);
     await app.close();
   });
 
@@ -193,6 +193,7 @@ describe('GET /conversations — la boîte de demandes (#14107)', () => {
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/conversations', headers: { authorization: 'Bearer x' } });
     expect(JSON.stringify(prisma.conversation.findMany.mock.calls[0][0].where)).not.toContain('messageRequest');
+    expect(JSON.stringify(prisma.participant.findMany.mock.calls.map(([args]: any) => args.where))).not.toContain('messageRequest');
     await app.close();
   });
 

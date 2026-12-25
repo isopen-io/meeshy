@@ -1,0 +1,264 @@
+import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+import { kernelAttemptPolicy, kernelAttemptsBeforeNextConsequence, kernelNextFailureDestroys } from '@meeshy/shared/utils/kernel-attempt-policy';
+import * as opaque from '@serenity-kit/opaque';
+
+import type { KernelRequest, KernelResponse, KernelTransport } from '@/lib/kernel/kernel-transport';
+
+import { createFakeKernelDeposits, type FakeKernelItem } from './fake-kernel-deposits';
+
+/**
+ * Une passerelle Kernel en mémoire, OPAQUE compris : le VRAI côté serveur de la bibliothèque, les mêmes routes, les mêmes
+ * statuts. Elle garde la trace de tout ce qu'elle a reçu (`seen`) : c'est là que se prouve qu'aucun octet clair ne sort.
+ */
+type Json = Readonly<Record<string, unknown>>;
+type Door = { readonly record: string; readonly wrappedKey: string };
+type Item = FakeKernelItem;
+
+export type FakeKernelGatewayOptions = { readonly knowsTrial?: boolean; readonly now?: () => number; readonly served?: boolean; /** L'ajout sans code : fermé par défaut, comme en service. */ readonly deposits?: boolean };
+
+const identifiers = { server: 'meeshy-kernel' };
+const CATEGORIES = ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'] as const;
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+export async function createFakeKernelGateway(options: FakeKernelGatewayOptions = {}) {
+  await opaque.ready;
+  const serverSetup = opaque.server.createSetup();
+  const now = options.now ?? Date.now;
+  const seen: KernelRequest[] = [];
+  const doors = new Map<string, Door>();
+  const inherited = new Map<string, string>();
+  const items = new Map<string, Item>();
+  const logins = new Map<string, { readonly target: string; readonly state: string }>();
+  const sessions = new Set<string>();
+  const overrides = new Map<string, () => Promise<KernelResponse> | KernelResponse>();
+  let state: 'NONE' | 'ACTIVE' | 'DESTROYED' = 'NONE';
+  let codeKind: unknown;
+  let failures = 0;
+  let lockedUntil: number | null = null;
+  let serial = 0;
+  let password = 'mot-de-passe';
+
+  const reply = (status: number, body: Json): KernelResponse => ({ status, body: new TextEncoder().encode(JSON.stringify(body)) });
+  const ok = (data: unknown, extra: Json = {}): KernelResponse => reply(200, { success: true, data, ...extra });
+  const no = (status: number, code: string, details: Json = {}): KernelResponse => reply(status, { success: false, error: code, code, ...details });
+  const absent = ({ method, path }: KernelRequest): KernelResponse => reply(404, { message: `Route ${method}:${path} not found`, error: 'Not Found', statusCode: 404 });
+  const id = (prefix: string): string => `${prefix}${String(++serial)}`;
+
+  const deposits = createFakeKernelDeposits({ items, sessions, ok, no, id, at: () => new Date(now() + serial).toISOString(), active: () => state === 'ACTIVE' });
+  const isKept = ({ state: held }: Item): boolean => held !== 'PENDING';
+
+  const register = (target: string, request: unknown): string =>
+    opaque.server.createRegistrationResponse({ serverSetup, userIdentifier: `vault:${target}`, registrationRequest: text(request) }).registrationResponse;
+  const login = (target: string, record: string, request: unknown) =>
+    opaque.server.startLogin({ serverSetup, userIdentifier: `vault:${target}`, registrationRecord: record, startLoginRequest: text(request), identifiers });
+  const proves = (serverLoginState: string, finishLoginRequest: unknown): boolean => {
+    try {
+      opaque.server.finishLogin({ serverLoginState, finishLoginRequest: text(finishLoginRequest), identifiers });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const status = (): Json => {
+    const next = kernelAttemptsBeforeNextConsequence(failures);
+    return {
+      state,
+      ready: state === 'ACTIVE',
+      consecutiveFailures: failures,
+      lockedUntil: lockedUntil === null ? null : new Date(lockedUntil).toISOString(),
+      attemptsBeforeNextConsequence: next.attempts,
+      nextConsequence: next.consequence,
+      nextPauseMs: next.lockForMs,
+      nextFailureDestroys: kernelNextFailureDestroys(failures),
+      codeKind,
+      ...(state === 'DESTROYED' ? { destroyedAt: new Date(now()).toISOString(), reason: failures >= 10 ? 'FAILURES' : 'REQUEST' } : {}),
+      categories: CATEGORIES.map((category) => ({
+        category,
+        mode: doors.has(category) ? 'OWN_CODE' : 'INHERITED',
+        itemCount: [...items.values()].filter((item) => isKept(item) && item.json.category === category).length,
+      })),
+      ...(options.deposits === true && state === 'ACTIVE' ? deposits.status() : {}),
+    };
+  };
+
+  const erase = (): void => {
+    state = 'DESTROYED';
+    [doors, inherited, items, logins].forEach((map) => map.clear());
+    sessions.clear();
+  };
+
+  const wrong = (): KernelResponse => {
+    failures += 1;
+    const outcome = kernelAttemptPolicy(failures);
+    lockedUntil = outcome.lockForMs > 0 ? now() + outcome.lockForMs : null;
+    if (outcome.destroy) erase();
+    return no(400, 'KERNEL_WRONG_CODE', {
+      consecutiveFailures: failures,
+      lockedUntil: lockedUntil === null ? null : new Date(lockedUntil).toISOString(),
+      destroyed: outcome.destroy,
+      attemptsBeforeNextConsequence: outcome.destroy ? 0 : kernelAttemptsBeforeNextConsequence(failures).attempts,
+      nextFailureDestroys: kernelNextFailureDestroys(failures),
+    });
+  };
+
+  const grant = (target: string, session?: string | null): Json => {
+    const token = target === 'VAULT' || session === null || session === undefined ? id('session-') : session;
+    sessions.add(token);
+    return {
+      sessionToken: token,
+      expiresAt: new Date(now() + 15 * 60_000).toISOString(),
+      epoch: 1,
+      target,
+      ...(target === 'VAULT' ? { wrappedMasterKey: doors.get('VAULT')?.wrappedKey } : {}),
+      categories:
+        target === 'VAULT'
+          ? CATEGORIES.map((category) => (doors.has(category) ? { category, mode: 'OWN_CODE' } : { category, mode: 'INHERITED', wrappedKey: inherited.get(category) }))
+          : [{ category: target, mode: 'OWN_CODE', wrappedKey: doors.get(target)?.wrappedKey }],
+      ...(options.deposits === true ? { deposit: deposits.grant() } : {}),
+    };
+  };
+
+  const setup = (step: string, body: Json, request: KernelRequest): KernelResponse => {
+    if (state === 'ACTIVE') return no(409, 'KERNEL_VAULT_EXISTS');
+    if (step === 'start') return ok({ registrationResponse: register('VAULT', body.registrationRequest), epoch: 1 });
+    if (step === 'trial') {
+      if (options.knowsTrial === false) return absent(request);
+      const { serverLoginState, loginResponse } = login('VAULT', text(body.registrationRecord), body.startLoginRequest);
+      return ok({ wrappedKey: body.wrappedMasterKey, loginResponse, trialToken: serverLoginState, categories: body.categories });
+    }
+    const proof = body.proof as Json | undefined;
+    if (options.knowsTrial !== false && !proves(text(proof?.trialToken), proof?.finishLoginRequest)) return no(400, 'KERNEL_INVALID_INPUT');
+    state = 'ACTIVE';
+    failures = 0;
+    lockedUntil = null;
+    codeKind = body.codeKind;
+    doors.set('VAULT', { record: text(body.registrationRecord), wrappedKey: text(body.wrappedMasterKey) });
+    (body.categories as readonly Json[]).forEach((row) => inherited.set(text(row.category), text(row.wrappedKey)));
+    return ok(grant('VAULT'));
+  };
+
+  const unlock = (step: string, body: Json, session?: string | null): KernelResponse => {
+    if (step === 'start') {
+      if (state === 'DESTROYED') return no(410, 'KERNEL_VAULT_DESTROYED');
+      if (lockedUntil !== null && lockedUntil > now()) return no(423, 'KERNEL_LOCKED', { lockedUntil: new Date(lockedUntil).toISOString(), consecutiveFailures: failures });
+      const target = text(body.target);
+      const door = doors.get(target);
+      if (door === undefined) return no(400, 'KERNEL_CATEGORY_NOT_OWN_CODE');
+      const { serverLoginState, loginResponse } = login(target, door.record, body.startLoginRequest);
+      const loginId = id('login-');
+      logins.set(loginId, { target, state: serverLoginState });
+      return ok({ loginId, loginResponse, expiresAt: new Date(now() + 60_000).toISOString() });
+    }
+    const pending = logins.get(text(body.loginId));
+    logins.delete(text(body.loginId));
+    if (pending === undefined) return no(409, 'KERNEL_NO_ATTEMPT');
+    if (step === 'abort' || !proves(pending.state, body.finishLoginRequest)) return wrong();
+    if (pending.target !== 'VAULT' && !sessions.has(session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
+    failures = 0;
+    lockedUntil = null;
+    return ok(grant(pending.target, session));
+  };
+
+  const code = (step: string, body: Json, request: KernelRequest): KernelResponse => {
+    const target = text(body.target);
+    if (step === 'start') return ok({ registrationResponse: register(target, body.registrationRequest) });
+    if (step === 'trial') {
+      if (options.knowsTrial === false) return absent(request);
+      if (body.mode === 'INHERITED' && target !== 'VAULT') return ok({ wrappedKey: body.wrappedKey, loginResponse: '', trialToken: 'returned' });
+      const { serverLoginState, loginResponse } = login(target, text(body.registrationRecord), body.startLoginRequest);
+      return ok({ wrappedKey: body.wrappedKey, loginResponse, trialToken: serverLoginState });
+    }
+    if (target !== 'VAULT' && body.mode === 'INHERITED') {
+      doors.delete(target);
+      inherited.set(target, text(body.wrappedKey));
+      return ok(status());
+    }
+    doors.set(target, { record: text(body.registrationRecord), wrappedKey: text(body.wrappedKey) });
+    if (target === 'VAULT') codeKind = body.codeKind;
+    return ok(status());
+  };
+
+  const itemRoute = (request: KernelRequest, rest: string, query: URLSearchParams): KernelResponse => {
+    const [itemId = '', verb, index] = rest.split('/').filter(Boolean);
+    if (itemId === '' && request.method === 'POST') {
+      const found = [...items.values()].find((item) => item.json.clientItemId === request.json?.clientItemId);
+      const isReplaced = found?.state === 'PENDING' && found.json.depositSeal !== undefined;
+      if (isReplaced) items.delete(found.id);
+      const known = isReplaced ? undefined : found;
+      const item = known ?? { id: id('item-'), json: request.json ?? {}, parts: new Map(), createdAt: new Date(now() + serial).toISOString(), state: 'PENDING' as const };
+      items.set(item.id, item);
+      return ok({ id: item.id, state: item.state });
+    }
+    if (itemId === '') {
+      const rows = [...items.values()].filter((item) => isKept(item) && item.json.category === query.get('category')).reverse();
+      return ok(rows.map((item) => ({ ...item.json, id: item.id, createdAt: item.createdAt })), { pagination: { nextCursor: null, hasMore: false } });
+    }
+    const item = items.get(itemId);
+    if (item === undefined) return no(404, 'NOT_FOUND');
+    if (verb === 'parts' && request.method === 'PUT') item.parts.set(Number(index), new Uint8Array(request.bytes ?? new Uint8Array()));
+    else if (verb === 'parts') return { status: 200, body: item.parts.get(Number(index)) ?? new Uint8Array() };
+    else if (verb === 'commit') item.state = 'COMMITTED';
+    else if (request.method === 'DELETE') items.delete(itemId);
+    return ok({ id: itemId, state: item.state });
+  };
+
+  const respond = (request: KernelRequest): KernelResponse => {
+    const url = new URL(request.path, 'https://kernel.test');
+    const route = url.pathname.replace(meEndpoints.kernel, '').replace(/^\//, '');
+    const body = request.json ?? {};
+    if (options.served === false) return absent(request);
+    if (route === '') return ok(status());
+    const [head = '', step = ''] = route.split('/');
+    if (head === 'setup') return setup(step, body, request);
+    if (head === 'unlock') return unlock(step, body, request.session);
+    if (head === 'destroy') {
+      if (body.password !== password) return no(400, 'INVALID_PASSWORD');
+      erase();
+      return ok({ destroyed: true });
+    }
+    if (head === 'lock') {
+      sessions.delete(request.session ?? '');
+      return ok({ locked: true });
+    }
+    if (head.startsWith('deposit')) return options.deposits === true ? deposits.respond(request, route, url.searchParams) : absent(request);
+    if (!sessions.has(request.session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
+    if (head === 'code') return code(step, body, request);
+    if (head === 'items') return itemRoute(request, route.slice('items'.length), url.searchParams);
+    if (head === 'attempts') return ok([{ kind: 'KERNEL_UNLOCK_FAILED', success: false, at: new Date(now()).toISOString(), device: 'Firefox', location: 'Paris', ip: '10.0.x.x' }]);
+    return absent(request);
+  };
+
+  const transport: KernelTransport = async (request) => {
+    seen.push(request);
+    const override = overrides.get(new URL(request.path, 'https://kernel.test').pathname);
+    return override === undefined ? respond(request) : override();
+  };
+
+  return {
+    transport,
+    respond,
+    seen,
+    sessions,
+    items,
+    deposits,
+    ok,
+    refuse: no,
+    /** Remplace la réponse d'une route, jusqu'à `restore`. */
+    answer: (path: string, response: () => Promise<KernelResponse> | KernelResponse) => void overrides.set(path, response),
+    restore: () => overrides.clear(),
+    paths: () => seen.map(({ method, path }) => `${method} ${path.replace(meEndpoints.kernel, '')}`),
+    failures: () => failures,
+    /** Les ouvertures commencées que rien n'a conclues : la vraie passerelle les compte comme interrompues. */
+    pendingLogins: () => logins.size,
+    setFailures: (count: number) => {
+      failures = count;
+    },
+    setPassword: (value: string) => {
+      password = value;
+    },
+    state: () => state,
+  };
+}
+
+export type FakeKernelGateway = Awaited<ReturnType<typeof createFakeKernelGateway>>;

@@ -57,6 +57,42 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         XCTAssertTrue(sut.comments.isEmpty)
     }
 
+    /// #26059 — la vue démontée puis remontée pendant que sa feuille monte annule le premier chargement : il va au bout,
+    /// sans se dire en panne.
+    func test_load_whoseViewIsRemounted_stillServesThePostAndItsComments() async {
+        let (sut, mock) = makeSUT()
+        let postId = "pRemounted\(UUID().uuidString)"
+        let comment: APIPostComment = JSONStub.decode("""
+        {"id":"cRemounted","content":"Nice","createdAt":"2026-01-01T00:00:00.000Z","author":{"id":"a1","username":"alice"}}
+        """)
+        mock.getCommentsResult = .success(Self.makePaginatedComments(comments: [comment]))
+        mock.readDelay = .milliseconds(80)
+
+        let first = Task {
+            await sut.loadPost(postId)
+            await sut.loadComments(postId)
+        }
+        try? await Task.sleep(for: .milliseconds(30))
+        first.cancel()
+        await first.value
+
+        XCTAssertNil(sut.loadFailure, "une annulation n'est pas une panne")
+        XCTAssertNotNil(sut.post)
+        XCTAssertEqual(sut.comments.map(\.id), ["cRemounted"])
+    }
+
+    /// Avant tout verdict, l'écran attend ; il ne dit « indisponible » qu'une fois le refus reçu.
+    func test_awaitsThePost_untilTheFirstAnswer_thenLetsTheRefusalShow() async {
+        let (sut, mock) = makeSUT()
+        mock.getPostResult = .failure(MeeshyError.server(statusCode: 404, message: "Post not found"))
+        XCTAssertTrue(sut.isAwaitingPost)
+
+        await sut.loadPost("pGone\(UUID().uuidString)")
+
+        XCTAssertFalse(sut.isAwaitingPost)
+        XCTAssertEqual(sut.loadFailure, .notFound)
+    }
+
     func test_loadComments_setsIsLoadingComments() async {
         let (sut, mock) = makeSUT()
         mock.getCommentsResult = .success(Self.makePaginatedComments(comments: []))

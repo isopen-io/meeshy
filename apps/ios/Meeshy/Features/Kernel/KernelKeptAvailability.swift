@@ -1,7 +1,9 @@
+import Combine
 import Foundation
 import MeeshySDK
 import os
 import SwiftUI
+import UIKit
 
 /// **Ce serveur sait-il garder un message ?** (#26055) — appris de l'état du coffre (`KernelStatus.keepsMessages`), jamais
 /// demandé pendant qu'un menu s'ouvre. Clé = l'origine du serveur, comme `GatewayCapabilityMemory` : un autre n'en
@@ -63,13 +65,26 @@ nonisolated final class KernelKeptAvailability: Sendable {
 }
 
 /// Posé une fois à la racine : une publication se garde depuis le fil, un réel ou une story, sans qu'aucune conversation ait
-/// été ouverte. Le serveur s'apprend donc dès qu'un compte est là, une seule fois.
+/// été ouverte. Le serveur s'apprend donc dès qu'un compte est là, et tant qu'il reste inconnu, au retour du réseau ou de
+/// l'app : une lecture manquée hors ligne laissait « Ajouter au Kernel » absent jusqu'à la relance.
 struct KernelKeptLearner: ViewModifier {
-    @State private var accounts = KernelBackgroundKeep.activeAccounts()
+    @State private var occasions = Self.occasions(accounts: KernelBackgroundKeep.activeAccounts(), network: NetworkMonitor.shared)
+
+    /// Un lancement en réunit plusieurs : une seule question part.
+    static func occasions(accounts: AnyPublisher<String?, Never>, network: any NetworkMonitorProviding, center: NotificationCenter = .default,
+                          settle: RunLoop.SchedulerTimeType.Stride = .milliseconds(300)) -> AnyPublisher<Void, Never> {
+        Publishers.Merge3(
+            accounts.filter { $0 != nil }.map { _ in },
+            // Livré hors du fil principal.
+            network.isOfflinePublisher.receive(on: RunLoop.main).filter { !$0 }.map { _ in },
+            center.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in }
+        )
+        .debounce(for: settle, scheduler: RunLoop.main)
+        .eraseToAnyPublisher()
+    }
 
     func body(content: Content) -> some View {
-        content.onReceive(accounts) { account in
-            guard account != nil else { return }
+        content.onReceive(occasions) {
             Task { await KernelKeptAvailability.shared.learnIfUnknown(isRegistered: KernelEntryAvailability.accountIsRegistered) }
         }
     }

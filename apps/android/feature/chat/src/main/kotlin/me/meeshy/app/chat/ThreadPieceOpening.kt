@@ -35,8 +35,9 @@ internal sealed interface ThreadPieceOpening {
 /**
  * Le routage PUR du toucher d'une pièce du fil (iOS : une vidéo de bulle s'ouvre en plein écran dans l'app). Une vidéo
  * protégée (floutée, éphémère) s'ouvre depuis SA bulle dans la couche sécurisée, comme une photo protégée dans la
- * galerie (`ConversationMediaGallery`). Une vidéo à VUE UNIQUE ne s'ouvre pas : aucun hôte Android ne branche encore
- * `LocalViewOnceConsumer`, l'ouvrir la rendrait revisible sans fin.
+ * galerie (`ConversationMediaGallery`). Une vidéo à VUE UNIQUE ne s'ouvre pas : le fil consomme une photo à la fermeture
+ * de sa visionneuse et un texte à celle de sa bulle, mais ni le lecteur vidéo ni les visionneuses de documents ne
+ * consomment encore à la leur. L'ouvrir la rendrait revisible sans fin ; un document à vue unique suit la même règle.
  */
 internal object ThreadPieceOpener {
     fun of(bubble: BubbleContent, file: BubbleFile): ThreadPieceOpening {

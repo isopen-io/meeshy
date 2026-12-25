@@ -34,7 +34,7 @@ const recorded = (module: string, names: readonly string[]) => {
   return { ...actual, ...Object.fromEntries(names.map((name) => [name, async (...args: unknown[]) => { refreshed.push(name); return (actual[name] as (...a: unknown[]) => unknown)(...args); }])) };
 };
 jest.mock('../../../../services/nowPlaying/nowPlayingDeps', () => recorded('../../../../services/nowPlaying/nowPlayingDeps', ['refreshNowPlayingAfter']));
-jest.mock('../../../../services/battery/batteryDeps', () => recorded('../../../../services/battery/batteryDeps', ['refreshBatteryAfter']));
+jest.mock('../../../../services/deviceState/deviceStateRelays', () => recorded('../../../../services/deviceState/deviceStateRelays', ['refreshDeviceStateAfter']));
 jest.mock('../../../../services/sharedLocation/sharedLocationDeps', () => recorded('../../../../services/sharedLocation/sharedLocationDeps', ['refreshSharedLocationAfter']));
 jest.mock('../../../../services/inactivityCheck/inactivityDeps', () => recorded('../../../../services/inactivityCheck/inactivityDeps', ['refreshInactivityServedAfter']));
 
@@ -253,7 +253,7 @@ describe('constat 8 — accepter la liste rafraîchit les relais comme tout chan
     await app.close();
 
     expect(res.body.data.bloodBundleAccepted).toBe(true);
-    expect(new Set(refreshed)).toEqual(new Set(['refreshNowPlayingAfter', 'refreshBatteryAfter', 'refreshSharedLocationAfter', 'refreshInactivityServedAfter']));
+    expect(new Set(refreshed)).toEqual(new Set(['refreshNowPlayingAfter', 'refreshDeviceStateAfter', 'refreshSharedLocationAfter', 'refreshInactivityServedAfter']));
   });
 
   it('un accord neutralisé ne relit rien', async () => {

@@ -41,6 +41,8 @@ export type CallInvitationLifecycleDeps = {
   readonly prisma: Pick<PrismaClient, 'callSession' | 'participant' | 'conversation'>;
   readonly pushService: () => Pick<PushNotificationService, 'sendToUser'> | null;
   readonly notificationService: () => Pick<NotificationService, 'createMissedCallNotification'> | null;
+  /** Une invitation sonne : ce que la personne avait répondu à une sonnerie d'avant ne vaut plus. */
+  readonly onArmed?: (invitation: PendingCallInvitation) => void;
   readonly ringMs?: number;
   readonly schedule?: (fn: () => void, ms: number) => unknown;
   readonly cancel?: (handle: unknown) => void;
@@ -163,6 +165,7 @@ export function createCallInvitationLifecycle(deps: CallInvitationLifecycleDeps)
     /** L'invitation sonne : son échéance est celle de la sonnerie d'un appel. Ré-inviter la réarme. */
     arm(io: MeeshyIOServer, invitation: PendingCallInvitation): void {
       take(invitation.callId, invitation.inviteeUserId);
+      deps.onArmed?.(invitation);
       const handle = schedule(() => {
         pending.delete(keyOf(invitation.callId, invitation.inviteeUserId));
         void settleUnanswered(io, invitation).catch(reportSettlementFailure(invitation));

@@ -3,7 +3,7 @@ import type { Message } from '@meeshy/shared/types/index';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { ConversationNotice, NoticeActor } from '@meeshy/shared/utils/conversation-notice';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
-import { participantUserRoomTargets } from '../../socketio/emitToConversationParticipants';
+import { participantUserRooms } from '../../socketio/emitToConversationParticipants';
 import { buildMessageNewPayload } from '../../socketio/messageNewPayload';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { stripClientMessageId } from '../../socketio/utils/message-ack-shaping';
@@ -116,9 +116,8 @@ export function noticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeD
         originalContent: notice.content,
         metadata: notice.metadata || undefined,
       });
-      for (const { room } of participantUserRoomTargets(recipients)) {
-        io.to(room).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
-      }
+      const rooms = participantUserRooms(recipients); // vide, `io.to([])` s'adresserait à TOUT le monde
+      if (rooms.length > 0) io.to(rooms).emit(SERVER_EVENTS.MESSAGE_NEW, payload);
     },
   };
 }

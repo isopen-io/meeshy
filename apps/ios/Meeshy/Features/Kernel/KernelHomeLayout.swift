@@ -18,15 +18,17 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     case messages
     /// Les liens des publications gardées (#26059), dans le même dossier que les messages.
     case publications
+    /// Les liens des communautés gardées (#26059).
+    case communities
     case settings
 
     /// Ce qui défile : les puces qui filtrent.
     static let scrolling: [KernelHomeChip] = [.recents, .images, .videos, .documents, .music]
-    /// « Conversations » et « Publications » ne sont là que si ce serveur sait en garder. Quand on choisit une pièce à
+    /// « Conversations », « Publications » et « Communautés » ne sont là que si ce serveur sait en garder. Quand on choisit une pièce à
     /// envoyer, elles se lisent seulement. Elles suivent « Récents » : au bout de la rangée, elles resteraient hors de
     /// l'écran à l'ouverture.
     static func scrolling(servesMessages: Bool) -> [KernelHomeChip] {
-        servesMessages ? [.recents, .messages, .publications] + scrolling.dropFirst() : scrolling
+        servesMessages ? [.recents, .messages, .publications, .communities] + scrolling.dropFirst() : scrolling
     }
     /// Ce qui ne défile jamais : l'action.
     static let pinned: [KernelHomeChip] = [.settings]
@@ -37,7 +39,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     var filters: Bool { self != .settings }
 
     /// Une puce de ce qui se garde entier ou par son lien : elle se lit à part, sans recherche.
-    var isKept: Bool { self == .messages || self == .publications }
+    var isKept: Bool { [.messages, .publications, .communities].contains(self) }
 
     /// Le dossier qu'une puce de type montre ; Récents en montre plusieurs, Réglages aucun.
     var folder: KernelCategory? {
@@ -46,7 +48,7 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
         case .videos: return .video
         case .documents: return .document
         case .music: return .audio
-        case .recents, .messages, .publications, .settings: return nil
+        case .recents, .messages, .publications, .communities, .settings: return nil
         }
     }
 }
@@ -86,24 +88,30 @@ nonisolated enum KernelFeed {
 
 /// La sélection multiple (#23821) : un appui long l'ouvre en cochant la vignette
 /// tenue, un toucher coche ou décoche, « Annuler » la referme. L'ordre des
-/// coches est l'ordre d'envoi.
+/// coches est l'ordre d'envoi, et le numéro de chaque pastille (#22931).
 nonisolated struct KernelSelection: Equatable, Sendable {
     private(set) var ids: [String] = []
     private(set) var isActive = false
+    /// Combien le panneau en prend (`ComposerAddPanelSeed.selection`) ; `nil` sans plafond, pour gérer.
+    var cap: Int?
 
     mutating func begin(with id: String) {
         isActive = true
-        if !ids.contains(id) { ids.append(id) }
+        if !ids.contains(id) { toggle(id) }
     }
 
-    mutating func toggle(_ id: String) {
-        guard isActive else { return }
-        if let index = ids.firstIndex(of: id) {
-            ids.remove(at: index)
-        } else {
-            ids.append(id)
-        }
+    /// `false` quand rien ne change : hors sélection, ou plafond atteint. La loi est celle du panneau (K56).
+    @discardableResult
+    mutating func toggle(_ id: String) -> Bool {
+        guard isActive, let next = panel.toggled(id).selection else { return false }
+        ids = next.picked
+        return true
     }
+
+    /// Le rang de l'élément dans l'ordre des coches ; `nil` s'il n'est pas coché.
+    func number(of id: String) -> Int? { panel.number(of: id) }
+
+    private var panel: MeeshyAddPanelSelection<String> { MeeshyAddPanelSelection(picked: ids, cap: cap) }
 
     mutating func end() {
         isActive = false

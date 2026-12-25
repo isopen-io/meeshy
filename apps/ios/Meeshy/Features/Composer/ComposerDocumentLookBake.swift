@@ -75,6 +75,7 @@ enum ComposerDocumentLookBake {
             mediaObjectIds: suivre(draft.mediaObjectIds), forcePlainPost: draft.forcePlainPost,
             mobileTranscription: draft.mobileTranscription, allowSoundExtraction: draft.allowSoundExtraction)
         cuit.commentsDisabled = draft.commentsDisabled
+        cuit.allowKeeping = draft.allowKeeping
         return cuit
     }
 }

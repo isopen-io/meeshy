@@ -394,8 +394,8 @@ final class KernelKeptVaultTests: XCTestCase {
         let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: ""), thumbnails: KernelThumbnailCache(),
                                      backgroundTasks: RecordingBackgroundTasks(), keptService: FakeKeptGateway(),
                                      keptAvailability: Self.availability(), account: { Self.account })
-        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel), model: model,
-                                                                  owner: Self.account, accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
+        let sheet = UIHostingController(rootView: KernelKeepSheet(batch: KernelKeepBatch(items: [], message: parcel, owner: Self.account), model: model,
+                                                                  accounts: accounts.eraseToAnyPublisher(), onClose: onClose))
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIViewController()
@@ -675,6 +675,32 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertEqual(asked, 1, "chaque conversation ouverte ne redemande pas l'état")
     }
 
+    /// La lecture manquée hors ligne se refait au retour du réseau ou de l'app ; un lancement ne pose qu'une question.
+    func test_learner_asksWhenAnAccountArrives_theNetworkReturns_orTheAppComesBack() async {
+        let accounts = PassthroughSubject<String?, Never>(), network = FakeNetworkMonitor(), center = NotificationCenter()
+        var asked = 0
+        let watch = KernelKeptLearner.occasions(accounts: accounts.eraseToAnyPublisher(), network: network, center: center,
+                                                settle: .milliseconds(20)).sink { asked += 1 }
+        defer { watch.cancel() }
+        func settled() async { try? await Task.sleep(for: .milliseconds(120)) }
+
+        await settled()
+        asked = 0
+        accounts.send(nil)
+        await settled()
+        XCTAssertEqual(asked, 0, "personne n'est connecté")
+        accounts.send("u1")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        network.offlineTransitions.send(true)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        DispatchQueue.global(qos: .utility).async { network.offlineTransitions.send(false) }
+        await settled()
+        XCTAssertEqual(asked, 2)
+    }
+
     /// Personne n'a ouvert Réglages › Sécurité ni la page My Kernel : la première conversation ouverte l'apprend quand même.
     func test_availability_kernelNotYetKnown_isAskedToo_neverWhereItIsAbsent() async throws {
         let status = try Self.bareStatus("NONE", keeps: true)
@@ -719,7 +745,8 @@ final class KernelKeptVaultTests: XCTestCase {
         let shelf = KernelKeptShelf(entries: [link("1", .post(id: "p", type: "REEL")), link("2", .community(id: "x")),
                                               KernelKeptEntry(id: "3", createdAt: Date(), summary: .newer, clientItemId: "c-3")])
         XCTAssertEqual(shelf.entries(of: .publications)?.map(\.id), ["1"])
-        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["2", "3"])
+        XCTAssertEqual(shelf.entries(of: .communities)?.map(\.id), ["2"])
+        XCTAssertEqual(shelf.entries(of: .conversations)?.map(\.id), ["3"])
 
         let started = KernelKeptShelf(entries: [link("2", .community(id: "x"))], cursor: "60")
         XCTAssertFalse(started.isKnownEmpty(.publications), "une page suit")
@@ -739,7 +766,7 @@ final class KernelKeptVaultTests: XCTestCase {
 
     func test_homeChips_showMessagesOnlyWhenServed() {
         XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: false).contains(.messages))
-        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .images, .videos, .documents, .music],
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true), [.recents, .messages, .publications, .communities, .images, .videos, .documents, .music],
                        "au bout de la rangée, la puce n'était pas à l'écran à l'ouverture")
         XCTAssertNil(KernelHomeChip.messages.folder)
     }
@@ -862,6 +889,9 @@ final class KernelKeptVaultTests: XCTestCase {
     }
 
     static let account = "compte-a"
+
+    /// La session de l'app hôte ne regarde pas une feuille montée sans compte : la suivre la fermerait dès son montage.
+    static var noAccountChange: AnyPublisher<String?, Never> { Empty(completeImmediately: false).eraseToAnyPublisher() }
 
     static func parcel(_ message: KernelKeptMessage = message(), files: [Data] = [], account: String = account,
                        recheck: @escaping @MainActor () async -> KernelKeptRefusal? = { nil }) throws -> KernelKeptParcel {

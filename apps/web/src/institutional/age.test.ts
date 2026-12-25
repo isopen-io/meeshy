@@ -12,7 +12,7 @@ import { pageText } from './text';
  */
 describe.each([
   ['Conditions d’utilisation', PAGE_TERMS, 'Dernière mise à jour : 24 décembre 2026'],
-  ['Politique de confidentialité', PAGE_PRIVACY, 'Dernière mise à jour : 15 décembre 2026'],
+  ['Politique de confidentialité', PAGE_PRIVACY, 'Dernière mise à jour : 25 décembre 2026'],
 ] as const)('%s — la règle de l’âge', (_name, page, mention) => {
   const text = pageText(page);
 

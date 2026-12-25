@@ -19,7 +19,7 @@ final class AttachmentDownloadCenterProfileTests: XCTestCase {
     }
 
     func test_prefetch_nearTierJoiningAFarTierPrefetch_raisesTheRequestedProfile() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = uniqueURL("palier")
         let key = AttachmentDownloadCenter.key(for: url)
 
@@ -31,7 +31,7 @@ final class AttachmentDownloadCenterProfileTests: XCTestCase {
     }
 
     func test_start_manualTapJoiningAFarTierPrefetch_raisesTheRequestedProfile() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = uniqueURL("tap")
         let key = AttachmentDownloadCenter.key(for: url)
 
@@ -43,7 +43,7 @@ final class AttachmentDownloadCenterProfileTests: XCTestCase {
     }
 
     func test_prefetch_farTierJoiningAPlayback_neverLowersTheRequestedProfile() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = uniqueURL("lecture")
         let key = AttachmentDownloadCenter.key(for: url)
 
@@ -55,7 +55,7 @@ final class AttachmentDownloadCenterProfileTests: XCTestCase {
     }
 
     func test_cancel_forgetsTheRequestedProfile() {
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let url = uniqueURL("annule")
         let key = AttachmentDownloadCenter.key(for: url)
 

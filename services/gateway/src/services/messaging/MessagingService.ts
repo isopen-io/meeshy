@@ -26,7 +26,7 @@ import {
   isForwardRefused,
   sanitizeForwardReferences
 } from './forwardAdmission';
-import { admitAttachmentReply } from './attachmentReplySnapshot';
+import { admitAttachmentReply } from './attachmentReplyAdmission';
 import { admitStoryReply } from './storyReplyAdmission';
 import { advanceOwnClock } from '../conversations/ownClock';
 import { admitBringSend, bringSendDepsOf, type AdmittedBringLink } from '../bring/bringSendLink';

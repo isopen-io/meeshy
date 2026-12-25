@@ -238,6 +238,24 @@ describe('ce que la remontée sait suivre, et ce qu’elle refuse de deviner', (
     ]);
   });
 
+  it('suit la boucle bornée des éventails, et accuse une projection étroite à travers elle', () => {
+    const eventail = (select: string) => bacAvec({
+      'utils/recipient-language.ts': SSOT_MINIMALE,
+      'eventail.ts': [
+        "import { RECIPIENT_LANG_SELECT, recipientLanguage } from './utils/recipient-language';",
+        'export async function f(prisma) {',
+        `  const readers = await prisma.user.findMany({ select: { id: true, ${select} } });`,
+        "  await mapFanOut(readers, async (reader) => envoyer(recipientLanguage(reader, 'fr')));",
+        '}',
+      ].join('\n'),
+    });
+
+    expect(balayerAppelsDeCadrage(eventail('...RECIPIENT_LANG_SELECT')).map((a) => a.verdict)).toEqual(['complete']);
+    expect(projectionsEtroites(eventail('systemLanguage: true'))).toEqual([
+      'eventail.ts — recipientLanguage(reader) sans regionalLanguage, customDestinationLanguage, deviceLocale',
+    ]);
+  });
+
   it('suit un RESTE de destructuration — et REFUSE celui qui retire une colonne du prisme', () => {
     // La forme du dépôt : `PasswordResetService` écarte le hash du mot de passe
     // d'une ligne chargée avec la projection complète. Le reste garde les quatre
@@ -272,6 +290,24 @@ describe('ce que la remontée sait suivre, et ce qu’elle refuse de deviner', (
     expect(balayerAppelsDeCadrage(perdante).map((a) => a.verdict)).toEqual(['non-resolue']);
     expect(chainesNonRemontees(perdante)).toEqual([
       'reste-perdant.ts — recipientLanguage(user) : le reste retire `systemLanguage`',
+    ]);
+  });
+
+  it('traverse une lecture REJOUÉE (`readAgain`) — et accuse sa projection étroite', () => {
+    const envoi = (select: string) => bacAvec({
+      'utils/recipient-language.ts': SSOT_MINIMALE,
+      'rejouee.ts': [
+        "import { RECIPIENT_LANG_SELECT, recipientLanguage } from './utils/recipient-language';",
+        'export async function diffuser(prisma, page) {',
+        `  const users = await readAgain(() => prisma.user.findMany({ ...page, select: { id: true, ${select} } }), [0]);`,
+        "  for (const user of users) envoyer(recipientLanguage(user, 'fr'));",
+        '}',
+      ].join('\n'),
+    });
+
+    expect(balayerAppelsDeCadrage(envoi('...RECIPIENT_LANG_SELECT')).map((a) => a.verdict)).toEqual(['complete']);
+    expect(projectionsEtroites(envoi('systemLanguage: true'))).toEqual([
+      'rejouee.ts — recipientLanguage(user) sans regionalLanguage, customDestinationLanguage, deviceLocale',
     ]);
   });
 

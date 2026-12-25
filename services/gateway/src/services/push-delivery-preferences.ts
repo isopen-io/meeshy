@@ -18,6 +18,9 @@ import { isNotificationRevocationPush } from './notifications/notificationRevoca
 import { LOCATION_SHARE_ENDED_PUSH_TYPE } from '@meeshy/shared/types/shared-location-live-activity';
 import type { PushNotificationPayload, SendPushOptions } from './PushNotificationService';
 
+/** Ce qu'un push emprunte au non-lu : conversations non lues, et messages non lus de la conversation poussée. */
+export type PushUnread = { readonly badge?: number; readonly conversationUnread?: number };
+
 /**
  * Les types de données des pushes d'APPEL : la sonnerie et ses deux stop-ring.
  * C'est le TYPE qui classe un push en appel — pas `silent`, qu'un second
@@ -124,6 +127,28 @@ function applyDeliveryPreferences(payload: PushNotificationPayload, prefs: Notif
 }
 
 /**
+ * Le non-lu rejoint la charge ICI, quand un appareil et les préférences ont déjà
+ * dit oui : le calculer coûte plusieurs lectures par conversation du destinataire
+ * (#26453). Avant `applyDeliveryPreferences`, qui met la pastille à 0 pour qui
+ * l'a refusée. Une panne laisse partir le push sans pastille, jamais avec un 0
+ * qui effacerait l'icône.
+ */
+export async function withUnread({ payload, unread }: Pick<SendPushOptions, 'payload' | 'unread'>): Promise<PushNotificationPayload> {
+  if (!unread) return payload;
+  const { badge, conversationUnread } = await unread().catch((): PushUnread => ({}));
+  return {
+    ...payload,
+    ...(badge !== undefined ? { badge } : {}),
+    data: {
+      ...payload.data,
+      ...(badge !== undefined ? { unreadCount: String(badge) } : {}),
+      // #18910 — le non-lu de CETTE conversation, que le registre Android indexe par conversation.
+      ...(conversationUnread !== undefined ? { conversationUnread: String(conversationUnread) } : {}),
+    },
+  };
+}
+
+/**
  * Les préférences de l'utilisateur, appliquées au chokepoint : `null` quand
  * elles bloquent l'envoi, sinon la charge à livrer (GW8 : sons, badge,
  * regroupement).
@@ -151,9 +176,9 @@ export async function applyUserPreferences(
   }
 
   const isCallPush = isCallRelatedPush(options);
-  const notifPrefs = await loadNotifPrefs(prisma, userId);
+  const notifPrefs = options.preferences ?? (await loadNotifPrefs(prisma, userId));
   const inDndNow = () => isInDndNow(prisma, userId, notifPrefs);
   if (!(await isPushAllowed(inDndNow, notifPrefs, { bypassDnd, isCallPush }))) return null;
 
-  return isCallPush ? payload : applyDeliveryPreferences(payload, notifPrefs);
+  return isCallPush ? payload : applyDeliveryPreferences(await withUnread(options), notifPrefs);
 }

@@ -13,10 +13,10 @@ import { createValidationMiddleware } from '../middleware/validation.js';
 import { ROUTE_RATE_LIMITS } from '../middleware/rate-limit.js';
 import { CallAlreadyEndedError } from '../services/CallService.js';
 import { logger } from '../utils/logger.js';
-import { sendSuccess, sendError, sendForbidden } from '../utils/response.js';
+import { sendSuccess, sendForbidden } from '../utils/response.js';
+import { sendCallError } from './call-error-reply';
 import { toCallSessionResponse } from '../utils/call-session-response.js';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
-import { CALL_ERROR_CODES } from '@meeshy/shared/types/video-call';
 import {
   initiateCallSchema,
   endCallSchema,
@@ -139,7 +139,7 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
         // `sendError` (`utils/response.ts`) rend `error` en STRING à la RACINE,
         // avec `message` et `code` à côté — et `details` ÉTALÉ, jamais comme
         // clé. Résultat, sur le seul 400 de cette route
-        // (`sendError(reply, 400, errorCode, { message })`) : `error` sortait en
+        // (`sendCallError`) : `error` sortait en
         // `{}`, `message` et `code` étaient supprimés, et le client n'avait plus
         // rien à afficher ni à brancher. `errorResponseSchema` déclare les
         // champs réels — cf. § « Un schéma d'ERREUR se confronte à l'enveloppe ».
@@ -194,17 +194,8 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
     } catch (error: any) {
       logger.error('❌ REST: Error initiating call', error);
 
-      // Extract error code if present
-      const errorMessage = error.message || 'Failed to initiate call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      // #10207 — un refus d'ADMISSION (loi `canStartCall`) est un 403 ; les
-      // autres échecs d'initiation gardent leur 400 historique.
-      const notAllowed = errorCode === CALL_ERROR_CODES.CALL_NOT_ALLOWED;
-      return sendError(reply, notAllowed ? 403 : 400, errorCode, { message, code: errorCode });
+      // #10207 — un refus d'ADMISSION (loi `canStartCall`) est un 403 ; tout autre refus de démarrer garde son 400.
+      return sendCallError(reply, error, 'Failed to initiate call', { CALL_NOT_FOUND: 400 });
     }
   });
 
@@ -268,6 +259,10 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
         },
         404: {
           description: 'Not found - Call does not exist',
+          ...errorResponseSchema
+        },
+        409: {
+          description: 'Conflict - The call changed at the same moment (CALL_STATE_CONFLICT), retry',
           ...errorResponseSchema
         },
         429: {
@@ -394,15 +389,7 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
 
       logger.error('❌ REST: Error ending call', error);
 
-      const errorMessage = error.message || 'Failed to end call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND' ? 404 : 400;
-
-      return sendError(reply, statusCode, errorCode, { message });
+      return sendCallError(reply, error, 'Failed to end call');
     }
   });
 
@@ -479,6 +466,10 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
           description: 'Not found - Call does not exist',
           ...errorResponseSchema
         },
+        409: {
+          description: 'Conflict - The call changed at the same moment (CALL_STATE_CONFLICT), retry',
+          ...errorResponseSchema
+        },
         429: {
           description: 'Too many requests - Rate limit exceeded (20 req/min)',
           ...errorResponseSchema
@@ -524,15 +515,7 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
         callService.finalizeCallSummary(request.params.callId);
       }
 
-      const errorMessage = error.message || 'Failed to join call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND' ? 404 : 400;
-
-      return sendError(reply, statusCode, errorCode, { message });
+      return sendCallError(reply, error, 'Failed to join call');
     }
   });
 
@@ -590,6 +573,10 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
         },
         404: {
           description: 'Not found - Call does not exist',
+          ...errorResponseSchema
+        },
+        409: {
+          description: 'Conflict - The call changed at the same moment (CALL_STATE_CONFLICT), retry',
           ...errorResponseSchema
         },
         429: {
@@ -802,15 +789,7 @@ export function registerCallsLifecycleRoutes(fastify: FastifyInstance, deps: Cal
 
       logger.error('❌ REST: Error leaving call', error);
 
-      const errorMessage = error.message || 'Failed to leave call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND' ? 404 : 400;
-
-      return sendError(reply, statusCode, errorCode, { message });
+      return sendCallError(reply, error, 'Failed to leave call');
     }
   });
 }

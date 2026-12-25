@@ -51,7 +51,8 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         offlineQueueDelay: Duration = .zero,
         offlineQueueThrows: Bool = false,
         restSendFailure: Error? = nil,
-        userSystemLanguage: String? = nil
+        userSystemLanguage: String? = nil,
+        interfaceLanguage: String? = nil
     ) async throws -> Fixture {
         let conversationId = "00000000000000000000ff01"
         let userId = "00000000000000000000ff99"
@@ -90,7 +91,8 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             systemLanguage: userSystemLanguage
         )
         auth.simulateLoggedIn(user: user)
-        let deps = ConversationDependencies(persistence: persistence)
+        var deps = ConversationDependencies(persistence: persistence)
+        if let interfaceLanguage { deps.interfaceLanguages = PinnedInterfaceLanguage(interfaceLanguage) }
         let sut = ConversationViewModel(
             conversationId: conversationId,
             authManager: auth,
@@ -162,15 +164,13 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
             "the optimistic offline record must use the caller's originalLanguage, not a hardcoded 'fr'")
     }
 
-    /// Prisme Linguistique — when the CALLER supplies no `originalLanguage`
-    /// at all (unlike every other test in this file, which always passes a
-    /// non-nil value and therefore can never exercise this fallback), the
-    /// send-time default must consult the user's own configured
-    /// `systemLanguage` (Prisme resolution order: systemLanguage → … →
-    /// "fr") — NOT skip straight to a bare hardcoded "fr" that ignores a
-    /// non-French user's own preference entirely.
-    func test_offline_send_withNoOriginalLanguage_fallsBackToUserSystemLanguage_notHardcodedFr() async throws {
-        let fx = try await makeFixture(userSystemLanguage: "es")
+    /// #26317 — when the CALLER supplies no `originalLanguage` at all (unlike
+    /// every other test in this file, which always passes a non-nil value
+    /// and therefore can never exercise this default), the message leaves in
+    /// the language of its author's INTERFACE: neither the content language
+    /// of the profile, nor a bare hardcoded "fr".
+    func test_offline_send_withNoOriginalLanguage_leavesInTheInterfaceLanguage_notHardcodedFr() async throws {
+        let fx = try await makeFixture(userSystemLanguage: "de", interfaceLanguage: "es")
 
         let ok = await fx.sut.send(outgoingMessage(content: "Hola", conversationId: fx.sut.conversationId, originalLanguage: nil)).isAccepted
 
@@ -179,7 +179,7 @@ final class ConversationViewModelOfflineQueueTests: XCTestCase {
         let cmid = try XCTUnwrap(enqueuedIds.first)
         let record = try await fx.fetchRecord(localId: cmid)
         XCTAssertEqual(record?.originalLanguage, "es",
-            "with no caller-supplied language, the fallback must consult the user's configured systemLanguage, not hardcode 'fr'")
+            "with no caller-supplied language, the message leaves in the interface language, not a hardcoded 'fr'")
     }
 
     /// The core Bug 1 regression: two awaited offline sends back-to-back
