@@ -26,10 +26,8 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// Les TÊTES amorcées hors du cache, reprises à l'élection (#11288).
     var heads = ProgressiveHeadLedger()
 
-    /// Clés dont la dernière réponse interdisait le stockage (`no-store` /
-    /// `no-cache`, #9478) : leurs octets ne vont ni sur le disque, ni dans le
-    /// L1, ni dans le cache d'images décodées.
-    var transientKeys: Set<String> = []
+    /// Ce qui se garde d'un média venu du réseau, et ce qui ne se garde pas (#9478, #26356).
+    var keeping = MediaKeepLedger()
     /// Avance à chaque effacement : un décodage commencé avant ne garde pas son image après.
     var erasures = 0
 
@@ -188,7 +186,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         DecodedBitmapStore.removeAll()
         memoryCache.removeAllObjects()
         fileTimestamps.removeAll()
-        transientKeys.removeAll()
+        keeping = MediaKeepLedger()
         // Le sidecar `.pins.json` part avec le dossier — vider aussi le
         // registre en mémoire, sinon des pins fantômes seraient re-persistés
         // au prochain `pin()` (logout multi-compte).
@@ -212,7 +210,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         }
         cacheInMemory(data, fileKey: fileKey)
         fileTimestamps[fileKey] = Date()
-        transientKeys.remove(fileKey)
+        keeping.admit(fileKey)
 
         // E1 — auto-trigger eviction when the latest write may have
         // pushed the cache over `CachePolicy.storageLocation.maxBytes`.
@@ -449,7 +447,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// par `store(_:for:)`, réservé aux octets produits localement.
     @discardableResult
     public func store(_ data: Data, for key: String, honoring response: URLResponse?) async -> Bool {
-        guard MediaCacheDirective(response: response).mayPersist else {
+        guard keeping.mayPersist(response, as: Self.fileKey(for: key)) else {
             await refuseStorage(for: key)
             return false
         }
@@ -679,7 +677,7 @@ public actor DiskCacheStore: ReadableCacheStore {
             // persists to disk inside the task.
             let data = try await networkData(for: urlString, url: url)
             guard let image = await DecodedBitmapStore.decoded(data: data, maxPixelSize: decodePixelSize) else { return nil }
-            if !transientKeys.contains(fileKey), erasures == erasuresBefore {
+            if !keeping.refuses(fileKey), erasures == erasuresBefore {
                 DecodedBitmapStore.insertWithinBudget(image, key: cacheKey as String)
             }
             return image
