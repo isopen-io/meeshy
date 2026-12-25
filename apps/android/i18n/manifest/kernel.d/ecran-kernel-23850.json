@@ -292,11 +292,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "kernel.setup.close",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "kernel.setup.code.digitsHint",
           "status": "adopted"
         },
@@ -318,11 +313,6 @@
         {
           "catalog": "app",
           "iosKey": "kernel.setup.consent.required",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.consent.title",
           "status": "adopted"
         },
         {
@@ -357,16 +347,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "kernel.setup.interrupted.body",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.interrupted.title",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "kernel.setup.mismatch",
           "status": "adopted"
         },
@@ -388,36 +368,6 @@
         {
           "catalog": "app",
           "iosKey": "kernel.setup.pause48h",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.attempts",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.attempts.detail",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.device",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.device.detail",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.key",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "kernel.setup.promise.key.detail",
           "status": "adopted"
         },
         {

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,7 +70,7 @@ class KernelSetupScreenTest {
     private fun toConfirm(flow: KernelSetupFlow) = toCode(flow).typed(CODE).submitCode(emptyList())
 
     private fun tap(code: String) = code.forEach {
-        compose.onNode(hasContentDescription(it.toString()) and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription(it.toString()) and hasClickAction()).performScrollTo().performClick()
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()

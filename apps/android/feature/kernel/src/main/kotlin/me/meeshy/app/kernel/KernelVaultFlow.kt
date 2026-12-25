@@ -73,7 +73,7 @@ internal fun KernelVaultFlow(
         if (creating) onSettingUp(true) else if (state.phase != KernelPhase.Loading && !recreating) onSettingUp(false)
     }
     if (KernelRootLaw.showsSetup(state.phase, settingUp = creating || recreating)) {
-        KernelSetup(assistant = vault.setup, onCreate = actions.create, onClose = actions.leave)
+        KernelSetup(vault.setup, state, actions)
         return
     }
     when (val phase = state.phase) {

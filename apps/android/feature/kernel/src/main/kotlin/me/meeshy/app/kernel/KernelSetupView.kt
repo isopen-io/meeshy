@@ -1,115 +1,244 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelCodeRejection
-import me.meeshy.core.kernel.screen.KernelCodeRule
-import me.meeshy.core.kernel.screen.KernelConfirmLaw
+import me.meeshy.core.kernel.screen.KernelSetupFlow
 import me.meeshy.core.kernel.screen.KernelSetupStep
-import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelSetupAssistant
+import me.meeshy.core.kernel.vault.KernelVaultState
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
-import me.meeshy.ui.component.kit.MeeshyButtonWidth
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonActivation
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyMeter
+import me.meeshy.ui.component.kit.MeeshyMeterForm
+import me.meeshy.ui.component.kit.MeeshyMeterSize
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyFontSize
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * L'assistant de création du Kernel, miroir resserré de `KernelSetupView` d'iOS : l'accueil et ses trois promesses,
- * le code puis sa confirmation, le consentement « personne ne peut récupérer mon code », puis la création. L'état et la
- * création vivent dans [assistant], tenu par le ViewModel (#23918) : cette vue peut partir et revenir sans rien perdre.
+ * L'assistant de création du Kernel (N0 → N2d), miroir de `KernelSetupView` d'iOS : la présentation, puis cinq étapes
+ * numérotées, une décision par écran, et « Prêt ». L'état et la création vivent dans [assistant], tenu par le ViewModel
+ * (#23918) : cette vue peut partir et revenir sans rien perdre. Le ✕ est à l'hôte, qui a déjà sa barre de titre.
  */
 @Composable
-internal fun KernelSetup(assistant: KernelSetupAssistant, onCreate: suspend (String) -> KernelCreateOutcome, onClose: () -> Unit) {
+internal fun KernelSetup(assistant: KernelSetupAssistant, state: KernelVaultState, actions: KernelFlowActions) {
     val flow by assistant.flow.collectAsStateWithLifecycle()
-    LaunchedEffect(flow.step) {
-        assistant.startCreation(onCreate)
-        if (flow.step == KernelSetupStep.Ready) assistant.finish()
+    val reduce = LocalReduceMotion.current
+    LaunchedEffect(flow.step) { assistant.startCreation(actions.create) }
+    val previousPage = flow.introPage.previous.takeIf { flow.step == KernelSetupStep.Welcome }
+    BackHandler(enabled = flow.canGoBack || previousPage != null) {
+        assistant.update { current -> previousPage?.let(current::showIntroPage) ?: current.back() }
     }
-    when (flow.step) {
-        KernelSetupStep.Welcome, KernelSetupStep.CodeKind -> SetupWelcome(
-            onStart = { assistant.update { it.start().chooseKind(KernelCodeKind.DIGITS).continueFromKind() } },
-            onClose = onClose,
+    Column(modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        SetupHeader(flow, assistant)
+        flow.stepNumber?.let { SetupProgress(it) }
+        AnimatedContent(
+            targetState = flow.step,
+            transitionSpec = { kernelPageTransform(reduce, deeper = depth(targetState) >= depth(initialState)) },
+            modifier = Modifier.weight(1f),
+            label = "kernel-setup",
+        ) { step -> SetupScreen(step, flow, assistant, state, actions) }
+    }
+}
+
+/** L'ordre des écrans : il dit seulement de quel côté la page suivante arrive. */
+private fun depth(step: KernelSetupStep): Int = when (step) {
+    KernelSetupStep.Welcome -> 0
+    KernelSetupStep.CodeKind -> 1
+    KernelSetupStep.CreateCode -> 2
+    KernelSetupStep.ConfirmCode -> 3
+    KernelSetupStep.Consent -> 4
+    KernelSetupStep.Categories -> 5
+    is KernelSetupStep.CategoryCode -> 6 + 2 * step.category.ordinal
+    is KernelSetupStep.CategoryConfirm -> 7 + 2 * step.category.ordinal
+    KernelSetupStep.Interrupted, KernelSetupStep.Creating -> 20
+    KernelSetupStep.OwnCodesPending -> 21
+    KernelSetupStep.Ready -> 22
+}
+
+@Composable
+private fun SetupScreen(step: KernelSetupStep, flow: KernelSetupFlow, assistant: KernelSetupAssistant, state: KernelVaultState, actions: KernelFlowActions) {
+    val owner = kernelSetupOwner()
+    when (step) {
+        KernelSetupStep.Welcome -> KernelIntroView(
+            page = flow.introPage,
+            alertsByMail = owner.alertAddress != null,
+            onSelect = { page -> assistant.update { it.showIntroPage(page) } },
+            onContinue = { assistant.update { it.continueIntro() } },
         )
-        KernelSetupStep.CreateCode -> SetupCreateCode(assistant)
-        KernelSetupStep.ConfirmCode -> SetupConfirmCode(flow.mismatch, assistant)
-        KernelSetupStep.Consent, KernelSetupStep.Categories, KernelSetupStep.Interrupted -> {
-            val failed = flow.step == KernelSetupStep.Interrupted
-            SetupConsent(
-                failed = failed,
-                onConfirm = { assistant.update { if (failed) it.retry() else it.accept(true).acceptConsent().skipCategories() } },
-                onRestart = { assistant.update { it.restart() } },
+        KernelSetupStep.CodeKind -> KernelSetupKindChoice(
+            kind = flow.kind,
+            onChoose = { kind -> assistant.update { it.chooseKind(kind) } },
+            onContinue = { assistant.update { it.continueFromKind() } },
+        )
+        KernelSetupStep.CreateCode -> KernelSetupCreateCode(flow, owner.personalWords, assistant)
+        KernelSetupStep.ConfirmCode -> KernelSetupConfirmCode(flow, assistant)
+        KernelSetupStep.Consent -> KernelSetupConsent(
+            accepted = flow.acceptedNoRecovery,
+            alertAddress = owner.alertAddress,
+            onAccept = { accepted -> assistant.update { it.accept(accepted) } },
+            onContinue = { assistant.update { it.acceptConsent() } },
+        )
+        KernelSetupStep.Categories -> KernelSetupCategories(flow.ownCode, assistant)
+        is KernelSetupStep.CategoryCode -> KernelSetupCategoryCode(step.category, flow.mismatch, assistant)
+        is KernelSetupStep.CategoryConfirm -> KernelSetupCategoryConfirm(step.category, assistant)
+        KernelSetupStep.Creating -> KernelSetupCreating()
+        KernelSetupStep.Ready -> KernelSetupReady(flow.appliedOwn, onOpen = assistant::finish)
+        KernelSetupStep.Interrupted -> KernelSetupInterrupted(
+            onRetry = { assistant.update { it.retry() } },
+            onLater = {
+                assistant.finish()
+                actions.leave()
+            },
+        )
+        KernelSetupStep.OwnCodesPending -> KernelSetupOwnCodesPending(flow.categoryCodes.keys, state, assistant, actions.unlock)
+    }
+}
+
+/** Retour, titre, et un (i) dont l'explication se déplie dessous ; sur la présentation, « Passer » à la place du (i). */
+@Composable
+private fun SetupHeader(flow: KernelSetupFlow, assistant: KernelSetupAssistant) {
+    var explaining by remember(flow.step) { mutableStateOf(false) }
+    val reduce = LocalReduceMotion.current
+    val explanation = explanationOf(flow.step)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        modifier = Modifier.fillMaxWidth().heightIn(min = HEADER_SIDE).padding(horizontal = MeeshySpacing.lg),
+    ) {
+        Box(modifier = Modifier.widthIn(min = HEADER_SIDE)) {
+            if (flow.canGoBack) {
+                MeeshyGlassButton(
+                    icon = MeeshyIcons.ChevronBackward,
+                    label = stringResource(R.string.kernel_setup_back),
+                    onClick = { assistant.update { it.back() } },
+                    size = MeeshyGlassButtonSize.S36,
+                    tone = MeeshyGlassTone.Theme,
+                )
+            }
+        }
+        SetupTitle(isShown = flow.stepNumber != null, modifier = Modifier.weight(1f))
+        if (explanation != null) {
+            MeeshyGlassButton(
+                icon = if (explaining) MeeshyIcons.InfoFilled else MeeshyIcons.Info,
+                label = stringResource(R.string.kernel_setup_info),
+                onClick = { explaining = !explaining },
+                size = MeeshyGlassButtonSize.S36,
+                activation = MeeshyGlassButtonActivation.Expanded(explaining),
+                tone = MeeshyGlassTone.Theme,
+            )
+        } else if (flow.introPage.next != null) {
+            MeeshyButton(
+                title = stringResource(R.string.kernel_intro_skip),
+                onClick = { assistant.update { it.start() } },
+                kind = MeeshyButtonKind.Text,
+                size = MeeshyButtonSize.S36,
             )
         }
-        else -> KernelLoading(stringResource(R.string.kernel_setup_creating))
+    }
+    AnimatedVisibility(
+        visible = explaining,
+        enter = expandVertically(meeshySpec(reduce, MeeshyMotion.springDefault())) + fadeIn(meeshySpec(reduce, MeeshyMotion.springDefault())),
+        exit = shrinkVertically(meeshySpec(reduce, MeeshyMotion.springDefault())) + fadeOut(meeshySpec(reduce, MeeshyMotion.springDefault())),
+    ) {
+        Text(
+            text = explanation.orEmpty(),
+            fontSize = MeeshyFontSize.subhead,
+            color = MeeshyTheme.tokens.textSecondary,
+            modifier = Modifier.fillMaxWidth().padding(start = MeeshySpacing.lg, end = MeeshySpacing.lg, bottom = MeeshySpacing.sm),
+        )
     }
 }
 
+private val HEADER_SIDE = 48.dp
+
+/** Hors des étapes numérotées, la barre de l'hôte dit déjà où l'on est. */
 @Composable
-private fun SetupCreateCode(assistant: KernelSetupAssistant) {
-    var refusal by remember { mutableStateOf<KernelCodeRejection?>(null) }
-    var refusals by remember { mutableIntStateOf(0) }
-    KernelPinPad(
-        title = stringResource(R.string.kernel_setup_code_title),
-        subtitle = stringResource(R.string.kernel_setup_code_digitsHint),
-        warning = refusal?.let { rejectionLine(it) },
-        rejection = refusals,
-        allowsAlphanumeric = false,
-        modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
-            refusal = KernelCodeRule.rejection(code)
-            if (refusal == null) assistant.update { it.typed(code).submitCode(emptyList()) } else refusals += 1
-        },
-    )
+private fun SetupTitle(isShown: Boolean, modifier: Modifier) {
+    Box(contentAlignment = Alignment.Center, modifier = modifier) {
+        if (isShown) {
+            Text(
+                text = stringResource(R.string.kernel_setup_title),
+                fontSize = MeeshyFontSize.headline,
+                fontWeight = FontWeight.SemiBold,
+                color = MeeshyTheme.tokens.textPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+    }
 }
 
+/** Nulle sur la présentation : ses pages SONT l'explication. */
 @Composable
-private fun SetupConfirmCode(mismatch: Boolean, assistant: KernelSetupAssistant) {
-    var refusals by remember { mutableIntStateOf(0) }
-    KernelPinPad(
-        title = stringResource(R.string.kernel_setup_confirm_title),
-        subtitle = stringResource(R.string.kernel_setup_confirm_hint),
-        warning = if (mismatch) stringResource(R.string.kernel_setup_mismatch) else null,
-        rejection = refusals,
-        allowsAlphanumeric = false,
-        modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
-            assistant.update { it.confirm(code) }
-            if (assistant.flow.value.mismatch) refusals += 1
-        },
+private fun explanationOf(step: KernelSetupStep): String? = when (step) {
+    KernelSetupStep.Welcome -> null
+    KernelSetupStep.CodeKind -> R.string.kernel_setup_info_kind
+    KernelSetupStep.CreateCode, is KernelSetupStep.CategoryCode -> R.string.kernel_setup_info_code
+    KernelSetupStep.ConfirmCode, is KernelSetupStep.CategoryConfirm -> R.string.kernel_setup_info_confirm
+    KernelSetupStep.Consent -> R.string.kernel_setup_info_consent
+    KernelSetupStep.Categories -> R.string.kernel_setup_info_categories
+    KernelSetupStep.Creating, KernelSetupStep.Ready -> R.string.kernel_setup_info_ready
+    KernelSetupStep.OwnCodesPending -> R.string.kernel_setup_info_pending
+    KernelSetupStep.Interrupted -> R.string.kernel_setup_info_interrupted
+}?.let { stringResource(it) }
+
+/** La barre « Étape n sur 5 ». */
+@Composable
+private fun SetupProgress(step: Int) {
+    val line = stringResource(R.string.kernel_setup_step, step, KernelSetupFlow.TOTAL_STEPS)
+    MeeshyMeter(
+        value = step.toDouble(),
+        total = KernelSetupFlow.TOTAL_STEPS.toDouble(),
+        label = stringResource(R.string.kernel_setup_title),
+        form = MeeshyMeterForm.Stepped(KernelSetupFlow.TOTAL_STEPS),
+        size = MeeshyMeterSize.S5,
+        spokenValue = line,
+        startCaption = line,
+        modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
     )
 }
 
@@ -123,98 +252,3 @@ internal fun rejectionLine(reason: KernelCodeRejection): String = stringResource
         KernelCodeRejection.MISMATCH -> R.string.kernel_setup_mismatch
     },
 )
-
-@Composable
-private fun SetupWelcome(onStart: () -> Unit, onClose: () -> Unit) {
-    SetupColumn {
-        Icon(MeeshyIcons.LockFilled, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(56.dp))
-        SetupTitle(stringResource(R.string.kernel_setup_welcome_title))
-        SetupBody(stringResource(R.string.kernel_setup_welcome_body))
-        Promise(MeeshyIcons.Lock, stringResource(R.string.kernel_setup_promise_device), stringResource(R.string.kernel_setup_promise_device_detail))
-        Promise(MeeshyIcons.LockOpen, stringResource(R.string.kernel_setup_promise_key), stringResource(R.string.kernel_setup_promise_key_detail))
-        Promise(MeeshyIcons.Warning, stringResource(R.string.kernel_setup_promise_attempts), stringResource(R.string.kernel_setup_promise_attempts_detail))
-        MeeshyButton(title = stringResource(R.string.kernel_setup_createMine), onClick = onStart, width = MeeshyButtonWidth.Fill)
-        MeeshyButton(title = stringResource(R.string.kernel_setup_close), onClick = onClose, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
-    }
-}
-
-@Composable
-internal fun SetupConsent(failed: Boolean, onConfirm: () -> Unit, onRestart: () -> Unit) {
-    var understood by remember { mutableStateOf(false) }
-    var submitted by remember { mutableStateOf(false) }
-    val mayCreate = KernelConfirmLaw.mayCreate(understood, submitted)
-    SetupColumn {
-        SetupTitle(stringResource(R.string.kernel_setup_consent_title))
-        Promise(MeeshyIcons.Warning, stringResource(R.string.kernel_setup_forgot_title), stringResource(R.string.kernel_setup_forgot_detail))
-        SetupBody(stringResource(R.string.kernel_setup_info_consent))
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(value = understood, role = Role.Checkbox, onValueChange = { understood = it })
-                .padding(vertical = MeeshySpacing.sm),
-        ) {
-            Icon(
-                if (understood) MeeshyIcons.CheckBoxChecked else MeeshyIcons.CheckBoxBlank,
-                contentDescription = null,
-                tint = if (understood) MeeshyPalette.Indigo500 else MeeshyTheme.tokens.textMuted,
-            )
-            Text(text = stringResource(R.string.kernel_setup_noRecovery), style = MaterialTheme.typography.bodyMedium, color = MeeshyTheme.tokens.textPrimary)
-        }
-        if (failed) {
-            SetupBody(stringResource(R.string.kernel_setup_interrupted_title), color = MeeshyPalette.Error)
-            SetupBody(stringResource(R.string.kernel_setup_interrupted_body))
-        }
-        MeeshyButton(
-            title = stringResource(if (failed) R.string.kernel_setup_retry else R.string.kernel_setup_continue),
-            onClick = {
-                if (KernelConfirmLaw.mayCreate(understood, submitted)) {
-                    submitted = true
-                    onConfirm()
-                }
-            },
-            width = MeeshyButtonWidth.Fill,
-            enabled = mayCreate,
-            disabledReason = if (understood) null else stringResource(R.string.kernel_setup_consent_required),
-        )
-        MeeshyButton(title = stringResource(R.string.kernel_setup_restart), onClick = onRestart, kind = MeeshyButtonKind.Text, width = MeeshyButtonWidth.Fill)
-    }
-}
-
-@Composable
-private fun Promise(icon: ImageVector, title: String, detail: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), modifier = Modifier.fillMaxWidth()) {
-        Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500)
-        Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
-            Text(text = detail, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun SetupColumn(content: @Composable () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MeeshySpacing.xxl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
-    ) { content() }
-}
-
-@Composable
-private fun SetupTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-        color = MeeshyTheme.tokens.textPrimary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.semantics { heading() },
-    )
-}
-
-@Composable
-private fun SetupBody(text: String, color: androidx.compose.ui.graphics.Color = MeeshyTheme.tokens.textSecondary) {
-    Text(text = text, style = MaterialTheme.typography.bodyMedium, color = color, textAlign = TextAlign.Center)
-}

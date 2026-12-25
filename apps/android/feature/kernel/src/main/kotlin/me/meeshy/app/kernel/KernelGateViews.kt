@@ -172,7 +172,7 @@ private fun warningLine(warning: KernelUnlockWarning): String = when (warning) {
 
 /** La durée d'une pause, dans les mots de l'assistant : 1 h, 12 h, 48 h. */
 @Composable
-private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
+internal fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
     1L -> stringResource(R.string.kernel_setup_pause1h)
     12L -> stringResource(R.string.kernel_setup_pause12h)
     48L -> stringResource(R.string.kernel_setup_pause48h)

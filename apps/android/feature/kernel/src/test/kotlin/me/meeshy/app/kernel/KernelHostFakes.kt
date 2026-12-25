@@ -55,6 +55,10 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var unlockRetryAt: String? = null
     /** Posée, chaque relecture d'état lève cette erreur, comme un appareil hors ligne. */
     @Volatile var statusFailure: Exception? = null
+    /** Posée, aucun code de dossier ne s'enregistre (#23876). */
+    @Volatile var codeFailure: Exception? = null
+    /** Posée, la création échoue avant d'arriver au serveur. */
+    @Volatile var setupFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
     val revoked = CopyOnWriteArrayList<String>()
     @Volatile private var held: CompletableDeferred<Unit>? = null
@@ -95,7 +99,10 @@ internal class HostGateway : KernelServiceProviding {
     override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? =
         KernelCodeTrial(wrappedKey, loginResponse = registrationRecord, trialToken = "trial")
 
-    override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response")
+    override suspend fun setupStart(registrationRequest: String): KernelSetupStarted {
+        setupFailure?.let { throw it }
+        return KernelSetupStarted("setup-response")
+    }
 
     override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
         hasVault = true
@@ -123,8 +130,10 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?) =
-        status()
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
+        codeFailure?.let { throw it }
+        return status()
+    }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String) =
         KernelService.CreatedItem(clientItemId, isCommitted = true)
