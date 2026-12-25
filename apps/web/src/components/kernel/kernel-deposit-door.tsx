@@ -30,13 +30,16 @@ export type KernelDepositLot = {
   readonly onCode: (rest: readonly KernelKeepItem[], kept: readonly KernelCategory[]) => void;
 };
 
+/** Sans ce qu'on a écarté depuis. */
+const stillWanted = (claim: KernelKeepClaim, items: readonly KernelKeepItem[]): readonly KernelKeepItem[] => items.filter(({ id }) => !claim.signal(id).aborted);
+
 /**
  * L'ajout sans code (#25160), sans feuille. `true` : le lot est pris, il n'y a rien à montrer. `false` : le code. Il ne tient
  * aucune clé du coffre : masquer l'onglet ou verrouiller le Kernel ne l'arrêtent pas, seul le compte qui sort l'arrête.
  * Fermer l'onglet le perd : le reprendre demanderait de garder du clair.
  */
 export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
-  const { session, depositor, owner, choose, onBusy } = lot;
+  const { session, depositor, owner, choose, onBusy, onCode } = lot;
   const claim = session.leftover.claim(lot.items);
   if (claim.items.length === 0) {
     if (lot.items.length > 0) onBusy();
@@ -48,11 +51,22 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
     const started = items.flatMap(({ held }) => (held !== undefined && isHeld(held.incoming) ? [held.incoming.provenance.current()] : []));
     const decision = await depositor.decide(folders, started);
     if (session.account() !== owner) return true;
-    if (decision.kind === 'code') {
+    const wanted = stillWanted(claim, items);
+    if (wanted.length === 0) {
+      claim.end();
+      return true;
+    }
+    if (decision.kind === 'code' && wanted.length === items.length) {
       claim.end();
       return false;
     }
-    const chosen = choose === null ? items : await choose(items);
+    const chosen = choose === null ? wanted : await choose(wanted);
+    if (decision.kind === 'code') {
+      const rest = stillWanted(claim, chosen ?? []);
+      claim.end();
+      if (rest.length > 0 && session.account() === owner) onCode(rest, []);
+      return true;
+    }
     claim.end(items.filter((item) => chosen?.includes(item) !== true).map(({ id }) => id));
     if (chosen !== null && session.account() === owner) void depositAll(lot, claim, chosen, decision.pin);
     return true;
@@ -65,16 +79,15 @@ export async function keepWithoutCode(lot: KernelDepositLot): Promise<boolean> {
 async function depositAll({ session, depositor, owner, onEnd, onCode }: KernelDepositLot, claim: KernelKeepClaim, items: readonly KernelKeepItem[], pin: Parameters<KernelDepositor['deposit']>[1]): Promise<void> {
   const stopWatching = session.watchAccount((account) => (account === owner ? undefined : claim.stop()));
   const kept: KernelCategory[] = [];
-  const wanted = (rest: readonly KernelKeepItem[]): readonly KernelKeepItem[] => rest.filter(({ id }) => !claim.signal(id).aborted);
   const finish = (reason: KernelKeepEnd['reason'], left: readonly KernelKeepItem[]): void => {
-    const rest = wanted(left);
+    const rest = stillWanted(claim, left);
     session.leftover.put(rest);
     claim.end();
     if (kept.length + rest.length > 0) onEnd({ reason: rest.length === 0 ? 'kept' : reason, kept, rest });
   };
   /** `isDoubtful` : la passerelle l'a peut-être gardé. Le reliquat le tient, feuille du code fermée ou non. */
   const askCode = (left: readonly KernelKeepItem[], isDoubtful: boolean): void => {
-    const rest = wanted(left);
+    const rest = stillWanted(claim, left);
     if (kept.length > 0 || isDoubtful) session.leftover.put(rest);
     claim.end();
     onCode(rest, kept);

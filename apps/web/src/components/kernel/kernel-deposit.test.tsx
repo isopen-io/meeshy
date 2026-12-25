@@ -9,6 +9,7 @@ import type { KernelResponse } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
+import { idleFetch } from '@/lib/media/idle-fetch';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
@@ -16,6 +17,7 @@ import { kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-
 
 import { chooseWhatToKeep, keepWithoutCode, type KernelDepositLot } from './kernel-deposit-door';
 import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelCodeOnce, KernelUnreadableDeposits } from './kernel-deposit-parts';
+import { keepEndPill, readMedia } from './kernel-keep-door';
 import { KernelTextProvider } from './kernel-parts';
 
 const mounter = createActMounter();
@@ -212,6 +214,39 @@ describe('garder sans code (#25160)', () => {
     await d.keep([itemOf(async () => photo())]);
     await until('un geste neuf', () => d.seen.ends.length === 1);
     expect(d.seen.ends[0]?.reason).toBe('kept');
+  });
+
+  test('« Écarter » pendant que le statut se lit, le code exigé : la feuille ne s’ouvre que pour ce qui reste', async () => {
+    const d = await door();
+    const { gateway } = d.bench;
+    /** Le réglage vient d'être activé ailleurs, et le reliquat s'écarte avant que le statut ne le dise. */
+    const discardedMeanwhile = (items: readonly KernelKeepItem[]): Promise<boolean> => {
+      gateway.answer('/api/v1/me/kernel', async () => {
+        d.leftover.clear();
+        return gateway.refuse(503, '');
+      });
+      return d.keep(items);
+    };
+    d.leftover.put([itemOf(async () => photo())]);
+    expect([await discardedMeanwhile(d.leftover.store.getState()), d.seen.code, d.seen.ends]).toEqual([true, [], []]);
+    d.leftover.put([itemOf(async () => photo())]);
+    expect(await discardedMeanwhile([...d.leftover.store.getState(), itemOf(async () => photo('soir.jpg'), 'm2')])).toBe(true);
+    expect(d.seen.code.map((rest) => rest.map(({ id }) => id))).toEqual([['m2']]);
+    expect([d.seen.keptBefore, d.leftover.underWay.getState().size]).toEqual([[[]], 0]);
+  });
+
+  test('le téléchargement se fige : le média va au reliquat, et se reprend', async () => {
+    const d = await door();
+    const frozen: typeof fetch = (async () => new Response(new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array([1])) }), { headers: { 'Content-Length': '9' } })) as unknown as typeof fetch;
+    const media = { id: 'm1', fileUrl: 'https://media.invalid/a.jpg', mimeType: 'image/jpeg', originalName: 'plage.jpg' };
+    let turn = 0;
+    await d.keep([itemOf((signal) => (turn++ === 0 ? readMedia(media, 'conversation', signal, idleFetch(30, frozen)) : Promise.resolve(photo())))]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    expect([d.seen.ends[0]?.reason, d.leftover.store.getState().map(({ id }) => id), d.leftover.underWay.getState().size]).toEqual(['offline', ['m1'], 0]);
+    expect(keepEndPill(d.seen.ends[0]!, kernelTextOf('fr'), () => undefined).action?.label).toBe('Réessayer');
+    await d.keep(d.leftover.store.getState());
+    await until('gardé', () => d.seen.ends.length === 2);
+    expect(d.bench.gateway.items.size).toBe(1);
   });
 
   test('ce qui vient d’être gardé se relit dans le Kernel ouvert', async () => {

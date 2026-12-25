@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 
+import { currentCredential } from '@/lib/api/client';
 import { kernelTextOf, loadKernelCatalog, type KernelText } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceFile } from '@/lib/kernel/device-file';
@@ -9,6 +10,7 @@ import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
 import type { KernelCategory } from '@/lib/kernel/kernel-wire';
+import { idleFetch, type IdleFetch } from '@/lib/media/idle-fetch';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
 import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
@@ -18,10 +20,13 @@ import { problemText, TAB_NAMES } from './kernel-parts';
 import { KernelKeepSheet, type KernelKeepSheetProps } from './kernel-keep-sheet';
 import { useKernelAccount } from './use-kernel-account';
 
+/** Aucun octet reçu pendant ce temps : le téléchargement est figé. Le média se reprend. */
+const STALLED_MS = 60_000;
+
 /** Le média en mémoire seulement, jusqu'à son chiffrement : jamais un fichier, jamais un cache. */
-async function readMedia(media: SavableMedia, source: KernelKeepSource, signal: AbortSignal): Promise<KernelIncoming | KernelProblem> {
-  const fetched = await fetchPiece(media, { signal, cache: 'no-store' });
-  if (fetched.status === 'failed') return fetched.notice === 'media.viewer.offline' ? 'offline' : 'generic';
+export async function readMedia(media: SavableMedia, source: KernelKeepSource, signal: AbortSignal, { fetchImpl, isStalled }: IdleFetch = idleFetch(STALLED_MS)): Promise<KernelIncoming | KernelProblem> {
+  const fetched = await fetchPiece(media, { signal, cache: 'no-store', deps: { fetchImpl, credential: currentCredential } });
+  if (fetched.status === 'failed') return isStalled() || fetched.notice === 'media.viewer.offline' ? 'offline' : 'generic';
   const type = media.mimeType === '' ? fetched.blob.type : media.mimeType;
   return deviceFile(new File([fetched.blob], fetched.fileName, { type }), source);
 }
@@ -75,11 +80,11 @@ async function openSheet(items: readonly KernelKeepItem[], owner: string | null,
     });
   const busy = (): void => showFeedbackPill({ id: `kernel-keep:${crypto.randomUUID()}`, kind: 'warning', message: text.say('kernel.web.sending') });
   const touched = shown === undefined || items.length < 2 ? undefined : items[shown];
-  /** Le média touché part déjà avec un autre lot : la question ne se pose plus. */
+  /** Le média touché part déjà avec un autre lot, ou vient d'être écarté : la question ne se pose plus. */
   const choose = async (offered: readonly KernelKeepItem[]): Promise<readonly KernelKeepItem[] | null> => {
     const at = offered.findIndex(({ id }) => id === touched?.id);
     if (at >= 0) return offered.length === 1 ? offered : chooseWhatToKeep(offered, at, text);
-    busy();
+    if (touched !== undefined && kernelSession.leftover.underWay.getState().has(touched.id)) busy();
     return null;
   };
   const isTaken =
