@@ -25,7 +25,6 @@ struct ConversationBackgroundView: View {
     let drift: AppearanceTileDriftSource?
 
     @State private var appearance: ConversationAppearance?
-    @State private var photo: ConversationBackgroundPhoto?
     /// Les pièces disparues, refusées ou chiffrées sans clé : le fond du type les remplace. Un verdict tardif
     /// nomme SA pièce, il ne touche pas le fond qui l'a remplacée.
     @State private var unreadablePieces: Set<String> = []
@@ -130,70 +129,23 @@ struct ConversationBackgroundView: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         case .photo(let attachmentId, let veil, let blur):
-            photoLayer(attachmentId: attachmentId, veil: veil, blur: blur)
+            pieceLayer(attachmentId, isVideo: false, veil: veil, blur: blur)
         case .video(let attachmentId, let veil, let blur):
-            ConversationBackgroundVideoLayer(
-                attachmentId: attachmentId,
-                veil: ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency),
-                blur: blur,
-                isDark: isDark,
-                isStill: decorationSuspended,
-                knownAttachment: knownAttachment,
-                onImageFailure: { settleFailedLoad(attachmentId: attachmentId) },
-                onUnreadable: { unreadablePieces.insert(attachmentId) }
-            )
-            .id(attachmentId)
+            pieceLayer(attachmentId, isVideo: true, veil: veil, blur: blur)
         }
     }
 
-    private func photoLayer(attachmentId: String, veil: Double, blur: Int) -> some View {
-        ZStack {
-            MeeshyColors.backgroundPrimary(isDark: isDark)
-            if let photo {
-                // La photo REMPLIT le cadre proposé sans l'agrandir : un `scaledToFill` posé à même le
-                // ZStack lui donnerait la taille de l'image, et le fil se décalerait avec lui.
-                Color.clear
-                    .overlay {
-                        ProgressiveCachedImage(
-                            thumbHash: photo.thumbHash,
-                            thumbnailUrl: photo.thumbnailUrl,
-                            fullUrl: photo.fullUrl,
-                            autoLoad: true,
-                            onFullImageFailure: { settleFailedLoad(attachmentId: attachmentId) }
-                        ) {
-                            Color.clear
-                        }
-                        .scaledToFill()
-                        .blur(radius: CGFloat(blur))
-                    }
-                    .clipped()
-            }
-            MeeshyColors.backgroundPrimary(isDark: isDark)
-                .opacity(ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency))
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .task(id: attachmentId) {
-            if ConversationBackgroundPhotoVerdict.source(for: knownAttachment(attachmentId)) == .needsDeviceKey {
-                photo = nil
-                unreadablePieces.insert(attachmentId)
-                return
-            }
-            photo = ConversationBackgroundPhoto.resolve(
-                attachmentId: attachmentId,
-                known: knownAttachment(attachmentId),
-                remembered: ConversationBackgroundPhotoMemory().photo(for: attachmentId),
-                serverOrigin: MeeshyConfig.shared.serverOrigin
-            )
-        }
-    }
-
-    /// Une panne passagère garde la dernière image ; seule une pièce disparue, refusée ou chiffrée
-    /// rend Signature.
-    private func settleFailedLoad(attachmentId: String) {
-        Task {
-            guard await ConversationBackgroundPhotoProbe.live.fallsBackToSignature(attachmentId: attachmentId) else { return }
-            unreadablePieces.insert(attachmentId)
-        }
+    private func pieceLayer(_ attachmentId: String, isVideo: Bool, veil: Double, blur: Int) -> some View {
+        ConversationBackgroundPieceLayer(
+            attachmentId: attachmentId,
+            isVideo: isVideo,
+            veil: ConversationBackgroundResolution.effectiveVeil(veil, reduceTransparency: reduceTransparency),
+            blur: blur,
+            isDark: isDark,
+            isStill: decorationSuspended,
+            knownAttachment: knownAttachment,
+            onUnreadable: { unreadablePieces.insert(attachmentId) }
+        )
+        .id(attachmentId)
     }
 }

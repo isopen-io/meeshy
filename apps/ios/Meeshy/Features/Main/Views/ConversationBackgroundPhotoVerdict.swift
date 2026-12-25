@@ -47,36 +47,29 @@ nonisolated enum ConversationBackgroundPhotoVerdict: Equatable {
     }
 }
 
-/// Interroge les métadonnées de la pièce (appartenance vérifiée à chaque lecture) pour savoir
-/// si l'échec d'un chargement d'image est une disparition, un chiffré sans clé, ou une panne.
+/// Lit la fiche de la pièce (appartenance vérifiée à chaque lecture) : son adresse fraîche, une disparition, un
+/// chiffré sans clé, ou une panne.
 nonisolated struct ConversationBackgroundPhotoProbe: Sendable {
-    private nonisolated struct Metadata: Decodable {
-        nonisolated struct Attachment: Decodable { let isEncrypted: Bool? }
-        let attachment: Attachment
-    }
+    private let fetch: @Sendable @concurrent (String) async throws -> ConversationBackgroundPieceCard
 
-    /// Rend `isEncrypted` de la pièce ; lève l'erreur du réseau telle quelle.
-    private let fetchIsEncrypted: @Sendable @concurrent (String) async throws -> Bool
-
-    init(fetchIsEncrypted: @escaping @Sendable @concurrent (String) async throws -> Bool) {
-        self.fetchIsEncrypted = fetchIsEncrypted
+    init(fetch: @escaping @Sendable @concurrent (String) async throws -> ConversationBackgroundPieceCard) {
+        self.fetch = fetch
     }
 
     static let live = ConversationBackgroundPhotoProbe { attachmentId in
-        let response: APIResponse<Metadata> = try await APIClient.shared.request(
+        let response: APIResponse<ConversationBackgroundPieceCard> = try await APIClient.shared.request(
             AttachmentsEndpoint.byAttachmentIdMetadata(attachmentId: attachmentId),
             method: "GET", body: nil, queryItems: nil
         )
-        return response.data.attachment.isEncrypted == true
+        return response.data
     }
 
-    /// Signature si la pièce a disparu ou est refusée, ou si elle est chiffrée (une pièce hors de la
-    /// fenêtre chargée du fil n'est connue qu'ici) ; toute autre panne garde la dernière photo.
-    func fallsBackToSignature(attachmentId: String) async -> Bool {
+    func ask(_ attachmentId: String) async -> ConversationBackgroundPieceAnswer {
         do {
-            return try await fetchIsEncrypted(attachmentId)
+            guard let piece = try await fetch(attachmentId).piece else { return .gone }
+            return .fresh(piece)
         } catch {
-            return ConversationBackgroundPhotoVerdict.of(error) == .gone
+            return ConversationBackgroundPhotoVerdict.of(error) == .gone ? .gone : .unavailable
         }
     }
 }
