@@ -129,8 +129,9 @@ const rebuildsPreviews = (entry: OutboxEntry): boolean =>
 const placesOf = (attachments: readonly Attachment[]): readonly Attachment[] =>
   attachments.map((preview) => (preview.fileUrl.startsWith('blob:') ? { ...preview, fileUrl: '' } : preview));
 
-const revivedPieces = ({ message, upload }: OutboxEntry): Pick<OutboxEntry['message'], 'attachments'> => {
-  if (upload !== undefined && upload.files.length > 0) return { attachments: upload.files.map(attachmentPreviewOf) };
+const revivedPieces = (entry: OutboxEntry): Pick<OutboxEntry['message'], 'attachments'> => {
+  const { message, upload } = entry;
+  if (upload !== undefined && rebuildsPreviews(entry)) return { attachments: upload.files.map(attachmentPreviewOf) };
   return message.attachments === undefined ? {} : { attachments: placesOf(message.attachments) };
 };
 
@@ -193,19 +194,28 @@ const servedClientIds = (data: unknown): readonly string[] => {
   );
 };
 
+/** Les adresses qu'une rangée du fil porte encore : à l'accusé, elle garde l'aperçu local jusqu'à l'écho du serveur. */
+const shownUrls = (data: unknown): ReadonlySet<string> => {
+  const pages = (data as MessagesInfiniteData | undefined)?.pages;
+  if (!Array.isArray(pages)) return new Set();
+  return new Set((pages as MessagesInfiniteData['pages']).flatMap((page) => page.messages.flatMap(({ attachments }) => (attachments ?? []).map(({ fileUrl }) => fileUrl))));
+};
+
 /**
  * LE FIL SERVI FAIT FOI (#24421) — accepté par le serveur, sa réponse perdue avec l'onglet, un envoi revient « non envoyé » alors
  * que son message est dans le fil. Dès que le serveur redit son `clientMessageId`, la file l'oublie.
+ * Son aperçu ne se rend que si le fil ne le montre plus : l'accusé précède souvent l'écho.
  */
 function settleServed(outbox: StoreApi<OutboxState>, data: unknown): void {
   const waiting = Object.entries(outbox.getState().entries).flatMap(([conversationId, entries]) => entries.map(({ message }) => ({ conversationId, message })));
   if (waiting.length === 0) return;
   const served = new Set(servedClientIds(data));
+  const shown = shownUrls(data);
   waiting
     .filter(({ message }) => served.has(message.clientMessageId))
     .forEach(({ conversationId, message }) => {
       outbox.getState().remove(conversationId, message.clientMessageId);
-      (message.attachments ?? []).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
+      (message.attachments ?? []).filter(({ fileUrl }) => !shown.has(fileUrl)).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
     });
 }
 
