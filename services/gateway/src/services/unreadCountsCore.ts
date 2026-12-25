@@ -57,6 +57,7 @@ import {
   withoutCaptureNotices,
 } from "./messaging/captureNoticeVisibility";
 import {
+  unreadCountsBeyondWindow,
   unreadCountsMeasured,
   unreadCountsPartlyProven,
   unreadCountsUnproven,
@@ -112,6 +113,19 @@ const windowAbove = (conversationId: string, floorMs: number | null) => ({
 /** Au-delà, la fenêtre d'un lecteur seul se compte dans la base au lieu de voyager (#26457). */
 const LONE_READER_PAGE = 200;
 
+/** Les messages les plus récents qu'un groupe relit à chaque envoi, quel que soit le retard du dernier membre (#26466). */
+export const UNREAD_WINDOW_ROWS = 1000;
+
+/** Les lecteurs dont le plancher est sous une fenêtre PLEINE : des messages qu'elle n'a pas lus leur manquent. */
+const floorsBeyond = (
+  rows: ReadonlyArray<{ readonly createdAt: Date }>,
+  floors: ReadonlyArray<UnreadFloor>
+): ReadonlySet<string> => {
+  if (floors.length === 1 || rows.length < UNREAD_WINDOW_ROWS) return new Set();
+  const oldestMs = rows.reduce((min, row) => Math.min(min, row.createdAt.getTime()), Infinity);
+  return new Set(floors.filter((f) => f.floorMs === null || f.floorMs < oldestMs).map((f) => f.id));
+};
+
 /**
  * Le même compte pour UN lecteur, sans ramener une ligne : ce qui n'est pas un avis de capture se compte dans la base,
  * les avis se classent un par un. Les deux lectures ne se recouvrent pas, donc un avis écrit entre elles ne compte
@@ -141,7 +155,9 @@ async function countLoneReader(
  * La borne inférieure de la requête est le plancher le PLUS ANCIEN parmi
  * `floors` (un plancher `null` — jamais lu, pas de `joinedAt` — la fait
  * sauter entièrement) : un seul aller-retour base sert tous les appelants,
- * chacun recomptant ensuite sur son propre plancher en mémoire. Un lecteur SEUL
+ * chacun recomptant ensuite sur son propre plancher en mémoire. À plusieurs, la
+ * lecture s'arrête aux `UNREAD_WINDOW_ROWS` messages les plus récents, et le
+ * verdict nomme les lecteurs qui sont plus loin (`beyondWindow`). Un lecteur SEUL
  * n'en lit qu'une page : pleine, sa fenêtre se compte dans la base
  * (`countLoneReader`).
  *
@@ -188,8 +204,8 @@ export async function measureUnreadCounts(
     const rows = (await prisma.message.findMany({
       where: windowAbove(conversationId, minFloorMs),
       select: { id: true, createdAt: true, senderId: true, messageSource: true, messageType: true, expiresAt: true },
-      orderBy: { createdAt: "asc" },
-      ...(lone ? { take: LONE_READER_PAGE } : {}),
+      orderBy: { createdAt: floors.length > 1 ? "desc" : "asc" },
+      take: floors.length > 1 ? UNREAD_WINDOW_ROWS : lone ? LONE_READER_PAGE : undefined,
     })) as Array<{
       id?: string;
       createdAt: Date;
@@ -273,7 +289,8 @@ export async function measureUnreadCounts(
     // `bridge: null`, donc l'effacement du pont chez les deux clients. Les
     // comptes voyagent quand même — le repli d'affichage que `unreadVerdict.ts`
     // promet aux lectures REST, qui jettent le verdict.
-    if (notices.proven) return unreadCountsMeasured(counts);
+    const beyond = floorsBeyond(rows, floors);
+    if (notices.proven) return unreadCountsBeyondWindow(unreadCountsMeasured(counts), beyond);
 
     // Le grain est PAR PLANCHER, et il est exact — pas « tous », qui était le
     // premier jet (audit de #20939, F2). Un candidat ne peut changer le compte
@@ -295,7 +312,8 @@ export async function measureUnreadCounts(
           c.senderId !== f.id &&
           (f.floorMs === null || c.createdAt.getTime() > f.floorMs)
       );
-    return unreadCountsPartlyProven(counts, new Set(floorsToCount.filter(touchedBy).map((f) => f.id)));
+    const proven = unreadCountsPartlyProven(counts, new Set(floorsToCount.filter(touchedBy).map((f) => f.id)));
+    return unreadCountsBeyondWindow(proven, beyond);
   } catch (error) {
     logger.error("[unreadCountsCore] Error computing unread counts", error);
     return unreadCountsUnproven(new Map(floors.map((f) => [f.id, 0])));
