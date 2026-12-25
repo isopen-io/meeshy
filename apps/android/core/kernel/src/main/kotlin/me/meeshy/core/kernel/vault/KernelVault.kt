@@ -454,9 +454,12 @@ public class KernelVault(
 
     // Session, clés
 
-    /** Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. */
+    /**
+     * Une session expirée ici l'est peut-être pas là-bas : on SORT (révocation comprise), jamais un simple oubli. L'état se
+     * relit aussitôt : la sortie change l'époque, et l'opération qui lève n'est alors plus celle qui rendrait la porte.
+     */
     internal fun session(): String = ring.session(clock()) ?: run {
-        leave()
+        screenLeft()
         throw KernelServiceError.SessionRequired
     }
 
@@ -507,6 +510,19 @@ public class KernelVault(
 
     public fun clearError() {
         mutable.update { it.copy(lastError = null) }
+    }
+
+    /**
+     * Le contenu d'un élément, pour la visionneuse. Un échec passe par [handle] : une session que la passerelle ne connaît
+     * plus referme le coffre et relit la porte, au lieu de laisser l'écran attendre (#23916). `null` ⇒ rien à montrer.
+     */
+    public suspend fun read(entry: KernelEntry, progress: (Double) -> Unit = {}): ByteArray? = try {
+        library.content(entry, progress)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        handle(error)
+        null
     }
 
     // Échos, minute des dossiers (K3)

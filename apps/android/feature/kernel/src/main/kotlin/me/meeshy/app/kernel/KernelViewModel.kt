@@ -116,7 +116,7 @@ class KernelViewModel @Inject constructor(
         vault?.library?.loadEntries(category)
     }
 
-    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.library?.content(entry, progress)
+    suspend fun content(entry: KernelEntry, progress: (Double) -> Unit): ByteArray? = vault?.read(entry, progress)
 
     fun delete(entries: List<KernelEntry>): Job = viewModelScope.launch {
         val library = vault?.library ?: return@launch

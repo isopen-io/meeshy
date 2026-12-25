@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
+import me.meeshy.core.kernel.service.KernelServiceError
 import org.junit.Test
 
 class KernelVaultTest {
@@ -114,6 +115,68 @@ class KernelVaultTest {
         assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
         assertThat(gateway.revoked).isNotEmpty()
         assertThat(vault.unlock("1234")).isEqualTo(KernelUnlockOutcome.Opened)
+    }
+
+    @Test
+    fun `une session expirée sur l'appareil rend la porte à la lecture d'un élément, et se révoque`() = runTest {
+        val gateway = FakeGateway()
+        val clock = Clock()
+        val vault = vault(gateway, clock)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+
+        clock.now = AFTER_EXPIRY
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+        assertThat(gateway.revoked).isNotEmpty()
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    @Test
+    fun `une session que la passerelle ne connaît plus rend la porte à la lecture d'un élément`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        gateway.onDownloadPart = { throw KernelServiceError.SessionRequired }
+
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+    }
+
+    @Test
+    fun `une session expirée pendant la relecture d'un dossier rend la porte, jamais un chargement sans fin`() = runTest {
+        val clock = Clock()
+        val vault = vault(clock = clock)
+        vault.create("1234")
+
+        clock.now = AFTER_EXPIRY
+        vault.library.loadEntries(KernelCategory.IMAGE)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isInstanceOf(KernelPhase.Locked::class.java)
+    }
+
+    @Test
+    fun `une panne de lecture se dit et laisse le Kernel ouvert`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("1234")
+        vault.library.add(incoming(ByteArray(300) { 1 }))
+        val entry = vault.library.state.value.entries.getValue(KernelCategory.IMAGE).single()
+        gateway.onDownloadPart = { throw java.io.IOException("coupure") }
+
+        assertThat(vault.read(entry)).isNull()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
+        assertThat(vault.state.value.lastError).isNotNull()
     }
 
     @Test
@@ -245,5 +308,10 @@ class KernelVaultTest {
         assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.PASSWORD)
         assertThat(vault.destroy("pw")).isTrue()
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Intro)
+    }
+
+    private companion object {
+        /** 3000-01-01, après l'échéance que [FakeGateway] accorde. */
+        const val AFTER_EXPIRY = 32_503_680_000_000L
     }
 }
