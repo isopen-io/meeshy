@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.google.common.truth.Truth.assertThat
@@ -70,7 +71,7 @@ class KernelBrowseDetailsTest {
         CompositionLocalProvider(LocalReduceMotion provides true) { MeeshyTheme { content() } }
     }
 
-    private fun openDocuments() = compose.onAllNodes(hasContentDescription("Documents") and hasClickAction()).onFirst().performClick()
+    private fun openDocuments() = compose.onAllNodes(hasContentDescription("Documents") and hasClickAction()).onFirst().performScrollTo().performClick()
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 

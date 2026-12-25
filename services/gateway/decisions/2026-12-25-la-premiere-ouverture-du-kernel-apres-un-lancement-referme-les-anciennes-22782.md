@@ -1,4 +1,4 @@
-# La première ouverture du Kernel après un lancement referme les anciennes (#22782)
+## La première ouverture du Kernel après un lancement referme les anciennes (#22782)
 
 **Contexte.** Quitter le Kernel révoque sa session. Une app tuée avant l'envoi laisse la session ouverte, et son jeton, gardé en mémoire seulement, est perdu : plus personne ne peut la nommer.
 

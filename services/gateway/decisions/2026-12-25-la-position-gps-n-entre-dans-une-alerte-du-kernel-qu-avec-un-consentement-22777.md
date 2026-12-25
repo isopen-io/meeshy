@@ -1,4 +1,4 @@
-# La position GPS n'entre dans une alerte du Kernel qu'avec un consentement (#22777)
+## La position GPS n'entre dans une alerte du Kernel qu'avec un consentement (#22777)
 
 **Contexte.** Les courriels d'alerte portent le lieu déduit de l'adresse IP. La conception (L6) réserve la position précise à qui l'a autorisée pour cet usage.
 
