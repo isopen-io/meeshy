@@ -92,7 +92,7 @@ internal class HostGateway : KernelServiceProviding {
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )
-            destroyedAt != null -> KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = destroyedAt, reason = "REQUEST")
+            destroyedAt != null -> KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = destroyedAt, reason = "USER_REQUEST")
             else -> KernelStatus(state = KernelStatus.State.NO_VAULT)
         }
     }

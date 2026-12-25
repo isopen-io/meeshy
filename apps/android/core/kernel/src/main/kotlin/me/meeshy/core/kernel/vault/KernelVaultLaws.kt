@@ -15,7 +15,7 @@ public sealed interface KernelPhase {
     public data object Intro : KernelPhase
     public data class Locked(val info: KernelLockInfo) : KernelPhase
     public data class PausedUntil(val untilEpochMs: Long, val failures: Int, val interrupted: Boolean = false) : KernelPhase
-    public data class Destroyed(val atEpochMs: Long?, val byFailures: Boolean) : KernelPhase
+    public data class Destroyed(val atEpochMs: Long?, val cause: KernelDestroyCause) : KernelPhase
     public data object Open : KernelPhase
     public data class Failed(val problem: KernelProblem) : KernelPhase
 }
@@ -27,6 +27,19 @@ public data class KernelLockInfo(
     val nextPauseMs: Long,
     val nextFailureDestroys: Boolean,
 )
+
+/** Pourquoi le Kernel a été effacé ; une raison que cette version ne connaît pas ne se prête à personne. */
+public enum class KernelDestroyCause {
+    FAILURES, REQUEST, UNKNOWN;
+
+    public companion object {
+        public fun of(reason: String?): KernelDestroyCause = when (reason) {
+            "FAILURES" -> FAILURES
+            "USER_REQUEST", "EMAIL_LINK" -> REQUEST
+            else -> UNKNOWN
+        }
+    }
+}
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
 public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, FULL, GENERIC }
@@ -64,7 +77,7 @@ public object KernelPhases {
 
     public fun phase(status: KernelStatus, isOpen: Boolean, now: Long): KernelPhase = when (status.state) {
         KernelStatus.State.NO_VAULT -> KernelPhase.Intro
-        KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), byFailures = status.reason == "FAILURES")
+        KernelStatus.State.DESTROYED -> KernelPhase.Destroyed(epochMs(status.destroyedAt), KernelDestroyCause.of(status.reason))
         KernelStatus.State.ACTIVE -> {
             val until = epochMs(status.lockedUntil)
             val retryAt = epochMs(status.unlockRetryAt)

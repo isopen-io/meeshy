@@ -50,6 +50,7 @@ import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.screen.KernelUnlockWarning
 import me.meeshy.core.kernel.screen.KernelVaultDoorLayout
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDestroyCause
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
@@ -305,19 +306,19 @@ internal fun KernelLockout(
     }
 }
 
-/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. */
+/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. Une raison inconnue ne dit que la date. */
 @Composable
-internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: () -> Unit) {
+internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecreate: () -> Unit) {
     GateColumn {
         Icon(MeeshyIcons.DeleteForever, contentDescription = null, tint = MeeshyPalette.Error, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_destroyed_title))
         if (atEpochMs != null) {
             val at = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(atEpochMs))
             GateBody(
-                if (byFailures) {
-                    stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
-                } else {
-                    stringResource(R.string.kernel_destroyed_request, at)
+                when (cause) {
+                    KernelDestroyCause.FAILURES -> stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
+                    KernelDestroyCause.REQUEST -> stringResource(R.string.kernel_destroyed_request, at)
+                    KernelDestroyCause.UNKNOWN -> at
                 },
             )
         }

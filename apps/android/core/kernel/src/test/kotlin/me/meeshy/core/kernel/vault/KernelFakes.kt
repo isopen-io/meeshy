@@ -84,7 +84,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     }
 
     private fun currentStatus(): KernelStatus =
-        if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = "REQUEST") }
+        if (!hasVault) destroyedAt?.let { KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = it, reason = "USER_REQUEST") }
             ?: KernelStatus(state = KernelStatus.State.NO_VAULT)
         else KernelStatus(
             state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures,

@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelSetupStep
+import me.meeshy.core.kernel.vault.KernelDestroyCause
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -87,6 +88,15 @@ class KernelConfirmGatesTest {
         compose.waitForIdle()
 
         assertThat(sent).containsExactly("hunter2")
+    }
+
+    @Test
+    fun `a Kernel erased for an unknown reason is not said to be erased at the person's request`() {
+        compose.setContent { MeeshyTheme { KernelDestroyed(atEpochMs = 1_800_000_000_000L, cause = KernelDestroyCause.UNKNOWN, onRecreate = {}) } }
+
+        compose.onNodeWithText("Your Kernel has been destroyed").assertExists()
+        compose.onNodeWithText("at your request", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("failures", substring = true).assertDoesNotExist()
     }
 
     /** #26091 — rien ne s'efface sans mot de passe : l'écran mène à sa création, et ne redemande pas celui qui n'existe pas. */

@@ -107,7 +107,7 @@ internal fun KernelVaultFlow(
             onDestroyRequest = requestDestroy,
             interrupted = phase.interrupted,
         )
-        is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { onSettingUp(true) })
+        is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.cause, onRecreate = { onSettingUp(true) })
         KernelPhase.Open -> open(requestDestroy)
     }
 }
