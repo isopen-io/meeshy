@@ -49,6 +49,15 @@ export function memoryStore() {
       };
       return { release, started };
     },
+    /** Ce qui se passe pendant que la prochaine part est cherchée. */
+    duringNextHead(meanwhile: () => Promise<unknown>) {
+      const { head } = store;
+      store.head = async (key: string) => {
+        store.head = head;
+        await meanwhile();
+        return head(key);
+      };
+    },
     async write(key: string, object: ObjectBody) { files.set(key, object.body as Buffer); },
     async head(key: string) { return files.has(key) ? { size: files.get(key)!.length, etag: 'e', lastModified: null, contentType: null } : null; },
     async read(key: string) { return files.has(key) ? Readable.from(files.get(key)!) : null; },

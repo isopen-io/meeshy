@@ -302,6 +302,8 @@ export class KernelDepositService {
     if (!(await partsPresent(item))) throw invalid('missing-parts');
     const pair = await this.pairOf(item, item.category as KernelFolder);
     if (pair?.keyId !== item.depositKeyId) throw new KernelServiceError('DEPOSIT_KEY_MISMATCH');
+    // Chercher jusqu'à 512 parts prend du temps : le droit d'écrire se relit au moment de garder.
+    await this.writableItem(userId, itemId, token);
     await settledWrite(this.prisma, (tx) => tx.kernelItem.updateMany({
       where: { id: item.id, vaultId: item.vaultId, epoch: item.epoch, state: 'PENDING', depositTokenHash: item.depositTokenHash },
       data: { state: 'DEPOSITED', committedAt: this.now(), depositTokenHash: null, depositExpiresAt: null },

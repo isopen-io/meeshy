@@ -199,6 +199,17 @@ describeWithMongod('les dépôts du Kernel, sur un MongoDB réel', () => {
     expect(openings).toEqual(Array(15).fill({ start: 200, finish: 200 }));
   });
 
+  it('« code à chaque ajout » activé pendant une validation : le dépôt n’est pas gardé', async () => {
+    const w = await world();
+    const { data } = await w.start('un');
+    await w.part(data.id, data.depositToken);
+    w.store.duringNextHead(async () => {
+      expect((await w.withCode('PUT', '/kernel/deposit-setting', { requiresCode: true, settingSeal: 'cc', version: 1 })).data).toMatchObject({ requiresCode: true });
+    });
+    expect(await w.commit(data.id, data.depositToken)).toMatchObject({ status: 403, code: 'KERNEL_DEPOSIT_CODE_REQUIRED' });
+    expect(await w.row(data.id)).toMatchObject({ state: 'PENDING' });
+  });
+
   it('N créations du même élément : une seule ligne, un seul jeton vivant', async () => {
     const w = await world();
     const replies = (await together(() => w.start('un'))).filter(({ status }) => status === 200);
