@@ -67,12 +67,13 @@ class KernelKeepPreparingTest {
         val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
         assertThat(available(parts)).isTrue()
 
-        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/huge.mp4")))
+        parts.coordinator.keep(listOf(keepRequest("https://cdn.meeshy.me/huge.mp4", name = "Vacances.mp4")))
 
         assertThat(parts.coordinator.isPreparing.value).isTrue()
         fetcher.gate.complete(Unit)
         preparingEnds(parts)
         assertThat(parts.announcer.refusals).containsExactly(KernelKeepRefusal.TOO_LARGE)
+        assertThat(parts.announcer.refusedNames).containsExactly("Vacances.mp4")
         assertThat(parts.navigator.navigation.value).isNull()
     }
 

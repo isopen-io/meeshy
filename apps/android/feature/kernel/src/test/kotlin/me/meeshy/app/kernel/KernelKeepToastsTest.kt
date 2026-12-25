@@ -25,7 +25,7 @@ class KernelKeepToastsTest {
 
     @Test
     fun `a file this phone cannot hold right now is said short of memory, never too large for the Kernel`() {
-        toasts.refused(KernelKeepRefusal.DEVICE_MEMORY) {}
+        toasts.refused(KernelKeepRefusal.DEVICE_MEMORY, name = null) {}
 
         val said = center.current.value?.message
         assertThat(said).isEqualTo(context.getString(R.string.kernel_keep_device_memory))
@@ -33,11 +33,35 @@ class KernelKeepToastsTest {
     }
 
     @Test
+    fun `a stopped keep names what failed, above its reason and what is already kept`() {
+        toasts.stopped(null, kept = 1, total = 3, failed = listOf("b.jpg", "c.mp4")) {}
+
+        val lines = center.current.value!!.message.lines()
+        assertThat(lines[0]).isEqualTo("b.jpg · c.mp4")
+        assertThat(lines[1]).isEqualTo(context.getString(R.string.kernel_keep_interrupted))
+        assertThat(lines[2]).startsWith(context.getString(R.string.kernel_keep_partial, 1, 3))
+        assertThat(lines[2]).endsWith(context.getString(R.string.kernel_retry))
+    }
+
+    @Test
+    fun `a long list says its first names and how many follow, a long name keeps its extension`() {
+        val long = "x".repeat(80) + ".pdf"
+        toasts.stopped(null, kept = 0, total = 5, failed = listOf("a.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg")) {}
+        assertThat(center.current.value!!.message.lines()[0]).isEqualTo("a.jpg · b.jpg · c.jpg · +2")
+
+        toasts.refused(KernelKeepRefusal.TOO_LARGE, name = long) {}
+        val (name, reason) = center.current.value!!.message.lines()
+        assertThat(name.length).isLessThan(40)
+        assertThat(name).endsWith(".pdf")
+        assertThat(reason).isEqualTo(context.getString(R.string.kernel_keep_tooLarge))
+    }
+
+    @Test
     fun `retry touched at once and refused again, still offline, says so again`() {
         var tries = 0
         fun refuse() {
             tries++
-            toasts.refused(KernelKeepRefusal.UNREACHABLE) { refuse() }
+            toasts.refused(KernelKeepRefusal.UNREACHABLE, name = null) { refuse() }
         }
         refuse()
         val first = center.current.value!!
@@ -54,7 +78,7 @@ class KernelKeepToastsTest {
     @Test
     fun `a withdrawn retry takes its own toast away, never the one shown since`() {
         var retried = 0
-        toasts.stopped(null, kept = 0, total = 1) { retried++ }
+        toasts.stopped(null, kept = 0, total = 1, failed = listOf("a.jpg")) { retried++ }
         val offered = center.current.value!!
 
         toasts.retryWithdrawn()
@@ -63,7 +87,7 @@ class KernelKeepToastsTest {
         assertThat(center.current.value).isNull()
         assertThat(retried).isEqualTo(0)
 
-        toasts.stopped(null, kept = 0, total = 2) {}
+        toasts.stopped(null, kept = 0, total = 2, failed = listOf("a.jpg", "b.jpg")) {}
         center.show("Autre chose")
         toasts.retryWithdrawn()
 

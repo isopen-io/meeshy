@@ -235,6 +235,7 @@ class KernelDepositFlowTest {
         until { parts.announcer.stops.isNotEmpty() }
         val stop = parts.announcer.stops.single()
         assertThat(listOf(stop.problem, stop.kept, stop.total)).containsExactly(KernelProblem.GENERIC, 1, 3).inOrder()
+        assertThat(stop.failed).containsExactly("2.jpg", "3.jpg").inOrder()
 
         stop.retry()
         stop.retry()

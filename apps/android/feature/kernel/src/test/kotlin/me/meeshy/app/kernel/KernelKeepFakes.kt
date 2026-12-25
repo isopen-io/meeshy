@@ -46,23 +46,25 @@ internal class FakeKeepAccount(initial: String? = "me") : KernelKeepAccount {
 
 /** Ce que la garde dit à sa fin, retenu pour les témoins. */
 internal class RecordingAnnouncer : KernelKeepAnnouncing {
-    class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val retry: () -> Unit)
+    class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val failed: List<String>, val retry: () -> Unit)
 
     val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
     val stops = CopyOnWriteArrayList<Stop>()
     val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
+    val refusedNames = CopyOnWriteArrayList<String?>()
     val retries = CopyOnWriteArrayList<() -> Unit>()
 
     override fun kept(items: List<KernelIncoming>) {
         kept += items
     }
 
-    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, retry: () -> Unit) {
-        stops += Stop(problem, kept, total, retry)
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit) {
+        stops += Stop(problem, kept, total, failed, retry)
     }
 
-    override fun refused(reason: KernelKeepRefusal, retry: () -> Unit) {
+    override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) {
         refusals += reason
+        refusedNames += name
         retries += retry
     }
 
