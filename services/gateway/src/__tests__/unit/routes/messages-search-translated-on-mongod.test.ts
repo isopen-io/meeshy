@@ -78,6 +78,18 @@ describeWithMongod('la recherche dans les traductions', () => {
     expect(await search(conversationId, 'zygomatique', { base })).toEqual([60, 10]);
   });
 
+  it('ne fouille que la fenêtre demandée : la reprise vers l’avant ne relit pas le reste du fil', async () => {
+    const conversationId = await thread(7, 1000, Object.fromEntries(Array.from({ length: 1000 }, (_, m) => [m, fr('zygomatique')])));
+    const aggregateRaw = jest.spyOn(prisma.message, 'aggregateRaw');
+
+    const found = await search(conversationId, 'zygomatique', { base: { createdAt: { gte: at(3), gt: at(990) } } });
+    const passes = aggregateRaw.mock.calls.length;
+    aggregateRaw.mockRestore();
+
+    expect(found).toEqual([999, 998, 997, 996, 995, 994, 993, 992, 991]);
+    expect(passes).toBe(1);
+  });
+
   it('continue tant que la page n’est pas pleine, même quand les premiers trouvés lui sont cachés ou datent de la même milliseconde', async () => {
     const conversationId = await thread(4, 700, Object.fromEntries(Array.from({ length: 650 }, (_, m) => [m, { ...fr('zygomatique'), at: at(m < 400 ? 0 : m) }])));
     const hidden = Array.from({ length: 250 }, (_, n) => id(20, 400 + n));

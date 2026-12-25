@@ -94,6 +94,13 @@ async function candidatesFrom(
   return rows.map((row) => ({ id: row._id.$oid, at: row.at }));
 }
 
+/** La plus tardive des bornes basses, `gte` ou `gt` : au-dessous, la relecture gardée écarterait tout. */
+const lowerBoundOf = (createdAt: unknown): Date | null => {
+  const { gte, gt } = (createdAt ?? {}) as { readonly gte?: unknown; readonly gt?: unknown };
+  const bounds = [gte, gt].flatMap((bound) => (bound instanceof Date ? [bound.getTime()] : []));
+  return bounds.length > 0 ? new Date(Math.max(...bounds)) : null;
+};
+
 /**
  * Les messages que CE lecteur peut trouver par une traduction, du plus récent au
  * plus ancien : au plus `wanted`, moins seulement s'il n'y en a pas davantage.
@@ -106,8 +113,7 @@ export async function messagesWithTranslatedTerm(
   const newest = await prisma.message.findFirst({ where: readable, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
   if (!newest) return [];
 
-  const floor = (readable.createdAt as { readonly gte?: unknown } | undefined)?.gte;
-  const scope = { conversationId, term, since: floor instanceof Date ? floor : null };
+  const scope = { conversationId, term, since: lowerBoundOf(readable.createdAt) };
 
   const collect = async (from: { readonly at: number; readonly seen: readonly string[] }, found: readonly LigneTrouvee[]): Promise<LigneTrouvee[]> => {
     const candidates = await candidatesFrom(prisma, scope, from);
