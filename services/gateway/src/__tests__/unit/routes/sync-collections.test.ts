@@ -91,9 +91,13 @@ function defaultParticipantFindMany() {
   });
 }
 
+/** L'effectif se compte dans `Participant` ; la colonne de la ligne vaut 0, comme en base. */
+const threeMembersEach = jest.fn<any>(async (args: any) =>
+  args.where.conversationId.in.map((conversationId: string) => ({ conversationId, _count: { _all: 3 } })));
+
 function makePrisma(over: Partial<Record<string, unknown>> = {}) {
   return {
-    participant: { findMany: defaultParticipantFindMany() },
+    participant: { findMany: defaultParticipantFindMany(), groupBy: threeMembersEach },
     conversation: { findMany: jest.fn<any>().mockResolvedValue([]) },
     reaction: { findMany: jest.fn<any>().mockResolvedValue([]) },
     message: { findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -124,7 +128,7 @@ describe('GET /sync — collection conversations', () => {
   const conv = (id: string, created: string, updated: string) => ({
     id, identifier: `id-${id}`, type: 'group', title: 'T', description: null,
     avatar: null, banner: null, communityId: null, isActive: true, closedAt: null,
-    memberCount: 3, lastMessageAt: new Date(updated), defaultWriteRole: 'everyone',
+    memberCount: 0, lastMessageAt: new Date(updated), defaultWriteRole: 'everyone',
     isAnnouncementChannel: false, slowModeSeconds: 0, encryptionMode: null,
     encryptionProtocol: null, autoTranslateEnabled: true,
     createdAt: new Date(created), updatedAt: new Date(updated),
@@ -142,7 +146,7 @@ describe('GET /sync — collection conversations', () => {
     expect(res.statusCode).toBe(200);
     const c = res.json().data.collections.conversations;
     expect(Object.keys(c).sort()).toEqual(['added', 'deleted', 'modified', 'nextCursor', 'truncated']);
-    expect(c.added.map((x: any) => x.id)).toEqual([CONV_MINE]);
+    expect(c.added.map((x: any) => [x.id, x.memberCount])).toEqual([[CONV_MINE, 3]]);
     expect(c.modified).toEqual([]);
     await app.close();
   });
@@ -289,7 +293,7 @@ describe('GET /sync — collection conversations', () => {
       participant: { findMany: jest.fn<any>().mockImplementation((args: any) => {
         if (args?.where?.OR) return Promise.resolve([]); // aucun départ dans ce test
         return Promise.resolve(ids.map((id) => ({ id: `p-${id}`, conversationId: id })));
-      }) },
+      }), groupBy: threeMembersEach },
     });
     const app = await buildApp(prisma);
     const res = await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=conversations` });
