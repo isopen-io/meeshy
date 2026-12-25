@@ -436,8 +436,6 @@ extension KernelVaultModel {
         return try KernelCrypto.sealPart(data, part: part, dek: dek)
     }
 
-    func delete(_ entry: KernelEntry) async { _ = await deletes(entry) }
-
     /// `true` : l'élément n'existe plus. `false` : il reste, `lastError` dit pourquoi.
     func deletes(_ entry: KernelEntry) async -> Bool {
         do {

@@ -50,9 +50,7 @@ struct KernelViewerView: View {
             Button(KernelHomeCopy.delete, role: .destructive) { Task { await delete() } }
             Button(KernelHomeCopy.cancel, role: .cancel) {}
         }
-        .alert(refusal ?? "", isPresented: Binding(get: { refusal != nil }, set: { if !$0 { refusal = nil } })) {
-            Button(String(localized: "kernel.close", defaultValue: "Fermer"), role: .cancel) {}
-        }
+        .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: attempt) { await load() }
         .onDisappear { data = nil }
         .modifier(KernelPrivacyShield())

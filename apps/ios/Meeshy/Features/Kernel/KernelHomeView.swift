@@ -18,6 +18,7 @@ struct KernelHomeView: View {
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
     @State private var exporting: KernelExport?
+    @State private var refusal: String?
     /// Les publications et les communautés relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
     @StateObject private var bookmarks = KernelLiveBookmarks()
     @Environment(\.composerPanelQuery) private var panelQuery
@@ -45,6 +46,7 @@ struct KernelHomeView: View {
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
         .modifier(KernelExportFlow(asked: $exporting))
+        .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) { await model.decodeEverything() }
         .onAppear { panelQuery?.onSearchable(isSearchable) }
         .adaptiveOnChange(of: isSearchable) { _, now in panelQuery?.onSearchable(now) }
@@ -164,10 +166,16 @@ struct KernelHomeView: View {
         endSelection()
     }
 
+    /// Refusée, la suppression le dit et laisse coché ce qui reste.
     private func deleteSelection() {
         let picked = selection.picked(from: listed, id: \.id)
         endSelection()
-        Task { for entry in picked { await model.delete(entry) } }
+        Task {
+            let left = await KernelBatchDeletion.run(picked, in: model)
+            guard !left.isEmpty else { return }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { selection.resume(with: left.map(\.id)) }
+            refusal = model.lastError
+        }
     }
 }
 

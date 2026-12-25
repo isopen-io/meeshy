@@ -118,11 +118,31 @@ nonisolated struct KernelSelection: Equatable, Sendable {
         ids = []
     }
 
+    /// Ce qu'une action n'a pas pu faire reste coché ; une sélection commencée entre-temps ne bouge pas.
+    mutating func resume(with left: [String]) {
+        guard !isActive, !left.isEmpty else { return }
+        isActive = true
+        ids = left
+    }
+
     func contains(_ id: String) -> Bool { ids.contains(id) }
 
     /// Les éléments cochés encore présents, dans l'ordre des coches.
     func picked<Entry>(from entries: [Entry], id: (Entry) -> String) -> [Entry] {
         ids.compactMap { wanted in entries.first { id($0) == wanted } }
+    }
+}
+
+/// Supprimer un lot (#23821) : rend ce qui reste, dans l'ordre ; `lastError` dit pourquoi. Quitter le Kernel arrête tout.
+enum KernelBatchDeletion {
+    @MainActor static func run(_ picked: [KernelEntry], in model: KernelVaultModel) async -> [KernelEntry] {
+        let startedAt = model.epoch
+        var left: [KernelEntry] = []
+        for entry in picked {
+            guard model.epoch == startedAt else { left.append(entry); continue }
+            if await !model.deletes(entry) { left.append(entry) }
+        }
+        return left
     }
 }
 

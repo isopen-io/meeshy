@@ -42,6 +42,7 @@ struct KernelEntryList: View {
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
     @State private var pendingDelete: KernelEntry?
+    @State private var refusal: String?
     @Environment(\.composerPanelTint) private var tint
 
     var body: some View {
@@ -75,9 +76,21 @@ struct KernelEntryList: View {
             Button(KernelHomeCopy.delete, role: .destructive) {
                 guard let entry = pendingDelete else { return }
                 pendingDelete = nil
-                Task { await model.delete(entry) }
+                Task { if await !model.deletes(entry) { refusal = model.lastError } }
             }
             Button(KernelHomeCopy.cancel, role: .cancel) { pendingDelete = nil }
+        }
+        .modifier(KernelRefusalAlert(message: $refusal))
+    }
+}
+
+/// Un refus se dit là où on a demandé.
+struct KernelRefusalAlert: ViewModifier {
+    @Binding var message: String?
+
+    func body(content: Content) -> some View {
+        content.alert(message ?? "", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            Button(String(localized: "kernel.close", defaultValue: "Fermer"), role: .cancel) {}
         }
     }
 }
