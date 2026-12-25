@@ -18,6 +18,7 @@ import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.TranscriptSecondaryTexts
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
+import me.meeshy.sdk.model.displayEffects
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.sdk.model.EndToEndRegimeMemory
@@ -82,6 +83,7 @@ public object BubbleContentBuilder {
         sealUnopenedViewOnce: Boolean = false,
     ): BubbleContent {
         val isDeleted = message.deletedAt != null
+        val displayEffects = message.displayEffects
         val viewOnceSealed = sealUnopenedViewOnce && BubbleKindBuilder.isViewOnceSealed(message, isDeleted)
         // #13106 — un blob chiffré de bout en bout scelle la bulle entière, même servie en clair.
         val isEndToEndSealed = !isDeleted && (message.isEndToEndSealed || message.attachments.any { it.isEndToEndBlob })
@@ -131,7 +133,7 @@ public object BubbleContentBuilder {
         val visibleAttachments = if (isDeleted || isEndToEndSealed || viewOnceSealed) emptyList() else message.attachments
         val attachments = BubbleAttachmentBuilder.build(
             visibleAttachments = visibleAttachments,
-            effects = message.effects,
+            effects = displayEffects,
             preferences = preferences,
             mediaBaseUrl = mediaBaseUrl,
             displayDensity = displayDensity,
@@ -264,7 +266,7 @@ public object BubbleContentBuilder {
                     },
                 )
             },
-            blurReveal = if (isDeleted || viewOnceSealed) null else buildBlurReveal(message.effects),
+            blurReveal = if (isDeleted || viewOnceSealed) null else buildBlurReveal(displayEffects),
             // Visual-treatment effects (glow / pulse / rainbow / one-shot appearance)
             // fed to `Modifier.messageEffects` — lifecycle bits stripped, empty when
             // deleted (a tombstone never glows). The played-appearance gate is resolved
@@ -273,7 +275,7 @@ public object BubbleContentBuilder {
             // View-once burned tombstone inputs — consumed PER READER, like iOS
             // `isViewOnceOpened` (#7579): never the global `viewOnceCount`, which another
             // member's opening raises. A deleted tombstone takes precedence (its own path).
-            isViewOnce = !isDeleted && message.effects.has(MessageEffectFlags.VIEW_ONCE),
+            isViewOnce = !isDeleted && displayEffects.has(MessageEffectFlags.VIEW_ONCE),
             isAfterRead = !isDeleted && message.effects.has(MessageEffectFlags.EPHEMERAL_AFTER_READ),
             isViewOnceOpenedByMe = !isDeleted && message.isViewOnceOpenedByMe,
             // A conversation notice (join/leave/legacy summary) renders as a centered
@@ -285,7 +287,7 @@ public object BubbleContentBuilder {
             isArrivalsNotice = message.isSystemMessage && message.arrivalsNotice != null,
             videoCount = files.count { it.isVideo },
             contactCards = attachments.contactCards,
-            isBlurred = !isDeleted && message.effects.has(MessageEffectFlags.BLURRED),
+            isBlurred = !isDeleted && displayEffects.has(MessageEffectFlags.BLURRED),
             exitOffer = message.exitOffer(),
             replyToIsMe = !replyToDeleted && currentUserId != null &&
                 message.replyTo?.senderId == currentUserId,

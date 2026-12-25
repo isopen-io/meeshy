@@ -3,8 +3,10 @@ package me.meeshy.sdk.conversation
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.friend.OutboxFlushScheduler
 import me.meeshy.sdk.net.MeeshyApi
@@ -50,14 +52,13 @@ class MessageConsumption internal constructor(
         scope.launch { consumeAfterReadNow(conversationId, messageIds) }
     }
 
-    /** La vue unique [messageId] de [conversationId] lue et refermée : son compteur serveur se consomme. */
-    fun consumeViewOnce(conversationId: String, messageId: String) {
-        scope.launch { consumeViewOnceNow(conversationId, messageId) }
-    }
+    /** La vue unique [messageId] de [conversationId] lue et refermée : son compteur serveur se consomme. Faux : rien n'est parti, à retenter. */
+    fun consumeViewOnce(conversationId: String, messageId: String): Deferred<Boolean> =
+        scope.async { consumeViewOnceNow(conversationId, messageId) }
 
     /** La vue unique scellée [messageId] quitte cet appareil ; son ouverture se dit en signal chiffré, jamais ici (#14618). */
-    fun forgetViewOnce(messageId: String) {
-        scope.launch { runCatching { erasePlaintexts(listOf(messageId)) }.onFailure { Timber.w(it, "forgetViewOnce failed") } }
+    fun forgetViewOnce(messageId: String): Deferred<Boolean> = scope.async {
+        runCatching { erasePlaintexts(listOf(messageId)) }.onFailure { Timber.w(it, "forgetViewOnce failed") }.isSuccess
     }
 
     internal suspend fun consumeAfterReadNow(conversationId: String, messageIds: List<String>) {
@@ -81,8 +82,8 @@ class MessageConsumption internal constructor(
         }.onFailure { Timber.w(it, "consumeAfterRead failed conv=%s", conversationId) }
     }
 
-    internal suspend fun consumeViewOnceNow(conversationId: String, messageId: String) {
-        runCatching {
+    internal suspend fun consumeViewOnceNow(conversationId: String, messageId: String): Boolean {
+        val queued = runCatching {
             erasePlaintexts(listOf(messageId))
             outbox.enqueue(
                 OutboxMutation(
@@ -95,8 +96,9 @@ class MessageConsumption internal constructor(
                     ),
                 ),
             )
-            flush.schedule()
-        }.onFailure { Timber.w(it, "consumeViewOnce failed message=%s", messageId) }
+        }.onFailure { Timber.w(it, "consumeViewOnce failed message=%s", messageId) }.isSuccess
+        if (queued) runCatching { flush.schedule() }.onFailure { Timber.w(it, "consumeViewOnce flush not scheduled") }
+        return queued
     }
 
     internal companion object {

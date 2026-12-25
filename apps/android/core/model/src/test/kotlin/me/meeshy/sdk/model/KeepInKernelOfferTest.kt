@@ -113,12 +113,13 @@ class KeepInKernelOfferTest {
     }
 
     @Test
-    fun `an opened piece that disappears, blurs or is masked stays withheld`() {
+    fun `an opened piece that disappears, blurs, is masked or whose protection is unknown stays withheld`() {
         val withheld = listOf(
             opened(openedPiece.copy(isViewOnce = true)),
             opened(openedPiece.copy(isBlurred = true)),
             opened(openedPiece.copy(effectFlags = MessageEffectFlags.EPHEMERAL_AFTER_READ)),
             opened(openedPiece.copy(isEncrypted = true)),
+            opened(openedPiece.copy(sealedProtectionUnknown = true)),
             opened { it.copy(isViewOnce = true) },
             opened { it.copy(isBlurred = true) },
             opened { it.copy(ephemeralDuration = 10) },

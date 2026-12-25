@@ -37,7 +37,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import me.meeshy.sdk.model.reading.focal.FocalCallLivePrompt
 import me.meeshy.ui.call.LocalActiveCallIdentity
 import me.meeshy.ui.component.bubble.LocalViewOnceConsumer
-import me.meeshy.ui.component.bubble.ViewOnceConsumer
+import me.meeshy.ui.lifecycle.rememberIsChangingConfigurations
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -412,8 +412,9 @@ internal fun ChatListHost(
             .distinctUntilChanged()
             .collect { ids -> actions.noteDisplayed(ids) }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { actions.consumeAfterReadOnExit() }
-    val viewOnceConsumer = remember(actions) { ViewOnceConsumer { id -> actions.consumeViewOnce(id) } }
+    val isChangingConfigurations = rememberIsChangingConfigurations()
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (!isChangingConfigurations()) actions.consumeAfterReadOnExit() }
+    val viewOnceConsumer = remember(actions) { actions.viewOnceConsumer() }
 
     // ROULEAU : l'ancien est demandé à 4 hauteurs d'écran du bord chargé — on ne le frappe jamais.
     // Le nombre de rangées est dans la clé : une page arrivée trop courte relance la demande.

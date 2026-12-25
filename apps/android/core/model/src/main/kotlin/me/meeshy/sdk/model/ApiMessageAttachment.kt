@@ -117,7 +117,9 @@ data class ApiMessageAttachment(
     // ── Protection PAR PIÈCE : vue unique / flou / bitfield (voir AttachmentProtection) ──
     @Serializable(with = ProtectionBooleanSerializer::class)
     val isViewOnce: Boolean? = null,
+    @Serializable(with = ServedCountSerializer::class)
     val maxViewOnceCount: Int? = null,
+    @Serializable(with = ServedCountSerializer::class)
     val viewOnceCount: Int? = null,
     @Serializable(with = ProtectionBooleanSerializer::class)
     val isBlurred: Boolean? = null,
@@ -154,6 +156,13 @@ data class ApiMessageAttachment(
      */
     @Transient
     val openedOnDevice: Boolean = false,
+
+    /**
+     * Le contenu chiffré ne dit pas la protection de cette pièce ouverte (client antérieur, #26446) : elle se lit, mais ne
+     * se garde pas. Posé en mémoire avec [openedOnDevice], jamais décodé du fil ni écrit au cache.
+     */
+    @Transient
+    val sealedProtectionUnknown: Boolean = false,
 )
 
 internal object TolerantAttachmentTranscriptionSerializer :

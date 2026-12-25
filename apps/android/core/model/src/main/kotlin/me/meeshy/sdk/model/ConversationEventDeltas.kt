@@ -95,7 +95,7 @@ object ConversationEventDeltas {
     fun holdsViewOnce(message: ApiMessage): Boolean =
         message.isViewOnce == true ||
             MessageEffectFlags.has((message.effectFlags ?: 0).toLong(), MessageEffectFlags.VIEW_ONCE) ||
-            message.attachments.any { it.isViewOnce == true || MessageEffectFlags.has(it.effectFlags ?: 0L, MessageEffectFlags.VIEW_ONCE) }
+            message.attachments.any { it.declaresViewOnce }
 
     /**
      * Le CONTENU d'une vue unique est purgé (#7578) : texte, traductions, cryptogramme, lieu, sticker, liens suivis,
