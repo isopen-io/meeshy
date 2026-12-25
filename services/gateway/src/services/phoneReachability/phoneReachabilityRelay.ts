@@ -27,6 +27,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import { phoneReachabilityAllowedAmong, type PhoneReachabilityDb } from './phoneReachabilityAccess';
 import {
   clearReachability,
@@ -320,9 +321,10 @@ export async function sweepPhoneReachability(deps: PhoneReachabilityRelayDeps): 
  * lien est injoignable (aucun oracle de durée).
  */
 export async function phoneReachabilitySnapshotFor(deps: PhoneReachabilityRelayDeps, readerId: string): Promise<PhoneReachabilitySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await phoneReachabilityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
+  const allowed = await phoneReachabilityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
   const states = await Promise.all([...allowed].map(async (id) => servedPhoneReachability(id, await readReachability(deps.cache, id))));
   return { items: states.filter((state): state is PhoneReachabilityState => state !== null) };
 }

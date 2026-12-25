@@ -27,6 +27,7 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { ReachabilityBusyError } from '../phoneReachability/phoneReachabilityStore';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed } from '../relations/alertResend';
+import { sharedReads } from '../relations/sharedReads';
 import { unwellAllowedAmong, unwellConsentGiven, type UnwellDb } from './unwellAccess';
 import {
   clearUnwell as clearStoredUnwell,
@@ -385,9 +386,10 @@ export async function reconcileUnwellOfAccount(deps: UnwellRelayDeps, userId: st
  * ne range le lecteur à son registre que s'il lui sert un état ; un verrou resté pris le tait.
  */
 export async function unwellSnapshotFor(deps: UnwellRelayDeps, readerId: string): Promise<UnwellSnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = [...(await unwellAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
+  const allowed = [...(await unwellAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) }))];
   const items = await Promise.all(allowed.map(async (emitterId): Promise<UnwellState | null> => {
     try {
       return await withUnwellLock(deps.cache, emitterId, async () => {

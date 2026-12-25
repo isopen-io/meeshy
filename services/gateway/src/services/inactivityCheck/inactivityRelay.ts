@@ -33,6 +33,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed, type OwedAlert } from '../relations/alertResend';
+import { sharedReads } from '../relations/sharedReads';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
@@ -406,9 +407,10 @@ function mayBeDue(record: StoredInactivity | null, now: number): boolean {
  * est jugée sur TOUS les candidats avant toute lecture d'état.
  */
 export async function inactivitySnapshotFor(deps: InactivityRelayDeps, readerId: string): Promise<InactivitySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await inactivityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
+  const allowed = await inactivityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
   const states = await Promise.all([...allowed].map(async (id) => servedStateFor(deps, id, readerId, await readInactivity(deps.cache, id))));
   return { items: states.filter((state): state is InactivityAlertState => state !== null) };
 }

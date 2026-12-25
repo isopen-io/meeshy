@@ -31,6 +31,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed } from '../relations/alertResend';
+import { sharedReads } from '../relations/sharedReads';
 import { fallAllowedAmong, fallConsentGiven, type FallDb } from './fallAccess';
 import {
   clearFall,
@@ -394,9 +395,10 @@ export async function withdrawFallConsent(deps: FallRelayDeps, emitterId: string
 
 /** Ce que `readerId` voit, à la connexion. La loi est jugée sur TOUS les candidats avant toute lecture d'épisode. */
 export async function fallSnapshotFor(deps: FallRelayDeps, readerId: string): Promise<FallSnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await fallAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) });
+  const allowed = await fallAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: nowDate(deps) });
   const states = await Promise.all([...allowed].map(async (id) => {
     const stored = liveOrNull(deps, await readFall(deps.cache, id));
     return stored ? servedStateFor(deps, id, readerId, stored) : null;

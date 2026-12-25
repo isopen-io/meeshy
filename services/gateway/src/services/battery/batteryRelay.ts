@@ -41,6 +41,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import { batteryAccessAmong, batteryCandidatesOf, formerEmittersFor, isServed, sharedFormerEmitters, type BatteryDb, type BatteryReaderAccess, type FormerEmitters } from './batteryAccess';
 import {
   clearBatteryRecord,
@@ -506,7 +507,8 @@ export async function sweepBatteryOff(deps: BatteryRelayDeps): Promise<number> {
 
 /** Ce que `readerId` voit, à la connexion : les épisodes en cours de ceux qui le lui partagent. */
 export async function batterySnapshotFor(deps: BatteryRelayDeps, readerId: string): Promise<BatterySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   const states = (await Promise.all(candidates.map(async (id) => servedBatteryState(id, await readBatteryRecord(deps.cache, id)))))
     .filter((state): state is BatteryReaderState => state !== null);
   if (states.length === 0) return { items: [] };
