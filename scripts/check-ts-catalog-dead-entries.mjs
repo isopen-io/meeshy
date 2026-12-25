@@ -679,8 +679,6 @@ const PENDING_CLIENT_ENTRIES = {
   'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
   // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
   'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
-  // Les dossiers gardés du Kernel (#26055) : le serveur est en ligne, aucun client ne l'appelle encore.
-  'me.kernelFolders': { issue: 26055, reason: 'POST /me/kernel/folders — ouvrir le dossier des messages gardés, lot client' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
