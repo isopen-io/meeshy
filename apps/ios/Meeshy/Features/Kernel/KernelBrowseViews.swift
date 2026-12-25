@@ -21,7 +21,7 @@ struct KernelEntryGrid: View {
     var body: some View {
         LazyVGrid(columns: KernelTileGrid.columns, spacing: KernelTileGrid.spacing) {
             ForEach(entries) { entry in
-                KernelSealedTile(entry: entry, checked: selection.isActive ? selection.contains(entry.id) : nil)
+                KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
                     .contentShape(Rectangle())
                     .modifier(OpensCard { onTouch(entry) })
                     .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
@@ -42,11 +42,14 @@ struct KernelEntryList: View {
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
     @State private var pendingDelete: KernelEntry?
+    @Environment(\.composerPanelTint) private var tint
 
     var body: some View {
         List(entries) { entry in
             HStack(spacing: MeeshySpacing.sm) {
-                if selection.isActive { KernelCheckmark(isOn: selection.contains(entry.id)) }
+                if selection.isActive {
+                    ComposerSelectionBadge(number: selection.number(of: entry.id), tint: tint ?? MeeshyColors.brandPrimary)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.manifest.name).lineLimit(1)
                     Text(MediaFormat.bytes(Int64(entry.manifest.plainSize))).font(.caption).foregroundStyle(.secondary)
@@ -58,6 +61,7 @@ struct KernelEntryList: View {
             .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
+            .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
             .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
             .swipeActions(allowsFullSwipe: false) {
                 Button(role: .destructive) { pendingDelete = entry } label: {
@@ -79,11 +83,13 @@ struct KernelEntryList: View {
 }
 
 /// K59 — tuile d'un élément scellé : sa vignette, déchiffrée en mémoire et jamais écrite sur le disque ; une vidéo
-/// porte sa durée. `checked` n'est servi qu'en sélection.
+/// porte sa durée. En sélection, sa pastille porte son rang (#22931).
 struct KernelSealedTile: View {
     let entry: KernelEntry
-    var checked: Bool?
+    var isSelecting = false
+    var number: Int?
     @State private var decoded: UIImage?
+    @Environment(\.composerPanelTint) private var tint
 
     var body: some View {
         Color(.secondarySystemBackground)
@@ -91,13 +97,13 @@ struct KernelSealedTile: View {
             .overlay { thumbnail }
             .clipped()
             .overlay(alignment: .bottomLeading) { durationBadge }
-            .overlay(alignment: .topTrailing) {
-                if let checked { KernelCheckmark(isOn: checked).padding(MeeshySpacing.xs) }
+            .overlay {
+                if isSelecting { ComposerSelectionCircle(number: number, tint: tint ?? MeeshyColors.brandPrimary) }
             }
-            .opacity(checked == false ? 0.75 : 1)
+            .opacity(isSelecting && number == nil ? 0.75 : 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(entry.manifest.name)
-            .accessibilityAddTraits(checked == true ? .isSelected : [])
+            .modifier(KernelRankAccessibility(number: number))
             .task(id: entry.id) { await decodeIfEvicted() }
     }
 
@@ -130,16 +136,14 @@ struct KernelSealedTile: View {
     }
 }
 
-/// La coche de sélection, ronde, cochée ou non.
-struct KernelCheckmark: View {
-    let isOn: Bool
+/// Un élément coché le dit, avec son rang.
+struct KernelRankAccessibility: ViewModifier {
+    let number: Int?
 
-    var body: some View {
-        Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
-            .font(.title3)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.white, isOn ? MeeshyColors.brandPrimary : .black.opacity(0.25))
-            .accessibilityHidden(true)
+    func body(content: Content) -> some View {
+        content
+            .accessibilityValue(number.map { LocalizedNumber.exact($0) } ?? "")
+            .accessibilityAddTraits(number == nil ? [] : .isSelected)
     }
 }
 
@@ -166,7 +170,7 @@ struct KernelEmptyFolder: View {
     }
 }
 
-/// La barre de la sélection (#23821) : Annuler · le compte · Envoyer (choisir) ou Supprimer (gérer).
+/// La barre de la sélection (#23821) : Annuler · Envoyer (n) pour choisir (#22931) ; Annuler · le compte · Supprimer pour gérer.
 struct KernelSelectionBar: View {
     let count: Int
     let sends: Bool
@@ -179,10 +183,12 @@ struct KernelSelectionBar: View {
         HStack(spacing: MeeshySpacing.sm) {
             MeeshyButton(KernelHomeCopy.cancel, kind: .text, action: onCancel)
             Spacer(minLength: 0)
-            Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold)).monospacedDigit()
-            Spacer(minLength: 0)
+            if !sends {
+                Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                Spacer(minLength: 0)
+            }
             if sends {
-                MeeshyButton(KernelHomeCopy.send, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
+                MeeshyButton(ComposerAddPanelVerbLaw.Action.send(count: count).title, kind: .primary, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
                              action: onSend)
                     .disabled(count == 0)
             } else {

@@ -311,6 +311,40 @@ final class KernelHomeLayoutTests: XCTestCase {
         XCTAssertEqual(selection.picked(from: ["a", "b", "c"], id: { $0 }), ["c", "a"])
     }
 
+    /// #22931 — les pastilles suivent l'ordre du toucher ; retirer la première renumérote.
+    func test_selection_numbersFollowTheTouchOrder() {
+        var selection = KernelSelection()
+        selection.begin(with: "b")
+        selection.toggle("a")
+        XCTAssertEqual(selection.number(of: "b"), 1)
+        XCTAssertEqual(selection.number(of: "a"), 2)
+        XCTAssertNil(selection.number(of: "c"))
+        selection.toggle("b")
+        XCTAssertEqual(selection.number(of: "a"), 1)
+    }
+
+    /// #22931 — le plafond du panneau : un élément de trop se refuse, retirer reste possible.
+    func test_selection_atTheCapOfThePanel_refusesOneMore_andStillLetsGo() {
+        var selection = KernelSelection()
+        selection.cap = 2
+        selection.begin(with: "a")
+        XCTAssertTrue(selection.toggle("b"))
+        XCTAssertFalse(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["a", "b"])
+        XCTAssertTrue(selection.toggle("a"))
+        XCTAssertTrue(selection.toggle("c"))
+        XCTAssertEqual(selection.ids, ["b", "c"])
+    }
+
+    /// #22931 — le verbe compte ce qui part.
+    func test_selectionBar_sending_saysHowManyLeave() {
+        let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: true, onCancel: {}, onSend: {}, onDelete: {}),
+                                    size: CGSize(width: 402, height: 200))
+        XCTAssertNotNil(screen.frame(labeled: ComposerAddPanelVerbLaw.Action.send(count: 2).title))
+        XCTAssertTrue(ComposerAddPanelVerbLaw.Action.send(count: 2).title.contains("2"))
+        screen.dismount()
+    }
+
     /// Choisir montre l'élément avant de l'envoyer ; gérer ouvre la visionneuse ; en sélection, un toucher coche.
     func test_touch_picking_previews_browsing_views_selecting_toggles() {
         XCTAssertEqual(KernelEntryTouch.resolve(picking: true), .previewToSend)

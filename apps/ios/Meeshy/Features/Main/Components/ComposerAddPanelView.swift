@@ -370,6 +370,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             .environment(\.composerMeeshyFiles, tab == .meeshy ? wiring.files?.model : nil)
             .environment(\.composerContacts, tab == .contact ? wiring.contacts?.page : nil)
             .environment(\.meeshyPanelExit, isWhole ? wholeExit : nil)
+            .environment(\.composerPanelSelectionCap, seed.selection.limit)
             .environment(\.composerPanelDoor, Self.filesDoor(seed: seed, wiring: wiring))
             .environment(\.composerPanelPageIsCurrent, ComposerDrawerPageRoute.isCurrent(
                 tab, selection: selection, tabs: tabs))

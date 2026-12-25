@@ -221,20 +221,31 @@ struct ComposerSelectionCircle: View {
         VStack {
             HStack {
                 Spacer()
-                ZStack {
-                    Circle()
-                        .fill(number != nil ? tint : Color.black.opacity(0.25))
-                        .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
-                        .frame(width: 22, height: 22)
-                    if let number {
-                        Text("\(number)")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.white)
-                    }
-                }
-                .padding(MeeshySpacing.xs)
+                ComposerSelectionBadge(number: number, tint: tint)
+                    .padding(MeeshySpacing.xs)
             }
             Spacer()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Le cercle seul, pour une ligne de liste.
+struct ComposerSelectionBadge: View {
+    let number: Int?
+    let tint: Color
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(number != nil ? tint : Color.black.opacity(0.25))
+                .overlay(Circle().stroke(Color.white, lineWidth: MeeshyBorder.emphasis))
+                .frame(width: 22, height: 22)
+            if let number {
+                Text("\(number)")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.white)
+            }
         }
         .accessibilityHidden(true)
     }

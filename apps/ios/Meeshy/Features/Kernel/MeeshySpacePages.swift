@@ -26,6 +26,10 @@ private struct ComposerPanelNeedsKey: EnvironmentKey {
     static let defaultValue: ((ComposerPanelDetent) -> Void)? = nil
 }
 
+private struct ComposerPanelSelectionCapKey: EnvironmentKey {
+    static let defaultValue: Int? = nil
+}
+
 private struct ComposerPanelTintKey: EnvironmentKey {
     static let defaultValue: Color? = nil
 }
@@ -75,6 +79,12 @@ extension EnvironmentValues {
     var composerPanelDoor: ((ComposerDrawerTab) -> Void)? {
         get { self[ComposerPanelDoorKey.self] }
         set { self[ComposerPanelDoorKey.self] = newValue }
+    }
+
+    /// Combien l'hôte du panneau prend d'éléments (`ComposerAddPanelSeed.selection`) ; `nil` hors du panneau.
+    var composerPanelSelectionCap: Int? {
+        get { self[ComposerPanelSelectionCapKey.self] }
+        set { self[ComposerPanelSelectionCapKey.self] = newValue }
     }
 
     /// La teinte du panneau (l'accent de la conversation) pour ce qu'une page dessine elle-même.
