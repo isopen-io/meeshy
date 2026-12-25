@@ -192,6 +192,8 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await s.press(tile('mer.jpg'));
     await s.press(tile('plage.jpg'));
     expect(ranks()).toEqual(['3', '2']);
+    const described = document.getElementById(s.host.querySelector(tile('mer.jpg'))?.getAttribute('aria-describedby') ?? '');
+    expect(described?.textContent).toBe('numéro 2');
     await s.press(tile('mer.jpg'));
     expect(ranks()).toEqual(['2', null]);
   });
@@ -209,6 +211,22 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await act(async () => s.bench.vault.lock());
     expect(zone.innerHTML).toBe('');
     zone.remove();
+  });
+
+  test('le coffre ouvert reprend le focus que son code a emporté, jamais celui du brouillon', async () => {
+    const s = await page();
+    await s.open();
+    await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
+    await mounter.unmountAll();
+    const draft = document.body.appendChild(document.createElement('textarea'));
+    const other = await page();
+    await other.until('la porte', () => other.host.querySelector('[data-kernel-code-form] input') !== null);
+    draft.focus();
+    await other.open();
+    await other.until('les vignettes', () => other.host.querySelector(tile('plage.jpg')) !== null);
+    expect(document.activeElement).toBe(draft);
+    draft.remove();
   });
 
   test('un document actif part comme un fichier quelconque', async () => {

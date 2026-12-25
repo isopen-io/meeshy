@@ -200,6 +200,7 @@ const enKernel = {
   'kernel.web.space.error': 'Couldn’t load your media',
   'kernel.web.space.loading': 'Loading media',
   'kernel.web.space.tile': 'Media from {0}',
+  'kernel.web.rank': 'number {0}',
   'kernel.web.space.attached': 'Attached, number {0}',
   'kernel.web.space.more': 'Show more',
   'kernel.web.space.tabs': 'What I have in Meeshy',

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
@@ -48,20 +49,31 @@ function PlainText({ blob }: { readonly blob: Blob }) {
 
 const FITTED = 'max-h-full max-w-full object-contain';
 
-function Shown({ entry, blob }: { readonly entry: KernelEntry; readonly blob: Blob }) {
-  const text = useKernelText();
-  const url = useBlobUrl(blob);
-  const [unreadable, setUnreadable] = useState(false);
-  const { name, mimeType } = entry.manifest;
-  if (url === null) return null;
+type Preview = 'image' | 'video' | 'audio' | 'text';
+
+/** Ce que l'app sait montrer d'un contenu ; le reste se télécharge. */
+const previewOf = (mimeType: string, blob: Blob): Preview | null => {
   const family = mimeType.split('/')[0];
-  const failed = (): void => setUnreadable(true);
-  if (!unreadable) {
-    if (family === 'image') return <img src={url} alt={name} onError={failed} className={FITTED} data-kernel-shown="image" />;
-    if (family === 'video') return <video src={url} controls autoPlay playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={name} onError={failed} className={FITTED} data-kernel-shown="video" />;
-    if (family === 'audio') return <audio src={url} controls controlsList="nodownload noremoteplayback" aria-label={name} onError={failed} className="w-full max-w-lg" data-kernel-shown="audio" />;
-    if (family === 'text' && blob.size <= READABLE_TEXT) return <PlainText blob={blob} />;
-  }
+  if (family === 'image' || family === 'video' || family === 'audio') return family;
+  return family === 'text' && blob.size <= READABLE_TEXT ? 'text' : null;
+};
+
+const save = (url: string, name: string): void => {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+};
+
+type ShownProps = { readonly entry: KernelEntry; readonly blob: Blob; readonly url: string; readonly preview: Preview | null; readonly onUnreadable: () => void };
+
+function Shown({ entry, blob, url, preview, onUnreadable: failed }: ShownProps) {
+  const text = useKernelText();
+  const { name } = entry.manifest;
+  if (preview === 'image') return <img src={url} alt={name} onError={failed} className={FITTED} data-kernel-shown="image" />;
+  if (preview === 'video') return <video src={url} controls autoPlay playsInline disablePictureInPicture controlsList="nodownload noremoteplayback" aria-label={name} onError={failed} className={FITTED} data-kernel-shown="video" />;
+  if (preview === 'audio') return <audio src={url} controls controlsList="nodownload noremoteplayback" aria-label={name} onError={failed} className="w-full max-w-lg" data-kernel-shown="audio" />;
+  if (preview === 'text') return <PlainText blob={blob} />;
   return (
     <KernelNoticeView glyph={KERNEL_GLYPHS.fileText} title={text.say('kernel.viewer.noPreview')} body={text.say('kernel.web.downloadNote')}>
       <a href={url} download={name} data-kernel-action="download" className="btn-press inline-flex items-center justify-center gap-2 rounded-field px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2" style={{ minHeight: 52, color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)', border: '1px solid currentColor' }}>
@@ -82,6 +94,15 @@ export function KernelViewer({ library, entry, onDelete, onClose }: { readonly l
   const titleId = useId();
   const [tries, setTries] = useState(0);
   const content = useContent(library, entry, tries);
+  const blob = content.kind === 'ready' ? content.blob : null;
+  const url = useBlobUrl(blob);
+  const [isUnreadable, setIsUnreadable] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  const preview = blob === null || isUnreadable ? null : previewOf(entry.manifest.mimeType, blob);
+  const download = (): void => {
+    setIsAsking(false);
+    if (url !== null) save(url, entry.manifest.name);
+  };
   useBackDismiss(onClose, { escape: true });
   useEffect(() => ref.current?.focus(), []);
   return (
@@ -91,17 +112,19 @@ export function KernelViewer({ library, entry, onDelete, onClose }: { readonly l
         <h2 id={titleId} dir="auto" className="min-w-0 flex-1 truncate text-body font-semibold" style={INK}>
           {entry.manifest.name}
         </h2>
+        {preview === null || url === null ? null : <HeaderButton glyph={GLYPHS.downloadSimple} label={text.say('kernel.web.download')} onClick={() => setIsAsking(true)} data="download-shown" />}
         <HeaderButton glyph={KERNEL_GLYPHS.trash} label={text.say('kernel.delete')} onClick={onDelete} data="delete-shown" />
       </header>
       <div className="grid min-h-0 flex-1 place-items-center overflow-hidden px-4 pb-4">
         {content.kind === 'loading' ? <MeeshyProgressRing progress={content.fraction} label={entry.manifest.name} diameter={64} tint={{ solid: 'var(--color-ios-brand)' }} /> : null}
-        {content.kind === 'ready' ? <Shown entry={entry} blob={content.blob} /> : null}
+        {blob === null || url === null ? null : <Shown entry={entry} blob={blob} url={url} preview={preview} onUnreadable={() => setIsUnreadable(true)} />}
         {content.kind === 'failed' ? (
           <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.viewer.error')} body={problemText(text, content.problem)}>
             <ActionButton onClick={() => setTries((count) => count + 1)}>{text.say('kernel.retry')}</ActionButton>
           </KernelNoticeView>
         ) : null}
       </div>
+      {isAsking ? <ConfirmDialog name="kernel-download" title={text.say('kernel.web.download')} body={text.say('kernel.web.downloadNote')} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.web.download')} tone="default" onConfirm={download} onCancel={() => setIsAsking(false)} /> : null}
     </section>
   );
 }

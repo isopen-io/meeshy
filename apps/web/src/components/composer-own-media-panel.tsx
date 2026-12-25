@@ -1,5 +1,5 @@
 import { useInfiniteQuery, type QueryClient, type UseInfiniteQueryResult } from '@tanstack/react-query';
-import { Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import { Suspense, useCallback, useEffect, useId, useRef, useState, type ComponentType } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
@@ -8,6 +8,7 @@ import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MeeshySegmented } from '@/components/kit/meeshy-segmented';
 import type { HttpTransport } from '@/lib/api/http';
+import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import { keepableOf, mediaLibraryQueryOptions, type SceneKind, type SceneMedia } from '@/lib/api/media-library';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
@@ -17,7 +18,7 @@ import type { fetchPiece } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, LoadProblem, RankBadge, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, LoadProblem, RankBadge, useFocusWhenLost, useKernelText } from './kernel/kernel-parts';
 import { NextPage } from './kernel/kernel-paging';
 
 export type OwnMediaDeps = {
@@ -134,11 +135,14 @@ function NoScene({ scenes }: { readonly scenes: Scenes }) {
 }
 
 /** L'onglet Meeshy : les médias de mes stories, réels et publications, à joindre d'un toucher (#21489, écran P4). */
-function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
+function MeeshyPage(props: PageProps & { readonly canKeep: boolean; readonly onAbsent: () => void }) {
   const text = useKernelText();
-  const { deps, attached, canKeep } = props;
+  const { deps, attached, canKeep, onAbsent } = props;
   const [kind, setKind] = useState<SceneKind>('story');
   const scenes = useInfiniteQuery(mediaLibraryQueryOptions(deps, kind), deps.client);
+  useEffect(() => {
+    if (mediaLibraryAvailability.isAbsent()) onAbsent();
+  }, [scenes.data, onAbsent]);
   const { coming, hasFailed, join } = useJoining(props);
   const items = scenes.data?.pages.flatMap((page) => page.items) ?? [];
   const nextProblem = isCut(scenes) && scenes.isFetchingNextPage ? 'kernel.web.offline' : scenes.isFetchNextPageError ? 'kernel.web.space.error' : null;
@@ -170,16 +174,16 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
 }
 
 /** Une passerelle sans Kernel ⇒ pas d'onglet ; la réponse peut arriver pendant que le panneau est ouvert. */
-function useKernelOffered({ isOffered, prepare }: OwnKernel): boolean {
-  const [offered, setOffered] = useState(isOffered);
+function useKernelOffered({ isOffered, prepare }: OwnKernel): { readonly isOffered: boolean; readonly isKnown: boolean } {
+  const [offer, setOffer] = useState(() => ({ isOffered: isOffered(), isKnown: false }));
   useEffect(() => {
     let isHere = true;
-    void prepare().then(() => isHere && setOffered(isOffered()));
+    void prepare().then(() => isHere && setOffer({ isOffered: isOffered(), isKnown: true }));
     return () => {
       isHere = false;
     };
   }, [isOffered, prepare]);
-  return offered;
+  return offer;
 }
 
 type Tab = 'meeshy' | 'kernel';
@@ -189,27 +193,46 @@ const TABS: readonly { readonly id: Tab; readonly title: string; readonly marker
   { id: 'kernel', title: 'My Kernel', marker: { name: 'data-own-tab', value: 'kernel' } },
 ];
 
+/** La source qu'on peut ouvrir : une passerelle sans Scènes mène droit au Kernel, et sans l'un ni l'autre le panneau se replie. */
+function useSource(kernel: OwnKernel, onBack: () => void) {
+  const { isOffered, isKnown } = useKernelOffered(kernel);
+  const [hasLibrary, setHasLibrary] = useState(() => !mediaLibraryAvailability.isAbsent());
+  const [tab, setTab] = useState<Tab>('meeshy');
+  const back = useRef(onBack);
+  back.current = onBack;
+  const forgetLibrary = useCallback(() => setHasLibrary(false), []);
+  const isNone = !hasLibrary && !isOffered && isKnown;
+  useEffect(() => {
+    if (isNone) back.current();
+  }, [isNone]);
+  const shown: Tab | null = hasLibrary ? (isOffered ? tab : 'meeshy') : isOffered ? 'kernel' : null;
+  return { shown, isOffered, hasTabs: hasLibrary && isOffered, setTab, forgetLibrary, leaveKernel: () => (hasLibrary ? setTab('meeshy') : back.current()) };
+}
+
 /** Ce que j'ai déjà dans Meeshy, sous la barre de saisie : le panneau reste ouvert pendant qu'on choisit. */
 export default function OwnMediaPanel({ text, onBack, ...page }: OwnMediaPanelProps) {
   const { Page } = page.deps.kernel;
-  const isOffered = useKernelOffered(page.deps.kernel);
-  const [tab, setTab] = useState<Tab>('meeshy');
-  const shown = isOffered ? tab : 'meeshy';
+  const { shown, isOffered, hasTabs, setTab, forgetLibrary, leaveKernel } = useSource(page.deps.kernel, onBack);
+  const id = useId();
+  const body = useRef<HTMLDivElement>(null);
+  useFocusWhenLost(body);
+  const title = TABS.find((tab) => tab.id === shown)?.title;
+  const named = hasTabs ? { role: 'tabpanel', id } : { role: 'group' };
   return (
     <KernelTextProvider value={text}>
       <section data-own-media className="flex flex-col" style={{ maxHeight: 'min(56dvh, 520px)' }}>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
+        <div ref={body} tabIndex={-1} {...named} aria-label={title} data-own-body className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3 outline-none">
           {shown === 'kernel' ? (
             <Suspense fallback={null}>
-              <Page {...page} onExit={() => setTab('meeshy')} />
+              <Page {...page} onExit={leaveKernel} />
             </Suspense>
-          ) : (
-            <MeeshyPage {...page} canKeep={isOffered} />
-          )}
+          ) : shown === 'meeshy' ? (
+            <MeeshyPage {...page} canKeep={isOffered} onAbsent={forgetLibrary} />
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2 px-2 pb-2">
           <HeaderButton glyph={GLYPHS.caretLeft} mirrored label={text.say('kernel.setup.back')} onClick={onBack} data="own-media-back" />
-          {isOffered ? <MeeshySegmented label={text.say('kernel.web.space.tabs')} role="tabs" tone="theme" value={shown} onChange={setTab} options={TABS} className="flex-1" /> : null}
+          {hasTabs && shown !== null ? <MeeshySegmented label={text.say('kernel.web.space.tabs')} role="tabs" tone="theme" value={shown} onChange={setTab} options={TABS.map((tab) => ({ ...tab, controls: id }))} className="flex-1" /> : null}
         </div>
       </section>
     </KernelTextProvider>

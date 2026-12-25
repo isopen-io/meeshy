@@ -198,6 +198,7 @@ const frKernel = {
   'kernel.web.space.error': 'Impossible de charger tes médias',
   'kernel.web.space.loading': 'Chargement des médias',
   'kernel.web.space.tile': 'Média du {0}',
+  'kernel.web.rank': 'numéro {0}',
   'kernel.web.space.attached': 'Joint, numéro {0}',
   'kernel.web.space.more': 'Voir la suite',
   'kernel.web.space.tabs': 'Ce que j’ai dans Meeshy',

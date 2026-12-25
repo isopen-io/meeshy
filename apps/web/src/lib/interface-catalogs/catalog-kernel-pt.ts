@@ -200,6 +200,7 @@ const ptKernel = {
   'kernel.web.space.error': 'Não foi possível carregar suas mídias',
   'kernel.web.space.loading': 'Carregando mídias',
   'kernel.web.space.tile': 'Mídia de {0}',
+  'kernel.web.rank': 'número {0}',
   'kernel.web.space.attached': 'Anexado, número {0}',
   'kernel.web.space.more': 'Ver mais',
   'kernel.web.space.tabs': 'O que tenho no Meeshy',

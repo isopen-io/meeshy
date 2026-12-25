@@ -200,6 +200,7 @@ const deKernel = {
   'kernel.web.space.error': 'Deine Medien konnten nicht geladen werden',
   'kernel.web.space.loading': 'Medien werden geladen',
   'kernel.web.space.tile': 'Medium vom {0}',
+  'kernel.web.rank': 'Nummer {0}',
   'kernel.web.space.attached': 'Angehängt, Nummer {0}',
   'kernel.web.space.more': 'Mehr anzeigen',
   'kernel.web.space.tabs': 'Was ich in Meeshy habe',

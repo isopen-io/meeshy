@@ -222,6 +222,25 @@ describe('dedans', () => {
     expect([first, second].map((cell) => cell?.querySelector('[data-kernel-rank]')?.textContent)).toEqual([undefined, '1']);
   });
 
+  test('une photo affichée se télécharge aussi, une fois dit que le fichier sort du Kernel', async () => {
+    const saved: (readonly [string, string])[] = [];
+    const rendre = stubGlobal(HTMLAnchorElement.prototype, 'click', function (this: HTMLAnchorElement) {
+      saved.push([this.download, this.href.slice(0, 5)]);
+    });
+    try {
+      const s = await opened();
+      await act(async () => s.session.adding.add([secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg' })], 'u:lea'));
+      await s.press('[data-kernel-entry]');
+      await s.press('[data-kernel-action="download-shown"]');
+      const dialog = (): HTMLElement | null => s.find('[data-confirm-dialog="kernel-download"]');
+      expect([dialog()?.textContent?.includes('Le fichier sort du Kernel'), saved]).toEqual([true, []]);
+      await mounter.click([...(dialog()?.querySelectorAll('button') ?? [])].find((each) => each.textContent?.trim() === 'Télécharger') ?? null);
+      expect(saved).toEqual([['plage.jpg', 'blob:']]);
+    } finally {
+      rendre();
+    }
+  });
+
   test('un dossier qui ne se relit pas garde ce qu’il montrait et le dit ; jamais lu, il ne se dit pas vide', async () => {
     const s = await opened();
     await act(async () => s.session.adding.add([secretFile()], 'u:lea'));

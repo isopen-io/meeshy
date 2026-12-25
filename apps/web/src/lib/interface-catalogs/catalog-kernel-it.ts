@@ -200,6 +200,7 @@ const itKernel = {
   'kernel.web.space.error': 'Impossibile caricare i tuoi contenuti',
   'kernel.web.space.loading': 'Caricamento dei contenuti',
   'kernel.web.space.tile': 'Contenuto del {0}',
+  'kernel.web.rank': 'numero {0}',
   'kernel.web.space.attached': 'Allegato, numero {0}',
   'kernel.web.space.more': 'Mostra altro',
   'kernel.web.space.tabs': 'Ciò che ho in Meeshy',

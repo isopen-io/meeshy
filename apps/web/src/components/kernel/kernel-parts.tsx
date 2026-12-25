@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode, type RefObject } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { GlyphSvg, type GlyphShape } from '@/components/glyph';
@@ -64,6 +64,13 @@ export function TextButton({ children, onClick, disabled = false, danger = false
       {children}
     </button>
   );
+}
+
+/** Le geste qui a mené ici a emporté son bouton : le focus vient au contenu. S'il est ailleurs, il y reste. */
+export function useFocusWhenLost(ref: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    if (document.activeElement === null || document.activeElement === document.body) ref.current?.focus({ preventScroll: true });
+  }, [ref]);
 }
 
 /** Une liste qui n'a pas pu se charger : ce qui bloque, et le geste qui la redemande quand il peut aboutir. */

@@ -2,6 +2,7 @@ import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { mediaLibraryAvailability } from '@/lib/api/media-library-availability';
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import type { KernelKeepLot } from '@/lib/kernel/kernel-offer';
@@ -21,6 +22,7 @@ beforeAll(async () => {
 const mounted: QueryClient[] = [];
 afterEach(async () => {
   await mounter.unmountAll();
+  mediaLibraryAvailability.learnServed();
   mounted.splice(0).forEach((client) => client.unmount());
 });
 afterAll(() => releaseHappyDomIfRegistered());
@@ -31,6 +33,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
   const asked: string[] = [];
   const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
   const left: string[] = [];
+  const seen = { backs: 0 };
   const kept: KernelKeepLot[] = [];
   const deps: OwnMediaDeps = {
     client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
@@ -47,7 +50,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
   deps.client.mount();
   mounted.push(deps.client);
   const host = await mounter.mount(
-    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => undefined} />,
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => void (seen.backs += 1)} />,
   );
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));
@@ -57,7 +60,7 @@ async function panel(options: { readonly hasKernel?: boolean; readonly attached?
     await until(selector, () => host.querySelector(selector) !== null);
     await act(async () => host.querySelector<HTMLElement>(selector)?.click());
   };
-  return { host, asked, joined, left, kept, until, press };
+  return { host, asked, joined, left, kept, seen, until, press };
 }
 
 describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
@@ -156,6 +159,27 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
     } finally {
       onlineManager.setOnline(true);
     }
+  });
+
+  test('une passerelle sans Scènes ouvre droit sur le Kernel ; sans l’un ni l’autre, le panneau se replie', async () => {
+    const answer = (): ApiResult<unknown> => ({ ok: false, status: 404, error: 'x' }) as ApiResult<unknown>;
+    const s = await panel({ hasKernel: true, answer });
+    await s.until('le Kernel', () => s.host.querySelector('[data-page]') !== null);
+    expect([s.host.querySelector('[data-own-tab]'), s.seen.backs]).toEqual([null, 0]);
+    await s.press('[data-page]');
+    expect(s.seen.backs).toBe(1);
+    mediaLibraryAvailability.learnServed();
+    const none = await panel({ answer });
+    await none.until('le repli', () => none.seen.backs === 1);
+    expect(none.host.textContent).not.toContain('Aucun média');
+  });
+
+  test('le panneau est l’écran de son onglet, et reprend le focus que la tuile a emporté', async () => {
+    const s = await panel({ hasKernel: true });
+    const body = s.host.querySelector('[data-own-body]');
+    expect(document.activeElement).toBe(body);
+    expect([body?.getAttribute('role'), body?.getAttribute('aria-label')]).toEqual(['tabpanel', 'Meeshy']);
+    expect([...s.host.querySelectorAll('[data-own-tab]')].map((tab) => tab.getAttribute('aria-controls'))).toEqual([body?.id ?? '', body?.id ?? '']);
   });
 
   test('une page sans tuile qui a une suite charge encore : « Aucun média » ne se dit qu’au bout', async () => {

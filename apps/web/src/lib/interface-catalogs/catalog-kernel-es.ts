@@ -200,6 +200,7 @@ const esKernel = {
   'kernel.web.space.error': 'No se pudieron cargar tus contenidos',
   'kernel.web.space.loading': 'Cargando contenidos',
   'kernel.web.space.tile': 'Contenido del {0}',
+  'kernel.web.rank': 'número {0}',
   'kernel.web.space.attached': 'Adjuntado, número {0}',
   'kernel.web.space.more': 'Ver más',
   'kernel.web.space.tabs': 'Lo que tengo en Meeshy',

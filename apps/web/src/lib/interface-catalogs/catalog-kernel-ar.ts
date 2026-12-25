@@ -218,6 +218,7 @@ const arKernel = {
   'kernel.web.space.error': 'تعذّر تحميل وسائطك',
   'kernel.web.space.loading': 'جارٍ تحميل الوسائط',
   'kernel.web.space.tile': 'وسائط من {0}',
+  'kernel.web.rank': 'رقم {0}',
   'kernel.web.space.attached': 'مرفق، رقم {0}',
   'kernel.web.space.more': 'عرض المزيد',
   'kernel.web.space.tabs': 'ما لديّ في Meeshy',
