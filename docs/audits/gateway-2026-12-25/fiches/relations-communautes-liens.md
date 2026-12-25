@@ -377,11 +377,11 @@ La conversion des dates brutes est le point fragile : la tester. Le plancher d'a
 
 ## relations-communautes-liens-10 · La liste « mes communautés » joint toutes les adhésions de la plateforme au lieu de partir de celles du lecteur
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26473
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (07757150db3) · **Issue** : #26473
 
 **Où** : `src/routes/communities/core.ts:199`
 
-**Vérifié dans le code** : services/gateway/src/routes/communities/core.ts:199-205 : la liste filtre toujours par members.some au lieu de partir des adhésions du lecteur.
+**Vérifié dans le code** : La liste et son total partent des adhésions du compte (services/community-memberships.ts) ; témoin : plus aucune jointure « some » dans la recherche.
 
 ### Preuve
 

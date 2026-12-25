@@ -99,11 +99,11 @@ Dans la branche `already` : sous withSosLock, appeler rejudged(...), storeSos, e
 
 ## positions-presence-enrichie-2 · L'alerte de chute et « je ne me sens pas bien » se perdent définitivement quand leur push échoue : le signalement suivant est « dédoublonné » et aucun balayage ne les renvoie
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26472
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (4b3a4e853ef) · **Issue** : #26472
 
 **Où** : `src/services/fallDetection/fallRelay.ts:178-192`, `src/services/fallDetection/fallRelay.ts:206-245`, `src/services/unwell/unwellRelay.ts:155-156`, `src/services/unwell/unwellRelay.ts:181-222`
 
-**Vérifié dans le code** : services/gateway/src/services/fallDetection/fallRelay.ts:181 et services/unwell/unwellRelay.ts:156 : un signalement répété rend toujours « deduplicated », un push en échec est abandonné, et aucun balayage de renvoi n'existe dans src.
+**Vérifié dans le code** : L'alerte reste due à chaque Sang jusqu'à ce qu'un appareil la reçoive ; un balayage la renvoie en espaçant toujours plus, après avoir relu l'épisode, l'accord et les droits (relations/sealedRegister.ts, socketio/handlers/AlertResendHandler.ts).
 
 ### Preuve
 
@@ -256,11 +256,11 @@ L'ordre des envois entre lecteurs n'est plus fixe ; 30 des 31 tests existants pa
 
 ## positions-presence-enrichie-4 · Le balayage de la batterie basse réécrit un état inchangé et repousse son expiration : l'ensemble à relire ne se vide pas
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26479
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (366f19c32b0) · **Issue** : #26479
 
 **Où** : `src/services/battery/batteryRelay.ts:382-411`, `src/services/battery/batteryRelay.ts:406`, `src/services/battery/batteryRelay.ts:470-489`, `src/services/battery/batteryStore.ts:12`
 
-**Vérifié dans le code** : services/gateway/src/services/battery/batteryRelay.ts:406 : advanceLocked réécrit l'état à chaque pas, y compris un tick sans changement ; sweepBatteryOff lance toujours tous les émetteurs en même temps.
+**Vérifié dans le code** : L'état vit 24 h à compter de sa mesure et un tour qui n'annonce rien n'écrit rien : à +25 h, 0 émetteur surveillé au lieu de 200 ; une passe fait 1 001 commandes de cache au lieu de 1 401.
 
 ### Preuve
 
@@ -320,11 +320,11 @@ Faible. Le passage à « probablement éteint » porte une annonce, donc il s'é
 
 ## positions-presence-enrichie-5 · À chaque connexion, un client lance 14 rattrapages d'état : 118 requêtes MongoDB et 124 commandes Redis pour apprendre que personne ne partage rien
 
-**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : à faire · **Issue** : #26479
+**Gravité** : majeur · **Effort** : M · **État au 2026-12-25** : corrigé (3e53360aa61) · **Issue** : #26479
 
 **Où** : `src/services/sleep/sleepRelay.ts:156`, `src/services/motion/motionRelay.ts:144`, `src/services/unwell/unwellRelay.ts:294`, `src/services/fallDetection/fallRelay.ts:306`, `src/services/inactivityCheck/inactivityRelay.ts:358`, `src/services/phoneCall/phoneCallRelay.ts:162`, `src/services/phoneReachability/phoneReachabilityRelay.ts:308`, `src/services/activity/activityRelay.ts:179`, `src/services/localTime/localTimeRelay.ts:151`, `src/services/callAvailability/callAvailabilityRelay.ts:325`, `src/services/battery/batteryRelay.ts:491`, `src/services/sos/sosRelay.ts:311`, `src/services/nowPlaying/nowPlayingRelay.ts:395`, `src/services/relations/pairAccess.ts:94-133`
 
-**Vérifié dans le code** : services/gateway/src/services/relations/pairAccess.ts:101-106 : lecture et jugement sont toujours faits à chaque appel ; ni route groupée live-states ni readPairFacts dans src, et chaque état garde son instantané séparé (ex. services/sleep/sleepRelay.ts:156).
+**Vérifié dans le code** : Les lectures identiques et simultanées n'en font plus qu'une (relations/sharedReads.ts). Mesuré, 40 liens : une connexion fait 47 à 52 requêtes MongoDB au lieu de 106 ; cent connexions, 1 924 au lieu de 10 501.
 
 ### Preuve
 
@@ -439,11 +439,11 @@ Les caches de test de `togetherReception`, `togetherLiveDeps` et `nowPlayingRela
 
 ## positions-presence-enrichie-7 · Vérification d'inactivité : l'échec d'une seule personne arrête la passe pour les suivantes, et une alerte rangée avant un arrêt du processus ne part jamais
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26472
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (1f688b4596f) · **Issue** : #26472
 
 **Où** : `src/services/inactivityCheck/inactivityRelay.ts:322-335`, `src/services/inactivityCheck/inactivityRelay.ts:346-352`, `src/services/inactivityCheck/inactivityRelay.ts:226-230`
 
-**Vérifié dans le code** : services/gateway/src/services/inactivityCheck/inactivityRelay.ts:322-335 : le Promise.all du lot n'a pas de catch par personne ; :348 rend toujours faux dès que la phase vaut « alerted », donc aucune alerte non envoyée ne repart.
+**Vérifié dans le code** : L'alerte reste due à chaque Sang jusqu'à sa notification, pendant 24 h au plus. Témoin, 120 personnes dont une illisible : 119 alertées dès la première passe.
 
 ### Preuve
 
@@ -518,11 +518,11 @@ Un catch par personne dans le lot, et le même dans sweepPhoneReachability (phon
 
 ## positions-presence-enrichie-8 · Chaque point de position partagé relit deux fois les mêmes comptes : 10 requêtes MongoDB par point, dont 2 en double
 
-**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26479
+**Gravité** : mineur · **Effort** : S · **État au 2026-12-25** : corrigé (ef369dff469) · **Issue** : #26479
 
 **Où** : `src/services/sharedLocation/sharedLocationRelay.ts:245-279`, `src/services/sharedLocation/sharedLocationRelay.ts:407-416`, `src/services/sharedLocation/sharedLocationAccounts.ts:23-32`, `src/services/relations/pairAccess.ts:65-76`
 
-**Vérifié dans le code** : services/gateway/src/services/sharedLocation/sharedLocationRelay.ts:254-264 : pairAccessAmong (qui lit les comptes par peopleOf, pairAccess.ts:104) et accountStates relisent toujours les mêmes comptes en parallèle.
+**Vérifié dans le code** : Une seule lecture des comptes sert la loi d'accès et le mode fantôme : 8 requêtes MongoDB par point au lieu de 10, pour 1, 5 ou 40 destinataires.
 
 ### Preuve
 

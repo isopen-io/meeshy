@@ -4,11 +4,13 @@
 
 ## plateforme-4 · Aucun délai de sélection MongoDB n'est posé : pendant une coupure, chaque requête occupe la passerelle et le client 30 secondes
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26468
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (2411b8d4dec) · **Issue** : #26468
 
 **Où** : `../../infrastructure/docker/compose/docker-compose.staging.yml:365`, `../../infrastructure/docker/compose/docker-compose.dev.yml:234`, `../../infrastructure/docker/compose/docker-compose.local.yml:286`, `../../infrastructure/docker/compose/docker-compose.prod.yml:274`, `src/routes/health/index.ts:112`, `src/services/admin/platform-probes.ts:42`
 
-**Vérifié dans le code** : Aucune DATABASE_URL des composes ne porte serverSelectionTimeoutMS (infrastructure/docker/compose/docker-compose.staging.yml:365, docker-compose.dev.yml:234, docker-compose.local.yml:286), et le code de la passerelle ne pose pas non plus ce délai.
+**Vérifié dans le code** : serverSelectionTimeoutMS=3000 dans les composes dev, local et staging, tenu par un témoin.
+
+**Ce qui reste** : L'ajouter à la main à DATABASE_URL dans le .env de production, après une recette en staging, base arrêtée 30 secondes.
 
 ### Preuve
 

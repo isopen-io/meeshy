@@ -17,15 +17,15 @@ Aucune réécriture n'est nécessaire. Les corrections se font une par une, sans
 | Gravité | Corrigées | En partie | À faire | Total |
 |---|---:|---:|---:|---:|
 | critique | 12 | 1 | 1 | 14 |
-| majeur | 46 | 10 | 40 | 96 |
-| mineur | 7 | 4 | 61 | 72 |
-| **Total** | **65** | **15** | **102** | **182** |
+| majeur | 49 | 11 | 36 | 96 |
+| mineur | 10 | 4 | 58 | 72 |
+| **Total** | **71** | **16** | **95** | **182** |
 
 Les plus visibles pour une personne qui utilise Meeshy :
 
 - la liste et la recherche de conversations ne relisent plus toute la plateforme ;
 - un raccroché, une réaction ou un message en attente ne se perd plus quand deux gestes tombent ensemble ;
-- une alerte SOS ou d'inactivité que personne n'a reçue repart ;
+- une alerte SOS, de chute, de malaise ou d'inactivité que personne n'a reçue repart ;
 - partager ou modifier une publication regardée n'échoue plus ;
 - le nombre de membres et les compteurs de statistiques sont justes.
 
@@ -35,7 +35,7 @@ Mesures avant et après : `mesures.md`.
 
 ## Ce qui reste, dans l'ordre
 
-52 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 65 mineures. Les critiques d'abord :
+49 fiches critiques ou majeures restent ouvertes, en tout ou partie, et 62 mineures. Les critiques d'abord :
 
 - [lecture-2](fiches/lecture.md) (#26456) : Pour afficher 30 aperçus, la liste charge tous les messages et tous les membres des 30 conversations : un `take` imbriqué est appliqué en mémoire
 - [social-2](fiches/social.md) (#10021) : Une étape de purge d'un compte supprimé qui échoue n'est jamais rejouée
@@ -59,7 +59,6 @@ Puis les majeures rapides (effort S), le meilleur rapport gain/temps :
 - [architecture-1](fiches/architecture.md) (#26468) : Le service de push existe en deux exemplaires dans le même processus, et son initialisation n'est pas protégée contre les appels simultanés : des clients APNs orphelins fuient, et le disjoncteur affiché n'est pas celui des messages.
 - [relations-communautes-liens-5](fiches/relations-communautes-liens.md) (#26473) : Un lien limité en nombre d'invités simultanés finit fermé pour tout le monde : la place d'un invité retiré, banni ou révoqué n'est jamais rendue
 - [relations-communautes-liens-6](fiches/relations-communautes-liens.md) (#26473) : Inviter quelqu'un dans un groupe de 5 000 membres lit les 5 000 fiches pour en vérifier une seule, et prend 10 à 13 s
-- [relations-communautes-liens-10](fiches/relations-communautes-liens.md) (#26473) : La liste « mes communautés » joint toutes les adhésions de la plateforme au lieu de partir de celles du lecteur
 - [jeu-travaux-planifies-2](fiches/jeu-travaux-planifies.md) (#26478) : Une diffusion e-mail ciblée sur les inactifs saute des destinataires : la page suivante est comptée sur une liste qui rétrécit pendant l'envoi
 - [jeu-travaux-planifies-8](fiches/jeu-travaux-planifies.md) (#26477) : Un joueur d'un duo réussi n'est jamais payé si son crédit échoue une fois : le code dit « réclamation rendue », mais personne ne la reprend
 - [administration-portes-4](fiches/administration-portes.md) (#26478) : Une diffusion peut partir deux fois à tous les membres, et une diffusion interrompue par un redéploiement reste bloquée pour toujours
