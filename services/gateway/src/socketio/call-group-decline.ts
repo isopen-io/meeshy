@@ -38,13 +38,12 @@ export async function silenceDecliningAccountDevices(
   } catch (error) {
     logger.error('ringing sockets lookup failed for a decline — push still sent', { callId, userId, error });
   }
-  try {
-    await deps.pushService()?.sendToUser(
-      buildCallSilentPush({ userId, type: 'call_cancel', callId, reason: 'declined_elsewhere' })
-    );
-  } catch (error) {
+  // Détachée : l'accusé du refus n'attend pas le fournisseur de push.
+  void (async () => deps.pushService()?.sendToUser(
+    buildCallSilentPush({ userId, type: 'call_cancel', callId, reason: 'declined_elsewhere' })
+  ))().catch((error: unknown) => {
     logger.error('call_cancel push failed for a decline — acknowledgement unaffected', { callId, userId, error });
-  }
+  });
 }
 
 /**

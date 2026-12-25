@@ -456,8 +456,9 @@ export class CallEventsHandler {
     this.callHolders.forgetCall(callId);
     const rooms = await resolveCallEndedRooms(this.prisma, callId, conversationId);
     io.to(rooms).emit(CALL_EVENTS.ENDED, endedEvent);
-    await this.sendCallCancellationPushes(callId, conversationId, endedEvent);
-    await this.callInvitations.callEnded(io, callId);
+    // Un fournisseur de push lent ne retient pas l'accusé du raccroché : sans réponse en 3 s, le client raccroche une seconde fois.
+    void Promise.all([this.sendCallCancellationPushes(callId, conversationId, endedEvent), this.callInvitations.callEnded(io, callId)])
+      .catch((error: unknown) => logger.error('call_cancel fan-out rejected', { callId, error }));
   }
 
   /** Sonnerie fantôme — la doctrine vit avec le fan-out (`call-missed-notifications.ts`) ; ici, la seule déduplication par appel. */

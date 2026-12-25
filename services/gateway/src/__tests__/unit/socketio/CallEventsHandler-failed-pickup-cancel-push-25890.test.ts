@@ -133,6 +133,8 @@ describe('call:end « failed » d\'un appelé en sonnerie seule (#25890, de bout
     h.handler.setupCallEvents(socket as any, h.io, () => 'callee');
     const ack = jest.fn();
     await handlers[CALL_EVENTS.END]({ callId: CALL_ID, reason: 'failed' }, ack);
+    // La push part sans retenir l'accusé (#26465) : on la laisse sortir.
+    await new Promise((resolve) => setImmediate(resolve));
     return { ...h, ack, missedNotice };
   };
 
