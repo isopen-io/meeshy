@@ -429,6 +429,9 @@ final class KernelKeepRetryPresenter {
 
     private weak var host: UIViewController?
     private var shares: Set<String> = []
+    private let top: @MainActor () -> UIViewController?
+
+    init(top: @escaping @MainActor () -> UIViewController? = { KernelKeepRetryPresenter.topViewController() }) { self.top = top }
 
     /// La feuille d'un nouvel essai montre-t-elle ce partage ?
     func holds(share shareId: String) -> Bool { host != nil && shares.contains(shareId) }
@@ -452,14 +455,18 @@ final class KernelKeepRetryPresenter {
 
     /// Le pavé, sur ce lot. `false` : l'écran ne peut pas le montrer.
     func askCode(_ batch: KernelKeepBatch) -> Bool {
-        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = Self.topViewController() else { return false }
+        guard host?.presentingViewController == nil || host?.isBeingDismissed == true, let top = top() else { return false }
         let controller = UIHostingController(rootView: KernelHostedScenePhase {
             KernelKeepSheet(batch: batch, onClose: { [weak self] in self?.close() }, isStillAsked: { [weak self] in self?.isPresenting ?? false })
         })
+        // Tenue avant d'être présentée : une feuille qui se referme aussitôt (compte déjà parti) doit trouver son hôte.
         host = controller
         shares = batch.shares
         top.present(controller, animated: true)
-        return true
+        guard controller.presentingViewController == nil else { return true }
+        host = nil
+        shares = []
+        return false
     }
 
     /// La feuille est-elle encore à l'écran, même couverte ?
@@ -468,7 +475,10 @@ final class KernelKeepRetryPresenter {
         return host.presentingViewController != nil && !host.isBeingDismissed
     }
 
-    func close() { host?.presentingViewController?.dismiss(animated: true) }
+    func close() {
+        guard let host, !host.isBeingDismissed else { return }
+        host.presentingViewController?.dismiss(animated: true)
+    }
 
     private static func topViewController() -> UIViewController? {
         var top = DeviceLayout.activeWindow?.rootViewController
