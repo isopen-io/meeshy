@@ -150,6 +150,20 @@ final class CommentRowAnatomyTests: XCTestCase {
         XCTAssertFalse(parts.contains("CommentMetaLine"), "sous le nom, il ne reste que l'heure")
     }
 
+    /// Les réactions débordent de `rowTrim` au-dessus de leur rangée : la marque, posée juste au-dessus, garde cet
+    /// écart pour qu'un toucher sur son verbe ne parte pas en réaction.
+    func test_theMark_staysClearOfTheReactionsTouchArea() throws {
+        XCTAssertEqual(MeeshySpacing.xs + CommentReactionBar.clearanceAbove, CommentReactionBar.rowTrim)
+        for row in Self.rows {
+            let text = try source(row)
+            let tiers = try XCTUnwrap(text.range(of: "ForEach(CommentRowAnatomy.tiers("))
+            XCTAssertTrue(text[..<tiers.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                            .hasSuffix("VStack(alignment: .leading, spacing: MeeshySpacing.xs) {"),
+                          "\(row) : l'écart entre étages est celui que la garde complète")
+            XCTAssertTrue(text.contains(".padding(.bottom, CommentReactionBar.clearanceAbove)"), "\(row) : la marque garde son pied libre")
+        }
+    }
+
     /// Le texte d'un commentaire de story en cours de modification n'est plus à l'écran : pas de marque sous l'éditeur.
     func test_storyRow_hidesTheMarkWhileItsTextIsBeingEdited() throws {
         XCTAssertTrue(try source("StoryCommentRowView.swift").contains("!isEditing && translation.offersMark(for: translatable)"))

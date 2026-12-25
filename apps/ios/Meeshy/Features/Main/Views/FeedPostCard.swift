@@ -198,57 +198,24 @@ struct FeedPostCard: View {
                     // sur le texte non-lien (priorité au lien = défaut SwiftUI).
                     // Post « position seule » : le texte part EN OVERLAY sur la
                     // carte (`FeedPostLocationMapCard` plus bas) — le bloc texte
-                    // standard serait un doublon.
+                    // standard serait un doublon, et son pied suit cette carte.
                     let truncation = truncatedContent
-                    if isLocationOnlyPost {
-                        EmptyView()
-                    } else if isTextExpanded {
-                        MessageTextRenderer.render(effectiveContent, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                            .lineLimit(nil)
-                            .tint(postLinkTint)
-                            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                            .accessibilityAction { onTapPost?(post) }
-
-                        Text(String(localized: "feed.post.see_less", defaultValue: "voir moins", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(theme.textMuted)
-                            .onTapGesture {
-                                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = false }
-                            }
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint(String(localized: "a11y.feed.post.see_less.hint", defaultValue: "Réduit le texte", bundle: .main))
-                    } else {
-                        MessageTextRenderer.render(truncation.text + (truncation.isTruncated ? "..." : ""), color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
-                            .lineLimit(nil)
-                            .tint(postLinkTint)
-                            .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
-                            .accessibilityAction { onTapPost?(post) }
-
-                        if truncation.isTruncated {
-                            Text(String(localized: "feed.post.see_more", defaultValue: "voir plus", bundle: .main))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundColor(theme.textMuted)
-                                // Hauteur de layout compacte (24pt) : l'ancien minHeight 44
-                                // creusait ~14pt de vide au-dessus et en dessous du libellé
-                                // avant la rangée d'actions (même correctif que le « Voir
-                                // plus » des bulles). Cible tactile 44pt HIG via
-                                // un contentShape étendu UNIQUEMENT vers le bas
-                                // (`DownwardExtendedTapShape`, +20pt) — vers le texte du post
-                                // au-dessus, jamais.
-                                .frame(minHeight: 24)
-                                .contentShape(DownwardExtendedTapShape(extraBottom: 20))
-                                .textSelection(.disabled)
-                                .highPriorityGesture(
-                                    TapGesture()
-                                        .onEnded {
-                                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = true }
-                                            onSeeMore?()
-                                        }
-                                )
-                                .accessibilityIdentifier("feed.post.see_more")
-                                .accessibilityAddTraits(.isButton)
-                                .accessibilityHint(String(localized: "a11y.feed.post.see_more.hint", defaultValue: "Affiche le texte complet", bundle: .main))
+                    if !isLocationOnlyPost {
+                        if isTextExpanded {
+                            MessageTextRenderer.render(effectiveContent, color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+                                .lineLimit(nil)
+                                .tint(postLinkTint)
+                                .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
+                                .accessibilityAction { onTapPost?(post) }
+                        } else {
+                            MessageTextRenderer.render(truncation.text + (truncation.isTruncated ? "..." : ""), color: theme.textPrimary, mentionColor: mentionTint, hashtagColor: hashtagTint, accentColor: postLinkTint, trackedLinks: post.trackedLinkMap.isEmpty ? nil : post.trackedLinkMap, validUsernames: post.validMentionUsernames)
+                                .lineLimit(nil)
+                                .tint(postLinkTint)
+                                .accessibilityHint(String(localized: "a11y.feed.post.open.hint", defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main))
+                                .accessibilityAction { onTapPost?(post) }
                         }
+
+                        textFoot(isFoldable: truncation.isTruncated)
                     }
 
                 }
@@ -422,6 +389,8 @@ struct FeedPostCard: View {
                         }
                     }
                     .modifier(SeeNearbyContextMenu(place: place, onSeeNearby: onSeeNearby))
+
+                    if isLocationOnlyPost { textFoot(isFoldable: false) }
                 }
 
                 // Actions bar (not inside the tap target)
@@ -528,6 +497,20 @@ struct FeedPostCard: View {
     var imagerAction: (() -> Void)? { PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator) }
     var imagerQuickAction: (() -> Void)? {
         MessageCardExportMenu.hasDefaultFormat ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
+    }
+
+    /// **Le pied du texte** (#26425) : « voir plus » ou « voir moins » quand il se replie, puis la marque de
+    /// traduction, sur une même ligne. C'est la seule marque de la carte : l'en-tête ne la porte plus.
+    private func textFoot(isFoldable: Bool) -> some View {
+        PostTextFootLine(isFoldable: isFoldable, showsTranslation: translation.offersMark(for: translatable)) {
+            FeedPostTextFold(isExpanded: isTextExpanded, color: theme.textMuted) {
+                let expands = !isTextExpanded
+                meeshyWithMotion(.morph, reduceMotion: reduceMotion) { isTextExpanded = expands }
+                if expands { onSeeMore?() }
+            }
+        } mark: {
+            SocialTranslationMark(content: translatable, translation: translation, tint: theme.textMuted)
+        }
     }
 
     // MARK: - Media Preview (FeedPostCard+Media.swift)
