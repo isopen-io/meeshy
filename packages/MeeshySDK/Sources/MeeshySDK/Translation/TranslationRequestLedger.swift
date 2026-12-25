@@ -28,6 +28,13 @@ public struct TranslationRequestLedger: Codable, Equatable, Sendable {
         /// Le serveur ne l'a pas encore, et peut la recevoir : elle repart au prochain retour.
         public var isUnsent: Bool
 
+        public init(request: TranslationRequest, place: Place?, isAnnounced: Bool, isUnsent: Bool) {
+            self.request = request
+            self.place = place
+            self.isAnnounced = isAnnounced
+            self.isUnsent = isUnsent
+        }
+
         public var key: String { TranslationRequestLedger.key(request.target, language: request.targetLanguage) }
         public var contentId: String { place?.contentId ?? request.target.id }
     }
