@@ -55,7 +55,7 @@ describe('Pages longues — le texte reste mot pour mot', () => {
     'child-safety': '6df7ae14a3a50cbd',
     minors: 'f5faa39d25e6af05',
     partners: '4dcbeb4b485f5776',
-    privacy: 'bc3c5f84b8d6d6d5',
+    privacy: 'f29c93be74ad3001',
     terms: '82c900bd169b85f2',
   };
   for (const [route, page] of LONG_PAGES) {
