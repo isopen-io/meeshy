@@ -74,6 +74,7 @@
     <string name="kernel_pause_notMe">Das war nicht ich: alles löschen</string>
     <string name="kernel_pause_title">Dein Kernel ist pausiert</string>
     <string name="kernel_pause_until">Nächster Versuch möglich</string>
+    <string name="kernel_pin_a11y_entered">Ziffer eingegeben</string>
     <plurals name="kernel_pin_count">
         <item quantity="one">%1$d Ziffer eingegeben</item>
         <item quantity="other">%1$d Ziffern eingegeben</item>

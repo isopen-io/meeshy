@@ -86,6 +86,26 @@ class KernelScreenLawsTest {
     }
 
     @Test
+    fun `une touche prend la place que sa surface lui donne, entre la cible tactile et le plafond`() {
+        val phone = KernelPinPadLook.keySide(width = 312f, height = 600f, fontScale = 1f)
+        assertThat(phone).isGreaterThan(KernelPinPadLook.SMALLEST_KEY)
+        assertThat(phone).isLessThan(KernelPinPadLook.LARGEST_KEY)
+        assertThat(4 * phone + 3 * KernelPinPadLook.rowGap(phone)).isAtMost(600f - 270f + 0.5f)
+
+        assertThat(KernelPinPadLook.keySide(width = 900f, height = 1_200f, fontScale = 1f)).isEqualTo(KernelPinPadLook.LARGEST_KEY)
+        assertThat(KernelPinPadLook.keySide(width = 312f, height = 300f, fontScale = 1f)).isEqualTo(KernelPinPadLook.SMALLEST_KEY)
+        assertThat(KernelPinPadLook.keySide(width = 200f, height = 1_200f, fontScale = 1f)).isLessThan(60f)
+        assertThat(KernelPinPadLook.keySide(width = 312f, height = 600f, fontScale = 1.3f)).isLessThan(phone)
+    }
+
+    @Test
+    fun `le chiffre suit sa touche et la taille du texte, sans s'y rogner`() {
+        assertThat(KernelPinPadLook.digitSize(side = 88f, fontScale = 1f)).isGreaterThan(KernelPinPadLook.digitSize(side = 60f, fontScale = 1f))
+        assertThat(KernelPinPadLook.digitSize(side = 72f, fontScale = 1.3f)).isGreaterThan(KernelPinPadLook.digitSize(side = 72f, fontScale = 1f))
+        assertThat(KernelPinPadLook.digitSize(side = 48f, fontScale = 2f)).isLessThan(48f)
+    }
+
+    @Test
     fun `les puces filtrent un seul contenu, Réglages ouvre une feuille et reste épinglée`() {
         assertThat(KernelHomeChip.scrolling).containsExactly(
             KernelHomeChip.RECENTS, KernelHomeChip.IMAGES, KernelHomeChip.VIDEOS, KernelHomeChip.DOCUMENTS, KernelHomeChip.MUSIC,

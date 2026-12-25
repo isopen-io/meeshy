@@ -74,6 +74,7 @@
     <string name="kernel_pause_notMe">لم يكن أنا: حذف الكل</string>
     <string name="kernel_pause_title">الـ Kernel الخاص بك متوقف مؤقتًا</string>
     <string name="kernel_pause_until">المحاولة التالية ممكنة</string>
+    <string name="kernel_pin_a11y_entered">تم إدخال رقم</string>
     <plurals name="kernel_pin_count">
         <item quantity="zero">لم يُدخَل أي رقم</item>
         <item quantity="one">أُدخل رقم واحد</item>

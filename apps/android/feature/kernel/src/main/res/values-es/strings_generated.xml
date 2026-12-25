@@ -74,6 +74,7 @@
     <string name="kernel_pause_notMe">No fui yo: eliminar todo</string>
     <string name="kernel_pause_title">Tu Kernel está en pausa</string>
     <string name="kernel_pause_until">Próximo intento posible</string>
+    <string name="kernel_pin_a11y_entered">Dígito introducido</string>
     <plurals name="kernel_pin_count">
         <item quantity="one">%1$d dígito introducido</item>
         <item quantity="many">%1$d dígitos introducidos</item>

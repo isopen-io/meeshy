@@ -247,6 +247,12 @@
         },
         {
           "catalog": "app",
+          "iosKey": "kernel.pin.entered",
+          "androidName": "kernel_pin_a11y_entered",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
           "iosKey": "kernel.pin.placeholder",
           "status": "adopted"
         },
