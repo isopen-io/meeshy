@@ -148,7 +148,7 @@ extension MeeshyComposerHost {
                               wiring: .scene(pose: { choisirDansLesStickers($0) }, open: { openAfterSheet($0) }, recent: { pick in
                                   railPosesNextMedia = true
                                   Task { await ingestCameraCapture(CameraResult(recent: pick)) }
-                              }), onClose: { presentedPortal = nil })
+                              }, add: { SceneFilesIntake.enter($0, preparing: { presentedPortal = nil; railPosesNextMedia = true }, ingest: { await ingestFileImporterResult(.success($0)) }) }), onClose: { presentedPortal = nil })
         #if DEBUG
         .onAppear { VitrineRendu.shared.feuilleDeStickersAffichee { choisirDansLesStickers($0) } }
         #endif

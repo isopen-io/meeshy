@@ -425408,6 +425408,53 @@
         }
       }
     },
+    "composer.scene.kernelExit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هذه الملفات تغادر Kernel الخاص بك. سيرى قرّاؤك نسخة منها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Dateien verlassen deinen Kernel. Deine Leser sehen eine Kopie davon."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These files leave your Kernel. Your readers will see a copy."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estos archivos salen de tu Kernel. Tus lectores verán una copia."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces fichiers quittent ton Kernel. Tes lecteurs en verront une copie."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questi file lasciano il tuo Kernel. I tuoi lettori ne vedranno una copia."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estes arquivos saem do seu Kernel. Seus leitores verão uma cópia."
+          }
+        }
+      }
+    },
     "kernel.selection.cancel": {
       "extractionState": "manual",
       "localizations": {

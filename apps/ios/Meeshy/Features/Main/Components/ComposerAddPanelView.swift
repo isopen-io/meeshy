@@ -22,6 +22,8 @@ struct ComposerAddPanelWiring {
     /// Un hôte sans barre (la scène) reçoit ici les médias des récents que
     /// son verbe valide (« Poser (n) ») ; `nil`, pas d'onglet Récents.
     var recentPick: ((RecentMediaPick) -> Void)?
+    /// Un hôte sans barre (la scène) reçoit ici les fichiers de Meeshy et du Kernel (#23019) ; ils sont à lui.
+    var onAdd: (([URL]) -> Void)?
     /// Récents en sections (écran P1, #22446) ; `nil`, Récents reste la grille des médias.
     var recents: ComposerRecentsWiring?
     /// Les collections et la poignée de la Galerie (écran P2, #22445) ; `nil`, les puces fixes seules.
@@ -54,13 +56,14 @@ extension ComposerAddPanelWiring {
     /// comme un sticker, la photothèque et les fichiers par leurs portes.
     ///
     /// Avec `recent`, la grille des récents choisit et « Poser (n) » pose
-    /// (écran C1). Sans espace Meeshy ni Kernel posable sur une scène, l'onglet
-    /// Meeshy n'est que la porte des fichiers et My Kernel reste absent (loi 3) :
-    /// la scène ne sait pas encore les poser. La scène sait poser un sticker PAR SA RÉFÉRENCE (#23147) : la
+    /// (écran C1). Avec `add`, l'onglet Meeshy et My Kernel se servent en ligne
+    /// (`servingSceneSources`, écran C2) ; sans lui, Meeshy n'est que la porte des
+    /// fichiers et My Kernel reste absent (loi 3). La scène sait poser un sticker PAR SA RÉFÉRENCE (#23147) : la
     /// feuille y sert les packs installés.
     static func scene(pose: @escaping (StickerSheetChoice) -> Void,
                       open: @escaping (ComposerMediaIntake) -> Void,
-                      recent: ((RecentMediaPick) -> Void)? = nil) -> ComposerAddPanelWiring {
+                      recent: ((RecentMediaPick) -> Void)? = nil,
+                      add: (([URL]) -> Void)? = nil) -> ComposerAddPanelWiring {
         ComposerAddPanelWiring(
             wired: ComposerAttachmentOffer(photoLibrary: true, recentMediaStrip: recent != nil, file: true, sources: false,
                                            contact: false, poll: false, location: false, emoji: true, sticker: true),
@@ -68,7 +71,8 @@ extension ComposerAddPanelWiring {
                 .receivingReferences { pose(.reference($0)) },
             emoji: { pose(.emoji($0)) },
             door: { tab in if let source = sceneSource(for: tab) { open(source) } },
-            recentPick: recent
+            recentPick: recent,
+            onAdd: add
         )
     }
 
@@ -474,6 +478,8 @@ struct ComposerAddPanelSheet: View {
     @State private var committing = false
     /// La puce, l'album et le repère de la grille, comme sous la barre.
     @State private var drawer = ComposerDrawerSelection()
+    @State private var kernelArrivals = SceneKernelArrivals()
+    @State private var detent: PresentationDetent = .medium
     @State private var emojiFilter: ComposerEmojiShelf.Filter?
     /// Lus UNE fois, à l'installation de la feuille : `@StateObject` n'évalue son
     /// initialiseur qu'une fois, là où celui d'un `@State` se rejoue à chaque
@@ -490,8 +496,10 @@ struct ComposerAddPanelSheet: View {
                                  header: { EmptyView() }, recents: { recentsPage })
         }
             .padding(.top, MeeshySpacing.md)
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large], selection: $detent)
             .presentationDragIndicator(.visible)
+            .environment(\.composerPanelNeeds) { needed in if needed >= .large { detent = .large } }
+            .modifier(ComposerKernelVerdictWatch(verdict: $drawer.kernelVerdict, seedOffers: seed.offer.kernel, servedInline: wiring.onAdd != nil))
             // Tout est posé quand la grille a vidé sa sélection : la feuille se referme.
             .adaptiveOnChange(of: picked) { _, now in
                 guard committing, now.isEmpty else { return }
@@ -502,12 +510,22 @@ struct ComposerAddPanelSheet: View {
 
     private func servedWiring(gallery: ComposerGalleryIndex) -> ComposerAddPanelWiring {
         var wiring = wiring.servingSceneGrid(head: recentMedia.head, gallery: gallery, selection: $drawer)
+            .servingSceneSources(files: recentMedia.files, selection: $drawer, isPreparing: kernelArrivals.isWaiting) { receive($0) }
         wiring.mediaFilter = seed.mediaFilter(chosen: drawer.mediaFilter)
         wiring.onMediaFilter = { drawer.chooseMediaFilter($0) }
         if wiring.emoji != nil {
             wiring.emojiState = ComposerEmojiDrawerState(recents: emojiRecents.emojis, chosen: emojiFilter) { emojiFilter = $0 }
         }
         return wiring
+    }
+
+    /// Le choix du Kernel arrivé en entier part à la scène ; l'hôte referme la feuille, donc verrouille.
+    private func receive(_ event: KernelPickEvent) {
+        guard let items = kernelArrivals.receive(event), let onAdd = wiring.onAdd else { return }
+        Task {
+            let files = await SceneKernelExit.files(of: items)
+            if !files.isEmpty { onAdd(files) }
+        }
     }
 
     private var verb: MeeshyAddPanelVerb? {
