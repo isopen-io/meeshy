@@ -76,7 +76,13 @@ Une suite est le groupe de messages consécutifs d'une même personne que la lis
 | Échec définitif | « Indisponible en français ». Un toucher ouvre la feuille : la raison, et les autres langues. | Paire non prise en charge, accès perdu, contenu disparu. |
 | Traduit | « Voir l'original » | La version demandée ou automatique est affichée. |
 
-- **Dans la loi** : `translationAction()` reçoit la demande en cours vers la langue visée (son état, ses étapes, sa raison d'échec, et le fait qu'elle n'est pas partie) et rend, en plus de `ready`, `request` et `pending`, les états `waiting`, `failed` et `unavailable`, avec l'étape quand elle est connue. Vecteurs : `translation-display.vectors.json`. Les miroirs Swift et Kotlin passent les mêmes vecteurs, dans le même lot.
+- **Dans la loi** : `translationAction()` reçoit, en option, les demandes de ce contenu telles que le registre de l'appareil les garde (`requests` : langue visée, état, étapes, raison d'échec, moteur, et le fait qu'elle n'est pas partie) et l'état du réseau (`isOnline`). Sans elles, elle rend exactement `ready`, `request` et `pending`, comme avant. Avec elles, tant que la version visée n'est pas là :
+  - `pending`, avec l'étape qui court (`stage`) et sa progression de 0 à 1 (`progress`) quand le moteur la mesure ;
+  - `waiting` quand la demande n'est pas partie, qu'elle est à servir par Meeshy et que l'appareil est hors ligne (les trois à la fois : « pas partie » est vrai aussi pendant l'envoi, et pour ce que l'appareil traduit lui-même) ;
+  - `failed` quand elle a échoué, que l'échec se retente et qu'un moteur a encore le droit de demander ;
+  - `unavailable` quand l'échec est définitif (`isTranslationFailureFinal`, source unique), ou qu'aucun moteur n'a plus le droit de redemander ;
+  - une demande conclue sans échec n'ajoute rien : la marque suit le texte.
+  Entre plusieurs demandes vers la même langue, l'ordre est : ce qui court, ce qui attend le réseau, l'échec à retenter, l'indisponible. Ce qu'une personne a demandé se dit même quand plus aucun moteur n'a le droit de demander. Vecteurs : `translation-display.vectors.json`. Les miroirs Swift et Kotlin passent les mêmes vecteurs, dans le même lot.
 - **Plus de demi-effacement.** Un contrôle à demi effacé se lit « indisponible », et le verbe atténué d'un post tombe à 2,0 à 2,2:1 de contraste pour 4,5:1 attendus.
 - **Un échec montré sous les yeux est tenu pour annoncé.** Ni alerte ni bandeau quand le contenu est à l'écran ; le bandeau reste pour une demande qu'on a quittée.
 - La loi est côté client : aucun format de fil ne change, un ancien client continue de fonctionner.

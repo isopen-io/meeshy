@@ -162,20 +162,45 @@ fun TranslationDisplay.trackLanguage(trackLanguages: List<String>): String? {
  * Rien sur un contenu que le lecteur sait lire, ni quand sa langue est inconnue (la feuille
  * reste au menu), ni quand rien n'est prêt et qu'aucun moteur n'a le droit de traduire. Qui
  * vient de demander l'original garde le chemin du retour.
+ *
+ * Tant que la version visée n'est pas là, la demande qui la vise dit ce qui se passe (#26426) :
+ * elle court ([State.PENDING], avec son étape), elle attend le réseau ([State.WAITING]), elle a
+ * échoué et se retente ([State.FAILED]), ou elle n'aboutira pas ([State.UNAVAILABLE]). Elle se
+ * dit même quand plus aucun moteur n'a le droit de demander.
  */
 sealed interface TranslationAction {
     data object None : TranslationAction
     data object ShowOriginal : TranslationAction
-    data class Translate(val language: String, val state: State) : TranslationAction
 
-    enum class State(val wire: String) { READY("ready"), REQUEST("request"), PENDING("pending") }
+    /** [stage] : l'étape qui court, quand la demande la dit. [progress] : 0..1, quand le moteur la mesure. */
+    data class Translate(
+        val language: String,
+        val state: State,
+        val stage: TranslationRequest.StageKind? = null,
+        val progress: Double? = null,
+    ) : TranslationAction
+
+    enum class State(val wire: String) {
+        READY("ready"), REQUEST("request"), PENDING("pending"), WAITING("waiting"), FAILED("failed"), UNAVAILABLE("unavailable")
+    }
 
     companion object {
-        fun resolve(input: TranslationDisplay.Input, canRequest: Boolean): TranslationAction {
+        /**
+         * [requests] : les entrées du registre pour CE contenu, dans sa version courante. Sans elles, la marque
+         * ne dit que [State.READY], [State.REQUEST] et [State.PENDING]. [isOnline] : le réseau de l'appareil.
+         */
+        fun resolve(
+            input: TranslationDisplay.Input,
+            canRequest: Boolean,
+            requests: List<TranslationRequestLedger.Entry> = emptyList(),
+            isOnline: Boolean = true,
+        ): TranslationAction {
             val display = TranslationDisplay.resolve(input) as? TranslationDisplay.Original ?: return ShowOriginal
             val original = input.originalLanguage?.takeIf { it.isNotEmpty() } ?: return None
             val interfaceLanguage = input.interfaceLanguage?.takeIf { it.isNotEmpty() } ?: return None
-            display.awaiting?.let { return Translate(it, State.PENDING) }
+            display.awaiting?.takeIf { it.isNotEmpty() }?.let {
+                return requestedAction(it, requests, canRequest, isOnline) ?: Translate(it, State.PENDING)
+            }
 
             val source = LanguageCodeNormalizer.normalizeForDedup(original)
             val target = LanguageCodeNormalizer.normalizeForDedup(interfaceLanguage)
@@ -187,10 +212,50 @@ sealed interface TranslationAction {
             val isReady = input.currentTranslations.any { (language, stored) ->
                 LanguageCodeNormalizer.normalizeForDedup(language) == target && stored.text.isNotBlank()
             }
+            if (isReady) return Translate(target, State.READY)
+            requestedAction(target, requests, canRequest, isOnline)?.let { return it }
+            return if (canRequest) Translate(target, State.REQUEST) else None
+        }
+
+        /**
+         * Entre plusieurs demandes vers la même langue : ce qui court, puis ce qui attend le réseau, l'échec à
+         * retenter, l'indisponible.
+         */
+        private val REQUESTED_STATES = listOf(State.PENDING, State.WAITING, State.FAILED, State.UNAVAILABLE)
+
+        /** Ce que les demandes vers [language] font dire à la marque ; `null` : aucune ne court, n'attend ni n'a échoué. */
+        private fun requestedAction(
+            language: String,
+            requests: List<TranslationRequestLedger.Entry>,
+            canRequest: Boolean,
+            isOnline: Boolean,
+        ): Translate? {
+            val key = LanguageCodeNormalizer.normalizeForDedup(language)
+            val marks = requests
+                .filter { LanguageCodeNormalizer.normalizeForDedup(it.request.targetLanguage) == key }
+                .mapNotNull { requested(it, language, canRequest, isOnline) }
+            return REQUESTED_STATES.firstNotNullOfOrNull { state -> marks.firstOrNull { it.state == state } }
+        }
+
+        /**
+         * Ce qu'une demande fait dire à la marque ; `null` : conclue sans échec, elle n'ajoute rien et la marque
+         * suit le texte. « En attente du réseau » veut les trois : pas partie, à servir par Meeshy, appareil hors
+         * ligne. `isUnsent` seul est vrai aussi pendant l'envoi, et pour ce que l'appareil traduit lui-même.
+         */
+        private fun requested(
+            entry: TranslationRequestLedger.Entry,
+            language: String,
+            canRequest: Boolean,
+            isOnline: Boolean,
+        ): Translate? {
+            val request = entry.request
             return when {
-                isReady -> Translate(target, State.READY)
-                canRequest -> Translate(target, State.REQUEST)
-                else -> None
+                request.state == TranslationRequest.State.FAILED ->
+                    Translate(language, if (canRequest && request.failure?.isFinal != true) State.FAILED else State.UNAVAILABLE)
+                request.state.isSettled -> null
+                entry.isUnsent && request.engine == TranslationEngine.MEESHY && !isOnline -> Translate(language, State.WAITING)
+                else -> request.stages.firstOrNull { it.state == TranslationRequest.StageState.RUNNING }
+                    .let { running -> Translate(language, State.PENDING, running?.kind, running?.progress) }
             }
         }
     }
