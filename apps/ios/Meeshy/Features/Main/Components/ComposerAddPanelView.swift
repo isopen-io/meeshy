@@ -118,8 +118,6 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var isDark = false
     /// L'onglet courant prend toute la fenêtre (#24358, #26142) : la rangée d'onglets se retire, les pages restent montées.
     var isWhole = false
-    /// La Galerie en plein écran est la photothèque d'Apple.
-    var isUnderLibrary = false
     /// La hauteur posée : le champ de recherche ne s'ouvre qu'au-dessus.
     var restingHeight: CGFloat = 0
     let onClosePanel: () -> Void
@@ -252,8 +250,8 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     var body: some View {
         let tabs = Self.tabs(seed: seed, wired: wiring.wired, asking: ComposerDrawerTabs.asked(selection) ?? askedTab)
         ComposerStickerShelfServing(state: tabs.contains(.stickers) ? wiring.stickerState : nil) { stickers in
-            let filters = ComposerWholeGallery.filters(Self.filters(tabs: tabs, wiring: wiring, stickers: stickers),
-                                                       underLibrary: isUnderLibrary)
+            let filters = Self.filters(tabs: tabs, wiring: wiring, stickers: stickers)
+            let band = galleryBand(tabs: tabs)
             MeeshyAddPanel(
                 label: String(localized: "composer.a11y.attachCarousel", defaultValue: "Types de pièces jointes", bundle: .main),
                 tabsLabel: String(localized: "composer.a11y.drawerTabs", defaultValue: "Onglets du tiroir", bundle: .main),
@@ -263,7 +261,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 initialTab: seed.openingTab(among: tabs),
                 selection: $selection,
                 title: title,
-                verb: verb,
+                verb: isWhole && band != nil ? nil : verb,
                 exit: isWhole ? wholeExit : nil,
                 surface: surface,
                 tint: tint,
@@ -272,11 +270,10 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 restingHeight: restingHeight,
                 marks: Self.marks(tabs: tabs, wiring: wiring)
                     .merging(tabs.contains(.emoji) && query(.emoji)?.isSearching != true ? wiring.emojiState?.marks.map { [.emoji: $0] } ?? [:] : [:]) { $1 },
-                header: { panelHeader(tabs: tabs, filters: filters) }
+                header: { panelHeader(tabs: tabs, filters: filters, band: band) }
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
                     .environment(\.composerPanelQuery, query(tab))
-                    .modifier(ComposerPageUnderLibrary())
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
@@ -299,10 +296,11 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     /// L'en-tête de l'hôte, puis sur la Galerie qui porte la grille la bande de
     /// recherche, de densité et de sélection, juste au-dessus des puces (#25154).
     @ViewBuilder
-    private func panelHeader(tabs: [ComposerDrawerTab], filters: [ComposerDrawerTab: MeeshyAddPanelFilters]) -> some View {
+    private func panelHeader(tabs: [ComposerDrawerTab], filters: [ComposerDrawerTab: MeeshyAddPanelFilters],
+                             band: RecentMediaGridBandWiring?) -> some View {
         header()
         let shown = selection ?? seed.openingTab(among: tabs)
-        if let title = ComposerWholeGallery.title(of: shown, whole: isWhole, underLibrary: isUnderLibrary,
+        if let title = ComposerWholeGallery.title(of: shown, whole: isWhole,
                                                   hasFilters: shown.map { filters[$0] != nil } ?? false) {
             Text(title)
                 .lineLimit(1)
@@ -314,10 +312,17 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
                 .accessibilityAddTraits(.isHeader)
                 .transition(.opacity)
         }
-        if let band = wiring.gallery?.band, wiring.galleryIsGrid, tabs.contains(.gallery),
-           (selection ?? seed.openingTab(among: tabs)) == .gallery {
-            RecentMediaGridBand(wiring: band, tint: tint)
+        if let band {
+            RecentMediaGridBand(wiring: band, tint: tint, verb: isWhole ? verb : nil)
         }
+    }
+
+    /// La bande de la Galerie, quand c'est elle qu'on regarde. En plein écran la barre s'est retirée : la bande porte
+    /// alors le verbe de l'hôte, à droite de la recherche (#26511).
+    private func galleryBand(tabs: [ComposerDrawerTab]) -> RecentMediaGridBandWiring? {
+        guard wiring.galleryIsGrid, tabs.contains(.gallery),
+              (selection ?? seed.openingTab(among: tabs)) == .gallery else { return nil }
+        return wiring.gallery?.band
     }
 
     /// Récents, Stickers et Emoji portent leur contenu (la Galerie aussi quand

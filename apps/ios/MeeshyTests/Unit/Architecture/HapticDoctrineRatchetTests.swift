@@ -7,8 +7,8 @@ import XCTest
 final class HapticDoctrineRatchetTests: XCTestCase {
 
     private static let ceilings: [(call: String, max: Int)] = [
-        ("HapticFeedback.light()", 105),
-        ("HapticFeedback.medium()", 63),
+        ("HapticFeedback.light()", 94),
+        ("HapticFeedback.medium()", 51),
     ]
 
     private static var repoRoot: URL {

@@ -290,7 +290,7 @@ final class AttachmentOnDevicePresenceTests: XCTestCase {
     /// l'attente traite la progression.
     func test_firstLanding_finishedRightAfterAProgress_isNotLost() async {
         let key = AttachmentDownloadCenter.key(for: "2025/10/x/landing-\(UUID().uuidString).jpg")
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let waiting = Task { @MainActor in
             await center.firstEvent(for: key, where: BubbleImageSourceLaw.marksOriginalLanding)
         }
@@ -314,7 +314,7 @@ final class AttachmentOnDevicePresenceTests: XCTestCase {
     /// l'acteur principal, comme les rapports du téléchargeur et sa fin.
     func test_firstLanding_progressAndFinishOnSeparateHops_isNotLost() async {
         let key = AttachmentDownloadCenter.key(for: "2025/10/x/landing-\(UUID().uuidString).jpg")
-        let center = AttachmentDownloadCenter(haptics: { _ in })
+        let center = AttachmentDownloadCenter()
         let waiting = Task { @MainActor in
             await center.firstEvent(for: key, where: BubbleImageSourceLaw.marksOriginalLanding)
         }
