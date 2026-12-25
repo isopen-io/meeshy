@@ -324,7 +324,6 @@ export const MEASURED_NOT_INSTRUCTED: Readonly<Record<string, string>> = {
   'services/achievements/CerclesAchievements.ts#0': 'mesure-jeu-et-priorite',
   'services/game/MessageGameSignals.ts#0': 'mesure-jeu-et-priorite',
   'services/game/MessageGameSignals.ts#1': 'mesure-jeu-et-priorite',
-  'routes/admin/system-rankings.ts#0': 'mesure-jeu-et-priorite',
   'services/reports/reportPriority.ts#0': 'mesure-jeu-et-priorite',
   'services/game/GameAbuseGuard.ts#0': 'refus-dont-une-frontiere-echoue-ouvert',
   'services/calls/callConversationRebranch.ts#0': 'ni-audience-ni-refus',
