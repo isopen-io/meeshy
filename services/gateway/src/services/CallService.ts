@@ -40,13 +40,15 @@ import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
-import { clearRingJoin, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
+import { clearRingJoin, hasPickedUp, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
 import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
 import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
 import { mayReadCallSession } from './calls/callSessionReadAccess';
 import { assertCallableConversationType, assertViewerMayStartCall } from './calls/callStartAdmission';
-import { commitCallEnd } from './calls/endCallRetry';
+import { ACTIVE_STATUSES, TERMINAL_STATUSES } from './calls/callStatuses';
+import { commitCallEnd, isTransientWriteConflict, MAX_STALE_READS, nextStaleRead } from './calls/endCallRetry';
+import { forceEndOrphanedSession, type ForcedCallEnd } from './calls/forceEndOrphanedSession';
 import { callEngagementCrediter } from './calls/callEngagementCredits';
 import { guardedTimeout } from '../utils/guarded-timer';
 import { KeyedMutex } from '../utils/keyed-mutex';
@@ -55,15 +57,6 @@ import { prismaCallCaptureJournal, toTranscriptCaptures } from './calls/callCapt
 import type { CallTranscriptCapture } from '@meeshy/shared/types/call-capture';
 import { persistCallStats as persistCallStatsOn, type CallStatsReport } from './calls/callStatsPersistence';
 import { CALL_SUMMARY_FACTS_SELECT, callSummaryFacts } from './calls/callSummaryFacts';
-
-// Mirror of `CALL_TERMINAL_STATUSES` (@meeshy/shared/types/video-call),
-// typed on the Prisma enum — keep both lists in sync.
-const TERMINAL_STATUSES: CallStatus[] = [
-  CallStatus.ended,
-  CallStatus.missed,
-  CallStatus.rejected,
-  CallStatus.failed
-];
 
 /**
  * Thrown by `joinCallAttempt` when the call is already in a terminal state.
@@ -84,14 +77,6 @@ export class CallAlreadyEndedError extends Error {
     this.name = 'CallAlreadyEndedError';
   }
 }
-
-const ACTIVE_STATUSES: CallStatus[] = [
-  CallStatus.initiated,
-  CallStatus.ringing,
-  CallStatus.connecting,
-  CallStatus.active,
-  CallStatus.reconnecting
-];
 
 // P3 — sender include for the call-summary system message, mirroring the
 // `message:new` broadcast shape produced by the normal message path so iOS/web
@@ -239,6 +224,8 @@ interface LeaveCallData {
   endReasonHint?: CallEndReason;
   // #9088 — endCall() delegating a group hang-up hands over what it already read.
   snapshot?: { call: Prisma.CallSessionGetPayload<{ include: { participants: true } }>; isDirectCall: boolean };
+  /** Combien de fois ce départ a déjà été redécidé sur un appel relu (`nextStaleRead`). */
+  staleReads?: number;
 }
 
 export class CallService {
@@ -717,113 +704,15 @@ export class CallService {
     }
   }
 
-  /**
-   * Force-terminates a CallSession that a normal endCall/leaveCall path could
-   * not cleanly resolve — e.g. the ending participant no longer resolves, or
-   * the authoritative write itself failed — after the caller has already told
-   * the call room the call ended (CallEventsHandler's disconnect force-cleanup
-   * fallback and call:end optimistic-broadcast recovery paths). Mirrors
-   * CallCleanupService.forceEndCall's terminal-write protocol: scoped to
-   * ACTIVE_STATUSES (a no-op, returning null, if another path already resolved
-   * the call) and bumps `version` so a version-guarded writer that read the
-   * row moments earlier can't silently clobber this terminal state.
-   */
-  async forceEndOrphanedCallSession(
-    callId: string,
-    endReason: CallEndReason
-  ): Promise<{ duration: number; conversationId: string; status: CallStatus; endReason: CallEndReason } | null> {
-    const session = await this.prisma.callSession.findUnique({
-      where: { id: callId },
-      select: { startedAt: true, conversationId: true, answeredAt: true }
-    });
-    if (!session) return null;
-
-    const now = new Date();
-
-    // Audit Vague 25 — mirror endCall()'s wasPreAnswered handling (see its
-    // doc comment): a call force-ended before it was ever answered (e.g. the
-    // caller's own participant row can't be resolved, or endCall() itself
-    // threw, while the callee never picked up) must resolve to `missed`, not
-    // `ended` — otherwise the callee gets no missed-call notification and
-    // call history shows a phantom "completed" 0-duration call. `answeredAt`
-    // is the authoritative "was ever answered" signal, stamped once on the
-    // SDP answer. An explicit non-default reason (e.g. connectionLost) is
-    // preserved; only the generic default `completed` is normalized to
-    // `missed`, same rule as endCall().
-    const wasPreAnswered = !session.answeredAt;
-    // #23570 — LE TROISIÈME ÉCRIVAIN TERMINAL TIENT LA PAIRE, LUI AUSSI. #23559
-    // a posé « un manque est une PAIRE » sur `endCall` et `leaveCall` et laissé
-    // ce site de côté : il gardait `wasPreAnswered && endReason === completed`,
-    // donc pré-réponse avec une raison ANNONCÉE il gravait `missed` /
-    // `connectionLost` — la paire SCINDÉE, dont les deux moitiés partent chacune
-    // de son côté : `handleMissedCall` lit le STATUT et notifie « appel
-    // manqué », `sendCallCancellationPushes` lit la RAISON et n'éteint PAS la
-    // sonnerie fantôme. L'appelé recevait donc sa notification pendant que son
-    // téléphone continuait de sonner. Ce n'était pas hypothétique :
-    // `CallEventsHandler` appelle ce site avec `connectionLost` CODÉ EN DUR sur
-    // le chemin de récupération d'erreur de déconnexion.
-    //
-    // Pas de preuve de décroché à interroger ici : ce site force la fin d'une
-    // session ORPHELINE, donc il n'a aucun émetteur dont la ligne prouverait
-    // quoi que ce soit. Seule la règle de la paire s'applique.
-    const forcedOutcome = preAnswerEndOutcome({
-      wasPreAnswered,
-      effectiveReason: endReason,
-      pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: false }
-    });
-    const targetStatus = !forcedOutcome.isMissed
-      ? CallStatus.ended
-      : endReason === CallEndReason.rejected
-        ? CallStatus.rejected
-        : CallStatus.missed;
-    const targetEndReason = forcedOutcome.endReason;
-    // Audit Vague 27 — anchor duration on answeredAt (talk time), exactly
-    // like endCall()'s `call.answeredAt ? … : 0`. This was the one terminal
-    // writer still anchoring on startedAt unconditionally (ring+talk time),
-    // producing a duration inconsistent with the same real-world call ending
-    // via a different path (e.g. the explicit "End Call" button).
-    const duration = wasPreAnswered
-      ? 0
-      : Math.max(0, Math.floor((now.getTime() - session.answeredAt!.getTime()) / 1000));
-
-    const ended = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.callSession.updateMany({
-        where: { id: callId, status: { in: ACTIVE_STATUSES } },
-        data: {
-          status: targetStatus,
-          endedAt: now,
-          duration,
-          endReason: targetEndReason,
-          version: { increment: 1 }
-        }
-      });
-      if (updated.count === 0) return false;
-
-      await tx.callParticipant.updateMany({
-        where: { callSessionId: callId, OR: [{ leftAt: null }, { leftAt: { isSet: false } }] },
-        data: { leftAt: now }
-      });
-      return true;
-    }).catch((error) => {
-      // Same protocol as joinCall/endCall/leaveCall (isTransientWriteConflict's
-      // doc comment): a P2034 here means another terminal writer (call:end,
-      // call:leave, the ringing-timeout GC) touched this same CallSession
-      // document concurrently and won — functionally identical to this
-      // transaction's own `updated.count === 0` no-op above, not a real
-      // failure. Without this, it was misreported to the caller's catch as
-      // "force cleanup also failed" and could leave the call non-terminal
-      // until the 60s GC tier reaps it.
-      if (this.isTransientWriteConflict(error)) return false;
-      throw error;
-    });
-
-    if (!ended) return null;
+  /** La fin forcée d'un appel orphelin (`calls/forceEndOrphanedSession.ts`), puis l'état en mémoire qu'elle libère. */
+  async forceEndOrphanedCallSession(callId: string, endReason: CallEndReason): Promise<ForcedCallEnd | null> {
+    const forced = await forceEndOrphanedSession(this.prisma, { callId, endReason });
+    if (!forced) return null;
 
     this.clearHeartbeats(callId);
     this.clearRingingTimeout(callId);
-    await this.releaseActiveCallClaim(session.conversationId, callId);
-
-    return { duration, conversationId: session.conversationId, status: targetStatus, endReason: targetEndReason };
+    await this.releaseActiveCallClaim(forced.conversationId, callId);
+    return forced;
   }
 
   /**
@@ -957,7 +846,7 @@ export class CallService {
   /**
    * Update call status with validation (state machine transition)
    */
-  async updateCallStatus(callId: string, newStatus: CallStatus, endReason?: CallEndReason): Promise<CallSessionWithParticipants> {
+  async updateCallStatus(callId: string, newStatus: CallStatus, endReason?: CallEndReason, staleReads = 0): Promise<CallSessionWithParticipants> {
     const call = await this.prisma.callSession.findUnique({
       where: { id: callId }
     });
@@ -1021,6 +910,12 @@ export class CallService {
       where: { id: callId, version: call.version },
       data: { ...updateData, version: { increment: 1 } }
     });
+
+    // #26465 — un décroché devancé par une autre écriture (une jointure) se redécide sur l'appel relu : perdu, il laisserait
+    // l'appel « en sonnerie », donc « manqué », pendant que les deux personnes se parlent. Un appel terminé reste terminé.
+    if (lock.count === 0 && newStatus === CallStatus.active && !call.answeredAt && staleReads < MAX_STALE_READS) {
+      return this.updateCallStatus(callId, newStatus, endReason, staleReads + 1);
+    }
 
     if (lock.count === 0) {
       logger.warn('⚠️ Call status update lost race to a concurrent write — no-op', {
@@ -1397,19 +1292,20 @@ export class CallService {
    */
   private readonly joinsInFlight = new KeyedMutex();
 
-  /**
-   * MongoDB can detect two transactions racing on the same CallSession
-   * document BEFORE either side's app-level `version` guard returns
-   * `count: 0` — Prisma surfaces that as P2034 ("write conflict or
-   * deadlock, please retry") instead of letting our own conditional
-   * `updateMany` resolve the race. Every version-guarded terminal write
-   * (join/end/leave) must treat P2034 the same as its own local
-   * version-conflict signal — fall back to the fresh-state path instead of
-   * throwing a raw Prisma error at the client (prod 2026-07-04, callId
-   * observed on `call:join`: two `call:join` 3-11ms apart).
-   */
-  private isTransientWriteConflict(error: unknown): boolean {
-    return (error as { code?: string } | null)?.code === 'P2034';
+  /** Une écriture terminale face aux conflits (`calls/endCallRetry.ts`) : `write` jette `versionConflict` quand l'appel a bougé depuis sa lecture. */
+  private commitEnd(callId: string, versionConflict: symbol, write: () => Promise<unknown>) {
+    return commitCallEnd<CallSessionWithParticipants>({
+      write: () => write().then(
+        () => 'written' as const,
+        (error: unknown) => {
+          if (error === versionConflict) return 'version-conflict' as const;
+          throw error;
+        }
+      ),
+      readCurrent: () => this.getCallSession(callId),
+      isTerminal: (current) => TERMINAL_STATUSES.includes(current.status),
+      isTransientConflict: isTransientWriteConflict
+    });
   }
 
   /**
@@ -1609,7 +1505,7 @@ export class CallService {
     }).then(
       () => 'joined' as const,
       (error) => {
-        if (error === versionConflict || this.isTransientWriteConflict(error)) {
+        if (error === versionConflict || isTransientWriteConflict(error)) {
           return 'conflict' as const;
         }
         throw error;
@@ -1739,13 +1635,10 @@ export class CallService {
         effectiveReason: leaveEffectiveReason(endReasonHint),
         pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: idemIsDirect }
       });
-      // Version-guarded (see endCall()'s doc comment): a racing terminal
-      // writer (call:end, force-end) could resolve this same call between
-      // the `existing` read above and this write; scope to `existing.version`
-      // so the losing writer no-ops instead of clobbering the winner's
-      // duration/endReason.
+      // Version-guarded, like endCall(): the winner of a race keeps its
+      // duration/endReason. A conflict on a call still open lost nothing yet.
       const idemVersionConflict = Symbol('idemVersionConflict');
-      const idemOutcome = await this.prisma.$transaction(async (tx) => {
+      const idemOutcome = await this.commitEnd(callId, idemVersionConflict, () => this.prisma.$transaction(async (tx) => {
         await tx.callParticipant.updateMany({
           where: { callSessionId: callId, OR: [{ leftAt: null }, { leftAt: { isSet: false } }] },
           data: { leftAt: idemNow }
@@ -1771,17 +1664,10 @@ export class CallService {
         if (lock.count === 0) {
           throw idemVersionConflict;
         }
-      }).then(
-        () => 'ended' as const,
-        (error) => {
-          if (error === idemVersionConflict || this.isTransientWriteConflict(error)) {
-            return 'conflict' as const;
-          }
-          throw error;
-        }
-      );
+      }));
 
-      if (idemOutcome === 'conflict') {
+      if (idemOutcome.kind === 'stale') return this.leaveCall({ ...data, snapshot: undefined, staleReads: nextStaleRead(data.staleReads) });
+      if (idemOutcome.kind === 'lost') {
         logger.warn('⚠️ Idempotent leave lost race to a concurrent terminal write — returning current session', {
           callId, userId
         });
@@ -1894,104 +1780,94 @@ export class CallService {
     // concurrently) could resolve it between the `call` read above and this
     // write; scoping to `call.version` makes the losing writer's terminal
     // write a no-op instead of clobbering the winner's duration/endReason.
-    // #8293 — same as endCall(): a P2034 is not proof of a concurrent
-    // terminal writer; `commitCallEnd` re-reads and retries while the call
-    // is still open.
+    // #8293, #26465 — same as endCall(): neither a P2034 nor a moved version
+    // proves a concurrent terminal writer; the call is re-read, and the leave
+    // decided again while it is still open.
     const leaveVersionConflict = Symbol('leaveVersionConflict');
-    const leaveOutcome = await commitCallEnd({
-      write: () => this.prisma.$transaction(async (tx) => {
-        // Update participant left time
-        await tx.callParticipant.update({
-          where: { id: callParticipant.id },
-          data: { leftAt }
-        });
+    const leaveOutcome = await this.commitEnd(callId, leaveVersionConflict, () => this.prisma.$transaction(async (tx) => {
+      // Update participant left time
+      await tx.callParticipant.update({
+        where: { id: callParticipant.id },
+        data: { leftAt }
+      });
 
-        // Vague 183 — fresh, in-transaction read: does any OTHER participant
-        // still show `!leftAt` right now, not several awaits ago? This is what
-        // closes (narrows — see the doc comment above `isLastParticipant`'s
-        // declaration) the TOCTOU race: the outer `call.participants` snapshot
-        // can no longer be the sole basis for "does this leave end the call".
-        const remainingActive = await tx.callParticipant.count({
+      // Vague 183 — fresh, in-transaction read: does any OTHER participant
+      // still show `!leftAt` right now, not several awaits ago? This is what
+      // closes (narrows — see the doc comment above `isLastParticipant`'s
+      // declaration) the TOCTOU race: the outer `call.participants` snapshot
+      // can no longer be the sole basis for "does this leave end the call".
+      const remainingActive = await tx.callParticipant.count({
+        where: {
+          callSessionId: callId,
+          id: { not: callParticipant.id },
+          OR: [{ leftAt: null }, { leftAt: { isSet: false } }]
+        }
+      });
+      isLastParticipant = isDirectCall || remainingActive === 0;
+
+      // If last participant, end the call (status depends on pre/post-answer).
+      if (isLastParticipant) {
+        // Stamp leftAt on any OTHER still-active participant too (mirrors
+        // endCall()'s updateMany and the idempotent-leave branch above). A
+        // direct call always ends here regardless of whether the other party
+        // has formally left — without this, the other party's CallParticipant
+        // row keeps leftAt: null forever even though the CallSession is now
+        // terminal, so every per-event authorization check that gates on
+        // `!leftAt` (resolveActiveCallParticipantId — call:signal, heartbeat,
+        // quality-report, reconnecting/reconnected, request-ice-servers,
+        // backgrounded/foregrounded, screen-capture-detected) keeps accepting
+        // that party's events against a dead call indefinitely.
+        await tx.callParticipant.updateMany({
           where: {
             callSessionId: callId,
             id: { not: callParticipant.id },
             OR: [{ leftAt: null }, { leftAt: { isSet: false } }]
-          }
+          },
+          data: { leftAt }
         });
-        isLastParticipant = isDirectCall || remainingActive === 0;
 
-        // If last participant, end the call (status depends on pre/post-answer).
-        if (isLastParticipant) {
-          // Stamp leftAt on any OTHER still-active participant too (mirrors
-          // endCall()'s updateMany and the idempotent-leave branch above). A
-          // direct call always ends here regardless of whether the other party
-          // has formally left — without this, the other party's CallParticipant
-          // row keeps leftAt: null forever even though the CallSession is now
-          // terminal, so every per-event authorization check that gates on
-          // `!leftAt` (resolveActiveCallParticipantId — call:signal, heartbeat,
-          // quality-report, reconnecting/reconnected, request-ice-servers,
-          // backgrounded/foregrounded, screen-capture-detected) keeps accepting
-          // that party's events against a dead call indefinitely.
-          await tx.callParticipant.updateMany({
-            where: {
-              callSessionId: callId,
-              id: { not: callParticipant.id },
-              OR: [{ leftAt: null }, { leftAt: { isSet: false } }]
-            },
-            data: { leftAt }
-          });
+        // Audit Vague 27 — anchor duration on answeredAt (talk time),
+        // mirroring endCall()'s `call.answeredAt ? … : 0`. This was still
+        // anchoring on startedAt unconditionally (ring+talk time), producing
+        // a duration inconsistent with the same real-world call ending via
+        // a different path (e.g. the explicit "End Call" button).
+        const duration = wasPreAnswered
+          ? 0
+          : Math.max(0, Math.floor((leftAt.getTime() - call.answeredAt!.getTime()) / 1000));
 
-          // Audit Vague 27 — anchor duration on answeredAt (talk time),
-          // mirroring endCall()'s `call.answeredAt ? … : 0`. This was still
-          // anchoring on startedAt unconditionally (ring+talk time), producing
-          // a duration inconsistent with the same real-world call ending via
-          // a different path (e.g. the explicit "End Call" button).
-          const duration = wasPreAnswered
-            ? 0
-            : Math.max(0, Math.floor((leftAt.getTime() - call.answeredAt!.getTime()) / 1000));
-
-          const lock = await tx.callSession.updateMany({
-            where: { id: callId, version: call.version },
-            data: {
-              status: targetEndedStatus,
-              endReason: targetEndReason,
-              endedAt: leftAt,
-              duration,
-              // Mirror endCall(): record WHO ended the call. The callee's
-              // decline and the caller's cancel both land here — the summary
-              // uses initiator equality to render "Appel annulé" per-viewer.
-              metadata: {
-                ...(call.metadata as Record<string, unknown>),
-                endedBy: userId
-              },
-              version: { increment: 1 }
-            }
-          });
-
-          if (lock.count === 0) {
-            throw leaveVersionConflict;
-          }
-
-          logger.info('✅ Call closed - last participant left', {
-            callId,
-            duration,
+        const lock = await tx.callSession.updateMany({
+          where: { id: callId, version: call.version },
+          data: {
             status: targetEndedStatus,
             endReason: targetEndReason,
-            wasPreAnswered
-          });
-        }
-      }).then(
-        () => 'written' as const,
-        (error) => {
-          if (error === leaveVersionConflict) return 'version-conflict' as const;
-          throw error;
-        }
-      ),
-      readCurrent: () => this.getCallSession(callId),
-      isTerminal: (current) => TERMINAL_STATUSES.includes(current.status),
-      isTransientConflict: (error) => this.isTransientWriteConflict(error)
-    });
+            endedAt: leftAt,
+            duration,
+            // Mirror endCall(): record WHO ended the call. The callee's
+            // decline and the caller's cancel both land here — the summary
+            // uses initiator equality to render "Appel annulé" per-viewer.
+            metadata: {
+              ...(call.metadata as Record<string, unknown>),
+              endedBy: userId
+            },
+            version: { increment: 1 }
+          }
+        });
 
+        if (lock.count === 0) {
+          throw leaveVersionConflict;
+        }
+
+        logger.info('✅ Call closed - last participant left', {
+          callId,
+          duration,
+          status: targetEndedStatus,
+          endReason: targetEndReason,
+          wasPreAnswered
+        });
+      }
+    }));
+
+    if (leaveOutcome.kind === 'stale') return this.leaveCall({ ...data, snapshot: undefined, staleReads: nextStaleRead(data.staleReads) });
     if (leaveOutcome.kind === 'lost') {
       // Vague 182 (#4202) — the loser of this race is "already ended by
       // someone else": resolving would make every caller re-broadcast
@@ -2188,7 +2064,7 @@ export class CallService {
     participantId: string,
     isAnonymous?: boolean,
     reason?: string,
-    options?: { preJoinDecline?: boolean; session?: CallSessionWithParticipants }
+    options?: { preJoinDecline?: boolean; session?: CallSessionWithParticipants; staleReads?: number }
   ): Promise<CallSessionWithParticipants> {
     logger.info('Ending call', { callId, endedBy, isAnonymous, reason });
 
@@ -2236,6 +2112,14 @@ export class CallService {
     // CVE-004: Verify user has permission to end the call (initiator or moderator role)
     const userParticipant = call.participants.find(p => p.participantId === participantId && !p.leftAt);
 
+    if (options?.preJoinDecline && hasPickedUp(call.participants, participantId)) {
+      logger.info('ℹ️ Pre-join decline void — the same account picked up on another device', { callId, endedBy });
+      throw new CallAlreadyEndedError(call.endReason ?? CallEndReason.completed);
+    }
+    // Redécidé après un conflit : un autre chemin du même compte a pu faire sortir la ligne entre-temps.
+    if (!userParticipant && options?.staleReads && !options.preJoinDecline) {
+      return this.leaveCall({ callId, userId: endedBy, participantId, endReasonHint: this.resolveEndReason(reason), staleReads: options.staleReads });
+    }
     if (!userParticipant && !options?.preJoinDecline) {
       logger.error('❌ User not in call', { callId, endedBy });
       throw new Error(`${CALL_ERROR_CODES.NOT_A_PARTICIPANT}: You are not in this call`);
@@ -2295,7 +2179,8 @@ export class CallService {
           userId: endedBy,
           participantId,
           endReasonHint: this.resolveEndReason(reason),
-          snapshot: { call, isDirectCall }
+          snapshot: { call, isDirectCall },
+          staleReads: options?.staleReads
         });
       }
     }
@@ -2385,43 +2270,35 @@ export class CallService {
     // `version: call.version` (same optimistic-lock field `joinCallAttempt`
     // uses) makes the losing writer's update a no-op and roll back its
     // participant `leftAt` stamps too, instead of corrupting the record.
-    // #8293 — a P2034 is NOT proof of a concurrent terminal writer (the
-    // hang-up's own `call:analytics` writes a CallParticipant row in the same
-    // millisecond): `commitCallEnd` re-reads, retries while the call is still
-    // open, and reports `lost` only once it is terminal.
+    // #8293, #26465 — neither a P2034 (the hang-up's own `call:analytics`
+    // writes a CallParticipant row in the same millisecond) nor a moved version
+    // (the callee just joined) proves a concurrent terminal writer: the call is
+    // re-read, `lost` once terminal, decided again from its new state otherwise.
     const versionConflict = Symbol('versionConflict');
-    const outcome = await commitCallEnd({
-      write: () => this.prisma.$transaction(async (tx) => {
-        await tx.callParticipant.updateMany({
-          where: { callSessionId: callId, OR: [{ leftAt: null }, { leftAt: { isSet: false } }] },
-          data: { leftAt: endedAt }
-        });
+    const outcome = await this.commitEnd(callId, versionConflict, () => this.prisma.$transaction(async (tx) => {
+      await tx.callParticipant.updateMany({
+        where: { callSessionId: callId, OR: [{ leftAt: null }, { leftAt: { isSet: false } }] },
+        data: { leftAt: endedAt }
+      });
 
-        const lock = await tx.callSession.updateMany({
-          where: { id: callId, version: call.version },
-          data: {
-            status: targetStatus,
-            endedAt,
-            duration,
-            endReason,
-            metadata: { ...(call.metadata as Record<string, unknown>), endedBy },
-            version: { increment: 1 }
-          }
-        });
-
-        if (lock.count === 0) throw versionConflict;
-      }).then(
-        () => 'written' as const,
-        (error) => {
-          if (error === versionConflict) return 'version-conflict' as const;
-          throw error;
+      const lock = await tx.callSession.updateMany({
+        where: { id: callId, version: call.version },
+        data: {
+          status: targetStatus,
+          endedAt,
+          duration,
+          endReason,
+          metadata: { ...(call.metadata as Record<string, unknown>), endedBy },
+          version: { increment: 1 }
         }
-      ),
-      readCurrent: () => this.getCallSession(callId),
-      isTerminal: (current) => TERMINAL_STATUSES.includes(current.status),
-      isTransientConflict: (error) => this.isTransientWriteConflict(error)
-    });
+      });
 
+      if (lock.count === 0) throw versionConflict;
+    }));
+
+    if (outcome.kind === 'stale') {
+      return this.endCall(callId, endedBy, participantId, isAnonymous, reason, { ...options, session: outcome.current, staleReads: nextStaleRead(options?.staleReads) });
+    }
     if (outcome.kind === 'lost') {
       // Issue #3581 follow-up — the loser of this race is the "already ended
       // by someone else" case: resolving would make both callers
