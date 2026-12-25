@@ -60,7 +60,7 @@ struct KernelSettingsView: View {
     }
 }
 
-/// Saisie et confirmation d'un nouveau code (changement, code de catégorie).
+/// Saisie et confirmation d'un nouveau code (changement, code de catégorie) ; « Annuler » la quitte sans rien changer (#22845).
 struct KernelNewCodeSheet: View {
     let title: String
     let save: @MainActor (String) async -> Bool
@@ -71,6 +71,17 @@ struct KernelNewCodeSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        NavigationStack {
+            pad.toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    // Le code part : « Annuler » ne dirait plus vrai.
+                    Button(KernelHomeCopy.cancel) { dismiss() }.disabled(working)
+                }
+            }
+        }
+    }
+
+    private var pad: some View {
         KernelPinPad(title: flow.first == nil ? title : String(localized: "kernel.create.confirm", defaultValue: "Confirme ton code"),
                      warning: warning, recommendsAlphanumeric: true, isWorking: working, rejection: rejection) { code in
             switch flow.receive(code) {

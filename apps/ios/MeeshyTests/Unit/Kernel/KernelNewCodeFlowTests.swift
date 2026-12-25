@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Meeshy
 
@@ -69,6 +70,43 @@ final class KernelNewCodeFlowTests: XCTestCase {
     func test_aCodeThatIsNoDate_isAccepted() {
         XCTAssertEqual(KernelNewCodeFlow().receivingOnce("284917"), .confirm)
         XCTAssertEqual(KernelNewCodeFlow().receivingOnce("99887766"), .confirm)
+    }
+
+    // MARK: - « Annuler » (#22845)
+
+    @MainActor private final class SavedCodes {
+        var codes: [String] = []
+        nonisolated deinit {}
+    }
+
+    private struct SheetHost: View {
+        @State private var isShown = true
+        let save: @MainActor (String) async -> Bool
+
+        var body: some View {
+            Text(verbatim: "hote").sheet(isPresented: $isShown) { KernelNewCodeSheet(title: "Code-22845", save: save) }
+        }
+    }
+
+    func test_cancel_leavesTheSheet_andSavesNothing() {
+        let saved = SavedCodes()
+        let screen = RenderedScreen(SheetHost { saved.codes.append($0); return true })
+        XCTAssertTrue(waits { screen.says("Code-22845") }, "la feuille du nouveau code est montée")
+
+        XCTAssertTrue(screen.activate(labeled: KernelHomeCopy.cancel), "« Annuler » se touche")
+
+        XCTAssertTrue(waits { !screen.says("Code-22845") }, "la feuille s'est refermée")
+        XCTAssertTrue(saved.codes.isEmpty)
+        screen.dismount()
+    }
+
+    private func waits(_ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() {
+            guard Date() < deadline else { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return true
     }
 }
 
