@@ -54,6 +54,8 @@ const log = enhancedLogger.child({ module: 'DuoService' });
 
 /** Le délai de grâce après le dimanche 20 h du dernier fuseau (UTC−12) avant d'expirer un duo. */
 const EXPIRY_GRACE_HOURS = 12;
+/** Combien de temps une récompense dont le crédit échoue se retente. */
+const PAY_RETRY_DAYS = 21;
 
 /** Invitations qu'un compte peut ENVOYER dans une semaine, et invitations en attente qu'un compte peut RECEVOIR. */
 export const DUO_INVITES_PER_WEEK = 5;
@@ -376,7 +378,9 @@ export class DuoService {
       await this.pay(duo, role, true, now).catch((error: unknown) =>
         log.warn('duo reward failed, claim handed back', { duoId, role, error: error instanceof Error ? error.message : String(error) }),
       );
-      await this.deps.seasons?.addStars(role === 'inviter' ? duo.inviterId : duo.inviteeId, 'duo', now).catch(() => undefined);
+      await this.deps.seasons
+        ?.addStars(role === 'inviter' ? duo.inviterId : duo.inviteeId, 'duo', now)
+        .catch((error: unknown) => log.warn('duo stars failed', { duoId, role, error: String(error) }));
     }
   }
 
@@ -415,31 +419,58 @@ export class DuoService {
   // --- La fin de semaine ---
 
   /**
-   * Les duos d'une semaine révolue : celui qui a fini SEUL reçoit sa part simple,
-   * les duos encore ouverts expirent, les emplacements se libèrent. Idempotent.
+   * Repaie les parts rendues, puis clôt les duos d'une semaine révolue : celui qui
+   * a fini SEUL reçoit sa part simple, les emplacements se libèrent. Idempotent.
+   * Rend le nombre de duos clos.
    */
   async expireOld(now: Date = new Date()): Promise<number> {
+    const retrySince = this.weekOf(new Date(now.getTime() - PAY_RETRY_DAYS * 86_400_000), 'UTC');
+    await this.repayCompleted(retrySince, now);
     const cutoff = this.weekOf(new Date(now.getTime() - EXPIRY_GRACE_HOURS * 3_600_000), 'UTC');
     const stale = (await this.prisma.gameDuo.findMany({
       where: { weekKey: { lt: cutoff }, status: { in: ['invited', 'active'] } },
+      orderBy: { weekKey: 'asc' },
       take: 500,
     })) as DuoRow[];
+    let closed = 0;
     for (const duo of stale) {
-      if (duo.status === 'active' && duo.partTarget !== null) {
-        for (const role of ['inviter', 'invitee'] as const) {
-          const mine = role === 'inviter' ? duo.inviterProgress : duo.inviteeProgress;
-          if (mine >= duo.partTarget) {
-            await this.pay(duo, role, false, now).catch((error: unknown) =>
-              log.warn('duo solo reward failed', { duoId: duo.id, role, error: error instanceof Error ? error.message : String(error) }),
-            );
-          }
-        }
-      }
+      // Un paiement refusé retient le duo pour le passage suivant, jamais au-delà de `PAY_RETRY_DAYS`.
+      if (!(await this.paySoloParts(duo, now)) && duo.weekKey >= retrySince) continue;
       await this.end(duo, 'expired', now);
+      closed += 1;
     }
     // Les emplacements des semaines révolues (duos accomplis compris) se libèrent.
     await this.prisma.gameDuoSlot.deleteMany({ where: { weekKey: { lt: cutoff } } });
-    return stale.length;
+    return closed;
+  }
+
+  /** Les duos accomplis dont une part a été rendue par un crédit en échec : `pay` ne paie que ce qui manque. */
+  private async repayCompleted(since: string, now: Date): Promise<void> {
+    const unpaid = (await this.prisma.gameDuo.findMany({
+      where: { status: 'completed', weekKey: { gte: since }, OR: [NOT_PAID('inviterPaidAt'), NOT_PAID('inviteePaidAt')] },
+      orderBy: { weekKey: 'asc' },
+      take: 200,
+    })) as DuoRow[];
+    for (const duo of unpaid) {
+      for (const role of ['inviter', 'invitee'] as const) {
+        await this.pay(duo, role, true, now).catch((error: unknown) => log.warn('duo reward failed again', { duoId: duo.id, role, error: String(error) }));
+      }
+    }
+  }
+
+  /** Paie sa part simple à qui a fini seul ; `false` si un crédit a échoué. */
+  private async paySoloParts(duo: DuoRow, now: Date): Promise<boolean> {
+    if (duo.status !== 'active' || duo.partTarget === null) return true;
+    let paid = true;
+    for (const role of ['inviter', 'invitee'] as const) {
+      const mine = role === 'inviter' ? duo.inviterProgress : duo.inviteeProgress;
+      if (mine < duo.partTarget) continue;
+      await this.pay(duo, role, false, now).catch((error: unknown) => {
+        paid = false;
+        log.error('duo solo reward failed', { duoId: duo.id, role, weekKey: duo.weekKey, error: String(error) });
+      });
+    }
+    return paid;
   }
 
   // --- La lecture ---

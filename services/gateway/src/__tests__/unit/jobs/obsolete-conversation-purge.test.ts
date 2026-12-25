@@ -13,6 +13,7 @@ import {
   obsoletePurgeWhere,
   purgeObsoleteConversations,
 } from '../../../jobs/obsolete-conversation-purge';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
 const NOW = new Date('2026-11-04T12:00:00.000Z');
 const CONV = '507f1f77bcf86cd799439011';
@@ -107,10 +108,23 @@ describe('#14643 — interrupteur de la purge', () => {
 describe('#14643 — ce que la purge peut viser', () => {
   it('exige les trois marques de l\'obsolescence : purgeAfter échu, deletedAt vieux de 48 h, conversation fermée', () => {
     expect(obsoletePurgeWhere(NOW)).toEqual({
-      purgeAfter: { lte: NOW },
-      deletedAt: { lte: new Date(NOW.getTime() - H48) },
+      purgeAfter: { not: null, lte: NOW },
+      deletedAt: { not: null, lte: new Date(NOW.getTime() - H48) },
       isActive: false,
     });
+  });
+
+  it('#26469 — les conversations DÉJÀ purgées (`purgeAfter: null`) ne tiennent pas la tête de file', async () => {
+    const done = Array.from({ length: 25 }, (_, i) => ({ ...candidate({ id: `done-${i}` }), purgeAfter: null }));
+    const rows: MongoDocument[] = [...done, candidate()];
+    const { prisma } = prismaDouble([]);
+    const rank = (row: MongoDocument) => (row.purgeAfter as Date | null)?.getTime() ?? Number.NEGATIVE_INFINITY;
+    prisma.conversation.findMany.mockImplementation(async ({ where, take }: { where: MongoDocument; take: number }) =>
+      rows.filter((row) => matchesMongoWhere(row, where)).sort((a, b) => rank(a) - rank(b)).slice(0, take));
+
+    const report = await purgeObsoleteConversations(prisma, { now: NOW, apply: true, attachmentRemover: remover() });
+
+    expect(report).toMatchObject({ candidates: 1, purged: 1 });
   });
 
   it('désarmée, elle COMPTE et n\'écrit rien', async () => {

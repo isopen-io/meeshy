@@ -224,18 +224,13 @@ const FROZEN_UNBOUNDED_FINDMANY: Readonly<Record<string, number>> = {
   // retire le second : `GET /trends` ramenait `select: { createdAt }` sur 7
   // jours pour un histogramme heure/jour-de-semaine — deux repliements MODULO,
   // donc un second `$facet` (`$hour`/`$dayOfWeek`), pas un `count` par tranche
-  // contigue. Le SEUL restant est la relecture des participants expediteurs de
-  // `/stats` : depuis l'audit du 2026-10-04 le top 10 se prend APRES le repli
-  // par compte, la relecture est donc bornee par les expediteurs de la periode
-  // (un par participant ayant ecrit), plus par un `take: 10`.
-  'admin/messages.ts': 1,
+  // contigue. Le dernier (les participants expediteurs de `/stats`) est parti avec
+  // `ranking-pipelines.ts` : la base ramene a la personne et coupe a dix (#26481).
   'admin/posts.ts': 1,
-  // 13 → 11 + 3 (audit 2026-10-04) : les résolutions de personnes d'un
-  // classement (comptes, invités, repli participant → compte) vivent dans
-  // `ranking-people.ts` ; l'unique site neuf est la lecture des INVITÉS,
-  // bornée par les identifiants déjà classés.
-  'admin/ranking-people.ts': 3,
-  'admin/system-rankings.ts': 11,
+  // 11 + 3 → 2 + 2 (#26481) : `ranking-pipelines.ts` compte, trie et coupe en base. Restent les fiches des seuls
+  // identifiants classés, cent au plus : comptes, invités, conversations, messages.
+  'admin/ranking-people.ts': 2,
+  'admin/system-rankings.ts': 2,
   'auth/register.ts': 1,
   'communities/membership.ts': 1,
   'community-preferences.ts': 1,

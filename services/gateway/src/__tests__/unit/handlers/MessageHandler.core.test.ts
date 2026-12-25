@@ -2742,36 +2742,6 @@ describe('MessageHandler — coverage gap tests', () => {
     expect(mockConversationMessageStatsOnNewMessage).not.toHaveBeenCalled();
   });
 
-  it('broadcastNewMessage: connectedUsers.values() callback exercised via captured updateOnNewMessage arg (line 506)', async () => {
-    let capturedCallback: (() => string[]) | null = null;
-    mockConversationStatsUpdateOnNewMessage.mockImplementation(async (_prisma: any, _convId: any, _lang: any, cb: any) => {
-      capturedCallback = cb;
-      return null;
-    });
-
-    const user1: SocketUser = { id: 'u1', socketId: 's1', isAnonymous: false, language: 'fr', resolvedLanguages: [], userId: 'u1' };
-    const connectedUsers = new Map<string, SocketUser>([['u1', user1]]);
-
-    const io = makeMockIo();
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-    const { handler } = makeHandler({ io, prisma, connectedUsers: connectedUsers as any });
-
-    const msg = {
-      id: 'msg-1', conversationId: 'conv-abc', senderId: 'p1', content: 'hi',
-      createdAt: new Date(), sender: null, attachments: [], translations: [],
-    } as any;
-    await handler.broadcastNewMessage(msg, 'conv-abc');
-
-    expect(capturedCallback).not.toBeNull();
-    if (capturedCallback) {
-      const ids = (capturedCallback as () => string[])();
-      expect(ids).toContain('u1');
-    }
-  });
-
   it('broadcastNewMessage: normalizeConversationId callback (line 493) calls prisma.conversation.findUnique', async () => {
     mockNormalizeConversationId.mockImplementation(async (_id: any, finder: any) => {
       await finder({ id: 'conv-abc' });
@@ -3193,26 +3163,6 @@ describe('MessageHandler — branch coverage boosters', () => {
   });
 
   // Cover branch 59 (line 513): translations Promise.allSettled failure branch
-  it('broadcastNewMessage: stats updateOnNewMessage rejects → still uses translations', async () => {
-    mockConversationStatsUpdateOnNewMessage.mockRejectedValue(new Error('stats fail'));
-    const io = makeMockIo();
-    const prisma = makeMockPrisma({
-      participant: { findMany: jest.fn(async () => []) },
-      message: { findUnique: jest.fn(async () => ({ translations: [] })) },
-    });
-    const connectedUsers = new Map<string, SocketUser>();
-    const { handler } = makeHandler({ io, prisma, connectedUsers: connectedUsers as any });
-
-    const msg = {
-      id: 'msg-1', conversationId: 'conv-abc', senderId: 'p1', content: 'hi',
-      createdAt: new Date(), sender: null, attachments: [], translations: [{ targetLanguage: 'fr', content: 'hi' }],
-    } as any;
-    await expect(handler.broadcastNewMessage(msg, 'conv-abc')).resolves.toBeUndefined();
-
-    const emitCalls = io._emit.mock.calls.filter((c: any[]) => c[0] === 'message:new');
-    expect(emitCalls.length).toBeGreaterThan(0);
-  });
-
   // Cover branch 62 (line 534): forwardedFromConversationId falsy → no conversation lookup
   it('broadcastNewMessage: forwardedFromId present but no forwardedFromConversationId', async () => {
     const io = makeMockIo();

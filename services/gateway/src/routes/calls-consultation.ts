@@ -11,7 +11,8 @@ import { createValidationMiddleware } from '../middleware/validation.js';
 import { ROUTE_RATE_LIMITS } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';
 import { AUTH_ERROR_CODES } from '../utils/auth-error-codes.js';
-import { sendSuccess, sendError, sendNotFound, sendUnauthorized, sendInternalError } from '../utils/response.js';
+import { sendSuccess, sendNotFound, sendUnauthorized, sendInternalError } from '../utils/response.js';
+import { sendCallError } from './call-error-reply';
 import { toCallSessionResponse } from '../utils/call-session-response.js';
 import { validatePagination } from '../utils/pagination.js';
 import { OBJECT_ID_PATTERN } from '@meeshy/shared/utils/object-id';
@@ -117,15 +118,7 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
     } catch (error: any) {
       logger.error('❌ REST: Error getting call', error);
 
-      const errorMessage = error.message || 'Failed to get call';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND' ? 404 : 400;
-
-      return sendError(reply, statusCode, errorCode, { message });
+      return sendCallError(reply, error, 'Failed to get call');
     }
   });
 
@@ -261,23 +254,8 @@ export function registerCallsConsultationRoutes(fastify: FastifyInstance, deps: 
 
       return sendSuccess(reply, transcript);
     } catch (error: any) {
-      const errorMessage = error.message || 'Failed to get call transcript';
-      const errorCode = errorMessage.split(':')[0];
-      const message = errorMessage.includes(':')
-        ? errorMessage.split(':').slice(1).join(':').trim()
-        : errorMessage;
-
-      const statusCode = errorCode === 'CALL_NOT_FOUND'
-        ? 404
-        : errorCode === 'NOT_A_PARTICIPANT'
-          ? 403
-          : 400;
-
-      if (statusCode === 400) {
-        logger.error('❌ REST: Error getting call transcript', error);
-      }
-
-      return sendError(reply, statusCode, errorCode, { message });
+      logger.error('❌ REST: Error getting call transcript', error);
+      return sendCallError(reply, error, 'Failed to get call transcript', { NOT_A_PARTICIPANT: 403 });
     }
   });
 

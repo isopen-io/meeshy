@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
   MEMBER_COUNT_DISPLAY_CAP,
   canViewExactMemberCount,
@@ -17,7 +17,7 @@ import { idParts } from '../../utils/read-by-ids';
  * rang tenu dans la conversation ne suffit pas à le lever.
  */
 export async function memberCountsServedTo(
-  prisma: FastifyInstance['prisma'],
+  prisma: Pick<PrismaClient, 'participant' | 'user'>,
   viewer: { readonly userId: string; readonly conversationRoles: ReadonlyMap<string, string | null> },
   conversationIds: readonly string[],
 ): Promise<(conversationId: string) => PresentedMemberCount> {
@@ -40,7 +40,7 @@ export async function memberCountsServedTo(
 
 /** {@link memberCountsServedTo} pour un appelant qui n'a pas encore lu le rang du compte dans ces conversations. */
 export async function memberCountsServedToAccount(
-  prisma: FastifyInstance['prisma'],
+  prisma: Pick<PrismaClient, 'participant' | 'user'>,
   userId: string,
   conversationIds: readonly string[],
 ): Promise<(conversationId: string) => PresentedMemberCount> {

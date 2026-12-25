@@ -10,7 +10,7 @@
  * @jest-environment node
  */
 import Fastify, { type FastifyInstance } from 'fastify';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
+import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
 import { resolveListCursor } from '../../../../routes/conversations/list-cursor';
 import { registerSearchRoutes } from '../../../../routes/conversations/search';
@@ -100,19 +100,8 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
 
   /** Ce que `run` rend, et les documents que MongoDB a examinés pour lui, par collection. */
   const measured = async <T>(run: () => Promise<T>): Promise<{ readonly result: T; readonly examined: Examined }> => {
-    await run();
-    await prisma.$runCommandRaw({ profile: 0 });
-    await prisma.$runCommandRaw({ drop: 'system.profile' }).catch(() => undefined);
-    await prisma.$runCommandRaw({ profile: 2 });
     const result = await run();
-    await prisma.$runCommandRaw({ profile: 0 });
-    const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', batchSize: 5_000 }) as unknown as {
-      readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string; readonly docsExamined?: number }> };
-    };
-    const examined = cursor.firstBatch.reduce<Examined>((total, { ns, docsExamined = 0 }) => {
-      const collection = ns.slice(ns.indexOf('.') + 1);
-      return { ...total, [collection]: (total[collection] ?? 0) + docsExamined };
-    }, {});
+    const examined = await examinedBy(prisma, run);
     return { result, examined };
   };
 
@@ -138,10 +127,11 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     ['la liste d’une paire', () => get(`/conversations?limit=30&withUserId=${PEER}`), [DIRECT, SALON]],
     ['le delta', () => get(`/conversations?limit=30&updatedSince=${at(0).toISOString()}`), [DIRECT, SALON]],
     ['la recherche', () => get('/conversations/search?q=Personne%202'), [DIRECT, SALON]],
+    ['une liste vide', () => get(`/conversations?limit=30&withUserId=${user(9)}`), []],
   ])('%s : trois cents conversations d’inconnus de plus ne coûtent rien', async (label, reading, expected) => {
     const read = reading();
     const before = await measured(read);
-    await strangersArrive(['la liste', 'la liste d’une paire', 'le delta', 'la recherche'].indexOf(label) + 1);
+    await strangersArrive(['la liste', 'la liste d’une paire', 'le delta', 'la recherche', 'une liste vide'].indexOf(label) + 1);
     const after = await measured(read);
     expect([...before.result.map((row) => row.id)].sort()).toEqual([...expected].sort());
     expect(after.result).toEqual(before.result);

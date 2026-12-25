@@ -1,20 +1,34 @@
 /**
  * `user.findRaw` pour un double de Prisma dont `user.findMany` sait déjà répondre à « qui a bloqué X ? ».
  *
- * `findBlockerIds` (`utils/blocking.ts`) pose cette question en brut, parce que la forme Prisma ne passe
- * par aucun index. Le double garde donc UNE seule table des blocages, celle de son `findMany` : la version
+ * `findBlockerIds` (un sujet) et `findBlockersOfAny` (plusieurs, `utils/blocking.ts`) posent cette question
+ * en brut, parce que la forme Prisma ne passe par aucun index. Le double garde donc UNE seule table des blocages, celle de son `findMany` : la version
  * brute la relit, au lieu d'en recopier une seconde qui pourrait la contredire.
  */
 type BlockerQuestion = { readonly filter?: unknown };
-type BlockerAnswer = ReadonlyArray<{ readonly _id: { readonly $oid: string } }>;
+type RawId = { readonly $oid: string };
+type BlockerAnswer = ReadonlyArray<{ readonly _id: RawId; readonly blockedUserIds?: readonly RawId[] }>;
 type FindMany = (args: never) => unknown;
+type BlockerFilter = { readonly blockedUserIds?: { readonly $oid?: string; readonly $in?: readonly RawId[] } };
+
+const rawId = (id: string): RawId => ({ $oid: id });
 
 export function findRawFromFindMany(findMany: FindMany): (question?: BlockerQuestion) => Promise<BlockerAnswer> {
   return async (question) => {
-    const target = (question?.filter as { blockedUserIds?: { $oid?: string } } | undefined)?.blockedUserIds?.$oid;
-    if (!target) throw new Error('double user.findRaw : seule la lecture des bloqueurs est supportée');
-    const rows = await findMany({ where: { blockedUserIds: { has: target } }, select: { id: true } } as never);
-    return ((rows ?? []) as ReadonlyArray<{ id: string }>).map(({ id }) => ({ _id: { $oid: id } }));
+    const asked = (question?.filter as BlockerFilter | undefined)?.blockedUserIds;
+    if (asked?.$in) {
+      const rows = await findMany({
+        where: { blockedUserIds: { hasSome: asked.$in.map(({ $oid }) => $oid) } },
+        select: { id: true, blockedUserIds: true },
+      } as never);
+      return ((rows ?? []) as ReadonlyArray<{ id: string; blockedUserIds?: readonly string[] }>).map((row) => ({
+        _id: rawId(row.id),
+        ...(row.blockedUserIds ? { blockedUserIds: row.blockedUserIds.map(rawId) } : {}),
+      }));
+    }
+    if (!asked?.$oid) throw new Error('double user.findRaw : seule la lecture des bloqueurs est supportée');
+    const rows = await findMany({ where: { blockedUserIds: { has: asked.$oid } }, select: { id: true } } as never);
+    return ((rows ?? []) as ReadonlyArray<{ id: string }>).map(({ id }) => ({ _id: rawId(id) }));
   };
 }
 

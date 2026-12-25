@@ -28,9 +28,9 @@ import { selectForFields, restrictFields, type ColumnPlan, type FieldSet } from 
  * repris en suivi plutôt que masqué (`restant` du rapport de lot).
  *
  * Un retrait de réaction RESTE observable indirectement par la collection
- * `messages` : `updateMessageReactionSummary` réécrit `Message.reactionSummary`
- * / `reactionCount` à CHAQUE add/remove, ce qui bascule `Message.updatedAt` et
- * fait donc réapparaître le message dans le flux `modified` de `messages` —
+ * `messages` : chaque ajout et chaque retrait écrit `Message.reactionSummary`
+ * / `reactionCount` (`services/reactions/reactionCounters.ts`), ce qui bascule `Message.updatedAt`
+ * et fait donc réapparaître le message dans le flux `modified` de `messages` —
  * sans dire QUI a retiré quoi, ce que seule cette collection promet.
  */
 

@@ -131,6 +131,25 @@ describe('BackgroundJobsManager', () => {
     expect(deleteMany).not.toHaveBeenCalled();
   });
 
+  it('#26478 — startAll clôt les diffusions interrompues, et stopAll arrête le balayage', async () => {
+    const prisma = makePrisma();
+    const findMany = jest.fn(async () => []);
+    Object.assign(prisma, { adminBroadcast: { findMany, updateMany: jest.fn() } });
+    jest.useFakeTimers();
+    try {
+      manager = new BackgroundJobsManager(prisma, makeEmailService());
+      manager.startAll();
+      expect(findMany).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(5 * 60_000);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      manager.stopAll();
+      await jest.advanceTimersByTimeAsync(10 * 60_000);
+      expect(findMany).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('#26093 — startAll arme la reprise des effacements du Kernel et stopAll la désarme', () => {
     const { KernelEraseResumeJob } = require('../../../jobs/kernel-erase-resume');
     const start = jest.spyOn(KernelEraseResumeJob.prototype, 'start').mockImplementation(() => undefined);

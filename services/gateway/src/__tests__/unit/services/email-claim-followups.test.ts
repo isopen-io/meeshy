@@ -150,6 +150,13 @@ describe('une revendication abandonnée ne laisse rien derrière elle', () => {
     await expect(registerAccount(d, { email: 'autre@example.com', username: 'pseudo_perimee', password: 'Xk9$mQ2vLp8#nR4wZ' })).resolves.toBeTruthy();
   });
 
+  it('une revendication DÉJÀ éteinte (`emailVerificationExpiry: null`) ne se réécrit plus à chaque passe (#26469)', async () => {
+    const store = emailClaimStore([revendiquant('perimee', new Date(NOW.getTime() - 1000))]);
+    await sweepAbandonedEmailClaims(store.prisma as never, NOW);
+
+    await expect(sweepAbandonedEmailClaims(store.prisma as never, NOW)).resolves.toBe(0);
+  });
+
   it('une revendication encore VIVANTE est laissée', async () => {
     const store = emailClaimStore([revendiquant('vivante', new Date(NOW.getTime() + 60_000))]);
 

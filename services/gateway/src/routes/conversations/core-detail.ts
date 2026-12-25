@@ -531,7 +531,7 @@ export function registerConversationDetailRoute(
       // fast-json-stringify le strippait du wire : calcul DB coûteux
       // (message.groupBy plein scan à froid, TTL 1h) pour un résultat jeté.
       // Les clients consomment les stats via l'event Socket.IO
-      // `conversation:stats`, qui se recompute seul (updateOnNewMessage).
+      // `conversation:stats`, émis à l'ouverture.
       // Même régime strict que la liste : self/ADMIN+/ami (cf. GET /conversations).
       const chargedParticipants: any[] | undefined = conversation.participants;
       /**
