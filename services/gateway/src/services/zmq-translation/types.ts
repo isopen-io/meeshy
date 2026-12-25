@@ -183,6 +183,8 @@ export interface BinaryFrameInfo {
 
 export interface AudioProcessRequest {
   type: 'audio_process';
+  /** Recopié dans chaque réponse : sans lui, rien ne solde la requête et son échec part 15 min après (#26330). */
+  taskId?: string;
   messageId: string;
   attachmentId: string;
   conversationId: string;
