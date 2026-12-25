@@ -242,3 +242,62 @@ describe('une pièce ordinaire dont le fichier a disparu de l’appareil', () =>
     expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
   }));
 });
+
+describe('l’adresse d’aperçu d’une pièce envoyée', () => {
+  const accepting = (async (input: RequestInfo | URL) =>
+    new Response(JSON.stringify({ success: true, data: String(input).includes('/attachments/upload') ? { attachments: [{ id: 'att-1' }] } : { id: 'srv-1', conversationId: 'c-a', createdAt: '2026-12-25T10:00:00.000Z' } }), { status: 200 })) as unknown as typeof fetch;
+  const readable = (url: string) => fetch(url).then((answer) => answer.text(), () => 'morte');
+
+  test('l’accusé arrivé avant l’écho la laisse vivante : la bulle du fil la porte encore', async () => {
+    const d = device();
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), threadPages([]));
+    await d.durabilityOf().start();
+    await send({ ...d.deps, online: true, transport: createHttpTransport({ base: '', fetchImpl: accepting }) }, 'un vocal', [pendingAttachmentOf(new File(['abc'], 'note.m4a', { type: 'audio/mp4' }))]);
+    const row = d.deps.queryClient.getQueryData<{ pages: readonly { messages: readonly Message[] }[] }>(messagesQueryKey('c-a'))?.pages[0]?.messages.at(-1);
+    expect(row?.id).toBe('srv-1');
+    expect(row?.attachments?.[0]?.fileUrl?.startsWith('blob:')).toBe(true);
+    expect(await readable(row?.attachments?.[0]?.fileUrl ?? '')).toBe('abc');
+    expect(entriesOf(d.outbox.getState(), 'c-a')).toEqual([]);
+  });
+
+  test('le serveur redit le message avec ses propres adresses : la file et l’aperçu s’en vont', async () => {
+    const d = device();
+    await d.durabilityOf().start();
+    await send(d.deps, 'à table', [pendingAttachmentOf(new File(['abc'], 'menu.jpg', { type: 'image/jpeg' }))]);
+    const [entry] = entriesOf(d.outbox.getState(), 'c-a');
+    const preview = entry?.message.attachments?.[0]?.fileUrl ?? '';
+    expect(await readable(preview)).toBe('abc');
+    d.deps.queryClient.setQueryData(messagesQueryKey('c-a'), threadPages([{ ...localMessage({ id: 'srv-1', senderId: 'u-lea', content: 'à table' }), clientMessageId: entry?.message.clientMessageId } as Message]));
+    expect(entriesOf(d.outbox.getState(), 'c-a')).toEqual([]);
+    expect(await readable(preview)).toBe('morte');
+  });
+});
+
+describe('une ligne de l’appareil qui a perdu une partie de ses pièces ne part pas amputée', () => {
+  const stored = async (change: (entry: OutboxEntry) => OutboxEntry) => {
+    const d = device();
+    const writer = d.durabilityOf();
+    await writer.start();
+    const photo = (name: string) => pendingAttachmentOf(new File(['a'], name, { type: 'image/jpeg' }));
+    await send(d.deps, 'à table', [photo('menu.jpg'), photo('carte.jpg')]);
+    await writer.settled();
+    const rows = await d.records.load(outboxRecordKey('u-lea')) as Record<string, readonly OutboxEntry[]>;
+    await d.records.save(outboxRecordKey('u-lea'), { 'c-a': (rows['c-a'] ?? []).map(change) });
+    return reopened(d, 1);
+  };
+
+  test('le type annonce une image, mais il ne reste ni pièce ni fichier', async () => {
+    const { store, posts } = await stored(({ upload: _upload, message: { attachments: _attachments, ...message }, ...entry }) => ({ ...entry, message }) as OutboxEntry);
+    expect(posts.count()).toBe(0);
+    expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
+  });
+
+  test('un fichier sur deux : les deux places restent, morte comme vivante, et rien ne part', async () => {
+    const places = [attachmentPreviewOf(pendingAttachmentOf(new File(['a'], 'menu.jpg', { type: 'image/jpeg' }))), attachmentPreviewOf(pendingAttachmentOf(new File(['a'], 'carte.jpg', { type: 'image/jpeg' })))];
+    const { store, posts } = await stored((entry) => ({ ...entry, message: { ...entry.message, attachments: places }, upload: { files: entry.upload?.files.slice(0, 1) ?? [] } }));
+    expect(posts.count()).toBe(0);
+    const [entry] = entriesOf(store.getState(), 'c-a');
+    expect(entry?.lastError?.code).toBe(UPLOAD_PARTIAL);
+    expect(entry?.message.attachments?.map(({ fileUrl }) => fileUrl)).toEqual(['', '']);
+  });
+});
