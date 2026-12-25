@@ -71,11 +71,20 @@ public object KernelKeepAddress {
 
     public fun isOnDevice(url: String): Boolean = scheme(url) == "content"
 
+    /**
+     * L'adresse d'une pièce chiffrée de bout en bout ouverte sur cet appareil (#24618) : le fournisseur privé de Meeshy, qui
+     * déchiffre à la demande. Elle ne vaut que remise par un hôte qui SAIT la pièce ouverte ici.
+     */
+    public fun isOpenedPiece(url: String): Boolean =
+        isOnDevice(url) && url.trim().substringAfter("://").substringBefore('/').endsWith(OPENED_PIECES_AUTHORITY)
+
     /** Le protocole d'une adresse qui désigne quelque chose ; vide sinon. */
     private fun scheme(url: String): String {
         val parts = url.trim().split("://", limit = 2)
         return if (parts.size == 2 && parts[1].isNotEmpty()) parts[0].lowercase() else ""
     }
+
+    private const val OPENED_PIECES_AUTHORITY = ".e2ee-pieces"
 }
 
 /**

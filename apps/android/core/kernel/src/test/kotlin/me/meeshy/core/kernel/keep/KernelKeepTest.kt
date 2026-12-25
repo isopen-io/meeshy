@@ -94,6 +94,13 @@ class KernelKeepTest {
     }
 
     @Test
+    fun `an opened piece is read from the private provider of the app only`() {
+        assertThat(KernelKeepAddress.isOpenedPiece("content://me.meeshy.app.e2ee-pieces/ab12")).isTrue()
+        listOf("content://media/external/1", "content://com.other/.e2ee-pieces", "https://x.e2ee-pieces/ab12", "file:///x.e2ee-pieces", "")
+            .forEach { assertThat(KernelKeepAddress.isOpenedPiece(it)).isFalse() }
+    }
+
+    @Test
     fun `an unnamed media takes the word of its kind and the instant, a named one keeps its name`() {
         assertThat(incoming(jpeg, request(mimeType = "image/jpeg")).name).isEqualTo("Image 2026-12-18 10.00.00.jpg")
         assertThat(incoming(pdf, request(name = "  contrat.pdf ")).name).isEqualTo("contrat.pdf")

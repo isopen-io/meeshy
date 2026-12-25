@@ -70,6 +70,12 @@ data class MessageExitOffer(
         }
     }
 
+    /**
+     * Ce message laisse-t-il garder sa pièce dans le Kernel ? La garde d'« Enregistrer », sans le refus d'une pièce
+     * chiffrée OUVERTE ici : le coffre la rescelle, son clair ne quitte pas l'application (#24618).
+     */
+    val mayBeKept: Boolean get() = law.exportable && !holdsBlur
+
     /** « Ce message peut-il être transféré ? » */
     val isForwardable: Boolean get() = offers(MessageExit.FORWARD)
 

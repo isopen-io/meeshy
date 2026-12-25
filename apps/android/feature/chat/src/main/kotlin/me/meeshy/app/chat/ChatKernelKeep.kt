@@ -17,15 +17,17 @@ import me.meeshy.ui.component.bubble.BubbleImage
  * « Ajouter au Kernel » de la SEULE pièce d'une bulle (#24445, G1 et G8, miroir de `MessageExitTransport.keepInKernel`,
  * iOS) : son adresse EN CLAIR sur le réseau et ce que la bulle en sait. `null` — donc aucun verbe — pour plusieurs pièces,
  * une pièce scellée, protégée ou encore sur l'appareil : la garde ne lit que ce que le lecteur voit déjà. Une pièce
- * CHIFFRÉE n'a pas d'adresse en clair, et c'est [PieceClearAddress] qui le dit, pour la bulle comme pour l'aperçu.
+ * CHIFFRÉE n'a pas d'adresse en clair, sauf OUVERTE sur cet appareil (#24618), et c'est [PieceClearAddress] qui le dit,
+ * pour la bulle comme pour l'aperçu.
  */
 internal fun BubbleContent.onlyKernelKeepRequest(conversationIsEndToEnd: Boolean): KernelKeepRequest? {
     if (menuPieces.size != 1 || isDeleted) return null
-    if (!PieceClearAddress.isReadable(exitOffer, isEndToEndSealed || isEndToEndOpened, conversationIsEndToEnd)) return null
+    val openedHere = isEndToEndOpened && PieceClearAddress.isOpenedHere(exitOffer)
+    if (!openedHere && !PieceClearAddress.isReadable(exitOffer, isEndToEndSealed || isEndToEndOpened, conversationIsEndToEnd)) return null
     val request = images.singleOrNull()?.let(::imageRequest)
         ?: files.singleOrNull()?.let(::fileRequest)
         ?: audios.singleOrNull()?.let(::audioRequest)
-    return request?.takeIf { KernelKeepAddress.isFetchable(it.url) }
+    return request?.takeIf { clearAddress(it.url, openedHere) != null }
 }
 
 /**
@@ -84,7 +86,8 @@ internal val PiecePage.kernelKeepRequest: KernelKeepRequest?
  * « Ajouter au Kernel » d'une pièce montrée en PLEIN ÉCRAN (photo, vidéo, son — relecture de la PR #24615) : la pièce
  * [attachmentId] de ce message, par l'adresse que le plein écran charge ([url]). Les mêmes lois que le menu et l'aperçu :
  * [PieceClearAddress] pour le clair, [MessagePieceTarget.isProtected] pour la vue unique, le flou, la flamme et le scellé.
- * `null` — donc aucun verbe — pour une pièce inconnue du porteur ou une adresse sur l'appareil.
+ * `null` — donc aucun verbe — pour une pièce inconnue du porteur, ou une adresse de l'appareil qui n'est pas celle d'une
+ * pièce chiffrée ouverte ici ([PieceClearAddress.isOpenedHere]).
  */
 internal fun ApiMessage.fullscreenKernelKeepRequest(
     attachmentId: String,
@@ -92,8 +95,9 @@ internal fun ApiMessage.fullscreenKernelKeepRequest(
     conversationIsEndToEnd: Boolean,
 ): KernelKeepRequest? {
     val piece = attachments.firstOrNull { it.id == attachmentId } ?: return null
-    if (!PieceClearAddress.isReadable(this, conversationIsEndToEnd) || MessagePieceTarget.isProtected(piece, this)) return null
-    val address = url?.takeIf(KernelKeepAddress::isFetchable) ?: return null
+    val openedHere = PieceClearAddress.isOpenedHere(piece, this)
+    if (!openedHere && (!PieceClearAddress.isReadable(this, conversationIsEndToEnd) || MessagePieceTarget.isProtected(piece, this))) return null
+    val address = url?.let { clearAddress(it, openedHere) } ?: return null
     return KernelKeepRequest(
         address,
         KernelKeepSource.CONVERSATION,
@@ -104,6 +108,10 @@ internal fun ApiMessage.fullscreenKernelKeepRequest(
         durationMs = piece.duration?.takeIf { it > 0 }?.toLong(),
     )
 }
+
+/** Une pièce ouverte ici se lit au fournisseur privé de Meeshy ; toute autre, sur le réseau. Jamais l'une pour l'autre. */
+private fun clearAddress(url: String, openedHere: Boolean): String? =
+    url.takeIf { if (openedHere) KernelKeepAddress.isOpenedPiece(it) else KernelKeepAddress.isFetchable(it) }
 
 private fun imageRequest(image: BubbleImage): KernelKeepRequest? {
     if (image.isProtected || image.isBlurred || image.isViewOnce) return null
