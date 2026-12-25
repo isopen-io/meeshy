@@ -34,9 +34,11 @@ struct KernelKeptShelf: Equatable {
 
 extension KernelKeptEntry {
     /// Le lien d'une publication (#26059), et non un message.
-    var isPublication: Bool {
-        guard case .link(let link) = summary, case .post = link.target else { return false }
-        return true
+    var isPublication: Bool { publicationId != nil }
+
+    var publicationId: String? {
+        guard case .link(let link) = summary, case .post(let id, _) = link.target else { return nil }
+        return id
     }
 }
 
@@ -150,6 +152,12 @@ extension KernelVaultModel {
             let folder = try await openKeptFolder()
             opened = folder
             narrowKeys(to: [], keepsMessages: true)
+            // Un brouillon dont la validation a pu partir garde son chemin : il se retrouverait lui-même.
+            if parcel.subject == .publication, !parcel.draft.mayBeKept,
+               let held = await KernelLookup(folder: folder).publication(parcel.messageId) {
+                parcel.draft.discard()
+                return .alreadyKept(id: held.id)
+            }
             let recheck = parcel.recheck
             return try await folder.keep(parcel.draft, recheck: { await recheck() })
         } catch {

@@ -675,6 +675,32 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertEqual(asked, 1, "chaque conversation ouverte ne redemande pas l'état")
     }
 
+    /// La lecture manquée hors ligne se refait au retour du réseau ou de l'app ; un lancement ne pose qu'une question.
+    func test_learner_asksWhenAnAccountArrives_theNetworkReturns_orTheAppComesBack() async {
+        let accounts = PassthroughSubject<String?, Never>(), network = FakeNetworkMonitor(), center = NotificationCenter()
+        var asked = 0
+        let watch = KernelKeptLearner.occasions(accounts: accounts.eraseToAnyPublisher(), network: network, center: center,
+                                                settle: .milliseconds(20)).sink { asked += 1 }
+        defer { watch.cancel() }
+        func settled() async { try? await Task.sleep(for: .milliseconds(120)) }
+
+        await settled()
+        asked = 0
+        accounts.send(nil)
+        await settled()
+        XCTAssertEqual(asked, 0, "personne n'est connecté")
+        accounts.send("u1")
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        network.offlineTransitions.send(true)
+        await settled()
+        XCTAssertEqual(asked, 1)
+        DispatchQueue.global(qos: .utility).async { network.offlineTransitions.send(false) }
+        await settled()
+        XCTAssertEqual(asked, 2)
+    }
+
     /// Personne n'a ouvert Réglages › Sécurité ni la page My Kernel : la première conversation ouverte l'apprend quand même.
     func test_availability_kernelNotYetKnown_isAskedToo_neverWhereItIsAbsent() async throws {
         let status = try Self.bareStatus("NONE", keeps: true)

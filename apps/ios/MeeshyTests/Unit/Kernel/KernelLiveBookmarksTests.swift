@@ -37,7 +37,7 @@ final class KernelLiveBookmarksTests: XCTestCase {
         let live = bookmarks([.served(post(media: true)), .refused(.deleted)], image: png)
         await live.read("p1")
         XCTAssertNotNil(live.images["p1"])
-        await live.read("p1")
+        await live.read("p1", now: later)
         XCTAssertEqual(live.card(of: "p1"), .deleted)
         XCTAssertNil(live.images["p1"])
         XCTAssertNil(live.content(of: "p1"))
@@ -63,8 +63,24 @@ final class KernelLiveBookmarksTests: XCTestCase {
     func test_read_aFailureAfterASuccess_keepsWhatWasRead() async {
         let live = bookmarks([.served(post()), .refused(.unreachable)])
         await live.read("p1")
-        await live.read("p1")
+        await live.read("p1", now: later)
         XCTAssertEqual(live.card(of: "p1"), .shown)
+    }
+
+    private let later: @MainActor () -> Date = { Date().addingTimeInterval(KernelLiveBookmarks.freshness + 1) }
+
+    /// Faire défiler la liste ne redemande pas ce qui vient d'être lu ; une panne, si.
+    func test_read_aCardComingBackOnScreen_asksAgainOnlyOnceTheAnswerIsOld_orFailed() async {
+        for (answer, asks) in [(KernelLivePostReader.Reading.served(post()), 1), (.refused(.deleted), 1), (.refused(.unreachable), 2)] {
+            var asked = 0
+            let live = KernelLiveBookmarks(readPost: { _ in asked += 1; return answer }, readImage: { _ in nil },
+                                           viewer: { "viewer" }, languages: { _ in ["en"] })
+            await live.read("p1")
+            await live.read("p1")
+            XCTAssertEqual(asked, asks, "\(answer)")
+            await live.read("p1", now: later)
+            XCTAssertEqual(asked, asks + 1, "\(answer)")
+        }
     }
 
     func test_retry_afterAFailure_readsAgain() async {
@@ -99,7 +115,8 @@ final class KernelLiveBookmarksTests: XCTestCase {
                      "là où la carte ne s'ouvre pas, elle ne dit pas « Ouvrir »")
     }
 
-    func test_place_aStoryOpensInItsReader_theRestInItsPage() {
+    func test_place_aStoryOpensInItsReader_aMoodInItsSurface_theRestInItsPage() {
+        XCTAssertEqual(KernelBookmarkList.place(of: "p1", type: "status"), .mood(statusId: "p1"))
         XCTAssertEqual(KernelBookmarkList.place(of: "p1", type: "story"), .story(storyId: "p1", commentId: nil))
         XCTAssertEqual(KernelBookmarkList.place(of: "p1", type: "REEL"), .post(postId: "p1", commentId: nil))
     }
