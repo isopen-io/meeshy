@@ -5,9 +5,11 @@ import { createHttpTransport } from '@/lib/api/http';
 import { createAppQueryClient } from '@/lib/api/query-client';
 import { createSessionStore } from '@/lib/api/session';
 import { forgetGeometry, rememberGeometry } from '@/lib/media/pending-geometry';
+import { sharePieceOf } from '@/lib/view/forward';
+import { localMessage } from '@/test-support/thread-cache';
 
 import { releaseAllPreviewUrls } from './attachment-preview-url';
-import { pendingAttachmentOf, type PendingAttachment } from './attachments';
+import { attachmentPreviewOf, pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { memoryDeviceRecords } from './device-records';
 import { createOutboxDurability, outboxRecordKey } from './outbox-durability';
 import { createOutboxStore, entriesOf, type OutboxEntry } from './outbox-store';
@@ -148,6 +150,34 @@ describe('un envoi du Kernel qui n’aboutit pas', () => {
     expect(posts.count()).toBe(0);
     expect(entriesOf(store.getState(), 'c-a')[0]?.lastError?.code).toBe(UPLOAD_PARTIAL);
   });
+});
+
+describe('répondre à un message qui porte une pièce du Kernel', () => {
+  const quoting = async (d: ReturnType<typeof device>, attachments: readonly PendingAttachment[]) => {
+    await d.durabilityOf().start();
+    const piece = attachmentPreviewOf(secret());
+    const deeper = localMessage({ id: 'm-0', senderId: 'u-tom', content: 'au plus profond', attachments: [piece] });
+    const replyTo = localMessage({ id: 'm-1', senderId: 'u-lea', content: 'le message cité', attachments: [piece], replyTo: deeper });
+    await performSend({ conversationId: 'c-a', draft: { content: 'ma réponse', originalLanguage: 'fr', attachments, replyToId: 'm-1', replyTo }, viewerId: 'u-lea', deps: d.deps });
+    return d.everything();
+  };
+  const PIECES: readonly (readonly [string, () => readonly PendingAttachment[]])[] = [
+    ['un texte seul', () => []],
+    ['une pièce ordinaire', () => [pendingAttachmentOf(new File(['a'], 'menu.jpg', { type: 'image/jpeg' }))]],
+    ['une autre pièce du Kernel', () => [secret()]],
+  ];
+  PIECES.forEach(([name, pieces]) => test(`${name} : la citation, et la citation de la citation, ne rangent rien de la pièce`, async () => {
+    const written = await quoting(device(), pieces());
+    expect(written).toContain('ma réponse');
+    expect(written).toContain('au plus profond');
+    expect(MARKS.filter((mark) => written.includes(mark))).toEqual([]);
+  }));
+});
+
+test('transférer un message qui porte une pièce du Kernel ne remet à la file ni son poids ni sa durée', () => {
+  const kept = sharePieceOf({ ...attachmentPreviewOf(secret()), duration: 1234 });
+  expect(JSON.stringify(kept)).not.toMatch(/31337|1234|ordonnance/);
+  expect(sharePieceOf(attachmentPreviewOf(pendingAttachmentOf(new File(['abc'], 'menu.jpg', { type: 'image/jpeg' }))))).toMatchObject({ bytes: 3 });
 });
 
 describe('une pièce ordinaire dont le fichier a disparu de l’appareil', () => {
