@@ -30,6 +30,7 @@
     <string name="kernel_destroyed_recreate">Criar um novo Kernel</string>
     <string name="kernel_destroyed_request">Em %1$s, a seu pedido.</string>
     <string name="kernel_destroyed_title">Seu Kernel foi destruído</string>
+    <string name="kernel_destroyed_unknown">Em %1$s.</string>
     <string name="kernel_error_categoryClosed">Esta categoria tem seu próprio código.</string>
     <string name="kernel_error_codeChanges">Muitas mudanças de código. Nada mudou. Tente novamente mais tarde.</string>
     <string name="kernel_error_codeNotProven">Não foi possível verificar este código. Nada mudou. Tente novamente.</string>

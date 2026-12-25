@@ -30,6 +30,7 @@
     <string name="kernel_destroyed_recreate">إنشاء Kernel جديد</string>
     <string name="kernel_destroyed_request">في %1$s، بطلب منك.</string>
     <string name="kernel_destroyed_title">تم تدمير الـ Kernel الخاص بك</string>
+    <string name="kernel_destroyed_unknown">في %1$s.</string>
     <string name="kernel_error_categoryClosed">لهذه الفئة رمزها الخاص.</string>
     <string name="kernel_error_codeChanges">تغييرات كثيرة جدًا للرمز. لم يتغير أي شيء. أعد المحاولة لاحقًا.</string>
     <string name="kernel_error_codeNotProven">تعذّر التحقق من هذا الرمز. لم يتغيّر شيء. حاول مجددًا.</string>

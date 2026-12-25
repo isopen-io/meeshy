@@ -318,7 +318,7 @@ internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecr
                 when (cause) {
                     KernelDestroyCause.FAILURES -> stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
                     KernelDestroyCause.REQUEST -> stringResource(R.string.kernel_destroyed_request, at)
-                    KernelDestroyCause.UNKNOWN -> at
+                    KernelDestroyCause.UNKNOWN -> stringResource(R.string.kernel_destroyed_unknown, at)
                 },
             )
         }
