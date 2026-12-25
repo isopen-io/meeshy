@@ -458,8 +458,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
 
   // #17076 — la raison d'exemption d'avant (« une valeur stockée une fois et lue
   // par tout le monde ») est devenue à moitié fausse : ce fichier a désormais
-  // DEUX fenêtres de régimes opposés, lues par la même page (`foldByPages`,
-  // #26457). `recompute()` reconstruit la ligne PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
+  // DEUX fenêtres de régimes opposés, lues par `foldByPages` (#26457). `recompute()`
+  // reconstruit la ligne PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
   // `foldFlooredWindow` plie la fenêtre d'UN lecteur, et c'est le régime où
   // `clear-history` et `delete-for-me` veulent dire quelque chose : il applique.
   'ConversationMessageStatsService.ts': { kind: 'applies', reads: 1, applications: 1 },
@@ -681,7 +681,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    * masquage est personnel. D'où `applications: 0` et deux marqueurs EN
    * MÉMOIRE ci-dessous, seule forme que le balayage puisse prouver ici.
    */
-  'unreadCountsCore.ts': { kind: 'applies', reads: 1, applications: 0 },
+  'unreadCountsCore.ts': { kind: 'applies', reads: 3, applications: 0 }, // 1 → 3 (#26457) : le lecteur seul se compte dans la base, sans message masqué.
 
   /**
    * #7377 — la liste des favoris de message. Sa lecture unique charge les
@@ -750,7 +750,7 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * type et par la CONSTRUCTION de l'ensemble) — un marqueur doit tomber avec
    * ce qu'il garde.
    */
-  'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has('],
+  'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has(', 'floors[0].hiddenMessageIds === null ?'],
 
   /**
    * #7377 — la liste des favoris CHARGE le masquage de chaque conversation de

@@ -464,7 +464,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // #7199 — le calcul de non-lu partagé. Sa lecture unique projette le SCALAIRE
   // `senderId` (pour soustraire les messages du lecteur lui-même), jamais la
   // relation `sender` : un expéditeur disparu n'entre dans aucune de ses branches.
-  'unreadCountsCore.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
+  // 1 → 2 (#26457) : les candidats avis d'un lecteur seul, lus par identifiant.
+  'unreadCountsCore.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
   // #9630 — les candidats avis de capture du compteur unitaire : identité et marque.
   'unreadCountOfParticipant.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
 

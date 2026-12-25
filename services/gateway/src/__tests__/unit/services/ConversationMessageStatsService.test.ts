@@ -2,6 +2,7 @@ import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals
 import { ConversationMessageStatsService, statsAuthorKey } from '../../../services/ConversationMessageStatsService';
 // La table MIME vit avec le PLI depuis #17076 (fichier hors budget : on n'y ajoute pas de ligne).
 import { resolveAttachmentType } from '../../../services/conversations/messageStatsAggregate';
+import { applyUpdateCommand } from '../../helpers/mongo-update-pipeline';
 
 // Reset the singleton between tests to ensure isolation.
 // The private static field must be cleared because there is no other way to
@@ -10,16 +11,20 @@ function resetSingleton(): void {
   (ConversationMessageStatsService as any).instance = null;
 }
 
+/** `row()` : la ligne que la base écrirait — la commande reçue, évaluée sur la ligne stockée. */
 function makePrisma() {
+  const written: any[] = [];
+  const conversationMessageStats = { findUnique: jest.fn<any>(), upsert: jest.fn<any>() };
   return {
-    conversationMessageStats: {
-      findUnique: jest.fn<any>(),
-      update: jest.fn<any>().mockResolvedValue({}),
-      upsert: jest.fn<any>(),
-    },
-    message: {
-      findMany: jest.fn<any>(),
-    },
+    conversationMessageStats,
+    message: { findMany: jest.fn<any>() },
+    $runCommandRaw: jest.fn<any>(async (command: unknown) => {
+      const { reply, row } = applyUpdateCommand(command, await (conversationMessageStats.findUnique.getMockImplementation() as any)?.());
+      if (row) written.push(row);
+      return reply;
+    }),
+    written,
+    row: () => written[written.length - 1],
   };
 }
 
@@ -35,10 +40,10 @@ function makeExistingStats(overrides: Record<string, unknown> = {}): Record<stri
     videoCount: 0,
     fileCount: 0,
     locationCount: 0,
-    participantStats: JSON.stringify({ [USER_A]: makePStat() }),
-    dailyActivity: JSON.stringify({ '2026-06-01': 5, '2026-06-02': 5 }),
-    hourlyDistribution: JSON.stringify({ '10': 5, '14': 5 }),
-    languageDistribution: JSON.stringify({ en: 8, fr: 2 }),
+    participantStats: { [USER_A]: makePStat() },
+    dailyActivity: { '2026-06-01': 5, '2026-06-02': 5 },
+    hourlyDistribution: { '10': 5, '14': 5 },
+    languageDistribution: { en: 8, fr: 2 },
     updatedAt: new Date('2026-06-02T00:00:00Z'),
     ...overrides,
   };
@@ -386,10 +391,10 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello world', [], 'en');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.totalMessages).toEqual({ increment: 1 });
-      expect(updateCall.data.totalWords).toEqual({ increment: 2 });
-      expect(updateCall.data.totalCharacters).toEqual({ increment: 11 });
+      const row = prisma.row();
+      expect(row.totalMessages).toBe(11);
+      expect(row.totalWords).toBe(52);
+      expect(row.totalCharacters).toBe(211);
     });
 
     it('increments textMessages for a text-only message', async () => {
@@ -398,8 +403,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], 'en');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(9);
     });
 
     it('increments textMessages for a whitespace-only text message (matches recompute — content emptiness is not a gate)', async () => {
@@ -412,8 +417,8 @@ describe('ConversationMessageStatsService', () => {
       // path MUST too, or contentTypes.text drifts down until the next recompute.
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, ' ', [], 'en', 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(9);
     });
 
     it('increments textMessages for an empty-content text message (parity with recompute)', async () => {
@@ -422,8 +427,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, '', [], 'en', 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(9);
     });
 
     it('does not increment textMessages for a non-text messageType with a caption (matches recompute)', async () => {
@@ -432,23 +437,20 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'shared a place', [], 'en', 'location');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toBeUndefined();
-      expect(updateCall.data.totalMessages).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(8);
+      expect(row.totalMessages).toBe(11);
     });
 
     it('increments locationCount for a location messageType (parity with recompute)', async () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats());
 
-      // Location is a messageType, not an attachment token — callers never put
-      // 'location' in attachmentTypes. The incremental path MUST count it by
-      // messageType, exactly like recompute (`msgType === 'location'`), or
-      // locationCount stays frozen at its seed forever (no periodic recompute).
+      // Location is a messageType, not an attachment token: callers never put 'location' in attachmentTypes.
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'shared a place', [], 'en', 'location');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.locationCount).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.locationCount).toBe(1);
     });
 
     it('does not touch locationCount for a plain text message', async () => {
@@ -457,8 +459,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], 'en', 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.locationCount).toBeUndefined();
+      const row = prisma.row();
+      expect(row.locationCount).toBe(0);
     });
 
     it('increments textMessages when messageType is explicitly text', async () => {
@@ -467,8 +469,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], 'en', 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(9);
     });
 
     it('does not increment textMessages when message has attachments', async () => {
@@ -477,9 +479,9 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'caption', ['image'], 'en');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toBeUndefined();
-      expect(updateCall.data.imageCount).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(8);
+      expect(row.imageCount).toBe(2);
     });
 
     it('increments all matched attachment type counters', async () => {
@@ -488,10 +490,10 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, '', ['image', 'audio', 'video'], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.imageCount).toEqual({ increment: 1 });
-      expect(updateCall.data.audioCount).toEqual({ increment: 1 });
-      expect(updateCall.data.videoCount).toEqual({ increment: 1 });
+      const row = prisma.row();
+      expect(row.imageCount).toBe(2);
+      expect(row.audioCount).toBe(2);
+      expect(row.videoCount).toBe(1);
     });
 
     it('ignores unknown attachment types (no field increment)', async () => {
@@ -500,20 +502,20 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, '', ['sticker'], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.stickerCount).toBeUndefined();
+      const row = prisma.row();
+      expect(row.stickerCount).toBeUndefined();
     });
 
     it('creates a new participant entry when sender is not yet in participantStats', async () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
-        makeExistingStats({ participantStats: JSON.stringify({}) })
+        makeExistingStats({ participantStats: {} })
       );
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_B, 'first message', [], 'fr');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const parsed = updateCall.data.participantStats;
+      const row = prisma.row();
+      const parsed = row.participantStats;
       expect(parsed[USER_B].messageCount).toBe(1);
       expect(parsed[USER_B].firstMessageAt).not.toBeNull();
       expect(parsed[USER_B].lastMessageAt).not.toBeNull();
@@ -525,8 +527,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'update', [], 'en');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const parsed = updateCall.data.participantStats;
+      const row = prisma.row();
+      const parsed = row.participantStats;
       expect(parsed[USER_A].messageCount).toBe(11);
       expect(parsed[USER_A].wordCount).toBe(51);
     });
@@ -537,8 +539,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, '', ['image', 'audio', 'video'], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const pStat = updateCall.data.participantStats[USER_A];
+      const row = prisma.row();
+      const pStat = row.participantStats[USER_A];
       expect(pStat.imageCount).toBe(2);
       expect(pStat.audioCount).toBe(2);
       expect(pStat.videoCount).toBe(1);
@@ -551,9 +553,9 @@ describe('ConversationMessageStatsService', () => {
       jest.setSystemTime(new Date('2026-06-17T15:30:00Z'));
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.dailyActivity['2026-06-17']).toBe(1);
-      expect(updateCall.data.hourlyDistribution['15']).toBe(1);
+      const row = prisma.row();
+      expect(row.dailyActivity['2026-06-17']).toBe(1);
+      expect(row.hourlyDistribution['15']).toBe(1);
     });
 
     it('increments languageDistribution when originalLanguage is provided', async () => {
@@ -562,8 +564,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'bonjour', [], 'fr');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.languageDistribution.fr).toBe(3);
+      const row = prisma.row();
+      expect(row.languageDistribution.fr).toBe(3);
     });
 
     it('does not update languageDistribution when originalLanguage is null', async () => {
@@ -572,8 +574,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const langDist = updateCall.data.languageDistribution;
+      const row = prisma.row();
+      const langDist = row.languageDistribution;
       expect(Object.keys(langDist).length).toBe(2);
     });
 
@@ -581,13 +583,13 @@ describe('ConversationMessageStatsService', () => {
       const oldKey = '2025-01-01';
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
-        makeExistingStats({ dailyActivity: JSON.stringify({ [oldKey]: 3 }) })
+        makeExistingStats({ dailyActivity: { [oldKey]: 3 } })
       );
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.dailyActivity[oldKey]).toBeUndefined();
+      const row = prisma.row();
+      expect(row.dailyActivity[oldKey]).toBeUndefined();
     });
 
     it('calls recompute when stats row does not exist, then returns without updating', async () => {
@@ -599,7 +601,7 @@ describe('ConversationMessageStatsService', () => {
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], 'en');
 
       expect(prisma.message.findMany).toHaveBeenCalled();
-      expect(prisma.conversationMessageStats.update).not.toHaveBeenCalled();
+      expect(prisma.written).toEqual([]);
     });
 
     it('invalidates the cache after update', async () => {
@@ -615,23 +617,22 @@ describe('ConversationMessageStatsService', () => {
       // Cache invalidated — next getStats must hit DB again
       prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats({ totalMessages: 11 }));
       const result = await service.getStats(prisma as any, CONV_ID);
-      // first getStats (1) + onNewMessage's internal findUnique (2) + second getStats after invalidate (3)
-      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(3);
+      // One read per getStats: the write itself reads nothing back (#26457).
+      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(2);
       expect(result.totalMessages).toBe(11);
     });
 
-    it('handles participantStats stored as an object (not a JSON string)', async () => {
+    it('rebuilds a row whose maps are stored as text: the database cannot add to them', async () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
-        makeExistingStats({ participantStats: { [USER_A]: makePStat() } })
+        makeExistingStats({ participantStats: JSON.stringify({ [USER_A]: makePStat() }) })
       );
+      prisma.message.findMany.mockResolvedValue([]);
+      prisma.conversationMessageStats.upsert.mockResolvedValue(makeExistingStats());
 
-      await expect(
-        service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], null)
-      ).resolves.not.toThrow();
+      await service.onNewMessage(prisma as any, CONV_ID, USER_A, 'hello', [], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.participantStats[USER_A].messageCount).toBe(11);
+      expect(prisma.conversationMessageStats.upsert).toHaveBeenCalledTimes(1);
     });
 
     it('returns empty word/char count for empty content', async () => {
@@ -640,9 +641,9 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onNewMessage(prisma as any, CONV_ID, USER_A, '', [], null);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.totalWords).toEqual({ increment: 0 });
-      expect(updateCall.data.totalCharacters).toEqual({ increment: 0 });
+      const row = prisma.row();
+      expect(row.totalWords).toBe(50);
+      expect(row.totalCharacters).toBe(200);
     });
   });
 
@@ -655,10 +656,10 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'hello', 'hello world');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
+      const row = prisma.row();
       // "hello" (1 word / 5 chars) → "hello world" (2 words / 11 chars): +1 word, +6 chars
-      expect(updateCall.data.totalWords).toEqual({ increment: 1 });
-      expect(updateCall.data.totalCharacters).toEqual({ increment: 6 });
+      expect(row.totalWords).toBe(51);
+      expect(row.totalCharacters).toBe(206);
     });
 
     it('applies a NEGATIVE atomic increment when the edit shrinks the message (no DB-level clamp)', async () => {
@@ -669,12 +670,11 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'hello world three', '');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
+      const row = prisma.row();
       // "hello world three" (3 words / 17 chars) → "" (0/0): -3 words, -17 chars.
-      // Atomic decrement replaces the old Math.max(0, …) floor so concurrent edits
-      // never lose an update; recompute() heals any residual drift.
-      expect(updateCall.data.totalWords).toEqual({ increment: -3 });
-      expect(updateCall.data.totalCharacters).toEqual({ increment: -17 });
+      // Totals are not floored: only a member's own counters are.
+      expect(row.totalWords).toBe(-1);
+      expect(row.totalCharacters).toBe(-7);
     });
 
     it('applies delta to participant entry wordCount and characterCount', async () => {
@@ -683,8 +683,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'one', 'one two three');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const pStat = updateCall.data.participantStats[USER_A];
+      const row = prisma.row();
+      const pStat = row.participantStats[USER_A];
       expect(pStat.wordCount).toBe(52);
       expect(pStat.characterCount).toBe(210);
     });
@@ -692,13 +692,13 @@ describe('ConversationMessageStatsService', () => {
     it('clamps participant wordCount/characterCount to 0 on negative delta', async () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
-        makeExistingStats({ participantStats: JSON.stringify({ [USER_A]: makePStat({ wordCount: 1, characterCount: 5 }) }) })
+        makeExistingStats({ participantStats: { [USER_A]: makePStat({ wordCount: 1, characterCount: 5 }) } })
       );
 
       await service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'hello world', '');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const pStat = updateCall.data.participantStats[USER_A];
+      const row = prisma.row();
+      const pStat = row.participantStats[USER_A];
       expect(pStat.wordCount).toBe(0);
       expect(pStat.characterCount).toBe(0);
     });
@@ -709,8 +709,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageEdited(prisma as any, CONV_ID, USER_B, 'old', 'new text here');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.participantStats[USER_B]).toBeUndefined();
+      const row = prisma.row();
+      expect(row.participantStats[USER_B]).toBeUndefined();
     });
 
     it('ne recalcule RIEN quand la ligne de compteurs n\'existe pas', async () => {
@@ -733,7 +733,7 @@ describe('ConversationMessageStatsService', () => {
 
       expect(prisma.message.findMany).not.toHaveBeenCalled();
       expect(prisma.conversationMessageStats.upsert).not.toHaveBeenCalled();
-      expect(prisma.conversationMessageStats.update).not.toHaveBeenCalled();
+      expect(prisma.written).toEqual([]);
     });
 
     it('invalidates the cache after update', async () => {
@@ -745,8 +745,7 @@ describe('ConversationMessageStatsService', () => {
 
       prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats({ totalWords: 52 }));
       const result = await service.getStats(prisma as any, CONV_ID);
-      // first getStats (1) + onMessageEdited's internal findUnique (2) + second getStats after invalidate (3)
-      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(3);
+      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(2);
       expect(result.totalWords).toBe(52);
     });
   });
@@ -760,7 +759,7 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello', []);
 
-      expect(prisma.conversationMessageStats.update).not.toHaveBeenCalled();
+      expect(prisma.written).toEqual([]);
     });
 
     it('decrements totalMessages, totalWords, totalCharacters via atomic decrement', async () => {
@@ -769,11 +768,11 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello world', []);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
+      const row = prisma.row();
       // "hello world" = 2 words / 11 chars
-      expect(updateCall.data.totalMessages).toEqual({ decrement: 1 });
-      expect(updateCall.data.totalWords).toEqual({ decrement: 2 });
-      expect(updateCall.data.totalCharacters).toEqual({ decrement: 11 });
+      expect(row.totalMessages).toBe(9);
+      expect(row.totalWords).toBe(48);
+      expect(row.totalCharacters).toBe(189);
     });
 
     it('uses atomic decrement even when the stored counters are already 0 (no DB-level clamp)', async () => {
@@ -784,13 +783,10 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello world', []);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      // Atomic decrement is independent of the read value — it never clobbers a
-      // concurrent write. Balanced create/delete never underflows; drift on this
-      // denormalized counter self-heals via recompute().
-      expect(updateCall.data.totalMessages).toEqual({ decrement: 1 });
-      expect(updateCall.data.totalWords).toEqual({ decrement: 2 });
-      expect(updateCall.data.totalCharacters).toEqual({ decrement: 11 });
+      const row = prisma.row();
+      expect(row.totalMessages).toBe(-1);
+      expect(row.totalWords).toBe(-2);
+      expect(row.totalCharacters).toBe(-11);
     });
 
     it('decrements textMessages when deleted message was text-only', async () => {
@@ -799,8 +795,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello', []);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ decrement: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(7);
     });
 
     it('decrements textMessages when a whitespace-only text message is deleted (symmetry with onNewMessage + recompute)', async () => {
@@ -809,8 +805,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, ' ', [], 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toEqual({ decrement: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(7);
     });
 
     it('does not decrement textMessages when deleted message was a non-text type (symmetry with onNewMessage)', async () => {
@@ -819,9 +815,9 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'shared a place', [], 'location');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toBeUndefined();
-      expect(updateCall.data.totalMessages).toEqual({ decrement: 1 });
+      const row = prisma.row();
+      expect(row.textMessages).toBe(8);
+      expect(row.totalMessages).toBe(9);
     });
 
     it('decrements locationCount when a location message is deleted (symmetry with onNewMessage)', async () => {
@@ -830,8 +826,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'shared a place', [], 'location');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.locationCount).toEqual({ decrement: 1 });
+      const row = prisma.row();
+      expect(row.locationCount).toBe(2);
     });
 
     it('does not touch locationCount when a plain text message is deleted', async () => {
@@ -840,8 +836,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello', [], 'text');
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.locationCount).toBeUndefined();
+      const row = prisma.row();
+      expect(row.locationCount).toBe(0);
     });
 
     it('does not decrement textMessages when message had attachments', async () => {
@@ -850,8 +846,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'caption', ['image']);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.textMessages).toBeUndefined();
+      const row = prisma.row();
+      expect(row.textMessages).toBe(8);
     });
 
     it('decrements attachment type counts (image/audio/video) via atomic decrement', async () => {
@@ -860,9 +856,9 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, '', ['image', 'audio']);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.imageCount).toEqual({ decrement: 1 });
-      expect(updateCall.data.audioCount).toEqual({ decrement: 1 });
+      const row = prisma.row();
+      expect(row.imageCount).toBe(0);
+      expect(row.audioCount).toBe(0);
     });
 
     it('decrements participant messageCount, wordCount, characterCount and attachment counts', async () => {
@@ -871,8 +867,8 @@ describe('ConversationMessageStatsService', () => {
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello', ['image', 'audio', 'video']);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const pStat = updateCall.data.participantStats[USER_A];
+      const row = prisma.row();
+      const pStat = row.participantStats[USER_A];
       expect(pStat.messageCount).toBe(9);
       expect(pStat.wordCount).toBe(49);
       expect(pStat.imageCount).toBe(0);
@@ -884,16 +880,16 @@ describe('ConversationMessageStatsService', () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
         makeExistingStats({
-          participantStats: JSON.stringify({
+          participantStats: {
             [USER_A]: makePStat({ messageCount: 0, wordCount: 0, characterCount: 0, imageCount: 0, audioCount: 0, videoCount: 0 }),
-          }),
+          },
         })
       );
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'hello world', ['image', 'audio', 'video']);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      const pStat = updateCall.data.participantStats[USER_A];
+      const row = prisma.row();
+      const pStat = row.participantStats[USER_A];
       expect(pStat.messageCount).toBe(0);
       expect(pStat.wordCount).toBe(0);
       expect(pStat.imageCount).toBe(0);
@@ -904,12 +900,12 @@ describe('ConversationMessageStatsService', () => {
     it('does not throw when sender is not found in participantStats', async () => {
       const prisma = makePrisma();
       prisma.conversationMessageStats.findUnique.mockResolvedValue(
-        makeExistingStats({ participantStats: JSON.stringify({}) })
+        makeExistingStats({ participantStats: {} })
       );
 
-      await expect(
-        service.onMessageDeleted(prisma as any, CONV_ID, USER_B, 'hello', [])
-      ).resolves.not.toThrow();
+      await service.onMessageDeleted(prisma as any, CONV_ID, USER_B, 'hello', []);
+
+      expect(prisma.row().participantStats).toEqual({});
     });
 
     it('invalidates the cache after update', async () => {
@@ -921,8 +917,7 @@ describe('ConversationMessageStatsService', () => {
 
       prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats({ totalMessages: 9 }));
       const result = await service.getStats(prisma as any, CONV_ID);
-      // first getStats (1) + onMessageDeleted's internal findUnique (2) + second getStats after invalidate (3)
-      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(3);
+      expect(prisma.conversationMessageStats.findUnique).toHaveBeenCalledTimes(2);
       expect(result.totalMessages).toBe(9);
     });
   });
@@ -930,34 +925,34 @@ describe('ConversationMessageStatsService', () => {
   // ── Concurrency: scalar counters use atomic operators (lost-update regression) ─
 
   describe('scalar counters are atomic across new/edit/delete', () => {
-    it('two concurrent edits both emit an independent atomic increment (neither is a read-derived absolute write)', async () => {
+    it('two concurrent edits both count, whichever the database applies first', async () => {
       const prisma = makePrisma();
-      // Both handlers read the SAME pre-write snapshot (the lost-update window).
-      prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats({ totalWords: 50 }));
+      const stored = makeExistingStats({ totalWords: 50 });
+      prisma.conversationMessageStats.findUnique.mockResolvedValue(stored);
 
       await Promise.all([
         service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'a', 'a b c'),   // +2 words
         service.onMessageEdited(prisma as any, CONV_ID, USER_A, 'x', 'x y z w'), // +3 words
       ]);
 
-      const calls = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls;
-      expect(calls).toHaveLength(2);
-      // Neither write is an absolute value computed from the shared snapshot (e.g. 52 / 53);
-      // both are relative { increment } so the DB serializes them to +5 total — no lost update.
-      const words = calls.map((c: any) => c[0].data.totalWords);
-      expect(words).toContainEqual({ increment: 2 });
-      expect(words).toContainEqual({ increment: 3 });
+      const commands = prisma.$runCommandRaw.mock.calls.map(([command]) => command);
+      expect(commands).toHaveLength(2);
+      // Each command is relative to the row it finds: applied one after the other, in either order, they add up.
+      for (const [first, second] of [commands, [...commands].reverse()]) {
+        const { row } = applyUpdateCommand(second, applyUpdateCommand(first, stored).row);
+        expect(row).toMatchObject({ totalWords: 55, participantStats: { [USER_A]: { wordCount: 55 } } });
+      }
     });
 
-    it('delete emits an atomic decrement independent of the read snapshot', async () => {
+    it('delete counts from the row the database holds, not from one it was read from', async () => {
       const prisma = makePrisma();
-      prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats({ totalMessages: 10, totalWords: 50 }));
+      prisma.conversationMessageStats.findUnique.mockResolvedValue(makeExistingStats());
 
       await service.onMessageDeleted(prisma as any, CONV_ID, USER_A, 'one two', []);
 
-      const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-      expect(updateCall.data.totalMessages).toEqual({ decrement: 1 });
-      expect(updateCall.data.totalWords).toEqual({ decrement: 2 });
+      const [[command]] = prisma.$runCommandRaw.mock.calls;
+      const { row } = applyUpdateCommand(command, makeExistingStats({ totalMessages: 30, totalWords: 90 }));
+      expect(row).toMatchObject({ totalMessages: 29, totalWords: 88 });
     });
   });
 });
@@ -984,8 +979,8 @@ describe('countWords — via onNewMessage totalWords increment', () => {
       makeExistingStats({ totalWords: 0 })
     );
     await service.onNewMessage(prisma as any, CONV_ID, USER_A, content, [], null);
-    const updateCall = (prisma.conversationMessageStats.update as jest.MockedFunction<any>).mock.calls[0][0];
-    return updateCall.data.totalWords.increment;
+    const row = prisma.row();
+    return row.totalWords;
   }
 
   it('returns 0 for empty string', async () => {

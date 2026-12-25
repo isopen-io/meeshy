@@ -109,10 +109,14 @@ export function resolveAttachmentType(mimeType: string): string {
 }
 
 /** La fenêtre de `dailyActivity` conservée : 90 jours, sur les DEUX chemins. */
-export function pruneDailyActivity(daily: Record<string, number>): Record<string, number> {
-  const cutoff = new Date();
+export function dailyActivityCutoff(now: Date): string {
+  const cutoff = new Date(now);
   cutoff.setDate(cutoff.getDate() - 90);
-  const cutoffKey = cutoff.toISOString().slice(0, 10);
+  return cutoff.toISOString().slice(0, 10);
+}
+
+export function pruneDailyActivity(daily: Record<string, number>): Record<string, number> {
+  const cutoffKey = dailyActivityCutoff(new Date());
 
   const pruned: Record<string, number> = {};
   for (const [key, value] of Object.entries(daily)) {
