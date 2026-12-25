@@ -3,6 +3,7 @@ import { useStore } from 'zustand/react';
 
 import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
+import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import { isServerTranslatableLanguage } from '@meeshy/shared/utils/server-translatable-language';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 
@@ -12,6 +13,7 @@ import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
+import { writeConversationTranslationDisplay } from '@/lib/translation/conversation-setting';
 import { noteReading } from '@/lib/translation/quality';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
@@ -88,7 +90,11 @@ export function useThreadTranslation(params: {
     },
     [messages, settings, canRequest, conversationId, viewerId, encryptionMode, serverReads, capability],
   );
-  const host = useMemo<MessageTranslationHost>(() => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet }), [settings, canRequest, isOnline, show]);
+  const setConversationDisplay = useCallback((display: ConversationTranslationDisplay): void => void writeConversationTranslationDisplay(conversationId, display), [conversationId]);
+  const host = useMemo<MessageTranslationHost>(
+    () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount, setConversationDisplay }),
+    [settings, canRequest, isOnline, show, hasAccount, setConversationDisplay],
+  );
   const offers = useCallback(
     (message: Message): boolean => offersMessageTranslation({ message, settings, chosen: chosen.get(message.id), canRequest: canRequest(message) }),
     [settings, chosen, canRequest],

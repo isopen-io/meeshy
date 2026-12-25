@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import type { InterfaceLanguage } from '@/lib/interface-language';
+
 import {
   APP_PREFERENCES_QUERY_KEY,
   patchAppPreferences,
@@ -32,6 +34,12 @@ export type PreferenceEditOutcome =
   | { readonly status: 'saved' }
   | { readonly status: 'offline' }
   | { readonly status: 'refused'; readonly error: string };
+
+/** Le choix de traduire part avec la langue vers laquelle traduire : le serveur s'en sert pour ce qu'il écrit lui-même (#26314). */
+export const autoTranslationPatch = (enabled: boolean, language: InterfaceLanguage): PreferencesPatch => ({
+  translationDisplay: enabled ? 'translated' : 'original',
+  translationLanguage: language,
+});
 
 const KEY = APP_PREFERENCES_QUERY_KEY;
 

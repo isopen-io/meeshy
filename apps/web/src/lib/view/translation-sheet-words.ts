@@ -27,6 +27,8 @@ export function translationSheetWords(language: InterfaceLanguage): MeeshyTransl
     retry: say('translation_sheet.retry'),
     retryIn: naming('translation_sheet.retryIn'),
     translateInto: naming('translation_sheet.translateInto'),
+    alwaysTranslateConversation: say('translation_sheet.setting.conversation'),
+    translateAutomaticallyInto: naming('translation_sheet.setting.account'),
     partial: say('translation_sheet.partial'),
     loading: say('translation_sheet.loading'),
     transcribe: say('translation_sheet.transcribe'),

@@ -168,22 +168,26 @@ function replayParked(deps: ConversationActionDeps): Promise<void> {
   return gestures == null ? Promise.resolve() : replayRowGestures({ ...deps, gestures });
 }
 
+/** `held` : la passerelle n'a pas répondu, le choix reste sur l'appareil et repartira. */
+export type PreferenceActionOutcome = 'applied' | 'held' | 'refused';
+
 /**
  * `performPreferenceAction` (#10593) — favori, catégorie, nom personnel, par
  * la MÊME loi que les drapeaux : correction optimiste dans le store, PUT
  * PARTIEL (`PUT /user-preferences/conversations/:id`, le seul champ touché),
  * puis la valeur SERVIE gagne (2xx, liste ET fiche du fil), le refus défait
- * (4xx), la panne garde la correction (réseau, 5xx).
+ * (4xx), la panne garde la correction (réseau, 5xx). L'issue est rendue à
+ * l'appelant qui a quelque chose à en dire (#26428).
  */
 export async function performPreferenceAction(params: {
   readonly conversationId: string;
   readonly patch: ConversationPreferencePatch;
   readonly deps: ConversationActionDeps;
-}): Promise<void> {
+}): Promise<PreferenceActionOutcome> {
   const { conversationId, patch, deps } = params;
   const keys = Object.keys(patch) as PreferenceKey[];
   deps.store.getState().setPreference(conversationId, patch);
-  if (deps.source !== 'gateway') return;
+  if (deps.source !== 'gateway') return 'applied';
 
   const gestures: readonly RowGesture[] = keys.map((field) => ({ kind: 'preference', conversationId, field, value: patch[field] ?? null }));
   const parks = gestures.map((gesture) => beginRowGesture(deps.gestures, gesture));
@@ -193,15 +197,17 @@ export async function performPreferenceAction(params: {
     result = await pushConversationFlags(deps.transport, conversationId, patch);
   } catch {
     park();
-    return;
+    return 'held';
   }
 
   const outcome = outcomeOf(result);
   if (outcome === 'transient') {
     park();
-    return;
+    return 'held';
   }
   if (outcome === 'success') confirmPreferences(deps.queryClient, conversationId, { ...patch, ...successDataOf(result) });
   deps.store.getState().clearOverride(conversationId, keys);
-  if (outcome === 'success') await replayParked(deps);
+  if (outcome !== 'success') return 'refused';
+  await replayParked(deps);
+  return 'applied';
 }

@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useStore } from 'zustand/react';
 
-import { performPreferenceEdit, type PreferenceActionDeps } from '@/lib/api/app-preferences-actions';
+import { preferenceActionDeps } from '@/lib/api/app-preference-deps';
+import { performPreferenceEdit } from '@/lib/api/app-preferences-actions';
 import { appPreferencesQueryOptions, withPreferenceDefaults, type PreferencesPatch } from '@/lib/api/app-preferences';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -18,12 +19,6 @@ const notices = {
 } as const satisfies Readonly<Record<string, InterfaceCatalogKey>>;
 
 export type PreferenceOutcome = { readonly status: keyof typeof notices | 'saved' };
-
-export const preferenceActionDeps = (): PreferenceActionDeps => ({
-  ...apiDeps,
-  queryClient: appQueryClient,
-  isOnline: () => navigator.onLine,
-});
 
 const togglePatch = (key: BooleanPreference, value: boolean): PreferencesPatch => ({ [key]: value });
 

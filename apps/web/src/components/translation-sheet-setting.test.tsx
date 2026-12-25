@@ -1,11 +1,12 @@
 import { act } from 'react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, skipToken, useQuery } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import * as userPreferencesEndpoints from '@meeshy/shared/api/endpoints/user-preferences';
 
 import { apiDeps } from '@/lib/api/deps';
+import { conversationQueryKey } from '@/lib/api/conversations';
 import type { FeedPost } from '@/lib/api/feed-pages';
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
@@ -41,12 +42,17 @@ isolateInterfaceLanguage();
 isolateSessionStore();
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const mounter = createActMounter();
-const transport = apiDeps.transport as { request: HttpTransport['request'] };
-const realRequest = transport.request;
+const deps = apiDeps as { source: typeof apiDeps.source; transport: HttpTransport };
+const real = { ...apiDeps };
 
 const REFUSED: ApiResult<unknown> = { ok: false, status: 403, error: 'refusé' };
 type Gateway = { readonly sent: HttpRequest[]; answer: (request: HttpRequest) => Promise<ApiResult<unknown>> };
-const gateway: Gateway = { sent: [], answer: async (request) => ({ ok: true, data: request.body }) };
+/** La passerelle rend la catégorie COMPLÈTE après une écriture. */
+const accepted = async ({ body }: HttpRequest): Promise<ApiResult<unknown>> => {
+  const { application } = (body ?? {}) as { readonly application?: object };
+  return { ok: true, data: application === undefined ? body : { application: { theme: 'auto', ...application } } };
+};
+const gateway: Gateway = { sent: [], answer: accepted };
 const settingsSent = () => gateway.sent.filter(({ body }) => JSON.stringify(body ?? null).includes('translationDisplay')).map(({ method, path, body }) => [method, path, body]);
 
 const CONVERSATION_PATH = userPreferencesEndpoints.conversationsByConversationId('c-a');
@@ -56,10 +62,12 @@ const accountDisplayIs = (translationDisplay?: string) => appQueryClient.setQuer
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  transport.request = (async (request: HttpRequest) => {
+  const send = async (request: HttpRequest) => {
     gateway.sent.push(request);
     return gateway.answer(request);
-  }) as HttpTransport['request'];
+  };
+  deps.source = 'gateway';
+  deps.transport = Object.assign(send, { request: send }) as unknown as HttpTransport;
   await loadTranslationSheetCatalog('fr');
   await import('./content-translation-sheet');
 });
@@ -78,11 +86,12 @@ afterEach(async () => {
   clearFeedbackPill();
   conversationStore.getState().clearOverride('c-a', ['translationDisplay']);
   appQueryClient.removeQueries({ queryKey: APP_PREFERENCES_QUERY_KEY });
+  appQueryClient.removeQueries({ queryKey: conversationQueryKey('c-a') });
   gateway.sent.splice(0);
-  gateway.answer = async (request) => ({ ok: true, data: request.body });
+  gateway.answer = accepted;
 });
 afterAll(async () => {
-  transport.request = realRequest;
+  Object.assign(deps, real);
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
 });
@@ -94,20 +103,22 @@ const press = () => act(async () => switchOf()?.click());
 const letter = message({ id: 'm-1', conversationId: 'c-a', senderId: 'u-ana', content: 'Hello', originalLanguage: 'en', translations: [translation('m-1', 'fr', 'Bonjour')], createdAt: minutesAgo(1) });
 const conversationOf = (over: Record<string, unknown> = {}): Conversation => ({ id: 'c-a', type: 'group', encryptionMode: null, userPreferences: [], ...over }) as unknown as Conversation;
 
-function Thread({ conversation, hasAccount }: { readonly conversation: Conversation; readonly hasAccount: boolean }) {
+function Thread({ hasAccount }: { readonly hasAccount: boolean }) {
+  const { data: conversation } = useQuery<Conversation>({ queryKey: conversationQueryKey('c-a'), queryFn: skipToken });
   const languages = useThreadDisplayLanguages(conversation);
   const { host } = useThreadTranslation({ conversationId: 'c-a', conversation, messages: [letter], viewerId: 'u-me', hasAccount, probe: async () => 'unavailable' });
   return (
     <>
       <p data-behind>{languages.includes('fr') ? 'Bonjour' : 'Hello'}</p>
-      <MessageTranslationSheet message={letter} host={host} encryptionMode={conversation.encryptionMode ?? null} onTranscribe={() => {}} />
+      <MessageTranslationSheet message={letter} host={host} encryptionMode={conversation?.encryptionMode ?? null} onTranscribe={() => {}} />
     </>
   );
 }
 const openOnMessage = async (over: Record<string, unknown> = {}, hasAccount = true) => {
+  appQueryClient.setQueryData(conversationQueryKey('c-a'), conversationOf(over));
   const host = await mounter.mount(
     <QueryClientProvider client={appQueryClient}>
-      <Thread conversation={conversationOf(over)} hasAccount={hasAccount} />
+      <Thread hasAccount={hasAccount} />
     </QueryClientProvider>,
   );
   await settle();

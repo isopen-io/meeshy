@@ -18,6 +18,7 @@ import { reportIncorrectTranslation } from '@/lib/translation/quality';
 import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
+import { useIsAccountDisplayRead } from '@/lib/view/use-display-languages';
 import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
 import { messageCarriesVoice, requestsForMessage, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
@@ -52,6 +53,7 @@ export function MessageTranslationSheet({
   const language = interfaceLanguageOf(host.interfaceLanguage) ?? 'fr';
   const words = useTranslationSheetWords(language);
   const isOnline = useOnline();
+  const isAccountRead = useIsAccountDisplayRead();
   const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(message.id));
   const entries = useStore(translationRequestStore.store, (state) => state.entries);
 
@@ -89,12 +91,14 @@ export function MessageTranslationSheet({
       supportedLanguages: serverReads ? SERVER_LANGUAGES : OPUS_MT_LANGUAGES,
       engine,
       transcript: transcriptOf(message),
+      setting: isAccountRead ? { scope: 'conversation', hasAccount: host.hasAccount, conversationDisplay: host.conversationDisplay, accountDisplay: host.accountDisplay } : null,
     });
     const mayReport = isTranslated && serverReads && isOpenToTranslation(message);
     return { sheet, reported: mayReport ? { contentId: message.id, kind: translatedKindOf(message), originalLanguage: message.originalLanguage, language: displayed } : null };
-  }, [message, chosen, entries, host, encryptionMode, isOnline]);
+  }, [message, chosen, entries, host, encryptionMode, isOnline, isAccountRead]);
 
   if (words === null) return null;
+  const { setting } = sheet;
   const pick = (next: string): void => host.show(message, next);
   return (
     <MeeshyTranslationSheet
@@ -108,6 +112,7 @@ export function MessageTranslationSheet({
         closeTranslationSheet();
       }}
       onRequest={pick}
+      onSettingChange={setting?.scope === 'conversation' ? () => host.setConversationDisplay(setting.writes) : undefined}
       onTranscribe={onTranscribe}
       onReport={
         reported === null
