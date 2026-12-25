@@ -9,7 +9,7 @@ export type KernelKey = keyof typeof fr;
 type BaseOf<K> = K extends `${infer Base}.other` ? Base : never;
 export type KernelCountKey = BaseOf<KernelKey>;
 
-export type KernelCatalog = Readonly<Record<KernelKey, string>> & Readonly<Partial<Record<`${KernelCountKey}.${'zero' | 'two' | 'few' | 'many'}`, string>>>;
+export type KernelCatalog = Readonly<Record<KernelKey, string>> & Readonly<Partial<Record<`${KernelCountKey}.${'zero' | 'one' | 'two' | 'few' | 'many'}`, string>>>;
 
 const LOADERS: Readonly<Record<InterfaceLanguage, () => Promise<{ readonly default: KernelCatalog }>>> = {
   fr: () => import('./interface-catalogs/catalog-kernel-fr'),

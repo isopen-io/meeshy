@@ -108,7 +108,7 @@ function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announ
   if (!offered || !saves) return { label: '', run: undefined };
   return {
     label: translateMessagePieces(language, 'message.menu.keep'),
-    run: () => void keepMediaInKernel(page.attachment, page.messageId === '' ? 'publication' : 'conversation').catch(() => announce('media.viewer.offline')),
+    run: () => void keepMediaInKernel({ medias: [page.attachment] }, page.messageId === '' ? 'publication' : 'conversation').catch(() => announce('media.viewer.offline')),
   };
 }
 
