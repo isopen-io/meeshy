@@ -24,8 +24,6 @@ struct KernelUnlockView: View {
     @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
     @Environment(\.kernelUnlockIsAskedOnce) private var isAskedOnce
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// La place du coffre et du pavé ensemble : le coffre prend ce que le pavé laisse (#26080).
-    @State private var available: CGSize = .zero
     /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
     @State private var chrome: CGFloat?
 
@@ -39,35 +37,12 @@ struct KernelUnlockView: View {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
             } else {
-                VStack(spacing: KernelVaultDoorLayout.spacing) {
-                    vault
-                    KernelPinPad(
-                    title: title,
-                    subtitle: subtitle,
-                    warning: warning,
-                    minimumLength: 6,
-                    kind: Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())),
-                    isWorking: submitting || model.isWorking,
-                    rejection: rejection,
-                    chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
-                    givenHeight: available.height > 0 ? KernelVaultDoorLayout.padHeight(in: available.height, below: vaultSide) : nil,
-                    onSubmit: { submit($0, as: $1) })
+                // La place du coffre et du pavé ensemble se lit dans la MÊME passe : le coffre prend ce que le pavé laisse
+                // (#26080). Retenue d'une passe à l'autre, elle donnait au pavé une hauteur passagère, qu'iOS 26.1 gardait :
+                // des touches trop petites et un vide sous elles (#26100).
+                GeometryReader { place in
+                    door(in: place.size, title: title, subtitle: subtitle)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(alignment: .top) {
-                    // Mesuré une fois la place connue, et de nouveau à chaque largeur : la feuille s'ouvre étroite, la phrase
-                    // y prend deux lignes, et cette mesure-là restait.
-                    if forKeeping, available.height > 0 {
-                        KernelPinPadChrome(title: title, subtitle: subtitle, warning: warning)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                                chrome = height
-                                chromeMeasured?(height)
-                            }
-                            .id(available.width)
-                    }
-                }
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { available = $0 }
-                .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList(width: available.width) : .accessibility5))
                 // K1 — le pavé entier tient dans le panneau : il monte à sa grande hauteur.
                 .onAppear {
                     panelNeeds?(.large)
@@ -80,12 +55,38 @@ struct KernelUnlockView: View {
         .task(id: model.status?.alertPosition) { await model.alertPosition.prepare(for: model.status) }
     }
 
-    private var vaultSide: CGFloat? {
-        KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil)
+    private func door(in available: CGSize, title: String, subtitle: String) -> some View {
+        VStack(spacing: KernelVaultDoorLayout.spacing) {
+            vault(in: available)
+            KernelPinPad(
+                title: title,
+                subtitle: subtitle,
+                warning: warning,
+                minimumLength: 6,
+                kind: Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())),
+                isWorking: submitting || model.isWorking,
+                rejection: rejection,
+                chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
+                onSubmit: { submit($0, as: $1) })
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(alignment: .top) {
+            // Mesuré une fois la place connue, et de nouveau à chaque largeur : la feuille s'ouvre étroite, la phrase
+            // y prend deux lignes, et cette mesure-là restait.
+            if forKeeping, available.height > 0 {
+                KernelPinPadChrome(title: title, subtitle: subtitle, warning: warning)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        chrome = height
+                        chromeMeasured?(height)
+                    }
+                    .id(available.width)
+            }
+        }
+        .dynamicTypeSize(...(forKeeping ? Self.largestTextAboveTheList(width: available.width) : .accessibility5))
     }
 
-    @ViewBuilder private var vault: some View {
-        if let side = vaultSide {
+    @ViewBuilder private func vault(in available: CGSize) -> some View {
+        if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
             KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
                                 holdsConversations: model.servesMessages)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
