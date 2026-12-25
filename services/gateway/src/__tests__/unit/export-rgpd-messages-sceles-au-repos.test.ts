@@ -287,4 +287,11 @@ describe("l'export RGPD rend TOUS les messages, une page à la fois (#26460)", (
 
     expect(await exportMessages(prisma, ['u-1'], keyring, 0)).toMatchObject({ total: 1, hasMore: false, nextOffset: null });
   });
+
+  it('une page vide clôt l’export, même si le total compté au même instant en promet encore', async () => {
+    const { keyring } = trousseauOuvrant();
+    const prisma = { message: { findMany: async () => [], count: async () => 12 } } as never;
+
+    expect(await exportMessages(prisma, ['u-1'], keyring, 10)).toMatchObject({ items: [], total: 12, hasMore: false, nextOffset: null });
+  });
 });
