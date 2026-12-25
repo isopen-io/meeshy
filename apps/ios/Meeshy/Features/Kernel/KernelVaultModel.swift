@@ -164,6 +164,7 @@ final class KernelVaultModel: ObservableObject {
         self.account = account
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
+        revocations.enroll(self)
     }
 
     /// Une deinit isolée au MainActor tue xctest au démontage (Swift #85663).
@@ -723,30 +724,5 @@ final class KernelPatience {
         isOver = true
         waiting?.resume()
         waiting = nil
-    }
-}
-
-/// Les révocations encore en route, de tout Kernel quitté : la déconnexion les fait partir sans plus attendre, sous le compte
-/// qui sort. Laissées à leur patience, elles partiraient après l'effacement de son jeton, et la session resterait ouverte.
-@MainActor
-final class KernelRevocations {
-    nonisolated deinit {}
-    static let shared = KernelRevocations()
-    private var underWay: [UUID: (revocation: Task<Void, Never>, patience: KernelPatience)] = [:]
-
-    func follow(_ revocation: Task<Void, Never>, waitingWith patience: KernelPatience) {
-        let id = UUID()
-        underWay[id] = (revocation, patience)
-        Task { @MainActor in
-            await revocation.value
-            underWay[id] = nil
-        }
-    }
-
-    func hurry() -> [Task<Void, Never>] {
-        underWay.values.map { entry in
-            entry.patience.end()
-            return entry.revocation
-        }
     }
 }

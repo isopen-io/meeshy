@@ -27,8 +27,11 @@ public final class SessionEndingHooks {
         hooks.append(hook)
     }
 
+    /// Ce qu'un crochet annulé a pour se défaire. Au-delà, sourd à l'annulation, il finit seul (#23677).
+    private nonisolated static let grace: Duration = .milliseconds(500)
+
     /// Les crochets tournent dans l'ordre ; passé `timeout`, ils sont annulés (une requête réseau en vol s'interrompt)
-    /// et la déconnexion continue.
+    /// et la déconnexion continue, même si l'un d'eux n'entend pas l'annulation.
     func runAll() async {
         let pending = hooks
         guard !pending.isEmpty else { return }
@@ -36,20 +39,30 @@ public final class SessionEndingHooks {
         let work = Task { @MainActor in
             for hook in pending { await hook() }
         }
-        let watchdog = Self.watchdog(cancelling: work, after: limit)
-        await work.value
-        watchdog.cancel()
+        let end = Self.end(of: work, cancelledAfter: limit)
+        // Une tâche à part : l'annulation de l'appelant ne fait pas sauter ce qui doit partir sous son jeton.
+        await Task { for await _ in end {} }.value
     }
 
-    /// Le délai vit HORS de l'acteur principal : la tâche naît d'un contexte non isolé, donc sur l'exécuteur
-    /// concurrent, et n'attend jamais que l'acteur principal se libère pour annuler le travail (6 s mesurées en CI
-    /// pour 0,05 s quand elle l'attendait). Elle hérite de la priorité de l'appelant, ce qu'une tâche détachée perdrait.
-    private nonisolated static func watchdog(cancelling work: Task<Void, Never>, after limit: TimeInterval) -> Task<Void, Never> {
-        Task {
-            do {
-                try await Task.sleep(for: .seconds(limit))
-                work.cancel()
-            } catch {}
+    /// Se ferme quand le travail finit, ou un court instant après son annulation. Le délai vit HORS de l'acteur
+    /// principal : la tâche naît d'un contexte non isolé, donc sur l'exécuteur concurrent, et n'attend jamais que
+    /// l'acteur principal se libère pour annuler le travail (6 s mesurées en CI pour 0,05 s quand elle l'attendait).
+    /// Elle hérite de la priorité de l'appelant, ce qu'une tâche détachée perdrait.
+    private nonisolated static func end(of work: Task<Void, Never>, cancelledAfter limit: TimeInterval) -> AsyncStream<Void> {
+        AsyncStream { continuation in
+            let watchdog = Task {
+                do {
+                    try await Task.sleep(for: .seconds(limit))
+                    work.cancel()
+                    try await Task.sleep(for: grace)
+                } catch {}
+                continuation.finish()
+            }
+            Task {
+                await work.value
+                watchdog.cancel()
+                continuation.finish()
+            }
         }
     }
 }

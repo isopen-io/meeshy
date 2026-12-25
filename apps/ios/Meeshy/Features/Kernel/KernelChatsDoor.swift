@@ -64,7 +64,8 @@ final class KernelLingering {
             guard let self, let held, held.account != account else { return }
             drop()
         }
-        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.drop()?.value } }
+        // Sans attendre : `KernelRevocations` tient cette révocation, et l'attend dans la borne de la sortie (#23677).
+        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in _ = self?.drop() } }
     }
 
     var isHolding: Bool { held != nil }
