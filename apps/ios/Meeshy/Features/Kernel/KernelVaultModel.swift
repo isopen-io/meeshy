@@ -631,6 +631,13 @@ final class KernelVaultModel: ObservableObject {
         lastError = Self.message(for: error)
     }
 
+    /// L'issue d'une écriture partie sous l'époque `sentAt` (#24521) : si on a quitté le Kernel depuis, elle ne touche ni
+    /// les clés d'un coffre rouvert ni l'erreur affichée. `nil` : rien n'était encore parti, l'erreur est d'ici.
+    func handle(_ error: Error, sentAt: Int?) {
+        guard sentAt == nil || sentAt == epoch else { return }
+        handle(error)
+    }
+
     static func message(for error: Error) -> String {
         switch error {
         case KernelServiceError.unavailable:

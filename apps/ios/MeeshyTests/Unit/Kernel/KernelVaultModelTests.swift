@@ -562,6 +562,45 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertEqual(proofs, [KernelCodeProof(trialToken: "trial", finishLoginRequest: "")])
     }
 
+    /// #24521 — la réponse d'une écriture partie avant la sortie ne referme pas le coffre rouvert entre-temps.
+    func test_aSettingAnsweredAfterLeavingAndReopening_touchesNeitherTheKeysNorTheError() async throws {
+        let writes: [(name: String, run: @MainActor (KernelVaultModel) async -> Bool)] = [
+            ("changer le code", { await $0.changeVaultCode(to: "nouveau-code-7") }),
+            ("code d'un dossier", { await $0.setOwnCode("code-du-dossier-1", for: .image) }),
+            ("retirer le code d'un dossier", { await $0.removeOwnCode(for: .image) }),
+        ]
+        for write in writes {
+            let (model, service, _) = try await openedModel()
+            await service.hold(.codeFinish)
+            let writing = Task { await write.run(model) }
+            await service.untilWaiting(at: .codeFinish)
+
+            await model.leave().value
+            let reopened = await model.unlock(code: "code-du-kernel-1")
+            XCTAssertEqual(reopened, .opened, write.name)
+            await service.refuseCodeFinish(with: .sessionRequired)
+            await service.release(.codeFinish)
+            let applied = await writing.value
+
+            XCTAssertFalse(applied, write.name)
+            XCTAssertTrue(model.isOpen, write.name)
+            XCTAssertNotNil(model.masterKeyIfOpen, write.name)
+            XCTAssertNil(model.lastError, write.name)
+        }
+    }
+
+    /// Sans sortie entre-temps, la même réponse ferme le coffre et le dit.
+    func test_aSettingRefusedForItsSession_stillClosesTheKernelItLeftFrom() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.refuseCodeFinish(with: .sessionRequired)
+
+        let applied = await model.changeVaultCode(to: "nouveau-code-7")
+
+        XCTAssertFalse(applied)
+        XCTAssertNil(model.masterKeyIfOpen)
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelServiceError.sessionRequired))
+    }
+
     func test_aCreationWithOneAlteredFolderKey_createsNothing() async throws {
         let (model, service) = try unopenedModel()
         await service.alterOneFolder()
@@ -954,6 +993,9 @@ actor MockKernelService: KernelServiceProviding {
 
     func failSetupFinish(with error: Error?) { setupFinishError = error }
     func failCodeFinish(for target: String) { failingCodeTargets.insert(target) }
+    /// La session dont se servait l'écriture a été révoquée entre-temps.
+    private var codeFinishError: KernelServiceError?
+    func refuseCodeFinish(with error: KernelServiceError?) { codeFinishError = error }
     /// La réponse d'une ouverture de CATÉGORIE (avec session) : sa clé enveloppée sous son propre code.
     func serveCategoryGrant(_ grant: KernelSessionGrant) { categoryGrant = grant }
 
@@ -1011,7 +1053,7 @@ actor MockKernelService: KernelServiceProviding {
     }
 
     /// Une étape retenue attend `release(_:)` : la requête est partie, la réponse n'est pas encore là.
-    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock }
+    enum Step: Hashable { case status, unlockStart, unlockFinish, setupFinish, items, downloadPart, uploadPart, lock, codeFinish }
 
     private var held: Set<Step> = []
     /// Plusieurs requêtes peuvent attendre à la même étape (les récents interrogent les dossiers en parallèle).
@@ -1085,6 +1127,8 @@ actor MockKernelService: KernelServiceProviding {
                     proof: KernelCodeProof?) async throws -> KernelStatus {
         origins.append(origin)
         proofs.append(proof)
+        await pass(.codeFinish)
+        if let codeFinishError { throw codeFinishError }
         if failingCodeTargets.contains(target) { throw KernelServiceError.server(status: 500) }
         return currentStatus
     }
