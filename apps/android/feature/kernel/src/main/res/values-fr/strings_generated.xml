@@ -208,8 +208,16 @@
     <string name="kernel_setup_welcome_title">Un coffre que toi seul peux ouvrir</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel n\'est pas encore disponible sur cet appareil.</string>
-    <string name="kernel_unlock_beforeDestroy">Encore %1$d essai(s) avant la destruction du Kernel.</string>
-    <string name="kernel_unlock_beforePause">Encore %1$d essai(s) avant une pause de %2$s.</string>
+    <plurals name="kernel_unlock_beforeDestroy">
+        <item quantity="one">Encore %1$d essai avant la destruction du Kernel.</item>
+        <item quantity="many">Encore %1$d essais avant la destruction du Kernel.</item>
+        <item quantity="other">Encore %1$d essais avant la destruction du Kernel.</item>
+    </plurals>
+    <plurals name="kernel_unlock_beforePause">
+        <item quantity="one">Encore %1$d essai avant une pause de %2$s.</item>
+        <item quantity="many">Encore %1$d essais avant une pause de %2$s.</item>
+        <item quantity="other">Encore %1$d essais avant une pause de %2$s.</item>
+    </plurals>
     <string name="kernel_unlock_category">Saisis le code du dossier %1$s</string>
     <string name="kernel_unlock_prompt">Saisis ton code Kernel</string>
     <string name="kernel_unlock_wrong">Code incorrect.</string>
