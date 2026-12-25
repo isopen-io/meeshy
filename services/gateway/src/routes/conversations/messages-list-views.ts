@@ -316,6 +316,6 @@ export async function resolveSearchMessageIds(
   const ordinaires = parContenu.filter(appearsInSearch);
   const vus = new Set(ordinaires.map((m) => m.id));
   return [...ordinaires, ...parTraduction.filter((m) => !vus.has(m.id))]
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1))
     .map((m) => m.id);
 }

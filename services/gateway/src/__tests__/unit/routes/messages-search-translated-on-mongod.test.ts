@@ -78,6 +78,12 @@ describeWithMongod('la recherche dans les traductions', () => {
     expect(await search(conversationId, 'zygomatique', { base })).toEqual([60, 10]);
   });
 
+  it('range par `id` les messages de la même milliseconde, comme la page qui les sert', async () => {
+    const conversationId = await thread(8, 6, { 1: { content: 'zygomatique', at: at(0) }, 2: { ...fr('zygomatique'), at: at(0) }, 3: { content: 'zygomatique', at: at(0) }, 4: { ...fr('zygomatique'), at: at(0) } });
+
+    expect(await search(conversationId, 'zygomatique')).toEqual([4, 3, 2, 1]);
+  });
+
   it('ne fouille que la fenêtre demandée : la reprise vers l’avant ne relit pas le reste du fil', async () => {
     const conversationId = await thread(7, 1000, Object.fromEntries(Array.from({ length: 1000 }, (_, m) => [m, fr('zygomatique')])));
     const aggregateRaw = jest.spyOn(prisma.message, 'aggregateRaw');
