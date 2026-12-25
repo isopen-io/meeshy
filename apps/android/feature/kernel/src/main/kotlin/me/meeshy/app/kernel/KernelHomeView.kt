@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import me.meeshy.core.kernel.screen.KernelBack
@@ -51,6 +50,7 @@ import me.meeshy.ui.component.kit.MeeshyChipRow
 import me.meeshy.ui.component.kit.MeeshyChipRowLayout
 import me.meeshy.ui.component.kit.MeeshyChipRowMode
 import me.meeshy.ui.component.kit.MeeshyChipRowSurface
+import me.meeshy.ui.component.presentation.MeeshyCoverDialog
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -219,11 +219,11 @@ private fun ColumnScope.HomeFoot(
 @Composable
 private fun HomeViewer(entry: KernelEntry, actions: KernelHomeActions, pick: KernelPick?, onClose: () -> Unit) {
     if (pick == null) return KernelViewer(entry, actions.read, onClose)
-    Dialog(
+    MeeshyCoverDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, securePolicy = SecureFlagPolicy.SecureOn),
     ) {
-        KernelViewer(entry, actions.read, onClose, onSend = { plain ->
+        KernelViewer(entry, actions.read, { dismiss() }, onSend = { plain ->
             onClose()
             pick.send(listOf(entry), plain?.let { mapOf(entry.id to it) }.orEmpty())
         })

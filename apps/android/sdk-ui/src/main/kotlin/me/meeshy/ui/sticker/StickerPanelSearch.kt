@@ -49,8 +49,8 @@ internal class StickerPanelIndex(private val view: StickerFlatView) {
     /** [chip] `null` : partout. */
     fun found(chip: StickerFlatChip?, query: ComposerPanelQuery, emojis: Set<String>): List<StickerFound> = when (chip) {
         null -> answering(view.shelf.items, query, emojis) + glyphs(emojis)
-        StickerFlatChip.FAVORITES -> kept(view.favorites, query, emojis)
-        StickerFlatChip.RECENTS -> kept(view.recents, query, emojis)
+        StickerFlatChip.FAVORITES -> kept(view.searchedFavorites, query, emojis)
+        StickerFlatChip.RECENTS -> kept(view.searchedRecents, query, emojis)
         StickerFlatChip.SMILEYS -> glyphs(emojis)
         StickerFlatChip.GIF -> emptyList()
         StickerFlatChip.NORMAL, StickerFlatChip.INSTANT, StickerFlatChip.DUO -> answering(view.shelf.shown(chip), query, emojis)
@@ -89,7 +89,7 @@ internal fun StickerPanelSearchPage(
     val text = search.text()
     val everywhere = search.isEverywhere() || chip == null
     val catalog = rememberEmojiCatalog()
-    val index = remember(view.shelf, view.favorites, view.recents, view.capabilities) { StickerPanelIndex(view) }
+    val index = remember(view.shelf, view.searchedFavorites, view.searchedRecents, view.capabilities) { StickerPanelIndex(view) }
     val query = remember(text) { ComposerPanelQuery(text) }
     val emojis = remember(index, text, catalog) { index.emojis(text, catalog) }
     val all = remember(index, query, emojis) { index.found(null, query, emojis) }
