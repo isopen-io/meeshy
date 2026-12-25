@@ -555,11 +555,6 @@ export class ConversationHandler {
    */
   async sendConversationStatsToSocket(socket: Socket, conversationId: string): Promise<void> {
     try {
-      // Read-only refresh on join: getOrCompute returns cached-or-freshly-computed
-      // stats WITHOUT mutating them. Using updateOnNewMessage here (the per-new-message
-      // increment path) bumped messagesPerLanguage['fr'] by one on every warm-cache
-      // join, inflating a conversation's message counts and persisting the corruption
-      // in the shared singleton cache until its 1h TTL expired.
       const stats = await conversationStatsService.getOrCompute(
         this.prisma,
         conversationId,

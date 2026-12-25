@@ -60,7 +60,6 @@ const AGENT_SRC = join(__dirname, '../../../agent/src');
 
 const SITES_JUSTIFIES: Readonly<Record<string, string>> = {
   'routes/conversations/messages-search.ts#content': 'Message.content est requis ; seul Post.content est optionnel.',
-  'routes/conversations/messages-list-views.ts#content': 'Message.content est requis ; seul Post.content est optionnel.',
   'services/packs/PackPublishers.ts#userId':
     "PartnerProfile.userId est requis (@unique, relation owner) : aucun profil d'éditeur n'en est privé, la négation n'écarte rien (#16274).",
   'services/packs/PublisherNames.ts#userId':

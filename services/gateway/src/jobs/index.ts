@@ -25,6 +25,7 @@ import { MediaMirrorFollowJob, processMediaMirrorFollowJob } from './media-mirro
 import { RelationWeeklyJob } from './relation-weekly';
 import { KernelEraseResumeJob } from './kernel-erase-resume';
 import { KernelSweepJob } from './kernel-sweep';
+import { BROADCAST_SWEEP_EVERY_MS, closeInterruptedBroadcasts } from './broadcast-lifecycle';
 import { kernelNotices } from '../services/kernel/kernel-effects';
 import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
@@ -94,6 +95,8 @@ export class BackgroundJobsManager {
   /** #17120 — le filet de l'index TTL : les numéros d'amis WhatsApp échus s'effacent, une requête toutes les heures. */
   private externalPeerSweepInterval: NodeJS.Timeout | null = null;
   private bloodProximitySweepInterval: NodeJS.Timeout | null = null;
+  /** #26478 — une diffusion dont l'envoi s'est arrêté avec son processus le dit dans son état. */
+  private broadcastSweepInterval: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
 
   private prismaClient: PrismaClient;
@@ -192,6 +195,15 @@ export class BackgroundJobsManager {
     };
     this.verificationSweepInterval = guardedInterval({ name: 'e2ee-verification-sweep', everyMs: 10 * 60 * 1000, logger, run: balayerLesComparaisons });
     this.verificationSweepInterval.unref();
+
+    const cloreLesDiffusionsInterrompues = () => {
+      closeInterruptedBroadcasts(this.prismaClient)
+        .then((n) => { if (n > 0) logger.warn(`${n} interrupted broadcast(s) closed: their sending stopped before the end`); })
+        .catch((err) => logger.error('Interrupted broadcast sweep failed', err));
+    };
+    cloreLesDiffusionsInterrompues();
+    this.broadcastSweepInterval = guardedInterval({ name: 'broadcast-sweep', everyMs: BROADCAST_SWEEP_EVERY_MS, logger, run: cloreLesDiffusionsInterrompues });
+    this.broadcastSweepInterval.unref();
 
     const balayerLesNumerosEchus = () => {
       purgeExpiredExternalPeers(this.prismaClient, new Date())
@@ -338,6 +350,11 @@ export class BackgroundJobsManager {
     if (this.sessionSweepInterval) {
       clearInterval(this.sessionSweepInterval);
       this.sessionSweepInterval = null;
+    }
+
+    if (this.broadcastSweepInterval) {
+      clearInterval(this.broadcastSweepInterval);
+      this.broadcastSweepInterval = null;
     }
 
     if (this.bloodProximitySweepInterval) {

@@ -15,14 +15,22 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
 }));
 
+/** Les faux serveurs déclarés « plusieurs passerelles », à la place de l'adaptateur Redis. */
+const clustered = new Set<object>();
+jest.mock('../../../socketio/redis-adapter', () => ({
+  ...(jest.requireActual('../../../socketio/redis-adapter') as object),
+  hasSocketIOClusterAdapter: (io: object) => clustered.has(io),
+}));
+
 const USER = '68a000000000000000000001';
 
 type Emitted = { readonly room: string; readonly event: string; readonly payload: { gameRevision: number; reason: string; game: unknown } };
 
-/** Un faux serveur Socket.IO qui garde le COUPLE (événement, charge) et la room. */
-const fakeIO = () => {
+/** Un faux serveur Socket.IO qui garde le COUPLE (événement, charge) et la room. `rooms` : les salles locales, si on les donne. */
+const fakeIO = (rooms?: ReadonlyMap<string, ReadonlySet<string>>) => {
   const emitted: Emitted[] = [];
   const io = {
+    ...(rooms === undefined ? {} : { sockets: { adapter: { rooms } } }),
     to: (room: string) => ({
       emit: (event: string, payload: Emitted['payload']) => {
         emitted.push({ room, event, payload });
@@ -64,18 +72,23 @@ const flush = async () => {
 
 const block = (price: number) => ({ mint: { price } }) as unknown as GameBlock;
 
-const harness = (options: { build?: (userId: string) => Promise<GameBlock | null>; io?: boolean } = {}) => {
-  const { io, emitted } = fakeIO();
+const harness = (
+  options: { build?: (userId: string) => Promise<GameBlock | null>; io?: boolean; rooms?: ReadonlyMap<string, ReadonlySet<string>>; clustered?: boolean } = {},
+) => {
+  const { io, emitted } = fakeIO(options.rooms);
+  if (options.clustered) clustered.add(io);
   const clock = manualClock();
   const build = jest.fn(options.build ?? (async () => block(653)));
+  const revision = jest.fn(async () => null);
   const broadcast = new GameStateBroadcast({
     io: () => (options.io === false ? undefined : (io as never)),
     build,
+    revision,
     now: clock.now,
     schedule: clock.schedule,
     creditWindowMs: 2_000,
   });
-  return { broadcast, emitted, clock, build };
+  return { io, broadcast, emitted, clock, build, revision };
 };
 
 describe('GameStateBroadcast — game:updated (#10900)', () => {
@@ -204,6 +217,56 @@ describe('GameStateBroadcast — game:updated (#10900)', () => {
 
     expect(broadcast.pendingUsers()).toBe(0);
     expect(clock.pending()).toBe(0);
+  });
+});
+
+describe('GameStateBroadcast — personne à l’écoute, rien à calculer (#26477)', () => {
+  const connected = new Map([[ROOMS.user(USER), new Set(['socket-1'])]]);
+
+  it('un compte sans aucun appareil connecté : ni révision lue, ni bloc construit, ni émission', async () => {
+    const { broadcast, emitted, clock, build, revision } = harness({ rooms: new Map() });
+
+    broadcast.announce(USER, 'credit');
+    await clock.advance(2_000);
+    broadcast.announce(USER, 'mint');
+    await flush();
+
+    expect({ blocs: build.mock.calls.length, revisions: revision.mock.calls.length, emissions: emitted.length }).toEqual({ blocs: 0, revisions: 0, emissions: 0 });
+    expect(broadcast.pendingUsers()).toBe(0);
+  });
+
+  it('un appareil connecté reçoit le bloc, comme avant', async () => {
+    const { broadcast, emitted, build } = harness({ rooms: connected });
+
+    broadcast.announce(USER, 'mint');
+    await flush();
+
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(emitted).toMatchObject([{ room: ROOMS.user(USER), payload: { reason: 'mint', game: block(653) } }]);
+  });
+
+  it('l’écoute se juge à la FIN de la fenêtre : un appareil arrivé entre-temps reçoit le gain', async () => {
+    const rooms = new Map<string, ReadonlySet<string>>();
+    const { broadcast, emitted, clock } = harness({ rooms });
+
+    broadcast.announce(USER, 'credit');
+    rooms.set(ROOMS.user(USER), new Set(['socket-1']));
+    await clock.advance(2_000);
+
+    expect(emitted.map((e) => e.payload.reason)).toEqual(['credit']);
+  });
+
+  it.each([
+    ['ne répond pas', () => new Promise<never>(() => undefined)],
+    ['échoue', () => Promise.reject(new Error('Redis muet'))],
+  ])('plusieurs passerelles : la lecture de la salle %s, rien n’est prouvé, le bloc part', async (_cas, fetchSockets) => {
+    const { io, broadcast, emitted } = harness({ rooms: new Map(), clustered: true });
+    Object.assign(io, { in: () => ({ fetchSockets }) });
+
+    broadcast.announce(USER, 'mint');
+    for (let i = 0; i < 150 && broadcast.pendingUsers() > 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(emitted).toHaveLength(1);
   });
 });
 

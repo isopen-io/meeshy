@@ -99,3 +99,19 @@ export async function startReplicaSet(): Promise<ReplicaSet> {
   }
   return { url: (database) => `mongodb://127.0.0.1:${port}/${database}?replicaSet=rs0`, stop };
 }
+
+/** Les documents que MongoDB examine pendant `run`, par collection : le coût d'une lecture, que la machine soit chargée ou non. */
+export async function examinedBy(prisma: Pick<ReturnType<typeof realPrisma>, '$runCommandRaw'>, run: () => Promise<unknown>): Promise<Readonly<Record<string, number>>> {
+  await prisma.$runCommandRaw({ profile: 0 });
+  await prisma.$runCommandRaw({ drop: 'system.profile' }).catch(() => undefined);
+  await prisma.$runCommandRaw({ profile: 2 });
+  await run();
+  await prisma.$runCommandRaw({ profile: 0 });
+  const { cursor } = await prisma.$runCommandRaw({ find: 'system.profile', batchSize: 5_000 }) as unknown as {
+    readonly cursor: { readonly firstBatch: ReadonlyArray<{ readonly ns: string; readonly docsExamined?: number }> };
+  };
+  return cursor.firstBatch.reduce<Record<string, number>>((total, { ns, docsExamined = 0 }) => {
+    const collection = ns.slice(ns.indexOf('.') + 1);
+    return { ...total, [collection]: (total[collection] ?? 0) + docsExamined };
+  }, {});
+}

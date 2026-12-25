@@ -34,6 +34,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import { SocialEventsHandler } from '../SocialEventsHandler';
 import { resetSeparationCacheForTests } from '../../separatedRooms';
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
@@ -92,7 +93,7 @@ type Spectateur = { readonly id: string; readonly userId: string; readonly dansS
 
 function fauxPrisma(blocages: Blocages, panneAxeAuteur = false) {
   return {
-    user: {
+    user: withBlockRawRead({
       findMany: jest.fn(async (args: any) => {
         if (panneAxeAuteur && estLAxeDeLAuteur(args)) throw new Error('mongo indisponible');
         if (args?.where?.blockedUserIds?.hasSome) {
@@ -113,7 +114,7 @@ function fauxPrisma(blocages: Blocages, panneAxeAuteur = false) {
         if (panneAxeAuteur && args?.where?.id === AUTEUR) throw new Error('mongo indisponible');
         return { blockedUserIds: [...(blocages[args?.where?.id] ?? [])] };
       }),
-    },
+    }),
     userRelation: { findMany: jest.fn(async () => []) },
     friendRequest: {
       findMany: jest.fn(async () => [

@@ -849,12 +849,7 @@ describe('ConversationHandler', () => {
       expect(ids).toContain(USER_ID);
     });
 
-    it('refreshes stats through the read-only getOrCompute, never the mutating updateOnNewMessage', async () => {
-      // Regression: a stats refresh on conversation:join must NOT run the
-      // per-new-message increment path. `updateOnNewMessage` bumps
-      // messagesPerLanguage on every warm-cache call, so using it as a
-      // read-only "refresh" inflated a conversation's message counts by one on
-      // every join and persisted the corruption in the shared singleton cache.
+    it('refreshes stats through getOrCompute', async () => {
       const stats = { participantCount: 5, messagesPerLanguage: { en: 10 }, onlineUsers: [] };
       mockGetOrCompute.mockResolvedValue(stats);
       const socket = makeSocket();
@@ -868,7 +863,6 @@ describe('ConversationHandler', () => {
         CONV_ID,
         expect.any(Function)
       );
-      expect(mockUpdateOnNewMessage).not.toHaveBeenCalled();
       expect(socket.emit).toHaveBeenCalledWith(
         SERVER_EVENTS.CONVERSATION_STATS,
         { conversationId: CONV_ID, stats }

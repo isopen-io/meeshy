@@ -10,7 +10,7 @@
 
 **Vérifié dans le code** : services/gateway/src/routes/user-deletions.ts:778-783 : le lot se lit par identifiants, sans jointure, et l'appartenance est jugée une fois par conversation par `idsOpenedByHistory`.
 
-**Ce qui reste** : routes/mentions.ts:142-151 (mentions d'un message) joint encore les participants dans la lecture du message.
+**Ce qui reste** : routes/mentions.ts:142-151 joint encore les participants d'UN message : coût borné, laissé volontairement.
 
 ### Preuve
 

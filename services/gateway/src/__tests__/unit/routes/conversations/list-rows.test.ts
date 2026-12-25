@@ -13,7 +13,7 @@ jest.mock('../../../../services/messaging/repairOrphanedMessageSenders', () => (
   repairOrphanedMessageSenders: (prisma: unknown, scope: { readonly conversationIds: readonly string[] }) => mockRepair(prisma, scope),
 }));
 
-import { loadRowRelations } from '../../../../routes/conversations/utils/list-rows';
+import { completeListRows, loadRowRelations } from '../../../../routes/conversations/utils/list-rows';
 import { findManyIn, type MongoDocument } from '../../../helpers/mongo-where';
 
 const at = (minutes: number): Date => new Date(Date.parse('2026-12-01T00:00:00Z') + minutes * 60_000);
@@ -95,6 +95,27 @@ describe('les relations d’une ligne de liste', () => {
     });
     expect(idsOf(relations('c1').messages)).toEqual(['c1-dernier']);
     expect(mockRepair.mock.calls.map(([, scope]) => scope)).toEqual([{ conversationIds: ['c1', 'c2'] }]);
+  });
+
+  it('la liste elle-même ne sert ni le message effacé, ni le membre parti, entre le choix et la lecture', async () => {
+    const [last, before] = [message('c1-dernier', 'c1', 3), message('c1-ancien', 'c1', 1)];
+    const participants = members('c1', 3);
+    const [leaver] = participants;
+    const chosen = <Args extends { readonly where: MongoDocument }>(args: Args): Args => {
+      if (JSON.stringify(args.where).includes('"id":{"in"')) { last.deletedAt = at(4); leaver.isActive = false; }
+      return args;
+    };
+    const prisma = {
+      message: {
+        findFirst: async (args: { where: MongoDocument; orderBy: MongoDocument }) => (await findManyIn([last, before]).findMany({ ...args, take: 1 }))[0] ?? null,
+        findMany: async (args: { where: MongoDocument }) => findManyIn([last, before]).findMany({ where: chosen(args).where }),
+      },
+      participant: { findMany: async (args: { where: MongoDocument; take?: number }) => findManyIn(participants).findMany({ where: chosen(args).where, take: args.take }) },
+    };
+
+    const [row] = await completeListRows(prisma as never, { rows: [{ id: 'c1' }] as never, viewerId: 'lecteur', seesExactCount: () => false });
+
+    expect({ messages: idsOf(row.messages), participants: idsOf(row.participants) }).toEqual({ messages: [], participants: ['c1-m1', 'c1-m2'] });
   });
 
   it('ne compte au-delà du plafond que pour qui lit l’effectif entier', async () => {

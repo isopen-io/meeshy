@@ -71,6 +71,7 @@ function fakePrisma(options: { cible?: Row | null; media?: Row | null; upload?: 
         return { ...cible, ...ecrit };
       }) as AsyncMock,
     },
+    post: { findMany: jest.fn(async () => (options.candidates ?? []).map((media) => ({ id: media.postId }))) as AsyncMock },
     postMedia: {
       findFirst: jest.fn(async () => (options.media === undefined ? { fileUrl: '/api/v1/attachments/file/post/p.jpg' } : options.media)) as AsyncMock,
       findMany: jest.fn(async () => options.candidates ?? []) as AsyncMock,
@@ -304,11 +305,9 @@ describe('GET /admin/users/:userId/profile-image-candidates', () => {
       data: [{ id: MEDIA_ID, fileUrl: '/api/v1/attachments/file/post/p.jpg', thumbnailUrl: '/api/v1/attachments/file/post/p-thumb.jpg' }],
       pagination: { total: 1, hasMore: false },
     });
-    const where = (prisma.postMedia.findMany.mock.calls[0]?.[0] as { where: Row }).where;
-    expect(where).toMatchObject({
-      mimeType: { startsWith: 'image/' },
-      post: { is: expect.objectContaining({ authorId: CIBLE_ID, visibility: 'PUBLIC' }) },
-    });
+    const whereOf = (read: AsyncMock) => (read.mock.calls[0]?.[0] as { where: Row }).where;
+    expect(whereOf(prisma.post.findMany)).toMatchObject({ authorId: CIBLE_ID, visibility: 'PUBLIC', type: { in: ['POST', 'REEL'] } });
+    expect(whereOf(prisma.postMedia.findMany)).toEqual({ mimeType: { startsWith: 'image/' }, postId: { in: ['507f1f77bcf86cd799439044'] } });
     await app.close();
   });
 

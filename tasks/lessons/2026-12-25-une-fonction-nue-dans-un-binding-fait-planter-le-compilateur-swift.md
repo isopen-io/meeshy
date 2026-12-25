@@ -1,4 +1,4 @@
-# Une fonction passée telle quelle à `Binding(get:set:)` fait planter le compilateur Swift
+## Une fonction passée telle quelle à `Binding(get:set:)` fait planter le compilateur Swift
 
 **Ce qui s'est passé (2026-12-25).** L'application iOS ne compilait plus sur `dev` après la fusion du lot Kernel
 (run 51807277028). Le journal annonçait « Command SwiftCompile failed » et **zéro erreur** : aucune ligne de code

@@ -153,6 +153,11 @@ class Model {
     return project(row, args.select);
   }
 
+  async createMany(args: { data: readonly Record<string, unknown>[] }) {
+    for (const data of args.data) await this.create({ data });
+    return { count: args.data.length };
+  }
+
   async findUnique(args: { where: Where; select?: Record<string, boolean> }) {
     return this.read(this.find(args.where), args.select);
   }

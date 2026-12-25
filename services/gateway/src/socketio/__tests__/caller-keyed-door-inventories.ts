@@ -110,6 +110,10 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     "La même lecture sous l'AUTRE colonne — un invité de lien n'a aucune ligne `User`, sa seule identité est son `Participant.id` (#10465). Même raison, et les deux doivent rester d'accord : resserrer une seule rendrait la cible atteignable sous une identité et pas sous l'autre.",
   ],
   [
+    'services/messaging/arrivalFloor.ts#clause:id: participantId',
+    "Aucune PORTE : le chemin de l'accusé a déjà admis ce participant quand il demande d'où partent ses accusés (#26466). La lecture ne sert rien et n'autorise rien, elle rend une BORNE. Resserrer ferait manquer la ligne d'un membre sorti entre-temps, donc rendrait « aucune borne » : l'accusé graverait toute l'histoire d'avant lui, plus LARGE que ce que la loi veut fermer.",
+  ],
+  [
     'routes/conversation-encryption.ts#prédicat:(participant) => participant.userId === userId',
     "DÉJÀ INSTRUIT par l'inventaire FRÈRE, qui nomme `memberOf`. `audience-law-inventories.ts` porte `routes/conversation-encryption.ts#0` en `DELIBERATELY_WIDE` : « la lecture UNIQUE des trois routes de régime porte TROIS questions : une PORTE (`memberOf`), un REFUS par égalité exacte (`pairOfMembers` — un tête-à-tête chiffré reste à DEUX, #16188) et une AUDIENCE (`participantUserRooms`). Resserrer servirait la troisième et casserait la deuxième — sur le chemin que rien ne ramène en clair (#12949). C'est la famille de convergence #20093, et elle se tranche là, pas ici. » La CLAUSE doit donc rester large ; le correctif de la PORTE est la loi EN CODE dans `memberOf` (`participationEstVivante(p)`, le patron de `communities/core.ts:780`), jamais un resserrement de `REGIME_SELECT`. Suivi : #20254 pour le prédicat, #20093 pour la convergence de la clause. Reclasser cette ligne en « pas encore instruit » — ce que la première version de cet inventaire faisait — est exactement la confusion que ce fichier existe pour empêcher, prise par l'autre bout.",
   ],

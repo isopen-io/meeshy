@@ -210,13 +210,13 @@ Galerie d'une conversation : paginer les PORTEURS sur l'index de Message (conver
 
 ## motifs-transverses-6 · Chaque message modifié, supprimé ou expiré parcourt toute la collection des notifications
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : en partie corrigé (12e3804696f) · **Issue** : #26474
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (af6e1c45383) · **Issue** : #26474
 
 **Où** : `src/services/messaging/retractMessageNotifications.ts:85`, `src/services/messaging/retractMessageNotifications.ts:97`, `src/services/messaging/reproduceEditedMessageNotifications.ts:236`, `src/services/messaging/retractHiddenMessageNotifications.ts:59`, `src/services/conversations/obsoleteConversation.ts:107`
 
-**Vérifié dans le code** : schema.prisma déclare `Notification_messageId_idx` et la migration du 2026-12-26 le crée.
+**Vérifié dans le code** : Une conversation supprimée retire ses notifications sans joindre celles des autres comptes : 2 080 documents lus en trop avant, 602 au plus après.
 
-**Ce qui reste** : Jouer la migration. La recherche par relation de services/notifications/obsoleteConversation.ts parcourt encore les notifications.
+**Ce qui reste** : Jouer la migration d'index 2026-12-26-hot-read-indexes.mongodb.js.
 
 ### Preuve
 
@@ -509,11 +509,11 @@ Aucun changement de forme. Plus de petites requêtes en parallèle : au plus une
 
 ## motifs-transverses-11 · Le tableau de bord personnel compte ses messages en parcourant ceux de toute la plateforme, et aucun client ne l'appelle
 
-**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : à faire · **Issue** : #26481
+**Gravité** : majeur · **Effort** : S · **État au 2026-12-25** : corrigé (74e484aa99a) · **Issue** : #26481
 
 **Où** : `src/routes/users/preferences.ts:195`, `src/routes/users/preferences.ts:211`, `src/routes/users/preferences.ts:253`, `src/routes/users/preferences.ts:283`, `src/routes/users/preferences.ts:297`, `src/routes/user-stats.ts:433`
 
-**Vérifié dans le code** : routes/users/preferences.ts:285 et 299 et routes/user-stats.ts:432 comptent toujours par `sender: { userId }` ; les listes de la même route passent aussi par une relation (preferences.ts:213). La route n'est ni retirée ni dépréciée.
+**Vérifié dans le code** : Le tableau de bord personnel se lit depuis la personne : 699 à 978 ms avant, 34 à 74 ms après ; chronologie 414 à 482 ms avant, 36 à 45 ms après.
 
 ### Preuve
 
