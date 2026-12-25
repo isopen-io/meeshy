@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">صورة</string>
     <string name="kernel_add_name_video">فيديو</string>
     <string name="kernel_alertPosition_denied">الموقع غير مسموح به</string>
+    <string name="kernel_attempt_failed">فاشلة</string>
+    <string name="kernel_attempt_interrupted">فتح متقطع</string>
+    <string name="kernel_attempt_succeeded">ناجحة</string>
     <string name="kernel_category_audio">الصوتيات</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
@@ -64,6 +67,7 @@
     <string name="kernel_journal_erasedByOwner">تم محو الـ Kernel بطلب منك</string>
     <string name="kernel_journal_erasureBlocked">تم رفض المحو</string>
     <string name="kernel_journal_folderCodeChanged">تغيير رمز أحد المجلدات</string>
+    <string name="kernel_journal_loading">جارٍ التحميل…</string>
     <string name="kernel_journal_openFailed">رمز غير صحيح</string>
     <string name="kernel_journal_opened">فتح</string>
     <string name="kernel_journal_other">حدث آخر</string>

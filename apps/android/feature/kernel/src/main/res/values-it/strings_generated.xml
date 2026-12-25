@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">Foto</string>
     <string name="kernel_add_name_video">Video</string>
     <string name="kernel_alertPosition_denied">Posizione non autorizzata</string>
+    <string name="kernel_attempt_failed">Fallito</string>
+    <string name="kernel_attempt_interrupted">Apertura interrotta</string>
+    <string name="kernel_attempt_succeeded">Riuscito</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documenti</string>
     <string name="kernel_category_empty">Niente qui per ora</string>
@@ -64,6 +67,7 @@
     <string name="kernel_journal_erasedByOwner">Kernel cancellato su tua richiesta</string>
     <string name="kernel_journal_erasureBlocked">Cancellazione rifiutata</string>
     <string name="kernel_journal_folderCodeChanged">Codice di una cartella cambiato</string>
+    <string name="kernel_journal_loading">Caricamento…</string>
     <string name="kernel_journal_openFailed">Codice errato</string>
     <string name="kernel_journal_opened">Apertura</string>
     <string name="kernel_journal_other">Altro evento</string>
