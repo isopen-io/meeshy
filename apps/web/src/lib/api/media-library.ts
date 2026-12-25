@@ -17,6 +17,7 @@ export type SceneMedia = SavableMedia & {
   readonly mediaIndex: number;
   readonly mediaCount: number;
   /** Une story d'un autre, recopiée sous mon nom : elle ne se garde pas dans mon Kernel. */
+  /** Vrai aussi quand l'origine ne dit pas le contraire : dans le doute, rien ne se garde. */
   readonly isCopy: boolean;
 };
 
@@ -45,7 +46,7 @@ function sceneMediaOf(raw: unknown): SceneMedia | null {
     postId: typeof postId === 'string' ? postId : id,
     mediaIndex: typeof mediaIndex === 'number' ? mediaIndex : 0,
     mediaCount: typeof mediaCount === 'number' ? mediaCount : 1,
-    isCopy: copiesEphemeralSource === true,
+    isCopy: copiesEphemeralSource !== false,
   };
 }
 

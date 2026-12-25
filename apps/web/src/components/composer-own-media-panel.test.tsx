@@ -91,7 +91,7 @@ describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
   });
 
   test('l’appui long garde la publication dans le Kernel ; jamais la story d’un autre, ni sans Kernel (#24422)', async () => {
-    const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', mediaCount: 2 };
+    const mine = { createdAt: '2026-12-02T10:00:00.000Z', postId: 'p1', mediaCount: 2, copiesEphemeralSource: false };
     const answer = () => ({ ok: true, data: [row('b', { origin: { ...mine, mediaIndex: 1 } }), row('a', { origin: { ...mine, mediaIndex: 0 } }), row('copie', { origin: { ...mine, postId: 'p2', mediaCount: 1, copiesEphemeralSource: true } })] }) as ApiResult<unknown>;
     const hold = async (s: Awaited<ReturnType<typeof panel>>, id: string): Promise<void> => {
       await s.until(id, () => s.host.querySelector(`[data-scene-media="${id}"]`) !== null);
