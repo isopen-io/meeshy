@@ -84,8 +84,12 @@ function messageRow(overrides: Partial<MessageRow> = {}): MessageRow {
   };
 }
 
+/** Une ligne échue telle que la lecture brute la rend : son seul identifiant. */
+const dueId = ({ id }: MessageRow) => ({ _id: { $oid: id } });
+
 function buildPrisma(rows: MessageRow[]) {
   const message = {
+    findRaw: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue(rows.map(dueId)),
     findMany: jest.fn<(args: unknown) => Promise<MessageRow[]>>().mockResolvedValue(rows),
     findFirst: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue(null),
     update: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({}),
@@ -163,11 +167,13 @@ const buildService = (
   return { service, prisma, attachments, manager };
 };
 
+type DueArgs = { filter: Record<string, unknown>; options: { sort: unknown; limit: number } };
+const dueArgs = (prisma: unknown) =>
+  ((prisma as { message: { findRaw: jest.Mock } }).message.findRaw.mock.calls[0][0]) as DueArgs;
+
 const findManyArgs = (prisma: unknown) =>
   ((prisma as { message: { findMany: jest.Mock } }).message.findMany.mock.calls[0][0]) as {
     where: Record<string, unknown>;
-    orderBy?: unknown;
-    take?: number;
   };
 
 const updateCalls = (prisma: unknown) =>
@@ -181,7 +187,7 @@ describe('ExpiredMessagesCleanupService', () => {
 
     await service.cleanup();
 
-    expect(findManyArgs(prisma).where.AND).toContainEqual({ expiresAt: { lt: NOW } });
+    expect(dueArgs(prisma).filter.expiresAt).toMatchObject({ $lt: { $date: NOW.toISOString() } });
   });
 
   it('apparie le vivant sur l’ABSENCE de `deletedAt` autant que sur sa nullité', async () => {
@@ -190,7 +196,9 @@ describe('ExpiredMessagesCleanupService', () => {
     await service.cleanup();
 
     // `deletedAt: null` seul manquerait toute ligne dont le créateur n'a pas
-    // écrit `LIVE_MESSAGE_MARK` — elle ne serait JAMAIS balayée.
+    // écrit `LIVE_MESSAGE_MARK` — elle ne serait JAMAIS balayée. En lecture
+    // brute, `null` apparie les deux états ; chez Prisma, il faut les nommer.
+    expect(dueArgs(prisma).filter).toHaveProperty('deletedAt', null);
     expect(findManyArgs(prisma).where).toMatchObject({
       OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
     });
@@ -201,9 +209,9 @@ describe('ExpiredMessagesCleanupService', () => {
 
     await service.cleanup();
 
-    const args = findManyArgs(prisma);
-    expect(args.take).toBeGreaterThan(0);
-    expect(args.orderBy).toEqual({ expiresAt: 'asc' });
+    const { options } = dueArgs(prisma);
+    expect(options.limit).toBeGreaterThan(0);
+    expect(options.sort).toEqual({ expiresAt: 1 });
   });
 
   it('efface le clair, le chiffré, les traductions et le payload structuré, et pose `deletedAt`', async () => {
@@ -416,13 +424,11 @@ describe('ExpiredMessagesCleanupService', () => {
 
     await service.cleanup();
 
-    const where = findManyArgs(prisma).where;
-    expect(where.AND).toEqual([
-      { expiresAt: { isSet: true } },
-      { expiresAt: { not: null } },
-      { expiresAt: { lt: NOW } },
-    ]);
-    expect(where.OR).toEqual([{ deletedAt: null }, { deletedAt: { isSet: false } }]);
+    expect(dueArgs(prisma).filter).toEqual({
+      expiresAt: { $type: 'date', $lt: { $date: NOW.toISOString() } },
+      deletedAt: null,
+    });
+    expect(findManyArgs(prisma).where.OR).toEqual([{ deletedAt: null }, { deletedAt: { isSet: false } }]);
   });
 
   it('le refus de brûler emporte un échantillon exploitable des lignes refusées', async () => {
@@ -471,8 +477,9 @@ describe('ExpiredMessagesCleanupService', () => {
   it('une passe saine remet le dédoublonnage à zéro — le refus suivant repart en ERROR immédiat', async () => {
     sharedLog.error.mockClear();
     const { service, prisma } = buildService([]);
-    const findMany = (prisma as unknown as { message: { findMany: jest.Mock } }).message.findMany;
+    const { findMany, findRaw } = (prisma as unknown as { message: { findMany: jest.Mock; findRaw: jest.Mock } }).message;
     const refused = [messageRow({ id: 'refuse', expiresAt: null })];
+    findRaw.mockResolvedValue(refused.map(dueId) as never);
     findMany
       .mockResolvedValueOnce(refused)
       .mockResolvedValueOnce([])
@@ -526,11 +533,11 @@ describe('ExpiredMessagesCleanupService', () => {
     jest.useFakeTimers();
     try {
       const { service, prisma } = buildService([messageRow()]);
-      const findMany = (prisma as unknown as { message: { findMany: jest.Mock } }).message.findMany;
+      const { findMany, findRaw } = (prisma as unknown as { message: { findMany: jest.Mock; findRaw: jest.Mock } }).message;
       // Deux balayages par passe : l'éphémère (`expiresAt`) et la purge des vues
       // uniques (`viewOnceBurnAt`, #7578). Chacun se compte par sa question.
       const passes = (column: string) =>
-        findMany.mock.calls.filter((call) => JSON.stringify(call[0]).includes(column)).length;
+        [...findRaw.mock.calls, ...findMany.mock.calls].filter((call) => JSON.stringify(call[0]).includes(column)).length;
 
       service.start(60_000);
       expect(passes('expiresAt')).toBe(1);
