@@ -10430,7 +10430,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elles s'ouvrent avec le code du Kernel. Tu peux en protéger une par un second code."
+            "value": "Elles s'ouvrent avec le code du Kernel. Un second code peut en protéger une."
           }
         },
         "it": {

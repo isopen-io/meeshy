@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import org.junit.Test
 
 class KernelServiceTest {
@@ -64,6 +65,48 @@ class KernelServiceTest {
 
         assertThat(bodyFor(""","epoch":2""").getValue("epoch").jsonPrimitive.content).isEqualTo("2")
         assertThat(bodyFor("").containsKey("epoch")).isFalse()
+    }
+
+    @Test
+    fun `la forme du code du coffre se lit, et une valeur inconnue ne vaut rien`() = runTest {
+        suspend fun kind(served: String) = KernelService(FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE"$served}}""") }).status().codeKind
+
+        assertThat(kind(""","codeKind":"digits"""")).isEqualTo(KernelCodeKind.DIGITS)
+        assertThat(kind(""","codeKind":"alphanumeric"""")).isEqualTo(KernelCodeKind.ALPHANUMERIC)
+        assertThat(kind(""","codeKind":"pattern"""")).isNull()
+        assertThat(kind("")).isNull()
+    }
+
+    @Test
+    fun `la forme declaree part avec le code du coffre, et rien ne part sans elle`() = runTest {
+        suspend fun sent(call: suspend (KernelService) -> Unit): String? {
+            val transport = FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE","sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""") }
+            call(KernelService(transport))
+            return Json.parseToJsonElement(transport.requests.single().json!!).jsonObject["codeKind"]?.jsonPrimitive?.content
+        }
+
+        assertThat(sent { it.setupFinish(KernelSetupProposal("rec", "w", emptyList(), 1, KernelCodeKind.ALPHANUMERIC), null, null) }).isEqualTo("alphanumeric")
+        assertThat(sent { it.codeFinish("VAULT", KernelCategoryMode.INHERITED, "rec", "w", "ks", null, null, KernelCodeKind.DIGITS) }).isEqualTo("digits")
+        assertThat(sent { it.codeFinish("IMAGE", KernelCategoryMode.OWN_CODE, "rec", "w", "ks", null, null) }).isNull()
+    }
+
+    @Test
+    fun `la position part avec l'essai, et rien ne part sans elle`() = runTest {
+        suspend fun sent(call: suspend (KernelService) -> Unit): KernelRequest {
+            val transport = FakeTransport { ok("""{"success":true,"data":{"state":"ACTIVE","sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2}}""") }
+            call(KernelService(transport))
+            return transport.requests.single()
+        }
+        fun position(request: KernelRequest) = Json.parseToJsonElement(request.json!!).jsonObject["position"]?.toString()
+        val here = KernelAlertPosition(48.1, 2.3, 12.0)
+
+        assertThat(position(sent { it.unlockFinish("l", "f", null, here) })).isEqualTo("""{"latitude":48.1,"longitude":2.3,"accuracy":12.0}""")
+        assertThat(position(sent { it.unlockAbort("l", here) })).isEqualTo("""{"latitude":48.1,"longitude":2.3,"accuracy":12.0}""")
+        assertThat(position(sent { it.unlockAbort("l") })).isNull()
+        assertThat(here.toString()).doesNotContain("48")
+
+        val setting = sent { it.setAlertPosition(true, "ks") }
+        assertThat(listOf(setting.method, setting.path, setting.session, setting.json)).containsExactly("PUT", "me/kernel/alert-position", "ks", """{"enabled":true}""").inOrder()
     }
 
     @Test

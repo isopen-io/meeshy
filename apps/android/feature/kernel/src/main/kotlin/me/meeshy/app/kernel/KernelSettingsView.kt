@@ -1,6 +1,10 @@
 package me.meeshy.app.kernel
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
@@ -46,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelNewCodeEntry
 import me.meeshy.core.kernel.screen.KernelOwnCodeToggle
 import me.meeshy.core.kernel.screen.KernelSettingsLaw
@@ -85,12 +90,14 @@ private const val SKELETON_GLYPH_DP = 24f
 /**
  * Ce que les réglages lisent du coffre : le mode de chaque dossier, le travail en cours et sa dernière erreur.
  * [codeOnAdd] : « Demander le code à chaque ajout » (#25158) ; `null` quand la passerelle ne sait pas garder sans code.
+ * [alertPosition] : « Position dans les alertes » (#22777) ; `null` quand la passerelle ne la connaît pas.
  */
 internal data class KernelSettingsFacts(
     val modes: Map<KernelCategory, KernelCategoryMode>,
     val isWorking: Boolean,
     val problem: KernelProblem?,
     val codeOnAdd: Boolean? = null,
+    val alertPosition: Boolean? = null,
 )
 
 /**
@@ -98,12 +105,13 @@ internal data class KernelSettingsFacts(
  * [requestDestroy] la confie à l'écran racine, qui l'héberge au-dessus de toute phase (relecture de la PR #24478).
  */
 internal class KernelSettingsActions(
-    val changeVaultCode: suspend (String) -> Boolean,
+    val changeVaultCode: suspend (String, KernelCodeKind) -> Boolean,
     val setOwnCode: suspend (String, KernelCategory) -> Boolean,
     val removeOwnCode: suspend (KernelCategory) -> Boolean,
     val attempts: suspend () -> KernelAttemptsRead,
     val requestDestroy: () -> Unit,
     val setCodeOnAdd: suspend (Boolean) -> Boolean = { false },
+    val setAlertPosition: suspend (Boolean) -> Boolean = { false },
 )
 
 /**
@@ -188,7 +196,7 @@ private fun SettingsPage(
         is KernelSettingsPage.OwnCode -> NewCodePad(
             title = stringResource(R.string.kernel_settings_categoryCode, categoryTitle(page.category)),
             facts = facts,
-            save = { code -> actions.setOwnCode(code, page.category) },
+            save = { code, _ -> actions.setOwnCode(code, page.category) },
             work = work,
             onSaved = toMain,
         )
@@ -224,8 +232,8 @@ private fun SettingsHeader(title: String, enabled: Boolean, onBack: () -> Unit) 
 }
 
 /**
- * N12 : cinq sections, dans l'ordre d'iOS — le code, le code à chaque ajout (#25158), les codes propres, le journal, la
- * destruction. Les pieds d'iOS ne sont pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart
+ * N12 : six sections — le code, le code à chaque ajout (#25158), les codes propres, le journal, la position dans les
+ * alertes (#22777), la destruction. Les pieds d'iOS ne sont pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart
  * consigné sur #24428.
  */
 @Composable
@@ -260,7 +268,7 @@ private fun SettingsMain(
                 enabled = !facts.isWorking,
             )
         }
-        facts.codeOnAdd?.let { CodeOnAddSection(it, facts, actions.setCodeOnAdd, work) }
+        facts.codeOnAdd?.let { SettingSwitch(R.string.kernel_settings_codeOnAdd, it, facts, actions.setCodeOnAdd, work) }
         Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
             MeeshySectionHeader(
                 title = stringResource(R.string.kernel_settings_ownCodes),
@@ -291,6 +299,7 @@ private fun SettingsMain(
                 enabled = !facts.isWorking,
             )
         }
+        facts.alertPosition?.let { AlertPositionSection(it, facts, actions.setAlertPosition, work) }
         SettingsCard(tint = MeeshyPalette.Error) {
             MeeshyToggleRow(
                 title = stringResource(R.string.kernel_settings_destroyAll),
@@ -303,44 +312,86 @@ private fun SettingsMain(
     }
 }
 
-/** « Demander le code à chaque ajout » : l'interrupteur suit le geste, puis dit l'état réel du coffre, qu'un autre appareil a pu changer. */
+/**
+ * « Position dans les alertes » (#22777). L'autorisation de l'appareil se demande ici, au moment d'activer, jamais pendant
+ * un essai de code ; refusée, l'interrupteur reste éteint et le dit.
+ */
 @Composable
-private fun CodeOnAddSection(
-    required: Boolean,
+private fun AlertPositionSection(
+    enabled: Boolean,
     facts: KernelSettingsFacts,
     change: suspend (Boolean) -> Boolean,
     work: (suspend () -> Unit) -> Unit,
+) {
+    var denied by remember { mutableStateOf(false) }
+    var granted by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        denied = answers.values.none { it }
+        if (!denied) granted?.invoke()
+        granted = null
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        SettingSwitch(R.string.kernel_settings_alertPosition, enabled, facts, change, work) { asked, proceed ->
+            denied = false
+            if (asked) {
+                granted = proceed
+                ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            } else {
+                proceed()
+            }
+        }
+        if (denied) SettingLine(stringResource(R.string.kernel_alertPosition_denied))
+    }
+}
+
+/**
+ * Un interrupteur du coffre : il suit le geste, puis dit l'état réel, qu'un autre appareil a pu changer ; un refus se lit
+ * dessous. [before] peut retenir le geste, le temps d'une autorisation.
+ */
+@Composable
+private fun SettingSwitch(
+    @StringRes title: Int,
+    on: Boolean,
+    facts: KernelSettingsFacts,
+    change: suspend (Boolean) -> Boolean,
+    work: (suspend () -> Unit) -> Unit,
+    before: (Boolean, () -> Unit) -> Unit = { _, proceed -> proceed() },
 ) {
     var asked by remember { mutableStateOf<Boolean?>(null) }
     var refused by remember { mutableStateOf<Boolean?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(
-                title = stringResource(R.string.kernel_settings_codeOnAdd),
+                title = stringResource(title),
                 onClick = {
-                    work {
-                        asked = !required
-                        refused = null
-                        try {
-                            if (!change(!required)) refused = !required
-                        } finally {
-                            asked = null
+                    before(!on) {
+                        work {
+                            asked = !on
+                            refused = null
+                            try {
+                                if (!change(!on)) refused = !on
+                            } finally {
+                                asked = null
+                            }
                         }
                     }
                 },
-                accessory = MeeshyToggleRowAccessory.Toggle(asked ?: required),
+                accessory = MeeshyToggleRowAccessory.Toggle(asked ?: on),
                 tone = MeeshyGlassTone.Theme,
                 enabled = !facts.isWorking,
             )
         }
-        if (refused != null && refused != required) SettingProblem(facts.problem)
+        if (refused != null && refused != on) SettingProblem(facts.problem)
     }
 }
 
 @Composable
-private fun SettingProblem(problem: KernelProblem?) {
+private fun SettingProblem(problem: KernelProblem?) = SettingLine(problemLine(problem ?: KernelProblem.GENERIC))
+
+@Composable
+private fun SettingLine(text: String) {
     Text(
-        text = problemLine(problem ?: KernelProblem.GENERIC),
+        text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MeeshyPalette.Error,
         modifier = Modifier.padding(horizontal = MeeshySpacing.lg),
@@ -356,7 +407,7 @@ private fun SettingProblem(problem: KernelProblem?) {
 private fun NewCodePad(
     title: String,
     facts: KernelSettingsFacts,
-    save: suspend (String) -> Boolean,
+    save: suspend (String, KernelCodeKind) -> Boolean,
     work: (suspend () -> Unit) -> Unit,
     onSaved: () -> Unit,
 ) {
@@ -370,14 +421,14 @@ private fun NewCodePad(
         isWorking = facts.isWorking,
         rejection = entry.rejections + failures,
         modifier = Modifier.fillMaxSize(),
-        onSubmit = { code ->
+        onSubmit = { code, kind ->
             if (!facts.isWorking) {
                 failed = false
                 val next = entry.receive(code)
                 entry = next.entry
                 next.saved?.let { chosen ->
                     work {
-                        if (save(chosen)) {
+                        if (save(chosen, kind)) {
                             onSaved()
                         } else {
                             failed = true

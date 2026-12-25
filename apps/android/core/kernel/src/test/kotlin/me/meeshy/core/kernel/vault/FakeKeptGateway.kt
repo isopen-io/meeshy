@@ -1,6 +1,7 @@
 package me.meeshy.core.kernel.vault
 
 import me.meeshy.core.kernel.kept.KernelKept
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelKeptCreated
 import me.meeshy.core.kernel.service.KernelKeptDeposit
 import me.meeshy.core.kernel.service.KernelKeptPage
@@ -51,8 +52,8 @@ internal class FakeKeptGateway(val base: FakeGateway = FakeGateway(), private va
         return status.copy(folders = listOf(KernelStatus.Folder(KernelKept.FOLDER, folderKey != null, shown().size)))
     }
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant {
-        val grant = base.unlockFinish(loginId, finishLoginRequest, session)
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
+        val grant = base.unlockFinish(loginId, finishLoginRequest, session, position)
         return if (grant.target == "VAULT") grant.copy(folders = folderKey?.let { listOf(KernelSessionGrant.FolderKey(KernelKept.FOLDER, it)) }.orEmpty()) else grant
     }
 

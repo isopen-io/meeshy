@@ -10,6 +10,8 @@ import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.opaque.KernelOpaqueLoggedIn
 import me.meeshy.core.kernel.opaque.KernelOpaqueRegistered
 import me.meeshy.core.kernel.opaque.KernelOpaqueStarted
+import me.meeshy.core.kernel.screen.KernelCodeKind
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelAttemptRow
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
@@ -55,6 +57,12 @@ internal class HostGateway : KernelServiceProviding {
     @Volatile var unlockRetryAt: String? = null
     /** Posée, chaque relecture d'état lève cette erreur, comme un appareil hors ligne. */
     @Volatile var statusFailure: Exception? = null
+    /** Posée, aucun code de dossier ne s'enregistre (#23876). */
+    @Volatile var codeFailure: Exception? = null
+    /** La forme du code du coffre que la passerelle sert (#22929). */
+    @Volatile var codeKind: KernelCodeKind? = null
+    /** Posée, la création échoue avant d'arriver au serveur. */
+    @Volatile var setupFailure: Exception? = null
     /** Les sessions que l'écran a révoquées en sortant. */
     val revoked = CopyOnWriteArrayList<String>()
     @Volatile private var held: CompletableDeferred<Unit>? = null
@@ -80,11 +88,12 @@ internal class HostGateway : KernelServiceProviding {
         statusFailure?.let { throw it }
         return when {
             hasVault -> KernelStatus(
+                codeKind = codeKind,
                 state = KernelStatus.State.ACTIVE, ready = true, epoch = 1, consecutiveFailures = failures, lockedUntil = lockedUntil, unlockRetryAt = unlockRetryAt,
                 attemptsBeforeNextConsequence = if (nextFailureDestroys) 1 else 3, nextFailureDestroys = nextFailureDestroys,
                 categories = KernelCategory.entries.map { KernelStatus.Category(it, KernelCategoryMode.INHERITED, 0) },
             )
-            destroyedAt != null -> KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = destroyedAt, reason = "REQUEST")
+            destroyedAt != null -> KernelStatus(state = KernelStatus.State.DESTROYED, destroyedAt = destroyedAt, reason = "USER_REQUEST")
             else -> KernelStatus(state = KernelStatus.State.NO_VAULT)
         }
     }
@@ -95,10 +104,14 @@ internal class HostGateway : KernelServiceProviding {
     override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? =
         KernelCodeTrial(wrappedKey, loginResponse = registrationRecord, trialToken = "trial")
 
-    override suspend fun setupStart(registrationRequest: String) = KernelSetupStarted("setup-response")
+    override suspend fun setupStart(registrationRequest: String): KernelSetupStarted {
+        setupFailure?.let { throw it }
+        return KernelSetupStarted("setup-response")
+    }
 
     override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
         hasVault = true
+        codeKind = proposal.codeKind
         record = proposal.registrationRecord
         wrappedMasterKey = proposal.wrappedMasterKey
         proposal.categories.forEach { wrapped[it.category] = it.wrappedKey }
@@ -113,9 +126,11 @@ internal class HostGateway : KernelServiceProviding {
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
         KernelUnlockStarted(loginId = "login", loginResponse = record.orEmpty(), expiresAt = "2999-01-01T00:00:00Z")
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?) = grant()
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) = grant()
 
-    override suspend fun unlockAbort(loginId: String): KernelServiceError = KernelServiceError.SessionRequired
+    override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = KernelServiceError.SessionRequired
+
+    override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus = status()
 
     override suspend fun lock(session: String) {
         revoked += session
@@ -123,8 +138,11 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?) =
-        status()
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
+        codeFailure?.let { throw it }
+        this.codeKind = codeKind
+        return status()
+    }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String) =
         KernelService.CreatedItem(clientItemId, isCommitted = true)

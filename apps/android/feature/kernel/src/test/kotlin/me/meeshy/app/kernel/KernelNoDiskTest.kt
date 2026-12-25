@@ -32,13 +32,12 @@ class KernelNoDiskTest {
 
     /**
      * Les usages BÉNINS de l'état sauvegardé, nommés un par un par le fichier et la déclaration qu'ils remplissent : ce
-     * qu'ils gardent n'est ni une clé ni un clair (un drapeau, la puce choisie, la position de défilement de l'accueil).
+     * qu'ils gardent n'est ni une clé ni un clair (la puce choisie, la position de défilement de l'accueil).
      * Une exception qui ne désigne plus aucune ligne est refusée ; une nouvelle se discute ici.
      */
     private val namedExceptions: List<Pair<String, String>> = listOf(
         "KernelScreen.kt" to "homeState",
         "KernelHomeView.kt" to "shown",
-        "KernelKeepSheet.kt" to "settingUp",
     )
 
     /** Importer l'état sauvegardé ne garde rien : seuls ses USAGES sont lus, un par un. */

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -40,6 +41,7 @@ class KernelKeepViewModel @Inject constructor(
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
+    private val position: KernelPositionSource = KernelPositionSource { null },
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -87,7 +89,7 @@ class KernelKeepViewModel @Inject constructor(
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
         if (isLeaving) return
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false, lastPosition = position::lastKnown)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -139,7 +141,7 @@ class KernelKeepViewModel @Inject constructor(
 
     suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
 
-    suspend fun create(code: String): KernelCreateOutcome = mine?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
     /**
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code

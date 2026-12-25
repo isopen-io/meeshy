@@ -49,7 +49,7 @@ class KernelSettingsScreenTest {
         accepts: Boolean = true,
         destroyAsked: () -> Unit = {},
     ) = KernelSettingsActions(
-        changeVaultCode = { saved += it; accepts },
+        changeVaultCode = { code, _ -> saved += code; accepts },
         setOwnCode = { _, _ -> true },
         removeOwnCode = { removed += it; true },
         attempts = { reads() },

@@ -2,6 +2,7 @@ package me.meeshy.core.kernel.service
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import me.meeshy.core.kernel.screen.KernelCodeKind
 
 /** Les modèles du fil `/me/kernel`, miroirs de `KernelService.swift`. Les dates restent les chaînes ISO servies. */
 @Serializable
@@ -46,6 +47,10 @@ public data class KernelStatus(
     /** Ce que la passerelle sait garder hors des quatre catégories, dans tous les états. Absent : une passerelle plus ancienne. */
     val supportedFolders: List<String>? = null,
     val deposit: KernelDepositStatus? = null,
+    /** La forme du code du COFFRE (#22929) ; `null` : personne ne l'a dite, ou cette version ne la connaît pas. */
+    val codeKind: KernelCodeKind? = null,
+    /** Le propriétaire a accepté que sa position entre dans les alertes (#22777) ; `null` : la passerelle ne sait pas le faire. */
+    val alertPosition: Boolean? = null,
 ) {
     /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
     @Serializable
@@ -148,7 +153,13 @@ public data class KernelCodeTrial(
 public data class KernelCodeProof(val trialToken: String, val finishLoginRequest: String)
 
 /** Ce qu'une création propose : identique à l'essai et à la fin, sinon la passerelle refuse. */
-public data class KernelSetupProposal(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?)
+public data class KernelSetupProposal(
+    val registrationRecord: String,
+    val wrappedMasterKey: String,
+    val categories: List<KernelWrappedCategory>,
+    val epoch: Int?,
+    val codeKind: KernelCodeKind? = null,
+)
 
 @Serializable
 public data class KernelUnlockStarted(val loginId: String, val loginResponse: String, val expiresAt: String)
@@ -181,4 +192,10 @@ public sealed class KernelServiceError : Exception() {
     public data class Invalid(val code: String?, val reason: String? = null) : KernelServiceError()
     public data class Server(val status: Int) : KernelServiceError()
     public data object AccountSessionExpired : KernelServiceError()
+}
+
+/** La position jointe à un essai de code (#22777), en degrés et en mètres : pour l'alerte seulement, ni gardée ni journalisée. */
+@Serializable
+public data class KernelAlertPosition(val latitude: Double, val longitude: Double, val accuracy: Double? = null) {
+    override fun toString(): String = "KernelAlertPosition(…)"
 }

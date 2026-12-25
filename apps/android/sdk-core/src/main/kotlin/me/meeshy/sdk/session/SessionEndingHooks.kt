@@ -16,6 +16,9 @@ public interface SessionEndingHook {
     public val order: Int get() = 0
 
     public suspend fun beforeCredentialsLeave()
+
+    /** Les jetons sont partis : ce que [beforeCredentialsLeave] a retenu peut reprendre, sous la session suivante. */
+    public fun afterCredentialsLeft() {}
 }
 
 /**
@@ -36,11 +39,30 @@ public class SessionEndingHooks internal constructor(
     public constructor(hooks: Collection<SessionEndingHook>) : this({ hooks }, TIMEOUT_MILLIS)
 
     public suspend fun runAll() {
-        val pending = hooks().sortedBy { it.order }
+        val pending = built()
         if (pending.isEmpty()) return
         withContext(NonCancellable) {
             withTimeoutOrNull(timeoutMillis) { pending.forEach { play(it) } }
         }
+    }
+
+    /** À appeler une fois les jetons effacés, que l'effacement ait abouti ou non. */
+    public fun credentialsLeft() {
+        built().forEach { hook ->
+            try {
+                hook.afterCredentialsLeft()
+            } catch (error: Exception) {
+                Timber.w(error, "Un crochet de fin de session n'a pas repris")
+            }
+        }
+    }
+
+    /** Un crochet qui ne se construit pas ne retient pas la sortie : les jetons s'effacent quand même. */
+    private fun built(): List<SessionEndingHook> = try {
+        hooks().sortedBy { it.order }
+    } catch (error: Exception) {
+        Timber.w(error, "Les crochets de fin de session ne se construisent pas")
+        emptyList()
     }
 
     private suspend fun play(hook: SessionEndingHook) {

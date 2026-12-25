@@ -139,6 +139,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                 attempts = viewModel::attempts,
                 requestDestroy = requestDestroy,
                 setCodeOnAdd = viewModel::setCodeOnAdd,
+                setAlertPosition = viewModel::setAlertPosition,
             )
         }
         val reduce = LocalReduceMotion.current
@@ -159,6 +160,7 @@ private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, l
                         isWorking = state.isWorking,
                         problem = state.lastError,
                         codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
+                        alertPosition = state.status?.alertPosition,
                     ),
                     actions = settingsActions,
                     onPage = { next -> settings = next?.takeIf { vault.isOpen } },

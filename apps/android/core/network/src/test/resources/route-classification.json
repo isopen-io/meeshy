@@ -570,6 +570,13 @@
    ]
   },
   {
+   "status": "implementee-par-transport",
+   "reason": "Position dans les alertes du Kernel (#22777) : appelée par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Son gabarit vit dans KernelRoute et KernelRouteParityTest le confronte à celui du manifeste.",
+   "routes": [
+    "PUT /api/v1/me/kernel/alert-position"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

@@ -16,6 +16,11 @@ public class KernelOpenVaults {
     private val vaults: MutableSet<KernelVault> = Collections.newSetFromMap(WeakHashMap<KernelVault, Boolean>())
     private val revocations = HashSet<Job>()
 
+    /** Une session de compte finit : aucune ouverture ni création ne part, d'aucun coffre, jusqu'à [reopen]. */
+    @Volatile
+    internal var isClosing: Boolean = false
+        private set
+
     internal fun add(vault: KernelVault) {
         synchronized(lock) { vaults.add(vault) }
     }
@@ -28,13 +33,19 @@ public class KernelOpenVaults {
     /**
      * Sort de chaque coffre : les clés s'effacent d'abord, partout, puis on attend ce qui court encore — une ouverture en
      * vol se révoque en apprenant la sortie — et chaque révocation, celle d'un écran fermé à l'instant comprise. Sans délai
-     * propre : l'appelant le borne.
+     * propre : l'appelant le borne, et rend la main par [reopen] une fois les jetons effacés.
      */
     public suspend fun leaveAll() {
+        isClosing = true
         val open = synchronized(lock) { vaults.toList() }
         open.forEach { it.leave() }
         open.forEach { vault -> vault.state.first { !it.isWorking } }
         synchronized(lock) { revocations.toList() }.joinAll()
+    }
+
+    /** Les jetons du compte sorti sont effacés : le compte suivant peut ouvrir son Kernel. */
+    public fun reopen() {
+        isClosing = false
     }
 
     public companion object {

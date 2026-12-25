@@ -14,10 +14,10 @@ import org.junit.Test
 
 class KernelVaultTest {
 
-    private class Clock(var now: Long = 1_800_000_000_000L)
+    private class Clock(var now: Long = 1_800_000_000_000L, var elapsed: Long = 5_000L)
 
     private fun TestScope.vault(gateway: FakeGateway = FakeGateway(), clock: Clock = Clock()) =
-        KernelVault(gateway, FakeOpaque(), scope = this as CoroutineScope, clock = { clock.now },
+        KernelVault(gateway, FakeOpaque(), scope = this as CoroutineScope, clock = { clock.now }, elapsed = { clock.elapsed },
             crypto = UnconfinedTestDispatcher(testScheduler))
 
     private fun incoming(bytes: ByteArray, category: KernelCategory = KernelCategory.IMAGE, name: String = "photo.jpg") =
@@ -204,14 +204,33 @@ class KernelVaultTest {
         vault.setOwnCode("5678", KernelCategory.VIDEO)
 
         vault.categoryLeft(KernelCategory.VIDEO)
-        clock.now += 59_000
+        clock.elapsed += 59_000
         vault.expireCategoryGrace()
         assertThat(vault.isReadable(KernelCategory.VIDEO)).isTrue()
 
-        clock.now += 1_000
+        clock.elapsed += 1_000
         vault.expireCategoryGrace()
         assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
         assertThat(vault.state.value.phase).isEqualTo(KernelPhase.Open)
+    }
+
+    @Test
+    fun `reculer l'heure de l'appareil ne prolonge pas la minute de grâce`() = runTest {
+        val clock = Clock()
+        val vault = vault(clock = clock)
+        vault.create("1234")
+        vault.setOwnCode("5678", KernelCategory.VIDEO)
+        vault.categoryLeft(KernelCategory.VIDEO)
+
+        clock.now -= 600_000
+        clock.elapsed += 30_000
+        assertThat(vault.graceLeftMs()).isEqualTo(30_000)
+        vault.expireCategoryGrace()
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isTrue()
+
+        clock.elapsed += 30_000
+        vault.expireCategoryGrace()
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
     }
 
     @Test

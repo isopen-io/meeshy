@@ -114,6 +114,16 @@ class KernelSessionEndingTest {
     }
 
     @Test
+    fun `once the token has left, the next account can open its Kernel`() = runBlocking<Unit> {
+        val gateway = LockingGateway()
+        openVault(gateway)
+
+        auth(KeepParts(gateway, appScope)).logout()
+
+        openVault(LockingGateway())
+    }
+
+    @Test
     fun `offline, the keys are erased and signing out still ends`() = runBlocking<Unit> {
         val gateway = LockingGateway { throw IOException("hors ligne") }
         val vault = openVault(gateway)

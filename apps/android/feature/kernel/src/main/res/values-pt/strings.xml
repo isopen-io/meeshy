@@ -15,4 +15,5 @@
     <string name="kernel_error_interrupted">Uma abertura foi interrompida. Tente novamente um pouco mais tarde.</string>
     <string name="kernel_error_in_progress">Outra abertura já está em andamento. Tente novamente um pouco mais tarde.</string>
     <string name="kernel_error_full">Seu Kernel está cheio. Remova itens antes de adicionar outros.</string>
+    <string name="kernel_settings_alertPosition">Localização nos alertas</string>
 </resources>

@@ -1,5 +1,6 @@
 package me.meeshy.core.kernel.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -15,6 +16,7 @@ import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
 import me.meeshy.core.kernel.scenes.SceneKind
 import me.meeshy.core.kernel.scenes.SceneMedia
 import me.meeshy.core.kernel.scenes.ScenePage
+import me.meeshy.core.kernel.screen.KernelCodeKind
 
 /** Les appels du Kernel dont l'orchestration de l'app a besoin ; ses témoins en injectent une doublure. */
 public interface KernelServiceProviding {
@@ -26,11 +28,14 @@ public interface KernelServiceProviding {
     /** `proof` : le code a ouvert une fois ; `null` face à une passerelle qui ne sait pas l'essayer. */
     public suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant
     public suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted
-    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant
-    public suspend fun unlockAbort(loginId: String): KernelServiceError
+    /** `position` : pour l'alerte, quand le propriétaire l'a accepté (#22777). */
+    public suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition? = null): KernelSessionGrant
+    public suspend fun unlockAbort(loginId: String, position: KernelAlertPosition? = null): KernelServiceError
+    public suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus
     public suspend fun lock(session: String)
     public suspend fun codeStart(target: String, registrationRequest: String, session: String): String
-    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus
+    /** `codeKind` : la forme du nouveau code du coffre (#22929) ; absente, la passerelle oublie l'ancienne. `null` pour un dossier. */
+    public suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind? = null): KernelStatus
     public suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem
     public suspend fun uploadPart(itemId: String, index: Int, bytes: ByteArray, session: String)
     public suspend fun commitItem(itemId: String, session: String)
@@ -45,7 +50,13 @@ public interface KernelServiceProviding {
  * Les appels de `/me/kernel` et `/me/media-library`, sans décision produit — miroir de `KernelService.swift`. Un
  * refus devient un [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
  */
-public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelDepositingServiceProviding, KernelSceneMediaProviding {
+public class KernelService(
+    private val transport: KernelTransport,
+    private val openings: KernelOpenings = KernelOpenings(),
+    private val account: () -> String? = { null },
+    /** Une session du Kernel n'a pas pu être révoquée : elle s'éteindra seule. Ne reçoit que si la passerelle a répondu. */
+    private val onUnrevoked: (gatewayAnswered: Boolean) -> Unit = {},
+) : KernelServiceProviding, KernelKeptServiceProviding, KernelDepositServiceProviding, KernelDepositingServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
     public data class CreatedItem(val id: String, val isCommitted: Boolean)
@@ -58,8 +69,9 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         data(KernelSetupStarted.serializer(), send("POST", KernelRoute.SETUP_START.path(), json = obj("registrationRequest" to registrationRequest)))
 
     override suspend fun setupFinish(proposal: KernelSetupProposal, origin: String?, proof: KernelCodeProof?): KernelSessionGrant {
-        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, origin, proposal.epoch, proof))
-        return data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body))
+        val body = json.encodeToString(SetupFinishBody.serializer(), SetupFinishBody(proposal.registrationRecord, proposal.wrappedMasterKey, proposal.categories, origin, proposal.epoch, proof, proposal.codeKind))
+        // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
+        return openings.opening(account()) { data(KernelSessionGrant.serializer(), send("POST", KernelRoute.SETUP_FINISH.path(), json = body)) }
     }
 
     override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial? {
@@ -83,26 +95,43 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?): KernelUnlockStarted =
         data(KernelUnlockStarted.serializer(), send("POST", KernelRoute.UNLOCK_START.path(), json = obj("target" to target, "startLoginRequest" to startLoginRequest), session = session))
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?): KernelSessionGrant =
-        data(KernelSessionGrant.serializer(), send("POST", KernelRoute.UNLOCK_FINISH.path(), json = obj("loginId" to loginId, "finishLoginRequest" to finishLoginRequest), session = session))
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
+        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        if (session != null) return finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position), session)
+        return openings.opening(account()) { first -> finishUnlock(UnlockFinishBody(loginId, finishLoginRequest, position, firstSinceLaunch = true.takeIf { first }), session = null) }
+    }
+
+    private suspend fun finishUnlock(body: UnlockFinishBody, session: String?): KernelSessionGrant =
+        data(KernelSessionGrant.serializer(), send("POST", KernelRoute.UNLOCK_FINISH.path(), json = json.encodeToString(UnlockFinishBody.serializer(), body), session = session))
 
     /** Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée. */
-    override suspend fun unlockAbort(loginId: String): KernelServiceError = try {
-        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = obj("loginId" to loginId))
+    override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = try {
+        send("POST", KernelRoute.UNLOCK_ABORT.path(), json = json.encodeToString(UnlockAbortBody.serializer(), UnlockAbortBody(loginId, position)))
         KernelServiceError.Server(200)
     } catch (error: KernelServiceError) {
         error
     }
 
+    override suspend fun setAlertPosition(enabled: Boolean, session: String): KernelStatus =
+        data(KernelStatus.serializer(), send("PUT", KernelRoute.ALERT_POSITION.path(), json = json.encodeToString(AlertPositionBody.serializer(), AlertPositionBody(enabled)), session = session))
+
     override suspend fun lock(session: String) {
-        runCatching { send("POST", KernelRoute.LOCK.path(), json = "{}", session = session) }
+        try {
+            send("POST", KernelRoute.LOCK.path(), json = "{}", session = session)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: KernelServiceError.SessionRequired) {
+            // Déjà éteinte côté serveur.
+        } catch (error: Exception) {
+            onUnrevoked(error is KernelServiceError)
+        }
     }
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String): String =
         data(RegistrationResponse.serializer(), send("POST", KernelRoute.CODE_START.path(), json = obj("target" to target, "registrationRequest" to registrationRequest), session = session)).registrationResponse
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?): KernelStatus {
-        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof))
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
+        val body = json.encodeToString(CodeFinishBody.serializer(), CodeFinishBody(target, mode.name, registrationRecord, wrappedKey, origin, proof, codeKind))
         return data(KernelStatus.serializer(), send("POST", KernelRoute.CODE_FINISH.path(), json = body, session = session))
     }
 
@@ -325,10 +354,18 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
 
     /** `origin` : le jeton aléatoire de l'action, que la passerelle rend dans `kernel:state` (écho reconnu). */
     @Serializable
-    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null)
+    private data class SetupFinishBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val origin: String?, val epoch: Int?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
 
     @Serializable
-    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null)
+    private data class CodeFinishBody(val target: String, val mode: String, val registrationRecord: String?, val wrappedKey: String, val origin: String?, val proof: KernelCodeProof? = null, val codeKind: KernelCodeKind? = null)
+
+    @Serializable
+    private data class UnlockAbortBody(val loginId: String, val position: KernelAlertPosition?)
+
+    @Serializable private data class AlertPositionBody(val enabled: Boolean)
+
+    @Serializable
+    private data class UnlockFinishBody(val loginId: String, val finishLoginRequest: String, val position: KernelAlertPosition?, val firstSinceLaunch: Boolean? = null)
 
     @Serializable
     private data class SetupTrialBody(val registrationRecord: String, val wrappedMasterKey: String, val categories: List<KernelWrappedCategory>, val epoch: Int?, val startLoginRequest: String)

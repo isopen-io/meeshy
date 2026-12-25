@@ -4,6 +4,7 @@ Key architectural choices for the native Android rebuild, each with context,
 rejected alternatives, and consequences. Companion: `ARCHITECTURE.md`.
 
 Format: every record is dated; status is `accepted` unless noted.
+Newer records may live one per file under `decisions/` (#7711).
 
 ---
 
