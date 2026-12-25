@@ -6,6 +6,7 @@
 
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { NotificationFormatter } from '../services/notifications/NotificationFormatter';
+import { withLiveActorAvatars } from '../services/notifications/liveActorAvatars';
 import { visibleNotificationsWhere } from '../services/notifications/visibleNotificationsWhere';
 import {
   notificationSchema,
@@ -230,7 +231,7 @@ export async function notificationRoutes(fastify: FastifyInstance) {
           const derniere = rawNotifications[rawNotifications.length - 1];
           return {
             success: true,
-            data: NotificationFormatter.formatNotifications(rawNotifications),
+            data: NotificationFormatter.formatNotifications(await withLiveActorAvatars(fastify.prisma, rawNotifications)),
             pagination: {
               total,
               offset,
@@ -250,7 +251,7 @@ export async function notificationRoutes(fastify: FastifyInstance) {
         const servie = cursorPage({ sort: ORDRE_INBOX, rows: rawNotifications, limit });
         return {
           success: true,
-          data: NotificationFormatter.formatNotifications(servie.page),
+          data: NotificationFormatter.formatNotifications(await withLiveActorAvatars(fastify.prisma, servie.page)),
           pagination: servie.pagination,
           unreadCount,
         };
