@@ -53,6 +53,8 @@ nonisolated struct KernelIncoming: Identifiable {
     var sharedPiece: KernelSharedPiece?
     /// L'original dans la photothèque, quand il en vient : on propose de l'y supprimer une fois gardé (#22776).
     var photoAssetId: String?
+    /// De qui et de quand : pour la feuille seulement, jamais dans le manifeste.
+    var provenance: KernelProvenance?
 
     /// Une vidéo reçoit ici son affiche, sa durée et ses dimensions, et un son sa durée, tirées du clair en
     /// mémoire (#23119, #23820, #22774) : toutes les entrées passent par là.

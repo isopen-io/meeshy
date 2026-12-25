@@ -76,6 +76,37 @@ final class KernelKeepListTests: XCTestCase {
         XCTAssertTrue(message[0].spoken.contains(KernelKeptCopy.goesTo(parcel.shape)))
     }
 
+    /// #22950 — la ligne dit de qui et de quand, si l'hôte l'a déclaré ; VoiceOver aussi.
+    func test_line_saysWhoItComesFrom_andWhen() async throws {
+        let now = Date()
+        var item = try XCTUnwrap(try Self.items(1).first)
+        XCTAssertNil(KernelKeepLine(item).subtitle, "rien de déclaré, rien d'affiché")
+        let provenance = KernelProvenance(author: "Awa", date: now.addingTimeInterval(-7_200))
+        item.provenance = provenance
+        let when = RelativeTimeFormatter.string(for: provenance.date, style: .long, now: now)
+        XCTAssertTrue(provenance.line(now: now).contains("Awa"))
+        XCTAssertTrue(provenance.line(now: now).contains(when))
+        XCTAssertEqual(KernelProvenance(author: nil, date: provenance.date).line(now: now), when)
+        let line = KernelKeepLine(item)
+        XCTAssertTrue(try XCTUnwrap(line.subtitle).contains("Awa"))
+        XCTAssertTrue(line.spoken.contains("Awa"))
+    }
+
+    func test_provenance_travelsFromTheHostToTheSheet() async throws {
+        struct Local: MediaSaveSourceResolving {
+            let file: URL
+            func resolveLocalFile(for request: MediaSaveRequest) async throws -> URL { file }
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("provenance-\(UUID().uuidString).txt")
+        try Data("x".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let sent = Date(timeIntervalSince1970: 1_000)
+        let request = MediaSaveRequest(kind: .other, origin: .transmitted, remoteURLString: "a", mimeType: "text/plain").from("Awa", at: sent)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: Local(file: file), keepsWithoutCode: { _ in false })
+        await coordinator.keepInKernel(request, source: .conversation)
+        XCTAssertEqual(coordinator.kernelBatch?.items.first?.provenance, KernelProvenance(author: "Awa", date: sent))
+    }
+
     // MARK: - L'écran
 
     func test_sheet_oneFiveTwenty_theListIsUnderTheKeys_andTheVaultStays() async throws {

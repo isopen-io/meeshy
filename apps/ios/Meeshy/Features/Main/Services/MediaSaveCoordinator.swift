@@ -34,6 +34,8 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// Kernel range sous sa catégorie (#22453).
     let mimeType: String?
     let thumbnailURLString: String?
+    /// De qui et de quand, DÉCLARÉ par l'hôte pour la feuille du Kernel (#22950) ; `nil` : il ne le dit pas.
+    var provenance: KernelProvenance?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
@@ -290,10 +292,11 @@ final class MediaSaveCoordinator: ObservableObject {
         var items: [KernelIncoming] = []
         for request in requests {
             let prepared = await kernelIncoming(for: request, source: source)
-            guard case .success(let incoming) = prepared else {
+            guard case .success(var incoming) = prepared else {
                 lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            incoming.provenance = request.provenance
             items.append(incoming)
         }
         await routeKernelBatch(KernelKeepBatch(items: items))
