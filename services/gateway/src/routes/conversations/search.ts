@@ -30,9 +30,9 @@ import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-messag
 import { servedListPreviewAttachment } from './utils/list-last-message-body';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
 import { loadRowRelations } from './utils/list-rows';
-import { externalVisibilityClauses, resolveSearchScope } from './utils/list-viewer-scope';
+import { externalVisibilityClauses, resolveSearchParts } from './utils/list-viewer-scope';
 import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
-import { loadOwnClocks, readPageWithOwnClocks } from '../../services/conversations/ownClock';
+import { loadOwnClocks, readPageWithOwnClocks, withOwnClock } from '../../services/conversations/ownClock';
 
 const logger = enhancedLogger.child({ module: 'ConversationSearchRoutes' });
 
@@ -90,6 +90,15 @@ const conversationSearchMemberSelect = {
     },
   },
 } as const;
+
+type Dated = { readonly id: string; readonly lastMessageAt: Date };
+
+/** À date égale, l'ordre de création : sans départage, il dépendrait du plan que MongoDB choisit. */
+const newestFirst = (a: Dated, b: Dated): number => b.lastMessageAt.getTime() - a.lastMessageAt.getTime() || (a.id < b.id ? -1 : 1);
+
+/** Les plus récentes de ces lectures réunies, chacune une fois. */
+const newestOf = (reads: readonly (readonly Dated[])[], take: number): Dated[] =>
+  [...new Map(reads.flat().map((row) => [row.id, row])).values()].sort(newestFirst).slice(0, take);
 
 export function registerSearchRoutes(
   fastify: FastifyInstance,
@@ -156,35 +165,37 @@ export function registerSearchRoutes(
 
       // Step 2: Find conversations matching by participant userId OR by title, among those THIS viewer may find
       const clocks = await loadOwnClocks(prisma, userId);
-      const scope = await resolveSearchScope(prisma, { userId, matchingUserIds, ownIds: [...clocks.keys()] });
-      const page = await readPageWithOwnClocks({
+      const parts = await resolveSearchParts(prisma, {
+        userId,
+        text: { title: { contains: q, mode: 'insensitive' } },
+        matchingUserIds,
+        ownIds: [...clocks.keys()],
+      });
+      const found = await readPageWithOwnClocks<Dated>({
         clocks,
         take: 50,
-        where: {
-          isActive: true,
-          AND: [
-            { OR: [{ title: { contains: q, mode: 'insensitive' as const } }, ...scope.matchedByMember] },
-            { OR: scope.reachable },
-            // #17117 — un ancien client ne trouve pas de conversation externe (`utils/list-viewer-scope.ts`).
-            ...externalVisibilityClauses(servesExternal),
-            // #26042 — une conversation silencieuse ne se trouve que chez qui l'a créée, comme dans la liste.
-            { OR: scope.visible },
-          ],
-        },
-        read: (where, { take }) => prisma.conversation.findMany({
-        where,
+        // #17117 — un ancien client ne trouve pas de conversation externe (`utils/list-viewer-scope.ts`).
+        where: { isActive: true, AND: externalVisibilityClauses(servesExternal) },
         // #19835 — cette surface RESTE sur `lastMessageAt`, et c'est une décision :
         // on cherche un MESSAGE, pas une activité. Trier les résultats d'une
         // recherche de texte sur le rang (max(`lastMessageAt`, `lastActivityAt`),
         // #9026) remonterait une conversation où l'on vient de réagir au-dessus de
         // celle où le mot cherché a été écrit le plus récemment. La question ne se
         // repose pas sans une décision produit qui dise l'inverse.
-        // À date égale, l'ordre de création : sans départage, il dépendrait du plan que MongoDB choisit.
-        orderBy: [{ lastMessageAt: 'desc' }, { id: 'asc' }],
-        take,
-        }),
-        compare: (a, b) => b.lastMessageAt.getTime() - a.lastMessageAt.getTime(),
+        read: async (where, { take }) => newestOf(await Promise.all(parts.map((part) => prisma.conversation.findMany({
+          where: { AND: [part, where] },
+          orderBy: [{ lastMessageAt: 'desc' }, { id: 'asc' }],
+          take,
+          select: { id: true, lastMessageAt: true },
+        }))), take),
+        compare: newestFirst,
       });
+      const rows = found.length === 0 ? [] : await prisma.conversation.findMany({
+        where: { isActive: true, id: { in: found.map((row) => row.id) } },
+        take: found.length,
+      });
+      const rowById = new Map(rows.map((row) => [row.id, withOwnClock(row, clocks.get(row.id))]));
+      const page = found.flatMap(({ id }) => rowById.get(id) ?? []);
 
       const conversationIds = page.map(c => c.id);
 

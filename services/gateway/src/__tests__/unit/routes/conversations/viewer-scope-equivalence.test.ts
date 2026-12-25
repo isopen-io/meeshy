@@ -15,7 +15,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { findManyIn, matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { PARTICIPATION_VIVANTE } from '../../../../routes/conversations/utils/access-control';
-import { emptyDirectVisibility, resolveListScope, resolveSearchScope } from '../../../../routes/conversations/utils/list-viewer-scope';
+import { emptyDirectVisibility, resolveListScope, resolveSearchParts } from '../../../../routes/conversations/utils/list-viewer-scope';
 import { viewerRequestClause, type MessageRequestListMode } from '../../../../services/messaging/messageRequests';
 
 const VIEWER = 'viewer';
@@ -47,7 +47,9 @@ const combinations = Object.keys(VIEWER_SEATS).flatMap((mine) => Object.keys(PAI
 
 const world: World = combinations.reduce<World>((built, { mine, other, silence, creator, type, isActive }) => {
   const id = [mine, other, silence, creator, type, isActive ? 'ouverte' : 'archivée'].join(' | ');
-  const conversation = { id, type, isActive, title: 'x', ...SILENCES[silence] };
+  // Une conversation sur trois porte le titre cherché, sans rapport avec ses autres traits.
+  const title = built.conversations.length % 3 === 0 ? 'pair' : 'x';
+  const conversation = { id, type, isActive, title, ...SILENCES[silence] };
   const seat = (userId: string, held: Seat): MongoDocument[] =>
     held === null ? [] : [{ ...held, id: `${id}#${userId}`, conversationId: id, conversation, userId, role: creator === userId ? 'creator' : 'member' }];
   const seats = [
@@ -69,6 +71,13 @@ const prisma = {
 const admitted = (where: object): string[] =>
   world.conversations.filter((row) => matchesMongoWhere(row, where as MongoDocument)).map((row) => String(row.id));
 
+/** Ce qu'admettent des parts, dont chaque conversation admise ne l'est que par une seule. */
+const admittedByOne = (parts: readonly object[]): string[] => {
+  const byPart = parts.map(admitted);
+  expect(new Set(byPart.flat()).size).toBe(byPart.flat().length);
+  return admitted({ OR: parts });
+};
+
 /** L'ancienne clause de `GET /conversations`, ses filtres de relation compris. */
 const formerListWhere = ({ withUserId, requests }: { withUserId?: string; requests?: MessageRequestListMode }) => ({
   isActive: true,
@@ -81,10 +90,10 @@ const formerListWhere = ({ withUserId, requests }: { withUserId?: string; reques
 });
 
 /** L'ancienne clause de `GET /conversations/search`. */
-const formerSearchWhere = (matchingUserIds: readonly string[]) => ({
+const formerSearchWhere = (matchingUserIds: readonly string[], title = 'introuvable') => ({
   isActive: true,
   AND: [
-    { OR: [{ title: 'introuvable' }, ...(matchingUserIds.length > 0 ? [{ participants: { some: { userId: { in: [...matchingUserIds] }, isActive: true } } }] : [])] },
+    { OR: [{ title }, ...(matchingUserIds.length > 0 ? [{ participants: { some: { userId: { in: [...matchingUserIds] }, isActive: true } } }] : [])] },
     { OR: [{ type: 'public' }, { type: 'global' }, { participants: { some: { userId: VIEWER, ...PARTICIPATION_VIVANTE } } }] },
     { OR: emptyDirectVisibility(VIEWER, OWN_CLOCKS) },
   ],
@@ -97,13 +106,14 @@ describe('le périmètre du lecteur, lu par ses participations', () => {
 
   it.each(listCases)('la liste rend les mêmes conversations (withUserId $withUserId, requests $requests)', async (viewer) => {
     const scope = await resolveListScope(prisma, { userId: VIEWER, ...viewer, ownIds: OWN_CLOCKS });
-    expect(admitted(scope.where)).toEqual(admitted(formerListWhere(viewer)));
+    expect(admittedByOne(scope.parts)).toEqual(admitted(formerListWhere(viewer)));
   });
 
-  it.each([[[]], [[PAIR]], [[VIEWER, PAIR]]])('la recherche rend les mêmes conversations (personnes trouvées : %j)', async (matchingUserIds: string[]) => {
-    const scope = await resolveSearchScope(prisma, { userId: VIEWER, matchingUserIds, ownIds: OWN_CLOCKS });
-    const where = { isActive: true, AND: [{ OR: [{ title: 'introuvable' }, ...scope.matchedByMember] }, { OR: scope.reachable }, { OR: scope.visible }] };
-    expect(admitted(where)).toEqual(admitted(formerSearchWhere(matchingUserIds)));
+  const searchCases = [[], [PAIR], [VIEWER, PAIR]].flatMap((matchingUserIds) => ['introuvable', 'pair'].map((title) => ({ matchingUserIds, title })));
+
+  it.each(searchCases)('la recherche rend les mêmes conversations (personnes trouvées $matchingUserIds, titre « $title »)', async ({ matchingUserIds, title }) => {
+    const parts = await resolveSearchParts(prisma, { userId: VIEWER, text: { title }, matchingUserIds, ownIds: OWN_CLOCKS });
+    expect(admitted({ isActive: true, OR: parts })).toEqual(admitted(formerSearchWhere(matchingUserIds, title)));
   });
 
   it('le monde contient de quoi se tromper : chaque question admet des conversations et en refuse', () => {
@@ -113,8 +123,8 @@ describe('le périmètre du lecteur, lu par ses participations', () => {
   });
 
   it('rend le rang du lecteur dans chaque conversation de sa liste', async () => {
-    const { where, roleIn } = await resolveListScope(prisma, { userId: VIEWER, ownIds: [] });
-    const served = admitted(where);
+    const { parts, roleIn } = await resolveListScope(prisma, { userId: VIEWER, ownIds: [] });
+    const served = admittedByOne(parts);
     expect(served.map((id) => roleIn.get(id))).toEqual(served.map((id) => (id.includes(`| ${VIEWER} |`) ? 'creator' : 'member')));
   });
 });

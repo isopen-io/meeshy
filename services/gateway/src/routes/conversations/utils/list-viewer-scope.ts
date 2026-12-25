@@ -4,7 +4,7 @@
  */
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { EXTERNAL_CONVERSATION_TYPE } from '@meeshy/shared/types/external-conversation';
-import { conversationIdsWith, idAmong, rolesByConversation } from '../../../services/conversations/memberConversations';
+import { conversationIdsWith, idAmong, idParts, rolesByConversation } from '../../../services/conversations/memberConversations';
 import { viewerRequestClause, type MessageRequestListMode } from '../../../services/messaging/messageRequests';
 import { PARTICIPATION_VIVANTE } from './access-control';
 
@@ -90,19 +90,20 @@ export async function resolvedEmptyDirectVisibility(
   prisma: ScopeReader,
   { userId, conversationIds, ownIds }: { readonly userId: string; readonly conversationIds: readonly string[]; readonly ownIds: readonly string[] },
 ): Promise<Prisma.ConversationWhereInput[]> {
+  const own = ownIds.filter((id) => conversationIds.includes(id));
   const silent = conversationIds.length === 0 ? [] : await prisma.conversation.findMany({
     where: { id: { in: [...conversationIds] }, type: { in: SILENT_TYPES }, firstMessageSentAt: null },
     take: conversationIds.length,
     select: { id: true },
   });
-  if (silent.length === 0) return [...NOT_SILENT, ...namedConversations(ownIds)];
+  if (silent.length === 0) return [...NOT_SILENT, ...namedConversations(own)];
   const silentIds = silent.map((row) => row.id);
   const [created, createdByViewer] = await Promise.all([
     conversationIdsWith(prisma, { conversationId: { in: silentIds }, role: 'creator' }),
     conversationIdsWith(prisma, { conversationId: { in: silentIds }, role: 'creator', userId }),
   ]);
   const shown = silentIds.filter((id) => createdByViewer.includes(id) || !created.includes(id));
-  return [...NOT_SILENT, ...namedConversations([...shown, ...ownIds])];
+  return [...NOT_SILENT, ...namedConversations([...shown, ...own])];
 }
 
 type ListViewer = { readonly userId: string; readonly withUserId?: string; readonly requests?: MessageRequestListMode };
@@ -130,7 +131,8 @@ export const listParticipations = ({ userId, withUserId, requests }: ListViewer)
 });
 
 export type ViewerListScope = {
-  readonly where: Prisma.ConversationWhereInput;
+  /** Des `where` complets et disjoints qui, réunis, font la liste (`idParts`) : au moins un, même vide. */
+  readonly parts: readonly Prisma.ConversationWhereInput[];
   /** Le rang du lecteur dans chaque conversation de sa liste. */
   readonly roleIn: ReadonlyMap<string, string>;
 };
@@ -146,19 +148,25 @@ export async function resolveListScope(
     ...others.map((where) => rolesByConversation(prisma, where)),
   ]);
   const conversationIds = [...roleIn.keys()].filter((id) => otherIds.every((ids) => ids.has(id)));
-  const visible = await resolvedEmptyDirectVisibility(prisma, { userId: viewer.userId, conversationIds, ownIds });
-  return { where: { isActive: true, id: idAmong(conversationIds), OR: visible }, roleIn };
+  const groups = conversationIds.length > 0 ? idParts(conversationIds) : [[]];
+  const parts = await Promise.all(groups.map(async (part) => ({
+    isActive: true,
+    id: idAmong(part),
+    OR: await resolvedEmptyDirectVisibility(prisma, { userId: viewer.userId, conversationIds: part, ownIds }),
+  })));
+  return { parts, roleIn };
 }
 
 /** Les salons qui se trouvent sans en être membre. */
 const OPEN_TYPES = ['public', 'global'];
 
-export type ViewerSearchScope = {
-  /** Où le lecteur a le droit de chercher. */
-  readonly reachable: Prisma.ConversationWhereInput[];
-  /** Les conversations où figure une personne dont le nom correspond : aucune condition quand il n'y en a pas. */
-  readonly matchedByMember: Prisma.ConversationWhereInput[];
-  readonly visible: Prisma.ConversationWhereInput[];
+type SearchRequest = {
+  readonly userId: string;
+  /** Le texte cherché, comparé à la conversation elle-même. */
+  readonly text: Prisma.ConversationWhereInput;
+  /** Les personnes dont le nom correspond. */
+  readonly matchingUserIds: readonly string[];
+  readonly ownIds: readonly string[];
 };
 
 /**
@@ -167,27 +175,32 @@ export type ViewerSearchScope = {
  * supprimée « pour moi » s'y retrouve, et un salon ouvert s'y trouve sans en
  * être membre.
  *
+ * Des `where` qui, réunis, sont la réponse : les salons ouverts par leur texte,
+ * les salons ouverts où siège une personne trouvée, et les conversations du
+ * lecteur. Un salon ouvert dont il est membre peut répondre à deux d'entre eux.
+ *
  * #20209 — la PARTICIPATION VIVANTE : sans elle, un membre EXCLU retrouvait par
  * la recherche la conversation dont il est banni, et son contenu indexé avec.
  */
-export async function resolveSearchScope(
-  prisma: ScopeReader,
-  { userId, matchingUserIds, ownIds }: { readonly userId: string; readonly matchingUserIds: readonly string[]; readonly ownIds: readonly string[] },
-): Promise<ViewerSearchScope> {
-  const mine = await conversationIdsWith(prisma, { userId, ...PARTICIPATION_VIVANTE });
-  const [matched, visible] = await Promise.all([
-    matchingUserIds.length === 0 ? [] : conversationIdsWith(prisma, {
-      userId: { in: [...matchingUserIds] },
-      isActive: true,
-      OR: [...(mine.length > 0 ? [{ conversationId: { in: mine } }] : []), { conversation: { type: { in: OPEN_TYPES } } }],
-    }),
-    resolvedEmptyDirectVisibility(prisma, { userId, conversationIds: mine, ownIds }),
+export async function resolveSearchParts(prisma: ScopeReader, { userId, text, matchingUserIds, ownIds }: SearchRequest): Promise<readonly Prisma.ConversationWhereInput[]> {
+  const open = { type: { in: OPEN_TYPES } };
+  const seats: Prisma.ParticipantWhereInput = { userId: { in: [...matchingUserIds] }, isActive: true };
+  const [mine, matched, matchedInOpen] = await Promise.all([
+    conversationIdsWith(prisma, { userId, ...PARTICIPATION_VIVANTE }),
+    ...(matchingUserIds.length === 0 ? [] : [conversationIdsWith(prisma, seats), conversationIdsWith(prisma, { ...seats, conversation: open })]),
   ]);
-  return {
-    reachable: [{ type: { in: OPEN_TYPES } }, ...namedConversations(mine)],
-    matchedByMember: namedConversations(matched),
-    visible,
-  };
+  const held = new Set(mine);
+  const found = new Set(matched);
+  const foundElsewhere = (matchedInOpen ?? []).filter((id) => !held.has(id));
+  return [
+    { ...open, AND: [text] },
+    ...idParts(foundElsewhere).map((part) => ({ ...open, id: { in: part } })),
+    ...await Promise.all(idParts(mine).map(async (part) => ({
+      id: { in: part },
+      OR: await resolvedEmptyDirectVisibility(prisma, { userId, conversationIds: part, ownIds }),
+      AND: [{ OR: [text, ...namedConversations(part.filter((id) => found.has(id)))] }],
+    }))),
+  ];
 }
 
 /**

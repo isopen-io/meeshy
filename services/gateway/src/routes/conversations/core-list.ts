@@ -20,7 +20,7 @@ import {
 } from '@meeshy/shared/utils/conversation-helpers';
 import { buildLastMessagePreviewTranslations } from './utils/last-message-preview';
 import { loadConversationListActivity } from './utils/list-activity';
-import { loadRankedConversationPage } from './utils/list-rank';
+import { loadRankedConversationPageAcross } from './utils/list-rank';
 import { completeListRows, conversationListRowSelect } from './utils/list-rows';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
 import { loadListEphemeralExpiries, loadListInheritedExpiries } from './utils/list-ephemeral-expiry';
@@ -203,14 +203,13 @@ export function registerConversationListRoute(
         return sendBadRequest(reply, 'Unknown pagination cursor', { code: 'INVALID_CURSOR' });
       }
       // La borne du curseur porte sur le RANG de la ligne (#9026) : elle est posée
-      // par `loadRankedConversationPage`, pas sur `whereClause`.
+      // par `loadRankedConversationPageAcross`, pas sur `filters`.
 
       // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
       // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
       // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
       const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
-      const whereClause: Prisma.ConversationWhereInput = {
-        ...scope.where,
+      const filters: Prisma.ConversationWhereInput = {
         ...(typeFilter ? { type: typeFilter } : {}),
         // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
         AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
@@ -228,13 +227,13 @@ export function registerConversationListRoute(
       if (updatedSince) {
         const sinceDate = new Date(updatedSince);
         if (!isNaN(sinceDate.getTime())) {
-          whereClause.AND = [whereClause.AND ?? [], changedSince(ownClocks, { at: sinceDate })].flat();
+          filters.AND = [filters.AND ?? [], changedSince(ownClocks, { at: sinceDate })].flat();
           isDeltaPage = true;
           deltaSince = sinceDate;
         }
       }
 
-      // Le delta ci-dessus est UPSERT-ONLY : son `whereClause` exige une
+      // Le delta ci-dessus est UPSERT-ONLY : son périmètre exige une
       // conversation `isActive` et un participant actif sans `deletedForMe`,
       // donc une conversation qui SORT de la vue (fermée, quittée, bannie,
       // supprimée-pour-moi depuis un autre appareil) ne revient dans aucune
@@ -263,11 +262,12 @@ export function registerConversationListRoute(
       t0 = performance.now();
       // L'ORDRE est le RANG de la ligne (#9026) — toute activité (réaction, appel, épingle) la remonte pour
       // tous ; une page delta garde `updatedAt asc`. Raisons et fusion des deux flux : `utils/list-rank.ts`.
-      const page = await loadRankedConversationPage({
+      const parts = scope.parts.map((part) => ({ ...part, ...filters }));
+      const page = await loadRankedConversationPageAcross({
         prisma,
         readRows: ({ where, orderBy, skip, take }) =>
           prisma.conversation.findMany({ where, orderBy, skip, take, select: conversationListRowSelect(userId) }),
-        where: whereClause,
+        parts,
         curseur,
         deltaOrder: isDeltaPage,
         limit,
@@ -424,7 +424,7 @@ export function registerConversationListRoute(
       const [totalCount, unreadCountMap, readCursorBoundaries, viewerEngagementByConversation, viewerCapabilitiesOf] = await Promise.all([
         // Count (if requested) - skip when using cursor pagination
         (!beforeCursor && (includeCount || offset === 0))
-          ? prisma.conversation.count({ where: whereClause })
+          ? Promise.all(parts.map((where) => prisma.conversation.count({ where }))).then((counts) => counts.reduce((total, count) => total + count, 0))
           : Promise.resolve(0),
 
         // Unread counts — iter-4: appel direct par userId (2+N queries vs 4×N)

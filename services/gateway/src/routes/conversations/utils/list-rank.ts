@@ -1,4 +1,4 @@
-import type { Prisma } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank';
 import { NO_OWN_CLOCKS, byUpdate, readPageWithOwnClocks, withOwnClock, type OwnClocks } from '../../../services/conversations/ownClock';
 import { outranks, rankStreamByActivity, rankStreamByMessage, type RankedConversationRow } from '../../../services/conversations/highestRanked';
@@ -341,6 +341,37 @@ export async function loadRankedConversationPage<Row extends ListRankRow>(
 
   return pageIds.flatMap((id) => {
     const row = loaded.get(id);
+    return row ? [withOwnClock(row, ownClocks.get(id))] : [];
+  });
+}
+
+const PAGE_KEY_SELECT = { ...LIST_RANK_SELECT, updatedAt: true } as const;
+type PageKey = ListRankRow & { readonly updatedAt: Date };
+
+type PageAcrossRequest<Row extends ListRankRow> = Omit<RankedPageRequest<Row>, 'where' | 'prisma'> & {
+  readonly prisma: Pick<PrismaClient, 'conversation'>;
+  readonly parts: readonly Prisma.ConversationWhereInput[];
+};
+
+/**
+ * La même page, sur une liste lue en PARTS disjointes (`resolveListScope`). Ses
+ * `offset + limit` premières lignes sont parmi les `offset + limit` premières de
+ * chaque part : on fond leurs clés dans l'ordre de la page, puis on lit les seules
+ * lignes retenues.
+ */
+export async function loadRankedConversationPageAcross<Row extends ListRankRow>({ parts, ...request }: PageAcrossRequest<Row>): Promise<Row[]> {
+  if (parts.length === 1) return loadRankedConversationPage({ ...request, where: parts[0] });
+  const { prisma, readRows, curseur, deltaOrder, limit, offset, ownClocks = NO_OWN_CLOCKS } = request;
+  const readKeys = ({ take, ...query }: RowsQuery): Promise<PageKey[]> => prisma.conversation.findMany({ ...query, take, select: PAGE_KEY_SELECT });
+  const keys = await Promise.all(parts.map((where) => loadRankedConversationPage({ ...request, readRows: readKeys, where, offset: 0, limit: offset + limit })));
+  const compare = deltaOrder && curseur.genre === 'absent' ? byUpdate : (a: PageKey, b: PageKey) => (outranks(classable(a), classable(b)) ? -1 : 1);
+  const pageIds = keys.flat().sort(compare).slice(offset, offset + limit).map((key) => key.id);
+  if (pageIds.length === 0) return [];
+
+  const rows = await readRows({ where: { isActive: true, id: { in: pageIds } }, orderBy: { id: 'asc' }, skip: 0, take: pageIds.length });
+  const byRowId = new Map(rows.map((row) => [row.id, row]));
+  return pageIds.flatMap((id) => {
+    const row = byRowId.get(id);
     return row ? [withOwnClock(row, ownClocks.get(id))] : [];
   });
 }
