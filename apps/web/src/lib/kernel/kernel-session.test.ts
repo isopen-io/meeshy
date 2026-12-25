@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle, until, type KernelBench } from '@/test-support/kernel-bench';
+import { depositBox, kernelDepositBench, settled } from '@/test-support/kernel-deposit-bench';
 
 import { createKernelSession } from './kernel-session';
-import type { KernelStateNews } from './kernel-vault';
+import type { KernelStateNews, KernelVault } from './kernel-vault';
 
 const listening = () => {
   const target = new EventTarget();
@@ -91,6 +92,74 @@ describe('la vie du coffre dans l’onglet', () => {
     expect(bench.stateListeners.size).toBe(1);
     exit();
     expect(bench.stateListeners.size).toBe(0);
+  });
+});
+
+describe('« Demander le code à chaque ajout » (#25160)', () => {
+  /** Un coffre dont les clés de dépôt existent, le réglage actif ; et un navigateur dont le module tarde à venir. */
+  const asking = async () => {
+    const { gateway, browser, now, advance } = await kernelDepositBench();
+    const maker = browser().open();
+    await maker.create(CODE, 'alphanumeric');
+    await settled(maker);
+    expect(await maker.setCodeOnAdd(true)).toBeNull();
+    await maker.leave();
+    const page = browser(() => settle(400).then(depositBox));
+    return session({ gateway, now, advance, vault: page.open(), another: page.open });
+  };
+  const isOpen = (vault: KernelVault): boolean => vault.store.getState().phase.kind === 'open';
+
+  test('une garde finie referme le coffre aussitôt : rien en route ne le tient ouvert', async () => {
+    const bench = await asking();
+    const { vault, exit } = bench.kernel.keep();
+    expect(await vault.unlock(CODE)).toEqual({ kind: 'opened' });
+    exit();
+    expect(isOpen(vault)).toBe(false);
+    await until('la session révoquée', () => bench.gateway.sessions.size === 0);
+  });
+
+  test('une garde pendant une autre demande son propre code, sans arrêter la première', async () => {
+    const bench = await asking();
+    const first = bench.kernel.keep();
+    await first.vault.unlock(CODE);
+    const second = bench.kernel.keep();
+    expect([isOpen(first.vault), isOpen(second.vault)]).toEqual([true, false]);
+    second.adding.add([secretFile()], 'u:lea');
+    await settle(20);
+    expect([bench.gateway.items.size, second.adding.store.getState().length]).toEqual([0, 1]);
+    first.adding.add([secretFile({ name: 'premier.pdf' })], 'u:lea');
+    await until('le premier gardé', () => bench.gateway.items.size === 1 && first.adding.store.getState().length === 0);
+    await second.vault.unlock(CODE);
+    await until('le second gardé', () => bench.gateway.items.size === 2);
+    first.exit();
+    expect([isOpen(first.vault), isOpen(second.vault)]).toEqual([false, true]);
+    second.exit();
+    expect(isOpen(second.vault)).toBe(false);
+    await until('les sessions révoquées', () => bench.gateway.sessions.size === 0);
+  });
+
+  test('une garde lancée d’un écran ouvert le demande aussi, et masquer l’onglet la referme', async () => {
+    const bench = await asking();
+    const screen = bench.kernel.enter();
+    await screen.vault.unlock(CODE);
+    const { vault } = bench.kernel.keep();
+    expect([isOpen(screen.vault), isOpen(vault)]).toEqual([true, false]);
+    await vault.unlock(CODE);
+    bench.turn('hidden');
+    expect([isOpen(screen.vault), isOpen(vault)]).toEqual([false, false]);
+  });
+
+  test('un autre compte retire le coffre de chaque garde et vide ce qu’elle attendait', async () => {
+    const bench = await asking();
+    const first = bench.kernel.keep();
+    await first.vault.unlock(CODE);
+    const second = bench.kernel.keep();
+    const incoming = secretFile();
+    second.adding.add([incoming], 'u:lea');
+    bench.become('u:tom');
+    expect([incoming.itemKey(), second.adding.store.getState()]).toEqual([null, []]);
+    expect(await second.vault.unlock(CODE)).toEqual({ kind: 'failed', problem: 'locked' });
+    expect(isOpen(first.vault)).toBe(false);
   });
 });
 

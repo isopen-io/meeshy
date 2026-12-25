@@ -50,7 +50,7 @@ const NOTHING: KernelKeepProgress = { kept: [], incoming: null, problem: null };
  */
 export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly session: KernelSession; readonly owner: string; readonly items: readonly KernelKeepItem[]; readonly onEnd: (end: KernelKeepEnd) => void }): KernelKeepRun {
   const store = createStore<KernelKeepProgress>(() => NOTHING);
-  const { vault, exit } = session.keep();
+  const { vault, adding, exit } = session.keep();
   const life = new AbortController();
   let reading = false;
   let handed = false;
@@ -80,7 +80,7 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     stops.forEach((stop) => stop());
     const { incoming, kept } = store.getState();
     if (incoming !== null) {
-      session.adding.discard(incoming.clientItemId);
+      adding.discard(incoming.clientItemId);
       incoming.release();
     }
     exit();
@@ -104,9 +104,9 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
       if (!isAllowed || !isOpen()) return;
       if (!isReadable(incoming)) return isAlone ? end('needs-code') : undefined;
       handed = true;
-      return session.adding.add([incoming], owner);
+      return adding.add([incoming], owner);
     }
-    const waiting = session.adding.store.getState().find((entry) => entry.incoming === incoming);
+    const waiting = adding.store.getState().find((entry) => entry.incoming === incoming);
     if (waiting?.state.kind === 'failed') return store.setState({ problem: waiting.state.problem });
     if (waiting !== undefined) return;
     handed = false;
@@ -116,7 +116,7 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
   };
 
   const clock = setInterval(vault.tick, 1000);
-  const stops = [vault.store.subscribe(step), session.adding.store.subscribe(step), store.subscribe(step), session.watchAccount(step), () => clearInterval(clock)];
+  const stops = [vault.store.subscribe(step), adding.store.subscribe(step), store.subscribe(step), session.watchAccount(step), () => clearInterval(clock)];
   step();
 
   return {
@@ -129,7 +129,7 @@ export function createKernelKeepRun({ session, owner, items, onEnd }: { readonly
     retry() {
       const { incoming, problem } = store.getState();
       if (problem === null) return;
-      if (incoming !== null && handed) session.adding.retry(incoming.clientItemId);
+      if (incoming !== null && handed) adding.retry(incoming.clientItemId);
       store.setState({ problem: null });
     },
     detach() {

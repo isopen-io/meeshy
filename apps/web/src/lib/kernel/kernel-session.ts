@@ -15,6 +15,8 @@ export type KernelSessionDeps = {
 };
 
 export type KernelHold = { readonly vault: KernelVault; readonly exit: () => void };
+/** `adding` : ce que CETTE garde range, dans le coffre qu'elle tient. */
+export type KernelKeepHold = KernelHold & { readonly adding: KernelAddingQueue };
 
 export type KernelSession = {
   readonly adding: KernelAddingQueue;
@@ -26,8 +28,8 @@ export type KernelSession = {
   watchAccount(listener: (account: string | null) => void): () => void;
   /** L'écran entre : le coffre du compte courant, et la sortie à appeler quand il se démonte. */
   enter(): KernelHold;
-  /** Un lot à garder entre : il n'affiche rien du coffre, et sa sortie ne referme pas celui d'un écran. */
-  keep(): KernelHold;
+  /** Un lot à garder entre : il n'affiche rien du coffre, et sa sortie ne referme pas celui d'un écran. Le code exigé à chaque ajout, il a son propre coffre, fermé. */
+  keep(): KernelKeepHold;
 };
 
 /**
@@ -39,6 +41,8 @@ export type KernelSession = {
 export function createKernelSession(deps: KernelSessionDeps): KernelSession {
   let owner = deps.identity();
   let current: KernelVault | null = null;
+  /** Les gardes qui ne partagent pas le coffre de l'onglet : chacune a le sien, et sa file. */
+  const apart = new Set<{ readonly vault: KernelVault; readonly adding: KernelAddingQueue }>();
   const leftover = createKernelLeftover();
   const listeners = new Set<(account: string | null) => void>();
 
@@ -49,14 +53,21 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     current?.retire();
     current = null;
     adding.clear();
+    apart.forEach((own) => {
+      own.vault.retire();
+      own.adding.clear();
+    });
+    apart.clear();
     leftover.clear();
     [...listeners].forEach((listener) => listener(account));
   };
-  const openVault = (): KernelVault | null => {
-    followAccount();
-    return current !== null && current.store.getState().phase.kind === 'open' ? current : null;
-  };
-  const adding = createKernelAdding(openVault, deps.identity);
+  const queueOf = (vault: () => KernelVault | null): KernelAddingQueue =>
+    createKernelAdding(() => {
+      followAccount();
+      const held = vault();
+      return held?.store.getState().phase.kind === 'open' ? held : null;
+    }, deps.identity);
+  const adding = queueOf(() => current);
   deps.watchIdentity(followAccount);
 
   const vaultNow = (): KernelVault => {
@@ -67,13 +78,12 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
 
   let screens = 0;
   let keeps = 0;
-  const hold = (release: (vault: KernelVault) => void): KernelHold => {
-    const vault = vaultNow();
+  const hold = (vault: KernelVault, queue: KernelAddingQueue, release: () => void): KernelKeepHold => {
     const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());
     const pageHidden = (): void => vault.hidden();
     const stopState = deps.watchState(vault.stateChanged);
     const stopAdding = vault.store.subscribe(({ readable }, before) => {
-      if (readable !== before.readable) void adding.run();
+      if (readable !== before.readable) void queue.run();
     });
     deps.document.addEventListener('visibilitychange', visibility);
     deps.window.addEventListener('pagehide', pageHidden);
@@ -82,6 +92,7 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
     let isHeld = true;
     return {
       vault,
+      adding: queue,
       exit() {
         if (!isHeld) return;
         isHeld = false;
@@ -90,9 +101,20 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
         deps.document.removeEventListener('visibilitychange', visibility);
         deps.window.removeEventListener('pagehide', pageHidden);
         deps.window.removeEventListener('pageshow', visibility);
-        release(vault);
+        release();
       },
     };
+  };
+
+  /** Un code par garde (#25160) : son coffre naît fermé, à côté de celui qu'un écran ou un autre lot tient ouvert, et n'arrête ni l'un ni l'autre. */
+  const keepApart = (): KernelKeepHold => {
+    const vault = deps.createVault();
+    const own = { vault, adding: queueOf(() => vault) };
+    apart.add(own);
+    return hold(vault, own.adding, () => {
+      apart.delete(own);
+      void vault.leave();
+    });
   };
 
   return {
@@ -107,24 +129,27 @@ export function createKernelSession(deps: KernelSessionDeps): KernelSession {
       // Un lot qui finit sans sa feuille tient le coffre ouvert : un écran qui LIT n'en profite pas, il redemande le code.
       if (current !== null && screens === 0 && keeps > 0) void current.leave();
       screens += 1;
-      vaultNow().reads(true);
-      return hold((vault) => {
+      const vault = vaultNow();
+      vault.reads(true);
+      return hold(vault, adding, () => {
         screens -= 1;
         if (screens === 0) vault.reads(false);
         void vault.leave();
       });
     },
     keep() {
+      const shared = vaultNow();
+      if (shared.asksCodeOnAdd()) return keepApart();
       keeps += 1;
-      const held = hold((vault) => {
+      const held = hold(shared, adding, () => {
         keeps -= 1;
-        if (screens + keeps === 0) void vault.leave();
+        if (screens + keeps === 0) void shared.leave();
       });
       return {
-        vault: held.vault,
-        /** Laisse finir les clés de dépôt en route, pour que le prochain ajout ne redemande pas le code ; tout le reste veille encore. */
+        ...held,
+        /** Laisse finir les clés de dépôt en route, pour que le prochain ajout ne redemande pas le code ; tout le reste veille encore. Le code exigé à chaque ajout, rien ne l'attend. */
         exit() {
-          const pending = held.vault.deposits?.settling() ?? null;
+          const pending = shared.asksCodeOnAdd() ? null : (shared.deposits?.settling() ?? null);
           if (pending === null) held.exit();
           else void pending.finally(held.exit);
         },

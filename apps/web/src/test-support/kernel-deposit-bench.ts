@@ -37,7 +37,7 @@ export async function kernelDepositBench(options: Omit<FakeKernelGatewayOptions,
   const now = (): number => clock;
   const gateway = await createFakeKernelGateway({ ...options, now });
   const service = createKernelDepositService(gateway.transport);
-  const browser = (): KernelBrowser => {
+  const browser = (loading: () => Promise<KernelDepositBox> = depositBox): KernelBrowser => {
     const values = new Map<string, string>();
     const storage = { values, getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), removeItem: (key: string) => void values.delete(key) };
     const pins = createKernelDepositPins(() => storage);
@@ -49,9 +49,9 @@ export async function kernelDepositBench(options: Omit<FakeKernelGatewayOptions,
           service: createKernelService({ transport: gateway.transport }),
           opaque: opaqueEngine,
           now,
-          deposits: (host) => createKernelDepositRing({ service, box: depositBox, pins, account: LEA }, host),
+          deposits: (host) => createKernelDepositRing({ service, box: loading, pins, account: LEA }, host),
         }),
-      depositor: createKernelDepositor({ service, box: depositBox, pins, account: LEA, now }),
+      depositor: createKernelDepositor({ service, box: loading, pins, account: LEA, now }),
     };
   };
   return { gateway, browser, now, advance: (ms: number) => void (clock += ms) };
