@@ -1,5 +1,6 @@
 import type { EventEmitter } from 'events';
 import type { TranslationRequest, TranslationResult } from '../zmq-translation';
+import type { TranslationDeadline } from '../zmq-translation/ZmqTranslationClient';
 import type { TranslationSkippedPayload } from '../zmq-translation/types';
 import { UntranslatableRequestError } from '../zmq-translation/ZmqRequestSender';
 import { translationTargetId } from '../zmq-translation/utils/zmq-helpers';
@@ -12,7 +13,7 @@ const logger = enhancedLogger.child({ module: 'MessageTranslationService' });
 const RESPONSE_TIMEOUT_MS = 10_000;
 
 type DirectTranslationClient = Pick<EventEmitter, 'on' | 'removeListener'> & {
-  sendTranslationRequest(request: TranslationRequest): Promise<string>;
+  sendTranslationRequest(request: TranslationRequest, deadline?: TranslationDeadline): Promise<string>;
 };
 
 export type DirectTextTranslationDeps = {
@@ -123,7 +124,7 @@ export async function translateTextDirectly(
       modelType
     };
 
-    const taskId = await deps.zmqClient.sendTranslationRequest(request);
+    const taskId = await deps.zmqClient.sendTranslationRequest(request, { retryEnabled: false, timeoutMs: RESPONSE_TIMEOUT_MS });
     deps.stats.incrementRequestsSent();
     return await awaitResponse(deps.zmqClient, taskId);
   } catch (error) {

@@ -53,6 +53,7 @@ export interface TranslateTextObjectParams {
   targetLanguages: string[];
 }
 
+/** L'échéance d'un appelant qui rend la main : passée, plus rien ne repart en son nom. */
 export type TranslationDeadline = {
   readonly retryEnabled?: boolean;
   readonly timeoutMs?: number;
@@ -776,9 +777,9 @@ export class ZmqTranslationClient extends EventEmitter {
    * ne revient (le translator est probablement mort).
    *
    * Pour les autres opérations Voice API (rapides : status, list, feedback, …),
-   * le retry par défaut (30 s × 4) s'applique.
+   * l'échéance de l'appelant s'applique, sinon le retry par défaut (30 s × 4).
    */
-  async sendVoiceAPIRequest(request: VoiceAPIRequest): Promise<string> {
+  async sendVoiceAPIRequest(request: VoiceAPIRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceAPIRequest(request);
     this.stats.requests_sent++;
 
@@ -795,7 +796,7 @@ export class ZmqTranslationClient extends EventEmitter {
       },
       isLongRunning
         ? { retryEnabled: false, timeoutMs: ZMQ_VOICE_TRANSLATE_DEADMAN_MS }
-        : undefined
+        : deadline
     );
     return taskId;
   }
@@ -803,7 +804,7 @@ export class ZmqTranslationClient extends EventEmitter {
   /**
    * Envoie une requête Voice Profile
    */
-  async sendVoiceProfileRequest(request: VoiceProfileRequest): Promise<string> {
+  async sendVoiceProfileRequest(request: VoiceProfileRequest, deadline?: TranslationDeadline): Promise<string> {
     const taskId = await this.requestSender.sendVoiceProfileRequest(request);
     this.stats.requests_sent++;
     this._registerRequestTimeout(
@@ -814,7 +815,8 @@ export class ZmqTranslationClient extends EventEmitter {
         await this.requestSender.sendVoiceProfileRequest(request, existingTaskId);
         this.stats.requests_sent++;
         return existingTaskId;
-      }
+      },
+      deadline
     );
     return taskId;
   }

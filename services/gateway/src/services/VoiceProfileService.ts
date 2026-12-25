@@ -59,6 +59,8 @@ const STANDARD_PROFILE_EXPIRATION_DAYS = 90;  // 3 months standard
 
 // Response timeout for ZMQ requests
 const ZMQ_RESPONSE_TIMEOUT_MS = 60000;  // 60 seconds
+// Le client oublie la demande juste après nous : l'appelant garde son message, et l'audio ne repart pas.
+const ANALYSIS_DEADLINE = { retryEnabled: false, timeoutMs: ZMQ_RESPONSE_TIMEOUT_MS + 1000 } as const;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TYPES - Re-export from shared + local extensions
@@ -542,7 +544,7 @@ export class VoiceProfileService extends EventEmitter {
         preview_text: request.previewText || request.browserTranscription?.text
       };
 
-      await this.zmqClient.sendVoiceProfileRequest(zmqRequest);
+      await this.zmqClient.sendVoiceProfileRequest(zmqRequest, ANALYSIS_DEADLINE);
 
       // Wait for response
       const response = await this.waitForZmqResponse(requestId) as VoiceProfileAnalyzeResult;
@@ -736,7 +738,7 @@ export class VoiceProfileService extends EventEmitter {
         existing_fingerprint: request.replaceExisting ? undefined : (voiceModel.fingerprint as Record<string, any> || undefined)
       };
 
-      await this.zmqClient.sendVoiceProfileRequest(zmqRequest);
+      await this.zmqClient.sendVoiceProfileRequest(zmqRequest, ANALYSIS_DEADLINE);
 
       // Wait for response
       const response = await this.waitForZmqResponse(requestId) as VoiceProfileAnalyzeResult;
