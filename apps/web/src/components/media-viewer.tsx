@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
@@ -103,6 +103,10 @@ export type MediaViewerProps = {
   readonly onClose: () => void;
   readonly languages: readonly string[];
   readonly displayLanguage?: string;
+  /** La version choisie sur CHAQUE page (#26318) : une pellicule de vocaux feuillette des messages différents. Prime sur `displayLanguage`. */
+  readonly displayLanguageAt?: (index: number) => string | undefined;
+  /** Le geste de traduction du message qui porte ce vocal (#26318), ou `null` : la page n'en offre aucun. */
+  readonly audioTranslationAt?: (index: number) => ReactNode;
   readonly fallbackLanguage: string;
   readonly carrier?: MediaCarrier;
   /** CE MESSAGE EST-IL LE MIEN ? (#7363, W6) — gouverne le rapport
@@ -222,7 +226,9 @@ export default function MediaViewer({
   startIndex,
   onClose,
   languages,
-  displayLanguage,
+  displayLanguage: sharedDisplayLanguage,
+  displayLanguageAt,
+  audioTranslationAt,
   fallbackLanguage,
   carrier,
   scenes,
@@ -256,6 +262,10 @@ export default function MediaViewer({
     const taken = takeSceneOpening(entry.id);
     return taken === null ? null : { itemId: entry.id, opening: taken };
   });
+  const displayedOn = (at: number): { readonly displayLanguage?: string } => {
+    const displayLanguage = displayLanguageAt === undefined ? sharedDisplayLanguage : displayLanguageAt(at);
+    return displayLanguage === undefined ? {} : { displayLanguage };
+  };
   const [presentation, setPresentation] = useState<StagePresentation>(CARDED_STAGE);
   const [zoomedId, setZoomedId] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -790,7 +800,8 @@ export default function MediaViewer({
                       onPlayingChange={(playing) => {
                         if (i === index) setAudioPlaying(playing);
                       }}
-                      {...(displayLanguage !== undefined ? { displayLanguage } : {})}
+                      {...displayedOn(i)}
+                      {...(audioTranslationAt !== undefined ? { translation: audioTranslationAt(i) } : {})}
                       {...(deps !== undefined ? { deps } : {})}
                     />
                   </Suspense>
@@ -824,7 +835,7 @@ export default function MediaViewer({
                     isMine={isMineAt?.(i) ?? isMine}
                     language={language}
                     onZoomChange={(zoomed) => setZoomedId(zoomed ? attachment.id : null)}
-                    {...(displayLanguage !== undefined ? { displayLanguage } : {})}
+                    {...displayedOn(i)}
                     {...(deps !== undefined ? { deps } : {})}
                   />
                 )}

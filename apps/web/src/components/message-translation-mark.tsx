@@ -48,14 +48,14 @@ export function useMessageTranslation(params: { readonly message: Message; reado
  * sous un message. Un toucher montre l'autre version ; un appui long ouvre la
  * feuille. `members` : la suite de messages dont cette rangée porte l'action.
  */
-export function MessageTranslationMark({ translation, message, members }: { readonly translation: MessageTranslation; readonly message: Message; readonly members?: readonly string[] | undefined }) {
+export function MessageTranslationMark({ translation, message, members, onMedia = false }: { readonly translation: MessageTranslation; readonly message: Message; readonly members?: readonly string[] | undefined; readonly onMedia?: boolean }) {
   const { host, action } = translation;
   const isShowingOriginal = action.action === 'translate';
   const isPending = action.action === 'translate' && action.state === 'pending';
   const words = translationMarkWords(currentInterfaceLanguage(), action);
   return (
     <MeeshyTranslationMark
-      className="message-translation"
+      className={`message-translation${onMedia ? ' translation-on-brand' : ''}`}
       isShowingOriginal={isShowingOriginal}
       words={words}
       isPending={isPending}
