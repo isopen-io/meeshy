@@ -8,7 +8,7 @@ extension MessageRecord {
     }
 
     /// L'instant où cette ligne quitte l'appareil (`MeeshyMessage.leavesAt`).
-    public var leavesAt: Date? { lifetime?.counted(from: deliveredToAllAt).endsAt }
+    public var leavesAt: Date? { lifetime?.endsAt }
 
     /// Une flamme a sa propre fin, qui se voit et emporte ses réponses.
     var isFlame: Bool {
@@ -41,7 +41,7 @@ extension MessageRecord {
 
     /// En privé, la commune n'est servie qu'une fois la réception connue du
     /// serveur : l'appareil qui vient de recevoir la compte lui-même, pour que
-    /// le message parte à l'heure hors ligne aussi. Le mien attend l'autre.
+    /// le message parte à l'heure hors ligne aussi. Le mien attend la date servie.
     func countingLifetime(readBy readerId: String?, now: Date = Date()) -> MessageRecord {
         guard let lifetime, leavesAt == nil, let readerId, senderId != readerId else { return self }
         var next = self

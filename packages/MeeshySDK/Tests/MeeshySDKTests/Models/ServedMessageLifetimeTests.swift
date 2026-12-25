@@ -30,11 +30,10 @@ struct ServedMessageLifetimeTests {
         #expect(try Self.lifetime().hasEnded(at: Self.sent.addingTimeInterval(10 * 365 * 86_400)) == false)
     }
 
-    @Test("tant que la commune n'est pas servie, l'échéance se compte depuis la réception")
+    @Test("tant que la commune n'est pas servie, un message reçu compte depuis sa réception")
     func countsFromTheReception() throws {
         let received = Self.sent.addingTimeInterval(120)
         #expect(try Self.lifetime().counted(from: received).endsAt == received.addingTimeInterval(3_600))
-        #expect(try Self.lifetime().counted(from: nil).endsAt == nil)
         let served = Self.sent.addingTimeInterval(600)
         #expect(try Self.lifetime(endsAt: served).counted(from: received).endsAt == served, "une échéance servie ne se recompte pas")
     }

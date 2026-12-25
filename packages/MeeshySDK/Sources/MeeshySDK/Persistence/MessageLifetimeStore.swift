@@ -52,13 +52,8 @@ public struct MessageLifetimeStore: Sendable {
 
     /// La plus proche des échéances que la base connaît, passées comprises.
     public func nextDeadline() async throws -> Date? {
-        try await persistence.dbWriter.read { db -> Date? in
-            let served = try Date.fetchOne(db, sql: "SELECT MIN(lifetimeEndsAt) FROM messages WHERE lifetimeSeconds IS NOT NULL")
-            let counted = try Row.fetchAll(db, sql: """
-                SELECT lifetimeSeconds, lifetimeEndsAt, deliveredToAllAt FROM messages
-                WHERE lifetimeSeconds IS NOT NULL AND lifetimeEndsAt IS NULL AND deliveredToAllAt IS NOT NULL
-                """).compactMap(Self.leavesAt).min()
-            return [served, counted].compactMap { $0 }.min()
+        try await persistence.dbWriter.read { db in
+            try Date.fetchOne(db, sql: "SELECT MIN(lifetimeEndsAt) FROM messages WHERE lifetimeSeconds IS NOT NULL")
         }
     }
 
@@ -76,19 +71,10 @@ public struct MessageLifetimeStore: Sendable {
 
     private static func lapsed(at now: Date, in db: Database) throws -> [DepartedMessage] {
         try Row.fetchAll(db, sql: """
-            SELECT localId, serverId, conversationId, lifetimeSeconds, lifetimeEndsAt, deliveredToAllAt FROM messages
-            WHERE lifetimeSeconds IS NOT NULL
-            AND (lifetimeEndsAt <= ? OR (lifetimeEndsAt IS NULL AND deliveredToAllAt IS NOT NULL))
-            """, arguments: [now])
-            .filter { row in leavesAt(row).map { $0 <= now } ?? false }
-            .prefix(batch)
+            SELECT localId, serverId, conversationId FROM messages
+            WHERE lifetimeSeconds IS NOT NULL AND lifetimeEndsAt <= ? LIMIT ?
+            """, arguments: [now, batch])
             .map { DepartedMessage(localId: $0["localId"], serverId: $0["serverId"], conversationId: $0["conversationId"]) }
-    }
-
-    /// `MessageRecord.leavesAt`, sans décoder la ligne entière.
-    private static func leavesAt(_ row: Row) -> Date? {
-        ServedMessageLifetime(seconds: row["lifetimeSeconds"], endsAt: row["lifetimeEndsAt"])?
-            .counted(from: row["deliveredToAllAt"]).endsAt
     }
 
     /// Les réponses à ces messages (leurs identifiants locaux ET serveur)

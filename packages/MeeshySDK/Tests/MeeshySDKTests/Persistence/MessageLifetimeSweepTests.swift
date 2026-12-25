@@ -51,18 +51,18 @@ final class MessageLifetimeSweepTests: XCTestCase {
         XCTAssertEqual(left, ["m-ancien", "m-vivant"])
     }
 
-    func test_sweep_myMessageTheOtherHasReceived_leavesOneLifetimeLater() async throws {
+    /// Une date tue veut dire « en attente » ou « tu n'as pas à le savoir » : mon message ne part que sur la date servie.
+    func test_sweep_myMessageWithoutAServedDate_staysEvenOnceReceived() async throws {
         let (store, _, queue) = try makeSUT()
         var received = row("m-recu")
-        received.deliveredToAllAt = Self.now.addingTimeInterval(-Self.hour)
-        var recent = row("m-recent")
-        recent.deliveredToAllAt = Self.now.addingTimeInterval(-Self.hour + 1)
-        try await seed([received, recent, row("m-attendu")], in: queue)
+        received.deliveredToAllAt = Self.now.addingTimeInterval(-2 * Self.hour)
+        try await seed([received, row("m-attendu"), row("m-date", endsIn: 0)], in: queue)
 
-        try await store.sweep(now: Self.now)
+        let departed = try await store.sweep(now: Self.now)
 
+        XCTAssertEqual(departed.map(\.localId), ["m-date"])
         let left = try await held(in: queue)
-        XCTAssertEqual(left, ["m-attendu", "m-recent"], "personne ne l'a encore reçu : il attend")
+        XCTAssertEqual(left, ["m-attendu", "m-recu"])
     }
 
     func test_sweep_aMessageAlreadyWithdrawn_leavesNoRowBehind() async throws {
@@ -153,18 +153,18 @@ final class MessageLifetimeSweepTests: XCTestCase {
 
     // MARK: - Le prochain réveil
 
-    func test_nextDeadline_isTheNearest_servedOrCounted() async throws {
+    func test_nextDeadline_isTheNearestKnownDate_neverAnEstimate() async throws {
         let (store, _, queue) = try makeSUT()
         var mine = row("m-mien")
         mine.deliveredToAllAt = Self.now.addingTimeInterval(-Self.hour + 120)
         try await seed([row("m-servi", endsIn: 300), mine, row("m-attendu")], in: queue)
 
-        let counted = try await store.nextDeadline()
-        XCTAssertEqual(counted, Self.now.addingTimeInterval(120))
+        let served = try await store.nextDeadline()
+        XCTAssertEqual(served, Self.now.addingTimeInterval(300))
 
         try await seed([row("m-proche", endsIn: 30)], in: queue)
-        let served = try await store.nextDeadline()
-        XCTAssertEqual(served, Self.now.addingTimeInterval(30))
+        let nearest = try await store.nextDeadline()
+        XCTAssertEqual(nearest, Self.now.addingTimeInterval(30))
     }
 
     func test_nextDeadline_withoutAnyLifetime_isNil() async throws {

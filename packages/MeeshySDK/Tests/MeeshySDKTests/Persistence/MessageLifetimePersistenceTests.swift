@@ -91,13 +91,15 @@ final class MessageLifetimePersistenceTests: XCTestCase {
         XCTAssertEqual(try message(in: actor).leavesAt, counted)
     }
 
-    func test_upsert_myAwaitedMessage_waitsForTheOtherThenCounts() async throws {
+    /// L'autre peut taire ses accusés : l'auteur attend la date servie, il ne l'estime jamais depuis la réception.
+    func test_upsert_myAwaitedMessage_neverEstimatesItsEnd() async throws {
         let (actor, _) = try makeSUT()
-        let awaited = #","lifetimeSeconds":3600,"lifetimeEndsAt":null"#
-        try await actor.upsertFromAPIMessages([payload(sender: Self.reader, extra: awaited)])
+        let received = #","lifetimeSeconds":3600,"deliveredToAllAt":"2026-12-24T12:00:00.000Z","lifetimeEndsAt":"#
+        try await actor.upsertFromAPIMessages([payload(sender: Self.reader, extra: received + "null")])
+        XCTAssertNil(try actor.messages(for: Self.conversationId, limit: 5).first?.leavesAt)
         XCTAssertNil(try message(in: actor).leavesAt)
 
-        try await actor.upsertFromAPIMessages([payload(sender: Self.reader, extra: awaited + #","deliveredToAllAt":"2026-12-24T12:00:00.000Z""#)])
+        try await actor.upsertFromAPIMessages([payload(sender: Self.reader, extra: received + #""2026-12-24T13:00:00.000Z""#)])
         XCTAssertEqual(try message(in: actor).leavesAt, WireDate.date(from: "2026-12-24T13:00:00.000Z"))
     }
 

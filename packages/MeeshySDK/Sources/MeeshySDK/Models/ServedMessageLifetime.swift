@@ -9,7 +9,8 @@ import Foundation
 public struct ServedMessageLifetime: Codable, Sendable, Equatable {
     /// La durée gravée à l'envoi, en secondes.
     public let seconds: Int
-    /// L'échéance commune ; `nil` : en privé, une réception est attendue.
+    /// L'échéance commune ; `nil` : en privé, une réception est attendue, ou
+    /// l'autre n'a pas laissé voir la sienne à l'auteur.
     public let endsAt: Date?
 
     public init?(seconds: Int?, endsAt: Date?) {
@@ -26,10 +27,10 @@ public struct ServedMessageLifetime: Codable, Sendable, Equatable {
         endsAt.map { $0 <= now } ?? false
     }
 
-    /// Tant que l'échéance commune n'est pas servie, l'appareil la compte depuis
-    /// la réception : la mienne pour un message reçu, celle de l'autre pour le mien.
-    public func counted(from reception: Date?) -> ServedMessageLifetime {
-        guard endsAt == nil, let reception else { return self }
+    /// Tant que l'échéance commune n'est pas servie, l'appareil qui REÇOIT la
+    /// compte depuis sa réception. Un auteur attend la date du serveur.
+    public func counted(from reception: Date) -> ServedMessageLifetime {
+        guard endsAt == nil else { return self }
         return ServedMessageLifetime(span: seconds, endsAt: reception.addingTimeInterval(TimeInterval(seconds)))
     }
 

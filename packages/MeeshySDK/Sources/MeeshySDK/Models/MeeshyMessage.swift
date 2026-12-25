@@ -126,9 +126,9 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
 
     /// La durée de vie de la conversation, gravée à l'envoi (#26334).
     public var lifetime: ServedMessageLifetime?
-    /// L'instant où ce message quitte l'appareil : l'échéance commune, ou celle
-    /// que la réception de l'autre fait courir tant qu'elle n'est pas servie.
-    public var leavesAt: Date? { lifetime?.counted(from: deliveredToAllAt).endsAt }
+    /// L'instant où ce message quitte l'appareil. `nil` n'est jamais une date à
+    /// estimer : une réception est attendue, ou le serveur ne la dit pas à l'auteur.
+    public var leavesAt: Date? { lifetime?.endsAt }
 
     /// Indicateur Bring d'un texte ordinaire (`metadata.kind == "bring"`, #26042) : l'app affiche sa phrase dans la
     /// langue du lecteur. Un message modifié ou supprimé n'en porte plus, y compris quand il l'est en mémoire.
