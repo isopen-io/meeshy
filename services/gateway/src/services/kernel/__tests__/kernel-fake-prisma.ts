@@ -144,8 +144,8 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
   const client = {
     ...tables,
     /** Seule commande brute du Kernel : lire les index d'une collection. */
-    async $runCommandRaw({ listIndexes }: { listIndexes: string }): Promise<unknown> {
-      const firstBatch = (uniques[listIndexes] ?? []).map((fields) => ({ key: Object.fromEntries(fields.map((field) => [field, 1])), unique: true }));
+    async $runCommandRaw({ listIndexes }: Record<string, unknown>): Promise<unknown> {
+      const firstBatch = (uniques[String(listIndexes)] ?? []).map((fields) => ({ key: Object.fromEntries(fields.map((field) => [field, 1])), unique: true }));
       return { cursor: { firstBatch }, ok: 1 };
     },
     async $transaction<T>(run: (tx: typeof tables) => Promise<T>): Promise<T> {
