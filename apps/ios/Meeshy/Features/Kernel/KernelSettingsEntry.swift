@@ -49,7 +49,7 @@ struct KernelSettingsEntry: View {
 struct KernelSettingsSheet: View {
     /// Montée par UIKit (`KernelOpenPresenter`), la feuille se referme par lui.
     var onClose: (() -> Void)?
-    @StateObject private var model = KernelVaultModel()
+    @StateObject private var model = KernelVaultModel.forNewScreen()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -59,7 +59,7 @@ struct KernelSettingsSheet: View {
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
-        .onDisappear { model.leave() }
+        .onDisappear { KernelLingering.shared.hostClosed(model) }
     }
 
     private func close() {

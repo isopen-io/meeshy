@@ -494,7 +494,7 @@ struct SourcesJoinControl: View {
 /// l'onglet d'où l'on venait, sans fermer le panneau.
 struct MyKernelPage: View {
     let onKernelPick: @MainActor (KernelPickEvent) -> Void
-    @StateObject private var kernel = KernelVaultModel()
+    @StateObject private var kernel = KernelVaultModel.forNewScreen()
     @Environment(\.composerPanelReturn) private var panelReturn
 
     /// Choisir : chaque pièce envoyée est annoncée, déchiffrée en mémoire, puis remise à l'hôte.
@@ -504,13 +504,13 @@ struct MyKernelPage: View {
 
     var body: some View {
         KernelRootView(model: kernel, mode: Self.mode(onKernelPick: onKernelPick), onLeave: leave)
-            .modifier(KernelLeavesWithThePage { Task { await kernel.lock() } })
+            .modifier(KernelLeavesWithThePage { if !KernelLingering.shared.holds(kernel) { Task { await kernel.lock() } } })
             .frame(maxHeight: .infinity)
-            .onDisappear { kernel.leave() }
+            .onDisappear { KernelLingering.shared.hostClosed(kernel) }
     }
 
     private func leave() {
-        kernel.leave()
+        KernelLingering.shared.hostClosed(kernel)
         panelReturn?()
     }
 }

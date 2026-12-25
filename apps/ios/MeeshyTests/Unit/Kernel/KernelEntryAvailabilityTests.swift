@@ -67,7 +67,7 @@ final class SourcesKernelTabAvailabilityTests: XCTestCase {
 
     func test_theSpaceSheet_holdsOnlyTheVaultOfTheMyKernelPage() throws {
         let sheet = try Self.kernelSource("SourcesSheet.swift")
-        XCTAssertEqual(sheet.components(separatedBy: "KernelVaultModel()").count - 1, 1,
+        XCTAssertEqual(sheet.components(separatedBy: "KernelVaultModel.forNewScreen()").count - 1, 1,
                        "seul MyKernelPage tient un coffre : la source .kernel de l'espace est morte")
     }
 

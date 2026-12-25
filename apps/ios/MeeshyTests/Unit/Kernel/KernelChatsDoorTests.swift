@@ -1,0 +1,184 @@
+import Combine
+import CryptoKit
+import XCTest
+@testable import Meeshy
+import MeeshySDK
+
+/// #26056 — d'un message gardé à sa conversation : le Kernel se referme, tout de suite ou après le délai réglé.
+@MainActor
+final class KernelChatsDoorTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_000)
+
+    // MARK: - Le délai
+
+    func test_theStay_isImmediateByDefault_andKeptPerAccount() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "kernel.stay.tests.\(UUID().uuidString)"))
+        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .none)
+
+        KernelStay.fiveMinutes.store(for: "a", in: defaults)
+
+        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .fiveMinutes)
+        XCTAssertEqual(KernelStay.stored(for: "b", in: defaults), .none, "le réglage d'un compte ne vaut pas pour un autre")
+        XCTAssertEqual(KernelStay.stored(for: nil, in: defaults), .none)
+    }
+
+    func test_theStay_neverOutlivesTheServerSession() {
+        XCTAssertLessThanOrEqual(KernelStay.allCases.map(\.rawValue).max() ?? 0, 15 * 60)
+    }
+
+    // MARK: - Sortir vers les Chats
+
+    func test_leavingWithoutStay_closesAtOnce() async throws {
+        let (model, service) = try await openedModel()
+        let lingering = makeLingering()
+
+        lingering.leave(model, stay: .none, now: now)
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertFalse(model.isReadable(.image))
+        XCTAssertNil(lingering.resume(now: now))
+        await model.leave().value
+        await assertRevoked(service)
+    }
+
+    func test_leavingWithAStay_theNextScreenResumesOnce_withoutCode() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+
+        lingering.leave(model, stay: .oneMinute, now: now)
+        lingering.hostClosed(model)
+
+        XCTAssertTrue(model.isOpen, "l'écran qui se ferme ne referme pas un Kernel tenu")
+        XCTAssertIdentical(lingering.resume(now: now.addingTimeInterval(59)), model)
+        XCTAssertNil(lingering.resume(now: now.addingTimeInterval(59)), "un seul écran le reprend")
+        lingering.hostClosed(model)
+        XCTAssertFalse(model.isOpen, "repris, il se referme avec son écran comme un autre")
+    }
+
+    func test_onceTheStayIsOver_theKernelAsksForItsCode() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .oneMinute, now: now)
+
+        XCTAssertNil(lingering.resume(now: now.addingTimeInterval(60)))
+        XCTAssertFalse(model.isOpen)
+    }
+
+    func test_theBackground_closesAHeldKernelAtOnce() async throws {
+        let (model, _) = try await openedModel()
+        let center = NotificationCenter()
+        let lingering = makeLingering(center: center)
+        lingering.leave(model, stay: .fifteenMinutes, now: now)
+
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertFalse(lingering.holds(model))
+    }
+
+    func test_anotherAccount_closesAHeldKernel() async throws {
+        let accounts = CurrentValueSubject<String?, Never>("a")
+        let (model, _) = try await openedModel(account: { "a" })
+        let lingering = makeLingering(accounts: accounts.eraseToAnyPublisher())
+        lingering.leave(model, stay: .fifteenMinutes, now: now)
+
+        accounts.send("b")
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertNil(lingering.resume(now: now))
+    }
+
+    func test_aLockFromAnotherDevice_closesAHeldKernel() async throws {
+        let (model, _) = try await openedModel()
+        let center = NotificationCenter()
+        let lingering = makeLingering(center: center)
+        lingering.leave(model, stay: .fifteenMinutes, now: now)
+
+        center.post(name: .kernelStateChanged, object: KernelStateEvent(reason: "locked", epoch: 1, at: now))
+
+        XCTAssertFalse(model.isOpen)
+    }
+
+    func test_signingOut_revokesAHeldKernelBeforeTheTokenGoes() async throws {
+        let (model, service) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .fifteenMinutes, now: now)
+
+        await lingering.drop()?.value
+
+        XCTAssertFalse(model.isOpen)
+        await assertRevoked(service)
+    }
+
+    // MARK: - La conversation existe-t-elle encore ?
+
+    func test_aKnownConversation_opensWithoutAsking() async {
+        var asked = 0
+        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in asked += 1 })
+
+        let answer = await door.answer(for: "c1")
+
+        XCTAssertEqual(answer, .reachable)
+        XCTAssertEqual(asked, 0)
+    }
+
+    func test_onlyTheGatewaySaysAConversationIsGone() async {
+        let refusals: [(Error, KernelChatsDoor.Answer)] = [
+            (MeeshyError.rejected(APIRejection(statusCode: 404, message: "x", isGatewayEnvelope: true)), .gone),
+            (MeeshyError.forbidden(reason: nil, body: nil), .gone),
+            (MeeshyError.rejected(APIRejection(statusCode: 404, message: "x")), .unreachable),
+            (MeeshyError.server(statusCode: 502, message: "x"), .unreachable),
+            (URLError(.notConnectedToInternet), .unreachable),
+        ]
+        for (error, expected) in refusals {
+            let answer = await KernelChatsDoor(known: { _ in false }, ask: { _ in throw error }).answer(for: "c1")
+            XCTAssertEqual(answer, expected, "\(error)")
+        }
+    }
+
+    func test_aRefusal_isSaid_andAReachableConversationSaysNothing() {
+        XCTAssertNil(KernelChatsCopy.refusal(.reachable))
+        XCTAssertNotNil(KernelChatsCopy.refusal(.gone))
+        XCTAssertNotEqual(KernelChatsCopy.refusal(.gone), KernelChatsCopy.refusal(.unreachable))
+    }
+
+    func test_opening_aimsAtTheOriginalMessage() {
+        let center = NotificationCenter()
+        var place: TranslationRequestLedger.Place?
+        let token = center.addObserver(forName: .meeshyOpenTranslatedContent, object: nil, queue: nil) {
+            place = $0.object as? TranslationRequestLedger.Place
+        }
+        defer { center.removeObserver(token) }
+
+        KernelChatsDoor.open(KernelKeptOrigin(conversationId: "c1", messageId: "m1", wasE2EE: false), center: center)
+
+        XCTAssertEqual(place, .message(conversationId: "c1", messageId: "m1"))
+    }
+
+    // MARK: - Fabrique
+
+    private func makeLingering(center: NotificationCenter = NotificationCenter(),
+                               accounts: AnyPublisher<String?, Never>? = nil) -> KernelLingering {
+        KernelLingering(center: center, accounts: accounts ?? Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil)
+    }
+
+    private func openedModel(account: @escaping @MainActor () -> String? = { "a" }) async throws -> (KernelVaultModel, MockKernelService) {
+        let exportKey = Data((0..<64).map { UInt8($0) })
+        let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3),
+                                        grant: try KernelPanelLockTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(),
+                                                                              ownCode: [], target: "VAULT"))
+        let model = KernelVaultModel(service: service, opaque: MockKernelOpaque(exportKey: exportKey.base64URLEncodedKernel()),
+                                     backgroundTasks: RecordingBackgroundTasks(), account: account)
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+        XCTAssertEqual(outcome, .opened)
+        return (model, service)
+    }
+
+    private func assertRevoked(_ service: MockKernelService, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<200 {
+            if await !service.lockedSessions.isEmpty { return }
+            await Task.yield()
+        }
+        XCTFail("la session du serveur doit être révoquée", file: file, line: line)
+    }
+}

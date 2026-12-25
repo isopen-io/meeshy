@@ -3,7 +3,7 @@ import MeeshyUI
 import SwiftUI
 
 /// Un message gardé, en entier (#26055), sans rien demander au serveur d'où il vient : l'original peut avoir disparu, la
-/// copie se lit. Aucun lien vers la conversation (#26056).
+/// copie se lit. « Voir dans la conversation » (#26056) est le seul geste qui la cherche, et sort du Kernel.
 struct KernelKeptReaderView: View {
     @ObservedObject var model: KernelVaultModel
     let entry: KernelKeptEntry
@@ -12,6 +12,7 @@ struct KernelKeptReaderView: View {
     @State private var attempt = 0
     @State private var confirmsDelete = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.kernelHostLeave) private var hostLeave
 
     var body: some View {
         NavigationStack {
@@ -44,9 +45,12 @@ struct KernelKeptReaderView: View {
         switch opening {
         case .opened(let contents):
             ScrollView {
-                KernelKeptMessageView(message: contents.message, bytes: { try await model.bytes(of: contents.message.pieces[$0], in: contents, progress: $1) },
-                                      languages: KernelVaultModel.readerLanguages)
-                    .padding(MeeshySpacing.lg)
+                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                    KernelKeptMessageView(message: contents.message, bytes: { try await model.bytes(of: contents.message.pieces[$0], in: contents, progress: $1) },
+                                          languages: KernelVaultModel.readerLanguages)
+                    KernelOpenConversationButton(origin: contents.message.ref) { goToChats(contents.message.ref) }
+                }
+                .padding(MeeshySpacing.lg)
             }
         case .newer, .link:
             MeeshyStateBlock(kind: .empty, title: KernelKeptCopy.newer, primary: close, art: .none)
@@ -62,6 +66,14 @@ struct KernelKeptReaderView: View {
 
     private var close: MeeshyStateBlockAction {
         MeeshyStateBlockAction(title: String(localized: "kernel.close", defaultValue: "Fermer")) { dismiss() }
+    }
+
+    /// Le Kernel se referme (ou reste tenu le temps réglé) AVANT que la conversation ne s'ouvre.
+    private func goToChats(_ origin: KernelKeptOrigin) {
+        KernelLingering.shared.leave(model, stay: .stored(for: model.account()))
+        dismiss()
+        hostLeave?()
+        KernelChatsDoor.open(origin)
     }
 
     private func open() async {

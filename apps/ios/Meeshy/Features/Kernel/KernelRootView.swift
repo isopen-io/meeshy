@@ -25,6 +25,7 @@ struct KernelRootView: View {
 
     var body: some View {
         content
+            .environment(\.kernelHostLeave, onLeave)
             .task { await model.refresh() }
             .adaptiveOnChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
             // Le serveur a changé l'état (pause, destruction, code changé) : on oublie les clés.
