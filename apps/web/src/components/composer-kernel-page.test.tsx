@@ -84,7 +84,17 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(bar?.textContent).toContain('La copie sort du Kernel : elle n’est plus protégée. Le serveur Meeshy pourra la lire.');
     expect(bar?.textContent).toContain('Joindre (2)');
     expect(s.joined).toEqual([]);
+    const [, sea] = [...s.bench.gateway.items.values()];
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    s.bench.gateway.answer(`/api/v1/me/kernel/items/${sea?.id}/parts/0`, async () => {
+      await held;
+      return { status: 200, body: sea?.parts.get(0) ?? new Uint8Array() };
+    });
     await s.press('[data-kernel-action="export"]');
+    const staged = (): string => [...s.host.querySelectorAll('[data-kernel-staged]')].map(({ textContent }) => textContent?.replace(/\s/g, '')).join(' ');
+    await s.until('la première prête, la seconde en route', () => staged() === 'plage.jpg100% mer.jpg0%');
+    release();
     await s.until('deux pièces', () => s.joined.length === 2);
     expect(s.joined.map(({ name, type, text, mark }) => [name, type, text, mark.memoryOnly, mark.sourceKey?.startsWith('kernel:')])).toEqual([
       ['plage.jpg', 'image/jpeg', 'sable', true, true],

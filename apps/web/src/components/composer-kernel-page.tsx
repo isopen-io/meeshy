@@ -12,8 +12,9 @@ import type { PendingMark } from '@/lib/send/attachments';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel/kernel-gate';
-import { GridCell, KernelTabs, RowCell, useFolderVisit } from './kernel/kernel-home';
-import { INK_2, problemText, TAB_NAMES, useKernelText } from './kernel/kernel-parts';
+import { GridCell, KernelTabs, RowCell, Thumbnail, useFolderVisit } from './kernel/kernel-home';
+import { CARD, INK_2, problemText, TAB_NAMES, useKernelText } from './kernel/kernel-parts';
+import { NextPage, useKernelWindow } from './kernel/kernel-paging';
 import { KernelThreshold, useKernelThreshold } from './kernel/kernel-threshold';
 
 export type KernelPageProps = {
@@ -117,6 +118,7 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
   const send = async (): Promise<void> => {
     if (await join(chosen)) setChosen([]);
   };
+  const { shown: windowed, more } = useKernelWindow(entries, tab);
   const Cell = isGrid(tab) ? GridCell : RowCell;
   return (
     <div className="grid content-start gap-3">
@@ -133,33 +135,55 @@ function Pick({ vault, attached, onJoin, onLeave }: Pick<KernelPageProps, 'attac
           {isListing ? <MeeshyProgressRing label={text.say(TAB_NAMES[tab])} diameter={40} tint={{ solid: 'var(--accent)' }} /> : text.say('kernel.category.empty')}
         </div>
       ) : (
-        <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
-          {entries.map((entry) => (
+        <>
+          <div className={isGrid(tab) ? 'grid grid-cols-4 gap-1.5 sm:grid-cols-6' : 'grid gap-2'}>
+          {windowed.map((entry) => (
             <Cell key={entry.id} entry={entry} selected={attached.includes(keyOf(entry)) || chosen.some(({ id }) => id === entry.id)} onPress={() => press(entry)} />
           ))}
         </div>
+        {more === null ? null : <NextPage key={windowed.length} isLoading={false} onReach={more} />}
+        </>
       )}
-      {chosen.length === 0 ? null : <ExportBar count={chosen.length} fraction={preparing === null ? null : (chosen.findIndex(({ id }) => id === preparing.id) + preparing.fraction) / chosen.length} onSend={() => void send()} />}
+      {chosen.length === 0 ? null : <ExportBar chosen={chosen} preparing={preparing} onSend={() => void send()} />}
     </div>
   );
 }
 
-/** S7, une fois par lot : la copie sort du Kernel, et on sait qui pourra la lire avant de toucher « Joindre ». */
-function ExportBar({ count, fraction, onSend }: { readonly count: number; readonly fraction: number | null; readonly onSend: () => void }) {
+/** Une pièce du lot : sa vignette, et le pourcentage de sa préparation dès que le lot part. */
+function Staged({ entry, fraction }: { readonly entry: KernelEntry; readonly fraction: number | null }) {
   const text = useKernelText();
-  const label = text.say('kernel.web.space.join', count);
+  const percent = new Intl.NumberFormat(text.language, { style: 'percent' }).format(fraction ?? 0);
+  return (
+    <li data-kernel-staged={entry.id} className="kernel-thumb relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-field" style={{ ...CARD, ...INK_2 }}>
+      <Thumbnail entry={entry} />
+      <span className="sr-only">{entry.manifest.name}</span>
+      {fraction === null ? null : (
+        <span className="absolute inset-0 grid place-items-center text-chip font-bold tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
+          {percent}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** S7, une fois par lot : la copie sort du Kernel, et on sait qui pourra la lire avant de toucher « Joindre ». */
+function ExportBar({ chosen, preparing, onSend }: { readonly chosen: readonly KernelEntry[]; readonly preparing: Preparing | null; readonly onSend: () => void }) {
+  const text = useKernelText();
+  const reading = chosen.findIndex(({ id }) => id === preparing?.id);
+  const fractionOf = (index: number): number | null => (preparing === null ? null : index < reading ? 1 : index === reading ? preparing.fraction : 0);
   return (
     <div data-kernel-export className="sticky bottom-0 grid justify-items-center gap-2 rounded-card p-3 text-center" style={{ backgroundColor: 'var(--color-ios-surface)' }}>
+      <ul className="flex max-w-full gap-2 overflow-x-auto">
+        {chosen.map((entry, index) => (
+          <Staged key={entry.id} entry={entry} fraction={fractionOf(index)} />
+        ))}
+      </ul>
       <p className="text-caption" style={INK_2}>
         {`${text.say('kernel.export.warning')} ${text.say('kernel.web.exportReadable')}`}
       </p>
-      {fraction === null ? (
-        <ActionButton onClick={onSend} data={{ 'data-kernel-action': 'export' }}>
-          {label}
-        </ActionButton>
-      ) : (
-        <MeeshyProgressRing progress={fraction} label={label} diameter={44} tint={{ solid: 'var(--accent)' }} />
-      )}
+      <ActionButton onClick={onSend} disabled={preparing !== null} data={{ 'data-kernel-action': 'export' }}>
+        {text.say('kernel.web.space.join', chosen.length)}
+      </ActionButton>
     </div>
   );
 }

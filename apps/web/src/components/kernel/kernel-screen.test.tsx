@@ -205,6 +205,19 @@ describe('dedans', () => {
     expect(s.bench.gateway.items.size).toBe(0);
   });
 
+  test('un clic droit ouvre la sélection en cochant l’élément, un toucher en coche un autre (#24423)', async () => {
+    const s = await opened();
+    await act(async () => s.session.adding.add([secretFile({ name: 'a.pdf' }), secretFile({ name: 'b.pdf' })], 'u:lea'));
+    await s.press('[data-kernel-tab="DOCUMENT"]');
+    await s.until('deux fichiers', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    const [first, second] = [...s.host.querySelectorAll('[data-kernel-entry]')];
+    await act(async () => void first?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
+    expect([...s.host.querySelectorAll('[aria-pressed="true"]')]).toEqual([first]);
+    expect(s.host.querySelector('[data-kernel-viewer]')).toBeNull();
+    await mounter.click(second as HTMLElement);
+    expect(s.host.querySelectorAll('[aria-pressed="true"]').length).toBe(2);
+  });
+
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {
     const live = new Set<string>();
     const { createObjectURL, revokeObjectURL } = URL;

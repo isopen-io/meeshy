@@ -17,7 +17,8 @@ import type { fetchPiece } from '@/lib/media/save-piece';
 import type { PendingMark } from '@/lib/send/attachments';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
-import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, TextButton, useKernelText } from './kernel/kernel-parts';
+import { CARD, FOCUS, HeaderButton, INK_2, KernelTextProvider, useKernelText } from './kernel/kernel-parts';
+import { NextPage } from './kernel/kernel-paging';
 
 export type OwnMediaDeps = {
   readonly client: QueryClient;
@@ -150,27 +151,6 @@ function MeeshyPage(props: PageProps & { readonly canKeep: boolean }) {
         </div>
       )}
       {scenes.hasNextPage ? <NextPage isLoading={scenes.isFetchingNextPage} onReach={() => void scenes.fetchNextPage()} /> : null}
-    </div>
-  );
-}
-
-/** La suite se demande quand la fin de la grille paraît ; le bouton reste pour le clavier et les navigateurs sans observateur. */
-function NextPage({ isLoading, onReach }: { readonly isLoading: boolean; readonly onReach: () => void }) {
-  const text = useKernelText();
-  const ref = useRef<HTMLDivElement>(null);
-  const latest = useRef(onReach);
-  latest.current = onReach;
-  useEffect(() => {
-    if (isLoading || ref.current === null || typeof IntersectionObserver === 'undefined') return;
-    const watcher = new IntersectionObserver((seen) => seen.some(({ isIntersecting }) => isIntersecting) && latest.current());
-    watcher.observe(ref.current);
-    return () => watcher.disconnect();
-  }, [isLoading]);
-  return (
-    <div ref={ref} data-scene-end className="grid justify-items-center">
-      <TextButton disabled={isLoading} onClick={onReach} data="scene-more">
-        {text.say('kernel.web.space.more')}
-      </TextButton>
     </div>
   );
 }
