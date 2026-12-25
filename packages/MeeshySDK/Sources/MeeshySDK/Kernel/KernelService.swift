@@ -1,5 +1,6 @@
 import Foundation
 import MeeshyCore
+import os
 
 // MARK: - Contrat OPAQUE
 
@@ -242,14 +243,20 @@ public final class KernelService: KernelServiceProviding {
     private let api: APIClient
     let network: URLSession
     private let capabilities: GatewayCapabilityMemory
+    private let openings: KernelOpenings
     // Construits à l'usage : JSONEncoder / JSONDecoder ne sont pas Sendable.
     private var encoder: JSONEncoder { MeeshyCoders.encoder(.api) }
     private var decoder: JSONDecoder { MeeshyCoders.decoder(.api) }
 
-    public init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+    public convenience init(api: APIClient = .shared, capabilities: GatewayCapabilityMemory = .shared) {
+        self.init(api: api, capabilities: capabilities, openings: .shared)
+    }
+
+    init(api: APIClient, capabilities: GatewayCapabilityMemory, openings: KernelOpenings) {
         self.api = api
         network = Self.uncached(api.urlSession)
         self.capabilities = capabilities
+        self.openings = openings
     }
 
     /// La session de l'app, sans son cache : ni l'état du Kernel, ni un manifeste ou une part, même scellés, ne s'écrivent sur
@@ -420,8 +427,10 @@ public final class KernelService: KernelServiceProviding {
         let body = SetupFinishBody(registrationRecord: proposal.registrationRecord, wrappedMasterKey: proposal.wrappedMasterKey,
                                    categories: proposal.categories, origin: origin, epoch: proposal.epoch, proof: proof,
                                    codeKind: proposal.codeKind)
-        let data = try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body)
-        return try decode(KernelSessionGrant.self, data)
+        // Un coffre neuf n'a aucune session à refermer, mais la sienne compte : l'ouverture suivante ne la coupe pas.
+        return try await openings.opening { _ in
+            try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelSetupFinish, method: "POST", json: body))
+        }
     }
 
     // MARK: Ouverture
@@ -438,8 +447,21 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func unlockFinish(loginId: String, finishLoginRequest: String, session: String?) async throws -> KernelSessionGrant {
-        let data = try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: ["loginId": loginId, "finishLoginRequest": finishLoginRequest], session: session)
-        return try decode(KernelSessionGrant.self, data)
+        // Ouvrir un dossier se fait sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+        guard session == nil else { return try await finishUnlock(loginId, finishLoginRequest, first: false, session: session) }
+        return try await openings.opening { try await finishUnlock(loginId, finishLoginRequest, first: $0, session: nil) }
+    }
+
+    private func finishUnlock(_ loginId: String, _ finishLoginRequest: String, first: Bool, session: String?) async throws -> KernelSessionGrant {
+        let body = UnlockFinishBody(loginId: loginId, finishLoginRequest: finishLoginRequest, firstSinceLaunch: first ? true : nil)
+        return try decode(KernelSessionGrant.self, try await send(MeEndpoint.kernelUnlockFinish, method: "POST", json: body, session: session))
+    }
+
+    struct UnlockFinishBody: Encodable {
+        let loginId: String
+        let finishLoginRequest: String
+        /// Absent hors de la première ouverture : une passerelle d'avant #22782 l'ignore.
+        let firstSinceLaunch: Bool?
     }
 
     /// Le code est faux (vu localement) : l'échec est compté tout de suite. Rend toujours une erreur typée.
@@ -455,7 +477,14 @@ public final class KernelService: KernelServiceProviding {
     }
 
     public func lock(session: String) async {
-        _ = try? await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        do {
+            _ = try await send(MeEndpoint.kernelLock, method: "POST", json: [String: String](), session: session)
+        } catch KernelServiceError.sessionRequired {
+            // Déjà éteinte côté serveur.
+        } catch {
+            openings.recordUnrevoked()
+            Logger.network.error("Session Kernel non révoquée, elle s'éteindra en 15 min : \(String(describing: error), privacy: .public)")
+        }
     }
 
     // MARK: Codes
