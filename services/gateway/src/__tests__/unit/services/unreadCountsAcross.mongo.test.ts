@@ -34,7 +34,7 @@ describeWithMongod('le non-lu de plusieurs conversations, par lot', () => {
     const { counts, complete } = await measureUnreadCounts(prisma, conversationId, [one]);
     return { conversationId, count: counts.get(one.id) ?? 0, complete };
   };
-  const sorted = (rows: ReadonlyArray<{ readonly conversationId: string }>) =>
+  const sorted = <T extends { readonly conversationId: string }>(rows: readonly T[]): readonly T[] =>
     [...rows].sort((a, b) => a.conversationId.localeCompare(b.conversationId));
 
   beforeAll(async () => {
@@ -82,7 +82,7 @@ describeWithMongod('le non-lu de plusieurs conversations, par lot', () => {
     const grouped = await measureUnreadCountsAcross(prisma, cases());
 
     expect(sorted(grouped)).toEqual(await Promise.all(cases().map(alone)));
-    expect(sorted(grouped).map((row) => (row as { count: number }).count)).toEqual([2, 0, 2, 1, 1, 3, 260, 1, 0]);
+    expect(sorted(grouped).map((row) => row.count)).toEqual([2, 0, 2, 1, 1, 3, 260, 1, 0]);
   });
 
   it('ne lit que les messages au-dessus de chaque plancher', async () => {

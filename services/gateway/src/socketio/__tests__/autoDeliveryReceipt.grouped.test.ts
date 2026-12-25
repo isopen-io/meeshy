@@ -23,7 +23,7 @@ const deliver = async ({ grouped }: { grouped: (participantIds: readonly string[
     flights.now -= 1;
     return 1;
   });
-  const markReceivedTogether = jest.fn(async ({ participantIds }: { participantIds: readonly string[] }) => grouped(participantIds));
+  const markReceivedTogether = jest.fn(async ({ participantIds }: { conversationId: string; messageId: string; participantIds: readonly string[] }) => grouped(participantIds));
   const emit = jest.fn();
   const room = { to: () => room, emit };
   await autoDeliverToOnlineRecipients(
