@@ -17,6 +17,13 @@ final class CommunityDetailMenuEntryTests: XCTestCase {
         XCTAssertEqual(CommunityDetailMenuEntry.entries(isCreator: false, isMember: false, mayReport: true), [.report])
     }
 
+    /// L'action de l'hôte se lit avant ce qui retire ou signale, et suffit à faire exister le menu.
+    func test_entries_lActionDeLHote_precedeLesGestesDestructeurs() {
+        XCTAssertEqual(CommunityDetailMenuEntry.entries(isCreator: true, isMember: true, mayReport: true, hasHostAction: true), [.settings, .host])
+        XCTAssertEqual(CommunityDetailMenuEntry.entries(isCreator: false, isMember: true, mayReport: true, hasHostAction: true), [.host, .leave, .report])
+        XCTAssertEqual(CommunityDetailMenuEntry.entries(isCreator: false, isMember: false, mayReport: false, hasHostAction: true), [.host])
+    }
+
     func test_entries_sansSignalementOffert_unVisiteurNAAucunMenu() {
         XCTAssertTrue(CommunityDetailMenuEntry.entries(isCreator: false, isMember: false, mayReport: false).isEmpty)
     }
