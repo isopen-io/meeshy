@@ -353,7 +353,6 @@ export const PORTES_NON_JUGEABLES_GELEES: ReadonlyArray<string> = [
   'routes/reactions.ts#prédicat/source-ambigue:1',
   'services/MentionService.ts#clause/where-illisible:0',
   'services/MentionService.ts#prédicat/source-ambigue:0',
-  'services/ReactionService.ts#clause/where-illisible:0',
   'services/ReactionService.ts#prédicat/source-ambigue:0',
   'services/ReactionService.ts#prédicat/source-ambigue:1',
   'services/calls/callSessionReadAccess.ts#prédicat/source-introuvable:0',
