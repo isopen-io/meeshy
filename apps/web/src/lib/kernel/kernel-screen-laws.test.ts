@@ -71,6 +71,16 @@ describe('la création guidée', () => {
     expect(play([{ type: 'created', remaining: new Map([['VIDEO', '482915']]) }], creating)).toMatchObject({ step: 'pending', code: '' });
   });
 
+  test('des codes de dossier oubliés se nomment, jamais en silence, et rien ne les tient plus', () => {
+    const chosen = play([...TO_CATEGORIES, { type: 'folder', category: 'VIDEO' }, { type: 'continue' }, { type: 'folder-code', code: '482915' }, { type: 'folder-confirm', code: '482915' }]);
+    const unposed = { ...NEW_SETUP, step: 'unposed' as const, unposed: ['VIDEO' as const] };
+    expect(play([{ type: 'created-but-locked' }], chosen)).toEqual(unposed);
+    const pending = play([{ type: 'created', remaining: new Map([['VIDEO', '482915']]) }], chosen);
+    expect(play([{ type: 'left' }], pending)).toEqual(unposed);
+    expect(play([{ type: 'left' }, { type: 'done' }], unposed)).toEqual(NEW_SETUP);
+    expect(play([{ type: 'created-but-locked' }], play([...TO_CATEGORIES, { type: 'skip-categories' }]))).toEqual(NEW_SETUP);
+  });
+
   test('le retour ramène à l’étape d’avant, le code gardé en saisie', () => {
     const confirming = play(TO_CONFIRM);
     expect(play([{ type: 'back' }], confirming)).toMatchObject({ step: 'code', draft: CODE });

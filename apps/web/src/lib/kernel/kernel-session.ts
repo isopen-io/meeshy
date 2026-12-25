@@ -15,6 +15,8 @@ export type KernelSessionDeps = {
 
 export type KernelSession = {
   readonly adding: KernelAddingQueue;
+  /** Le compte connecté maintenant : à relever au geste, et à remettre avec ce qu'on garde (`adding.add`). */
+  account(): string | null;
   /** L'écran entre : le coffre du compte courant, et la sortie à appeler quand il se démonte. */
   enter(): { readonly vault: KernelVault; readonly exit: () => void };
 };
@@ -22,30 +24,37 @@ export type KernelSession = {
 /**
  * La vie du coffre dans l'onglet (#24420) : un seul par compte, et quatre choses le referment sur-le-champ, session
  * serveur comprise — quitter l'écran, masquer l'onglet, fermer la page, changer de compte. Une page rendue par le cache
- * arrière revient donc fermée.
+ * arrière revient donc fermée. Au changement de compte, la file se vide qu'un coffre existe ou non, et l'ancien coffre est
+ * RETIRÉ : un écran qui le tiendrait encore ne peut plus rien en ouvrir.
  */
 export function createKernelSession(deps: KernelSessionDeps): KernelSession {
-  let current: { readonly owner: string | null; readonly vault: KernelVault } | null = null;
-  const adding = createKernelAdding(() => (current !== null && current.vault.store.getState().phase.kind === 'open' ? current.vault : null));
+  let owner = deps.identity();
+  let current: KernelVault | null = null;
 
-  const drop = (): void => {
-    void current?.vault.leave();
+  const followAccount = (): void => {
+    const account = deps.identity();
+    if (account === owner) return;
+    owner = account;
+    current?.retire();
     current = null;
     adding.clear();
   };
-  deps.watchIdentity(() => {
-    if (current !== null && current.owner !== deps.identity()) drop();
-  });
+  const openVault = (): KernelVault | null => {
+    followAccount();
+    return current !== null && current.store.getState().phase.kind === 'open' ? current : null;
+  };
+  const adding = createKernelAdding(openVault, deps.identity);
+  deps.watchIdentity(followAccount);
 
   const vaultNow = (): KernelVault => {
-    const owner = deps.identity();
-    if (current !== null && current.owner !== owner) drop();
-    current ??= { owner, vault: deps.createVault() };
-    return current.vault;
+    followAccount();
+    current ??= deps.createVault();
+    return current;
   };
 
   return {
     adding,
+    account: deps.identity,
     enter() {
       const vault = vaultNow();
       const visibility = (): void => (deps.document.visibilityState === 'hidden' ? vault.hidden() : vault.shown());

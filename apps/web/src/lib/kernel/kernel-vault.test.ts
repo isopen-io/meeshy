@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
 
 import { phaseOf } from './kernel-laws';
+import { shownType } from './kernel-library';
 import type { KernelVault } from './kernel-vault';
 import { decodeStatus } from './kernel-wire';
 import { opaqueEngine } from './opaque-engine';
@@ -351,4 +352,10 @@ test('sortir termine le moteur OPAQUE : la mémoire où le code a transité part
   const { vault } = await kernelBench({ opaque: { ...opaqueEngine, close: () => void (closed += 1) } });
   await vault.leave();
   expect(closed).toBe(1);
+});
+
+test('un contenu déchiffré ne garde son type que s’il est une image, une vidéo ou un son ; le SVG et le HTML n’ont pas le leur', () => {
+  expect(['image/png', 'video/mp4', 'audio/x-m4a'].map(shownType)).toEqual(['image/png', 'video/mp4', 'audio/x-m4a']);
+  const active = ['image/svg+xml', 'IMAGE/SVG', 'text/html', 'application/pdf', 'application/xhtml+xml', 'image/png;text/html', 'image/png\ntext/html', ''];
+  expect(new Set(active.map(shownType))).toEqual(new Set(['application/octet-stream']));
 });

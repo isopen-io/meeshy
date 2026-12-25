@@ -70,10 +70,11 @@ const jsonOf = (body: Uint8Array): unknown => {
 const dataOf = (response: KernelResponse): unknown => fieldsOf(jsonOf(response.body)).data;
 const isOk = ({ status }: KernelResponse): boolean => status >= 200 && status < 300;
 
-export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings }): KernelService {
+export function createKernelService(params: { readonly transport: KernelTransport; readonly availability?: KernelAvailability; readonly openings?: KernelOpenings; /** Le compte au nom de qui ces appels parlent. */ readonly account?: string | null }): KernelService {
   const { transport } = params;
   const availability = params.availability ?? createKernelAvailability();
   const openings = params.openings ?? createKernelOpenings();
+  const account = params.account ?? null;
 
   const refuse = (response: KernelResponse, request: KernelRequest): never => {
     throw new KernelRefused(refusalOf(response.status, jsonOf(response.body), { erasing: request.path === meEndpoints.kernelDestroy }));
@@ -85,14 +86,21 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     return isOk(response) ? response : refuse(response, request);
   };
 
-  const post = async (path: string, json: Readonly<Record<string, unknown>>, session?: string | null): Promise<unknown> =>
-    dataOf(await send({ method: 'POST', path, json, ...(session === undefined ? {} : { session }) }));
+  const post = async (path: string, json: Readonly<Record<string, unknown>>, session?: string | null, keepalive = false): Promise<unknown> =>
+    dataOf(await send({ method: 'POST', path, json, ...(session === undefined ? {} : { session }), ...(keepalive ? { keepalive: true } : {}) }));
 
-  /** Seule une route ABSENTE dispense de l'essai : une panne passagère, elle, arrête tout. */
+  /**
+   * Seule une route ABSENTE dispense de l'essai : une panne passagère, elle, arrête tout. Et une passerelle qui a déjà
+   * répondu à un essai ne peut plus prétendre l'ignorer : ce serait faire poser un code que rien n'a essayé.
+   */
   const trial = async (path: string, json: Readonly<Record<string, unknown>>, session?: string): Promise<KernelCodeTrial | null> => {
     const request: KernelRequest = { method: 'POST', path, json, ...(session === undefined ? {} : { session }) };
     const response = await transport(request);
-    if (isRouteAbsent(response.status, response.status === 404 ? jsonOf(response.body) : null)) return null;
+    if (isRouteAbsent(response.status, response.status === 404 ? jsonOf(response.body) : null)) {
+      if (availability.knowsTrial()) throw new KernelRefused({ kind: 'server', status: 404 });
+      return null;
+    }
+    availability.learnTrial();
     return isOk(response) ? decodeTrial(dataOf(response)) : refuse(response, request);
   };
 
@@ -117,16 +125,19 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     },
     setupTrial: (proposal, startLoginRequest) => trial(meEndpoints.kernelSetupTrial, { ...wireProposal(proposal), startLoginRequest }),
     setupFinish: (proposal, origin, proof) =>
-      openings.opening(async (first) => decodeGrant(await post(meEndpoints.kernelSetupFinish, { ...wireProposal(proposal), origin, ...(proof === null ? {} : { proof }), ...withFirst(first) }))),
+      openings.opening(account, async (first) => decodeGrant(await post(meEndpoints.kernelSetupFinish, { ...wireProposal(proposal), origin, ...(proof === null ? {} : { proof }), ...withFirst(first) }, undefined, true))),
     async unlockStart(target, startLoginRequest, session) {
-      const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session));
+      const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, true));
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
-    unlockFinish: (loginId, finishLoginRequest, session) =>
-      openings.opening(async (first) => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first) }, session))),
+    unlockFinish: (loginId, finishLoginRequest, session) => {
+      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first) }, session, true));
+      // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
+      return session === null ? openings.opening(account, finish) : finish(false);
+    },
     async unlockAbort(loginId) {
       try {
-        await post(meEndpoints.kernelUnlockAbort, { loginId });
+        await post(meEndpoints.kernelUnlockAbort, { loginId }, undefined, true);
         return { kind: 'server', status: 200 };
       } catch (error) {
         return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };

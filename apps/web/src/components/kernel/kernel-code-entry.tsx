@@ -10,6 +10,7 @@ import type { KernelCodeKind } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { CARD, FOCUS, INK, INK_2, TextButton, useKernelText } from './kernel-parts';
+import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 /** Le dernier point se remplit sous les yeux avant que le code parte. */
 const LAST_DOT_MS = 140;
@@ -120,6 +121,7 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
   const id = useId();
   const [code, setCode] = useState('');
   useEffect(() => setCode(''), [refusals]);
+  useForgetWhenHidden(() => setCode(''));
   const tooShort = [...code].length < minimum;
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -132,7 +134,7 @@ function CodeField({ busy = false, refusals = 0, minimum = PIN_LENGTH, label, de
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <PasswordInput id={id} autoComplete="off" value={code} onValue={setCode} placeholder={text.say('kernel.pin.placeholder')} describedBy={describedBy} className="w-full rounded-field px-4 text-body focus-visible:outline-2" style={FIELD} />
+      <PasswordInput id={id} autoComplete="one-time-code" value={code} onValue={setCode} placeholder={text.say('kernel.pin.placeholder')} describedBy={describedBy} className="w-full rounded-field px-4 text-body focus-visible:outline-2" style={FIELD} />
       <ActionButton type="submit" busy={busy} disabled={busy || tooShort}>
         {submitLabel ?? text.say('kernel.pin.submit')}
       </ActionButton>

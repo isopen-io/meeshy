@@ -1,7 +1,7 @@
 import { codePasses, codeRejection, type KernelCodeRejection } from './kernel-code-rules';
 import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeKind } from './kernel-wire';
 
-export type SetupStep = 'welcome' | 'kind' | 'code' | 'confirm' | 'consent' | 'categories' | 'folder-code' | 'folder-confirm' | 'creating' | 'interrupted' | 'pending' | 'ready';
+export type SetupStep = 'welcome' | 'kind' | 'code' | 'confirm' | 'consent' | 'categories' | 'folder-code' | 'folder-confirm' | 'creating' | 'interrupted' | 'pending' | 'unposed' | 'ready';
 
 /** La création guidée, mêmes étapes et mêmes retours que `KernelSetupFlow` d'iOS. Les codes n'y vivent que le temps de créer. */
 export type KernelSetup = {
@@ -16,6 +16,8 @@ export type KernelSetup = {
   readonly chosen: readonly KernelCategory[];
   readonly folderDraft: string;
   readonly folderCodes: ReadonlyMap<KernelCategory, string>;
+  /** Les dossiers dont le code choisi n'a pas été posé, et n'est plus tenu : l'écran le dit. */
+  readonly unposed: readonly KernelCategory[];
   /** La création a pu aboutir sans qu'on le sache : on ne dit pas « rien n'a été créé ». */
   readonly unconfirmed: boolean;
 };
@@ -35,6 +37,7 @@ export const NEW_SETUP: KernelSetup = {
   chosen: [],
   folderDraft: '',
   folderCodes: new Map(),
+  unposed: [],
   unconfirmed: false,
 };
 
@@ -55,6 +58,8 @@ export type SetupEvent =
   | { readonly type: 'left' }
   | { readonly type: 'retry' }
   | { readonly type: 'created'; readonly remaining: ReadonlyMap<KernelCategory, string> }
+  /** Créé, mais refermé avant de poser les codes de dossier. */
+  | { readonly type: 'created-but-locked' }
   | { readonly type: 'not-created'; readonly unconfirmed: boolean }
   | { readonly type: 'done' };
 
@@ -89,7 +94,10 @@ const back = (setup: KernelSetup): KernelSetup => {
 };
 
 /** Une fois la création partie, quitter la page ne la défait pas : le coffre s'en charge. */
-const survivesLeaving = ({ step }: KernelSetup): boolean => step === 'creating' || step === 'pending' || step === 'ready';
+const survivesLeaving = ({ step }: KernelSetup): boolean => step === 'creating' || step === 'unposed' || step === 'ready';
+
+/** Les codes de dossier s'oublient, jamais en silence : on garde le nom des dossiers qui restent sous le code du Kernel. */
+const forgetFolderCodes = ({ folderCodes }: KernelSetup): KernelSetup => (folderCodes.size === 0 ? NEW_SETUP : { ...NEW_SETUP, step: 'unposed', unposed: [...folderCodes.keys()] });
 
 export function setupReducer(setup: KernelSetup, event: SetupEvent): KernelSetup {
   switch (event.type) {
@@ -125,7 +133,10 @@ export function setupReducer(setup: KernelSetup, event: SetupEvent): KernelSetup
     case 'back':
       return back(setup);
     case 'left':
+      if (setup.step === 'pending') return forgetFolderCodes(setup);
       return survivesLeaving(setup) ? setup : NEW_SETUP;
+    case 'created-but-locked':
+      return forgetFolderCodes(setup);
     case 'retry':
       return { ...setup, step: 'creating' };
     case 'created':

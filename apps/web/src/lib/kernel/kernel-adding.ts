@@ -7,6 +7,8 @@ import type { KernelVault } from './kernel-vault';
 /** Un fichier de l'appareil à ranger : il attend, il part, ou il a échoué et le DIT (N11). */
 export type KernelAdding = {
   readonly incoming: KernelIncoming;
+  /** Le compte qui l'a remis : le coffre d'un autre ne le range jamais. */
+  readonly owner: string;
   readonly state: { readonly kind: 'waiting' } | { readonly kind: 'sending'; readonly fraction: number } | { readonly kind: 'failed'; readonly problem: KernelProblem };
 };
 
@@ -14,8 +16,9 @@ export type KernelAdding = {
  * Ce qu'on a choisi de garder et qui ne l'est pas encore. La file survit au verrouillage — sur un téléphone, choisir un
  * fichier masque l'onglet, donc referme le coffre — et ne tient que des références à des fichiers de l'appareil, jamais un
  * contenu sorti du Kernel. Un échec garde l'élément : le reprendre repart de la MÊME instance, donc sans doublon.
+ * Chaque élément porte son compte, et ne se range que sous lui.
  */
-export function createKernelAdding(vault: () => KernelVault | null) {
+export function createKernelAdding(vault: () => KernelVault | null, identity: () => string | null) {
   const store: StoreApi<readonly KernelAdding[]> = createStore<readonly KernelAdding[]>(() => []);
   let running = false;
 
@@ -28,7 +31,7 @@ export function createKernelAdding(vault: () => KernelVault | null) {
   };
 
   /** Un dossier à code propre encore fermé garde ses fichiers en attente : l'écran demande son code. */
-  const ready = (open: KernelVault): KernelAdding | undefined => store.getState().find(({ incoming, state }) => state.kind === 'waiting' && open.isReadable(incoming.category));
+  const ready = (open: KernelVault): KernelAdding | undefined => store.getState().find(({ incoming, owner, state }) => owner === identity() && state.kind === 'waiting' && open.isReadable(incoming.category));
 
   const run = async (): Promise<void> => {
     if (running) return;
@@ -51,8 +54,10 @@ export function createKernelAdding(vault: () => KernelVault | null) {
   return {
     store,
     run,
-    add(incoming: readonly KernelIncoming[]): void {
-      store.setState((list) => [...list, ...incoming.map((entry): KernelAdding => ({ incoming: entry, state: { kind: 'waiting' } }))], true);
+    /** `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien. */
+    add(incoming: readonly KernelIncoming[], owner: string | null): void {
+      if (owner === null || owner !== identity()) return incoming.forEach((entry) => entry.release());
+      store.setState((list) => [...list, ...incoming.map((entry): KernelAdding => ({ incoming: entry, owner, state: { kind: 'waiting' } }))], true);
       void run();
     },
     retry(id: string): void {

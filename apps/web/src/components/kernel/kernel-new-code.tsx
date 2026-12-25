@@ -10,6 +10,7 @@ import { ActionButton } from '@/routes/link-page-parts';
 
 import { CARD, INK, INK_2, useKernelText } from './kernel-parts';
 import { CodeEntry } from './kernel-code-entry';
+import { useForgetWhenHidden } from './use-forget-when-hidden';
 
 const RULES: Readonly<Record<KernelCodeRule, KernelKey>> = {
   length: 'kernel.setup.rule.length',
@@ -62,6 +63,7 @@ function AlphanumericCode({ names, initial = '', submitLabel, onSubmit }: NewCod
   const id = useId();
   const rulesId = useId();
   const [code, setCode] = useState(initial);
+  useForgetWhenHidden(() => setCode(''));
   const passes = codePasses(code, 'alphanumeric', names);
   const submit = (event: FormEvent): void => {
     event.preventDefault();
@@ -74,7 +76,7 @@ function AlphanumericCode({ names, initial = '', submitLabel, onSubmit }: NewCod
       <label htmlFor={id} className="sr-only">
         {text.say('kernel.setup.code.title')}
       </label>
-      <PasswordInput id={id} autoComplete="off" value={code} onValue={setCode} placeholder={text.say('kernel.setup.code.placeholder')} describedBy={rulesId} className="w-full rounded-field px-4 text-body focus-visible:outline-2" style={{ minHeight: 52, ...INK, ...CARD, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', outlineColor: 'var(--color-ios-brand)' }} />
+      <PasswordInput id={id} autoComplete="one-time-code" value={code} onValue={setCode} placeholder={text.say('kernel.setup.code.placeholder')} describedBy={rulesId} className="w-full rounded-field px-4 text-body focus-visible:outline-2" style={{ minHeight: 52, ...INK, ...CARD, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', outlineColor: 'var(--color-ios-brand)' }} />
       <Strength level={codeStrength(code, 'alphanumeric', names)} />
       <ul id={rulesId} className="grid gap-2">
         {codeChecklist(code, 'alphanumeric', names).map(({ rule, met }) => (

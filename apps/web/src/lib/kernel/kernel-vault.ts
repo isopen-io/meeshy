@@ -54,6 +54,8 @@ export type KernelVault = {
   /** Clés et clair effacés AVANT le retour, session serveur révoquée dans la foulée. */
   leave(): Promise<void>;
   lock(): Promise<void>;
+  /** Le compte a changé : ce coffre se referme et ne se rouvrira plus, quel que soit l'écran qui le tient encore. */
+  retire(): void;
   hidden(): void;
   shown(): void;
   stateChanged(news: KernelStateNews | null): void;
@@ -115,6 +117,9 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   const echoes = createOwnEchoes();
   const grace = createCategoryGrace();
   let isAway = false;
+  let isRetired = false;
+  let settling = 0;
+  let mustCloseOpaque = false;
   let working = 0;
   let lastRead = 0;
 
@@ -134,6 +139,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   /** Une réponse doublée par une lecture plus récente ne s'applique pas : elle rendrait l'état d'avant une création. */
   const refresh = async (): Promise<void> => {
+    if (isRetired) return;
     const read = ++lastRead;
     // Hors d'une page sûre (http), le navigateur ne chiffre pas : le Kernel n'existe pas.
     if (globalThis.crypto?.subtle === undefined) return patch({ phase: { kind: 'unavailable' } });
@@ -156,12 +162,27 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const revoke = (token: string): Promise<void> => service.lock(token).catch(() => undefined);
 
+  /** Un code envoyé se conclut d'abord : couper son calcul laisserait chez la passerelle une ouverture interrompue, comptée. */
+  const closeOpaque = (): void => {
+    mustCloseOpaque = settling > 0;
+    if (!mustCloseOpaque) opaque.close();
+  };
+  const settled = async <T>(work: () => Promise<T>): Promise<T> => {
+    settling += 1;
+    try {
+      return await work();
+    } finally {
+      settling -= 1;
+      if (settling === 0 && mustCloseOpaque) closeOpaque();
+    }
+  };
+
   /** Efface toute clé et tout manifeste déchiffré ; rend le jeton à révoquer. */
   const forgetKeys = (): string | null => {
     const token = ring.forget();
     grace.reset();
     library.forget();
-    opaque.close();
+    closeOpaque();
     store.setState(({ phase }) => ({ readable: [], expiresAt: null, library: EMPTY_LIBRARY, phase: phase.kind === 'open' ? { kind: 'loading' } : phase }));
     return token;
   };
@@ -218,7 +239,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
   });
 
   const adopt = (startedAt: number, grant: KernelGrant, keys: KernelKeys): boolean => {
-    const adoption = isAway ? null : ring.adopt(startedAt, { token: grant.sessionToken, expiresAt: grant.expiresAt }, keys);
+    const adoption = isAway || isRetired ? null : ring.adopt(startedAt, { token: grant.sessionToken, expiresAt: grant.expiresAt }, keys);
     eraseKeys(keys);
     if (adoption === null) return false;
     if (adoption.previous !== null) void revoke(adoption.previous);
@@ -246,7 +267,7 @@ export function createKernelVault(params: { readonly service: KernelService; rea
 
   const create = (code: string, codeKind: KernelCodeKind): Promise<KernelCreateOutcome> =>
     busy(async () => {
-      if (isAway) return 'failed';
+      if (isAway || isRetired) return 'failed';
       const startedAt = ring.epoch();
       const keys: KernelKeys = { masterKey: randomKey(), categories: new Map(KERNEL_FOLDER_ORDER.map((category) => [category, randomKey()])) };
       const origin = newOrigin();
@@ -312,32 +333,45 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     return adopt(startedAt, grant, await unwrapAll(exportKey, grant.wrappedMasterKey, grant));
   };
 
-  /** L'accord reçu et aussitôt perdu ne laisse pas de session ouverte chez la passerelle. */
+  /**
+   * Un code parti chez la passerelle va TOUJOURS à son terme, même si on sort pendant le calcul : le finir ou le déclarer
+   * faux, puis révoquer la session obtenue sans rien en adopter. Sinon elle compterait une ouverture interrompue, et la
+   * troisième ferme le Kernel. Une réponse illisible n'est ni l'un ni l'autre : elle ne se déclare jamais fausse.
+   */
   const unlock = (code: string, category: KernelCategory | null = null): Promise<KernelUnlockOutcome> =>
-    busy(async () => {
-      if (isAway) return { kind: 'failed', problem: 'locked' };
-      const startedAt = ring.epoch();
-      const held = category === null ? null : ring.session(now());
-      let orphan: string | null = null;
-      try {
-        const login = await opaque.startLogin(code);
-        const started = await service.unlockStart(category ?? VAULT, login.request, held);
-        const done = await opaque.finishLogin(code, login.state, started.loginResponse);
-        if (done === null) return outcomeOf(await service.unlockAbort(started.loginId));
-        const opened = await withKey(done.exportKey, async (exportKey) => {
-          const grant = await service.unlockFinish(started.loginId, done.finishRequest, held);
-          orphan = grant.sessionToken === held ? null : grant.sessionToken;
-          return ring.epoch() === startedAt && (await openWith(startedAt, grant, exportKey, category));
-        });
-        if (opened) orphan = null;
-        await refresh();
-        return opened ? { kind: 'opened' } : { kind: 'failed', problem: 'locked' };
-      } catch (error) {
-        return error instanceof KernelRefused ? outcomeOf(error.refusal) : { kind: 'failed', problem: ring.epoch() === startedAt ? problemOf(error) : 'locked' };
-      } finally {
-        if (orphan !== null) await revoke(orphan);
+    busy(() => settled(() => openWithCode(code, category)));
+
+  const openWithCode = async (code: string, category: KernelCategory | null): Promise<KernelUnlockOutcome> => {
+    const left: KernelUnlockOutcome = { kind: 'failed', problem: 'locked' };
+    if (isAway || isRetired) return left;
+    const startedAt = ring.epoch();
+    const hasLeft = (): boolean => ring.epoch() !== startedAt;
+    const held = category === null ? null : ring.session(now());
+    let orphan: string | null = null;
+    try {
+      const login = await opaque.startLogin(code);
+      if (hasLeft()) return left;
+      const started = await service.unlockStart(category ?? VAULT, login.request, held);
+      const done = await opaque.finishLogin(code, login.state, started.loginResponse);
+      if (done === null) {
+        const refusal = await service.unlockAbort(started.loginId);
+        return hasLeft() ? left : outcomeOf(refusal);
       }
-    });
+      const opened = await withKey(done.exportKey, async (exportKey) => {
+        const grant = await service.unlockFinish(started.loginId, done.finishRequest, held);
+        orphan = grant.sessionToken === held ? null : grant.sessionToken;
+        return !hasLeft() && (await openWith(startedAt, grant, exportKey, category));
+      });
+      if (opened) orphan = null;
+      if (!hasLeft()) await refresh();
+      return opened ? { kind: 'opened' } : left;
+    } catch (error) {
+      if (hasLeft()) return left;
+      return error instanceof KernelRefused ? outcomeOf(error.refusal) : { kind: 'failed', problem: problemOf(error) };
+    } finally {
+      if (orphan !== null) await revoke(orphan);
+    }
+  };
 
   // Codes
 
@@ -420,6 +454,10 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     unlock,
     leave,
     lock,
+    retire() {
+      isRetired = true;
+      void leave();
+    },
     hidden() {
       isAway = true;
       if (ring.isOpen() || working > 0) void lock();

@@ -10,7 +10,7 @@ import type { KernelKey } from '@/lib/i18n-kernel';
 import type { KernelCodeRejection } from '@/lib/kernel/kernel-code-rules';
 import { folderOf, SETUP_NUMBERED, type KernelSetup, type SetupEvent } from '@/lib/kernel/kernel-setup-flow';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import { KERNEL_FOLDER_ORDER, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
+import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
@@ -244,8 +244,18 @@ function OutcomeStep({ setup, dispatch, vault, onLeave }: StepProps & { readonly
       </KernelNoticeView>
     );
   }
+  const listed = (folders: Iterable<KernelCategory>): string => new Intl.ListFormat(text.language, { type: 'conjunction' }).format([...folders].map((category) => text.say(TAB_NAMES[category])));
+  if (setup.step === 'unposed') {
+    return (
+      <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.setup.pending.title')} body={text.say('kernel.setup.pending.body', listed(setup.unposed))}>
+        <ActionButton onClick={() => dispatch({ type: 'done' })} data={{ 'data-kernel-action': 'unposed-understood' }}>
+          {text.say('kernel.setup.continue')}
+        </ActionButton>
+      </KernelNoticeView>
+    );
+  }
   if (setup.step === 'pending') {
-    const names = new Intl.ListFormat(text.language, { type: 'conjunction' }).format([...setup.folderCodes.keys()].map((category) => text.say(TAB_NAMES[category])));
+    const names = listed(setup.folderCodes.keys());
     const again = async (): Promise<void> => dispatch({ type: 'created', remaining: await vault.applyOwnCodes(setup.folderCodes) });
     return (
       <KernelNoticeView glyph={GLYPHS.warningCircle} title={text.say('kernel.setup.pending.title')} body={text.say('kernel.setup.pending.body', names)}>
@@ -272,13 +282,18 @@ function useCreation(setup: KernelSetup, dispatch: Dispatch<SetupEvent>, vault: 
   useEffect(() => {
     if (!isCreating) return;
     const { code, kind, folderCodes } = latest.current;
-    void (async () => {
+    const conclude = async (): Promise<SetupEvent> => {
       const outcome = await vault.create(code, kind);
-      if (outcome === 'created') return dispatch({ type: 'created', remaining: await vault.applyOwnCodes(folderCodes) });
-      if (outcome === 'created-but-locked') return dispatch({ type: 'done' });
+      if (outcome === 'created') return { type: 'created', remaining: await vault.applyOwnCodes(folderCodes) };
+      if (outcome === 'created-but-locked') return { type: 'created-but-locked' };
       if (outcome === 'unconfirmed') await vault.refresh();
-      dispatch({ type: 'not-created', unconfirmed: outcome === 'unconfirmed' });
-    })();
+      return { type: 'not-created', unconfirmed: outcome === 'unconfirmed' };
+    };
+    void conclude().then((event) => {
+      dispatch(event);
+      // La conclusion arrive onglet masqué : ce qui tient encore un code s'oublie, comme si on venait de partir.
+      if (document.visibilityState === 'hidden') dispatch({ type: 'left' });
+    });
   }, [isCreating, dispatch, vault]);
 }
 

@@ -20,6 +20,8 @@ import { KernelSetupView } from './kernel-setup';
 
 export type KernelScreenProps = {
   readonly session: KernelSession;
+  /** Le compte affiché : un autre démonte tout l'écran, son coffre avec lui. */
+  readonly account: string | null;
   readonly text: KernelText;
   /** Le nom et l'identifiant du compte : un code qui les contient est refusé, ici même. */
   readonly names: readonly string[];
@@ -28,8 +30,10 @@ export type KernelScreenProps = {
   readonly readFile?: (file: File) => Promise<KernelIncoming>;
 };
 
+export const KernelScreen = (props: KernelScreenProps) => <AccountKernel key={props.account} {...props} />;
+
 /** L'écran entre, le coffre s'éveille ; il part, tout est effacé et la session serveur révoquée. */
-export function KernelScreen(props: KernelScreenProps) {
+function AccountKernel(props: KernelScreenProps) {
   const [vault, setVault] = useState<KernelVault | null>(null);
   const { session } = props;
   useEffect(() => {
@@ -84,8 +88,8 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
   }, []);
   useDeadlines(vault);
 
-  const isConcluding = setup.step === 'creating' || setup.step === 'pending' || setup.step === 'ready';
-  const isCreating = phase.kind === 'intro' || overlay?.kind === 'recreate' || (isConcluding && (phase.kind === 'open' || setup.step === 'creating'));
+  const isConcluding = setup.step === 'creating' || setup.step === 'pending' || setup.step === 'unposed' || setup.step === 'ready';
+  const isCreating = phase.kind === 'intro' || overlay?.kind === 'recreate' || (isConcluding && (phase.kind === 'open' || setup.step === 'creating' || setup.step === 'unposed'));
   const view = isCreating ? `setup-${setup.step}` : `${phase.kind}-${overlay?.kind ?? ''}`;
   // Le coffre refermé emporte ce qui était posé dessus : rien d'un écran ouvert ne reparaît au code suivant.
   useEffect(() => {
@@ -96,11 +100,11 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, readFile 
   useEffect(() => main.current?.scrollTo?.(0, 0), [view]);
 
   const add = async (files: readonly File[]): Promise<void> => {
+    const owner = session.account();
     for (const file of files) {
       const incoming = await readFile(file);
-      // L'écran quitté pendant la lecture : le compte a pu changer, ce fichier n'entre pas chez un autre.
       if (!isHere.current) return incoming.release();
-      session.adding.add([incoming]);
+      session.adding.add([incoming], owner);
       setLanding({ tab: incoming.category === 'IMAGE' || incoming.category === 'VIDEO' ? 'RECENTS' : incoming.category });
     }
   };

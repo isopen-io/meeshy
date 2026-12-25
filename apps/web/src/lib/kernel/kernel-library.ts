@@ -34,6 +34,12 @@ export type KernelLibraryHost = {
   working<T>(work: () => Promise<T>): Promise<T>;
 };
 
+/**
+ * Le type d'un contenu déchiffré vient de son manifeste, écrit ailleurs : seuls une image, une vidéo ou un son gardent le
+ * leur. Une adresse `blob:` a l'origine de l'app, et un document actif (HTML, SVG) s'y exécuterait.
+ */
+export const shownType = (mimeType: string): string => (/^(?:image|video|audio)\/[\w.+-]+$/i.test(mimeType) && !/xml|svg/i.test(mimeType) ? mimeType : 'application/octet-stream');
+
 /** Au-delà, un dossier n'est plus lu : la mémoire reste bornée. */
 const LISTING_CEILING = 2_000;
 const READING_WIDTH = 4;
@@ -161,7 +167,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         progress(done / total);
       });
       stillInside(startedAt);
-      return new Blob(parts, { type: mimeType });
+      return new Blob(parts, { type: shownType(mimeType) });
     } finally {
       wipe(dek, ...parts);
     }

@@ -7,12 +7,16 @@ export type KernelAvailability = {
   isAbsent(): boolean;
   learnAbsent(): void;
   learnServed(): void;
+  /** L'essai d'un code a déjà répondu : son absence soudaine n'est plus une passerelle ancienne, c'est un refus. */
+  knowsTrial(): boolean;
+  learnTrial(): void;
 };
 
 export const KERNEL_ABSENCE_MS = 6 * 60 * 60 * 1000;
 
 export function createKernelAvailability(now: () => number = Date.now): KernelAvailability {
   let absentSince: number | null = null;
+  let hasTrial = false;
   return {
     isAbsent: () => absentSince !== null && now() - absentSince < KERNEL_ABSENCE_MS,
     learnAbsent: () => {
@@ -20,6 +24,10 @@ export function createKernelAvailability(now: () => number = Date.now): KernelAv
     },
     learnServed: () => {
       absentSince = null;
+    },
+    knowsTrial: () => hasTrial,
+    learnTrial: () => {
+      hasTrial = true;
     },
   };
 }

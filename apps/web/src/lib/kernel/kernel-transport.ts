@@ -12,7 +12,7 @@ export type KernelRequest = {
   /** Le jeton d'ouverture du coffre : il ne remplace jamais la session du compte. */
   readonly session?: string | null;
   readonly signal?: AbortSignal;
-  /** Part même si l'onglet se ferme : la révocation. */
+  /** Part même si l'onglet se ferme, et conclut au nom du compte qui l'a commencé : la révocation, et toute l'ouverture. */
   readonly keepalive?: boolean;
 };
 
@@ -24,6 +24,8 @@ export type KernelTransportOptions = {
   readonly credential: () => Credential | null;
   /** Le compte qui parle : une réponse arrivée sous un autre compte ne se rend jamais. */
   readonly identity: () => string | null;
+  /** Le compte de ce coffre : sous un autre, plus aucune demande ne part, sauf ce qui conclut. Absent, chaque demande prend celui de l'instant. */
+  readonly owner?: string | null;
   readonly renewal?: HttpRenewal;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
@@ -75,12 +77,19 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
   let opener: { readonly identity: string | null; readonly credential: Credential | null } = { identity: null, credential: null };
 
   return async (request) => {
-    const asked = options.identity();
-    if (request.keepalive === true) return attempt(request, opener.identity === asked ? options.credential() : opener.credential);
+    const asked = options.owner === undefined ? options.identity() : options.owner;
+    const isSame = (): boolean => options.identity() === asked;
+    const concludes = request.keepalive === true;
     const sameAccount = (): void => {
-      if (options.identity() !== asked) throw new KernelRefused({ kind: 'account-expired' });
+      if (!isSame() && !concludes) throw new KernelRefused({ kind: 'account-expired' });
     };
-    if (options.renewal?.isDue() === true) {
+    sameAccount();
+    // Le compte a changé : seul le crédential qui a ouvert ce coffre peut conclure, jamais celui du compte suivant.
+    if (!isSame()) {
+      if (opener.identity !== asked) throw new KernelRefused({ kind: 'account-expired' });
+      return attempt(request, opener.credential);
+    }
+    if (!concludes && options.renewal?.isDue() === true) {
       await options.renewal.ensureFresh();
       sameAccount();
     }
@@ -88,9 +97,8 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
     opener = { identity: asked, credential };
     const response = await attempt(request, credential);
     sameAccount();
-    if (response.status !== 401 || credential?.kind !== 'registered' || options.renewal === undefined) return response;
-    if ((await options.renewal.renewAfterRefusal(credential.token)) !== 'renewed') return response;
-    sameAccount();
+    if (response.status !== 401 || credential?.kind !== 'registered' || options.renewal === undefined || !isSame()) return response;
+    if ((await options.renewal.renewAfterRefusal(credential.token)) !== 'renewed' || !isSame()) return response;
     const renewed = options.credential();
     opener = { identity: asked, credential: renewed };
     const replayed = await attempt(request, renewed);

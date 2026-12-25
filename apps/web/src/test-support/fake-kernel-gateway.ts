@@ -147,6 +147,7 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     logins.delete(text(body.loginId));
     if (pending === undefined) return no(409, 'KERNEL_NO_ATTEMPT');
     if (step === 'abort' || !proves(pending.state, body.finishLoginRequest)) return wrong();
+    if (pending.target !== 'VAULT' && !sessions.has(session ?? '')) return no(403, 'KERNEL_SESSION_REQUIRED');
     failures = 0;
     lockedUntil = null;
     return ok(grant(pending.target, session));
@@ -236,6 +237,8 @@ export async function createFakeKernelGateway(options: FakeKernelGatewayOptions 
     restore: () => overrides.clear(),
     paths: () => seen.map(({ method, path }) => `${method} ${path.replace(meEndpoints.kernel, '')}`),
     failures: () => failures,
+    /** Les ouvertures commencées que rien n'a conclues : la vraie passerelle les compte comme interrompues. */
+    pendingLogins: () => logins.size,
     setFailures: (count: number) => {
       failures = count;
     },

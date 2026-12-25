@@ -16,6 +16,7 @@ import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
 import { KernelIntro } from './kernel-intro';
 import { NewCodeField } from './kernel-new-code';
 import { CARD, FOCUS, INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
+import { useForgetWhenHidden } from './use-forget-when-hidden';
 import { REJECTIONS } from './kernel-setup';
 
 export type SettingsPage = { readonly kind: 'home' } | { readonly kind: 'code'; readonly category: KernelCategory | null } | { readonly kind: 'journal' } | { readonly kind: 'intro' } | { readonly kind: 'destroy' };
@@ -187,6 +188,7 @@ export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonl
   const isWorking = useStore(vault.store, (state) => state.isWorking);
   const [word, setWord] = useState('');
   const [password, setPassword] = useState('');
+  useForgetWhenHidden(() => setPassword(''));
   const [problem, setProblem] = useState<KernelProblem | null>(null);
   const [linkSent, setLinkSent] = useState<boolean | null>(null);
   const expected = text.say('kernel.destroy.word');

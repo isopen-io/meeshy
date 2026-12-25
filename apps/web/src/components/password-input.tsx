@@ -5,6 +5,9 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { Glyph } from './glyph';
 
+/** Ce que 1Password, LastPass, Bitwarden et Dashlane lisent pour se taire. */
+const UNSAVED = { 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': '', 'data-form-type': 'other' } as const;
+
 /**
  * LE CHAMP DE MOT DE PASSE, ÉCRIT UNE FOIS (#8054, directive porteur
  * 2026-09-26 : « permettre d'afficher et cacher si souhaité — actuellement on
@@ -44,8 +47,8 @@ export function PasswordInput({
   readonly id: string;
   readonly value: string;
   readonly onValue: (value: string) => void;
-  /** `off` : un secret que ni le trousseau ni le navigateur ne doit proposer (le code du Kernel, #21489). */
-  readonly autoComplete: 'current-password' | 'new-password' | 'off';
+  /** `one-time-code` : un secret que ni le navigateur ni un gestionnaire ne doit proposer ni ENREGISTRER (le code du Kernel, #21489) — ils ignorent `off`. */
+  readonly autoComplete: 'current-password' | 'new-password' | 'one-time-code';
   readonly placeholder?: string | undefined;
   readonly autoFocus?: boolean | undefined;
   readonly describedBy?: string | undefined;
@@ -88,6 +91,7 @@ export function PasswordInput({
         id={id}
         type={revealed ? 'text' : 'password'}
         autoComplete={autoComplete}
+        {...(autoComplete === 'one-time-code' ? UNSAVED : {})}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}

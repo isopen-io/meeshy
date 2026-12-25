@@ -4,7 +4,7 @@ import { useStore } from 'zustand/react';
 import { KernelScreen } from '@/components/kernel/kernel-screen';
 import { apiDeps } from '@/lib/api/deps';
 import { sendKernelPasswordLink } from '@/lib/api/kernel-destroy';
-import { sessionStore } from '@/lib/api/session';
+import { sessionIdentityKey, sessionStore } from '@/lib/api/session';
 import { kernelTextOf } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { kernelSession } from '@/lib/kernel/kernel';
@@ -18,5 +18,5 @@ export default function KernelPage() {
   const user = session.status === 'authenticated' ? session.user : null;
   const names = useMemo(() => [user?.username ?? '', user?.displayName ?? ''], [user?.username, user?.displayName]);
   const text = kernelTextOf(currentInterfaceLanguage());
-  return <KernelScreen session={kernelSession} text={text} names={names} sendPasswordLink={sendPasswordLink} onLeave={() => navigate(href('settings'))} />;
+  return <KernelScreen session={kernelSession} account={sessionIdentityKey(session)} text={text} names={names} sendPasswordLink={sendPasswordLink} onLeave={() => navigate(href('settings'))} />;
 }

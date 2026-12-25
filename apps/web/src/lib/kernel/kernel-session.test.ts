@@ -80,7 +80,7 @@ describe('la vie du coffre dans l’onglet', () => {
   test('un autre compte ne retrouve jamais le coffre du premier, ni ses fichiers en attente', async () => {
     const bench = await session();
     const first = bench.kernel.enter();
-    bench.kernel.adding.add([secretFile()]);
+    bench.kernel.adding.add([secretFile()], 'u:lea');
     bench.become('u:tom');
     expect(bench.kernel.adding.store.getState()).toEqual([]);
     expect(bench.kernel.enter().vault).not.toBe(first.vault);
@@ -101,7 +101,7 @@ describe('garder ces octets', () => {
     const { vault } = bench.kernel.enter();
     await vault.create(CODE, 'alphanumeric');
     bench.turn('hidden');
-    bench.kernel.adding.add([secretFile()]);
+    bench.kernel.adding.add([secretFile()], 'u:lea');
     expect(bench.kernel.adding.store.getState()[0]?.state).toEqual({ kind: 'waiting' });
     bench.turn('visible');
     await vault.unlock(CODE);
@@ -116,7 +116,7 @@ describe('garder ces octets', () => {
     await vault.create(CODE, 'alphanumeric');
     bench.gateway.answer('/api/v1/me/kernel/items', () => bench.gateway.refuse(409, 'KERNEL_QUOTA_EXCEEDED'));
     const incoming = secretFile();
-    bench.kernel.adding.add([incoming]);
+    bench.kernel.adding.add([incoming], 'u:lea');
     await settle();
     expect(bench.kernel.adding.store.getState()[0]?.state).toEqual({ kind: 'failed', problem: 'full' });
     bench.gateway.restore();

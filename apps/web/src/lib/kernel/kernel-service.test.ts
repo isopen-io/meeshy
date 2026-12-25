@@ -85,16 +85,49 @@ describe('une passerelle sans Kernel (#22601)', () => {
     gateway.answer('/api/v1/me/kernel/setup/trial', () => gateway.refuse(503, 'KERNEL_UNAVAILABLE'));
     expect(await refusal(service.setupTrial(proposal, 'x'))).toEqual({ kind: 'unavailable' });
   });
+
+  test('une passerelle qui a déjà répondu à un essai ne peut plus prétendre l’ignorer', async () => {
+    const availability = createKernelAvailability();
+    let isRouteThere = true;
+    const absent = { statusCode: 404, error: 'Not Found', message: 'Route POST:/x not found' };
+    const service = createKernelService({
+      availability,
+      transport: async () => (isRouteThere ? { status: 200, body: new TextEncoder().encode(JSON.stringify({ data: { wrappedKey: 'k', loginResponse: 'l', trialToken: 't', categories: [] } })) } : { status: 404, body: new TextEncoder().encode(JSON.stringify(absent)) }),
+    });
+    const proposal = { registrationRecord: 'r', wrappedMasterKey: 'k', categories: [], epoch: 1, codeKind: 'digits' as const };
+    await service.setupTrial(proposal, 'x');
+    isRouteThere = false;
+    expect(await refusal(service.setupTrial(proposal, 'x'))).toEqual({ kind: 'server', status: 404 });
+  });
 });
 
 describe('la première ouverture depuis le chargement (#22782)', () => {
   test('dite une fois, et rendue si elle échoue', async () => {
     const openings = createKernelOpenings();
     const firsts: boolean[] = [];
-    await openings.opening(async (first) => { firsts.push(first); throw new Error('non'); }).catch(() => undefined);
-    await openings.opening(async (first) => void firsts.push(first));
-    await openings.opening(async (first) => void firsts.push(first));
+    await openings.opening('u:1', async (first) => { firsts.push(first); throw new Error('non'); }).catch(() => undefined);
+    await openings.opening('u:1', async (first) => void firsts.push(first));
+    await openings.opening('u:1', async (first) => void firsts.push(first));
     expect(firsts).toEqual([true, true, false]);
+  });
+
+  test('chaque compte a la sienne', async () => {
+    const openings = createKernelOpenings();
+    const firsts: boolean[] = [];
+    for (const account of ['u:1', 'u:2', 'u:2', 'u:1']) await openings.opening(account, async (first) => void firsts.push(first));
+    expect(firsts).toEqual([true, true, false, false]);
+  });
+
+  test('une première échouée après la réussite d’une autre ne se rend pas : elle refermerait sa session', async () => {
+    const openings = createKernelOpenings();
+    const firsts: boolean[] = [];
+    let fail = (_: Error): void => undefined;
+    const slow = openings.opening('u:1', (first) => { firsts.push(first); return new Promise((_, reject) => { fail = reject; }); }).catch(() => undefined);
+    await openings.opening('u:1', async (first) => void firsts.push(first));
+    fail(new Error('non'));
+    await slow;
+    await openings.opening('u:1', async (first) => void firsts.push(first));
+    expect(firsts).toEqual([true, false, false]);
   });
 });
 

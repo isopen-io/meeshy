@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act } from 'react';
+import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelIncoming } from '@/lib/kernel/kernel-incoming';
@@ -10,6 +10,7 @@ import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, s
 
 import { KernelScreen } from './kernel-screen';
 
+const FOLDER_DIGITS = '582916';
 const mounter = createActMounter();
 
 beforeAll(async () => {
@@ -24,11 +25,25 @@ type Bench = Awaited<ReturnType<typeof kernelBench>>;
 
 async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
   const bench = given ?? (await kernelBench());
-  const session = createKernelSession({ createVault: () => bench.vault, identity: () => 'u:lea', watchIdentity: () => () => undefined, watchState: () => () => undefined, document, window });
+  let who = 'u:lea';
+  let made = 0;
+  let heard = (): void => undefined;
+  const session = createKernelSession({
+    createVault: () => (made++ === 0 ? bench.vault : bench.another()),
+    identity: () => who,
+    watchIdentity: (listener) => {
+      heard = listener;
+      return () => undefined;
+    },
+    watchState: () => () => undefined,
+    document,
+    window,
+  });
   const seen = { left: 0, links: 0 };
-  const host = await mounter.mount(
+  const view = (account: string) => (
     <KernelScreen
       session={session}
+      account={account}
       text={kernelTextOf(language)}
       names={['lea', 'Léa Martin']}
       sendPasswordLink={() => {
@@ -39,8 +54,21 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
         seen.left += 1;
       }}
       readFile={async (file) => kernelIncoming({ source: file, name: file.name, mimeType: file.type })}
-    />,
+    />
   );
+  const Host = () => {
+    const [account, setAccount] = useState(who);
+    show = setAccount;
+    return view(account);
+  };
+  let show: (account: string) => void = () => undefined;
+  const host = await mounter.mount(<Host />);
+  const become = (next: string): Promise<void> =>
+    act(async () => {
+      who = next;
+      heard();
+      show(next);
+    });
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 400 && !holds(); turn += 1) await act(() => settle(5));
     if (!holds()) throw new Error(`jamais vu : ${fact} — ${host.textContent}`);
@@ -63,7 +91,7 @@ async function screen(given?: Bench, language: 'fr' | 'ar' = 'fr') {
     const form = host.querySelector('form');
     await act(async () => void form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
   };
-  return { bench, host, seen, session, find, shows, says, press, button, typeCode, until };
+  return { bench, host, become, made: () => made, seen, session, find, shows, says, press, button, typeCode, until };
 }
 
 const created = async (): Promise<Bench> => {
@@ -191,7 +219,7 @@ describe('dedans', () => {
     };
     try {
       const s = await opened();
-      await act(async () => s.session.adding.add([secretFile()]));
+      await act(async () => s.session.adding.add([secretFile()], 'u:lea'));
       await s.press('[data-kernel-tab="DOCUMENT"]');
       await s.press('[data-kernel-entry]');
       await s.shows('[data-kernel-action="download"]');
@@ -253,4 +281,78 @@ describe('dedans', () => {
 test('l’écran se rend en arabe', async () => {
   const s = await screen(undefined, 'ar');
   await s.says(kernelTextOf('ar').say('kernel.setup.welcome.title'));
+});
+
+describe('un secret en cours de saisie s’oublie quand l’onglet se masque', () => {
+  const turn = async (state: DocumentVisibilityState): Promise<void> => {
+    Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  afterEach(() => void Reflect.deleteProperty(document, 'visibilityState'));
+  const typed = (s: Awaited<ReturnType<typeof screen>>, selector: string): string => (s.find(selector) as HTMLInputElement | null)?.value ?? 'absent';
+
+  test('le code du Kernel, que les gestionnaires de mots de passe ignorent aussi', async () => {
+    const s = await screen(await created());
+    const field = '[data-kernel-code-form] input';
+    await s.shows(field);
+    mounter.type(s.host, field, CODE);
+    expect(typed(s, field)).toBe(CODE);
+    expect(s.find(field)?.getAttribute('autocomplete')).toBe('one-time-code');
+    expect(s.find(field)?.hasAttribute('data-1p-ignore')).toBe(true);
+    await turn('hidden');
+    await turn('visible');
+    await s.shows(field);
+    expect(typed(s, field)).toBe('');
+  });
+
+  test('le mot de passe du compte, dans la destruction', async () => {
+    const bench = await created();
+    bench.gateway.setFailures(4);
+    const s = await screen(bench);
+    await s.typeCode('faux-code-3');
+    await s.press('[data-kernel-action="not-me"]');
+    const field = '[data-kernel-destroy] input[type="password"]';
+    await s.shows(field);
+    mounter.type(s.host, field, 'mot-de-passe');
+    expect(typed(s, field)).toBe('mot-de-passe');
+    await turn('hidden');
+    expect(typed(s, field)).toBe('');
+  });
+
+  test('créé puis refermé avant de poser un code de dossier : l’écran nomme le dossier resté sous le code du Kernel', async () => {
+    const s = await screen();
+    await s.press('[data-kernel-action="begin"]');
+    await s.button('Continuer');
+    await s.typeCode(CODE);
+    await s.typeCode(CODE);
+    await s.press('[data-kernel-consent]');
+    await s.button('Continuer');
+    await s.press('[data-kernel-folder="VIDEO"]');
+    await s.press('[data-kernel-action="create"]');
+    for (let turnOf = 0; turnOf < 2; turnOf += 1) {
+      for (const digit of FOLDER_DIGITS) await s.press(`[data-kernel-key="${digit}"]`);
+      if (turnOf === 0) await s.shows('[data-kernel-setup="folder-confirm"]');
+      if (turnOf === 0) s.bench.gateway.answer('/api/v1/me/kernel/setup/finish', async () => {
+        const request = s.bench.gateway.seen.at(-1);
+        if (request === undefined) throw new Error('attendu');
+        await turn('hidden');
+        return s.bench.gateway.respond(request);
+      });
+    }
+    await s.shows('[data-kernel-action="unposed-understood"]');
+    expect(s.host.textContent).toContain('Vidéos s’ouvrent encore avec le code du Kernel');
+    expect(s.bench.gateway.sessions.size).toBe(0);
+    await turn('visible');
+    await s.press('[data-kernel-action="unposed-understood"]');
+    await s.shows('[data-kernel-code-form]');
+  });
+});
+
+test('un autre compte remonte tout l’écran : l’ancien coffre part avec lui', async () => {
+  const s = await screen();
+  await s.press('[data-kernel-action="begin"]');
+  await s.shows('[data-kernel-kind]');
+  await s.become('u:tom');
+  await s.shows('[data-kernel-action="begin"]');
+  expect(s.made()).toBe(2);
 });
