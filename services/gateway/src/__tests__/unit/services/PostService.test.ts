@@ -118,7 +118,7 @@ function makePrisma(opts: {
       findMany: jest.fn<any>().mockResolvedValue([]),
     },
     user: {
-      findMany: jest.fn<any>().mockResolvedValue([]),
+      findRaw: jest.fn(async () => []), findMany: jest.fn<any>().mockResolvedValue([]),
       findUnique: jest.fn<any>().mockResolvedValue(null),
     },
     postComment: {
@@ -493,17 +493,9 @@ describe('shareWithTrackingLink', () => {
   });
 
   it('creates a new link and increments shareCount when no link exists', async () => {
-    const txLink = { token: 'newtoken', shortUrl: '/l/newtoken', totalClicks: 0, uniqueClicks: 0, lastClickedAt: null };
-    const txPost = makePost({ shareCount: 6 });
-    const prisma = makePrisma({
-      postFindFirst: makePost({ shareCount: 5 }),
-      transactionFn: jest.fn<any>().mockImplementation(async (fn: any) =>
-        fn({
-          trackingLink: { create: jest.fn<any>().mockResolvedValue(txLink) },
-          post: { update: jest.fn<any>().mockResolvedValue(txPost) },
-        }),
-      ),
-    });
+    const link = { token: 'newtoken', shortUrl: '/l/newtoken', totalClicks: 0, uniqueClicks: 0, lastClickedAt: null };
+    const prisma = makePrisma({ postFindFirst: makePost({ shareCount: 5 }), postUpdate: makePost({ shareCount: 6 }) });
+    (prisma.trackingLink.create as jest.Mock<any>).mockResolvedValue(link);
     const { sut } = makeSut(prisma);
 
     const result = await sut.shareWithTrackingLink('post-1', 'user-1', { baseUrl: 'https://example.com' }) as any;
@@ -511,6 +503,14 @@ describe('shareWithTrackingLink', () => {
     expect(result.reused).toBe(false);
     expect(result.token).toBe('newtoken');
     expect(result.shareCount).toBe(6);
+  });
+
+  it('keeps the share when the counter cannot be written', async () => {
+    const prisma = makePrisma({ postFindFirst: makePost({ shareCount: 5 }) });
+    (prisma.post.update as jest.Mock<any>).mockRejectedValue(new Error('down'));
+    const { sut } = makeSut(prisma);
+
+    expect(await sut.shareWithTrackingLink('post-1', 'user-1', { baseUrl: 'https://example.com' })).toMatchObject({ reused: false, shareCount: 5 });
   });
 
   it('handles P2002 race condition by reusing the winning link', async () => {
@@ -522,7 +522,7 @@ describe('shareWithTrackingLink', () => {
     (prisma.trackingLink.findFirst as jest.Mock<any>)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(raced);
-    (prisma.$transaction as jest.Mock<any>).mockRejectedValue(p2002);
+    (prisma.trackingLink.create as jest.Mock<any>).mockRejectedValue(p2002);
     const { sut } = makeSut(prisma);
 
     const result = await sut.shareWithTrackingLink('post-1', 'user-1', { baseUrl: 'https://example.com' }) as any;

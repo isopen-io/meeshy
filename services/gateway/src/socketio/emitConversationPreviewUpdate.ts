@@ -218,6 +218,52 @@ export interface PreviewUpdateScope {
 }
 
 /**
+ * Ce que l'aperçu lit : les lecteurs visés et le dernier message. `null` quand
+ * l'appelant ne voulait parler QUE d'un message qui n'est plus le dernier —
+ * dit avant de lire les membres, qui peuvent être des milliers.
+ */
+async function readPreviewSources(
+  prisma: PreviewPrisma,
+  realPrisma: PrismaClient,
+  conversationId: string,
+  scope: PreviewUpdateScope | undefined,
+) {
+  const readLatest = () =>
+    withOrphanedSenderRepair({ prisma: realPrisma, conversationIds: [conversationId] }, () =>
+      prisma.message.findFirst({
+        // #9630 — un avis de capture n'est jamais l'aperçu poussé.
+        where: withoutCaptureNotices({ conversationId, deletedAt: null }),
+        orderBy: { createdAt: 'desc' },
+        select: PREVIEW_MESSAGE_SELECT,
+      })
+    ) as Promise<PreviewMessage | null>;
+
+  const expected = scope?.onlyIfLatestIs;
+  const checked = expected == null ? undefined : await readLatest();
+  if (expected != null && checked?.id !== expected) return null;
+
+  const [participants, storedLatest] = await Promise.all([
+    prisma.participant.findMany({
+      where: {
+        conversationId,
+        ...PARTICIPATION_VIVANTE,
+        ...(scope?.onlyForReaderUserId == null ? {} : { userId: scope.onlyForReaderUserId }),
+        ...(scope?.onlyForReaderParticipantId == null ? {} : { id: scope.onlyForReaderParticipantId }),
+      },
+      // `id` is not decoration: it NAMES the personal room of a participant
+      // with no `User` row. Selecting `userId` alone did not ignore the
+      // fallback identity, it never read it. `user` carries the reader's
+      // language preferences — without them there is no Prisme to resolve.
+      // Et ce qui décide du PLANCHER d'historique de chaque lecteur : le
+      // dernier message global peut précéder l'arrivée de l'un d'eux.
+      select: PREVIEW_PARTICIPANT_SELECT,
+    }),
+    checked === undefined ? readLatest() : checked,
+  ]);
+  return { participants, storedLatest };
+}
+
+/**
  * Fan a `conversation:updated` preview refresh to every active
  * participant's personal user room after a message edit or delete.
  *
@@ -297,29 +343,9 @@ export async function emitConversationPreviewUpdate(
     // production lui passe réellement — d'où le cast, local à ce module
     // (même motif que `copyAttachments.ts`, #6516).
     const realPrisma = prisma as unknown as PrismaClient;
-    const [participants, storedLatest] = await Promise.all([
-      prisma.participant.findMany({
-        where: { conversationId, ...PARTICIPATION_VIVANTE },
-        // `id` is not decoration: it NAMES the personal room of a participant
-        // with no `User` row. Selecting `userId` alone did not ignore the
-        // fallback identity, it never read it. `user` carries the reader's
-        // language preferences — without them there is no Prisme to resolve.
-        // Et ce qui décide du PLANCHER d'historique de chaque lecteur : le
-        // dernier message global peut précéder l'arrivée de l'un d'eux.
-        //
-        select: PREVIEW_PARTICIPANT_SELECT,
-      }),
-      withOrphanedSenderRepair({ prisma: realPrisma, conversationIds: [conversationId] }, () =>
-        prisma.message.findFirst({
-          // #9630 — un avis de capture n'est jamais l'aperçu poussé.
-          where: withoutCaptureNotices({ conversationId, deletedAt: null }),
-          orderBy: { createdAt: 'desc' },
-          select: PREVIEW_MESSAGE_SELECT,
-        })
-      ) as Promise<PreviewMessage | null>,
-    ]);
-
-    if (scope?.onlyIfLatestIs != null && storedLatest?.id !== scope.onlyIfLatestIs) return;
+    const sources = await readPreviewSources(prisma, realPrisma, conversationId, scope);
+    if (sources === null) return;
+    const { participants, storedLatest } = sources;
 
     // #12822 — le clair AVANT le Prisme, comme `GET /conversations` : le
     // dernier message et chaque remplaçant personnel ci-dessous. Le chiffré et

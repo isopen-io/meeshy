@@ -377,13 +377,13 @@ describe('GET /sync — collection participants', () => {
   const participant = (id: string, conversationId: string, joined: string, opts: Partial<Row> = {}) => ({
     id, conversationId, userId: `u-${id}`, type: 'user', displayName: `P ${id}`,
     avatar: null, role: 'member', language: 'fr', isActive: true,
-    isOnline: true, lastActiveAt: new Date('2026-07-02T09:00:00Z'),
     joinedAt: new Date(joined), leftAt: null, bannedAt: null,
     permissions: { canSendMessages: true, canSendFiles: true, canSendImages: true },
     user: {
       id: `u-${id}`, username: `p${id}`, firstName: null, lastName: null, displayName: `P ${id}`,
       avatar: null, role: 'USER', systemLanguage: 'fr', regionalLanguage: null,
       customDestinationLanguage: null, createdAt: new Date('2026-01-01T00:00:00Z'), updatedAt: new Date('2026-01-01T00:00:00Z'),
+      isOnline: true, lastActiveAt: new Date('2026-07-02T09:00:00Z'), // la présence d'un inscrit est celle de son compte
     },
     ...opts,
   });
@@ -447,7 +447,7 @@ describe('GET /sync — collection participants', () => {
 
     const res = await app.inject({ method: 'GET', url: `/sync?since=${SINCE}&collections=participants` });
     const row = res.json().data.collections.participants.added[0];
-    // Le rang Prisma dit `isOnline: true` ; sans viewer résolu en compte
+    // Le compte dit `isOnline: true` ; sans viewer résolu en compte
     // (aucun `registeredUser.role` dans ce contexte de test), la loi masque —
     // la ligne servie ne doit JAMAIS refléter la colonne brute.
     expect(row.isOnline).toBe(false);

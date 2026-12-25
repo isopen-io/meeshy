@@ -6,8 +6,8 @@ import { jest } from '@jest/globals';
  * Deux raisons, et la seconde est la moins évidente :
  *
  * 1. **La forme de production chaîne.** `emitToConversationParticipants` écrit
- *    `io.to(a).to(b).emit(...)` pour ne livrer qu'UNE copie par socket. Un
- *    double dont `.to()` rend `{ emit }` sans `.to` plante au second maillon —
+ *    `io.to([a, b]).except([c]).emit(...)` pour ne livrer qu'UNE copie par
+ *    socket. Un double qui ne lit qu'une room, ou ne chaîne pas, plante —
  *    et un double qui casse sur la forme réelle décrit un autre programme que
  *    celui qu'on livre.
  * 2. **`expect(io.to).toHaveBeenCalledWith(room)` ne prouve pas la livraison.**
@@ -30,9 +30,9 @@ export function makeChainableIO(options: { sockets?: Array<{ leave: (room: strin
   // exactement ce qui garantit qu'un socket ne reçoit pas DEUX copies d'un
   // événement dont une seule porte les champs privés de l'acteur.
   const chain = (rooms: string[], excepts: string[]): any => ({
-    to: (room: string) => chain([...rooms, room], excepts),
+    to: (room: string | string[]) => chain([...rooms, ...[room].flat()], excepts),
     except: (room: string | string[]) =>
-      chain(rooms, [...excepts, ...(Array.isArray(room) ? room : [room])]),
+      chain(rooms, [...excepts, ...[room].flat()]),
     emit: (event: string, payload: unknown) => {
       sent.push({ rooms, excepts, event, payload });
       emit(event, payload);
@@ -40,7 +40,7 @@ export function makeChainableIO(options: { sockets?: Array<{ leave: (room: strin
   });
 
   const io = {
-    to: jest.fn<any>((room: string) => chain([room], [])),
+    to: jest.fn<any>((room: string | string[]) => chain([room].flat(), [])),
     in: jest.fn<any>().mockReturnValue({ fetchSockets }),
     _emit: emit,
     _leave: leave,

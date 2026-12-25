@@ -99,6 +99,7 @@ import { CallEventsHandler } from '../../../socketio/CallEventsHandler';
 import { CALL_EVENTS } from '@meeshy/shared/types/video-call';
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { withLocalRooms } from '../../helpers/call-room-io';
 
 const CALL_ID = '507f1f77bcf86cd799439021';
 const CONV_ID = '507f1f77bcf86cd799439022';
@@ -113,6 +114,7 @@ function makeActiveSession() {
     initiatorId: USER_A,
     answeredAt: new Date(),
     status: 'active',
+    conversation: { type: 'direct' },
     participants: [
       { id: 'cp-a', participantId: 'pa', leftAt: null, participant: { userId: USER_A } },
       { id: 'cp-b', participantId: 'pb', leftAt: null, participant: { userId: USER_B } },
@@ -174,10 +176,10 @@ function makeHarness() {
     rooms: new Set<string>(['socket-inv-1', `call:${CALL_ID}`]),
     data: {},
   };
-  const io = {
+  const io = withLocalRooms({
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
     in: jest.fn<any>().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-  };
+  });
   const prisma = makePrisma();
   const handler = new CallEventsHandler(prisma);
   handler.setupCallEvents(socket as any, io as any, () => USER_A);
@@ -223,10 +225,10 @@ describe('CallEventsHandler — signalSessionCache invalidated on leave/end', ()
       to: jest.fn().mockReturnValue({ emit: jest.fn() }),
       data: {},
     };
-    const io = {
+    const io = withLocalRooms({
       to: jest.fn().mockReturnValue({ emit: jest.fn() }),
       in: jest.fn().mockReturnValue({ fetchSockets: jest.fn<any>().mockResolvedValue([]) }),
-    };
+    });
     const handler = new CallEventsHandler(prisma);
     handler.setupCallEvents(socket as any, io as any, () => USER_A);
     await primeCache(handlers);

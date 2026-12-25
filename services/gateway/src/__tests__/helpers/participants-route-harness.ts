@@ -45,6 +45,7 @@ export function createMockPrisma() {
     },
     user: {
       findFirst: jest.fn<any>(),
+      findMany: jest.fn<any>().mockResolvedValue([]),
     },
     conversationMessageStats: {
       findUnique: jest.fn<any>().mockResolvedValue(null),

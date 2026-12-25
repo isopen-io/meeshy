@@ -33,6 +33,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
 const mockGetConnectedUser = jest.fn() as jest.Mock<any>;
@@ -139,7 +140,7 @@ function makeWorld({
   const prisma = {
     participant: { findFirst: jest.fn<any>().mockResolvedValue({ id: 'participant-1' }) },
     conversation: { findUnique: jest.fn<any>().mockResolvedValue({ isActive: true, closedAt: null }) },
-    user: { findMany, findUnique },
+    user: withBlockRawRead({ findMany, findUnique }),
   };
 
   const connectedUsers = new Map<string, any>([

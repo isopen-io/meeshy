@@ -41,7 +41,7 @@ function makePrisma(options: { reactorUserId?: string | null; alreadyReacted?: b
       count: jest.fn(async () => 0),
       groupBy: jest.fn(async () => []),
       findMany: jest.fn(async () => []),
-      upsert: jest.fn(async () => ({
+      create: jest.fn(async () => ({
         id: 'r-1',
         messageId: MESSAGE_ID,
         participantId: PARTICIPANT_ID,
@@ -52,7 +52,7 @@ function makePrisma(options: { reactorUserId?: string | null; alreadyReacted?: b
       deleteMany: jest.fn(async () => ({ count: 1 })),
     },
     conversation: { update: jest.fn(async () => ({})), updateMany: jest.fn(async () => ({ count: 1 })) },
-    $transaction: jest.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
+    $runCommandRaw: jest.fn(async () => ({ ok: 1 })),
   };
   return prisma as unknown as PrismaClient;
 }

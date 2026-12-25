@@ -1433,7 +1433,7 @@ model Message {
   // field.
   @@index([conversationId, clientMessageId])
   @@index([conversationId])
-  @@index([conversationId, deletedAt, createdAt]) // Optimisation: requête lastMessage avec tri
+  @@index([conversationId, deletedAt, createdAt, id], map: "Message_conversationId_deletedAt_createdAt_id_idx") // Page d'une conversation, triée (createdAt, id) (#26461)
   @@index([senderId])
   @@index([senderId, conversationId]) // Optimisation: messages d'un user dans une conv
   @@index([messageSource])
@@ -1877,6 +1877,7 @@ model MessageStatusEntry {
   @@index([readAt])
   @@index([deliveredAt])
   @@index([conversationId, participantId, readAt]) // Comptage non-lus par participant dans une conversation
+  @@index([conversationId, participantId, exactReadAt], map: "MessageStatusEntry_conversationId_participantId_exactReadAt_idx") // Départ d'une conversation : ce qui a été lu pendant la visite (#26461)
   @@index([participantId, conversationId]) // Historique lecture d'un participant toutes conversations
   // #7451 — la clé du balayage des décomptes éphémères échus : « échéance
   // passée ET annonce pas encore faite ». Sans elle, la passe à la minute
@@ -2184,7 +2185,7 @@ model PostReaction {
   user User @relation("UserPostReactionsAuthored", fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([postId, userId, emoji], name: "post_user_reaction_unique")
-  @@index([postId])
+  @@index([postId, createdAt], map: "PostReaction_postId_createdAt_idx") // Les dernières réactions d'un post (#26461)
   @@index([userId])
   @@index([emoji])
   @@index([userId, postId])
@@ -2736,6 +2737,8 @@ model Notification {
   @@index([createdAt])
   @@index([type])
   @@index([userId, isRead, createdAt(sort: Desc)]) // Optimisation: pagination non-lus par user
+  /// Retirer ou réécrire les notifications d'un message modifié, supprimé, masqué ou expiré.
+  @@index([messageId], map: "Notification_messageId_idx")
   // Les chemins `context.postId`, `metadata.repostId` et `metadata.originalPostId`
   // (retrait des notifications d'une publication) sont indexés HORS du schéma —
   // Prisma ne sait pas déclarer un index sur un chemin de `Json` : migration
@@ -2962,6 +2965,8 @@ model AffiliateRelation {
   affiliateToken AffiliateToken @relation(fields: [affiliateTokenId], references: [id])
   affiliateUser  User           @relation("AffiliateUser", fields: [affiliateUserId], references: [id])
   referredUser   User           @relation("ReferredUser", fields: [referredUserId], references: [id])
+
+  @@index([affiliateUserId, createdAt]) // Filleuls d'une personne (#26461)
 }
 
 /// Relation d'invitation par e-mail persistée (#3691) — QUI a invité QUI, par
@@ -3054,6 +3059,9 @@ model TrackingLink {
 
   clicks  TrackingLinkClick[]
   creator User?               @relation("TrackingLinkCreator", fields: [createdBy], references: [id])
+
+  @@index([conversationId, originalUrl]) // Retrouver le lien suivi d'une adresse (#26461)
+  @@index([createdBy, originalUrl])
 }
 
 /// Adresse personnelle publiée sur la fiche (#18863) : une déclaration de son propriétaire,
@@ -3146,6 +3154,8 @@ model TrackingLinkClick {
 
   trackingLink TrackingLink @relation(fields: [trackingLinkId], references: [id])
   participant  Participant? @relation(fields: [participantId], references: [id])
+
+  @@index([trackingLinkId, clickedAt]) // Clics et statistiques d'un lien (#26461)
 }
 
 /// Journal d'audit des actions administratives
@@ -5170,7 +5180,7 @@ model Post {
   @@index([communityId, type, createdAt])
   @@index([type, visibility, createdAt])
   @@index([expiresAt])
-  @@index([type, createdAt])
+  @@index([type, createdAt, id], map: "Post_type_createdAt_id_idx") // Page du fil et des réels (#26461)
   @@index([originalRepostOfId])
   @@index([repostOfId, authorId])
 }
@@ -5445,6 +5455,7 @@ model PostMedia {
   /// Sert le rattrapage et la garde de revendication (filtre sur uploadeur
   /// parmi les médias en attente).
   @@index([uploaderId, postId])
+  @@index([filePath], map: "PostMedia_filePath_idx") // L'auteur d'une voix copiée (#26461)
   @@index([processingState, createdAt]) // #11264 — le balayage des pièces `pending` sans tâche (worker de médias)
 }
 
@@ -5498,6 +5509,7 @@ model PostComment {
   media     PostMedia[]       @relation("CommentMedia")
 
   @@index([postId, createdAt])
+  @@index([postId, likeCount]) // Premiers commentaires d'un post (#26461)
   @@index([parentId])
   @@index([authorId])
 }

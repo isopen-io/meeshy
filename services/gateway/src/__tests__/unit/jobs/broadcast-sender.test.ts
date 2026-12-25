@@ -73,14 +73,9 @@ function makePrisma(opts: {
     },
     user: {
       count: jest.fn<any>().mockResolvedValue(userCount),
-      // #5161 — un seul `findMany` sert deux requêtes distinctes : la
-      // résolution des variantes verbatim de langue (`distinct:
-      // ['systemLanguage']`) et le batch de destinataires. Router sur la
-      // forme de l'appel, pas sur son rang.
-      findMany: jest.fn<any>().mockImplementation((args: any) => {
-        if (args?.distinct?.includes?.('systemLanguage')) {
-          return Promise.resolve(languageVariants.map(systemLanguage => ({ systemLanguage })));
-        }
+      // #5161 — les écritures de chaque langue présentes en base.
+      groupBy: jest.fn<any>().mockResolvedValue(languageVariants.map(systemLanguage => ({ systemLanguage }))),
+      findMany: jest.fn<any>().mockImplementation(() => {
         batchCalls += 1;
         return Promise.resolve(batchCalls === 1 ? users : []);
       }),

@@ -15,6 +15,7 @@ import jwt from 'jsonwebtoken';
 
 const createMockSocket = (overrides: Record<string, unknown> = {}): Socket => ({
   id: 'socket-123',
+  connected: true,
   handshake: {
     auth: {},
     headers: {}
@@ -107,6 +108,7 @@ describe('AuthHandler — la session nommée retient le relevé de la socket (#9
     jest.spyOn(mockPrisma.user, 'findUnique').mockResolvedValue({ id: 'aaaaaaaaaaaaaaaaaaaa0123', systemLanguage: 'en' } as any);
     brancherLaSession();
     const socket = createMockSocket({
+      connected: true,
       handshake: { auth: { token: 'jwt', client: { appVersion: '2.0.3', platform: 'pwa', deviceName: 'Chrome sur Mac' } }, headers: {} },
     });
 

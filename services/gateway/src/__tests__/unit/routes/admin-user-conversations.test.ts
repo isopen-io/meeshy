@@ -309,7 +309,7 @@ describe('GET /admin/conversations/:conversationId/participants', () => {
   it('masks isOnline for a role with canViewUsers but no canViewPresence (MODERATOR)', async () => {
     const prisma = createMockPrisma({
       participants: [
-        { id: 'pt1', userId: 'u1', type: 'user', displayName: 'Alice', avatar: null, role: 'admin', isActive: true, isOnline: true, joinedAt: new Date('2026-01-01').toISOString(), nickname: null, user: { id: 'u1', username: 'alice', displayName: 'Alice', avatar: null } },
+        { id: 'pt1', userId: 'u1', type: 'user', displayName: 'Alice', avatar: null, role: 'admin', isActive: true, isOnline: false, joinedAt: new Date('2026-01-01').toISOString(), nickname: null, user: { id: 'u1', username: 'alice', displayName: 'Alice', avatar: null, isOnline: true } },
       ],
       participantsCount: 1,
     });
@@ -323,6 +323,7 @@ describe('GET /admin/conversations/:conversationId/participants', () => {
     expect(res.statusCode).toBe(200);
     const body = res.json();
     expect(body.data[0].isOnline).toBe(false);
+    expect(body.data[0].user).toEqual({ id: 'u1', username: 'alice', displayName: 'Alice', avatar: null });
     // Le reste du participant n'est pas emporté par le masquage.
     expect(body.data[0]).toMatchObject({ id: 'pt1', role: 'admin', displayName: 'Alice' });
     await app.close();
@@ -331,7 +332,7 @@ describe('GET /admin/conversations/:conversationId/participants', () => {
   it('serves the real isOnline for a role with canViewPresence (ADMIN)', async () => {
     const prisma = createMockPrisma({
       participants: [
-        { id: 'pt1', userId: 'u1', type: 'user', displayName: 'Alice', avatar: null, role: 'admin', isActive: true, isOnline: true, joinedAt: new Date('2026-01-01').toISOString(), nickname: null, user: { id: 'u1', username: 'alice', displayName: 'Alice', avatar: null } },
+        { id: 'pt1', userId: 'u1', type: 'user', displayName: 'Alice', avatar: null, role: 'admin', isActive: true, isOnline: false, joinedAt: new Date('2026-01-01').toISOString(), nickname: null, user: { id: 'u1', username: 'alice', displayName: 'Alice', avatar: null, isOnline: true } },
       ],
       participantsCount: 1,
     });

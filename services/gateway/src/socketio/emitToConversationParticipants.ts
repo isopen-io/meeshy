@@ -18,13 +18,13 @@ export interface ParticipantRoomTarget {
  * Socket.IO's `BroadcastOperator`.
  */
 export interface ConversationRoomBroadcast {
-  to(room: string): ConversationRoomBroadcast;
-  except(room: string): ConversationRoomBroadcast;
+  to(rooms: string | string[]): ConversationRoomBroadcast;
+  except(rooms: string | string[]): ConversationRoomBroadcast;
   emit(...args: ServerEmitArgs): unknown;
 }
 
 export interface ConversationRoomEmitter {
-  to(room: string): ConversationRoomBroadcast;
+  to(rooms: string | string[]): ConversationRoomBroadcast;
 }
 
 /**
@@ -178,19 +178,16 @@ export function emitToConversationParticipants<E extends ServerEventName>(params
   const conversationRoom = ROOMS.conversation(conversationId);
   const excluded = new Set(exceptRooms ?? []);
   // Seeding with the conversation room makes it `rooms[0]` AND protects it from
-  // being chained twice by a participant that somehow named it. It is already
-  // on the emitter below, so the chain resumes at the personal rooms after it.
-  // The exclusion can only ever remove a PERSONAL room — it is named after an
+  // being named twice by a participant that somehow named it. The exclusion can only ever remove a PERSONAL room — it is named after an
   // identity, never after a conversation — so `rooms[0]` survives the filter.
   const rooms = participantUserRooms(participants, [conversationRoom]).filter(
     (room) => !excluded.has(room)
   );
 
-  let emitter = io.to(conversationRoom);
-  for (const room of rooms.slice(1)) emitter = emitter.to(room);
-  for (const room of excluded) emitter = emitter.except(room);
-
-  emitServerEvent(emitter, event, payload);
+  // UN appel, jamais une chaîne : `.to()` recopie toutes les rooms déjà nommées.
+  // `rooms` porte toujours la room du fil — un tableau vide adresserait TOUT LE MONDE.
+  const addressed = io.to(rooms);
+  emitServerEvent(excluded.size > 0 ? addressed.except([...excluded]) : addressed, event, payload);
 
   return rooms;
 }

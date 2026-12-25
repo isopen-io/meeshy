@@ -123,6 +123,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-list-views.ts': { kind: 'applies', reads: 2, applications: 2 },
 
   // ── Exemptes, avec leur raison ────────────────────────────────────────────
+  // #26456 — l'aperçu d'une ligne, qui était imbriqué dans la lecture des conversations.
+  'conversations/search.ts': { kind: 'exempt', reads: 1, why: "L'aperçu lu est remplacé par `resolveVisibleLastMessages`, gardé par PREVIEW_SURFACES." },
+  'conversations/utils/list-rows.ts': { kind: 'exempt', reads: 1, why: 'Rend la ligne à ses deux routes, qui la résolvent chacune : gardées par PREVIEW_SURFACES.' },
   // `sync.ts` → `sync/messages.ts` (#4171, intégré pendant ce lot : le
   // fichier unique est devenu un répertoire). Même lecture, même raison,
   // seul le CHEMIN a changé — vérifié : `sync/messages.ts` porte encore
@@ -160,9 +163,9 @@ const SURFACES: Record<string, Classification> = {
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: "Place les messages nommés par l'appelant (id, date) face à son plancher (#26215), et ne rend aucun contenu." },
   'me/export-sections.ts': {
     kind: 'exempt',
-    reads: 1,
+    reads: 2,
     why:
-      "Export RGPD des messages que l'utilisateur a ÉCRITS (#20163). Le masquage est " +
+      "Export RGPD des messages que l'utilisateur a ÉCRITS (#20163), et leur total sous la MÊME clause (#26460). Le masquage est " +
       "une préférence d'affichage, pas un effacement : l'export doit rendre la donnée " +
       'telle que le responsable de traitement la détient.',
   },
@@ -284,14 +287,13 @@ const SURFACES: Record<string, Classification> = {
 };
 
 /**
- * Les DEUX aperçus de ligne de liste. Ce ne sont pas des `prisma.message.*` —
- * ce sont des sélections IMBRIQUÉES (`messages: { take: 1 }`) dans une requête
- * `conversation`, donc invisibles au balayage ci-dessus. C'est exactement la
- * forme qui échappe à un dénombrement naïf, d'où leur déclaration séparée.
+ * Les DEUX routes qui reçoivent un aperçu de ligne. La lecture vit dans
+ * `utils/list-rows.ts`, et c'est la ROUTE qui masque ce qu'elle en reçoit : un
+ * dénombrement des lectures ne dit rien de cela, d'où leur déclaration séparée.
  */
 // conversations/core.ts → conversations/core-list.ts (#4284 : GET
-// /conversations, seule route de ce fichier à porter l'aperçu imbriqué).
-const NESTED_PREVIEW_SURFACES = ['conversations/core-list.ts', 'conversations/search.ts'];
+// /conversations, seule route de ce fichier à porter l'aperçu).
+const PREVIEW_SURFACES = ['conversations/core-list.ts', 'conversations/search.ts'];
 
 const SOCKETIO_DIR = join(__dirname, '../../../socketio');
 
@@ -456,11 +458,11 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
 
   // #17076 — la raison d'exemption d'avant (« une valeur stockée une fois et lue
   // par tout le monde ») est devenue à moitié fausse : ce fichier a désormais
-  // DEUX lectures de régimes opposés. `recompute()` reconstruit la ligne
-  // PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
+  // DEUX fenêtres de régimes opposés, lues par `foldByPages` (#26457). `recompute()`
+  // reconstruit la ligne PARTAGÉE — rien n'y est par lecteur, donc rien à masquer.
   // `foldFlooredWindow` plie la fenêtre d'UN lecteur, et c'est le régime où
   // `clear-history` et `delete-for-me` veulent dire quelque chose : il applique.
-  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 1, applications: 1 },
   'conversationCard.ts': {
     kind: 'exempt',
     reads: 1,
@@ -679,7 +681,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
    * masquage est personnel. D'où `applications: 0` et deux marqueurs EN
    * MÉMOIRE ci-dessous, seule forme que le balayage puisse prouver ici.
    */
-  'unreadCountsCore.ts': { kind: 'applies', reads: 1, applications: 0 },
+  'unreadCountsCore.ts': { kind: 'applies', reads: 3, applications: 0 }, // 1 → 3 (#26457) : le lecteur seul se compte dans la base, sans message masqué.
 
   /**
    * #7377 — la liste des favoris de message. Sa lecture unique charge les
@@ -748,7 +750,7 @@ const IN_MEMORY_HIDING_SURFACES: Record<string, readonly string[]> = {
    * type et par la CONSTRUCTION de l'ensemble) — un marqueur doit tomber avec
    * ce qu'il garde.
    */
-  'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has('],
+  'unreadCountsCore.ts': ['exclusiveFloorMsFor(', '!hidden.has(', 'floors[0].hiddenMessageIds === null ?'],
 
   /**
    * #7377 — la liste des favoris CHARGE le masquage de chaque conversation de
@@ -986,14 +988,12 @@ describe('personal history hiding — dénombrement des surfaces de lecture', ()
     expect(scan(SOCKETIO_DIR)).toEqual([]);
   });
 
-  it('resolves the nested list previews, which no prisma.message scan can see', () => {
-    const unresolved = NESTED_PREVIEW_SURFACES.filter((relative) => {
-      const source = readFileSync(join(ROUTES_DIR, relative), 'utf8');
-      const hasNestedPreview = /messages:\s*\{[\s\S]{0,400}?take:\s*1/.test(source);
-      const resolves = source.includes('resolveVisibleLastMessages(');
-      return hasNestedPreview && !resolves;
-    });
+  it('resolves every row preview a route receives, which counting reads cannot see', () => {
+    const receiving = walk(ROUTES_DIR)
+      .map((full) => ({ relative: full.slice(ROUTES_DIR.length + 1), source: readFileSync(full, 'utf8') }))
+      .filter(({ source }) => /await (completeListRows|loadRowRelations)\(/.test(source) && !/export async function loadRowRelations/.test(source))
+      .map(({ relative, source }) => [relative, source.includes('resolveVisibleLastMessages(')]);
 
-    expect(unresolved).toEqual([]);
+    expect(Object.fromEntries(receiving)).toEqual(Object.fromEntries(PREVIEW_SURFACES.map((relative) => [relative, true])));
   });
 });

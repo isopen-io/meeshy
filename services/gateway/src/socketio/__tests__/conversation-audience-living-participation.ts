@@ -208,7 +208,7 @@ export type AudienceSite = {
  * ── POURQUOI LA PUBLIER AU LIEU DE LA SAUTER (#20091) ────────────────────────
  *
  * Le discriminant est TEXTUEL : il lit le littéral du `where`. Quand ce `where`
- * est une VARIABLE (`where: others`), un APPEL (`where: presenceSnapshotContactsWhere(…)`)
+ * est une VARIABLE (`where: others`), un APPEL (`where: contactsWhere(…)`)
  * ou un TERNAIRE, il n'y a pas de littéral à lire — et l'ancien balayage
  * passait au suivant sans rien dire.
  *

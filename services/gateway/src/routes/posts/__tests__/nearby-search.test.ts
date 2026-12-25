@@ -14,6 +14,7 @@
  * @jest-environment node
  */
 
+import { withBlockRawRead } from '../../../__tests__/helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 
@@ -94,7 +95,7 @@ function world(options: {
     const where = (args as { where?: Record<string, unknown> }).where ?? {};
     return 'OR' in where ? options.authorsMatching ?? [] : [];
   });
-  const user = { findMany: userFindMany, findUnique: jest.fn(async () => ({ blockedUserIds: options.blockedUserIds ?? [] })) };
+  const user = withBlockRawRead({ findMany: userFindMany, findUnique: jest.fn(async () => ({ blockedUserIds: options.blockedUserIds ?? [] })) });
   return { runCommandRaw, postFindMany, userFindMany, user };
 }
 

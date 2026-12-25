@@ -177,9 +177,13 @@ async function relationAvec(
       where: {
         OR: [
           { senderId: viewerId, receiverId: cibleId },
-          { senderId: cibleId, receiverId: viewerId },
+          // Un refus du LECTEUR ne compte pas : il cacherait sa propre demande en attente.
+          { senderId: cibleId, receiverId: viewerId, status: { in: ['accepted', 'pending'] } },
         ],
       },
+      // Une paire a souvent plusieurs lignes (l'amitié, puis une demande « Proche »).
+      // L'alphabet des trois statuts les range dans l'ordre voulu : accepted, pending, rejected.
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true, status: true, senderId: true },
     }),
     hasBlocked(fastify.prisma, viewerId, cibleId),

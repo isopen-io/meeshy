@@ -66,6 +66,9 @@ function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; rea
   });
   const conversationFindMany = jest.fn(async (_args: { where: MongoDocument }) =>
     params.otherEndToEndDirectId ? [{ id: params.otherEndToEndDirectId }] : []);
+  const otherDirect = params.otherEndToEndDirectId
+    ? [A, B].map((held) => ({ ...member(held, null), conversationId: params.otherEndToEndDirectId }))
+    : [];
   const prisma = {
     participant: {
       findFirst: jest.fn(async ({ where, select }: { where: MongoDocument; select?: Select }) => {
@@ -73,7 +76,7 @@ function restoreBy(userId: string, params: { readonly rows: MongoDocument[]; rea
         return row ? projected(withConversation(row), select) : null;
       }),
       findMany: jest.fn(async ({ where, select }: { where: MongoDocument; select?: Select }) =>
-        params.rows.filter((candidate) => matchesMongoWhere(candidate, where)).map((row) => projected(row, select))),
+        [...params.rows, ...otherDirect].filter((candidate) => matchesMongoWhere(candidate, where)).map((row) => projected(row, select))),
       update,
     },
     community: { findFirst: jest.fn(async () => null) },
@@ -139,8 +142,9 @@ describe('« restaurer pour moi » dans un tête-à-tête chiffré de bout en bo
     expect(door.sent.body).toMatchObject({ success: false, code: E2EE_ERROR_CODES.DIRECT_ALREADY_END_TO_END, existingConversationId: C2 });
     expect(door.update).not.toHaveBeenCalled();
     expect(door.activeUserIds()).toEqual([A]);
-    const lookup = JSON.stringify(door.conversationFindMany.mock.calls[0]?.[0]?.where);
-    expect(lookup).toContain(`"id":{"not":"${CONV}"}`);
+    const where = door.conversationFindMany.mock.calls.at(-1)?.[0]?.where;
+    const lookup = JSON.stringify(where);
+    expect(where?.id).toEqual({ in: [C2] });
     expect(lookup).toContain(`{"participants":{"some":{"userId":"${A}","isActive":true}}}`);
     expect(lookup).toContain(`{"participants":{"some":{"userId":"${B}","isActive":true}}}`);
   });
