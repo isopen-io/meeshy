@@ -67,4 +67,12 @@ class StoryOptionsMenuPlanTest {
     fun `rien de branche ne laisse Fermer seul`() {
         assertThat(plan().onlyWired(emptySet()).sections).containsExactly(listOf(Close))
     }
+
+    @Test
+    fun `garder dans le Kernel suit l enregistrement de ma story et disparait sans son action`() {
+        val plan = StoryOptionsMenuPlan.resolve(hasStory = true, isOwnStory = true, hasAudioTranscript = false, canCompose = false, canKeepInKernel = true)
+        assertThat(plan.sections[1]).containsExactly(Share, ExportVideo, KeepInKernel, Imager).inOrder()
+        assertThat(plan.onlyWired(setOf(Share)).entries).doesNotContain(KeepInKernel)
+        assertThat(plan(isOwn = true).entries).doesNotContain(KeepInKernel)
+    }
 }

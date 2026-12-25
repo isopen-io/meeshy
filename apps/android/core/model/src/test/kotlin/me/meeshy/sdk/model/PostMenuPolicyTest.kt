@@ -119,4 +119,13 @@ class PostMenuPolicyTest {
     fun `the detail of a publication still on its way offers cancel sending alone`() {
         assertThat(pending(open = false, retry = true, reopen = true)).containsExactly(PostMenuEntry.CancelSend)
     }
+
+    @Test
+    fun `keeping in the Kernel follows saving the media and exists only when the content may be kept`() {
+        fun menu(keep: Boolean) = PostMenuPolicy.entries(PostMenuContext(isAuthor = false, hasSaveableMedia = true, imageable = true, canKeepInKernel = keep))
+        val kept = menu(keep = true)
+        assertThat(kept.indexOf(PostMenuEntry.KeepInKernel)).isEqualTo(kept.indexOf(PostMenuEntry.SaveMedia) + 1)
+        assertThat(kept.indexOf(PostMenuEntry.Imager)).isEqualTo(kept.indexOf(PostMenuEntry.KeepInKernel) + 1)
+        assertThat(menu(keep = false)).doesNotContain(PostMenuEntry.KeepInKernel)
+    }
 }

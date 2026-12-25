@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.StoryGroup
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.StoryTranslation
 import me.meeshy.sdk.model.UserPresence
+import me.meeshy.sdk.model.isRepostSourceUnavailable
 import me.meeshy.sdk.model.playedEffects
 import me.meeshy.sdk.model.republicationHasOwnContent
 import me.meeshy.sdk.model.servedTrackingLinks
@@ -125,6 +126,7 @@ public fun ApiPost.toStoryItem(): StoryItem {
         trackingLinks = servedTrackingLinks,
         commentsDisabled = commentsDisabled,
         sourceCommentsDisabled = source?.commentsDisabled == true,
+        copiesAnotherOnesWork = copiesEphemeralSource || source?.copiesEphemeralSource == true || isRepostSourceUnavailable,
     )
 }
 

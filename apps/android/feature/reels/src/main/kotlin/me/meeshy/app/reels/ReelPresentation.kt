@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
 import me.meeshy.sdk.model.FeedMediaType
@@ -75,6 +76,8 @@ data class ReelPresentation(
     val commentsDisabled: Boolean = false,
     /** Fermés par ce réel ou par celui qu'il republie : la feuille se lit, son composeur cède la place au bandeau. */
     val commentsClosed: Boolean = false,
+    /** Ce que le réel laisse entrer dans le Kernel de ce lecteur (#24654), et le média qu'il montre quand il n'y en a qu'un à l'image. */
+    val kernelKeep: PublicationKernelKeep? = null,
 ) {
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
@@ -94,6 +97,7 @@ object ReelBuilder {
         posts: List<ApiPost>,
         mediaBaseUrl: String?,
         preferences: LanguageResolver.ContentLanguagePreferences? = null,
+        viewerId: String? = null,
     ): List<ReelPresentation> =
         posts.asSequence()
             .filter { it.type?.uppercase() == "REEL" }
@@ -153,6 +157,7 @@ object ReelBuilder {
                     backdrop = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }.firstNotNullOfOrNull { MediaChromeBackdrop.postMedia(it) },
                     commentsDisabled = post.commentsDisabled,
                     commentsClosed = post.commentsClosed,
+                    kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )
             }
             .toList()

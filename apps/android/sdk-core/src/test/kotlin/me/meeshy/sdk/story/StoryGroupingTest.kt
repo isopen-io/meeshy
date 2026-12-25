@@ -310,4 +310,13 @@ class StoryGroupingTest {
         val absent = listOf(storyPost("q", "u2", createdAt = isoAgo(1))).toStoryGroups(nowMillis = now)[0]
         assertThat(absent.authorPresence).isNull()
     }
+
+    @Test
+    fun `a story copied from an ephemeral source says so, so its files never enter another Kernel`() {
+        fun copies(post: ApiPost) = listOf(post).toStoryGroups(currentUserId = "u1", nowMillis = now).single().stories.single().copiesAnotherOnesWork
+        val mine = storyPost("p1", "u1", createdAt = isoAgo(1))
+        assertThat(copies(mine)).isFalse()
+        assertThat(copies(mine.copy(copiesEphemeralSource = true))).isTrue()
+        assertThat(copies(mine.copy(repostOfId = "gone"))).isTrue()
+    }
 }

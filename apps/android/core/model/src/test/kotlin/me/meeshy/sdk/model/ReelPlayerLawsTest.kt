@@ -116,4 +116,11 @@ class ReelPlayerLawsTest {
             .containsExactly(ReelMenu.Action.OPEN, ReelMenu.Action.SHARE, ReelMenu.Action.PIN, ReelMenu.Action.EDIT, ReelMenu.Action.DELETE).inOrder()
         assertThat(ReelMenu.actions(isOwn = false, hasText = false, canEdit = true)).doesNotContain(ReelMenu.Action.EDIT)
     }
+
+    @Test
+    fun `garder dans le Kernel suit l export et n existe que si le reel peut etre garde`() {
+        val menu = ReelMenu.actions(isOwn = false, hasText = true, exportable = true, canKeepInKernel = true)
+        assertThat(menu.indexOf(ReelMenu.Action.KEEP_IN_KERNEL)).isEqualTo(menu.indexOf(ReelMenu.Action.EXPORT) + 1)
+        assertThat(ReelMenu.actions(isOwn = false, hasText = true, exportable = true)).doesNotContain(ReelMenu.Action.KEEP_IN_KERNEL)
+    }
 }

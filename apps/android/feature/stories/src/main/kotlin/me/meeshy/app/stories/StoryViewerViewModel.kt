@@ -33,6 +33,7 @@ import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.isoToEpochMillis
 import me.meeshy.sdk.model.EngagementSurface
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.QualifiedView
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.StoryClipTransition
@@ -713,6 +714,7 @@ class StoryViewerViewModel @Inject constructor(
             )
         }
         _prefetch.value = StoryPrefetchPlanner.planWindow(playback, prefetchDirection.observe(playback))
+        val isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId
         _state.value = StoryViewerUiState(
             authorName = playback.authorName,
             slides = slides,
@@ -724,7 +726,7 @@ class StoryViewerViewModel @Inject constructor(
             myReactions = reaction.mine,
             repostCount = reposts.count(currentId, currentItem?.repostCount ?: 0),
             hasReposted = reposts.has(currentId),
-            isOwnStory = playback.currentGroup?.userId == sessionRepository.currentUserId,
+            isOwnStory = isOwnStory,
             currentStoryId = currentId,
             canCompose = rawItems[currentId]?.let { StoryRecomposition.offered(it.storyEffects, it.content, it.media.size) } == true,
             prefetchUrls = StoryPrefetchPlanner.plan(playback),
@@ -752,6 +754,7 @@ class StoryViewerViewModel @Inject constructor(
             authorPresence = playback.currentGroup?.authorPresence?.takeUnless { playback.currentGroup?.userId == sessionRepository.currentUserId },
             commentsDisabled = currentItem?.commentsDisabled == true,
             commentsClosed = currentItem?.commentsClosed == true,
+            kernelKeep = currentItem?.let { item -> PublicationKernelKeep.of(item, isOwnStory) { resolveMediaUrl(it, config.apiBaseUrl) } },
         )
     }
 

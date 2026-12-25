@@ -3,6 +3,7 @@ package me.meeshy.app.stories
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.audio.BackgroundAudioAnnouncement
 import me.meeshy.sdk.model.EmojiCatalog
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.StoryBackgroundValue
 import me.meeshy.sdk.model.StoryClipTransition
 import me.meeshy.sdk.model.StoryLocationObject
@@ -369,6 +370,8 @@ data class StoryViewerUiState(
     val commentsDisabled: Boolean = false,
     /** Fermés par elle ou par sa source : le composeur épinglé cède la place au bandeau, le fil reste lisible. */
     val commentsClosed: Boolean = false,
+    /** Ce que la story courante laisse entrer dans le Kernel : les miennes seules (#24654). */
+    val kernelKeep: PublicationKernelKeep? = null,
 ) {
     val hasNextGroup: Boolean get() = groupIndex < groupCount - 1
     val hasPreviousGroup: Boolean get() = groupIndex > 0

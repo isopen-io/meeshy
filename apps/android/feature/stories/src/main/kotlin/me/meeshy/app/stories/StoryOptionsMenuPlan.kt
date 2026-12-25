@@ -55,6 +55,7 @@ internal fun StoryOptionsMenu(
             canCompose = composable,
             canRemove = mayRemove,
             canToggleComments = onToggleComments != null,
+            canKeepInKernel = StoryOptionsMenuEntry.KeepInKernel in actions.entryHandlers,
         )
         .onlyWired(wired)
     Box {
@@ -122,6 +123,7 @@ private fun StoryOptionsMenuItem(
         StoryOptionsMenuEntry.Fullscreen,
         StoryOptionsMenuEntry.Transcript,
         StoryOptionsMenuEntry.Imager,
+        StoryOptionsMenuEntry.KeepInKernel,
         StoryOptionsMenuEntry.MakePrivate,
         -> handler?.let { action -> StoryMenuRow(action.labelRes, action.icon) { act(action.onClick) } }
     }

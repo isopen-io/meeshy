@@ -312,6 +312,9 @@
     <string name="identity_role_admin">Admin</string>
     <string name="identity_role_creator">Criador</string>
     <string name="identity_role_moderator">Moderador</string>
+    <string name="kernel_keep_choice_shown">Esta mídia · %1$d de %2$d</string>
+    <string name="kernel_keep_choice_title">Adicionar o que ao Kernel?</string>
+    <string name="kernel_keep_choice_whole">A publicação · suas %1$d mídias</string>
     <string name="kit_anchored_sheet_close">Fechar</string>
     <string name="kit_anchored_sheet_height">Altura da folha</string>
     <string name="kit_anchored_sheet_height_expanded">ampliada</string>

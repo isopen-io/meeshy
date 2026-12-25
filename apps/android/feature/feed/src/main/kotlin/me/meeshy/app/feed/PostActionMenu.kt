@@ -19,6 +19,7 @@ enum class PostAction {
     Bookmark,
     Unbookmark,
     SaveMedia,
+    KeepInKernel,
     Imager,
     ViewViewers,
     Pin,
@@ -54,6 +55,8 @@ data class PostActionContext(
     val commentsDisabled: Boolean = false,
     /** La surface sait fermer ou rouvrir les commentaires ; l'auteur et la modération de la plateforme le voient. */
     val canToggleComments: Boolean = false,
+    /** Les médias du post peuvent entrer dans le Kernel du lecteur, et le Kernel est là (#24654). */
+    val canKeepInKernel: Boolean = false,
 )
 
 /**
@@ -84,6 +87,7 @@ object PostActionMenu {
             pendingSend = ctx.pendingSend,
             commentsDisabled = ctx.commentsDisabled,
             canToggleComments = ctx.canToggleComments,
+            canKeepInKernel = ctx.canKeepInKernel,
         ),
     ).map(PostMenuEntry::asAction)
 }
@@ -98,6 +102,7 @@ private fun PostMenuEntry.asAction(): PostAction = when (this) {
     PostMenuEntry.Bookmark -> PostAction.Bookmark
     PostMenuEntry.Unbookmark -> PostAction.Unbookmark
     PostMenuEntry.SaveMedia -> PostAction.SaveMedia
+    PostMenuEntry.KeepInKernel -> PostAction.KeepInKernel
     PostMenuEntry.Imager -> PostAction.Imager
     PostMenuEntry.ViewViewers -> PostAction.ViewViewers
     PostMenuEntry.Pin -> PostAction.Pin

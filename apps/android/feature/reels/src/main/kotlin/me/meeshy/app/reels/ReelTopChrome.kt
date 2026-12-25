@@ -27,6 +27,7 @@ import me.meeshy.ui.component.chrome.FullscreenTopBar
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -86,6 +87,7 @@ private fun ReelMenuButton(
     // Le réel ENTIER, scène ou vidéo, sort par le moteur d'export des stories (#13896).
     val export = rememberSceneVideoExport { listOfNotNull(reel.export) }
     val cardImager = LocalPostCardImager.current
+    val keeper = rememberPublicationKernelKeeper()
     if (reporting) ReelReportDialog(
         onDismiss = { reporting = false },
         onPick = { reason ->
@@ -109,6 +111,7 @@ private fun ReelMenuButton(
                 commentsDisabled = reel.commentsDisabled,
                 viewerRole = viewModel.viewerRole,
                 canToggleComments = viewModel.canToggleComments,
+                canKeepInKernel = keeper.offers(reel.kernelKeep),
             ).forEach { action ->
                 if (action == ReelMenu.Action.EXPORT) {
                     StoryVideoExportMenuEntries(
@@ -135,6 +138,10 @@ private fun ReelMenuButton(
                         ReelMenu.Action.SHARE -> {
                             haptics.light()
                             onShare(reel)
+                        }
+                        ReelMenu.Action.KEEP_IN_KERNEL -> {
+                            haptics.light()
+                            reel.kernelKeep?.let(keeper::tap)
                         }
                         ReelMenu.Action.PIN -> {
                             haptics.light()
@@ -173,6 +180,7 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
             ReelMenu.Action.COPY_TEXT -> R.string.reels_menu_copy_text
             ReelMenu.Action.SHARE -> R.string.reels_action_send
             ReelMenu.Action.EXPORT -> R.string.reels_menu_share
+            ReelMenu.Action.KEEP_IN_KERNEL -> me.meeshy.ui.R.string.viewer_keep_in_kernel
             ReelMenu.Action.PIN -> R.string.reels_menu_pin
             ReelMenu.Action.EDIT -> R.string.reels_menu_edit
             ReelMenu.Action.DISABLE_COMMENTS -> FeedR.string.feed_action_disable_comments
@@ -190,6 +198,7 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
                     ReelMenu.Action.COPY_TEXT -> MeeshyIcons.Copy
                     ReelMenu.Action.SHARE -> MeeshyIcons.Send
                     ReelMenu.Action.EXPORT -> MeeshyIcons.Share
+                    ReelMenu.Action.KEEP_IN_KERNEL -> MeeshyIcons.Lock
                     ReelMenu.Action.PIN -> MeeshyIcons.Pin
                     ReelMenu.Action.EDIT -> MeeshyIcons.Edit
                     ReelMenu.Action.DISABLE_COMMENTS -> MeeshyIcons.Lock

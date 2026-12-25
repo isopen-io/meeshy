@@ -6,6 +6,7 @@ import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.theme.authorAccentHex
 import me.meeshy.sdk.theme.storyAccentHex
 import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.commentsClosed
 import me.meeshy.sdk.model.FeedMediaType
 import me.meeshy.sdk.model.MosaicLayoutMode
@@ -155,6 +156,8 @@ data class FeedPostPresentation(
     val commentsClosed: Boolean = false,
     /** Le rôle de plateforme du LECTEUR : la modération (MODERATOR, ADMIN, BIGBOSS) ferme les commentaires d'autrui. */
     val viewerRole: String? = null,
+    /** Ce que le post laisse entrer dans le Kernel de CE lecteur (#24654) ; `null` : la scène d'un autre, ou aucun média. */
+    val kernelKeep: PublicationKernelKeep? = null,
 ) {
     /**
      * Le réel que ce réel republie, quand il n'a pas de média propre : la carte montre alors UNE couverture, celle du
@@ -241,6 +244,7 @@ object FeedPostBuilder {
             post.mentions.orEmpty().filter { it.display.isPubliclyVisible && it.username.isNotBlank() }.map { Triple(it.username, it.userId, it.displayName) }
         val composedReel = if (isReel) post.toStoryItem().takeIf { it.storyEffects.composesScene() } else null
         val support = CommentCardReading.support(post, content, preferences)
+        val repostEmbed = RepostEmbedBuilder.forPost(post, preferences, mediaBaseUrl, viewerId = currentUserId)
         return FeedPostPresentation(
             id = post.id,
             authorId = post.author?.id,
@@ -275,7 +279,7 @@ object FeedPostBuilder {
             isPinned = post.isPinned == true,
             isEdited = post.isEdited == true,
             isReel = isReel,
-            repostEmbed = RepostEmbedBuilder.forPost(post, preferences, mediaBaseUrl),
+            repostEmbed = repostEmbed,
             viewCount = post.viewCount ?: 0,
             impressionCount = post.impressionCount ?: 0,
             viewerPoints = post.viewerPoints,
@@ -298,6 +302,8 @@ object FeedPostBuilder {
             commentsDisabled = post.commentsDisabled,
             commentsClosed = post.commentsClosed,
             viewerRole = viewerRole,
+            kernelKeep = PublicationKernelKeep.of(post, currentUserId) { resolveFeedMediaUrl(it, mediaBaseUrl) }
+                .takeUnless { media.isEmpty() && repostEmbed?.isUnavailable == true },
         )
     }
 

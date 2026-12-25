@@ -7,6 +7,8 @@ enum class StoryOptionsMenuEntry {
     Share,
     Compose,
     ExportVideo,
+    /** « Ajouter au Kernel » (#24654) : les médias de MA story, juste après son enregistrement. */
+    KeepInKernel,
     Imager,
     Report,
     MakePrivate,
@@ -45,6 +47,7 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             canCompose: Boolean,
             canRemove: Boolean = false,
             canToggleComments: Boolean = false,
+            canKeepInKernel: Boolean = false,
         ): StoryOptionsMenuPlan {
             val reading = if (hasAudioTranscript) {
                 listOf(StoryOptionsMenuEntry.Fullscreen, StoryOptionsMenuEntry.Transcript)
@@ -57,6 +60,7 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
                 add(StoryOptionsMenuEntry.Share)
                 if (canCompose) add(StoryOptionsMenuEntry.Compose)
                 add(StoryOptionsMenuEntry.ExportVideo)
+                if (canKeepInKernel) add(StoryOptionsMenuEntry.KeepInKernel)
                 add(StoryOptionsMenuEntry.Imager)
             }
             val toggle = listOfNotNull(StoryOptionsMenuEntry.ToggleComments.takeIf { canToggleComments })

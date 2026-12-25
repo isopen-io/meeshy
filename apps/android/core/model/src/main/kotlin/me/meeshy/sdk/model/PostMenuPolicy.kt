@@ -11,6 +11,7 @@ enum class PostMenuEntry {
     Bookmark,
     Unbookmark,
     SaveMedia,
+    KeepInKernel,
     Imager,
     ViewViewers,
     Pin,
@@ -52,6 +53,8 @@ data class PostMenuContext(
     val commentsDisabled: Boolean = false,
     /** La surface hôte sait fermer ou rouvrir les commentaires ; sans elle, l'entrée n'existe pas. */
     val canToggleComments: Boolean = false,
+    /** Les médias du contenu peuvent entrer dans le Kernel du lecteur (#24654) : le verbe suit « Enregistrer le média ». */
+    val canKeepInKernel: Boolean = false,
 )
 
 /**
@@ -93,6 +96,7 @@ object PostMenuPolicy {
         add(PostMenuEntry.Quote)
         add(if (ctx.isBookmarked) PostMenuEntry.Unbookmark else PostMenuEntry.Bookmark)
         if (ctx.hasSaveableMedia) add(PostMenuEntry.SaveMedia)
+        if (ctx.canKeepInKernel) add(PostMenuEntry.KeepInKernel)
         if (ctx.imageable) add(PostMenuEntry.Imager)
         if (PublicationViewersAccess.isAdministrator(ctx.viewerRole)) add(PostMenuEntry.ViewViewers)
         if (ctx.isAuthor && !ephemeral) add(PostMenuEntry.Pin)

@@ -26,7 +26,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import me.meeshy.feature.feed.R
 import me.meeshy.sdk.model.PendingSendMenu
+import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.report.ReportReason
+import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -57,9 +59,12 @@ internal fun PostOptionsButton(
     viewerRole: String? = null,
     commentsDisabled: Boolean = false,
     onToggleComments: (() -> Unit)? = null,
+    kernelKeep: PublicationKernelKeep? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val haptics = rememberMeeshyHaptics()
+    val keeper = rememberPublicationKernelKeeper()
+    val shownMedia = LocalPostShownMedia.current
     val context = PostActionContext(
         isOwn = isOwn,
         isBookmarked = isBookmarked,
@@ -70,6 +75,7 @@ internal fun PostOptionsButton(
         viewerRole = viewerRole,
         commentsDisabled = commentsDisabled,
         canToggleComments = onToggleComments != null,
+        canKeepInKernel = keeper.offers(kernelKeep),
     )
     // Sans effet, une entrée n'est pas offerte ; sans entrée, le bouton « ⋯ » n'est pas dessiné (#12234, #13244).
     val wired: (PostAction) -> Boolean = { action ->
@@ -109,6 +115,7 @@ internal fun PostOptionsButton(
                     PostAction.Quote -> stringResource(R.string.feed_action_quote) to { onQuote?.invoke(); Unit }
                     PostAction.Bookmark -> stringResource(R.string.feed_action_bookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
                     PostAction.Unbookmark -> stringResource(R.string.feed_action_unbookmark) to { haptics.light(); onBookmarkToggle?.invoke(); Unit }
+                    PostAction.KeepInKernel -> stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel) to { haptics.light(); kernelKeep?.let { keeper.tap(it.showing(shownMedia?.mediaId)) }; Unit }
                     PostAction.Imager -> stringResource(R.string.feed_comment_imagine) to (onImager ?: {})
                     PostAction.Pin -> stringResource(R.string.feed_action_pin) to { haptics.light(); onPin?.invoke(); Unit }
                     PostAction.DisableComments -> stringResource(R.string.feed_action_disable_comments) to { haptics.light(); onToggleComments?.invoke(); Unit }
