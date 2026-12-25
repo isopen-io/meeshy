@@ -65,6 +65,12 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         retries += retry
     }
 
+    val withdrawals = AtomicInteger(0)
+
+    override fun retryWithdrawn() {
+        withdrawals.incrementAndGet()
+    }
+
     val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || refusals.isNotEmpty()
 }
 
@@ -204,7 +210,7 @@ internal class KeepParts(
     val deposits = KernelBackgroundDeposit(
         KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
     )
-    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, appScope)
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, announcer, navigator, clock, stateEvents, appScope)
     val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(

@@ -27,9 +27,13 @@ import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelStateEvent
 
-/** Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés. */
-class KernelKeepBatch(val items: List<KernelIncoming>)
+/**
+ * Un lot prêt pour la feuille G6 : les médias déjà lus en mémoire et dérivés, dans l'ordre où l'hôte les a donnés, et le
+ * compte qui l'a demandé — aucun autre ne le range (#26073).
+ */
+class KernelKeepBatch(val items: List<KernelIncoming>, val owner: String?)
 
 /** Où l'application mène l'utilisateur pour une garde : la feuille G6, ou le Kernel (« Ouvrir » du toast vert). */
 enum class KernelKeepNavigation { SHEET, KERNEL }
@@ -111,6 +115,7 @@ class KernelKeepCoordinator @Inject constructor(
     private val announcer: KernelKeepAnnouncing,
     private val navigator: KernelKeepNavigator,
     private val clock: KernelClock,
+    private val stateEvents: KernelStateEvents,
     @KernelAppScope private val appScope: CoroutineScope,
 ) : KernelKeeping {
 
@@ -136,7 +141,7 @@ class KernelKeepCoordinator @Inject constructor(
      * jamais la feuille qui l'a remise — un ViewModel nettoyé ne survit pas dans un toast.
      */
     val resumer: (List<KernelIncoming>) -> Unit = { rest ->
-        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest), account.current()) }
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { route(KernelKeepBatch(rest, account.current())) }
     }
 
     // Un lot n'appartient qu'au compte qui l'a demandé : seul un compte qui CHANGE le jette, jamais la première lecture du même.
@@ -151,6 +156,14 @@ class KernelKeepCoordinator @Inject constructor(
                 if (owner != null) probe(owner)
             }
         }
+        appScope.launch { stateEvents.events.collect(::stateChanged) }
+    }
+
+    /** Le Kernel est verrouillé ou effacé : ce qui attendait la feuille ou un nouvel essai ne reste pas en mémoire. */
+    private fun stateChanged(event: KernelStateEvent) {
+        if (event.reason !in FORGETTING) return
+        drop()
+        announcer.retryWithdrawn()
     }
 
     override fun refresh() {
@@ -205,20 +218,21 @@ class KernelKeepCoordinator @Inject constructor(
         appScope.launch {
             val prepared = KernelKeepPreparation.prepare(requests, fetch, ::incoming)
             when {
-                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items), owner)
+                prepared is KernelKeepPreparation.Outcome.Ready -> route(KernelKeepBatch(prepared.items, owner))
                 account.current() != owner -> Unit
-                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { prepare(requests, fetch) }
+                prepared is KernelKeepPreparation.Outcome.Refused -> announcer.refused(prepared.reason) { if (account.current() == owner) prepare(requests, fetch) }
             }
         }.invokeOnCompletion { preparing.value = false }
         return true
     }
 
     /** Où passe un lot (#25158, § 9.1) : gardé sans code, sans feuille, ou présenté à la feuille du code. */
-    private suspend fun route(batch: KernelKeepBatch, owner: String?) {
+    private suspend fun route(batch: KernelKeepBatch) {
+        val owner = batch.owner
         val decision = owner?.takeIf { it == account.current() }?.let { router.decide(it, KernelDepositLot.of(batch.items)) }
         when {
             decision == null || account.current() != owner -> KernelKeepRun.discard(batch.items)
-            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it)) })
+            decision is KernelDepositDecision.Deposit -> deposits.deposit(batch.items, owner, decision.pin, retry = resumer, askCode = { present(KernelKeepBatch(it, owner)) })
             else -> present(batch)
         }
     }
@@ -229,23 +243,29 @@ class KernelKeepCoordinator @Inject constructor(
      * lot en attente en accueille un autre ; aucun média ne se perd, et un média que la feuille tient ne se redemande pas.
      */
     fun present(batch: KernelKeepBatch) {
+        if (batch.owner == null || batch.owner != account.current()) return KernelKeepRun.discard(batch.items)
         val presents = synchronized(lock) {
-            val waiting = pending?.items.orEmpty()
+            pending?.takeIf { it.owner != batch.owner }?.let { KernelKeepRun.discard(it.items) }
+            val waiting = pending?.takeIf { it.owner == batch.owner }?.items.orEmpty()
             val added = batch.items.filter { item -> (waiting + shown).none { it === item } }
             if (added.isEmpty()) return
-            pending = KernelKeepBatch(waiting + added)
+            pending = KernelKeepBatch(waiting + added, batch.owner)
             !showing
         }
         if (presents) navigator.sheet()
     }
 
-    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas. */
+    /** La feuille prend le lot une fois : une seconde feuille (une route restaurée) ne le reprend pas, un autre compte non plus. */
     fun take(): KernelKeepBatch? = synchronized(lock) {
         showing = true
-        pending.also { batch ->
-            pending = null
-            if (batch != null) shown = batch.items
+        val batch = pending
+        pending = null
+        if (batch != null && batch.owner != account.current()) {
+            KernelKeepRun.discard(batch.items)
+            return null
         }
+        shown = batch?.items.orEmpty()
+        batch
     }
 
     /** La feuille a remis ses médias à la garde : une garde arrêtée peut les redemander, même avant qu'elle ne parte. */
@@ -265,10 +285,16 @@ class KernelKeepCoordinator @Inject constructor(
 
     /** Oublie le lot en attente ; celui que la feuille a pris est à elle. */
     private fun drop() {
-        val dropped = synchronized(lock) { pending.also { pending = null } }
-        KernelKeepRun.discard(dropped?.items.orEmpty())
+        val dropped = synchronized(lock) { pending.also { pending = null } } ?: return
+        navigator.presented(KernelKeepNavigation.SHEET)
+        KernelKeepRun.discard(dropped.items)
     }
 
     private fun incoming(source: KernelPlainSource, request: KernelKeepRequest, taken: Set<String>): KernelIncoming =
         KernelKeepIncoming.of(source, request, stamp = labels.stamp(clock.now()), untitled = labels::untitled, taken = taken)
+
+    private companion object {
+        /** Ce que `kernel:state` annonce quand le Kernel se ferme pour tous les appareils du compte. */
+        val FORGETTING = setOf("locked", "destroyed")
+    }
 }

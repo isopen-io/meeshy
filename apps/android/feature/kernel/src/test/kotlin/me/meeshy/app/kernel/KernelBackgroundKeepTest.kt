@@ -193,4 +193,20 @@ class KernelBackgroundKeepTest {
         first.join()
         assertThat(gateway.created).hasSize(1)
     }
+
+    /** #26073 — « Réessayer » encore à l'écran quand le compte change : ses médias ne vont pas au suivant. */
+    @Test
+    fun `trying again under another account gives it nothing`() = runBlocking {
+        val gateway = KeepGateway(failFrom = 1)
+        val parts = KeepParts(gateway, appScope)
+        val item = keptMedia("a.jpg")
+        val retried = mutableListOf<List<KernelIncoming>>()
+        parts.background.keep(listOf(item), from = 0, vault = openVault(gateway)) { retried += it }.join()
+        parts.account.state.value = "someone-else"
+
+        parts.announcer.stops.single().retry()
+
+        assertThat(retried).isEmpty()
+        assertThat(item.isReleased).isTrue()
+    }
 }

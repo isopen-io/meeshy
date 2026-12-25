@@ -101,7 +101,7 @@ class KernelKeepListHostTest {
             setup.leave().join()
         }
         inner.inner.revoked.clear()
-        parts.coordinator.present(KernelKeepBatch(items.toList()))
+        parts.coordinator.present(KernelKeepBatch(items.toList(), owner = "me"))
         val viewModel = parts.viewModel()
         compose.setContent {
             CompositionLocalProvider(LocalReduceMotion provides true) {

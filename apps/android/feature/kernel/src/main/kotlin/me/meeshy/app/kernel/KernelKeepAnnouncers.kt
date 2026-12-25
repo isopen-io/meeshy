@@ -39,6 +39,9 @@ class KernelKeepToasts @Inject constructor(
     private val navigator: KernelKeepNavigator,
 ) : KernelKeepAnnouncing {
 
+    @Volatile
+    private var offered: Long? = null
+
     override fun kept(items: List<KernelIncoming>) {
         val message = items.singleOrNull()
             ?.let { context.getString(R.string.kernel_keep_done, context.getString(categoryTitleRes(it.category))) }
@@ -58,6 +61,13 @@ class KernelKeepToasts @Inject constructor(
             FeedbackToastKind.ERROR,
             onTap = retry,
         )
+        offered = toasts.current.value?.id
+    }
+
+    /** Seulement le sien : un autre toast montré depuis reste. */
+    override fun retryWithdrawn() {
+        offered?.let(toasts::dismiss)
+        offered = null
     }
 
     /**

@@ -50,4 +50,23 @@ class KernelKeepToastsTest {
         assertThat(again?.message).isEqualTo(first.message)
         assertThat(again?.isTappable).isTrue()
     }
+
+    @Test
+    fun `a withdrawn retry takes its own toast away, never the one shown since`() {
+        var retried = 0
+        toasts.stopped(null, kept = 0, total = 1) { retried++ }
+        val offered = center.current.value!!
+
+        toasts.retryWithdrawn()
+        center.tap(offered.id)
+
+        assertThat(center.current.value).isNull()
+        assertThat(retried).isEqualTo(0)
+
+        toasts.stopped(null, kept = 0, total = 2) {}
+        center.show("Autre chose")
+        toasts.retryWithdrawn()
+
+        assertThat(center.current.value?.message).isEqualTo("Autre chose")
+    }
 }
