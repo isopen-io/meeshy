@@ -1,7 +1,7 @@
-// Construit le pack de cadres D'EXEMPLE du staging (#10157, demande porteur 2026-10-11) :
-// vignettes WebP 270×480, contrat, chaînes des sept langues, tous adressés par contenu
-// sous services/gateway/assets/packs/, et l'entrée de registre
-// packages/shared/design/packs/samples/glory-frame.json — que PackIndex ne lit QUE sous PACK_SAMPLES=1.
+// Construit le pack de cadres D'EXEMPLE (#10157) : vignettes WebP 270×480, contrat, chaînes
+// des sept langues, tous adressés par contenu sous services/gateway/assets/packs/, et l'entrée
+// de registre packages/shared/design/packs/samples/glory-frame.json. Depuis #26352, aucun
+// registre servi ne lit ce fichier : c'est le jeu d'essai d'un contrat de schéma 1 pour les suites.
 //
 // Les PNG 540×960 viennent des SVG du générateur des cadres de gloire, rendus par Chromium :
 //   cd docs/product/cadres-de-gloire/generateur/ateliers/savane && python3 run.py amb

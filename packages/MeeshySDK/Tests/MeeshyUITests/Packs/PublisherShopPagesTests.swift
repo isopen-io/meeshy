@@ -108,10 +108,10 @@ final class PublisherShopCatalogTests: XCTestCase {
     }
 
     func test_creatorRow_namesOnlyTheShopsItFills() {
-        XCTAssertEqual(PackCreatorsView.shopsLine([.stickers, .achievements]),
+        XCTAssertEqual(PackCreatorRow.shopsLine([.stickers, .achievements]),
                        PublisherShopKind.stickers.title + " · " + PublisherShopKind.achievements.title)
         let entry = try? XCTUnwrap(PublisherDirectory.entries(in: state([(.sticker, [pack("amour")])])).first)
-        let spoken = entry.map(PackCreatorsView.voiceOver) ?? ""
+        let spoken = entry.map(PackCreatorRow.voiceOver) ?? ""
         XCTAssertTrue(spoken.hasPrefix("Meeshy, "), "le créateur se dit par son nom, pas « par Meeshy »")
         XCTAssertTrue(spoken.hasSuffix(PublisherShopKind.stickers.title))
         XCTAssertFalse(spoken.contains(PublisherShopKind.decorations.title))

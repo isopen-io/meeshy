@@ -234,8 +234,8 @@ struct StoryCommentRowView: View, Equatable {
         CommentMoreMenu(
             comment: comment,
             servedText: displayContent,
-            onTranslate: translationOpener,
             accentColor: comment.authorColor,
+            onTranslate: translationOpener,
             onEdit: onCommitEdit == nil ? nil : { beginEditing() }, onRemove: onRemove, commentsClosed: commentsClosed,
             glyphSize: 13,
             glyphColor: tint

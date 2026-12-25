@@ -10,7 +10,6 @@ const frStickerPacks = {
   'stickerPacks.send': 'Envoyer',
   'stickerPacks.count': '{count} stickers',
   'stickerPacks.tab.shop': 'Boutique',
-  'stickerPacks.shopMore': 'Plus dans la boutique',
   'stickerPacks.install': 'Installer',
   'stickerPacks.uninstall': 'Retirer',
   'stickerPacks.shop.hint': 'Installez les packs à retrouver dans vos stickers, retirez les autres.',

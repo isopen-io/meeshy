@@ -17,13 +17,15 @@ import { PACK_FOCUS_PARAM } from '@/routes/pack-focus-param';
 
 /**
  * **PACKS ET TÉLÉCHARGEMENTS** (#10149, demande porteur 2026-10-11) — le
- * volet `?volet=packs` des réglages : deux segments, « Stickers » (la Boutique
- * des stickers, la même que le dernier onglet de la feuille de stickers) et
- * « Cadres du jeu » (la Boutique des cadres : chaque pack installé y devient
- * un onglet qui montre ses cadres et où chacun s'utilise). Chargé à la demande
- * avec ses libellés : rien n'en entre dans la première peinture.
+ * volet `?volet=packs` des réglages : trois segments, « Boutique » (la vitrine
+ * unique, tous domaines), « Stickers » (la Boutique des stickers, la même que
+ * le dernier onglet de la feuille de stickers : le catalogue Meeshy complet,
+ * #26352) et « Cadres du jeu » (la Boutique des cadres : chaque pack installé
+ * y devient un onglet qui montre ses cadres et où chacun s'utilise). Chargé à
+ * la demande avec ses libellés : rien n'en entre dans la première peinture.
  *
- * `?volet=packs&type=cadres` ouvre directement le segment des cadres.
+ * `?volet=packs&type=cadres` ouvre directement le segment des cadres ;
+ * `?domaine=sticker` et `?pack=<slug>` ouvrent la Boutique des stickers.
  */
 
 type Segment = 'shop' | 'stickers' | 'frames';
@@ -32,22 +34,28 @@ const DOMAIN_PARAM = 'domaine';
 
 const FRAMES_SEGMENT_VALUE = 'cadres';
 
+const STICKER_DOMAIN: PackDomain = 'sticker';
+
 export const prepareSettingsPacks = (language: InterfaceLanguage): Promise<unknown> =>
   Promise.all([loadStickerPacksCatalog(language), prepareFramePackShop(language)]);
 
 const searchParams = (): URLSearchParams => new URLSearchParams(typeof location === 'object' ? location.search : '');
 
-/** `?domaine=<d>` (contrat #10632) ouvre la vitrine filtrée ; `type=cadres` reste lu, alias de `domaine=glory-frame`. */
+/**
+ * `?domaine=<d>` (contrat #10632) ouvre la vitrine filtrée ; `type=cadres` reste lu, alias de `domaine=glory-frame`.
+ * Les stickers ont UNE boutique (#26352) : `?domaine=sticker` ouvre leur segment, jamais une seconde liste dans la vitrine.
+ */
 export const initialDomain = (): PackDomain | undefined => {
   const asked = searchParams().get(DOMAIN_PARAM);
   return isPackDomain(asked) ? asked : undefined;
 };
 
-/** `?pack=<slug>` (#10703) met un pack de stickers en avant : la fiche d'un sticker reçu y mène. */
+/** `?pack=<slug>` (#10703) met un pack de stickers en avant — un officiel compris (#26352) : la fiche d'un sticker reçu y mène. */
 export const initialPack = (): string | undefined => searchParams().get(PACK_FOCUS_PARAM) ?? undefined;
 
 const initialSegment = (): Segment => {
   const params = searchParams();
+  if (params.get(DOMAIN_PARAM) === STICKER_DOMAIN) return 'stickers';
   if (isPackDomain(params.get(DOMAIN_PARAM))) return 'shop';
   if (params.get(PACK_FOCUS_PARAM) !== null) return 'stickers';
   const asked = params.get(PACKS_SEGMENT_PARAM);
