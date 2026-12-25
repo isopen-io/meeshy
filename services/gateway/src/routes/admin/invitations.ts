@@ -6,12 +6,16 @@ import { validateQuery, validateBody, validateParams } from '../../validation/he
 import { InvitationsListQuerySchema, InvitationIdParamSchema, UpdateInvitationBodySchema } from '../../validation/admin-schemas.js';
 import { sendSuccess, sendNotFound, sendBadRequest, sendConflict, sendInternalError } from '../../utils/response.js';
 import { requirePermission, withAudit } from '../../middleware/authorize';
+import { isRecordNotFound } from '../directory/friend-request-answer';
 
 // Middleware pour vérifier les permissions admin
 // `requireAdmin` était une garde LOCALE : elle rejouait une liste de rôles en dur
 // (#4153). Elle nomme désormais la permission qu'elle exige, et la matrice
 // décide — un seul endroit où lire la loi, un seul où la changer.
 const requireAdmin = requirePermission('canCreateUsers');
+
+const sendNotPending = (reply: FastifyReply) =>
+  sendConflict(reply, 'Seule une demande en attente peut être rejetée', { code: 'INVITATION_NOT_PENDING' });
 
 /**
  * Timeline quotidienne des invitations, agrégée côté MongoDB (#4465).
@@ -285,32 +289,21 @@ export async function invitationRoutes(fastify: FastifyInstance) {
       if (!before) {
         return sendNotFound(reply, 'Invitation non trouvée');
       }
-      if (before.status !== 'pending') {
-        return sendConflict(reply, 'Seule une demande en attente peut être rejetée', {
-          code: 'INVITATION_NOT_PENDING',
-        });
-      }
+      if (before.status !== 'pending') return sendNotPending(reply);
 
-      const invitation = await fastify.prisma.friendRequest.update({
-        where: { id },
-        data: { status },
-        include: {
-          sender: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true
-            }
-          },
-          receiver: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true
-            }
-          }
-        }
-      });
+      // La condition voyage avec l'écriture : une demande acceptée entre-temps ne se rejette pas.
+      const parties = { select: { id: true, username: true, displayName: true } };
+      const invitation = await fastify.prisma.friendRequest
+        .update({
+          where: { id, status: 'pending' },
+          data: { status, respondedAt: new Date() },
+          include: { sender: parties, receiver: parties },
+        })
+        .catch((error: unknown) => {
+          if (isRecordNotFound(error)) return null;
+          throw error;
+        });
+      if (!invitation) return sendNotPending(reply);
 
       await withAudit(request, {
         action: 'ADMIN_INVITATION_STATUS_SET',
