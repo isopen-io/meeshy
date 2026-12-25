@@ -1,0 +1,91 @@
+import { QueryClient } from '@tanstack/react-query';
+import { act } from 'react';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import type { ApiResult, HttpRequest } from '@/lib/api/http';
+import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { settle } from '@/test-support/kernel-bench';
+
+import OwnMediaPanel, { type OwnMediaDeps } from './composer-own-media-panel';
+
+const mounter = createActMounter();
+beforeAll(async () => {
+  ensureHappyDomRegistered();
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  await loadKernelCatalog('fr');
+});
+afterEach(() => mounter.unmountAll());
+afterAll(() => releaseHappyDomIfRegistered());
+
+const row = (id: string, over: Record<string, unknown> = {}) => ({ id, mimeType: 'image/jpeg', fileUrl: `/uploads/${id}.jpg`, thumbnailUrl: null, originalName: `${id}.jpg`, origin: { createdAt: '2026-12-02T10:00:00.000Z' }, ...over });
+
+async function panel(options: { readonly attached?: readonly string[]; readonly fetchPiece?: OwnMediaDeps['fetchPiece']; readonly answer?: (path: string) => ApiResult<unknown> } = {}) {
+  const asked: string[] = [];
+  const joined: { readonly files: readonly File[]; readonly key: string | undefined }[] = [];
+  const left: string[] = [];
+  const deps: OwnMediaDeps = {
+    client: new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    transport: {
+      request: async <T,>(request: HttpRequest) => {
+        asked.push(request.path);
+        const page = request.path.includes('cursor=') ? { data: [row('m3')] } : { data: [row('m1'), row('m2')], pagination: { nextCursor: 'c2' } };
+        return (options.answer?.(request.path) ?? { ok: true, ...page }) as ApiResult<T>;
+      },
+    },
+    fetchPiece: options.fetchPiece ?? (async (media) => ({ status: 'ready', blob: new Blob(['octets'], { type: 'image/jpeg' }), fileName: media.originalName })),
+  };
+  const host = await mounter.mount(
+    <OwnMediaPanel deps={deps} text={kernelTextOf('fr')} attached={options.attached ?? []} onJoin={(files, markOf) => void joined.push({ files, key: files[0] === undefined ? undefined : markOf(files[0]).sourceKey })} onLeave={(key) => void left.push(key)} onBack={() => undefined} />,
+  );
+  const until = async (fact: string, holds: () => boolean): Promise<void> => {
+    for (let turn = 0; turn < 200 && !holds(); turn += 1) await act(() => settle(5));
+    if (!holds()) throw new Error(`jamais vu : ${fact} — ${host.innerHTML}`);
+  };
+  const press = async (selector: string): Promise<void> => {
+    await until(selector, () => host.querySelector(selector) !== null);
+    await act(async () => host.querySelector<HTMLElement>(selector)?.click());
+  };
+  return { host, asked, joined, left, until, press };
+}
+
+describe('mes Scènes dans le panneau d’ajout (#21489)', () => {
+  test('toucher un média le joint sous sa source, à la date de sa publication', async () => {
+    const s = await panel();
+    await s.press('[data-scene-media="m1"]');
+    await s.until('le média joint', () => s.joined.length === 1);
+    const [file] = s.joined[0]?.files ?? [];
+    expect([file?.name, file?.type, file?.lastModified, s.joined[0]?.key]).toEqual(['m1.jpg', 'image/jpeg', Date.parse('2026-12-02T10:00:00.000Z'), 'scene:m1']);
+  });
+
+  test('un média déjà joint porte son numéro, et le toucher le retire', async () => {
+    const s = await panel({ attached: ['autre', 'scene:m2'] });
+    await s.until('la tuile', () => s.host.querySelector('[data-scene-media="m2"]') !== null);
+    const tile = s.host.querySelector('[data-scene-media="m2"]');
+    expect(tile?.getAttribute('aria-label')).toContain('Joint, numéro 2');
+    expect(tile?.getAttribute('aria-pressed')).toBe('true');
+    await s.press('[data-scene-media="m2"]');
+    expect([s.left, s.joined]).toEqual([['scene:m2'], []]);
+  });
+
+  test('la puce change de genre, « Plus » demande la page suivante', async () => {
+    const s = await panel();
+    await s.press('[data-kernel-action="scene-more"]');
+    await s.until('la page suivante', () => s.host.querySelector('[data-scene-media="m3"]') !== null);
+    await s.press('[data-scene-kind="reel"]');
+    await s.until('les réels', () => s.asked.some((path) => path.includes('kind=reel')));
+    expect(s.asked[1]).toContain('cursor=c2');
+  });
+
+  test('un média qui ne descend pas le dit, une liste en panne se redemande', async () => {
+    const s = await panel({ fetchPiece: async () => ({ status: 'failed', notice: 'media.viewer.offline' }) });
+    await s.press('[data-scene-media="m1"]');
+    await s.until('l’échec', () => s.host.querySelector('[role="alert"]')?.textContent === 'Impossible de joindre ce fichier');
+    expect(s.joined).toEqual([]);
+    const broken = await panel({ answer: () => ({ ok: false, status: 500, error: 'x' }) as never });
+    await broken.until('la panne', () => broken.host.textContent?.includes('Impossible de charger tes médias') === true);
+    await broken.press('[data-scene-retry]');
+    await broken.until('une seconde demande', () => broken.asked.length === 2);
+  });
+});

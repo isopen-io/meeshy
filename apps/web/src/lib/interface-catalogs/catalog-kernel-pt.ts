@@ -184,6 +184,17 @@ const ptKernel = {
   'kernel.web.offline': 'Sem conexão. Tente de novo quando estiver online.',
   'kernel.web.passwordLink': 'Enviamos a você um e-mail para criar sua senha.',
   'kernel.web.downloadNote': 'O arquivo sai do Kernel: ficará legível nos seus downloads.',
+  'kernel.web.space.filters': 'Filtrar meu espaço Meeshy',
+  'kernel.web.space.story': 'Stories',
+  'kernel.web.space.reel': 'Reels',
+  'kernel.web.space.post': 'Publicações',
+  'kernel.web.space.empty': 'Nenhuma mídia em suas Cenas',
+  'kernel.web.space.error': 'Não foi possível carregar suas mídias',
+  'kernel.web.space.loading': 'Carregando mídias',
+  'kernel.web.space.tile': 'Mídia de {0}',
+  'kernel.web.space.attached': 'Anexado, número {0}',
+  'kernel.web.space.more': 'Ver mais',
+  'kernel.web.space.joinFailed': 'Não foi possível anexar este arquivo',
 } as const satisfies KernelCatalog;
 
 export default ptKernel;

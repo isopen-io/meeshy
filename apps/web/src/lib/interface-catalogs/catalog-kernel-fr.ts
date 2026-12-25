@@ -182,6 +182,17 @@ const frKernel = {
   'kernel.web.offline': 'Pas de connexion. Réessaie une fois en ligne.',
   'kernel.web.passwordLink': 'Un courriel pour créer ton mot de passe t’a été envoyé.',
   'kernel.web.downloadNote': 'Le fichier sort du Kernel : il sera lisible dans tes téléchargements.',
+  'kernel.web.space.filters': 'Filtrer mon espace Meeshy',
+  'kernel.web.space.story': 'Stories',
+  'kernel.web.space.reel': 'Réels',
+  'kernel.web.space.post': 'Publications',
+  'kernel.web.space.empty': 'Aucun média dans tes Scènes',
+  'kernel.web.space.error': 'Impossible de charger tes médias',
+  'kernel.web.space.loading': 'Chargement des médias',
+  'kernel.web.space.tile': 'Média du {0}',
+  'kernel.web.space.attached': 'Joint, numéro {0}',
+  'kernel.web.space.more': 'Voir la suite',
+  'kernel.web.space.joinFailed': 'Impossible de joindre ce fichier',
 } as const;
 
 export default frKernel;

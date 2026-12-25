@@ -184,6 +184,17 @@ const itKernel = {
   'kernel.web.offline': 'Nessuna connessione. Riprova quando sei online.',
   'kernel.web.passwordLink': 'Ti è stata inviata un’e-mail per creare la password.',
   'kernel.web.downloadNote': 'Il file esce dal Kernel: sarà leggibile nei tuoi download.',
+  'kernel.web.space.filters': 'Filtra il mio spazio Meeshy',
+  'kernel.web.space.story': 'Storie',
+  'kernel.web.space.reel': 'Reel',
+  'kernel.web.space.post': 'Post',
+  'kernel.web.space.empty': 'Nessun contenuto nelle tue Scene',
+  'kernel.web.space.error': 'Impossibile caricare i tuoi contenuti',
+  'kernel.web.space.loading': 'Caricamento dei contenuti',
+  'kernel.web.space.tile': 'Contenuto del {0}',
+  'kernel.web.space.attached': 'Allegato, numero {0}',
+  'kernel.web.space.more': 'Mostra altro',
+  'kernel.web.space.joinFailed': 'Impossibile allegare questo file',
 } as const satisfies KernelCatalog;
 
 export default itKernel;

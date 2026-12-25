@@ -184,6 +184,17 @@ const esKernel = {
   'kernel.web.offline': 'Sin conexión. Inténtalo de nuevo cuando estés en línea.',
   'kernel.web.passwordLink': 'Te hemos enviado un correo para crear tu contraseña.',
   'kernel.web.downloadNote': 'El archivo sale del Kernel: quedará legible en tus descargas.',
+  'kernel.web.space.filters': 'Filtrar mi espacio Meeshy',
+  'kernel.web.space.story': 'Historias',
+  'kernel.web.space.reel': 'Reels',
+  'kernel.web.space.post': 'Publicaciones',
+  'kernel.web.space.empty': 'Ningún contenido en tus Escenas',
+  'kernel.web.space.error': 'No se pudieron cargar tus contenidos',
+  'kernel.web.space.loading': 'Cargando contenidos',
+  'kernel.web.space.tile': 'Contenido del {0}',
+  'kernel.web.space.attached': 'Adjuntado, número {0}',
+  'kernel.web.space.more': 'Ver más',
+  'kernel.web.space.joinFailed': 'No se pudo adjuntar este archivo',
 } as const satisfies KernelCatalog;
 
 export default esKernel;

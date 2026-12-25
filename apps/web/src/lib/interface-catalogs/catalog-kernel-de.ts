@@ -184,6 +184,17 @@ const deKernel = {
   'kernel.web.offline': 'Keine Verbindung. Versuche es erneut, sobald du online bist.',
   'kernel.web.passwordLink': 'Dir wurde eine E-Mail zum Erstellen deines Passworts gesendet.',
   'kernel.web.downloadNote': 'Die Datei verlässt den Kernel: Sie ist in deinen Downloads lesbar.',
+  'kernel.web.space.filters': 'Meinen Meeshy-Bereich filtern',
+  'kernel.web.space.story': 'Storys',
+  'kernel.web.space.reel': 'Reels',
+  'kernel.web.space.post': 'Beiträge',
+  'kernel.web.space.empty': 'Keine Medien in deinen Szenen',
+  'kernel.web.space.error': 'Deine Medien konnten nicht geladen werden',
+  'kernel.web.space.loading': 'Medien werden geladen',
+  'kernel.web.space.tile': 'Medium vom {0}',
+  'kernel.web.space.attached': 'Angehängt, Nummer {0}',
+  'kernel.web.space.more': 'Mehr anzeigen',
+  'kernel.web.space.joinFailed': 'Diese Datei konnte nicht angehängt werden',
 } as const satisfies KernelCatalog;
 
 export default deKernel;

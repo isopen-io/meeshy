@@ -184,6 +184,17 @@ const enKernel = {
   'kernel.web.offline': 'No connection. Try again once you are online.',
   'kernel.web.passwordLink': 'An email to create your password has been sent to you.',
   'kernel.web.downloadNote': 'The file leaves the Kernel: it will be readable in your downloads.',
+  'kernel.web.space.filters': 'Filter my Meeshy space',
+  'kernel.web.space.story': 'Stories',
+  'kernel.web.space.reel': 'Reels',
+  'kernel.web.space.post': 'Posts',
+  'kernel.web.space.empty': 'No media in your Scenes',
+  'kernel.web.space.error': 'Couldn’t load your media',
+  'kernel.web.space.loading': 'Loading media',
+  'kernel.web.space.tile': 'Media from {0}',
+  'kernel.web.space.attached': 'Attached, number {0}',
+  'kernel.web.space.more': 'Show more',
+  'kernel.web.space.joinFailed': 'Couldn’t attach this file',
 } as const satisfies KernelCatalog;
 
 export default enKernel;

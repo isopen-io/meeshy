@@ -196,6 +196,17 @@ const arKernel = {
   'kernel.web.offline': 'لا يوجد اتصال. أعد المحاولة عند عودة الشبكة.',
   'kernel.web.passwordLink': 'أُرسلت إليك رسالة بريد لإنشاء كلمة المرور.',
   'kernel.web.downloadNote': 'يخرج الملف من الـ Kernel: سيكون مقروءًا في تنزيلاتك.',
+  'kernel.web.space.filters': 'تصفية مساحتي في Meeshy',
+  'kernel.web.space.story': 'القصص',
+  'kernel.web.space.reel': 'المقاطع',
+  'kernel.web.space.post': 'المنشورات',
+  'kernel.web.space.empty': 'لا توجد وسائط في مشاهدك',
+  'kernel.web.space.error': 'تعذّر تحميل وسائطك',
+  'kernel.web.space.loading': 'جارٍ تحميل الوسائط',
+  'kernel.web.space.tile': 'وسائط من {0}',
+  'kernel.web.space.attached': 'مرفق، رقم {0}',
+  'kernel.web.space.more': 'عرض المزيد',
+  'kernel.web.space.joinFailed': 'تعذّر إرفاق هذا الملف',
 } as const satisfies KernelCatalog;
 
 export default arKernel;
