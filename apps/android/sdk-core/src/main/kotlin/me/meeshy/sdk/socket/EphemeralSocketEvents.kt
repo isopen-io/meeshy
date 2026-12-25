@@ -52,10 +52,7 @@ class EphemeralSocketEvents internal constructor(
     }
 
     private fun payload(report: ContentCaptureReport): JSONObject = JSONObject().apply {
-        put("conversationId", report.conversationId)
-        put("messageIds", JSONArray(report.messageIds))
-        put("kind", report.kind.wire)
-        put("captureId", report.captureId)
+        report.socketFields().forEach { (name, value) -> put(name, if (value is List<*>) JSONArray(value) else value) }
     }
 
     private fun noticedIds(data: JsonObject): List<String>? =

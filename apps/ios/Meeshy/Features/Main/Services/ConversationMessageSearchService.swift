@@ -53,9 +53,10 @@ nonisolated struct ConversationMessageSearchService: ConversationMessageSearchPr
     /// **Un message qui disparaît ne sort pas de sa conversation par la
     /// recherche** (#9619, loi de sortie #9572). Une vue unique, une flamme à
     /// durée ou après lecture — sur le message OU sur l'une de ses pièces —
-    /// n'apparaît dans aucun résultat.
-    static func appearsInSearch(_ message: MeeshyMessage) -> Bool {
-        message.contentExitLaw.nature == .ordinary
+    /// n'apparaît dans aucun résultat ; un message au bout de sa durée de vie
+    /// n'y est plus (#26334).
+    static func appearsInSearch(_ message: MeeshyMessage, now: Date = Date()) -> Bool {
+        message.contentExitLaw.nature == .ordinary && !message.hasLeftWithItsLifetime(at: now)
     }
 
     /// **Un message flouté sort VOILÉ** (#16957) : le flou se lit sur le

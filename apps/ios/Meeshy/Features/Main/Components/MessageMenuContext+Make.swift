@@ -161,13 +161,14 @@ extension MessageMenuContext {
         return make(message: viewModel.messages[index], viewModel: viewModel, authority: authority)
     }
 
-    /// La projection PURE de la loi : aucun singleton, `now` injecté.
+    /// La projection PURE de la loi : aucun singleton, `now` injecté. Une trace (#26335) n'offre rien.
     static func make(
         message: Message,
         facts: MessageMenuFacts,
         authority: ConversationMenuAuthority,
         now: Date
     ) -> MessageMenuContext {
+        guard !message.isConversationTrace, !message.hasLeftWithItsLifetime(at: now) else { return .closed }
         let law = MessageActionPolicy.actions(for: MessageActionPolicy.Input(
             message: MessageMenuPolicyInput.message(of: message, viewerId: authority.viewer.id),
             conversation: authority.conversation,

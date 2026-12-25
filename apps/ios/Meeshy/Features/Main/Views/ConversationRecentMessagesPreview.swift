@@ -212,7 +212,7 @@ enum ConversationPreviewRenderer {
     /// sans choix, ou pour un choix illisible, la carte garde le sien.
     static func backdrop(for conversation: Conversation, computedAccentHex: String, isDark: Bool) -> Backdrop {
         let chosen = Self.appearance(for: conversation)
-        let painted = ConversationBackgroundResolution.chosen(chosen, isDark: isDark)
+        let painted = ConversationBackgroundResolution.chosen(chosen, shared: conversation.sharedBackground, isDark: isDark)
         return Backdrop(
             resolution: painted ?? ConversationBackgroundResolution.typeSignature(conversation.type),
             accentHex: ConversationBackgroundResolution.effectiveAccentHex(chosen, computedHex: computedAccentHex, isDark: isDark),
@@ -239,18 +239,20 @@ enum ConversationPreviewRenderer {
         among messages: [Message],
         remembered: ConversationBackgroundPhoto?,
         serverOrigin: String,
-        judgedUnreadable: Bool = false
+        judgedUnreadable: Bool = false,
+        isVideo: Bool = false
     ) -> BackdropPhoto {
         let known = knownPiece(attachmentId, among: messages)
         guard !judgedUnreadable, ConversationBackgroundPhotoVerdict.source(for: known) == .clear else { return .signature }
-        return .paint(ConversationBackgroundPhoto.resolve(
-            attachmentId: attachmentId, known: known, remembered: remembered, serverOrigin: serverOrigin
-        ))
+        // Une carte ne joue rien : la vidéo d'un fond s'y peint par son image fixe (#26356).
+        return .paint(isVideo
+            ? ConversationBackgroundPhoto.still(attachmentId: attachmentId, known: known, remembered: remembered, serverOrigin: serverOrigin)
+            : ConversationBackgroundPhoto.resolve(attachmentId: attachmentId, known: known, remembered: remembered, serverOrigin: serverOrigin))
     }
 
     /// Le fond MONTRÉ : une photo que l'aperçu n'a pas pu peindre rend la carte.
     static func displayed(_ backdrop: Backdrop, photoFellBack: Bool) -> Backdrop {
-        guard case .photo = backdrop.resolution, photoFellBack else { return backdrop }
+        guard backdrop.resolution.attachmentId != nil, photoFellBack else { return backdrop }
         return .card
     }
 
@@ -263,7 +265,7 @@ enum ConversationPreviewRenderer {
     }
 
     static func photoKey(of backdrop: Backdrop, among messages: [Message]) -> PhotoKey? {
-        guard case .photo(let attachmentId, _, _) = backdrop.resolution else { return nil }
+        guard let attachmentId = backdrop.resolution.attachmentId else { return nil }
         let known = knownPiece(attachmentId, among: messages)
         return PhotoKey(
             attachmentId: attachmentId,
@@ -338,7 +340,7 @@ struct ConversationRecentMessagesPreview: View {
     }
 
     private func resolvePhoto() {
-        guard case .photo(let attachmentId, _, _) = backdrop.resolution else {
+        guard let attachmentId = backdrop.resolution.attachmentId else {
             photo = nil
             photoFellBack = false
             return
@@ -348,7 +350,8 @@ struct ConversationRecentMessagesPreview: View {
             among: messages,
             remembered: ConversationBackgroundPhotoMemory().photo(for: attachmentId),
             serverOrigin: MeeshyConfig.shared.serverOrigin,
-            judgedUnreadable: ConversationPreviewPhotoFallbacks.shared.contains(attachmentId)
+            judgedUnreadable: ConversationPreviewPhotoFallbacks.shared.contains(attachmentId),
+            isVideo: backdrop.resolution.isVideo
         ) {
         case .paint(let resolved):
             photo = resolved
@@ -598,7 +601,7 @@ private struct ConversationPreviewBackdrop: View {
                 .equatable()
         case .solid(let hex):
             Color(hex: hex)
-        case .photo(let attachmentId, let veil, let blur):
+        case .photo(let attachmentId, let veil, let blur), .video(let attachmentId, let veil, let blur):
             photoLayer(attachmentId: attachmentId, veil: veil, blur: blur)
         }
     }

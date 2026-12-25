@@ -716,6 +716,19 @@ public final class ConversationAudioCoordinator: ObservableObject {
         queue.filter { $0.messageId != messageId }
     }
 
+    /// Supprimé, ou parti au bout de sa durée de vie (#26334), un message se tait et quitte la file d'écoute.
+    func messageLeft(_ messageId: String) {
+        history.removeAll { $0.messageId == messageId }
+        if activeContext?.messageId == messageId {
+            close()
+        } else {
+            let remaining = Self.queue(self.queue, afterDeleting: messageId)
+            guard remaining.count != queue.count else { return }
+            queue = remaining
+            queueCount = remaining.count
+        }
+    }
+
     private func wireSocketLifecycleHooks() {
         SocialSocketManager.shared.conversationDeleted
             .receive(on: DispatchQueue.main)
@@ -727,18 +740,7 @@ public final class ConversationAudioCoordinator: ObservableObject {
 
         MessageSocketManager.shared.messageDeleted
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] event in
-                guard let self else { return }
-                let messageId = event.messageId
-                if self.activeContext?.messageId == messageId {
-                    self.close()
-                } else {
-                    let remaining = Self.queue(self.queue, afterDeleting: messageId)
-                    guard remaining.count != self.queue.count else { return }
-                    self.queue = remaining
-                    self.queueCount = remaining.count
-                }
-            }
+            .sink { [weak self] event in self?.messageLeft(event.messageId) }
             .store(in: &cancellables)
     }
 }

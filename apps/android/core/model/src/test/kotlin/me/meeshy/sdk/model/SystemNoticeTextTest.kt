@@ -140,4 +140,36 @@ class SystemNoticeTextTest {
             assertThat(text).contains("A")
         }
     }
+
+    private fun systemLine(metadata: String, messageSource: String? = "system") = ApiMessage(
+        id = "m1",
+        conversationId = "c1",
+        content = "repli",
+        messageType = "system",
+        messageSource = messageSource,
+        metadata = obj(metadata),
+    )
+
+    @Test
+    fun `a trace, a lifetime and a background are said in the reader language (#26335)`() {
+        val actor = """"actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false}"""
+        val said = mapOf(
+            """{"kind":"conversation-trace",$actor,"action":"peek","count":3}""" to
+                ("Awa a épié la conversation · 3 fois" to "Awa peeked at the conversation · 3 times"),
+            """{"kind":"message-lifetime",$actor,"seconds":3600}""" to
+                ("Awa a réglé la durée de vie sur 1 h" to "Awa set the message lifetime to 1 hr"),
+            """{"kind":"conversation-background",$actor,"change":"set"}""" to
+                ("Awa a changé le fond" to "Awa changed the background"),
+        )
+        said.forEach { (metadata, expected) ->
+            assertThat(SystemNoticeText.of(systemLine(metadata), "fr", "UTC")?.replace('\u00A0', ' ')).isEqualTo(expected.first)
+            assertThat(SystemNoticeText.of(systemLine(metadata), "en", "UTC")?.replace('\u00A0', ' ')).isEqualTo(expected.second)
+        }
+    }
+
+    @Test
+    fun `a member message carrying the shape of a trace is not a trace`() {
+        val forged = """{"kind":"conversation-trace","actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false},"action":"peek"}"""
+        assertThat(SystemNoticeText.of(systemLine(forged, messageSource = "user"), "fr", "UTC")).isNull()
+    }
 }

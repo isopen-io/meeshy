@@ -51,10 +51,13 @@ extension MessagePersistenceActor {
     /// `callSummaryJson` + `updatedAt` + `changeVersion` WITHOUT touching
     /// `isEdited`/`editedAt`: this is a server-authored state transition, not
     /// a user edit, and must not brand the bubble "modifié".
+    /// `lifetime`: a rewritten system line starts a new span, so what the server
+    /// says of it wins, `nil` included (#26334).
     public func applyCallNoticeUpdate(
         localId: String,
         content: String,
         callSummaryJson: Data?,
+        lifetime: ServedMessageLifetime?,
         serverUpdatedAt: Date
     ) throws {
         var affectedConversationId: String?
@@ -65,13 +68,17 @@ extension MessagePersistenceActor {
                 .fetchOne(db)
             else { return }
             affectedConversationId = existing.conversationId
+            let kept = ServedMessageLifetime.adopted(
+                lifetime, over: existing.lifetime,
+                rewritten: ServedMessageLifetime.rewrites(isSystemLine: true, served: serverUpdatedAt, held: existing.updatedAt)
+            )
             try db.execute(
                 sql: """
                     UPDATE messages SET \(EndToEndContentSeal.sealedContentAssignment), callSummaryJson = ?,
-                    updatedAt = ?, changeVersion = changeVersion + 1
+                    lifetimeSeconds = ?, lifetimeEndsAt = ?, updatedAt = ?, changeVersion = changeVersion + 1
                     WHERE localId = ? OR serverId = ?
                     """,
-                arguments: [content, callSummaryJson, serverUpdatedAt, localId, localId]
+                arguments: [content, callSummaryJson, kept?.seconds, kept?.endsAt, serverUpdatedAt, localId, localId]
             )
             didApply = true
         }

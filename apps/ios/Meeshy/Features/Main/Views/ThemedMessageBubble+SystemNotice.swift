@@ -15,6 +15,8 @@ extension ThemedMessageBubble {
             // icône un TÉLÉPHONE, héritée des résumés d'appel.
             BubbleJoinNoticeView(notice: joinNotice, isDark: isDark, onOpenProfile: onOpenParticipantProfile,
                                  timeString: content.meta.timeString, greeting: greeting(content))
+        } else if let glyph = content.noticeGlyph {
+            ThreadNoticeLineView(glyph: glyph, text: content.text?.raw ?? message.content, isDark: isDark, timeString: content.meta.timeString)
         } else {
             let text = content.text?.raw ?? message.content
             let sentence = content.arrivalsInvite == nil ? text : ArrivalGreeting.split(text).sentence

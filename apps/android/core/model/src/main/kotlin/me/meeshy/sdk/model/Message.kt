@@ -254,6 +254,10 @@ data class ApiMessage(
     val forwardedFrom: ApiForwardedFrom? = null,
     /** Durée d'un éphémère en SECONDES : le décompte part de la réception de chaque lecteur. */
     val ephemeralDuration: Int? = null,
+    /** La durée de vie de la conversation (#26334), gravée à l'envoi, en secondes. */
+    val lifetimeSeconds: Int? = null,
+    /** L'échéance COMMUNE, la même pour tous ; `null` avec une durée : le message attend d'être reçu. */
+    val lifetimeEndsAt: String? = null,
     /** Vue unique déjà ouverte par CE lecteur ; `null` (charge antérieure au contrat) ⇒ non ouvert. */
     val consumedByMe: Boolean? = null,
     /** Lieu partagé, hissé par la passerelle depuis `metadata.location`. */
@@ -287,6 +291,12 @@ data class ApiMessage(
      */
     @Transient
     val endToEndSeal: EndToEndSeal? = null,
+    /**
+     * Cette charge dit qu'il n'y a plus rien à montrer du message cité (#26334) ; `false` ⇒ elle n'en dit rien, la citation déjà
+     * en cache reste. En mémoire seulement, posé par [me.meeshy.sdk.model.socket.SocketMessageFrame] et [QuotePropagation.asThreadServes].
+     */
+    @Transient
+    val quoteWithdrawn: Boolean = false,
 ) {
     /**
      * Content to display under the Prisme Linguistique: the preferred translation,
@@ -344,6 +354,10 @@ data class ApiMessage(
     val captureNotice: CaptureNoticeMetadata? by lazy { MessageRichMetadata.captureNotice(metadata) }
 
     val callActionNotice: CallActionNoticeMetadata? by lazy { MessageRichMetadata.callActionNotice(metadata) }
+
+    val conversationTrace: ConversationTraceMetadata? by lazy { MessageRichMetadata.conversationTrace(metadata) }
+
+    val settingNotice: ConversationSettingNotice? by lazy { MessageRichMetadata.settingNotice(metadata) }
 
     /**
      * The resolved visual/lifecycle effects for this message. A positive

@@ -21,10 +21,6 @@
           "status": "android-only"
         },
         {
-          "androidName": "conversation_peek_sheet_kept_here",
-          "status": "android-only"
-        },
-        {
           "androidName": "conversation_peek_sheet_nobody",
           "status": "android-only"
         },

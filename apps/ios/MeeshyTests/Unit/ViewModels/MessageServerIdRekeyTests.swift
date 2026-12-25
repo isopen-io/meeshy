@@ -58,6 +58,17 @@ final class MessageServerIdRekeyTests: XCTestCase {
         XCTAssertTrue(message.isContentDecryptedOnDevice)
     }
 
+    /// #26334 — sans elle, un envoi confirmé ne partait plus au bout de sa durée de vie.
+    func test_rewrite_keepsTheLifetime() throws {
+        var sent = makeMessage("cid_1")
+        sent.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: Date(timeIntervalSince1970: 3_642))
+
+        let message = try XCTUnwrap(MessageServerIdRekey.rewrite([sent], mapping: ["cid_1": "srv_1"]).first)
+
+        XCTAssertNotNil(message.lifetime)
+        XCTAssertEqual(message.lifetime, sent.lifetime)
+    }
+
     func test_rewrite_wireContent_staysWire() throws {
         let message = try XCTUnwrap(MessageServerIdRekey.rewrite([makeMessage("cid_1")], mapping: ["cid_1": "srv_1"]).first)
 

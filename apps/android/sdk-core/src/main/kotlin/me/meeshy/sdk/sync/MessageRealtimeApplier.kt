@@ -4,6 +4,7 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 import me.meeshy.sdk.conversation.ConversationLivePatcher
+import me.meeshy.sdk.conversation.EndedMessages
 import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.model.MessageDeletedEvent
 import me.meeshy.sdk.model.sync.MessageMutation
@@ -13,7 +14,8 @@ import me.meeshy.sdk.socket.MessageSocketManager
  * Les événements de MESSAGE du relais permanent (miroir de `relayMessageEvents`, iOS) : le message reçu
  * plie la ligne de liste (aperçu Prisme, auteur, heure, non-lu, découverte d'une conversation absente) ;
  * l'édition, la suppression et l'expiration recalculent l'aperçu quand le message touché en était le
- * dernier, et la suppression marque aussi la ligne de message en Room. Aucune de ces écritures n'émet
+ * dernier, et la suppression marque aussi la ligne de message en Room. Un message au bout de sa durée de vie
+ * part par [EndedMessages], sans pierre tombale. Aucune de ces écritures n'émet
  * de GET sauf la découverte d'une conversation absente (et le message précédent d'un aperçu supprimé).
  * Toutes sont idempotentes : la conversation ouverte reçoit le même broadcast sans double effet.
  */
@@ -22,6 +24,7 @@ class MessageRealtimeApplier @Inject constructor(
     private val socket: MessageSocketManager,
     private val patcher: ConversationLivePatcher,
     private val messages: MessageRepository,
+    private val ended: EndedMessages,
 ) : RealtimeCacheApplier {
 
     override fun subscribe(registrar: RelayRegistrar) {
@@ -44,6 +47,7 @@ class MessageRealtimeApplier @Inject constructor(
                 patcher.applyDeleted(MessageDeletedEvent(mutation.messageId, mutation.conversationId, mutation.deletedAt))
             }
             is MessageMutation.Expired -> {
+                if (ended.leave(mutation.messageId, mutation.conversationId)) return
                 messages.markDeleted(mutation.messageId, now, expired = true)
                 patcher.applyDeleted(MessageDeletedEvent(mutation.messageId, mutation.conversationId))
             }

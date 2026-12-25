@@ -20,6 +20,9 @@ import me.meeshy.sdk.model.appearance.AppearanceCatalog
 import me.meeshy.sdk.model.appearance.AppearanceDesignPack
 import me.meeshy.sdk.model.appearance.AppearancePackDomain
 import me.meeshy.sdk.model.appearance.ConversationAppearance
+import me.meeshy.sdk.model.appearance.ConversationBackground
+import me.meeshy.sdk.model.appearance.ConversationBackgroundResolution
+import me.meeshy.sdk.model.appearance.SharedConversationBackground
 import me.meeshy.sdk.model.appearance.WallpaperPackOptions
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.RequestCredential
@@ -34,7 +37,13 @@ data class ConversationAppearanceUiState(
     val saveFailed: Boolean = false,
     /** Le type de la conversation (`direct`, `group`…), qui choisit son fond signature (#24350) ; `null` tant qu'elle n'est pas lue. */
     val conversationType: String? = null,
-)
+    /** Le fond posé pour TOUS (#26356) : ce qui se peint tant que je n'ai rien choisi. */
+    val shared: ConversationBackground? = null,
+) {
+    /** « Signature » veut dire « rien de choisi » ; par-dessus un fond commun, c'est le modèle du type, choisi pour moi. */
+    val signatureChoice: ConversationBackground
+        get() = shared?.let { catalog?.explicitSignature(conversationType) } ?: ConversationBackground.Signature
+}
 
 /**
  * Le choix du fond et de l'accent d'une conversation (miroir de `ConversationAppearanceViewModel` iOS, #10631). La
@@ -60,6 +69,7 @@ class ConversationAppearanceViewModel @Inject constructor(
 
     private var conversationId: String? = null
     private var observing: Job? = null
+    private val borrowed = mutableSetOf<String>()
 
     /** Ouvre sur une conversation ; sans effet si elle est déjà suivie. */
     fun start(id: String) {
@@ -72,7 +82,9 @@ class ConversationAppearanceViewModel @Inject constructor(
             conversations.conversationStream(id).collect { conversation ->
                 val raw = conversation?.resolvedPreferences?.appearance
                 val appearance = ConversationAppearance.read(raw) { key -> catalog?.gamut?.contains(key) ?: true }
-                _state.update { it.copy(appearance = appearance, conversationType = conversation?.type ?: it.conversationType) }
+                val shared = SharedConversationBackground.read(conversation?.sharedBackground)
+                _state.update { it.copy(appearance = appearance, shared = shared, conversationType = conversation?.type ?: it.conversationType) }
+                borrowSharedPack()
             }
         }
         viewModelScope.launch { refreshPacks() }
@@ -96,7 +108,21 @@ class ConversationAppearanceViewModel @Inject constructor(
         }
     }
 
-    fun selectSignature() = commit { it.withSignature() }
+    /** Le fond de tous peut venir d'un pack que je n'ai pas (#26356) : son contrat se demande une fois, puis le fil le peint. */
+    private fun borrowSharedPack() {
+        val ui = _state.value
+        val pack = ui.catalog?.let { ConversationBackgroundResolution.packToLend(ui.appearance, ui.shared, it) } ?: return
+        if (!borrowed.add(pack)) return
+        viewModelScope.launch {
+            packRepository.lend(pack)
+            _state.update { it.copy(catalog = loader.current ?: it.catalog) }
+        }
+    }
+
+    fun selectSignature() = commit { appearance ->
+        (_state.value.signatureChoice as? ConversationBackground.Design)?.let { appearance.withDesign(it.pack, it.design) }
+            ?: appearance.withSignature()
+    }
 
     fun selectDesign(pack: String, design: String) = commit { it.withDesign(pack, design) }
 

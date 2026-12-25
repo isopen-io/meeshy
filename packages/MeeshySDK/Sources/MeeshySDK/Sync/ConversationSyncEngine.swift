@@ -15,12 +15,15 @@ import os
 public enum RealtimeMessageMutation: Sendable, Equatable {
     /// `marksEdited` recopie l'`isEdited` servi : `false` pour un avis que le
     /// SERVEUR complète sur place (la ligne d'arrivées, #8633) — le contenu
-    /// suit, le drapeau « modifié » ne se pose pas. `authorship` : voir `EditAuthorship`.
-    case edited(messageId: String, content: String, editedAt: Date, marksEdited: Bool = true, authorship: EditAuthorship = .untouched)
+    /// suit, le drapeau « modifié » ne se pose pas. `authorship` : voir `EditAuthorship`. `quote` : `ServedQuote`.
+    case edited(messageId: String, content: String, editedAt: Date, marksEdited: Bool = true,
+                authorship: EditAuthorship = .untouched, quote: ServedQuote = .untouched)
     /// `message:edited` porteur d'un résumé d'appel : la transition live →
     /// terminal (« en cours » → « Appel · 04:32 »). Distincte de `.edited`
     /// parce qu'un avis d'appel ne doit JAMAIS porter le drapeau « modifié ».
-    case callNoticeUpdated(messageId: String, content: String, callSummaryJson: Data?, serverUpdatedAt: Date)
+    /// `lifetime` fait foi, `nil` compris : réécrite, la ligne repart pour une durée (#26334).
+    case callNoticeUpdated(messageId: String, content: String, callSummaryJson: Data?, lifetime: ServedMessageLifetime?,
+                           serverUpdatedAt: Date)
     case deleted(messageId: String, deletedAt: Date)
     /// `message:expired` (#7960) — un éphémère échu, brûlé par le SERVEUR.
     /// Distinct de `.deleted` : l'hôte l'applique comme la conversation
@@ -69,9 +72,9 @@ extension RealtimeMessageMutation {
     /// auteur (#11375). L'horloge SERVEUR, jamais celle de l'appareil :
     /// `markEdited` compare cet instant au précédent pour rejeter les échos
     /// désordonnés, ce qui n'a de sens qu'entre horloges comparables.
-    static func servedEdit(of apiMessage: APIMessage, content: String) -> RealtimeMessageMutation {
+    static func servedEdit(of apiMessage: APIMessage, content: String, quote: ServedQuote) -> RealtimeMessageMutation {
         .edited(messageId: apiMessage.id, content: content, editedAt: apiMessage.editedAt ?? Date(),
-                marksEdited: apiMessage.isEdited ?? true, authorship: apiMessage.editAuthorship)
+                marksEdited: apiMessage.isEdited ?? true, authorship: apiMessage.editAuthorship, quote: quote)
     }
 }
 

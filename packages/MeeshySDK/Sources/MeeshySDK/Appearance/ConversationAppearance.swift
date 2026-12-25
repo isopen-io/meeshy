@@ -13,10 +13,31 @@ public enum ConversationBackground: Hashable, Sendable {
     case design(pack: String, design: String)
     case solid(color: String)
     case photo(attachmentId: String, veil: Double, blur: Int)
+    /// #26356 — une petite vidéo, muette et en boucle, réglée comme une photo.
+    case video(attachmentId: String, veil: Double, blur: Int)
 
     public static let photoVeilMax = 0.8
     public static let photoVeilStep = 0.05
     public static let photoBlurMax = 24
+
+    /// Le fichier d'un fond et ses deux réglages, photo ou vidéo ; `nil` pour les autres fonds.
+    public var file: (attachmentId: String, veil: Double, blur: Int)? {
+        switch self {
+        case .photo(let attachmentId, let veil, let blur), .video(let attachmentId, let veil, let blur):
+            return (attachmentId, veil, blur)
+        case .signature, .design, .solid:
+            return nil
+        }
+    }
+
+    /// Le même fichier sous un autre voile ou un autre flou ; un fond sans fichier ne change pas.
+    public func settingFile(veil: Double, blur: Int) -> ConversationBackground {
+        switch self {
+        case .photo(let attachmentId, _, _): return .photo(attachmentId: attachmentId, veil: veil, blur: blur)
+        case .video(let attachmentId, _, _): return .video(attachmentId: attachmentId, veil: veil, blur: blur)
+        case .signature, .design, .solid: return self
+        }
+    }
 }
 
 public struct ConversationAppearance: Codable, Hashable, Sendable {
@@ -81,18 +102,28 @@ extension ConversationBackground: Codable {
         case "design":
             self = .design(pack: try c.decode(String.self, forKey: .pack), design: try c.decode(String.self, forKey: .design))
         case "solid":
-            self = .solid(color: try c.decode(String.self, forKey: .color))
+            let color = try c.decode(String.self, forKey: .color)
+            guard AppearanceCatalog.shared.gamut.contains(color) else {
+                throw DecodingError.dataCorruptedError(forKey: .color, in: c, debugDescription: "couleur hors gamme")
+            }
+            self = .solid(color: color)
         case "photo":
-            let veil = try c.decode(Double.self, forKey: .veil)
-            let blur = try c.decode(Int.self, forKey: .blur)
-            self = .photo(
-                attachmentId: try c.decode(String.self, forKey: .attachmentId),
-                veil: min(max(veil, 0), Self.photoVeilMax),
-                blur: min(max(blur, 0), Self.photoBlurMax)
-            )
+            let file = try Self.file(in: c)
+            self = .photo(attachmentId: file.attachmentId, veil: file.veil, blur: file.blur)
+        case "video":
+            let file = try Self.file(in: c)
+            self = .video(attachmentId: file.attachmentId, veil: file.veil, blur: file.blur)
         default:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "kind inconnu")
         }
+    }
+
+    private static func file(in c: KeyedDecodingContainer<CodingKeys>) throws -> (attachmentId: String, veil: Double, blur: Int) {
+        (
+            attachmentId: try c.decode(String.self, forKey: .attachmentId),
+            veil: min(max(try c.decode(Double.self, forKey: .veil), 0), photoVeilMax),
+            blur: min(max(try c.decode(Int.self, forKey: .blur), 0), photoBlurMax)
+        )
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -109,9 +140,16 @@ extension ConversationBackground: Codable {
             try c.encode(color, forKey: .color)
         case .photo(let attachmentId, let veil, let blur):
             try c.encode("photo", forKey: .kind)
-            try c.encode(attachmentId, forKey: .attachmentId)
-            try c.encode(veil, forKey: .veil)
-            try c.encode(blur, forKey: .blur)
+            try Self.encodeFile(attachmentId, veil, blur, in: &c)
+        case .video(let attachmentId, let veil, let blur):
+            try c.encode("video", forKey: .kind)
+            try Self.encodeFile(attachmentId, veil, blur, in: &c)
         }
+    }
+
+    private static func encodeFile(_ attachmentId: String, _ veil: Double, _ blur: Int, in c: inout KeyedEncodingContainer<CodingKeys>) throws {
+        try c.encode(attachmentId, forKey: .attachmentId)
+        try c.encode(veil, forKey: .veil)
+        try c.encode(blur, forKey: .blur)
     }
 }

@@ -11,6 +11,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.core.database.entity.SyncMetaEntity
 import me.meeshy.core.database.entity.ConversationEntity
@@ -372,5 +374,26 @@ class ConversationLivePatcherTest {
 
         assertThat(stored("c1")!!.activeCall).isNull()
         assertThat(stored("c2")!!.activeCall?.id).isEqualTo("call-2")
+    }
+
+    @Test
+    fun `a trace stays in the thread, neither preview, rank nor unread (26335)`() = runTest {
+        val api = mockk<ConversationApi>()
+        seed(group())
+        val trace = incoming().copy(
+            messageType = "system",
+            messageSource = "system",
+            metadata = Json.parseToJsonElement(
+                """{"kind":"conversation-trace","actor":{"participantId":"p1","displayName":"Bob","isAnonymous":false},"action":"peek"}""",
+            ).jsonObject,
+        )
+
+        patcher(api).applyMessage(trace)
+        patcher(api).applyMessage(trace.copy(conversationId = "c9"))
+
+        assertThat(stored("c1")!!.lastMessage?.id).isEqualTo("m1")
+        assertThat(stored("c1")!!.unreadCount).isEqualTo(0)
+        assertThat(db.conversationDao().find("c1")!!.updatedAt).isEqualTo(1_000L)
+        coVerify(exactly = 0) { api.getById(any()) }
     }
 }

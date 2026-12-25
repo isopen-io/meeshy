@@ -13,6 +13,7 @@
     <string name="chat_conversation_info_title">Unterhaltung</string>
     <string name="chat_header_encryption_e2ee">Ende-zu-Ende-verschlüsselt</string>
     <string name="chat_header_encryption_server">Auf dem Server verschlüsselt</string>
+    <string name="chat_header_lifetime">Lebensdauer der Nachrichten: %1$s</string>
     <plurals name="chat_header_back_unread">
         <item quantity="one">Zurück, %1$d ungelesene Nachricht</item>
         <item quantity="other">Zurück, %1$d ungelesene Nachrichten</item>

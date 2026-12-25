@@ -30,6 +30,7 @@ extension MeeshyConversation {
         if let writeRole = event.defaultWriteRole { defaultWriteRole = writeRole }
         if let slowMode = event.slowModeSeconds { slowModeSeconds = slowMode }
         if let autoTranslate = event.autoTranslateEnabled { autoTranslateEnabled = autoTranslate }
+        adopt(event.commonSettings)
     }
 
     /// Appliquée AU MÊME TITRE que l'aperçu, et au même endroit : la paire du

@@ -233,7 +233,7 @@ extension BubbleContent {
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiResult.fontSize
         ).choosingCardLanguage(activeDisplayLangCode)
-        self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
+        (self.arrivalsInvite, self.noticeGlyph) = (ArrivalGreeting.invite(for: message, noticeText: effective), ThreadNoticeGlyph(message))
         // --- Traduction ---
         let action = Self.translationAction(of: message, offer: withholdsContent ? nil : translationOffer, languages: languages, chosen: chosen)
         self.translation = isEmojiOnly || (languages.isEmpty && action == .none) ? nil : Translation(
@@ -515,10 +515,19 @@ extension BubbleContent {
 
     /// La phrase d'un avis système composée CHEZ LE LECTEUR depuis sa
     /// métadonnée — capture, arrivées, bascule du chiffrement, action d'un
-    /// appel —, ou `nil` pour retomber sur le `content`. Partagée par les quatre modes.
+    /// appel, trace ou réglage du fil —, ou `nil` pour retomber sur le `content`.
+    /// Partagée par les quatre modes.
     static func systemNoticeText(for message: Message) -> String? {
         captureNoticeText(for: message) ?? arrivalsNoticeText(for: message) ?? encryptionSwitchNoticeText(for: message)
-            ?? callActionNoticeText(for: message)
+            ?? callActionNoticeText(for: message) ?? threadNoticeText(for: message)
+    }
+
+    /// **Une trace, une durée de vie réglée, un fond posé pour tous** (#26333),
+    /// dans la langue d'interface du lecteur. `nil` pour tout autre message, et
+    /// pour une métadonnée illisible, qui retombe sur son `content`.
+    static func threadNoticeText(for message: Message, strings: ConversationPreviewStrings? = nil) -> String? {
+        guard message.messageSource == .system, let notice = message.threadNotice else { return nil }
+        return notice.text(strings ?? ConversationPreviewCatalog.strings())
     }
 
     /// **L'avis d'une action faite pendant un appel** (#24124) — « Karim a fait

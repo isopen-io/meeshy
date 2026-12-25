@@ -66,6 +66,9 @@ struct BubbleSwipeContainer<Content: View>: View {
     /// pression. `true` (< iOS 26) garde le long-press → overlay custom.
     /// Les deux ne coexistent jamais (double déclenchement).
     var enableLongPress: Bool = true
+    /// Une trace (#26335) n'a pas de menu : ni appui long, ni double toucher,
+    /// ni action de VoiceOver.
+    var opensMenu: Bool = true
     /// **Mode sélection multiple.** `true` : un tap sur la cellule
     /// bascule la sélection au lieu de son geste habituel — un capteur
     /// transparent se pose PAR-DESSUS `content()` (fonctionne quel que soit
@@ -210,7 +213,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                 // un `.contextMenu` NATIF (Liquid Glass) qui possède la
                 // pression ; ce geste custom est retiré pour éviter le
                 // double déclenchement (overlay custom + menu natif).
-                .modifier(ConditionalBubbleLongPress(enabled: enableLongPress && !isSelectionModeActive, action: onLongPress))
+                .modifier(ConditionalBubbleLongPress(enabled: opensMenu && enableLongPress && !isSelectionModeActive, action: onLongPress))
                 // **Le double tap ouvre le menu Meeshy** (#25301), posé ICI —
                 // sur le conteneur qui enveloppe les cellules des TROIS peaux
                 // (`.bubbles`, `.script`, `.focal`) — et non à l'intérieur
@@ -226,7 +229,7 @@ struct BubbleSwipeContainer<Content: View>: View {
                 // l'avis d'appel (rappeler), la pastille d'entrée (ouvrir le
                 // profil) — le captent avant ce conteneur : SwiftUI donne la
                 // main à la vue la plus profonde.
-                .modifier(NativeMessageEditMenu(isEnabled: !isSelectionModeActive,
+                .modifier(NativeMessageEditMenu(isEnabled: opensMenu && !isSelectionModeActive,
                                                 actions: editMenuActions, meeshyMenu: onMenu))
             // **Capteur de sélection.** Par-dessus TOUT — fonctionne
             // quel que soit ce que fait la bulle en dessous (traduction,
@@ -268,7 +271,9 @@ struct BubbleSwipeContainer<Content: View>: View {
         ForEach(offer.accessibilityActions, id: \.self) { action in
             Button(action.accessibilityName) { perform(action) }
         }
-        Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { (onMenu ?? onLongPress)() }
+        if opensMenu {
+            Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) { (onMenu ?? onLongPress)() }
+        }
     }
 
     private func perform(_ action: MessageRowOffer.Action) {

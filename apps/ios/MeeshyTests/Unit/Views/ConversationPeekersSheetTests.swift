@@ -63,6 +63,14 @@ final class ConversationPeekersSheetTests: XCTestCase {
                        yesterday.formatted(date: .abbreviated, time: .shortened))
     }
 
+    /// Où une liste est gardée se dit dans les conditions d'utilisation, jamais dans l'interface (#26346).
+    func test_theSheet_neverSaysWhereTheListIsKept() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let french = try XCTUnwrap(Bundle(path: path))
+
+        XCTAssertEqual(french.localizedString(forKey: "conversation.peek.sheet.footer", value: "absente", table: nil), "absente")
+    }
+
     // MARK: - Les portes
 
     func test_theHeaderAndTheMainList_openTheSheet_selectionSurfacesDoNot() throws {

@@ -17,7 +17,8 @@ final class StarredMessagesStoreTests: XCTestCase {
         id: String = "msg1",
         conversationId: String = "conv1",
         content: String = "Hello",
-        starredAt: Date = Date()
+        starredAt: Date = Date(),
+        leavesAt: Date? = nil
     ) -> StarredMessageSnapshot {
         StarredMessageSnapshot(
             id: id,
@@ -29,8 +30,40 @@ final class StarredMessagesStoreTests: XCTestCase {
             contentPreview: content,
             attachmentKind: nil,
             starredAt: starredAt,
-            sentAt: Date()
+            sentAt: Date(),
+            leavesAt: leavesAt
         )
+    }
+
+    // MARK: - Au bout de la durée de vie (#26334)
+
+    @MainActor
+    func test_removeDeparted_takesOutTheNamedAndTheLapsed_andKeepsTheOthers() {
+        let sut = makeSUT()
+        let now = Date()
+        sut.toggle(makeSnapshot(id: "named"))
+        sut.toggle(makeSnapshot(id: "lapsed", leavesAt: now.addingTimeInterval(-1)))
+        sut.toggle(makeSnapshot(id: "later", leavesAt: now.addingTimeInterval(60)))
+        sut.toggle(makeSnapshot(id: "plain"))
+
+        sut.removeDeparted(["named"], now: now)
+
+        XCTAssertEqual(Set(sut.snapshots.map(\.id)), ["later", "plain"])
+    }
+
+    /// La base peut avoir oublié le message bien avant son échéance : c'est le favori qui sait encore quand il part.
+    @MainActor
+    func test_launch_aFavoriteThatLapsedMeanwhile_isGoneForGood() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "StarredMessagesStoreTests"))
+        let before = StarredMessagesStore(userDefaults: defaults)
+        before.clearAll()
+        before.toggle(makeSnapshot(id: "lapsed", leavesAt: Date().addingTimeInterval(-1)))
+        before.toggle(makeSnapshot(id: "plain"))
+
+        _ = StarredMessagesStore(userDefaults: defaults)
+
+        XCTAssertEqual(StarredMessagesStore(userDefaults: defaults).snapshots.map(\.id), ["plain"])
+        before.clearAll()
     }
 
     // MARK: - isStarred
@@ -233,6 +266,23 @@ final class StarredMessagesStoreTests: XCTestCase {
         XCTAssertEqual(snapshot.senderName, "Bob")
         XCTAssertEqual(snapshot.contentPreview, "Hello")
         XCTAssertEqual(snapshot.starredAt, starredAt)
+    }
+
+    @MainActor
+    func test_follow_starredFromAnotherDevice_knowsWhenItsLifetimeTakesIt() async throws {
+        let sut = makeSUT()
+        let persistence = try makePersistence()
+        let end = Date(timeIntervalSince1970: 4_000_000_000)
+        var record = cachedRecord(id: "m-life", content: "Hello")
+        record.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: end)
+        try await persistence.insertOptimistic(record)
+
+        await StarredMessagesStore.follow(
+            .starred(messageId: "m-life", conversationId: "conv-closed", starredAt: Date()),
+            persistence: persistence, store: sut, conversationLookup: Self.noConversation
+        )
+
+        XCTAssertEqual(sut.snapshot(for: "m-life")?.leavesAt, end)
     }
 
     @MainActor

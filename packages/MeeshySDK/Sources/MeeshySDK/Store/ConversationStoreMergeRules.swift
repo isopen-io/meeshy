@@ -181,12 +181,18 @@ enum ConversationStoreMergeRules {
         if let v = event.avatar { conv.avatar = v; changed = true }
         if let v = event.description { conv.description = v; changed = true }
         if let v = event.banner { conv.banner = v; changed = true }
+        changed = adoptSettings(of: event, in: &conv) || changed
+
+        return changed ? conv : nil
+    }
+
+    private static func adoptSettings(of event: ConversationUpdatedStoreEvent, in conv: inout MeeshyConversation) -> Bool {
+        var changed = conv.adopt(event.commonSettings)
         if let v = event.isAnnouncementChannel { conv.isAnnouncementChannel = v; changed = true }
         if let v = event.defaultWriteRole { conv.defaultWriteRole = v; changed = true }
         if let v = event.slowModeSeconds { conv.slowModeSeconds = v; changed = true }
         if let v = event.autoTranslateEnabled { conv.autoTranslateEnabled = v; changed = true }
-
-        return changed ? conv : nil
+        return changed
     }
 
     // MARK: - user:updated

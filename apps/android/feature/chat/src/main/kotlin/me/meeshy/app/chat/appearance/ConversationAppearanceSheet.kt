@@ -132,15 +132,12 @@ internal fun ConversationAppearanceSheet(
     val candidates = remember(media.items) {
         media.items.filter { item -> item.attachment?.let { !it.isVideo && ConversationBackgroundPhotoVerdict.mayBeOffered(it.isEncrypted, isViewOnce = null, isBlurred = null) } == true }
     }
-    val photo = appearance.background as? ConversationBackground.Photo
-    var veilDraft by remember(photo?.attachmentId, photo?.veil) { mutableFloatStateOf(photo?.veil?.toFloat() ?: 0f) }
-    var blurDraft by remember(photo?.attachmentId, photo?.blur) { mutableFloatStateOf(photo?.blur?.toFloat() ?: 0f) }
-    // L'aperçu peint ce que le fil peindra : sans choix, le fond signature du type de la conversation (#24350, web idem).
-    val previewHost = remember(appearance, catalog, effectiveHex, isDark, ui.conversationType) {
-        ConversationAppearanceHost(effectiveHex, appearance, catalog, viewModel::photoSource, viewModel::photoHeaders, isDark, conversationType = ui.conversationType)
-            .withSignature(signatureOf(effectiveHex))
-    }
-    val previewResolution = previewHost.resolution.previewing(veilDraft.toDouble(), blurDraft)
+    val file = appearance.background as? ConversationBackground.Media
+    var veilDraft by remember(file?.attachmentId, file?.veil) { mutableFloatStateOf(file?.veil?.toFloat() ?: 0f) }
+    var blurDraft by remember(file?.attachmentId, file?.blur) { mutableFloatStateOf(file?.blur?.toFloat() ?: 0f) }
+    val previewHost = rememberPreviewHost(ui, effectiveHex, isDark, viewModel, signatureOf)
+    val painted = previewHost.resolution
+    val previewResolution = if (file == null) painted else painted.previewing(veilDraft.toDouble(), blurDraft)
     val gridState = rememberLazyGridState()
     val nearEnd by remember(gridState) {
         derivedStateOf { gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -181,7 +178,7 @@ internal fun ConversationAppearanceSheet(
                 item(key = "signature") {
                     Tile(
                         label = stringResource(R.string.conversation_appearance_signature),
-                        selected = appearance.background == ConversationBackground.Signature,
+                        selected = appearance.background == ui.signatureChoice,
                         accent = accent,
                         onClick = { haptics.light(); viewModel.selectSignature() },
                     ) {
@@ -235,6 +232,22 @@ internal fun ConversationAppearanceSheet(
             }
         }
     }
+}
+
+/** L'aperçu peint ce que le fil peindra : sans choix, le fond de tous (#26356), sinon celui du type (#24350, web idem). */
+@Composable
+private fun rememberPreviewHost(
+    ui: ConversationAppearanceUiState,
+    accentHex: String,
+    isDark: Boolean,
+    viewModel: ConversationAppearanceViewModel,
+    signatureOf: (accentHex: String) -> SignatureBackground?,
+): ConversationAppearanceHost = remember(ui.appearance, ui.shared, ui.catalog, ui.conversationType, accentHex, isDark) {
+    ConversationAppearanceHost(
+        accentHex, ui.appearance, ui.catalog, viewModel::photoSource, viewModel::photoHeaders, isDark,
+        conversationType = ui.conversationType,
+        shared = ui.shared,
+    ).withSignature(signatureOf(accentHex))
 }
 
 /**
@@ -348,7 +361,7 @@ private fun LazyGridScope.photoSection(
             }
         }
     }
-    if (appearance.background is ConversationBackground.Photo) header("photo-sliders") { PhotoSliders(appearance, accent, viewModel, drafts) }
+    if (appearance.background is ConversationBackground.Media) header("photo-sliders") { PhotoSliders(appearance, accent, viewModel, drafts) }
 }
 
 @Composable
@@ -374,7 +387,7 @@ private fun PhotoEmpty(state: me.meeshy.app.chat.mediahub.MediaHubUiState) {
 
 @Composable
 private fun PhotoSliders(appearance: ConversationAppearance, accent: Color, viewModel: ConversationAppearanceViewModel, drafts: PhotoDrafts) {
-    if (appearance.background !is ConversationBackground.Photo) return
+    if (appearance.background !is ConversationBackground.Media) return
     val veilLabel = stringResource(R.string.conversation_appearance_photo_veil)
     val blurLabel = stringResource(R.string.conversation_appearance_photo_blur)
     val colors = SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent)

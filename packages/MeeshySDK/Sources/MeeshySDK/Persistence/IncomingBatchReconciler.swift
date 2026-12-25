@@ -8,7 +8,9 @@ enum IncomingBatchReconciler {
     /// worker only posts refreshes for real changes — a re-delivered payload
     /// that matches the stored row must not dirty it (`changeVersion` bump)
     /// nor trigger the MessageStore → applySnapshot reconfigure cascade.
-    static func reconcile(_ messages: [MessagePersistenceActor.IncomingMessageData], in db: Database) throws -> Set<String> {
+    static func reconcile(
+        _ messages: [MessagePersistenceActor.IncomingMessageData], readBy readerId: String?, in db: Database
+    ) throws -> Set<String> {
         var changedConvIds: Set<String> = []
         for msg in messages {
             // #24189 — la ligne se cherche sous son localId de pending_ids, puis sous
@@ -35,7 +37,7 @@ enum IncomingBatchReconciler {
                 try existing.update(db)
                 changedConvIds.insert(msg.conversationId)
             } else {
-                let record = MessageRecord(
+                var record = MessageRecord(
                     localId: msg.id, serverId: msg.id,
                     conversationId: msg.conversationId,
                     senderId: msg.senderId,
@@ -68,7 +70,10 @@ enum IncomingBatchReconciler {
                     changeVersion: 0,
                     ephemeralDuration: msg.ephemeralDuration
                 )
-                try record.insert(db)
+                record.lifetime = msg.lifetime
+                record.joinNoticeJson = SystemNoticeColumn.encode(
+                    join: nil, capture: nil, thread: msg.threadNotice, encoder: JSONEncoder(), id: msg.id)
+                try record.countingLifetime(readBy: readerId).insert(db)
                 changedConvIds.insert(msg.conversationId)
             }
         }

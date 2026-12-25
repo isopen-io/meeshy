@@ -207,11 +207,10 @@ struct ConversationPeekPrivateHeader: View {
     }
 }
 
-/// Chaque épiage de la session, le plus récent d'abord, et où cela est gardé.
+/// Chaque épiage de la session, le plus récent d'abord.
 struct ConversationPeekHistory: View {
     let sessions: [ConversationPeekSpell]
     let accentColor: String
-    @ResolvedThemePalette private var theme
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
@@ -219,13 +218,6 @@ struct ConversationPeekHistory: View {
                 ConversationPeekSessionCard(session: session, accentColor: accentColor)
                     .transition(.opacity)
             }
-            Text(String(localized: "conversation.peek.sheet.footer",
-                        defaultValue: "Gardé sur ce téléphone seulement, effacé quand tu quittes Meeshy.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                .foregroundStyle(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, MeeshySpacing.xs)
         }
     }
 }

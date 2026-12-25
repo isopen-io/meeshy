@@ -52,14 +52,18 @@ internal class CachedMessageUpdater(
         requireSynced: Boolean,
         openedAt: Long? = null,
         transform: (ApiMessage) -> ApiMessage,
-    ): ApiMessage? = update(ticket(), messageId, requireSynced, openedAt, transform)
+    ): ApiMessage? = update(ticket(), messageId, requireSynced, openedAt, transform = transform)
 
-    /** [update] sous [ticket], pris AVANT la requête dont la réponse écrit la ligne (#13560) : rien n'atterrit chez B. */
+    /**
+     * [update] sous [ticket], pris AVANT la requête dont la réponse écrit la ligne (#13560) : rien n'atterrit chez B.
+     * [receivedAt] date une trame de la passerelle : une durée de vie qu'elle relance se recompte d'ici (#26334).
+     */
     suspend fun update(
         ticket: AccountTicket?,
         messageId: String,
         requireSynced: Boolean,
         openedAt: Long? = null,
+        receivedAt: Long? = null,
         transform: (ApiMessage) -> ApiMessage,
     ): ApiMessage? {
         return fence.commitOrWrite(ticket) {
@@ -72,7 +76,12 @@ internal class CachedMessageUpdater(
                 // a duplicate translation) skips the redundant Room write + re-encode.
                 if (updated !== current) {
                     val stamped = row.copy(viewOnceOpenedAt = row.viewOnceOpenedAt ?: openedAt?.takeIf { updated.isViewOnceOpenedByMe })
-                    messageDao.upsertAll(listOf(MessageEntityFactory.refreshed(stamped, updated).bumped()))
+                    val counted = if (receivedAt == null) {
+                        stamped
+                    } else {
+                        MessageEntityFactory.recounted(stamped, current, updated, ticket?.ownerId, receivedAt)
+                    }
+                    messageDao.upsertAll(listOf(MessageEntityFactory.refreshed(counted, updated).bumped()))
                     if (DedicatedTranslationRows.outlived(current, updated)) {
                         DedicatedTranslationRows.drop(database, DedicatedTranslationRows.keysOf(row, current, updated))
                     }

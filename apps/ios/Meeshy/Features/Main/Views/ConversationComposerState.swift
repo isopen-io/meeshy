@@ -66,6 +66,17 @@ struct ConversationComposerState {
     /// délai n'est qu'un pari.
     @Indirect var pendingComposeTarget: ComposerSeedTarget? = nil
     var showConversationInfo = false
+    /// L'onglet sur lequel la fiche s'ouvre : les membres, sauf demande de l'en-tête (#26334).
+    private(set) var infoTab: ConversationInfoSheet.InfoTab = .members
+
+    mutating func openInfo(on tab: ConversationInfoSheet.InfoTab) {
+        infoTab = tab
+        showConversationInfo = true
+    }
+
+    mutating func infoClosed() {
+        infoTab = .members
+    }
 
     /// Un geste du plein écran attend d'être repris par le FIL (#25189).
     var hasDeferredHandoff: Bool { pendingComposeTarget != nil || pendingForward != nil }

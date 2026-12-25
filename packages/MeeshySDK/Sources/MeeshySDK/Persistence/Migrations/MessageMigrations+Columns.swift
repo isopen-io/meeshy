@@ -166,3 +166,19 @@ struct MessagesOriginMigration: DatabaseMigration {
         }
     }
 }
+
+/// #26334 — la durée de vie gravée sur un message et son échéance commune. Le fil
+/// ne lit que GRDB : sans elles, l'appareil ne saurait pas quand un message part.
+struct MessagesLifetimeMigration: DatabaseMigration {
+    let identifier = "messages_lifetime"
+
+    func migrate(_ db: Database) throws {
+        try db.alter(table: "messages") { t in
+            t.add(column: "lifetimeSeconds", .integer)
+            t.add(column: "lifetimeEndsAt", .datetime)
+        }
+        // Lu à chaque écriture et à chaque réveil (`MessageLifetimeStore`), il ne
+        // porte que les messages qui ont une durée de vie.
+        try db.execute(sql: "CREATE INDEX idx_messages_lifetime ON messages(lifetimeEndsAt) WHERE lifetimeSeconds IS NOT NULL")
+    }
+}

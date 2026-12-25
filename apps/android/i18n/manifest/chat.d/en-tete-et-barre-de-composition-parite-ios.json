@@ -37,6 +37,10 @@
           "status": "android-only"
         },
         {
+          "androidName": "chat_header_lifetime",
+          "status": "android-only"
+        },
+        {
           "androidName": "chat_header_menu_conversation",
           "status": "android-only"
         },

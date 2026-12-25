@@ -65,6 +65,55 @@ class QuotePropagationTest {
     }
 
     @Test
+    fun `au bout de sa duree de vie un message quitte la reponse, qui garde son texte et ce qu elle nommait`() {
+        val left = QuotePropagation.withoutQuote(reply(), listOf("p1"))
+
+        assertThat(left.content).isEqualTo("ok")
+        assertThat(left.replyTo).isNull()
+        assertThat(left.replyToId).isEqualTo("p1")
+        assertThat(QuotePropagation.withoutQuote(left, listOf("p1"))).isSameInstanceAs(left)
+    }
+
+    @Test
+    fun `une citation deja supprimee part aussi, celle d un autre message reste`() {
+        val deleted = QuotePropagation.sealDeleted(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
+
+        assertThat(QuotePropagation.withoutQuote(deleted, listOf("cid_x", "p1")).replyTo).isNull()
+        assertThat(QuotePropagation.withoutQuote(deleted, listOf("autre"))).isSameInstanceAs(deleted)
+    }
+
+    @Test
+    fun `une page du fil qui nomme le cite sans le montrer dit qu il n en reste rien`() {
+        val shown = reply()
+        val emptied = reply().copy(replyTo = null)
+        val plain = parent()
+
+        val page = QuotePropagation.asThreadServes(listOf(shown, emptied, plain))
+
+        assertThat(page[0]).isSameInstanceAs(shown)
+        assertThat(page[1]).isEqualTo(emptied.copy(quoteWithdrawn = true))
+        assertThat(page[2]).isSameInstanceAs(plain)
+    }
+
+    @Test
+    fun `une reponse que sa seule citation reliait garde l identifiant du cite`() {
+        val left = QuotePropagation.withoutQuote(reply().copy(replyToId = null), listOf("p1"))
+
+        assertThat(left.replyTo).isNull()
+        assertThat(left.replyToId).isEqualTo("p1")
+    }
+
+    @Test
+    fun `une citation supprimee reste supprimee, une citation servie echue est partie`() {
+        val deleted = QuotePropagation.sealDeleted(reply(), listOf("p1"), "2026-02-02T00:00:00Z")
+        assertThat(QuotePropagation.hasLeft(deleted.replyTo!!)).isFalse()
+
+        val flame = ApiMessageReplyPreview(id = "p1", content = "avant", expiresAt = "2026-02-02T00:00:00Z")
+        assertThat(QuotePropagation.hasLeft(flame)).isFalse()
+        assertThat(QuotePropagation.hasLeft(flame.copy(content = "", deletedAt = "2026-02-02T00:00:00.000Z"))).isTrue()
+    }
+
+    @Test
     fun `l identifiant serveur ou local du parent cite la meme reponse`() {
         assertThat(QuotePropagation.quotes(reply(), listOf("cid_x", "p1"))).isTrue()
         assertThat(QuotePropagation.quotes(reply(), listOf("zzz"))).isFalse()

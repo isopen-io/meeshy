@@ -130,7 +130,7 @@ final class ModeratorEditAttributionPersistenceTests: XCTestCase {
     func test_realtimeMutation_closedConversation_carriesTheServedEditor() throws {
         let api = try decode(Self.payload(isEdited: true, editor: .served("moderator")))
 
-        guard case let .edited(_, _, _, _, authorship) = ConversationSyncEngine.mutation(for: api, content: "corrigé") else {
+        guard case let .edited(_, _, _, _, authorship, _) = ConversationSyncEngine.mutation(for: api, content: "corrigé") else {
             return XCTFail("une modification reste une modification")
         }
         XCTAssertEqual(authorship, .served(editedById: "moderator"))
@@ -139,7 +139,7 @@ final class ModeratorEditAttributionPersistenceTests: XCTestCase {
     func test_markEdited_closedConversationPath_writesTheColumn() async throws {
         try await actor.upsertFromAPIMessages([try decode(Self.payload(isEdited: false, editor: .absent))])
         let api = try decode(Self.payload(isEdited: true, editor: .served("moderator")))
-        guard case let .edited(messageId, content, editedAt, marksEdited, authorship) =
+        guard case let .edited(messageId, content, editedAt, marksEdited, authorship, _) =
                 ConversationSyncEngine.mutation(for: api, content: "corrigé") else {
             return XCTFail("une modification reste une modification")
         }

@@ -16,21 +16,42 @@ enum ConversationBackgroundResolution: Equatable {
     case design(AppearanceDesign)
     case solid(hex: String)
     case photo(attachmentId: String, veil: Double, blur: Int)
+    /// #26356 — une petite vidéo muette, en boucle, sous le voile et le flou d'une photo.
+    case video(attachmentId: String, veil: Double, blur: Int)
 
-    /// Le fond peint : le choix lisible de la conversation, sinon le fond signature de son type.
-    static func resolve(_ appearance: ConversationAppearance?, conversationType: Conversation.ConversationType, isDark: Bool,
-                        catalog: AppearanceCatalog = .shared,
-                        served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution {
-        chosen(appearance, isDark: isDark, catalog: catalog, served: served) ?? typeSignature(conversationType, catalog: catalog)
+    /// La pièce d'un fond, photo ou vidéo ; `nil` pour les autres.
+    nonisolated var attachmentId: String? {
+        switch self {
+        case .photo(let attachmentId, _, _), .video(let attachmentId, _, _): return attachmentId
+        case .signature, .design, .solid: return nil
+        }
     }
 
-    /// Le fond que la conversation a CHOISI, s'il se lit ; `nil` sans choix (Signature), pour un modèle
+    nonisolated var isVideo: Bool {
+        if case .video = self { return true }
+        return false
+    }
+
+    /// Le fond ÉLU : le mien, sinon celui de tous, sinon Signature (#26356).
+    static func elected(_ appearance: ConversationAppearance?, shared: SharedConversationBackground?) -> ConversationBackground {
+        ConversationBackground.elect(personal: appearance?.background ?? .signature, shared: shared)
+    }
+
+    /// Le fond peint : le choix lisible de la conversation (le mien, sinon celui de tous), sinon le fond signature de son type.
+    static func resolve(_ appearance: ConversationAppearance?, shared: SharedConversationBackground?,
+                        conversationType: Conversation.ConversationType, isDark: Bool,
+                        catalog: AppearanceCatalog = .shared,
+                        served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution {
+        chosen(appearance, shared: shared, isDark: isDark, catalog: catalog, served: served) ?? typeSignature(conversationType, catalog: catalog)
+    }
+
+    /// Le fond CHOISI, par moi ou pour tous, s'il se lit ; `nil` sans choix (Signature), pour un modèle
     /// inconnu ou une couleur hors gamme. Un modèle d'un pack NON embarqué se lit dans son contrat servi
     /// (#16264), s'il est sur l'appareil.
-    static func chosen(_ appearance: ConversationAppearance?, isDark: Bool, catalog: AppearanceCatalog = .shared,
+    static func chosen(_ appearance: ConversationAppearance?, shared: SharedConversationBackground?, isDark: Bool,
+                       catalog: AppearanceCatalog = .shared,
                        served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution? {
-        guard let appearance else { return nil }
-        switch appearance.background {
+        switch elected(appearance, shared: shared) {
         case .signature:
             return nil
         case .design(let pack, let design):
@@ -39,6 +60,8 @@ enum ConversationBackgroundResolution: Equatable {
             return catalog.gamut.surface(color, scheme: isDark ? .dark : .light).map { ConversationBackgroundResolution.solid(hex: $0) }
         case .photo(let attachmentId, let veil, let blur):
             return .photo(attachmentId: attachmentId, veil: veil, blur: blur)
+        case .video(let attachmentId, let veil, let blur):
+            return .video(attachmentId: attachmentId, veil: veil, blur: blur)
         }
     }
 
@@ -50,9 +73,10 @@ enum ConversationBackgroundResolution: Equatable {
 
     /// Le fond choisi est un modèle d'un pack non embarqué dont le contrat n'est pas encore sur l'appareil :
     /// le fil le charge (le fond signature du type en attendant, jamais un spinner).
-    static func needsServedWallpaper(_ appearance: ConversationAppearance?, catalog: AppearanceCatalog = .shared,
+    static func needsServedWallpaper(_ appearance: ConversationAppearance?, shared: SharedConversationBackground?,
+                                     catalog: AppearanceCatalog = .shared,
                                      served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> Bool {
-        guard case .design(let pack, let design)? = appearance?.background else { return false }
+        guard case .design(let pack, let design) = elected(appearance, shared: shared) else { return false }
         return catalog.wallpaperPacks.contains { $0.slug == pack } == false && served.wallpaper(pack: pack, design: design) == nil
     }
 
@@ -100,6 +124,16 @@ struct ConversationBackgroundPhoto: Equatable, Codable {
             thumbnailUrl: nil,
             fullUrl: serverOrigin + AttachmentsEndpoint.byAttachmentId(attachmentId: attachmentId).path,
             thumbHash: nil
+        )
+    }
+
+    /// L'image fixe d'une VIDÉO de fond : la vignette de la pièce, jamais son fichier.
+    static func still(attachmentId: String, known: MeeshyMessageAttachment?, remembered: ConversationBackgroundPhoto?, serverOrigin: String) -> ConversationBackgroundPhoto {
+        ConversationBackgroundPhoto(
+            thumbnailUrl: nil,
+            fullUrl: known?.thumbnailUrl ?? remembered?.thumbnailUrl
+                ?? serverOrigin + AttachmentsEndpoint.byAttachmentIdThumbnail(attachmentId: attachmentId).path,
+            thumbHash: known?.thumbHash ?? remembered?.thumbHash
         )
     }
 }

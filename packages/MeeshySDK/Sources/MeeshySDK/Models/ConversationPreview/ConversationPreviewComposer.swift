@@ -277,8 +277,17 @@ public enum ConversationPreviewComposer {
         case "system.member-left": return .systemMemberLeft
         case "system.conversation-renamed": return .systemConversationRenamed
         case "system.conversation-image": return .systemConversationImage
+        case "system.message-lifetime": return lifetimeSeconds(event) == nil ? .systemLifetimeOff : .systemLifetimeSet
+        case "system.conversation-background":
+            return event.params["state"]?.rendered == "reset" ? .systemBackgroundReset : .systemBackgroundSet
         default: return .systemGeneric
         }
+    }
+
+    /// `nil` : l'avis dit la durée de vie désactivée (#26334).
+    private static func lifetimeSeconds(_ event: LastMessageSystemEvent) -> Int? {
+        guard let rendered = event.params["seconds"]?.rendered, let seconds = Double(rendered), seconds > 0 else { return nil }
+        return Int(seconds)
     }
 
     /// `system.generic` : le serveur n'a pas su typer l'avis. Son texte est la
@@ -294,7 +303,9 @@ public enum ConversationPreviewComposer {
         }
         let someone = strings(.authorUnknown)
         let raw = event.params.mapValues(\.rendered)
-        let params = ["actor": raw["name"] ?? someone, "target": someone].merging(raw) { _, given in given }
+        let duration = lifetimeSeconds(event).flatMap { MessageLifetimeText.text(seconds: $0, language: strings.language.rawValue) }
+        let params = ["actor": raw["name"] ?? someone, "target": someone, "duration": duration ?? ""]
+            .merging(raw) { _, given in given }
         return ConversationPreview(kind: .system, tone: .system, segments: [.label(strings(systemKey(event), params))])
     }
 

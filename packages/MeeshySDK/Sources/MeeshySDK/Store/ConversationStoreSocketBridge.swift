@@ -586,7 +586,8 @@ public final class ConversationStoreSocketBridge {
             nature: event.lastMessageNature,
             lastReaction: event.lastReaction,
             activeCall: event.activeCall,
-            listRankAt: event.listRankAt
+            listRankAt: event.listRankAt,
+            commonSettings: event.commonSettings
         )
     }
 

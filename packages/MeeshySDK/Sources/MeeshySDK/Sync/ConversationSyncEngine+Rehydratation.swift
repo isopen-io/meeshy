@@ -119,11 +119,12 @@ extension ConversationSyncEngine {
         let preferredLanguages = await currentPreferredLanguages()
         let facettes = apiMessages
             .sorted { $0.createdAt < $1.createdAt }
-            .map { apiMessage in
+            .compactMap { apiMessage -> (facet: LastMessageFacet, conversationId: String)? in
                 let message = apiMessage.toMessage(
                     currentUserId: userId, currentUsername: username,
                     currentUserDisplayName: displayName, preferredLanguages: preferredLanguages
                 )
+                guard !message.staysInTheThread else { return nil }
                 let facet = LastMessageFacet(
                     message: message,
                     preview: message.content,

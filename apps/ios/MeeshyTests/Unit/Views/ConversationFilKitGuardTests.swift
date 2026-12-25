@@ -40,6 +40,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationView+Composer.swift",
         views + "ConversationView+ComposerAttachments.swift",
         views + "ConversationView+Header.swift",
+        views + "ConversationHeaderLifetime.swift",
     ]
 
     /// Verre du kit, et aucun ressort local ; une courbe nommée par un jeton de

@@ -8,6 +8,8 @@ enum APIMessageUpsert {
         let preferredLanguages: [String]
         /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout (#24408) ?
         var conversationSeals: ServedSignalAdmission.ConversationSeals? = nil
+        /// Ce qui vient de quitter l'appareil au bout de sa durée de vie : une page en retard ne le rend pas (#26334).
+        var departures: RecentDepartures? = nil
     }
 
     struct PendingMutations: Sendable {
@@ -55,12 +57,13 @@ enum APIMessageUpsert {
     static func upsertBatch(_ apiMessages: [APIMessage], context: Context, in db: Database) throws -> Set<String> {
         let pending = PendingMutations.load(db)
         let sealed = try sealedConversations(of: apiMessages, context: context, in: db)
+        let departed = context.departures?.ids() ?? []
         let encoder = JSONEncoder()
         var changedConversationIds: Set<String> = []
-        for api in apiMessages {
+        for api in apiMessages where !departed.contains(api.id) {
             let changed = try upsertOne(
                 api, context: context, pending: pending, encoder: encoder,
-                conversationSealed: sealed.contains(api.conversationId), in: db
+                conversationSealed: sealed.contains(api.conversationId), departed: departed, in: db
             )
             if let conversationId = changed {
                 changedConversationIds.insert(conversationId)
@@ -99,27 +102,29 @@ enum APIMessageUpsert {
         pending: PendingMutations,
         encoder: JSONEncoder,
         conversationSealed: Bool = false,
+        departed: Set<String> = [],
         in db: Database
     ) throws -> String? {
         let incoming = columns(for: api, context: context, encoder: encoder)
+        let quoted = try QuotedMessageStanding.read(api.replyToId, departed: departed, in: db)
         let reply = MessagePersistenceActor.ingestedReply(
             for: api, currentUserId: context.currentUserId,
             preferredLanguages: context.preferredLanguages, encoder: encoder,
-            quotedDeletedAt: try MessagePersistenceActor.deletedAtOfQuotedMessage(api.replyToId, in: db)
+            quotedDeletedAt: quoted.deletedAt, quotedHasLeft: quoted.hasLeft
         )
         let changedConversationId: String?
         let settled: MessageRecord
         if let existing = try existingRecord(for: api, in: db) {
             let updated = merged(
                 existing, api: api, columns: incoming, reply: reply, pending: pending, conversationSealed: conversationSealed
-            )
+            ).countingLifetime(readBy: context.currentUserId)
             let written = try persistMerged(updated, before: existing, api: api, in: db)
             changedConversationId = written ? api.conversationId : nil
             settled = updated
         } else {
             let record = firstServed(
                 inserted(api: api, columns: incoming, reply: reply), api: api, conversationSealed: conversationSealed
-            )
+            ).countingLifetime(readBy: context.currentUserId)
             try persistInserted(record, api: api, in: db)
             changedConversationId = api.conversationId
             settled = record

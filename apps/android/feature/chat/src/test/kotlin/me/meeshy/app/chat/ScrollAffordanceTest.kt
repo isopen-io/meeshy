@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.BubbleImage
@@ -31,6 +32,20 @@ class ScrollAffordanceTest {
         text = text,
         kind = kind,
     )
+
+    @Test
+    fun a_trace_arriving_while_scrolled_away_neither_counts_nor_previews() {
+        val away = ScrollAffordanceState(isAtBottom = false, lastAcknowledgedId = "m1")
+        val trace = msg("t1", text = "Awa a épié la conversation").copy(isTrace = true)
+
+        val alone = ScrollAffordance.next(away, listOf(msg("m1"), trace), isNearBottom = false)
+        val withMessage = ScrollAffordance.next(away, listOf(msg("m1"), msg("m2"), trace), isNearBottom = false)
+
+        assertThat(alone.hasUnread).isFalse()
+        assertThat(alone.preview).isNull()
+        assertThat(withMessage.unreadCount).isEqualTo(1)
+        assertThat(withMessage.preview?.messageId).isEqualTo("m2")
+    }
 
     // ---- caught up (near bottom) -------------------------------------------
 
@@ -364,6 +379,12 @@ class AffordanceMessageMappingTest {
         assertThat(mapped.isOutgoing).isTrue()
         assertThat(mapped.senderName).isEqualTo("Me")
         assertThat(mapped.kind).isEqualTo(UnreadPreviewKind.Text)
+    }
+
+    @Test
+    fun a_trace_says_it_is_one_and_a_common_setting_does_not() {
+        assertThat(bubble().copy(threadNotice = ThreadNoticeKind.RECORDING).toAffordanceMessage().isTrace).isTrue()
+        assertThat(bubble().copy(threadNotice = ThreadNoticeKind.BACKGROUND).toAffordanceMessage().isTrace).isFalse()
     }
 
     @Test

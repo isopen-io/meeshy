@@ -62,6 +62,16 @@ nonisolated enum ConversationPreviewCatalog {
         }
     }
 
+    /// Les réglages communs d'une conversation (#26334, #26356).
+    private static func settingTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .systemLifetimeSet: return String(localized: "system.lifetime.set", bundle: .main)
+        case .systemLifetimeOff: return String(localized: "system.lifetime.off", bundle: .main)
+        case .systemBackgroundSet: return String(localized: "system.background.set", bundle: .main)
+        default: return String(localized: "system.background.reset", bundle: .main)
+        }
+    }
+
     static func template(_ key: ConversationPreviewStringKey) -> String {
         switch key {
         case .lineAuthor: return String(localized: "line.author", bundle: .main)
@@ -134,6 +144,7 @@ nonisolated enum ConversationPreviewCatalog {
         case .systemEncryptionE2EE: return String(localized: "system.encryption.e2ee", bundle: .main)
         case .systemEncryptionEnabled: return String(localized: "system.encryption.enabled", bundle: .main)
         case .systemEncryptionDisabled: return String(localized: "system.encryption.disabled", bundle: .main)
+        case .systemLifetimeSet, .systemLifetimeOff, .systemBackgroundSet, .systemBackgroundReset: return settingTemplate(key)
         case .systemGeneric: return String(localized: "system.generic", bundle: .main)
         case .unitSecond: return String(localized: "unit.second", bundle: .main)
         case .unitMinute: return String(localized: "unit.minute", bundle: .main)

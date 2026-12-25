@@ -88,4 +88,34 @@ class ContentCaptureVisibilityTest {
 
         assertThat(out.map { it.messageId }).containsExactly(quotedOid)
     }
+
+    @Test
+    fun `an ordinary message on screen makes its thread visible (#26335)`() {
+        val seen = ContentCaptureVisibility.sight("c1", listOf(message()), "me")
+
+        assertThat(seen.threads).containsExactly("c1")
+        assertThat(seen.candidates.single().isDeclared).isFalse()
+    }
+
+    @Test
+    fun `my own message makes the thread visible too, a sealed view once as well`() {
+        assertThat(ContentCaptureVisibility.sight("c1", listOf(message(senderId = "me")), "me").threads).containsExactly("c1")
+        assertThat(ContentCaptureVisibility.sight("c1", listOf(message(viewOnce = true)), "me").threads).containsExactly("c1")
+    }
+
+    @Test
+    fun `a screen with no message on it shows no thread`() {
+        assertThat(ContentCaptureVisibility.sight("c1", emptyList(), "me")).isEqualTo(CaptureSight.NONE)
+        assertThat(ContentCaptureVisibility.sight("c1", listOf(message(source = "system")), "me")).isEqualTo(CaptureSight.NONE)
+        assertThat(ContentCaptureVisibility.sight("c1", listOf(message(deletedAt = "2026-11-04T10:00:00Z")), "me")).isEqualTo(CaptureSight.NONE)
+    }
+
+    @Test
+    fun `two surfaces add up to what the screen shows`() {
+        val first = ContentCaptureVisibility.sight("c1", listOf(message(ephemeral = 30)), "me")
+        val second = CaptureSight(threads = setOf("c2"))
+
+        assertThat((first + second).threads).containsExactly("c1", "c2")
+        assertThat((first + second).candidates).isEqualTo(first.candidates)
+    }
 }

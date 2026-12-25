@@ -35,13 +35,17 @@ final class ConversationSyncEngineContentErasureTests: XCTestCase {
         return (engine, socket, cache, db)
     }
 
-    private func seed(_ cache: CacheCoordinator, messageIds: [String] = [ConversationSyncEngineContentErasureTests.messageId]) async throws {
+    private func seed(
+        _ cache: CacheCoordinator, messageIds: [String] = [ConversationSyncEngineContentErasureTests.messageId],
+        flags: MessageEffectFlags = []
+    ) async throws {
         let messages = messageIds.map { id -> MeeshyMessage in
             var message = TestFactories.makeMessage(id: id, conversationId: Self.conversationId, content: "SECRET-TEXTE")
             var piece = MeeshyMessageAttachment(id: "att-\(id)", mimeType: "audio/mp4")
             piece.transcription = .init(text: "SECRET-TRANSCRIT", language: "fr", confidence: nil,
                                         durationMs: nil, speakerCount: nil, segments: nil)
             message.attachments = [piece]
+            message.effects.flags = flags
             return message
         }
         try await cache.messages.save(messages, for: Self.conversationId)
@@ -136,7 +140,7 @@ final class ConversationSyncEngineContentErasureTests: XCTestCase {
 
     func test_expiredMessage_erasesBothCaches() async throws {
         let (engine, socket, cache, db) = try makeEngine()
-        try await seed(cache)
+        try await seed(cache, flags: .ephemeral)
         await engine.startSocketRelay()
 
         socket.messageExpired.send(MessageExpiredEvent(messageId: Self.messageId, conversationId: Self.conversationId))

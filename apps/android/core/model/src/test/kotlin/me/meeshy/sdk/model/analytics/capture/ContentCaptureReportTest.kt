@@ -80,4 +80,30 @@ class ContentCaptureReportTest {
         assertThat(ContentCaptureReport.isValidCaptureId("has space1")).isFalse()
         assertThat(ContentCaptureReport.isValidCaptureId("ok_id-123")).isTrue()
     }
+
+    @Test
+    fun `a visible thread is declared alone when nothing on screen disappears (#26335)`() {
+        val out = ContentCaptureReport.reports(listOf(candidate(1, verdict = CaptureVerdict.FREE)), ContentCaptureKind.SCREENSHOT, "cap_12345678", setOf("c1"))
+
+        assertThat(out).containsExactly(ContentCaptureReport("c1", emptyList(), ContentCaptureKind.SCREENSHOT, "cap_12345678", threadVisible = true))
+    }
+
+    @Test
+    fun `a visible thread rides with the messages it shows, and only its own`() {
+        val out = ContentCaptureReport.reports(listOf(candidate(1), candidate(2, "c2")), ContentCaptureKind.SCREENSHOT, "cap_12345678", setOf("c1"))
+
+        assertThat(out.map { Triple(it.conversationId, it.messageIds, it.threadVisible) })
+            .containsExactly(Triple("c1", listOf(oid(1)), true), Triple("c2", listOf(oid(2)), false)).inOrder()
+    }
+
+    @Test
+    fun `the thread is said on both transports, and stays unsaid when it was not on screen`() {
+        val thread = ContentCaptureReport("c1", emptyList(), ContentCaptureKind.RECORDING, "cap_12345678", threadVisible = true)
+        val messages = ContentCaptureReport("c1", listOf(oid(1)), ContentCaptureKind.RECORDING, "cap_12345678")
+
+        assertThat(thread.socketFields()).containsEntry("threadVisible", true)
+        assertThat(thread.body().threadVisible).isTrue()
+        assertThat(messages.socketFields()).doesNotContainKey("threadVisible")
+        assertThat(messages.body().threadVisible).isNull()
+    }
 }

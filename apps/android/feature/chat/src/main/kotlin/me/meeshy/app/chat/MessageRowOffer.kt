@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.PinAction
 import me.meeshy.app.chat.export.CardMediaPicking
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.DeliveryStatus
+import me.meeshy.ui.component.bubble.isTrace
 
 /**
  * The law's reading of [this] bubble: the ONE factory of [MessageActionContext], shared by the
@@ -46,6 +47,7 @@ internal fun BubbleContent.actionContext(
     exitOffer = exitOffer,
     isNotice = isSystem,
     isQuotableNotice = isSystem && (quotedNoticeText != null || callSummary != null || joinNotice != null || isArrivalsNotice),
+    isTrace = isTrace,
     isViewOnce = isViewOnce,
     isUnconfirmed = ObjectIdGuard.isLocalId(messageId),
     canWrite = canWrite,

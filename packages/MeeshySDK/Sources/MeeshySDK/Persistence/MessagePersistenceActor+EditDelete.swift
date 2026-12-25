@@ -32,10 +32,11 @@ extension MessagePersistenceActor {
     /// #11375 — la même modification, avec l'auteur que la passerelle a SERVI
     /// (`message:edited.editedById`) : un modérateur de plateforme est gravé,
     /// `.served(editedById: nil)` (l'auteur a réécrit) efface la mention,
-    /// `.untouched` (la charge ne le dit pas) laisse la colonne.
+    /// `.untouched` (la charge ne le dit pas) laisse la colonne. `quote` : ce
+    /// qu'elle dit de la citation (`ServedQuote`).
     public func markEdited(
         localId: String, newContent: String, editedAt: Date, marksEdited: Bool = true,
-        arrivalsNotice: ArrivalsNoticeMetadata? = nil, authorship: EditAuthorship
+        arrivalsNotice: ArrivalsNoticeMetadata? = nil, authorship: EditAuthorship, quote: ServedQuote = .untouched
     ) throws {
         let noticeJson = arrivalsNotice.flatMap {
             JSONEncoder().encodeOrLog($0, field: "joinNoticeJson", id: localId)
@@ -45,23 +46,23 @@ extension MessagePersistenceActor {
         guard try rowExists(localId) else {
             rememberPendingRowEvent(localId) { events in
                 let edit = PendingEdit(newContent: newContent, editedAt: editedAt,
-                                       marksEdited: marksEdited, noticeJson: noticeJson, authorship: authorship)
+                                       marksEdited: marksEdited, noticeJson: noticeJson, authorship: authorship, quote: quote)
                 if let kept = events.edit, kept.editedAt > edit.editedAt { return }
                 events.keep(edit)
             }
             return
         }
         try applyServerEdit(localId: localId, newContent: newContent, editedAt: editedAt,
-                            marksEdited: marksEdited, noticeJson: noticeJson, authorship: authorship)
+                            marksEdited: marksEdited, noticeJson: noticeJson, authorship: authorship, quote: quote)
     }
 
     /// Une modification servie, sous la garde d'ordre.
     func applyServerEdit(
         localId: String, newContent: String, editedAt: Date, marksEdited: Bool, noticeJson: Data?,
-        authorship: EditAuthorship = .untouched
+        authorship: EditAuthorship = .untouched, quote: ServedQuote = .untouched
     ) throws {
         try applyEdit(localId: localId, newContent: newContent, marksEdited: marksEdited, noticeJson: noticeJson,
-                      authorship: authorship) { stored in
+                      authorship: authorship, quote: quote) { stored in
             MessageEditOrdering.servedStamp(editedAt: editedAt, after: stored)
         }
     }
@@ -86,10 +87,10 @@ extension MessagePersistenceActor {
     @discardableResult
     private func applyEdit(
         localId: String, newContent: String, marksEdited: Bool, noticeJson: Data? = nil,
-        authorship: EditAuthorship = .untouched,
+        authorship: EditAuthorship = .untouched, quote: ServedQuote = .untouched,
         stamp: @Sendable (Date?) -> Date?
     ) throws -> Date? {
-        let applied: (conversationId: String, editedAt: Date)? = try dbWriter.write { db in
+        let applied: (conversationId: String, editedAt: Date)? = try dbWriter.write { [departures] db in
             guard let existing = try MessageRecord
                 .filter(Column("localId") == localId || Column("serverId") == localId)
                 .fetchOne(db),
@@ -107,6 +108,7 @@ extension MessagePersistenceActor {
                             noticeJson ?? SystemNoticeColumn.withoutBring(existing.joinNoticeJson),
                             authorship.servesEditor, authorship.servedEditorId, Date(), localId, localId]
             )
+            try ServedQuoteColumn.write(quote, of: existing, departed: departures.ids(), in: db)
             if !Self.holdsProtectedContent(existing) {
                 try Self.followQuotes(of: existing, in: db) { quote in
                     guard quote.followsParentEdits else { return nil }
@@ -133,8 +135,10 @@ extension MessagePersistenceActor {
     /// lui ne se lit dans les réponses qui le citaient.
     ///
     /// - Parameter expired: `true` quand la mort est une EXPIRATION
-    ///   (`message:expired`) : les citations se scellent alors « expirées »
-    ///   et se lisent « Message éphémère expiré », pas « supprimé » (#8631).
+    ///   (`message:expired`). Au bout de sa durée de vie, le message quitte la
+    ///   base sans trace et ses réponses perdent leur citation (#26334) ; la fin
+    ///   d'une flamme scelle les citations, qui se lisent « Message éphémère
+    ///   expiré », pas « supprimé » (#8631).
     /// - Parameter awaitingConfirmation: la suppression vient de cet appareil et
     ///   le serveur ne l'a pas encore acceptée : le clair E2EE reste au coffre
     ///   jusqu'à `confirmDeletion` (#13001). Toute autre suppression (écho
@@ -171,6 +175,7 @@ extension MessagePersistenceActor {
             }
             return
         }
+        if expired, let departed = try withdrawAtItsEnd(localId) { return postMessagesLeft([departed]) }
         let affectedConversationId: String? = try dbWriter.write { db -> String? in
             guard var record = try MessageRecord
                 .filter(Column("localId") == localId || Column("serverId") == localId)
@@ -201,6 +206,14 @@ extension MessagePersistenceActor {
         }
         if let convId = affectedConversationId {
             postMessageStoreRefresh(conversationIds: [convId])
+        }
+    }
+
+    private func withdrawAtItsEnd(_ id: String) throws -> DepartedMessage? {
+        try dbWriter.write { [departures] db in
+            let departed = try MessageLifetimeStore.withdrawAnnounced(id, in: db)
+            if let departed { departures.note([departed]) }
+            return departed
         }
     }
 
@@ -262,18 +275,6 @@ extension MessagePersistenceActor {
             row.changeVersion += 1
             try row.update(db)
         }
-    }
-
-    /// Date de suppression LOCALE du message cité par `replyToId`, s'il est
-    /// déjà connu comme supprimé : une réponse ingérée APRÈS la suppression de
-    /// son parent ne doit pas regraver son texte, même si le fil le sert
-    /// encore (passerelle antérieure à #7927).
-    nonisolated static func deletedAtOfQuotedMessage(_ replyToId: String?, in db: Database) throws -> Date? {
-        guard let replyToId else { return nil }
-        return try MessageRecord
-            .filter(Column("localId") == replyToId || Column("serverId") == replyToId)
-            .fetchOne(db)?
-            .deletedAt
     }
 
     /// Le texte du message est-il un secret que la citation ne doit pas

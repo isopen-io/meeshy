@@ -144,6 +144,8 @@ enum FocalSystemRows {
                 // de lecture disent la même chose.
                 BubbleJoinNoticeView(notice: joinNotice, isDark: isDark, onOpenProfile: onOpenParticipantProfile,
                                      timeString: content.meta.timeString, greeting: greeting)
+            } else if let glyph = content.noticeGlyph, let text = content.text?.raw {
+                ThreadNoticeLineView(glyph: glyph, text: text, isDark: isDark, timeString: content.meta.timeString)
             } else if let text = content.text?.raw, !text.isEmpty {
                 let sentence = greeting == nil ? text : ArrivalGreeting.split(text).sentence
                 FocalSystemNoticeRow(text: sentence, isDark: isDark, timeString: content.meta.timeString, greeting: greeting)

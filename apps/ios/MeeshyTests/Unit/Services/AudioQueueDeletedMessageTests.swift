@@ -22,6 +22,30 @@ final class AudioQueueDeletedMessageTests: XCTestCase {
         XCTAssertEqual(ConversationAudioCoordinator.queue(queue, afterDeleting: "zz"), queue)
     }
 
+    /// #26334 — un message parti au bout de sa durée de vie se tait, comme un message supprimé, et « précédent » ne le
+    /// rejoue pas.
+    func test_messageLeft_leavesTheQueue_theHistory_andTheSpeaker() {
+        let coordinator = ConversationAudioCoordinator(engine: MockAudioPlaybackEngine())
+        coordinator.play(
+            current: audio("a1", message: "m1"), tail: [audio("b1", message: "m2"), audio("c1", message: "m3")],
+            conversationName: "Awa", conversationArtworkURL: nil
+        )
+        coordinator.playNext()
+        XCTAssertTrue(coordinator.hasPrevious)
+
+        coordinator.messageLeft("m1")
+        coordinator.messageLeft("m3")
+
+        XCTAssertFalse(coordinator.hasPrevious)
+        XCTAssertEqual(coordinator.queueCount, 1)
+        XCTAssertEqual(coordinator.activeContext?.messageId, "m2")
+
+        coordinator.messageLeft("m2")
+
+        XCTAssertNil(coordinator.activeContext)
+        XCTAssertEqual(coordinator.queueCount, 0)
+    }
+
     func test_theSocketHook_usesTheRule() throws {
         let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Services/ConversationAudioCoordinator.swift"))
         XCTAssertTrue(code.contains("Self.queue(self.queue, afterDeleting: messageId)"))

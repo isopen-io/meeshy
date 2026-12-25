@@ -43,6 +43,7 @@ extension ConversationView {
         let place = BubbleLocationLines.quotedPlace(of: quoted, isProtected: reply.quotedMediaIsProtected)
         return composerReplyBannerBody(reply, place: place.map { composerQuotedPlaceLines($0) })
             .captureShield(reply.quotedCapture(quotedMessage: quoted).shieldsCapture())
+            .modifier(DepartedQuoteWatch(conversationId: viewModel.conversationId, reply: $composerState.pendingReplyReference))
     }
 
     /// Le lieu cité tel que sa carte le nomme (#25302) : le nom trouvé est celui

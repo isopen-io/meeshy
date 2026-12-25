@@ -36,10 +36,9 @@ nonisolated enum ConversationBackgroundPhotoVerdict: Equatable {
         return String(format: format, date)
     }
 
-    /// Un verdict arrive APRÈS le réseau : il ne tranche que si la photo sondée est encore celle du fond.
+    /// Un verdict arrive APRÈS le réseau : il ne tranche que si la pièce sondée est encore celle du fond.
     static func settles(probed attachmentId: String, current: ConversationBackgroundResolution) -> Bool {
-        guard case .photo(let shown, _, _) = current else { return false }
-        return shown == attachmentId
+        current.attachmentId == attachmentId
     }
 
     /// Le sélecteur ne propose pas une photo qu'il ne saurait pas peindre.

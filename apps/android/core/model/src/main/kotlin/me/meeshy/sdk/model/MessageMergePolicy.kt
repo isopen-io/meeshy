@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.sync.ServedEdit
+
 /**
  * Les mutations locales encore dans l'outbox, par identifiant de message — miroir de
  * `APIMessageUpsert.PendingMutations` (iOS). Un instantané serveur ne doit annuler ni une
@@ -59,7 +61,9 @@ data class MessageMergeOutcome(
  *     une vue unique ouverte, une échéance d'éphémère ne s'effacent jamais.
  *  2. **Un canal allégé n'efface pas un canal riche** : l'écho socket et la charge minimale d'une
  *     notification omettent des blocs (expéditeur, citation, pièces, lieu, métadonnées…) ; un bloc
- *     absent de la charge reçue garde la valeur en cache au lieu de la vider.
+ *     absent de la charge reçue garde la valeur en cache au lieu de la vider. Une seule exception : la citation
+ *     dont la charge dit qu'il n'y a plus rien à montrer ([ApiMessage.quoteWithdrawn], #26334). Nommer le message cité sans le
+ *     montrer ne le dit pas : la recherche et une trame rejouée le font aussi.
  *  3. **L'outbox a le dernier mot** tant qu'elle n'a pas livré : édition, suppression, réaction et
  *     épinglage en file gardent leur valeur locale ([MessageMergeGuards]).
  *  4. **Une vue unique ouverte par ce lecteur reste scellée** : dès que le fusionné est une vue unique et
@@ -87,6 +91,7 @@ object MessageMergePolicy {
         next = mergedReactions(next, existing, kept)
         next = mergedPin(next, existing, kept)
         next = mergedLightFields(next, existing, incoming)
+        next = mergedLifetime(next, existing, incoming)
         next = next.copy(attachments = mergedAttachments(existing.attachments, incoming.attachments))
         next = ConversationEventDeltas.sealedIfOpened(next, openedHere = false)
         return MessageMergeOutcome(message = next, changed = next != existing)
@@ -143,11 +148,30 @@ object MessageMergePolicy {
         return next.copy(isEdited = incoming.isEdited || (sameRevision && existing.isEdited), translations = translations)
     }
 
-    /** `true` quand la charge reçue porte une révision antérieure à celle en cache. */
+    /** `true` quand la charge reçue porte une révision antérieure à celle en cache ([ServedEdit.revisionIso]). */
     private fun isOlderEdit(incoming: ApiMessage, existing: ApiMessage): Boolean {
-        val held = isoToEpochMillisOrNull(existing.editedAt) ?: return false
-        val served = isoToEpochMillisOrNull(incoming.editedAt) ?: return true
+        val held = isoToEpochMillisOrNull(ServedEdit.revisionIso(existing)) ?: return false
+        val served = isoToEpochMillisOrNull(ServedEdit.revisionIso(incoming)) ?: return true
         return served < held
+    }
+
+    /** Une ligne que la passerelle complète sur place : sa révision la plus récente apporte tout son sens. */
+    private fun isStaleRewrite(incoming: ApiMessage, existing: ApiMessage): Boolean =
+        ServedEdit.isCompletedInPlace(existing) && isOlderEdit(incoming, existing)
+
+    /**
+     * Gravée à l'envoi, une durée de vie ne se perd pas, ni l'échéance commune une fois servie (#26334). Une ligne
+     * réécrite par la passerelle suit au contraire le réglage du moment, retiré compris.
+     */
+    private fun mergedLifetime(next: ApiMessage, existing: ApiMessage, incoming: ApiMessage): ApiMessage {
+        if (isStaleRewrite(incoming, existing)) {
+            return next.copy(lifetimeSeconds = existing.lifetimeSeconds, lifetimeEndsAt = existing.lifetimeEndsAt)
+        }
+        if (ServedEdit.isRewritten(existing, incoming)) return next
+        return next.copy(
+            lifetimeSeconds = incoming.lifetimeSeconds ?: existing.lifetimeSeconds,
+            lifetimeEndsAt = incoming.lifetimeEndsAt ?: existing.lifetimeEndsAt,
+        )
     }
 
     private fun unionTranslations(
@@ -212,7 +236,8 @@ object MessageMergePolicy {
             createdAt = incoming.createdAt ?: existing.createdAt,
             updatedAt = latestInstant(incoming.updatedAt, existing.updatedAt),
             replyToId = incoming.replyToId ?: existing.replyToId,
-            replyTo = incoming.replyTo ?: existing.replyTo,
+            replyTo = incoming.replyTo ?: existing.replyTo.takeUnless { incoming.quoteWithdrawn },
+            quoteWithdrawn = false,
             storyReplyToId = incoming.storyReplyToId ?: existing.storyReplyToId,
             postReplyTo = incoming.postReplyTo ?: existing.postReplyTo,
             clientMessageId = incoming.clientMessageId ?: existing.clientMessageId,
@@ -233,10 +258,14 @@ object MessageMergePolicy {
             encryptionMode = incoming.encryptionMode ?: existing.encryptionMode,
             encryptedContent = incoming.encryptedContent ?: existing.encryptedContent,
             mentionedUsers = incoming.mentionedUsers ?: existing.mentionedUsers,
-            metadata = incoming.metadata ?: existing.metadata,
-            systemEvent = incoming.systemEvent ?: existing.systemEvent,
+            metadata = newestOf(incoming, existing) { it.metadata },
+            systemEvent = newestOf(incoming, existing) { it.systemEvent },
             trackingLinks = incoming.trackingLinks ?: existing.trackingLinks,
         )
+
+    /** Ce que dit la révision la plus récente d'une ligne, ou l'autre quand un canal allégé l'a tu. */
+    private fun <T : Any> newestOf(incoming: ApiMessage, existing: ApiMessage, field: (ApiMessage) -> T?): T? =
+        if (isStaleRewrite(incoming, existing)) field(existing) ?: field(incoming) else field(incoming) ?: field(existing)
 
     /**
      * Les pièces servies l'emportent ; une charge sans pièce garde celles du cache. Une pièce servie

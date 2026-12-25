@@ -22,14 +22,15 @@ enum ConversationMediaRules {
     ///
     /// - la vue unique n'y entre JAMAIS (#7618) : défense en profondeur, même
     ///   quand le serveur l'exclut déjà de `view=media` ;
-    /// - un message supprimé ou échu n'y entre plus — l'index persisté peut
-    ///   en garder une copie que la fenêtre a déjà retirée ;
+    /// - un message supprimé, échu, ou parti au bout de sa durée de vie (#26334)
+    ///   n'y entre plus — l'index persisté peut en garder une copie que la
+    ///   fenêtre a déjà retirée ;
     /// - un message masqué « pour moi » non plus ;
     /// - un STICKER n'est pas une photo à feuilleter : son image jointe ne sert
     ///   qu'aux anciens clients (#10630).
     static func admits(_ message: MeeshyMessage, now: Date, isHidden: (String) -> Bool) -> Bool {
         guard message.deletedAt == nil, !message.holdsViewOnce, !ReceivedSticker.isGalleryExcluded(message),
-              !isHidden(message.id) else { return false }
+              !isHidden(message.id), !message.hasLeftWithItsLifetime(at: now) else { return false }
         if let expiresAt = message.expiresAt, expiresAt <= now { return false }
         return message.attachments.contains(where: isVisual)
     }

@@ -3,6 +3,7 @@ package me.meeshy.app.chat
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -54,7 +55,7 @@ private fun shareChooser(url: String): Intent {
 /**
  * L'en-tête d'un invité sans compte (iOS `ConversationGuestHeaderBar`, #10205) : le titre, le lien à
  * transmettre, l'avatar de la conversation — qui n'ouvre rien — et la fermeture. Ni effectif, ni
- * détail, ni fiche : aucune porte qui répondrait 403 à un invité.
+ * détail, ni fiche : aucune porte qui répondrait 403 à un invité. La durée de vie ([lifetime]) se lit sous le titre.
  */
 @Composable
 internal fun ChatGuestHeaderBar(
@@ -64,6 +65,7 @@ internal fun ChatGuestHeaderBar(
     accentColor: Color,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    lifetime: ChatHeaderLifetime? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     MeeshyGlassSurface(
@@ -76,14 +78,16 @@ internal fun ChatGuestHeaderBar(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-                color = tokens.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = tokens.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                lifetime?.let { ChatHeaderLifetimeChip(it, accentColor, onOpen = null) }
+            }
             if (shareUrl != null) ChatHeaderShareButton(url = shareUrl, accentColor = accentColor)
             Box(Modifier.clearAndSetSemantics { }) {
                 MeeshyAvatar(

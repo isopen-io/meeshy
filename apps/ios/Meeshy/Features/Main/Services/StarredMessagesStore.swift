@@ -19,6 +19,8 @@ struct StarredMessageSnapshot: Codable, Identifiable, Equatable, Sendable {
     let attachmentKind: String?  // "image" / "video" / "audio" / "file" / "location"
     let starredAt: Date
     let sentAt: Date
+    /// L'heure où sa durée de vie l'emporte (#26334) : ce favori la connaît encore quand la base ne garde plus le message.
+    var leavesAt: Date? = nil
 }
 
 /// Persistent set of messages the user has starred (bookmarked). Local-only
@@ -53,6 +55,7 @@ final class StarredMessagesStore: ObservableObject {
         self.defaults = userDefaults
         self.snapshots = Self.load(from: userDefaults, decoder: decoder)
         wireAuthLogoutHook()
+        removeDeparted()
     }
 
     /// cache-09 (#7146) — pattern calqué sur `ConversationLockManager` : à la
@@ -111,6 +114,16 @@ final class StarredMessagesStore: ObservableObject {
         persist()
     }
 
+    /// Au bout de sa durée de vie, un message quitte aussi les favoris (#26334).
+    func removeDeparted(_ messageIds: Set<String> = [], now: Date = Date()) {
+        let staying = snapshots.filter { snapshot in
+            !messageIds.contains(snapshot.id) && (snapshot.leavesAt.map { $0 > now } ?? true)
+        }
+        guard staying.count != snapshots.count else { return }
+        snapshots = staying
+        persist()
+    }
+
     /// Keep the starred snapshot's preview in sync after the source message is
     /// edited. The snapshot is a frozen copy (so the Starred list renders
     /// without the conversation being cached), so an edit elsewhere would
@@ -147,7 +160,8 @@ final class StarredMessagesStore: ObservableObject {
             contentPreview: String(preview.prefix(280)),
             attachmentKind: source.attachmentKind,
             starredAt: starredAt,
-            sentAt: source.sentAt
+            sentAt: source.sentAt,
+            leavesAt: source.leavesAt
         ))
     }
 
@@ -215,7 +229,7 @@ extension StarredMessagesStore {
             }
         case let .unstarred(messageId), let .deleted(messageId, _), let .expired(messageId, _):
             await MainActor.run { (store ?? .shared).remove(messageId: messageId) }
-        case let .edited(messageId, content, _, _, _):
+        case let .edited(messageId, content, _, _, _, _):
             await MainActor.run { (store ?? .shared).updatePreview(messageId: messageId, contentPreview: content) }
         case .callNoticeUpdated, .reactionAdded, .reactionRemoved, .consumed, .viewOnceOpened, .citedPostWithdrawn,
              .attachmentRemoved, .senderRepainted, .attachmentEnriched, .translationsReceived:

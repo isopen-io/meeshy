@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import me.meeshy.core.common.MainDispatcher
+import me.meeshy.sdk.conversation.EndedMessages
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.socket.RealtimeBinding
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -19,7 +20,8 @@ import timber.log.Timber
 
 /**
  * **Ce que la conversation retire ferme la lecture** (iOS `ConversationAudioCoordinator.wireSocketLifecycleHooks`) : un
- * message supprimé ou brûlé (`message:deleted`, `message:expired`) et une conversation supprimée, fermée ou rendue
+ * message supprimé ou brûlé (`message:deleted`, `message:expired`), ou parti ici au bout de sa durée de vie
+ * ([EndedMessages.left]), et une conversation supprimée, fermée ou rendue
  * obsolète (`conversation:deleted`, `-closed`, `-obsoleted`, relayés par les deux gestionnaires) sont remis au
  * [ConversationAudioCoordinator], qui décide s'il ferme la lecture ou retire seulement des pièces de la file.
  *
@@ -39,9 +41,14 @@ public class ConversationAudioLifecycleBinding internal constructor(
         messages: MessageSocketManager,
         social: SocialSocketManager,
         coordinator: ConversationAudioCoordinator,
+        ended: EndedMessages,
         @MainDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
-        messagesGone = merge(messages.messageDeleted.map { it.messageId }, messages.messageExpired.map { it.messageId }),
+        messagesGone = merge(
+            messages.messageDeleted.map { it.messageId },
+            messages.messageExpired.map { it.messageId },
+            ended.left.map { it.messageId },
+        ),
         conversationsGone = merge(messages.conversationDeleted.map { it.conversationId }, social.conversationDeleted.map { it.conversationId }),
         coordinator = coordinator,
         dispatcher = dispatcher,

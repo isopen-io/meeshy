@@ -20,7 +20,7 @@ final class MessageTombstoneErasureTests: XCTestCase {
         return (MessagePersistenceActor(dbWriter: db), db)
     }
 
-    private func apiMessage(viewOnce: Bool = false) throws -> APIMessage {
+    private func apiMessage(viewOnce: Bool = false, ephemeral: Bool = false) throws -> APIMessage {
         let piece: [String: Any] = [
             "id": "att_vocal", "fileName": "vocal.m4a", "originalName": "vocal.m4a",
             "mimeType": "audio/mp4", "fileSize": 2048, "fileUrl": "https://example.test/vocal.m4a",
@@ -29,7 +29,7 @@ final class MessageTombstoneErasureTests: XCTestCase {
         let json: [String: Any] = [
             "id": Self.messageId, "conversationId": Self.conversationId, "senderId": "sender_1",
             "content": "SECRET-TEXTE", "messageType": "audio", "messageSource": "user",
-            "effectFlags": viewOnce ? 4 : 0, "isViewOnce": viewOnce,
+            "effectFlags": viewOnce ? 4 : ephemeral ? 1 : 0, "isViewOnce": viewOnce,
             "createdAt": "2026-11-20T08:00:00.000Z", "updatedAt": "2026-11-20T08:00:00.000Z",
             "attachments": [piece],
             "translations": [[
@@ -49,9 +49,11 @@ final class MessageTombstoneErasureTests: XCTestCase {
         try db.read { try TranslationRecord.fetchCount($0) }
     }
 
-    private func seeded(viewOnce: Bool = false) async throws -> (MessagePersistenceActor, DatabaseQueue) {
+    private func seeded(
+        viewOnce: Bool = false, ephemeral: Bool = false
+    ) async throws -> (MessagePersistenceActor, DatabaseQueue) {
         let (actor, db) = try makeActor()
-        try await actor.upsertFromAPIMessages([try apiMessage(viewOnce: viewOnce)])
+        try await actor.upsertFromAPIMessages([try apiMessage(viewOnce: viewOnce, ephemeral: ephemeral)])
         XCTAssertNotNil(try row(db).attachmentsJson, "préalable : la pièce est en base")
         XCTAssertEqual(try translationCount(db), 1, "préalable : la traduction est en base")
         return (actor, db)
@@ -69,7 +71,7 @@ final class MessageTombstoneErasureTests: XCTestCase {
     }
 
     func test_markDeleted_expired_erasesPiecesAndTranslations() async throws {
-        let (actor, db) = try await seeded()
+        let (actor, db) = try await seeded(ephemeral: true)
 
         try await actor.markDeleted(localId: Self.messageId, deletedAt: Date(), expired: true)
 

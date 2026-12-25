@@ -267,6 +267,48 @@ class ServedAppearanceContractStoreTest {
         assertThat(restored.contracts.value.packs).isEmpty()
     }
 
+    @Test
+    fun `un pack prete se peint sans entrer dans les packs installes, et survit a leur relecture`() = runTest {
+        val store = store(FakeFetcher(mapOf(src(wallpaperText) to wallpaperText.toByteArray())))
+
+        store.lend("fonds-neige", ref(wallpaperText))
+        store.sync(AppearancePackDomain.WALLPAPER, emptyList())
+
+        val merged = catalog.withServed(store.contracts.value)
+        val key = catalog.wallpaperPacks.first().designs.first().key
+        assertThat(merged.wallpaper("fonds-neige", key)).isInstanceOf(WallpaperDesign.Designed::class.java)
+        assertThat(merged.wallpaperPacks.map { it.slug }).doesNotContain("fonds-neige")
+    }
+
+    @Test
+    fun `un pack prete se repeint hors ligne au redemarrage, et part avec le compte`() = runTest {
+        store(FakeFetcher(mapOf(src(wallpaperText) to wallpaperText.toByteArray()))).lend("fonds-neige", ref(wallpaperText))
+
+        val offline = FakeFetcher(emptyMap())
+        val restored = store(offline)
+        restored.restore()
+        assertThat(restored.contracts.value.lentWallpapers.map { it.slug }).containsExactly("fonds-neige")
+        assertThat(offline.calls.get()).isEqualTo(0)
+
+        restored.clear()
+        assertThat(restored.contracts.value.lentWallpapers).isEmpty()
+        assertThat(store(offline).also { it.restore() }.contracts.value.lentWallpapers).isEmpty()
+    }
+
+    @Test
+    fun `un contrat introuvable ne prete rien, et le plus ancien pret cede sa place`() = runTest {
+        val store = store(FakeFetcher(mapOf(src(wallpaperText) to wallpaperText.toByteArray())))
+
+        store.lend("introuvable", ref(otherWallpaperText))
+        assertThat(store.contracts.value.lentWallpapers).isEmpty()
+
+        repeat(ServedAppearanceContractStore.MAX_LENT + 1) { store.lend("pack-$it", ref(wallpaperText)) }
+        val lent = store.contracts.value.lentWallpapers.map { it.slug }
+        assertThat(lent).hasSize(ServedAppearanceContractStore.MAX_LENT)
+        assertThat(lent.first()).isEqualTo("pack-${ServedAppearanceContractStore.MAX_LENT}")
+        assertThat(lent).doesNotContain("pack-0")
+    }
+
     private val moonFr = "{\n \"nous-deux-lune\": \"Clair de lune\"\n}"
     private val moonEn = "{\n \"nous-deux-lune\": \"Moonlight\"\n}"
 

@@ -3,6 +3,8 @@ package me.meeshy.app.conversations
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiConversationLastMessage
+import me.meeshy.sdk.model.SystemNoticeText
+import me.meeshy.sdk.model.sync.ThreadOnlyLine
 
 /**
  * No in-app language preference configured — the strict Prisme descent has no rank
@@ -26,7 +28,8 @@ internal object NoLanguagePreferences : LanguageResolver.ContentLanguagePreferen
  * iOS `ConversationListPreviewLoader.sealedForPreview`). Applies the Prisme Linguistique
  * per message ([me.meeshy.sdk.model.ApiMessage.displayContent]): the viewer's
  * preferred translation when one matches, the original content otherwise —
- * never `translations.first()`.
+ * never `translations.first()`. A trace or a capture notice stays in the thread
+ * ([ThreadOnlyLine]); a system notice says its own sentence ([SystemNoticeText]).
  */
 fun previewLines(
     recent: List<LocalMessage>,
@@ -37,12 +40,12 @@ fun previewLines(
     nowMillis: Long = System.currentTimeMillis(),
 ): List<String> {
     val resolved = prefs ?: NoLanguagePreferences
-    return recent.map { local ->
+    return recent.filterNot { ThreadOnlyLine.staysInTheThread(it.message) }.map { local ->
         val message = local.message
         messageSummaryLine(
             message = ApiConversationLastMessage(
                 id = message.id,
-                content = message.displayContent(resolved),
+                content = SystemNoticeText.of(message, resolved.systemLanguage, timeZoneId = null) ?: message.displayContent(resolved),
                 senderId = message.senderId,
                 senderName = message.sender?.displayName,
                 messageType = message.messageType,

@@ -179,4 +179,25 @@ class MessageWindowSourceTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `au bout de sa duree de vie un message part sans feu, sa flamme encore allumee (26334)`() = runHarnessTest { h ->
+        h.seedSynced(
+            message("m1", 1).copy(
+                expiresAt = Instant.ofEpochMilli(5_000L).toString(),
+                lifetimeSeconds = 60,
+                lifetimeEndsAt = Instant.ofEpochMilli(500L).toString(),
+            ),
+        )
+        h.seed(2..3)
+        var now = 100L
+        val source = h.source(now = { now })
+        source.observe().test {
+            assertThat(awaitItem().map { it.message.id }).containsExactly("m1", "m2", "m3").inOrder()
+            now = 600L
+            source.dropGoneEphemerals()
+            assertThat(awaitItem().map { it.message.id }).containsExactly("m2", "m3").inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

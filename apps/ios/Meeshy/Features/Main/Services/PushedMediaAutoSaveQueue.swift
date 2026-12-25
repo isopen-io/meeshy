@@ -40,7 +40,9 @@ final class PushedMediaAutoSaveQueue: PushedMediaAutoSaving {
         self.defaults = defaults
         self.saver = saver ?? ReceivedMediaAutoSaver.shared
         self.loadMessages = loadMessages ?? { @MainActor conversationId in
-            await CacheCoordinator.shared.messages.load(for: conversationId).snapshot() ?? []
+            let now = Date()
+            return (await CacheCoordinator.shared.messages.load(for: conversationId).snapshot() ?? [])
+                .filter { !$0.hasLeftWithItsLifetime(at: now) }
         }
     }
 

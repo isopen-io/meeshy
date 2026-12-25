@@ -23,5 +23,4 @@
     <string name="conversation_peek_sheet_started">Begonnen</string>
     <string name="conversation_peek_sheet_stopped">Aufgehört</string>
     <string name="conversation_peek_sheet_ongoing">Läuft noch</string>
-    <string name="conversation_peek_sheet_kept_here">Nur auf diesem Telefon gespeichert, gelöscht, wenn du Meeshy verlässt.</string>
 </resources>

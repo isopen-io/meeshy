@@ -26,6 +26,8 @@ enum ConversationDeltaRules {
         fusion.updatedAt = recue.updatedAt
         fusion.slowModeSeconds = recue.slowModeSeconds
         fusion.autoTranslateEnabled = recue.autoTranslateEnabled
+        fusion.messageLifetimeSeconds = recue.messageLifetimeSeconds
+        fusion.sharedBackground = recue.sharedBackground
         fusion.closedAt = recue.closedAt
         // `lastMessageAt` NE s'avance PAS ici (#7787) : l'activité voyage avec
         // son aperçu, que seule la route riche sert. Une ligne dont l'activité

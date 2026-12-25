@@ -1,6 +1,10 @@
 package me.meeshy.sdk.model.sync
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import me.meeshy.sdk.model.LifetimeSecondsUpdateSerializer
+import me.meeshy.sdk.model.SharedBackgroundUpdateSerializer
+import me.meeshy.sdk.model.preview.PreviewFieldUpdate
 
 /**
  * Le cadre que `GET /sync` rend sous `data` (`services/gateway/src/routes/sync/index.ts`) — miroir de
@@ -69,6 +73,10 @@ data class SyncConversationRow(
     val defaultWriteRole: String? = null,
     val isAnnouncementChannel: Boolean? = null,
     val slowModeSeconds: Int? = null,
+    @Serializable(with = LifetimeSecondsUpdateSerializer::class)
+    val messageLifetimeSeconds: PreviewFieldUpdate<Int> = PreviewFieldUpdate.Unchanged,
+    @Serializable(with = SharedBackgroundUpdateSerializer::class)
+    val sharedBackground: PreviewFieldUpdate<JsonObject> = PreviewFieldUpdate.Unchanged,
     val encryptionMode: String? = null,
     val encryptionProtocol: String? = null,
     val autoTranslateEnabled: Boolean? = null,

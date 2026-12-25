@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
@@ -117,7 +118,11 @@ class ChatHostsSmokeTest {
         onForwardQueryChange = { _ -> },
     )
 
-    private fun host(state: ChatUiState = ChatUiState(conversationTitle = "Équipe")) = ChatHostContext(
+    private fun host(
+        state: ChatUiState = ChatUiState(conversationTitle = "Équipe"),
+        header: ChatHeaderState = ChatHeaderState(),
+        sheets: ChatSheetVisibility = ChatSheetVisibility(),
+    ) = ChatHostContext(
         state = state,
         composerText = kotlinx.coroutines.flow.MutableStateFlow(ComposerTextState()),
         pending = PendingAttachmentsState(),
@@ -130,8 +135,9 @@ class ChatHostsSmokeTest {
             onCreateShareLink = {},
             hasLocalLiveCall = false,
         ),
-        sheets = ChatSheetVisibility(),
+        sheets = sheets,
         bubbleFrames = mutableMapOf(),
+        header = header,
     )
 
     @Test
@@ -139,6 +145,24 @@ class ChatHostsSmokeTest {
         compose.setContent { MeeshyTheme(darkTheme = false) { ChatHeaderHost(host()) } }
         // Replié (par défaut, comme iOS), l'en-tête ne montre pas le nom : l'avatar le porte.
         compose.onNodeWithContentDescription("Équipe", substring = true).assertExists()
+    }
+
+    @Test
+    fun `the hourglass of the header opens the sheet on its options, the avatar on its members`() {
+        val sheets = ChatSheetVisibility()
+        val group = ChatUiState(conversationTitle = "Équipe", isGroup = true)
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) { ChatHeaderHost(host(group, ChatHeaderState(messageLifetimeSeconds = 3600), sheets)) }
+        }
+
+        compose.onNodeWithContentDescription("Message lifetime: 1\u00A0hr").performClick()
+        assertThat(sheets.info).isTrue()
+        assertThat(sheets.infoTab).isEqualTo(ConversationInfoTab.OPTIONS)
+
+        sheets.info = false
+        compose.onNodeWithContentDescription("View conversation Équipe").performClick()
+        assertThat(sheets.info).isTrue()
+        assertThat(sheets.infoTab).isEqualTo(ConversationInfoTab.MEMBERS)
     }
 
     @Test

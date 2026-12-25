@@ -21,6 +21,7 @@ final class EndToEndPlaintextLawTests: XCTestCase {
         joinNotice: JoinNoticeMetadata? = nil,
         encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil,
         callActionNotice: CallActionNoticeMetadata? = nil,
+        threadNotice: ThreadNotice? = nil,
         createdAt: Date = Date(timeIntervalSince1970: 1_000)
     ) -> MeeshyMessage {
         MeeshyMessage(
@@ -29,7 +30,8 @@ final class EndToEndPlaintextLawTests: XCTestCase {
             createdAt: createdAt, updatedAt: createdAt,
             attachments: attachments, isMe: isMe, joinNotice: joinNotice,
             encryptionSwitchNotice: encryptionSwitchNotice,
-            callActionNotice: callActionNotice
+            callActionNotice: callActionNotice,
+            threadNotice: threadNotice
         )
     }
 
@@ -69,6 +71,14 @@ final class EndToEndPlaintextLawTests: XCTestCase {
     /// métadonnées (`JoinNoticeMetadata`, …) : le serveur n'y écrit pas le texte lu.
     func test_structuredSystemNotice_isOrdinary() {
         XCTAssertEqual(standing(message(content: "Alice a rejoint", source: .system, joinNotice: joinNotice())), .ordinary)
+    }
+
+    /// Une trace, une durée ou un fond réglé (#26333) se dit depuis sa métadonnée.
+    func test_threadNotice_isOrdinary_onlyOnASystemMessage() {
+        let notice = ThreadNotice.trace(.init(actor: .init(participantId: "p-awa", displayName: "Awa", isAnonymous: false), action: .peek, count: nil))
+
+        XCTAssertEqual(standing(message(content: "Awa a épié la conversation", source: .system, threadNotice: notice)), .ordinary)
+        XCTAssertEqual(standing(message(content: "Envoie le code", threadNotice: notice)), .unencrypted)
     }
 
     /// L'avis d'une action d'appel (#24124) se dit depuis sa métadonnée et ne

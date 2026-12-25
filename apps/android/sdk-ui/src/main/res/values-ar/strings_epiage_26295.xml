@@ -35,5 +35,4 @@
     <string name="conversation_peek_sheet_started">بدأ</string>
     <string name="conversation_peek_sheet_stopped">توقف</string>
     <string name="conversation_peek_sheet_ongoing">جارٍ</string>
-    <string name="conversation_peek_sheet_kept_here">محفوظ على هذا الهاتف فقط، ويُمحى عند مغادرة Meeshy.</string>
 </resources>

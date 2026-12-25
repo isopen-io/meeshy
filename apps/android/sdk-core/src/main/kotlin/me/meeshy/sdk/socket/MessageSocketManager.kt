@@ -1,9 +1,12 @@
 package me.meeshy.sdk.socket
 
 import me.meeshy.sdk.model.socket.SocketEventNames
+import me.meeshy.sdk.model.socket.SocketMessageFrame
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiNotification
 import me.meeshy.sdk.notification.NotificationCountsSocketEvent
@@ -45,6 +48,7 @@ import me.meeshy.sdk.model.ConversationRestoredSocketEvent
 import me.meeshy.sdk.model.LiveLocationStartedEvent
 import me.meeshy.sdk.model.LiveLocationUpdatedEvent
 import me.meeshy.sdk.model.LiveLocationStoppedEvent
+import me.meeshy.sdk.socket.SocketInboundRoute.Companion.emitOrLog
 import me.meeshy.sdk.sync.SyncSeqTracker
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
@@ -229,8 +233,8 @@ class MessageSocketManager @Inject constructor(
     }
 
     private fun routes(): List<SocketInboundRoute> = buildList {
-        route(SocketEventNames.MESSAGE_NEW, _messageReceived)
-        route(SocketEventNames.MESSAGE_EDITED, _messageEdited)
+        route(SocketEventNames.MESSAGE_NEW, _messageReceived, SocketMessageFrame)
+        route(SocketEventNames.MESSAGE_EDITED, _messageEdited, SocketMessageFrame)
         route(SocketEventNames.MESSAGE_DELETED, _messageDeleted)
         route(SocketEventNames.MESSAGE_EXPIRED, _messageExpired)
         route(SocketEventNames.MESSAGE_PINNED, _messagePinned)
@@ -309,9 +313,10 @@ class MessageSocketManager @Inject constructor(
     private inline fun <reified T> MutableList<SocketInboundRoute>.route(
         event: String,
         subject: RouteSubject<T>,
+        frame: KSerializer<T> = serializer<T>(),
         noinline arrival: ((JSONObject) -> Unit)? = null,
     ) {
-        add(SocketInboundRoute.decoding(event, json, subject, arrival))
+        add(SocketInboundRoute.decoding(event, json, frame, arrival) { subject.emitOrLog(event, it) })
     }
 
     private companion object {

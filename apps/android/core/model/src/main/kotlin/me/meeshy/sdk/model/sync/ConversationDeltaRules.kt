@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.sync
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.sdk.model.preview.orKeep
 
 /**
  * Règles pures de fusion des lignes servies par `GET /sync` — miroir de `ConversationDeltaRules` (iOS).
@@ -72,6 +73,8 @@ object ConversationDeltaRules {
             encryptionMode = row.encryptionMode,
             updatedAt = row.updatedAt ?: existing.updatedAt,
             slowModeSeconds = row.slowModeSeconds,
+            messageLifetimeSeconds = row.messageLifetimeSeconds.orKeep(existing.messageLifetimeSeconds),
+            sharedBackground = row.sharedBackground.orKeep(existing.sharedBackground),
             autoTranslateEnabled = row.autoTranslateEnabled ?: existing.autoTranslateEnabled,
             defaultWriteRole = row.defaultWriteRole ?: existing.defaultWriteRole,
             isAnnouncementChannel = row.isAnnouncementChannel ?: existing.isAnnouncementChannel,

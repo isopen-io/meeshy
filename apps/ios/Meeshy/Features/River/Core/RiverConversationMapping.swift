@@ -342,8 +342,10 @@ nonisolated enum RiverConversationMapping {
         if let joinNotice = content.joinNotice { return .join(joinNotice) }
         if let callNotice = content.callNotice { return .call(callNotice) }
         // #9617 — un avis de capture se compose chez le lecteur, comme dans le fil.
-        // #7759 — la ligne d'arrivées aussi.
-        return .plain(BubbleContent.systemNoticeText(for: message) ?? text(message))
+        // #7759 — la ligne d'arrivées aussi, #26333 — une trace et un réglage du fil également.
+        let sentence = BubbleContent.systemNoticeText(for: message) ?? text(message)
+        guard let glyph = content.noticeGlyph else { return .plain(sentence) }
+        return .thread(glyph, sentence)
     }
 
     /// R-6 — la citation mène à sa cible : le curseur du message cité,

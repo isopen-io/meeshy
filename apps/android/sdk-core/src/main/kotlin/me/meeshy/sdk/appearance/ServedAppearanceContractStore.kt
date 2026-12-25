@@ -74,9 +74,28 @@ class ServedAppearanceContractStore(
         val index = readIndex() ?: return
         val packs = index.mapNotNull { (wire, entries) ->
             val domain = AppearancePackDomain.entries.firstOrNull { it.wire == wire } ?: return@mapNotNull null
-            domain to entries.mapNotNull { entry -> entry.takeIf { fromDisk(it.src) != null }?.toPack() }
+            domain to readable(entries)
         }.toMap()
-        publish { current -> current.copy(packs = packs + current.packs) }
+        val lent = readable(index[LENT_WALLPAPERS].orEmpty())
+        publish { current ->
+            current.copy(packs = packs + current.packs, lentWallpapers = (current.lentWallpapers + lent).distinctBy { it.slug })
+        }
+    }
+
+    private suspend fun readable(entries: List<IndexEntry>): List<ServedAppearancePack> =
+        entries.mapNotNull { entry -> entry.takeIf { fromDisk(it.src) != null }?.toPack() }
+
+    /**
+     * Le pack d'AUTRUI dont un fond posé pour tous est tiré (#26356) : son contrat se garde comme celui d'un pack installé,
+     * le fil se repeint donc hors ligne. Au-delà de [MAX_LENT], le plus ancien prêt cède sa place.
+     */
+    suspend fun lend(slug: String, ref: PackAssetRef) {
+        if (contract(ref.src, ref.sha256) == null) return
+        val pack = ServedAppearancePack(slug, ref.src)
+        publish { current ->
+            current.copy(lentWallpapers = (listOf(pack) + current.lentWallpapers.filterNot { it.slug == slug }).take(MAX_LENT))
+        }
+        writeIndex()
     }
 
     /**
@@ -159,7 +178,7 @@ class ServedAppearanceContractStore(
 
     /** Un autre compte s'ouvre : ses packs installés ne sont pas les miens. Les contrats, publics et immuables, restent. */
     override suspend fun clear() {
-        publish { current -> current.copy(packs = emptyMap()) }
+        publish { current -> current.copy(packs = emptyMap(), lentWallpapers = emptyList()) }
         withContext(io) { File(directory, INDEX).delete() }
     }
 
@@ -230,7 +249,9 @@ class ServedAppearanceContractStore(
     }
 
     private suspend fun writeIndex() = withContext(io) {
-        val index = state.value.packs.map { (domain, packs) -> domain.wire to packs.map(::IndexEntry) }.toMap()
+        val known = state.value
+        val index = known.packs.map { (domain, packs) -> domain.wire to packs.map(::IndexEntry) }.toMap() +
+            (LENT_WALLPAPERS to known.lentWallpapers.map(::IndexEntry))
         runCatching {
             directory.mkdirs()
             val temp = File(directory, "$INDEX.part")
@@ -255,6 +276,12 @@ class ServedAppearanceContractStore(
         /** `noBackupFilesDir/meeshy-appearance-contracts` : hors sauvegarde automatique, jamais évincé comme un cache. */
         const val DIRECTORY = "meeshy-appearance-contracts"
         private const val INDEX = "installed.json"
+
+        /** La clé des packs prêtés dans l'index, à côté des domaines : une version qui ne la connaît pas la laisse. */
+        private const val LENT_WALLPAPERS = "lent-wallpaper"
+
+        /** Combien de packs d'autrui restent peints hors ligne. */
+        internal const val MAX_LENT = 24
 
         /** Un contrat de pack est un JSON de quelques dizaines de Ko ; au-delà, il est refusé sans être lu. */
         private const val MAX_BYTES = 2 * 1024 * 1024

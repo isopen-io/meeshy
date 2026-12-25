@@ -166,7 +166,7 @@ extension MessageListViewController {
             makeBubble: makeThemedBubble,
             bubble: bubble,
             focalRow: draft.focalRow,
-            selectionModeActive: isSelectionModeActive,
+            selectionModeActive: isSelectionModeActive && !message.isConversationTrace,
             selectedIds: selectedMessageIds,
             longMessageExpansion: longMessageExpansion
         )
@@ -361,7 +361,7 @@ extension MessageListViewController {
                 onSwipeReply: offer.canReply ? { callbacks.swipeReply?(messageId) } : nil,
                 onSwipeForward: offer.canForward ? { callbacks.swipeForward?(messageId) } : nil,
                 onLongPress: { handlers.longPress(messageId) }, onMenu: { MessagePressIntent.openMenu { handlers.longPress(messageId) } },
-                enableLongPress: true,
+                enableLongPress: true, opensMenu: !message.isConversationTrace,
                 isSelectionModeActive: selectionModeActive,
                 isSelected: parts.selectedIds.contains(messageId),
                 onToggleSelection: { callbacks.toggleSelection?(messageId) },

@@ -5,7 +5,8 @@ package me.meeshy.sdk.model
  *
  * Une réponse grave l'aperçu de son parent dans `replyTo`. Quand le parent est modifié, le texte
  * cité devient le nouveau texte ; quand il est supprimé, la citation est SCELLÉE (plus rien de lui
- * ne se lit dans les réponses). Fonctions pures : l'écriture en base est l'affaire de l'appelant.
+ * ne se lit dans les réponses) ; quand il arrive au bout de sa durée de vie, elle s'en va. Fonctions pures :
+ * l'écriture en base est l'affaire de l'appelant.
  */
 object QuotePropagation {
 
@@ -61,6 +62,32 @@ object QuotePropagation {
         )
     }
 
-    /** Une citation scellée : son message a été supprimé. */
+    /**
+     * La réponse [reply] quand son parent est arrivé au bout de sa durée de vie (#26334) : elle reste, sa citation s'en va,
+     * déjà scellée ou non. Elle garde l'identifiant de ce qu'elle citait, comme la passerelle le sert.
+     */
+    fun withoutQuote(reply: ApiMessage, parentIds: Collection<String>): ApiMessage {
+        val quote = reply.replyTo ?: return reply
+        if (!quotes(reply, parentIds)) return reply
+        return reply.copy(replyTo = null, replyToId = reply.replyToId ?: quote.id)
+    }
+
+    /**
+     * [page], telle que la liste d'un fil la sert : elle montre toujours ce que ses messages citent, donc un cité qu'elle nomme
+     * sans le montrer n'a plus rien à montrer ([ApiMessage.quoteWithdrawn]). Ni la recherche ni une trame ne le promettent.
+     */
+    fun asThreadServes(page: List<ApiMessage>): List<ApiMessage> =
+        page.map { if (it.replyToId != null && it.replyTo == null) it.copy(quoteWithdrawn = true) else it }
+
+    /** Une citation scellée : son message a été supprimé, ou la passerelle le sert parti à son échéance ([hasLeft]). */
     fun isSealed(quote: ApiMessageReplyPreview): Boolean = quote.deletedAt != null
+
+    /**
+     * La passerelle sert ainsi la citation d'un éphémère échu : retiré à l'instant même de son échéance (#8562). Rien n'en
+     * reste à l'écran, à la différence d'un message supprimé, qui se dit tel. Cet appareil n'écrit jamais cette forme.
+     */
+    fun hasLeft(quote: ApiMessageReplyPreview): Boolean {
+        val removed = isoToEpochMillisOrNull(quote.deletedAt) ?: return false
+        return removed == isoToEpochMillisOrNull(quote.expiresAt)
+    }
 }

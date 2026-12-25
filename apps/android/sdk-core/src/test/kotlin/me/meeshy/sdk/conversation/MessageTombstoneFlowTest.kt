@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.model.QuotePropagation
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -152,6 +153,19 @@ class MessageTombstoneFlowTest {
         val quote = harness.cachedMessage("r1").replyTo!!
         assertThat(quote.content).isEmpty()
         assertThat(quote.deletedAt).isEqualTo("2026-06-01T11:00:00Z")
+    }
+
+    @Test
+    fun `un message a duree de vie supprime par son auteur se dit supprime dans les reponses`() = runHarnessTest { harness ->
+        harness.seedSynced(served().copy(lifetimeSeconds = 3_600, lifetimeEndsAt = "2026-06-01T11:00:00Z"))
+        harness.seedSynced(reply())
+
+        tombstones(harness, events(harness)).markDeleted("m1", "2026-06-01T10:30:00Z")
+
+        val quote = harness.cachedMessage("r1").replyTo!!
+        assertThat(quote.content).isEmpty()
+        assertThat(quote.deletedAt).isEqualTo("2026-06-01T10:30:00Z")
+        assertThat(QuotePropagation.hasLeft(quote)).isFalse()
     }
 
     @Test

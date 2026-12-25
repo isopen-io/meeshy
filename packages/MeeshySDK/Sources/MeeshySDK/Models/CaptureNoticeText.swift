@@ -108,6 +108,10 @@ public enum CaptureNoticeText {
         "de": "Gast", "it": "ospite", "ar": "ضيف",
     ]
 
+    static func guestWord(_ language: String?) -> String {
+        guestWords[normalizedLanguage(language)] ?? "invité"
+    }
+
     /// `fr-FR`, `en_US`, `PT` ⇒ la langue du catalogue ; hors catalogue ⇒ `fr`.
     public static func normalizedLanguage(_ code: String?) -> String {
         let base = (code ?? "").lowercased()
@@ -121,7 +125,7 @@ public enum CaptureNoticeText {
     public static func actorLabel(_ actor: CaptureNoticeMetadata.Actor, language: String?) -> String {
         let name = sanitizedName(actor.displayName)
         if actor.isAnonymous {
-            return "\(name) (\(guestWords[normalizedLanguage(language)] ?? "invité"))"
+            return "\(name) (\(guestWord(language)))"
         }
         guard let username = actor.username, !username.isEmpty else { return name }
         return "\(name) (@\(sanitizedName(username)))"

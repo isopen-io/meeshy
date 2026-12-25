@@ -94,6 +94,7 @@ internal fun ConversationInfoSheet(
     onOpenPinned: () -> Unit = {},
     headerActions: @Composable () -> Unit = {},
     hero: ConversationInfoHero? = null,
+    initialTab: ConversationInfoTab = ConversationInfoTab.MEMBERS,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -245,6 +246,7 @@ internal fun ConversationInfoSheet(
                 accentColor = accentColor,
                 slots = tabs,
                 modifier = Modifier.fillMaxWidth().weight(1f),
+                initialTab = initialTab,
             )
         }
     }

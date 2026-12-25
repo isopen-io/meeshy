@@ -19,19 +19,19 @@ extension MessageListViewController: ContentCaptureSource {
         flushSeenNow()
     }
 
-    func visibleCaptureCandidates() -> [ContentCaptureCandidate] {
-        guard isViewLoaded, dataSource != nil, rendersThread, view.window != nil else { return [] }
-        return collectionView.indexPathsForVisibleItems.flatMap { indexPath -> [ContentCaptureCandidate] in
+    func captureSight() -> ContentCaptureSight {
+        guard isViewLoaded, dataSource != nil, rendersThread, view.window != nil else { return ContentCaptureSight() }
+        return collectionView.indexPathsForVisibleItems.compactMap { indexPath -> ContentCaptureSight? in
             // Pas de garde sur l'identifiant serveur : une réponse encore en vol
             // montre quand même sa citation. Un message d'autrui sans
             // identifiant serveur est rendu NOIR (`renderedVerdict`).
             guard case .message(let localId)? = dataSource.itemIdentifier(for: indexPath),
-                  var message = store.domainMessage(for: localId, currentUserId: currentUserId) else { return [] }
+                  var message = store.domainMessage(for: localId, currentUserId: currentUserId) else { return nil }
             // La vue unique texte RÉVÉLÉE vit à la visite, pas en base : la
             // même pose que la cellule (`applyVisitState`).
             applyVisitState(to: &message)
             stickerFusions.pose(on: &message, localId: localId, prep: lastSnapshotPrep, store: store, viewerId: currentUserId)
-            return ContentCaptureVisibility.candidates(for: message, serverId: store.message(for: localId)?.serverId)
-        }
+            return ContentCaptureVisibility.sight(of: message, serverId: store.message(for: localId)?.serverId)
+        }.reduce(ContentCaptureSight(), +)
     }
 }

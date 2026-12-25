@@ -435,6 +435,74 @@ final class ConversationListPreviewLoaderTests: XCTestCase {
         XCTAssertTrue(ConversationPreviewRenderer.isSealed(snapshot.messages.first { $0.id == "burn" }!))
     }
 
+    // MARK: - Ce qui reste au fil (#26335)
+
+    private func makeTrace(id: String) -> Message {
+        var trace = makeMessage(id: id, content: "repli")
+        trace.messageSource = .system
+        trace.threadNotice = .trace(.init(
+            actor: .init(participantId: "p-awa", displayName: "Awa", isAnonymous: false), action: .peek))
+        return trace
+    }
+
+    func test_load_traces_neverReachThePreview_norPushTheMessagesOut() async {
+        let traces = (0..<ConversationListPreviewLoader.previewLimit).map { makeTrace(id: "t-\($0)") }
+        let (sut, _, _) = makeSUT(cache: .fresh([makeMessage(content: "Salut")] + traces, age: 10))
+
+        await sut.load(for: conversationId, intent: .prefetch)
+
+        XCTAssertEqual(sut.state(for: conversationId).snapshot?.messages.map(\.content), ["Salut"])
+    }
+
+    // MARK: - Au bout de la durée de vie (#26334)
+
+    func test_load_aMessagePastItsEnd_neverReachesThePreview() async {
+        var gone = makeMessage(id: "m-gone", content: "parti")
+        gone.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: Date().addingTimeInterval(-1))
+        let (sut, _, _) = makeSUT(cache: .fresh([makeMessage(content: "Salut"), gone], age: 10))
+
+        await sut.load(for: conversationId, intent: .prefetch)
+
+        XCTAssertEqual(sut.state(for: conversationId).snapshot?.messages.map(\.content), ["Salut"])
+    }
+
+    func test_withdraw_takesTheMessageOut_andItsReplyLosesItsQuote() async {
+        var reply = makeMessage(id: "m-reply", content: "Oui")
+        reply.replyTo = ReplyReference(messageId: "m-gone", authorName: "Awa", previewText: "Tu viens ?")
+        let (sut, _, _) = makeSUT(
+            cache: .fresh([makeMessage(id: "m-gone", content: "Tu viens ?"), reply], age: 10),
+            cachedTranslations: ["m-gone": [makeTranslation(target: "en", text: "Are you coming?", messageId: "m-gone")]]
+        )
+        await sut.load(for: conversationId, intent: .prefetch)
+
+        sut.withdraw(["cid-gone", "m-gone"])
+
+        let left = sut.state(for: conversationId).snapshot
+        XCTAssertEqual(left?.messages.map(\.id), ["m-reply"])
+        XCTAssertNil(left?.messages.first?.replyTo)
+        XCTAssertNil(left?.translations["m-gone"])
+    }
+
+    func test_withdraw_theLastMessageOfAPreview_readsItAgain() async {
+        let (sut, _, _) = makeSUT(cache: .fresh([makeMessage(content: "parti")], age: 10))
+        await sut.load(for: conversationId, intent: .prefetch)
+        XCTAssertNotNil(sut.state(for: conversationId).snapshot)
+
+        sut.withdraw([messageId])
+
+        XCTAssertNil(sut.state(for: conversationId).snapshot, "l'aperçu se relit, il n'affirme pas « Aucun message »")
+    }
+
+    func test_withdraw_aMessageOfAnotherConversation_changesNothing() async {
+        let (sut, _, _) = makeSUT(cache: .fresh([makeMessage(content: "Salut")], age: 10))
+        await sut.load(for: conversationId, intent: .prefetch)
+        let before = sut.fingerprint(for: conversationId)
+
+        sut.withdraw(["m-ailleurs"])
+
+        XCTAssertEqual(sut.fingerprint(for: conversationId), before)
+    }
+
     // MARK: - Un message en clair dans une conversation chiffrée (#11380)
 
     func test_snapshot_forgedPlaintextInEndToEnd_isFlaggedAndServesNoTranslation() {

@@ -609,7 +609,7 @@ final class ConversationSocketHandlerTests: XCTestCase {
             replyToId: nil, storyReplyToId: nil,
             forwardedFromId: nil, forwardedFromConversationId: nil,
             replyToJson: nil, forwardedFromJson: nil,
-            expiresAt: nil, effectFlags: 0,
+            expiresAt: nil, effectFlags: MessageEffectFlags.ephemeral.rawValue,
             maxViewOnceCount: nil, viewOnceCount: 0,
             isEdited: false, editedAt: nil, deletedAt: nil,
             pinnedAt: nil, pinnedBy: nil,

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -117,6 +119,16 @@ class ConversationPeekersSheetTest {
         peek(atMillis = todayAt(10, 20))
         title().assertTextEquals("Awa is no longer peeking")
         compose.onAllNodesWithTag(PEEKERS_SHEET_EPISODE_TEST_TAG)[0].assertTextEquals("Started", "10:12", "Stopped", "10:20")
+    }
+
+    @Test
+    fun `une conversation privee ne montre que qui epie et quand, jamais ou la liste est gardee`() {
+        peek("u1", atMillis = todayAt(9, 5))
+        show(direct)
+
+        title().assertTextEquals("Awa is peeking right now")
+        compose.onAllNodesWithTag(PEEKERS_SHEET_EPISODE_TEST_TAG).assertCountEquals(1)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).assertCountEquals(2)
     }
 
     @Test

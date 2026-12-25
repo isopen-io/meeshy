@@ -60,7 +60,7 @@ enum ConversationMediaHubRules {
     /// a déjà retirée.
     static func admits(_ message: MeeshyMessage, now: Date, isHidden: (String) -> Bool) -> Bool {
         guard message.deletedAt == nil, !message.holdsViewOnce, !ReceivedSticker.isGalleryExcluded(message),
-              !isHidden(message.id) else { return false }
+              !isHidden(message.id), !message.hasLeftWithItsLifetime(at: now) else { return false }
         if let expiresAt = message.expiresAt, expiresAt <= now { return false }
         return true
     }

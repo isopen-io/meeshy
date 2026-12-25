@@ -207,3 +207,5 @@ struct LossyBox<Value: Decodable>: Decodable {
         value = try? Value(from: decoder)
     }
 }
+
+extension LossyBox: Sendable where Value: Sendable {}

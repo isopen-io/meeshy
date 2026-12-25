@@ -123,6 +123,7 @@ extension APIMessageUpsert {
         next.adoptServedOriginalLanguage(api.originalLanguage)
         next.expiresAt = api.expiresAt ?? next.expiresAt
         next.ephemeralDuration = api.ephemeralDuration ?? next.ephemeralDuration
+        next.adoptServedLifetime(of: api)
         return next
     }
 
@@ -277,6 +278,7 @@ extension APIMessageUpsert {
         record.editedById = api.editedById
         record.servedClientMessageId = api.clientMessageId
         record.origin = api.origin?.rawValue
+        record.lifetime = api.lifetime
         if api.consumedByMe == true {
             record.sealAsOpenedViewOnce(at: Date())
         }

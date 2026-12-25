@@ -246,9 +246,7 @@ extension ConversationViewModel {
     func notePartialRead(seen messageIds: [String]) {
         seenServerMessageIds.formUnion(messageIds)
         let remaining = FirstUnreadBoundary.remainingUnread(
-            messages: messages.map {
-                FirstUnreadCandidateMessage(id: serverId(for: $0.id), senderId: $0.senderId, createdAt: $0.createdAt)
-            },
+            messages: FirstUnreadCandidateMessage.candidates(in: messages) { serverId(for: $0.id) },
             lastReadMessageId: lastReadMessageId,
             lastReadAt: lastReadAt,
             lastReadMessageCreatedAt: lastReadMessageCreatedAt,
@@ -374,7 +372,7 @@ extension ConversationViewModel {
                     // never a dead ephemeral, never without its protection (#7552).
                     let incoming = CachedThreadSurfacing.rows(
                         data,
-                        present: Set(self.messages.map(\.id))
+                        present: Set(self.messages.map(\.id)).union(self.messageStore.departedIds)
                     )
                     if !incoming.isEmpty {
                         await self.messagePersistence.bufferIncoming(incoming)

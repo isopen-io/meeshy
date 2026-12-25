@@ -41,6 +41,16 @@ final class StarredSnapshotFactoryTests: XCTestCase {
         XCTAssertEqual(result.sentAt, Date(timeIntervalSince1970: 100))
     }
 
+    /// #26334 — le favori sait quand sa durée de vie l'emporte : la base ne garde pas toujours le message jusque-là.
+    func test_snapshot_knowsWhenItsLifetimeTakesTheMessage() {
+        let end = Date(timeIntervalSince1970: 90_000)
+        var message = makeMessage(content: "Bonjour")
+        message.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: end)
+
+        XCTAssertEqual(snapshot(of: message).leavesAt, end)
+        XCTAssertNil(snapshot(of: makeMessage(content: "Bonjour")).leavesAt)
+    }
+
     func test_preview_prefersTheServedTranslation_overTheOriginal() {
         XCTAssertEqual(snapshot(of: makeMessage(content: "Hello"), translatedPreview: "Bonjour").contentPreview, "Bonjour")
     }

@@ -27,6 +27,8 @@ struct ConversationAppearanceSheet: View {
     private let signatureConfig: (Bool) -> ConversationBackgroundConfig
     /// Le type de la conversation : sans choix, l'aperçu peint son fond signature (#24350), comme le fil.
     private let conversationType: Conversation.ConversationType
+    /// Le fond de tous (#26356) : ce que l'aperçu peint tant que je n'ai rien choisi.
+    private let sharedBackground: SharedConversationBackground?
     @State private var veilDraft: Double = 0.3
     @State private var blurDraft: Double = 0
     @State private var draggingSlider = false
@@ -63,6 +65,7 @@ struct ConversationAppearanceSheet: View {
         ))
         let palette = conversation.colorPalette
         conversationType = conversation.type
+        sharedBackground = conversation.sharedBackground
         signatureConfig = { isDark in
             ConversationBackgroundConfig(
                 conversationType: conversation.type,
@@ -136,7 +139,7 @@ struct ConversationAppearanceSheet: View {
     private var livePreview: some View {
         ConversationAppearancePreview(
             background: ConversationAppearancePreviewBackground.resolve(
-                ConversationBackgroundResolution.resolve(appearance, conversationType: conversationType, isDark: isDark),
+                ConversationBackgroundResolution.resolve(appearance, shared: sharedBackground, conversationType: conversationType, isDark: isDark),
                 veilDraft: veilDraft,
                 blurDraft: blurDraft
             ),
@@ -148,13 +151,32 @@ struct ConversationAppearanceSheet: View {
         )
     }
 
-    /// La photo choisie : parmi celles de la galerie lue, sinon celle que cet appareil a retenue au choix.
+    /// L'image du fond élu : la pièce de la galerie lue, sinon celle que cet appareil a retenue, sinon la route qui
+    /// vérifie l'appartenance (un fond commun choisi par un autre) ; d'une vidéo, sa vignette.
     private var previewPhoto: ConversationBackgroundPhoto? {
-        guard case .photo(let attachmentId, _, _) = appearance.background else { return nil }
-        if let attachment = photoCandidates.first(where: { $0.id == attachmentId }) {
-            return ConversationBackgroundPhoto(thumbnailUrl: attachment.thumbnailUrl, fullUrl: attachment.fileUrl, thumbHash: attachment.thumbHash)
+        let elected = ConversationBackgroundResolution.elected(appearance, shared: sharedBackground)
+        guard let attachmentId = elected.file?.attachmentId else { return nil }
+        let remembered = ConversationBackgroundPhotoMemory().photo(for: attachmentId)
+        let serverOrigin = MeeshyConfig.shared.serverOrigin
+        if case .video = elected {
+            return ConversationBackgroundPhoto.still(attachmentId: attachmentId, known: nil, remembered: remembered, serverOrigin: serverOrigin)
         }
-        return ConversationBackgroundPhotoMemory().photo(for: attachmentId)
+        let known = photoCandidates.first { $0.id == attachmentId }
+        return ConversationBackgroundPhoto.resolve(attachmentId: attachmentId, known: known, remembered: remembered, serverOrigin: serverOrigin)
+    }
+
+    /// Sans fond commun, « Signature » veut dire « rien de choisi » ; par-dessus un fond commun, c'est le modèle du
+    /// type, choisi pour moi (#26356). « Réinitialiser » ramène au fond de tous.
+    private var signatureChoice: ConversationBackground {
+        sharedBackground == nil ? .signature : ConversationBackground.explicitSignature(forConversationType: conversationType.rawValue)
+    }
+
+    private func selectSignature() {
+        if case .design(let pack, let design) = signatureChoice {
+            viewModel.selectDesign(pack: pack, design: design)
+        } else {
+            viewModel.selectSignature()
+        }
     }
 
     // MARK: Affichage du fil (#24154)
@@ -197,10 +219,10 @@ struct ConversationAppearanceSheet: View {
             LazyVGrid(columns: columns, spacing: MeeshySpacing.md) {
                 tile(
                     label: String(localized: "conversation.appearance.signature", defaultValue: "Signature", bundle: .main),
-                    selected: appearance.background == .signature
+                    selected: appearance.background == signatureChoice
                 ) {
                     LinearGradient(colors: [Color(hex: effectiveAccent).opacity(0.25), MeeshyColors.backgroundPrimary(isDark: isDark)], startPoint: .top, endPoint: .bottom)
-                } action: { viewModel.selectSignature() }
+                } action: { selectSignature() }
 
                 ForEach(WallpaperPackOptions.packs(installed: installedWallpapers, catalog: catalog)) { pack in
                     ForEach(pack.designs) { design in

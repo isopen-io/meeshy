@@ -120,6 +120,15 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// "call-action"`, #24124) : la phrase se compose chez le lecteur
     /// (`CallActionNoticeText`), `content` n'en est que le repli français.
     public var callActionNotice: CallActionNoticeMetadata?
+    /// Une trace, une durée de vie ou un fond réglé pour tous (#26333) : la
+    /// phrase se compose chez le lecteur, `content` n'en est que le repli français.
+    public var threadNotice: ThreadNotice?
+
+    /// La durée de vie de la conversation, gravée à l'envoi (#26334).
+    public var lifetime: ServedMessageLifetime?
+    /// L'instant où ce message quitte l'appareil. `nil` n'est jamais une date à
+    /// estimer : une réception est attendue, ou le serveur ne la dit pas à l'auteur.
+    public var leavesAt: Date? { lifetime?.endsAt }
 
     /// Indicateur Bring d'un texte ordinaire (`metadata.kind == "bring"`, #26042) : l'app affiche sa phrase dans la
     /// langue du lecteur. Un message modifié ou supprimé n'en porte plus, y compris quand il l'est en mémoire.
@@ -283,7 +292,8 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
                 encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil, callActionNotice: CallActionNoticeMetadata? = nil,
                 location: SharedPlace? = nil,
                 sticker: MessageSticker? = nil,
-                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil, bringMark: BringMark? = nil) {
+                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil, bringMark: BringMark? = nil,
+                threadNotice: ThreadNotice? = nil, lifetime: ServedMessageLifetime? = nil) {
         self.id = id; self.clientMessageId = clientMessageId
         self.conversationId = conversationId; self.senderId = senderId
         self.content = content
@@ -314,6 +324,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         self.location = location
         self.sticker = sticker
         self.trackedLinkMap = trackedLinkMap; self.origin = origin; servedBringMark = bringMark
+        self.threadNotice = threadNotice; self.lifetime = lifetime
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -333,7 +344,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         case captureNotice
         case arrivalsNotice
         case encryptionSwitchNotice
-        case callActionNotice, bringMark
+        case callActionNotice, bringMark, threadNotice, lifetime
         case location
         case sticker
         case trackedLinkMap
@@ -341,6 +352,14 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         case origin
         // Legacy keys for migration from old cached data
         case isViewOnce, isBlurred
+    }
+
+    /// Legacy migration: old cached rows carried `isViewOnce`/`isBlurred` as bools.
+    private static func legacyFlags(in c: KeyedDecodingContainer<CodingKeys>) throws -> MessageEffectFlags {
+        var flags: MessageEffectFlags = []
+        if try c.decodeIfPresent(Bool.self, forKey: .isViewOnce) == true { flags.insert(.viewOnce) }
+        if try c.decodeIfPresent(Bool.self, forKey: .isBlurred) == true { flags.insert(.blurred) }
+        return flags
     }
 
     public init(from decoder: Decoder) throws {
@@ -413,13 +432,9 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         // Backward-compatible: rows cached before this field decode to `[:]`.
         (trackedLinkMap, origin) = (try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:], ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil))
         let cachedOrigin = (try? c.decodeIfPresent(MessageContentOrigin.self, forKey: .contentOrigin)) ?? .wire
-        // Legacy migration: merge old isViewOnce/isBlurred bools into effects
-        if let legacyViewOnce = try c.decodeIfPresent(Bool.self, forKey: .isViewOnce), legacyViewOnce {
-            effects.flags.insert(.viewOnce)
-        }
-        if let legacyBlurred = try c.decodeIfPresent(Bool.self, forKey: .isBlurred), legacyBlurred {
-            effects.flags.insert(.blurred)
-        }
+        threadNotice = try? c.decodeIfPresent(ThreadNotice.self, forKey: .threadNotice)
+        lifetime = try? c.decodeIfPresent(ServedMessageLifetime.self, forKey: .lifetime)
+        effects.flags.formUnion(try Self.legacyFlags(in: c))
         // Une empreinte qui ne couvre plus le texte relu se perd (#11382).
         contentOrigin = adoptingCachedOrigin(cachedOrigin)
     }
@@ -479,6 +494,8 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(encryptionSwitchNotice, forKey: .encryptionSwitchNotice)
         try c.encodeIfPresent(callActionNotice, forKey: .callActionNotice)
         try c.encodeIfPresent(bringMark, forKey: .bringMark)
+        try c.encodeIfPresent(threadNotice, forKey: .threadNotice)
+        try c.encodeIfPresent(lifetime, forKey: .lifetime)
         try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableLocation(of: self), forKey: .location)
         try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableSticker(of: self), forKey: .sticker)
         if !trackedLinkMap.isEmpty {

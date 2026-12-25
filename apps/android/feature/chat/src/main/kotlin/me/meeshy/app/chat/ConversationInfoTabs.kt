@@ -75,14 +75,15 @@ internal data class ConversationInfoPinnedPreview(val rows: List<PinnedMessageRo
     }
 }
 
-/** La barre d'onglets puis le contenu de l'onglet choisi (Membres d'abord, comme iOS). */
+/** La barre d'onglets puis le contenu de l'onglet choisi (Membres d'abord, comme iOS, sauf [initialTab]). */
 @Composable
 internal fun ConversationInfoTabbedArea(
     accentColor: Color,
     slots: ConversationInfoTabSlots,
     modifier: Modifier = Modifier,
+    initialTab: ConversationInfoTab = ConversationInfoTab.MEMBERS,
 ) {
-    var selected by rememberSaveable { mutableStateOf(ConversationInfoTab.MEMBERS) }
+    var selected by rememberSaveable { mutableStateOf(initialTab) }
     Column(modifier = modifier) {
         ConversationInfoTabBar(selected = selected, accentColor = accentColor, onSelect = { selected = it })
         Crossfade(targetState = selected, modifier = Modifier.fillMaxWidth().weight(1f, fill = false), label = "info-tab") { tab ->

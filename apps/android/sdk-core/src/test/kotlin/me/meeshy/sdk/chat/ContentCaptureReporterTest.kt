@@ -105,6 +105,20 @@ class ContentCaptureReporterTest {
     }
 
     @Test
+    fun `the socket says the thread that was on screen, and only then (#26335)`() = runTest {
+        val ordinary = Transport(reply = """{"success":true,"data":{"noticedMessageIds":[]}}""")
+        val thread = Transport(reply = """{"success":true,"data":{"noticedMessageIds":[]}}""")
+
+        events(ordinary).emit(report)
+        events(thread).emit(report.copy(messageIds = emptyList(), threadVisible = true))
+
+        assertThat(ordinary.sent!!.has("threadVisible")).isFalse()
+        assertThat(thread.sent!!.getBoolean("threadVisible")).isTrue()
+        assertThat(thread.sent!!.getJSONArray("messageIds").length()).isEqualTo(0)
+        assertThat(thread.sent!!.getString("captureId")).isEqualTo(report.captureId)
+    }
+
+    @Test
     fun `the socket maps refusal, missing socket, silence and malformed ack`() = runTest {
         val refused = events(Transport(reply = """{"success":false,"code":"CONVERSATION_CLOSED"}""")).emit(report)
         val noSocket = events(Transport(isConnected = false, reply = null)).emit(report)

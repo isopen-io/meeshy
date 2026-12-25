@@ -8,10 +8,29 @@ import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.contentExitLaw
 import me.meeshy.sdk.model.isProtected
 
+/** Ce que l'écran montre à l'instant d'une capture : ce qui se déclare, et les fils dont des messages sont visibles (#26335). */
+data class CaptureSight(
+    val candidates: List<ContentCaptureCandidate> = emptyList(),
+    val threads: Set<String> = emptySet(),
+) {
+    operator fun plus(other: CaptureSight): CaptureSight = CaptureSight(candidates + other.candidates, threads + other.threads)
+
+    companion object {
+        val NONE = CaptureSight()
+    }
+}
+
 /**
  * Ce qu'une rangée de message MONTRE et qui se déclare — miroir de `ContentCaptureVisibility` (iOS).
  */
 object ContentCaptureVisibility {
+
+    /** Ce que le fil [conversationId] montre par ses messages [visible] ; un avis ou une pierre tombale n'en est pas un. */
+    fun sight(conversationId: String, visible: List<ApiMessage>, viewerUserId: String?): CaptureSight {
+        val shown = visible.filterNot { it.isSystemMessage || it.deletedAt != null }
+        if (shown.isEmpty()) return CaptureSight.NONE
+        return CaptureSight(shown.flatMap { candidates(it, viewerUserId) }, setOf(conversationId))
+    }
 
     /**
      * Le message lui-même, s'il n'est pas un avis ni supprimé — et une vue unique seulement RÉVÉLÉE sur place

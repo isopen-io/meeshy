@@ -56,6 +56,10 @@ class AppearanceCatalog private constructor(
         (contract as? ServedAppearanceContract.Frames)?.let { BannerFramePack(slug = pack.slug, order = order, frames = it.frames) }
     }
 
+    /** Le pack d'autrui dont un fond commun est tiré (#26356) : peint, jamais proposé, et jamais devant un pack à moi. */
+    private val lentWallpaperPacks: List<AppearanceDesignPack> =
+        servedDesignPacks(AppearancePackDomain.WALLPAPER, wallpaperPacks, served.lentWallpapers)
+
     /**
      * Ce catalogue complété par [contracts] (#16265) : les packs servis installés se rangent APRÈS ceux de l'APK, jamais
      * installés d'office, et un slug déjà embarqué n'est jamais doublé. Les contrats chargés par adresse résolvent le décor
@@ -78,18 +82,22 @@ class AppearanceCatalog private constructor(
     internal fun servedBannerFrame(src: String?, key: String): BannerFrameDesign? =
         (served.contract(src, AppearancePackDomain.BANNER_FRAME) as? ServedAppearanceContract.Frames)?.frames?.firstOrNull { it.key == key }
 
-    private fun servedDesignPacks(domain: AppearancePackDomain, embedded: List<AppearancePack>): List<AppearanceDesignPack> =
-        servedPacks(domain, embedded) { pack, order, contract ->
-            (contract as? ServedAppearanceContract.Designs)?.let { AppearanceDesignPack(slug = pack.slug, order = order, designs = it.designs) }
-        }
+    private fun servedDesignPacks(
+        domain: AppearancePackDomain,
+        embedded: List<AppearancePack>,
+        packs: List<ServedAppearancePack> = served.packs[domain].orEmpty(),
+    ): List<AppearanceDesignPack> = servedPacks(domain, embedded, packs) { pack, order, contract ->
+        (contract as? ServedAppearanceContract.Designs)?.let { AppearanceDesignPack(slug = pack.slug, order = order, designs = it.designs) }
+    }
 
     private fun <P : AppearancePack> servedPacks(
         domain: AppearancePackDomain,
         embedded: List<AppearancePack>,
+        packs: List<ServedAppearancePack> = served.packs[domain].orEmpty(),
         build: (ServedAppearancePack, Int, ServedAppearanceContract) -> P?,
     ): List<P> {
         val taken = embedded.mapTo(HashSet()) { it.slug }
-        return served.packs[domain].orEmpty()
+        return packs
             .filter { it.slug !in taken }
             .distinctBy { it.slug }
             .mapIndexedNotNull { index, pack -> served.contract(pack.src, domain)?.let { build(pack, SERVED_ORDER_BASE + index, it) } }
@@ -103,7 +111,7 @@ class AppearanceCatalog private constructor(
 
     /** Le fond d'un couple (pack, modèle) ; un modèle inconnu résout [WallpaperDesign.Signature]. */
     fun wallpaper(pack: String, design: String): WallpaperDesign {
-        val found = wallpaperPacks.firstOrNull { it.slug == pack }?.designs?.firstOrNull { it.key == design }
+        val found = (wallpaperPacks + lentWallpaperPacks).firstOrNull { it.slug == pack }?.designs?.firstOrNull { it.key == design }
         return found?.let { WallpaperDesign.Designed(packSlug = pack, design = it) } ?: WallpaperDesign.Signature
     }
 
@@ -116,6 +124,15 @@ class AppearanceCatalog private constructor(
         val defaults = conversationDefaults ?: return null
         val key = defaults.designKeyFor(type) ?: return null
         return (wallpaper(defaults.pack, key) as? WallpaperDesign.Designed)?.design
+    }
+
+    /**
+     * La Signature choisie POUR MOI par-dessus un fond commun (#26356, miroir de `explicitSignature`) : elle se range en
+     * modèle, `signature` voulant dire « rien de choisi », donc « celui de tous ». `null` sans fonds par défaut déclarés.
+     */
+    fun explicitSignature(type: String?): ConversationBackground? {
+        val defaults = conversationDefaults ?: return null
+        return defaults.designKeyFor(type)?.let { ConversationBackground.Design(defaults.pack, it) }
     }
 
     /** Une bannière de design ; `null` pour un modèle inconnu. */

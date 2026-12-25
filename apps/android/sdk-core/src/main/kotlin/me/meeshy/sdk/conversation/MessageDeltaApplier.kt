@@ -67,6 +67,8 @@ class MessageDeltaApplier internal constructor(
     private val mediaIndex: ConversationMediaHubIndex? = null,
     /** Les conversations apprises chiffrées de bout en bout : leurs lignes, même écrites avant l'activation, sont scellées (#24493). */
     private val regime: EndToEndRegimeLedger? = null,
+    /** #26334 — un message au bout de sa durée de vie part par son propre chemin, sans rien laisser derrière lui. */
+    private val ended: EndedMessages? = null,
 ) {
     @Inject
     constructor(
@@ -78,7 +80,8 @@ class MessageDeltaApplier internal constructor(
         erasures: PlaintextErasureLedger,
         mediaIndex: ConversationMediaHubIndex,
         regime: EndToEndRegimeLedger,
-    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex, regime)
+        ended: EndedMessages,
+    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex, regime, ended)
 
     private val tombstones = MessageTombstoneWriter(updater, null, events, mediaIndex)
 
@@ -198,7 +201,7 @@ class MessageDeltaApplier internal constructor(
         // l'ont ouverte, ce n'est pas une suppression pour qui la voit passer. Un message encore inconnu
         // garde sa pierre tombale, rejouée à l'arrivée de sa ligne ; une expiration retire la ligne.
         if (event.expired) {
-            if (!purgeKnown(event.messageId)) {
+            if (ended?.leave(event.messageId, event.conversationId) != true && !purgeKnown(event.messageId)) {
                 events?.rememberTombstone(event.messageId, PendingTombstone(deletedAt, sparingOpenedViewOnce = true, expired = true))
             }
         } else {

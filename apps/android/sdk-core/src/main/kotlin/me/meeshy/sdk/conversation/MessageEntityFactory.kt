@@ -5,6 +5,7 @@ import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageEncryptionGuard
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
+import me.meeshy.sdk.model.lifetime.MessageLifetimeDeadline
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.util.isoToEpochMillis
 
@@ -30,12 +31,15 @@ internal object MessageEntityFactory {
      * instant (epoch 0 when absent), `sendState` null. [conversationId] defaults to the
      * message's own; a conversation-scoped sync passes the conversation it is filing the page
      * under. A [threadEncrypted] thread refuses a plaintext message ([MessageEncryptionGuard]).
+     * [readerId], the account that reads here, starts the device's own count of a lifetime that waits for this
+     * reception ([MessageLifetimeDeadline.countedFrom]); without it the row waits for the served deadline.
      */
     fun cached(
         message: ApiMessage,
         cachedAt: Long,
         conversationId: String = message.conversationId,
         threadEncrypted: Boolean = false,
+        readerId: String? = null,
     ): MessageEntity {
         if (MessageEncryptionGuard.verdict(threadEncrypted, message) is MessageEncryptionGuard.Verdict.Refused) {
             throw PlaintextInEncryptedThreadException(message.id)
@@ -50,6 +54,7 @@ internal object MessageEntityFactory {
                 cachedAt = cachedAt,
                 serverId = message.id,
                 viewOnceOpenedAt = cachedAt.takeIf { message.isViewOnceOpenedByMe },
+                expiresAt = MessageLifetimeDeadline.countedFrom(message, readerId, receivedAtMillis = cachedAt),
             ),
             message = message,
         )
@@ -64,13 +69,31 @@ internal object MessageEntityFactory {
     ): MessageEntity = cached(message, cachedAt, threadEncrypted = threadEncrypted)
         .copy(sendState = state.name, serverId = null)
 
-    /** [row] re-derived from [message]: payload and queryable columns replaced, local columns kept. */
+    /**
+     * [row] when its message moves from [held] to [next]: the device's own count of a lifetime stands
+     * ([MessageLifetimeDeadline.keepsCount]), or starts at [receivedAtMillis] when it had none.
+     */
+    fun recounted(
+        row: MessageEntity,
+        held: ApiMessage,
+        next: ApiMessage,
+        readerId: String?,
+        receivedAtMillis: Long,
+    ): MessageEntity {
+        if (row.expiresAt != null && MessageLifetimeDeadline.keepsCount(held, next)) return row
+        return row.copy(expiresAt = MessageLifetimeDeadline.countedFrom(next, readerId, receivedAtMillis))
+    }
+
+    /**
+     * [row] re-derived from [message]: payload and queryable columns replaced, local columns kept. `expiresAt` is the
+     * instant the row leaves this device, by its flame or by its lifetime ([MessageLifetimeDeadline.leavesAt]).
+     */
     fun refreshed(row: MessageEntity, message: ApiMessage): MessageEntity = row.copy(
         payload = MeeshyApi.json.encodeToString(message),
         senderId = message.senderId ?: message.sender?.resolvedUserId,
         messageType = message.messageType,
         deletedAt = isoToEpochMillisOrNull(message.deletedAt),
-        expiresAt = isoToEpochMillisOrNull(message.expiresAt),
+        expiresAt = MessageLifetimeDeadline.leavesAt(message, counted = row.expiresAt),
         pinnedAt = isoToEpochMillisOrNull(message.pinnedAt),
         isEncrypted = message.isEncrypted == true,
         encryptionMode = message.encryptionMode,

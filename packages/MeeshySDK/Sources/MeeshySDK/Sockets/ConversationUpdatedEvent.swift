@@ -164,6 +164,8 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
     /// Le rang SERVI de la ligne (#9026) — posé chez CHAQUE participant quand
     /// une activité survient (réaction, appel, épingle). `nil` : ne pas réordonner.
     public let listRankAt: Date?
+    /// La durée de vie des messages et le fond de tous (#26334, #26356).
+    public let commonSettings: ConversationCommonSettingsUpdate
 
     private enum CodingKeys: String, CodingKey {
         case conversationId, title, description, avatar, banner
@@ -179,6 +181,7 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
         case lastMessageIsEncrypted, lastMessageIsForwarded
         case lastMessageSystemEvent, lastMessageCallSummary, lastMessageAttachmentSummary, lastMessageSticker, lastMessageBring
         case lastReaction, activeCall, listRankAt
+        case messageLifetimeSeconds, sharedBackground
     }
 
     public init(from decoder: Decoder) throws {
@@ -249,13 +252,13 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
             bring: try container.decodeIfPresent(BringMark.self, forKey: .lastMessageBring)
         )
         lastMessageNature = nature.isEmpty ? nil : nature
-        lastReaction = container.contains(.lastReaction)
-            ? .replaced(try? container.decodeIfPresent(ConversationLastReaction.self, forKey: .lastReaction))
-            : .unchanged
-        activeCall = container.contains(.activeCall)
-            ? .replaced(try? container.decodeIfPresent(ConversationActiveCall.self, forKey: .activeCall))
-            : .unchanged
+        lastReaction = .served(in: container, forKey: .lastReaction)
+        activeCall = .served(in: container, forKey: .activeCall)
         listRankAt = (try? container.decodeIfPresent(Date.self, forKey: .listRankAt)) ?? nil
+        commonSettings = ConversationCommonSettingsUpdate(
+            messageLifetimeSeconds: .served(in: container, forKey: .messageLifetimeSeconds),
+            sharedBackground: .served(in: container, forKey: .sharedBackground)
+        )
     }
 
     public init(
@@ -288,7 +291,8 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
         lastMessageNature: LastMessageNature? = nil,
         lastReaction: PreviewFieldUpdate<ConversationLastReaction> = .unchanged,
         activeCall: PreviewFieldUpdate<ConversationActiveCall> = .unchanged,
-        listRankAt: Date? = nil
+        listRankAt: Date? = nil,
+        commonSettings: ConversationCommonSettingsUpdate = .unchanged
     ) {
         self.conversationId = conversationId
         self.title = title
@@ -320,6 +324,7 @@ public struct ConversationUpdatedEvent: Decodable, Sendable {
         self.lastReaction = lastReaction
         self.activeCall = activeCall
         self.listRankAt = listRankAt
+        self.commonSettings = commonSettings
     }
 
     /// L'id porté, `nil` quand la clé était absente OU nulle.

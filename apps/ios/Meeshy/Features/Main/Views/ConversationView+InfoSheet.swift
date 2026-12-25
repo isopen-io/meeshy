@@ -45,6 +45,7 @@ struct ConversationInfoSheetLayer: ViewModifier {
                 conversation: conversation,
                 accentColor: accentColor,
                 messages: messages,
+                opensOn: composerState.infoTab,
                 mediaHubActions: actions(for: conversation),
                 onConversationUpdated: onConversationUpdated
             )
@@ -67,6 +68,7 @@ struct ConversationInfoSheetLayer: ViewModifier {
 
     private func handOffAfterSheet() {
         galleryAttachment = nil
+        composerState.infoClosed()
         composerState.promoteDeferredHandoffs()
     }
 }

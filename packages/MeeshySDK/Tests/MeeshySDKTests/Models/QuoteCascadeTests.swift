@@ -245,7 +245,9 @@ final class QuoteCascadeTests: XCTestCase {
 
     func test_messageExpired_ofTheQuotedFlameEye_purgesAViewOnceReply_evenWhenTheFlameIsNotStored() async throws {
         let (actor, queue) = try Self.makeActor()
-        try await actor.insertOptimistic(try Self.record(id: "m-reply", replyingTo: Self.quote(of: "m-flamme"), flags: [.viewOnce]))
+        try await actor.insertOptimistic(
+            try Self.record(id: "m-reply", replyingTo: Self.quote(of: "m-flamme", nature: .afterReadFlame), flags: [.viewOnce])
+        )
 
         try await actor.markDeleted(localId: "m-flamme", deletedAt: Self.t0, expired: true)
         try await actor.purgeQuoteCascade(fromDead: ["m-flamme"], ledger: FixedLedger(), now: Self.t0)

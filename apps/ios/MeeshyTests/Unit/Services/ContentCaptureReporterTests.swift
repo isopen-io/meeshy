@@ -41,14 +41,16 @@ final class ContentCaptureReporterTests: XCTestCase {
         nonisolated deinit {}
         let isCaptureCover: Bool
         var candidates: [ContentCaptureCandidate]
+        var threads: Set<String>
         private(set) var acknowledgements = 0
 
-        init(isCaptureCover: Bool = false, candidates: [ContentCaptureCandidate]) {
+        init(isCaptureCover: Bool = false, candidates: [ContentCaptureCandidate], threads: Set<String> = []) {
             self.isCaptureCover = isCaptureCover
             self.candidates = candidates
+            self.threads = threads
         }
 
-        func visibleCaptureCandidates() -> [ContentCaptureCandidate] { candidates }
+        func captureSight() -> ContentCaptureSight { ContentCaptureSight(candidates: candidates, threads: threads) }
         func acknowledgeVisibleReads() { acknowledgements += 1 }
     }
 
@@ -62,6 +64,7 @@ final class ContentCaptureReporterTests: XCTestCase {
 
     private func makeSUT(
         covered: Bool = false,
+        inCallScreen: Bool = false,
         ids: [String] = ["cap_first00001", "cap_second0002"]
     ) -> (sut: ContentCaptureReporter, sender: RecordingDeclarer) {
         let sender = RecordingDeclarer()
@@ -69,6 +72,7 @@ final class ContentCaptureReporterTests: XCTestCase {
         let sut = ContentCaptureReporter(
             declarer: sender,
             isConversationCovered: { covered },
+            isCallScreenShown: { inCallScreen },
             isScreenCaptured: { false },
             now: { Date(timeIntervalSince1970: 1_000) },
             newCaptureId: { queue.next() }
@@ -144,6 +148,71 @@ final class ContentCaptureReporterTests: XCTestCase {
     func test_candidates_presentedViewOnceMedia_isATry() {
         let once = message(Self.onceId, flags: .viewOnce)
         XCTAssertEqual(ContentCaptureVisibility.candidates(forPresented: once).map(\.capture), [.blocked])
+    }
+
+    // MARK: - Le fil lui-même (#26335)
+
+    func test_sight_ofAnOrdinaryMessage_showsItsThread() {
+        let sight = ContentCaptureVisibility.sight(of: message(Self.plainId), serverId: Self.plainId)
+        XCTAssertEqual(sight.threads, ["conv-1"])
+        XCTAssertEqual(sight.candidates.filter(\.isDeclared), [])
+    }
+
+    func test_sight_ofASealedViewOnce_showsItsThread_butNoMessage() {
+        let sight = ContentCaptureVisibility.sight(of: message(Self.onceId, flags: .viewOnce), serverId: Self.onceId)
+        XCTAssertEqual(sight, ContentCaptureSight(candidates: [], threads: ["conv-1"]))
+    }
+
+    func test_sight_ofANoticeOrADeletedMessage_showsNothing() {
+        var gone = message(Self.plainId)
+        gone.deletedAt = Date(timeIntervalSince1970: 1)
+        XCTAssertEqual(ContentCaptureVisibility.sight(of: gone, serverId: Self.plainId), ContentCaptureSight())
+        XCTAssertEqual(ContentCaptureVisibility.sight(of: message(Self.plainId, source: .system), serverId: nil), ContentCaptureSight())
+    }
+
+    func test_screenshot_ofAThreadOfOrdinaryMessages_declaresTheThread_withoutForcingAnyRead() async {
+        let (sut, sender) = makeSUT()
+        let source = StubSource(candidates: [
+            ContentCaptureCandidate(conversationId: "conv-1", messageId: Self.plainId, capture: .free, isMine: false),
+        ], threads: ["conv-1"])
+        sut.register(source)
+
+        sut.screenshotTaken()
+
+        XCTAssertEqual(sender.reports, [
+            ContentCaptureReport(
+                conversationId: "conv-1", messageIds: [], kind: .screenshot, captureId: "cap_first00001", threadVisible: true
+            ),
+        ])
+        XCTAssertEqual(source.acknowledgements, 0, "la trace d'un fil ne demande aucune lecture")
+    }
+
+    /// Le même fil, vu puis caché : un plein écran ou l'écran d'appel le
+    /// recouvrent, la capture ne le montre pas.
+    func test_screenshot_ofWhatHidesTheThread_doesNotDeclareIt() async {
+        let source = StubSource(candidates: [], threads: ["conv-1"])
+        for (covered, inCallScreen, expected) in [(false, false, 1), (true, false, 0), (false, true, 0)] {
+            let (sut, sender) = makeSUT(covered: covered, inCallScreen: inCallScreen)
+            sut.register(source)
+            sut.screenshotTaken()
+            XCTAssertEqual(sender.reports.count, expected, "plein écran \(covered), écran d'appel \(inCallScreen)")
+        }
+        XCTAssertEqual(source.acknowledgements, 0)
+    }
+
+    func test_recording_declaresTheThreadOnce() async {
+        let (sut, sender) = makeSUT()
+        let source = StubSource(candidates: [], threads: ["conv-1"])
+        sut.register(source)
+        sut.screenCaptureChanged(isCaptured: true)
+        sut.recordingBeat()
+        sut.screenCaptureChanged(isCaptured: false)
+        XCTAssertEqual(sender.reports, [
+            ContentCaptureReport(
+                conversationId: "conv-1", messageIds: [], kind: .recording, captureId: "cap_first00001", threadVisible: true
+            ),
+        ])
+        XCTAssertEqual(source.acknowledgements, 0)
     }
 
     // MARK: - Le rapporteur

@@ -9,8 +9,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -44,7 +42,6 @@ import me.meeshy.ui.component.sleep.SleepHeadline
 import me.meeshy.ui.component.motion.MotionHeadline
 import me.meeshy.ui.component.blooddistance.BloodDistanceHeadline
 import me.meeshy.ui.component.talkie.TalkieHeaderLive
-import me.meeshy.ui.component.talkie.TalkieHeaderLiveBar
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.unwell.UnwellHeadline
@@ -57,8 +54,6 @@ import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyEnter
 import me.meeshy.ui.motion.meeshyExit
-import me.meeshy.ui.motion.meeshyPopOut
-import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.LocalPeerMoodDirectory
@@ -103,7 +98,10 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
             )
         }
     }
-    val openDetails: () -> Unit = { sheets.info = true }
+    val openDetails: () -> Unit = { sheets.openInfo() }
+    // Le sablier de la durée de vie (#26334) ouvre les options, où la conversation se règle.
+    val lifetime = chatHeaderLifetime(header.messageLifetimeSeconds)
+    val openLifetime: () -> Unit = { sheets.openInfo(ConversationInfoTab.OPTIONS) }
 
     // Replié par défaut, mémorisé par conversation (iOS `ConversationHeaderMemory`).
     val appContext = LocalContext.current.applicationContext
@@ -172,6 +170,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                 shareUrl = header.publicShareUrl,
                 accentColor = accentColor,
                 onClose = navigation.onBack,
+                lifetime = lifetime,
             )
         } else AnimatedContent(
             targetState = expanded,
@@ -248,6 +247,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                     },
                     avatar = { headerAvatar(AvatarContext.ConversationHeaderExpanded) },
                     peekLine = { header.peekSubject?.let { ChatHeaderPeekLine(it, accentColor) } },
+                    lifetime = { lifetime?.let { ChatHeaderLifetimeChip(it, accentColor, openLifetime) } },
                 )
             } else Box {
                 ChatConversationHeaderBand(
@@ -300,21 +300,9 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
                             onOpenProgression = navigation.onOpenProgression,
                         ) { headerAvatar(AvatarContext.ConversationHeaderCollapsed) }
                     },
+                    lifetime = lifetime?.let { said -> { ChatHeaderLifetimePill(said, accentColor, openLifetime) } },
                 )
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = talkieLive.chrome.talkieSpansBar,
-                    modifier = Modifier.matchParentSize(),
-                    enter = meeshyPopIn(reduce),
-                    exit = meeshyPopOut(reduce),
-                    label = "talkieLiveBar",
-                ) {
-                    TalkieHeaderLiveBar(
-                        live = talkieLive,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = MeeshySpacing.sm, start = MeeshySpacing.lg, end = MeeshySpacing.lg + MeeshySpacing.sm),
-                    )
-                }
+                ChatHeaderTalkieBar(talkieLive)
             }
         }
         AnimatedVisibility(

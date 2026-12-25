@@ -15,6 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
+import me.meeshy.app.chat.capture.ThreadCaptureController
+import me.meeshy.app.chat.capture.ThreadSurface
 import me.meeshy.app.chat.piece.PieceOverlayModel
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
@@ -71,6 +73,15 @@ internal class ChatSheetVisibility {
 
     /** La fiche Conversation, ouverte par l'avatar de l'en-tête (parité iOS `ConversationInfoSheet`). */
     var info by mutableStateOf(false)
+
+    /** L'onglet où la fiche s'ouvre : Membres par l'avatar, Options par le sablier de l'en-tête (#26334). */
+    var infoTab by mutableStateOf(ConversationInfoTab.MEMBERS)
+        private set
+
+    fun openInfo(tab: ConversationInfoTab = ConversationInfoTab.MEMBERS) {
+        infoTab = tab
+        info = true
+    }
 
     /** L'écran « Médias, liens et documents », ouvert depuis la fiche Conversation. */
     var media by mutableStateOf(false)
@@ -339,6 +350,8 @@ internal class ChatHostActions(
     val selectEphemeralChoice: (EphemeralChoice?) -> Unit = {},
     /** #13995 — les ids serveur que le fil MONTRE (preuve d'affichage de la flamme-œil). */
     val noteDisplayed: (List<String>) -> Unit = {},
+    /** #26335 — ce que chaque affichage du fil montre RÉELLEMENT, lu à l'instant d'une capture ; vide quand il est couvert. */
+    val noteOnScreen: (ThreadSurface, List<String>) -> Unit = { _, _ -> },
     /** #13995 — la sortie (arrière-plan) consomme les flammes-œil vues. */
     val consumeAfterReadOnExit: () -> Unit = {},
     /** #13995 — la vue unique lue et refermée consomme son compteur serveur. */
@@ -505,6 +518,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     selectEphemeralDuration = this::selectEphemeralDuration,
     selectEphemeralChoice = this::selectEphemeralChoice,
     noteDisplayed = { ids -> controllers.find<AfterReadController>()?.noteDisplayed(ids) },
+    noteOnScreen = { surface, ids -> controllers.find<ThreadCaptureController>()?.noteOnScreen(surface, ids) },
     consumeAfterReadOnExit = { controllers.find<AfterReadController>()?.consumeOnExit() },
     consumeViewOnce = { id -> controllers.find<AfterReadController>()?.consumeViewOnce(id) },
     clearEffects = this::clearEffects,

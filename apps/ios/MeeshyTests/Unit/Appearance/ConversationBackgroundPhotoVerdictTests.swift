@@ -50,6 +50,8 @@ final class ConversationBackgroundPhotoVerdictTests: XCTestCase {
         XCTAssertFalse(ConversationBackgroundPhotoVerdict.settles(probed: "a", current: .photo(attachmentId: "b", veil: 0.2, blur: 0)),
                        "le verdict d'une photo quittée ne repeint pas la suivante en Signature")
         XCTAssertFalse(ConversationBackgroundPhotoVerdict.settles(probed: "a", current: .signature))
+        XCTAssertTrue(ConversationBackgroundPhotoVerdict.settles(probed: "a", current: .video(attachmentId: "a", veil: 0.2, blur: 0)),
+                      "une vidéo disparue rend Signature comme une photo")
     }
 
     func test_encryptedAttachment_isNeverFetched_andCannotBePaintedWithoutAKey() {

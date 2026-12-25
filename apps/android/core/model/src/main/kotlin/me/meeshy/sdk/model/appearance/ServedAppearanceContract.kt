@@ -88,19 +88,26 @@ data class ServedAppearancePack(
 /**
  * Ce que l'appareil sait peindre au-delà de l'APK : les contrats chargés, par adresse (le décor d'autrui s'y résout), et
  * les packs servis INSTALLÉS par le lecteur, par domaine (le sélecteur et le fond d'une conversation s'y résolvent par slug).
+ * [lentWallpapers] sont les packs d'AUTRUI dont un fond posé pour tous est tiré (#26356) : ils se peignent, sans jamais se
+ * proposer.
  */
 data class ServedAppearanceContracts(
     val byAddress: Map<String, ServedAppearanceContract> = emptyMap(),
     val packs: Map<AppearancePackDomain, List<ServedAppearancePack>> = emptyMap(),
+    val lentWallpapers: List<ServedAppearancePack> = emptyList(),
 ) {
-    val isEmpty: Boolean get() = byAddress.isEmpty() && packs.values.all { it.isEmpty() }
+    val isEmpty: Boolean get() = byAddress.isEmpty() && packs.values.all { it.isEmpty() } && lentWallpapers.isEmpty()
 
     internal fun contract(src: String?, domain: AppearancePackDomain): ServedAppearanceContract? =
         src?.let(byAddress::get)?.takeIf { it.domain == domain }
 
     /** Fusionne [other] par-dessus : ses contrats s'ajoutent, ses domaines remplacent les miens. */
     fun plus(other: ServedAppearanceContracts): ServedAppearanceContracts =
-        ServedAppearanceContracts(byAddress + other.byAddress, packs + other.packs)
+        ServedAppearanceContracts(
+            byAddress + other.byAddress,
+            packs + other.packs,
+            (other.lentWallpapers + lentWallpapers).distinctBy { it.slug },
+        )
 
     companion object {
         val EMPTY = ServedAppearanceContracts()

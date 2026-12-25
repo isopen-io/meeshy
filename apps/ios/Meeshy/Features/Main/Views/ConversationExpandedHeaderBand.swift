@@ -188,8 +188,12 @@ struct ConversationHeaderLayout: Equatable {
 struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 
     let layout: ConversationHeaderLayout
+    /// La durée de vie des messages (#26334), dite par la bande REPLIÉE ; dépliée, la rangée des étiquettes la porte.
+    let lifetime: ConversationHeaderLifetime?
+    let accentColor: String
     @ViewBuilder let titleAndTags: () -> TitleAndTags
     @ViewBuilder let actionButtons: () -> Actions
+    let onOpenLifetime: () -> Void
     /// La bascule de l'en-tête quand l'avatar ouvre une fiche (#10300) : la zone
     /// libre — l'espace avant les actions replié, la colonne du titre dépliée.
     var onToggleBand: (() -> Void)? = nil
@@ -209,11 +213,8 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
         } else {
             // Le bouton d'appel reste à côté de la recherche dans les DEUX
             // états : le repli ne bascule que la zone nom/tags.
-            HStack {
-                Spacer()
-                actionButtons()
-            }
-            .modifier(HeaderBandToggleArea(onToggle: onToggleBand))
+            ConversationHeaderFoldedRow(lifetime: lifetime, accentColor: accentColor, onOpenLifetime: onOpenLifetime, actionButtons: actionButtons)
+                .modifier(HeaderBandToggleArea(onToggle: onToggleBand))
         }
     }
 }
@@ -331,12 +332,14 @@ struct ConversationHeaderTagsRow: View {
     let section: ConversationSection?
     /// La pastille d'engagement ne se lit que sous le titre de l'en-tête DÉPLIÉ.
     let showsEngagement: Bool
+    let lifetime: ConversationHeaderLifetime?
     let accentColor: String
     let successColor: Color
     /// « Voir le jeu » de la carte, ou le toucher sur le cumul seul (#17987).
     let onOpenGame: () -> Void
     /// « Masquer la flamme » de la carte (#17987).
     let onHideFlame: () -> Void
+    let onOpenLifetime: () -> Void
 
     /// #11374 — « de bout en bout » pour `e2ee` seul, « sur le serveur » pour `server`/`hybrid`.
     private var encryptionBadge: ConversationEncryptionBadge? {
@@ -346,7 +349,7 @@ struct ConversationHeaderTagsRow: View {
     private var isEncrypted: Bool { encryptionBadge != nil }
 
     private var hasTags: Bool {
-        section != nil || !(conversation?.tags.isEmpty ?? true) || isEncrypted
+        section != nil || !(conversation?.tags.isEmpty ?? true) || isEncrypted || lifetime != nil
     }
 
     /// Sous le titre DÉPLIÉ d'une conversation directe, « Il est 03:10 chez Awa » (#18739) — rien quand son heure est la
@@ -376,6 +379,9 @@ struct ConversationHeaderTagsRow: View {
                 HStack(spacing: MeeshySpacing.xs) {
                     if showsEngagement { engagementBadge }
                     if let encryptionBadge { encryptionChip(encryptionBadge) }
+                    if let lifetime {
+                        ConversationHeaderLifetimeChip(lifetime: lifetime, accentColor: accentColor, onOpen: onOpenLifetime)
+                    }
                     if let section { sectionChip(section) }
                     if let conversation {
                         ForEach(conversation.tags) { tag in tagChip(name: tag.name, hex: tag.color) }

@@ -13,7 +13,7 @@ extension ConversationView {
         let model = viewModel
         return ConversationBackgroundLayer(
             conversationId: conversation?.id ?? "",
-            initialAppearance: liveConversation?.userState.appearance,
+            initialAppearance: liveConversation?.userState.appearance, sharedBackground: liveConversation?.sharedBackground,
             signature: ConversationBackgroundConfig(
                 conversationType: conversation?.type ?? .direct,
                 isEncrypted: conversation?.encryptionMode != nil,
@@ -97,13 +97,19 @@ extension ConversationView {
     /// une fiche (#10300), la bascule de l'en-tête passe à la zone libre de la bande.
     var expandedHeaderMidContent: some View {
         ConversationHeaderMidContent(
-            layout: headerLayout,
+            layout: headerLayout, lifetime: headerLifetime, accentColor: accentColor,
             titleAndTags: { expandedHeaderTitleAndTags },
             actionButtons: { headerButtonsCluster },
+            onOpenLifetime: { composerState.openInfo(on: .preferences) },
             onToggleBand: headerAvatarDoor.bandToggles(isPreview: previewMode)
                 ? { setHeaderExpanded(!composerState.showOptions) }
                 : nil
         )
+    }
+
+    /// Ce que l'en-tête dit de la durée de vie des messages (#26334), lu sur la conversation VIVANTE.
+    var headerLifetime: ConversationHeaderLifetime? {
+        ConversationHeaderLifetime(seconds: liveConversation?.messageLifetimeSeconds)
     }
 
     // MARK: - L'aperçu tiré de la bannière (#8822)
@@ -142,6 +148,9 @@ extension ConversationView {
         }()
         return HStack(spacing: MeeshySpacing.sm) {
             ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { router.pop() }
+            if let lifetime = headerLifetime {
+                ConversationHeaderLifetimePill(lifetime: lifetime, accentColor: accentColor) { composerState.openInfo(on: .preferences) }
+            }
             Spacer()
             ThemedAvatarButton(
                 name: liveConversation?.name ?? "?", color: accentColor, secondaryColor: secondaryColor,
@@ -196,7 +205,6 @@ extension ConversationView {
 
     var headerMemory: ConversationHeaderMemoryProviding { ConversationHeaderMemory.shared }
 
-
     // MARK: - Header Call Buttons (audio + video)
 
     /// Frontière NOMINALE du bouton d'appel : l'emplacement lit un instantané
@@ -206,7 +214,7 @@ extension ConversationView {
         let entry = HeaderCallEntry.resolve(conversation: conversation, viewerPlatformRole: AuthManager.shared.currentUser?.role, viewerIsGuest: anonymousSession != nil)
         return ConversationHeaderCallCluster(
             entry: entry, conversationId: conversation?.id ?? "", calleeName: headerCalleeName(for: entry),
-            peerName: resolvedCalleeName, talkieAllowed: !previewMode, encryptionMode: liveConversation?.encryptionMode,
+            peerName: HeaderCallEntry.peerName(in: conversation), talkieAllowed: !previewMode, encryptionMode: liveConversation?.encryptionMode,
             accentColor: accentColor, secondaryColor: secondaryColor, engagementConversationId: liveConversation?.id
         )
     }
@@ -217,31 +225,8 @@ extension ConversationView {
         guard let entry else { return "" }
         switch entry.callee {
         case .conversation: return conversation?.displayName ?? ""
-        case .peer: return resolvedCalleeName
+        case .peer: return HeaderCallEntry.peerName(in: conversation)
         }
-    }
-
-    /// Resolves the callee display name for DM calls.
-    /// Prefers: conversation title (display name) > participantUsername > "Inconnu"
-    /// Guards against ObjectId/UUID strings leaking as the displayed name.
-    private var resolvedCalleeName: String {
-        let candidates: [String?] = [
-            conversation?.title,
-            conversation?.participantUsername
-        ]
-        for candidate in candidates {
-            if let name = candidate, !name.isEmpty, !looksLikeObjectId(name) {
-                return name
-            }
-        }
-        return "Inconnu"
-    }
-
-    /// Returns true if the string looks like a MongoDB ObjectId (24-char hex) or UUID.
-    private func looksLikeObjectId(_ value: String) -> Bool {
-        if value.count == 24, value.allSatisfy(\.isHexDigit) { return true }
-        if UUID(uuidString: value) != nil { return true }
-        return false
     }
 
     // MARK: - Header Tags Row (category first, then colored tags, horizontally scrollable)
@@ -250,8 +235,10 @@ extension ConversationView {
             conversation: liveConversation,
             section: conversationSection,
             showsEngagement: !headerLayout.showsActions,
+            lifetime: headerLifetime,
             accentColor: accentColor,
-            successColor: theme.success, onOpenGame: { router.push(.progression) }, onHideFlame: { dismissHeaderFlame() }
+            successColor: theme.success, onOpenGame: { router.push(.progression) }, onHideFlame: { dismissHeaderFlame() },
+            onOpenLifetime: { composerState.openInfo(on: .preferences) }
         )
     }
 
@@ -352,6 +339,18 @@ struct HeaderCallEntry: Equatable {
         default:
             return nil
         }
+    }
+
+    /// Le nom du pair qu'on appelle : le titre, sinon le pseudo — jamais un identifiant qui fuirait à la place du nom.
+    static func peerName(in conversation: Conversation?) -> String {
+        [conversation?.title, conversation?.participantUsername]
+            .compactMap { $0 }
+            .first { !$0.isEmpty && !looksLikeIdentifier($0) } ?? "Inconnu"
+    }
+
+    /// Un ObjectId MongoDB (24 chiffres hexadécimaux) ou un UUID.
+    private static func looksLikeIdentifier(_ value: String) -> Bool {
+        (value.count == 24 && value.allSatisfy(\.isHexDigit)) || UUID(uuidString: value) != nil
     }
 }
 
@@ -676,11 +675,13 @@ struct ConversationHeaderAvatarView: View {
 /// direct (#9359) et la bascule du chiffrement (#12522) — seule une annonce qui
 /// CHANGE la conversation affichée écrit l'état —
 /// et l'accent personnel choisi ou rétabli (#10631), qui repeint le fil, ses
-/// bulles, son composeur et son en-tête sans relecture réseau. La traduction
+/// bulles, son composeur et son en-tête sans relecture réseau ; la durée de vie
+/// et le fond de tous (#26334, #26356), annoncés ou rattrapés. La traduction
 /// sur l'appareil (#9899) y vit aussi : la couche n'y peint rien.
 struct ConversationBackgroundLayer: View {
     let conversationId: String
     let initialAppearance: ConversationAppearance?
+    let sharedBackground: SharedConversationBackground?
     let signature: ConversationBackgroundConfig
     let knownAttachment: (String) -> MeeshyMessageAttachment?
     let viewModel: ConversationViewModel
@@ -694,6 +695,7 @@ struct ConversationBackgroundLayer: View {
         ConversationBackgroundView(
             conversationId: conversationId,
             initialAppearance: initialAppearance,
+            sharedBackground: sharedBackground,
             signature: signature,
             knownAttachment: knownAttachment,
             // La course que la liste du fil écrit à chaque image (#24363) : le motif droit la suit.
@@ -711,6 +713,13 @@ struct ConversationBackgroundLayer: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: ConversationAppearanceChange.notification).receive(on: DispatchQueue.main)) { note in
             onAppearanceChange(note)
+        }
+        .onReceive(MessageSocketManager.shared.conversationUpdated.receive(on: DispatchQueue.main)) { event in
+            onRepaint { $0?.adoptingCommonSettings(event) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ConversationCommonSettingsChange.notification).receive(on: DispatchQueue.main)) { note in
+            guard let missed = ConversationCommonSettingsChange.update(in: note, for: conversationId) else { return }
+            onRepaint { $0?.adopting(missed) }
         }
         .deviceTranslationLayer(
             viewModel: viewModel,

@@ -372,6 +372,33 @@ final class ConversationRecentMessagesPreviewTests: XCTestCase {
         XCTAssertEqual(backdrop(nil).accentHex, "#123456")
     }
 
+    /// #26356 — sans choix à moi, la carte peint le fond de TOUS, comme le fil ; le mien gagne.
+    func test_backdrop_theBackgroundOfEveryone_paintsOverTheCard_unlessIChoseMine() {
+        var shared = conversation(appearance: nil)
+        shared.sharedBackground = SharedConversationBackground(.solid(color: "indigo"))
+        let painted = ConversationPreviewRenderer.backdrop(for: shared, computedAccentHex: "#123456", isDark: false)
+        XCTAssertEqual(painted.resolution, .solid(hex: "#EEF0FF"))
+        XCTAssertTrue(painted.paintsOverTheCard)
+
+        shared.userState.appearance = ConversationAppearance(background: .design(pack: "heritages", design: "zellige"))
+        guard case .design(let design) = ConversationPreviewRenderer.backdrop(for: shared, computedAccentHex: "#123456", isDark: false).resolution else {
+            return XCTFail("mon choix gagne sur celui de tous")
+        }
+        XCTAssertEqual(design.key, "zellige")
+    }
+
+    /// Une carte ne joue rien : la vidéo d'un fond s'y peint par sa vignette, et retombe sur la carte comme une photo.
+    func test_backdropPhoto_ofAVideo_isItsThumbnail() {
+        let video = backdrop(ConversationAppearance(background: .video(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.4, blur: 6)))
+        let photo = ConversationPreviewRenderer.backdropPhoto(
+            attachmentId: "64b7f0c2a1b2c3d4e5f60718", among: [], remembered: nil, serverOrigin: "https://gate.test", isVideo: true
+        )
+        guard case .paint(let still) = photo else { return XCTFail("la vignette se demande à la route vérifiée") }
+        XCTAssertEqual(still.fullUrl, "https://gate.test/api/v1/attachments/64b7f0c2a1b2c3d4e5f60718/thumbnail")
+        XCTAssertNotNil(ConversationPreviewRenderer.photoKey(of: video, among: []))
+        XCTAssertFalse(ConversationPreviewRenderer.displayed(video, photoFellBack: true).paintsOverTheCard)
+    }
+
     /// Une pièce CHIFFRÉE n'est jamais demandée au réseau : le serveur n'en sert
     /// que le chiffré. L'aperçu retombe alors sur la carte, comme le fil
     /// retombe sur Signature — jamais un aplat neutre que le fil ne montre pas.

@@ -12,10 +12,11 @@ import MeeshyUI
 final class ConversationBackgroundResolutionTests: XCTestCase {
 
     /// La résolution d'un direct, sauf mention : le type ne change que le repli.
-    private func resolve(_ appearance: ConversationAppearance?, type: Conversation.ConversationType = .direct, isDark: Bool = false,
+    private func resolve(_ appearance: ConversationAppearance?, shared: SharedConversationBackground? = nil,
+                         type: Conversation.ConversationType = .direct, isDark: Bool = false,
                          catalog: AppearanceCatalog = .shared,
                          served: any ServedAppearanceProviding = ServedAppearanceStore.shared) -> ConversationBackgroundResolution {
-        ConversationBackgroundResolution.resolve(appearance, conversationType: type, isDark: isDark, catalog: catalog, served: served)
+        ConversationBackgroundResolution.resolve(appearance, shared: shared, conversationType: type, isDark: isDark, catalog: catalog, served: served)
     }
 
     private func designKey(_ resolution: ConversationBackgroundResolution) -> String? {
@@ -66,11 +67,11 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
     }
 
     func test_chosen_isNilWithoutAReadableChoice() {
-        XCTAssertNil(ConversationBackgroundResolution.chosen(nil, isDark: false))
-        XCTAssertNil(ConversationBackgroundResolution.chosen(.default, isDark: false))
-        XCTAssertNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .design(pack: "heritages", design: "futur")), isDark: false))
-        XCTAssertNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .solid(color: "fuchsia")), isDark: false))
-        XCTAssertNotNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .design(pack: "essentiels", design: "signature-bulles")), isDark: false),
+        XCTAssertNil(ConversationBackgroundResolution.chosen(nil, shared: nil, isDark: false))
+        XCTAssertNil(ConversationBackgroundResolution.chosen(.default, shared: nil, isDark: false))
+        XCTAssertNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .design(pack: "heritages", design: "futur")), shared: nil, isDark: false))
+        XCTAssertNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .solid(color: "fuchsia")), shared: nil, isDark: false))
+        XCTAssertNotNil(ConversationBackgroundResolution.chosen(ConversationAppearance(background: .design(pack: "essentiels", design: "signature-bulles")), shared: nil, isDark: false),
                         "un fond signature CHOISI est un choix")
     }
 
@@ -95,10 +96,12 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
         served.contracts["0123456789abcdef.json"] = .wallpaper(designs)
         served.sources["wallpaper/fonds-servis"] = "0123456789abcdef.json"
         XCTAssertEqual(designKey(resolve(appearance, served: served)), "zellige", "un modèle servi, sur l'appareil, se peint comme l'embarqué")
-        XCTAssertTrue(ConversationBackgroundResolution.needsServedWallpaper(appearance, served: MockServedAppearance()))
-        XCTAssertFalse(ConversationBackgroundResolution.needsServedWallpaper(appearance, served: served))
+        XCTAssertTrue(ConversationBackgroundResolution.needsServedWallpaper(appearance, shared: nil, served: MockServedAppearance()))
+        XCTAssertFalse(ConversationBackgroundResolution.needsServedWallpaper(appearance, shared: nil, served: served))
         XCTAssertFalse(ConversationBackgroundResolution.needsServedWallpaper(ConversationAppearance(background: .design(pack: "heritages", design: "zellige")),
-                                                                             served: MockServedAppearance()), "l'embarqué ne se télécharge jamais")
+                                                                             shared: nil, served: MockServedAppearance()), "l'embarqué ne se télécharge jamais")
+        XCTAssertTrue(ConversationBackgroundResolution.needsServedWallpaper(nil, shared: SharedConversationBackground(.design(pack: "fonds-servis", design: "zellige")),
+                                                                            served: MockServedAppearance()), "le fond de tous se charge comme le mien")
     }
 
     func test_resolve_solid_followsTheColorScheme() {
@@ -111,6 +114,67 @@ final class ConversationBackgroundResolutionTests: XCTestCase {
     func test_resolve_photo_keepsAttachmentVeilAndBlur() {
         let appearance = ConversationAppearance(background: .photo(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.4, blur: 6))
         XCTAssertEqual(resolve(appearance, type: .group), .photo(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.4, blur: 6))
+    }
+
+    // MARK: Le fond de tous (#26356)
+
+    private let sharedSable = SharedConversationBackground(.solid(color: "sable"))
+
+    func test_resolve_withoutAChoiceOfMine_paintsTheBackgroundOfEveryone() {
+        let sable = resolve(ConversationAppearance(background: .solid(color: "sable")))
+        XCTAssertEqual(resolve(nil, shared: sharedSable, type: .group), sable)
+        XCTAssertEqual(resolve(ConversationAppearance(accent: "corail"), shared: sharedSable, type: .group), sable, "un accent choisi n'est pas un fond choisi")
+        XCTAssertNotNil(ConversationBackgroundResolution.chosen(nil, shared: sharedSable, isDark: false), "un fond commun est un fond choisi")
+    }
+
+    func test_resolve_myChoice_winsOverTheBackgroundOfEveryone() {
+        XCTAssertEqual(resolve(ConversationAppearance(background: .solid(color: "indigo")), shared: sharedSable), .solid(hex: "#EEF0FF"))
+    }
+
+    /// La Signature choisie par-dessus un fond commun est un MODÈLE : `.signature` veut dire « rien de choisi ».
+    func test_resolve_theSignatureIChose_hidesTheBackgroundOfEveryone() {
+        let explicit = ConversationBackground.explicitSignature(forConversationType: Conversation.ConversationType.group.rawValue)
+        XCTAssertEqual(designKey(resolve(ConversationAppearance(background: explicit), shared: sharedSable, type: .group)), "signature-bulles")
+    }
+
+    func test_resolve_aBackgroundOfEveryoneThatDoesNotRead_isTheSignatureOfTheType() {
+        XCTAssertEqual(designKey(resolve(nil, shared: SharedConversationBackground(.design(pack: "inconnu", design: "zellige")), type: .group)), "signature-bulles")
+    }
+
+    // MARK: Vidéo (#26356)
+
+    func test_resolve_video_keepsAttachmentVeilAndBlur_andItsPieceIsTheOneOfAPhoto() {
+        let video = ConversationBackground.video(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.4, blur: 6)
+        XCTAssertEqual(resolve(ConversationAppearance(background: video)), .video(attachmentId: "64b7f0c2a1b2c3d4e5f60718", veil: 0.4, blur: 6))
+        XCTAssertEqual(resolve(nil, shared: SharedConversationBackground(video)).attachmentId, "64b7f0c2a1b2c3d4e5f60718")
+        XCTAssertEqual(ConversationBackgroundResolution.photo(attachmentId: "a", veil: 0, blur: 0).attachmentId, "a")
+        XCTAssertNil(ConversationBackgroundResolution.solid(hex: "#EEF0FF").attachmentId)
+        XCTAssertNil(ConversationBackgroundResolution.signature.attachmentId)
+    }
+
+    /// Une image ne se lit pas dans un fichier vidéo : l'image fixe est la vignette de la pièce.
+    func test_still_isTheThumbnail_neverTheVideoFile() {
+        var clip = MeeshyMessageAttachment.video(durationMs: 4_000)
+        clip.thumbnailUrl = "https://gate.test/vignette.jpg"
+        XCTAssertEqual(ConversationBackgroundPhoto.still(attachmentId: clip.id, known: clip, remembered: nil, serverOrigin: "https://gate.test"),
+                       ConversationBackgroundPhoto(thumbnailUrl: nil, fullUrl: "https://gate.test/vignette.jpg", thumbHash: clip.thumbHash))
+
+        let remembered = ConversationBackgroundPhoto(thumbnailUrl: "t.jpg", fullUrl: "film.mp4", thumbHash: "h")
+        let kept = ConversationBackgroundPhoto.still(attachmentId: "a1", known: nil, remembered: remembered, serverOrigin: "https://gate.test")
+        XCTAssertEqual(kept, ConversationBackgroundPhoto(thumbnailUrl: nil, fullUrl: "t.jpg", thumbHash: "h"))
+
+        let unknown = ConversationBackgroundPhoto.still(attachmentId: "64b7f0c2a1b2c3d4e5f60718", known: nil, remembered: nil, serverOrigin: "https://gate.test")
+        XCTAssertEqual(unknown.fullUrl, "https://gate.test/api/v1/attachments/64b7f0c2a1b2c3d4e5f60718/thumbnail")
+    }
+
+    /// L'image fixe sous « Réduire les animations », en économie d'énergie (ou en chaleur) et en économie de données.
+    func test_video_playsOnlyWhenNothingAsksForAStillImage() {
+        XCTAssertTrue(ConversationBackgroundVideoLaw.plays(decorationAllowed: true, reduceMotion: false, network: .wifi))
+        XCTAssertTrue(ConversationBackgroundVideoLaw.plays(decorationAllowed: true, reduceMotion: false, network: .goodCellular))
+        XCTAssertTrue(ConversationBackgroundVideoLaw.plays(decorationAllowed: true, reduceMotion: false, network: .offline), "le fichier est sur l'appareil")
+        XCTAssertFalse(ConversationBackgroundVideoLaw.plays(decorationAllowed: false, reduceMotion: false, network: .wifi))
+        XCTAssertFalse(ConversationBackgroundVideoLaw.plays(decorationAllowed: true, reduceMotion: true, network: .wifi))
+        XCTAssertFalse(ConversationBackgroundVideoLaw.plays(decorationAllowed: true, reduceMotion: false, network: .badCellular))
     }
 
     func test_effectiveVeil_underReducedTransparency_isAtLeastSixTenths() {

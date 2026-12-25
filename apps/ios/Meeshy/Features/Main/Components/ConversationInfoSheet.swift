@@ -24,7 +24,7 @@ struct ConversationInfoSheet: View {
     /// Dérivés UNE fois de `messages` (un `let`) — relus jusqu'à quatre fois par rendu avant.
     let pinnedMessages: [Message]
 
-    init(conversation: Conversation, accentColor: String, messages: [Message],
+    init(conversation: Conversation, accentColor: String, messages: [Message], opensOn tab: InfoTab = .members,
          mediaHubActions: ConversationMediaHubActions = .none,
          onConversationUpdated: ((Conversation) -> Void)? = nil) {
         self.conversation = conversation
@@ -32,6 +32,7 @@ struct ConversationInfoSheet: View {
         self.messages = messages
         self.mediaHubActions = mediaHubActions
         self.onConversationUpdated = onConversationUpdated
+        _selectedTab = State(initialValue: tab)
         pinnedMessages = messages.filter { $0.pinnedAt != nil }
             .sorted { ($0.pinnedAt ?? .distantPast) > ($1.pinnedAt ?? .distantPast) }
     }

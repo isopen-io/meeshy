@@ -38,7 +38,7 @@ enum ConversationStickerCatalogue {
         now: Date = Date()
     ) -> [MeeshyMessage] {
         messages.filter { message in
-            !ExpiredEphemeralRow.isGone(
+            !message.hasLeftWithItsLifetime(at: now) && !ExpiredEphemeralRow.isGone(
                 id: message.id,
                 flags: message.protectionFlags,
                 expiresAt: message.expiresAt,

@@ -4,7 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.model.ApiMessage
+import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiTextTranslation
+import me.meeshy.sdk.model.QuotePropagation
 import kotlinx.serialization.decodeFromString
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxKind
@@ -319,5 +321,106 @@ class MessageMutationWriterTest {
 
         assertThat(applied).isFalse()
         assertThat(harness.database.messageDao().find("unknown")).isNull()
+    }
+
+    private fun trace(count: Int?, updatedAt: String) = message().copy(
+        messageType = "system",
+        messageSource = "system",
+        updatedAt = updatedAt,
+        metadata = buildJsonObject {
+            put("kind", "conversation-trace")
+            put("action", "peek")
+            if (count != null) put("count", count)
+            put(
+                "actor",
+                buildJsonObject {
+                    put("participantId", "p1")
+                    put("displayName", "Awa")
+                    put("isAnonymous", false)
+                },
+            )
+        },
+    )
+
+    @Test
+    fun `a trace the gateway completes in place counts one more and never reads as edited (26335)`() = runHarnessTest { harness ->
+        harness.seedSynced(trace(count = null, updatedAt = "2026-06-01T10:00:00Z"))
+        val writer = writer(harness)
+
+        writer.applyServerEdit(trace(count = 3, updatedAt = "2026-06-01T10:05:00Z").copy(isEdited = true))
+        writer.applyServerEdit(trace(count = 2, updatedAt = "2026-06-01T10:03:00Z"))
+
+        val cached = harness.cachedMessage("m1")
+        assertThat(cached.conversationTrace?.count).isEqualTo(3)
+        assertThat(cached.isEdited).isFalse()
+    }
+
+    @Test
+    fun `a line the gateway rewrites no longer leaves at its former deadline (26334)`() = runHarnessTest { harness ->
+        harness.seedSynced(
+            trace(count = null, updatedAt = "2026-06-01T10:00:00Z").copy(lifetimeSeconds = 3_600, lifetimeEndsAt = "2026-06-01T11:00:00Z"),
+        )
+
+        writer(harness).applyServerEdit(trace(count = 2, updatedAt = "2026-06-01T10:50:00Z"))
+
+        assertThat(harness.cachedMessage("m1").lifetimeEndsAt).isNull()
+        assertThat(harness.database.messageDao().find("m1")!!.expiresAt).isNull()
+    }
+
+    @Test
+    fun `a member's edit leaves the message its deadlines (26334)`() = runHarnessTest { harness ->
+        harness.seedSynced(
+            message().copy(
+                lifetimeSeconds = 3_600,
+                lifetimeEndsAt = "2026-06-01T11:00:00Z",
+                expiresAt = "2026-06-01T10:30:00Z",
+            ),
+        )
+
+        writer(harness).applyServerEdit(message().copy(content = "bonjour", isEdited = true, editedAt = "2026-06-01T10:10:00Z"))
+
+        val cached = harness.cachedMessage("m1")
+        assertThat(cached.content).isEqualTo("bonjour")
+        assertThat(cached.lifetimeEndsAt).isEqualTo("2026-06-01T11:00:00Z")
+        assertThat(harness.database.messageDao().find("m1")!!.expiresAt)
+            .isEqualTo(Instant.parse("2026-06-01T10:30:00Z").toEpochMilli())
+    }
+
+    private fun reply() = message("r1").copy(
+        content = "d'accord",
+        replyToId = "m1",
+        replyTo = ApiMessageReplyPreview(id = "m1", content = "salut"),
+    )
+
+    private fun editedReply() =
+        message("r1").copy(content = "entendu", isEdited = true, editedAt = "2026-06-01T10:10:00Z", replyToId = "m1")
+
+    @Test
+    fun `an edited reply keeps its quote until its frame withdraws it (26334)`() = runHarnessTest { harness ->
+        harness.seedSynced(reply())
+        val writer = writer(harness)
+
+        writer.applyServerEdit(editedReply())
+        assertThat(harness.cachedMessage("r1").content).isEqualTo("entendu")
+        assertThat(harness.cachedMessage("r1").replyTo?.content).isEqualTo("salut")
+
+        writer.applyServerEdit(editedReply().copy(quoteWithdrawn = true))
+        val cached = harness.cachedMessage("r1")
+        assertThat(cached.content).isEqualTo("entendu")
+        assertThat(cached.replyTo).isNull()
+        assertThat(cached.replyToId).isEqualTo("m1")
+    }
+
+    @Test
+    fun `deleting my own message says so in its replies, whatever its lifetime (26334)`() = runHarnessTest { harness ->
+        harness.seedSynced(message().copy(lifetimeSeconds = 3_600, lifetimeEndsAt = "2026-06-01T11:00:00Z"))
+        harness.seedSynced(reply())
+
+        writer(harness).deleteOptimistic("m1")
+
+        val quote = harness.cachedMessage("r1").replyTo!!
+        assertThat(quote.content).isEmpty()
+        assertThat(QuotePropagation.isSealed(quote)).isTrue()
+        assertThat(QuotePropagation.hasLeft(quote)).isFalse()
     }
 }

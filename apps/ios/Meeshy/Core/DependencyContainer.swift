@@ -333,23 +333,23 @@ final class DependencyContainer {
         await StarredMessagesStore.follow(mutation, persistence: persistence)
         do {
             switch mutation {
-            case let .edited(messageId, content, editedAt, marksEdited, authorship):
+            case let .edited(messageId, content, editedAt, marksEdited, authorship, quote):
                 try await persistence.markEdited(
                     localId: messageId, newContent: content, editedAt: editedAt, marksEdited: marksEdited,
-                    authorship: authorship)
-            case let .callNoticeUpdated(messageId, content, callSummaryJson, serverUpdatedAt):
+                    authorship: authorship, quote: quote)
+            case let .callNoticeUpdated(messageId, content, callSummaryJson, lifetime, serverUpdatedAt):
                 try await persistence.applyCallNoticeUpdate(
                     localId: messageId, content: content,
-                    callSummaryJson: callSummaryJson, serverUpdatedAt: serverUpdatedAt
+                    callSummaryJson: callSummaryJson, lifetime: lifetime, serverUpdatedAt: serverUpdatedAt
                 )
             case let .deleted(messageId, deletedAt):
                 try await persistence.markDeleted(localId: messageId, deletedAt: deletedAt, sparingOpenedViewOnce: true)
             case let .expired(messageId, expiredAt):
                 // Même écriture que la conversation OUVERTE
-                // (`ConversationSocketHandler`) : contenu vidé, citations
-                // scellées — une vue unique n'y est pas épargnée.
+                // (`ConversationSocketHandler`) : une vue unique n'y est pas
+                // épargnée, une durée de vie finie part sans trace (#26334).
                 try await persistence.markDeleted(localId: messageId, deletedAt: expiredAt, expired: true)
-                // Les réponses d'un mort quittent la base avec lui.
+                // Les réponses à une flamme morte quittent la base avec elle.
                 try await persistence.purgeQuoteCascade(fromDead: [messageId])
             case let .citedPostWithdrawn(postId, conversationId, _):
                 try await persistence.markCitedPostWithdrawn(postId: postId, conversationId: conversationId)

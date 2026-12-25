@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import me.meeshy.sdk.model.push.PushPayload
 import org.junit.Test
 
@@ -440,5 +442,112 @@ class MessageMergePolicyTest {
         val outcome = MessageMergePolicy.merge(message(attachments = listOf(withTrack)), message(attachments = listOf(voice(null))))
 
         assertThat(outcome.message.attachments.single().translations?.keys).containsExactly("es")
+    }
+
+    private fun trace(count: Int, updatedAt: String?, lifetimeSeconds: Int? = null, lifetimeEndsAt: String? = null) = ApiMessage(
+        id = "m1",
+        conversationId = "c1",
+        senderId = "p1",
+        content = "Awa a épié la conversation · $count fois",
+        messageType = "system",
+        messageSource = "system",
+        createdAt = "2026-06-01T10:00:00Z",
+        updatedAt = updatedAt,
+        lifetimeSeconds = lifetimeSeconds,
+        lifetimeEndsAt = lifetimeEndsAt,
+        metadata = Json.parseToJsonElement(
+            """{"kind":"conversation-trace","action":"peek","count":$count,"actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false}}""",
+        ).jsonObject,
+    )
+
+    @Test
+    fun `a page read before a trace was counted again never brings it back`() {
+        val cached = trace(count = 3, updatedAt = "2026-06-01T10:02:00Z")
+        val late = trace(count = 2, updatedAt = "2026-06-01T10:01:00Z")
+
+        val outcome = MessageMergePolicy.merge(cached, late)
+
+        assertThat(outcome.message.conversationTrace?.count).isEqualTo(3)
+        assertThat(outcome.message.content).isEqualTo("Awa a épié la conversation · 3 fois")
+        assertThat(outcome.changed).isFalse()
+    }
+
+    @Test
+    fun `a page read after a trace was counted again tells the new count and its lifetime`() {
+        val cached = trace(count = 2, updatedAt = "2026-06-01T10:01:00Z", lifetimeSeconds = 3600, lifetimeEndsAt = "2026-06-01T11:01:00Z")
+        val served = trace(count = 3, updatedAt = "2026-06-01T10:02:00Z")
+
+        val merged = MessageMergePolicy.merge(cached, served).message
+
+        assertThat(merged.conversationTrace?.count).isEqualTo(3)
+        assertThat(merged.isEdited).isFalse()
+        assertThat(merged.lifetimeSeconds).isNull()
+        assertThat(merged.lifetimeEndsAt).isNull()
+    }
+
+    @Test
+    fun `a line without a date never replaces a dated one`() {
+        val cached = trace(count = 3, updatedAt = "2026-06-01T10:02:00Z")
+        assertThat(MessageMergePolicy.merge(cached, trace(count = 1, updatedAt = null)).message.conversationTrace?.count).isEqualTo(3)
+    }
+
+    @Test
+    fun `a reply served with nothing left to show of what it quotes loses the quote, once`() {
+        val cached = message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant"))
+        val served = message().copy(replyToId = "m0", quoteWithdrawn = true)
+
+        val outcome = MessageMergePolicy.merge(cached, served)
+
+        assertThat(outcome.message.replyTo).isNull()
+        assertThat(outcome.message.replyToId).isEqualTo("m0")
+        assertThat(outcome.message.content).isEqualTo("salut")
+        assertThat(outcome.changed).isTrue()
+        assertThat(MessageMergePolicy.merge(outcome.message, served).changed).isFalse()
+    }
+
+    @Test
+    fun `a payload that says nothing of the quote leaves it alone, whether or not it names the quoted message`() {
+        val cached = message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant"))
+
+        for (served in listOf(message(), message().copy(replyToId = "m0"))) {
+            val outcome = MessageMergePolicy.merge(cached, served)
+
+            assertThat(outcome.message.replyTo?.content).isEqualTo("avant")
+            assertThat(outcome.changed).isFalse()
+        }
+    }
+
+    @Test
+    fun `a page gives back the quote a former edit had lost`() {
+        val cached = message().copy(replyToId = "m0")
+
+        val outcome = MessageMergePolicy.merge(
+            cached,
+            message().copy(replyToId = "m0", replyTo = ApiMessageReplyPreview(id = "m0", content = "avant")),
+        )
+
+        assertThat(outcome.message.replyTo?.content).isEqualTo("avant")
+    }
+
+    @Test
+    fun `the common deadline once known is never forgotten`() {
+        val cached = message().copy(lifetimeSeconds = 3600, lifetimeEndsAt = "2026-06-01T11:00:00Z")
+
+        val waiting = MessageMergePolicy.merge(cached, message().copy(lifetimeSeconds = 3600))
+        val light = MessageMergePolicy.merge(cached, message())
+
+        listOf(waiting, light).forEach { outcome ->
+            assertThat(outcome.message.lifetimeSeconds).isEqualTo(3600)
+            assertThat(outcome.message.lifetimeEndsAt).isEqualTo("2026-06-01T11:00:00Z")
+            assertThat(outcome.changed).isFalse()
+        }
+    }
+
+    @Test
+    fun `a served deadline completes a message that was waiting to be received`() {
+        val cached = message().copy(lifetimeSeconds = 3600)
+        val served = message().copy(lifetimeSeconds = 3600, lifetimeEndsAt = "2026-06-01T11:00:00Z")
+
+        assertThat(MessageMergePolicy.merge(cached, served).message.lifetimeEndsAt).isEqualTo("2026-06-01T11:00:00Z")
     }
 }

@@ -1,6 +1,8 @@
 package me.meeshy.sdk.model
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 class PendingRowEventBufferTest {
@@ -87,6 +89,30 @@ class PendingRowEventBufferTest {
             PendingRowEvents(t0, edit = PendingEdit("apres", "2026-01-01T10:00:00Z", marksEdited = false)),
         ).message!!
         assertThat(replayed.isEdited).isFalse()
+    }
+
+    @Test
+    fun `une trace recomptee avant d arriver se rejoue en entier`() {
+        fun trace(count: Int, updatedAt: String) = message {
+            it.copy(
+                content = "Awa a épié la conversation · $count fois",
+                messageType = "system",
+                messageSource = "system",
+                updatedAt = updatedAt,
+                metadata = Json.parseToJsonElement(
+                    """{"kind":"conversation-trace","action":"peek","count":$count,"actor":{"participantId":"p1","displayName":"Awa","isAnonymous":false}}""",
+                ).jsonObject,
+            )
+        }
+        val rewritten = trace(count = 3, updatedAt = "2026-01-01T10:02:00Z")
+        val edit = PendingEdit(rewritten.content, rewritten.updatedAt, marksEdited = false, row = rewritten)
+
+        val replayed = PendingRowEventReplay.apply(trace(count = 2, updatedAt = "2026-01-01T10:01:00Z"), PendingRowEvents(t0, edit = edit)).message!!
+        val alreadyThere = PendingRowEventReplay.apply(trace(count = 4, updatedAt = "2026-01-01T10:03:00Z"), PendingRowEvents(t0, edit = edit)).message!!
+
+        assertThat(replayed.conversationTrace?.count).isEqualTo(3)
+        assertThat(replayed.isEdited).isFalse()
+        assertThat(alreadyThere.conversationTrace?.count).isEqualTo(4)
     }
 
     @Test

@@ -261,6 +261,42 @@ class MessageDaoTest {
     }
 
     @Test
+    fun `la prochaine echeance est la premiere a venir, toutes conversations confondues`() = runTest {
+        assertThat(dao.observeNextDeadline(afterMillis = 0L).first()).isNull()
+
+        dao.upsertAll(
+            listOf(
+                messageRow("passed").copy(expiresAt = 100L),
+                messageRow("next", conversationId = "c2").copy(expiresAt = 900L),
+                messageRow("later").copy(expiresAt = 5_000L),
+                messageRow("none"),
+            ),
+        )
+
+        assertThat(dao.observeNextDeadline(afterMillis = 500L).first()).isEqualTo(900L)
+        assertThat(dao.observeNextDeadline(afterMillis = 5_000L).first()).isNull()
+    }
+
+    @Test
+    fun `le dernier message encore la saute ce qui est parti et ce qui n'a pas pu partir`() = runTest {
+        dao.upsertAll(
+            listOf(
+                messageRow("living", createdAt = 10L).copy(expiresAt = 900L),
+                messageRow("plain", createdAt = 20L),
+                messageRow("ended", createdAt = 30L).copy(expiresAt = 500L),
+                messageRow("deleted", createdAt = 40L).copy(deletedAt = 1L),
+                messageRow("failed", createdAt = 50L).copy(sendState = "FAILED"),
+                messageRow("sending", createdAt = 60L).copy(sendState = "SENDING"),
+                messageRow("elsewhere", conversationId = "c2", createdAt = 70L),
+            ),
+        )
+
+        assertThat(dao.latestLiving("c1", nowMillis = 500L, limit = 9).map { it.id })
+            .containsExactly("sending", "plain", "living").inOrder()
+        assertThat(dao.latestLiving("c1", nowMillis = 500L, limit = 1).map { it.id }).containsExactly("sending")
+    }
+
+    @Test
     fun `markViewOnceOpened est permanent et ne se rejoue pas`() = runTest {
         dao.upsertAll(listOf(messageRow("a")))
 

@@ -48,6 +48,10 @@ object MessageRichMetadata {
 
     fun callActionNotice(metadata: JsonObject?): CallActionNoticeMetadata? = CallActionNoticeMetadata.parse(metadata)
 
+    fun conversationTrace(metadata: JsonObject?): ConversationTraceMetadata? = ConversationTraceMetadata.parse(metadata)
+
+    fun settingNotice(metadata: JsonObject?): ConversationSettingNotice? = ConversationSettingNotice.parse(metadata)
+
     fun sticker(metadata: JsonObject?): MessageSticker? =
         MessageSticker.fromJson(metadata?.get("sticker"))?.ifWireWorthy
 
@@ -67,6 +71,10 @@ object MessageRichMetadata {
 
 internal fun JsonObject?.text(key: String): String? =
     ((this?.get(key)) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
+
+/** Une CHAÎNE du fil, jamais un nombre ou un booléen relu comme texte (miroir de `typeof … === 'string'`). */
+internal fun JsonObject?.strictText(key: String): String? =
+    ((this?.get(key)) as? JsonPrimitive)?.takeIf { it !is JsonNull && it.isString }?.content
 
 internal fun JsonObject?.flag(key: String): Boolean? =
     ((this?.get(key)) as? JsonPrimitive)?.takeIf { it !is JsonNull }?.booleanOrNull

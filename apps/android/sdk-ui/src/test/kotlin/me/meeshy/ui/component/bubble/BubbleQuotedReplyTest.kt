@@ -255,4 +255,39 @@ class BubbleQuotedReplyTest {
         assertThat(photoFirst.replyToMediaKind).isEqualTo(ReplyMediaKind.Image)
         assertThat(videoNext.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
     }
+
+    @Test
+    fun `une reponse dont le cite n'est plus la garde son texte, sans citation (26334)`() {
+        val alone = BubbleContentBuilder.build(
+            ApiMessage(id = "m1", conversationId = "c1", senderId = "awa", content = "d'accord", replyToId = "q"),
+            currentUserId = "me",
+            preferences = ReaderPrefs("fr"),
+        )
+
+        assertThat(alone.text).isEqualTo("d'accord")
+        assertThat(alone.isDeleted).isFalse()
+        assertThat(alone.replyToId).isNull()
+        assertThat(alone.replyToText).isNull()
+        assertThat(alone.replyToDeleted).isFalse()
+    }
+
+    @Test
+    fun `la citation d'un message arrive au bout de sa duree s'en va, celle d'un message supprime le dit (26334)`() {
+        val ended = replyingTo(
+            ApiMessageReplyPreview(
+                id = "q",
+                senderId = "me",
+                deletedAt = "2026-12-24T10:00:00.000Z",
+                expiresAt = "2026-12-24T10:00:00.000Z",
+            ),
+        )
+        val deleted = replyingTo(ApiMessageReplyPreview(id = "q", senderId = "me", deletedAt = "2026-12-24T10:00:00.000Z"))
+
+        assertThat(ended.replyToId).isNull()
+        assertThat(ended.replyToText).isNull()
+        assertThat(ended.replyToDeleted).isFalse()
+        assertThat(ended.replyToIsMe).isFalse()
+        assertThat(deleted.replyToId).isEqualTo("q")
+        assertThat(deleted.replyToDeleted).isTrue()
+    }
 }

@@ -92,6 +92,7 @@ public enum EndToEndPlaintextLaw {
                 || message.arrivalsNotice != nil
                 || message.encryptionSwitchNotice?.composesItsText == true
                 || message.callActionNotice != nil
+                || message.threadNotice != nil
         )
     }
 

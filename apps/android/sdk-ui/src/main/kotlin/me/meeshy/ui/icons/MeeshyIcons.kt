@@ -74,6 +74,7 @@ import androidx.compose.material.icons.filled.Computer as FiComputer
 import androidx.compose.material.icons.filled.ContentCopy as FiContentCopy
 import androidx.compose.material.icons.filled.ContentCut as FiContentCut
 import androidx.compose.material.icons.filled.Crop as FiCrop
+import androidx.compose.material.icons.filled.CropFree as FiCropFree
 import androidx.compose.material.icons.filled.CreateNewFolder as FiCreateNewFolder
 import androidx.compose.material.icons.filled.Dangerous as FiDangerous
 import androidx.compose.material.icons.filled.Delete as FiDelete
@@ -471,6 +472,7 @@ public object MeeshyIcons {
     public val ForumFilled: ImageVector get() = Icons.Filled.FiForum
     public val Forward10: ImageVector get() = Icons.Filled.FiForward10
     public val Forward5: ImageVector get() = Icons.Filled.FiForward5
+    public val FrameCorners: ImageVector get() = Icons.Filled.FiCropFree
     public val Gamepad: ImageVector get() = Icons.Filled.FiSportsEsports
     public val Gift: ImageVector get() = Icons.Filled.FiCardGiftcard
     public val Globe: ImageVector get() = Icons.Outlined.OuLanguage

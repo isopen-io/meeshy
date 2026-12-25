@@ -55,12 +55,15 @@ extension MessagePersistenceActor {
     /// ne comble qu'une case VIDE : un écho allégé ne dégrade jamais une
     /// citation riche déjà gravée, alors qu'un instantané servi remplace un
     /// repli gravé plus tôt.
+    /// `isWithdrawn` : la durée de vie a emporté le cité (#26334), aucune
+    /// citation ne reste, celle déjà gravée comprise.
     struct IngestedReply: Sendable {
         let served: Data?
         let fallback: Data?
+        var isWithdrawn = false
 
         func persisted(over existing: Data?) -> Data? {
-            served ?? existing ?? fallback
+            isWithdrawn ? nil : served ?? existing ?? fallback
         }
     }
 
@@ -69,8 +72,12 @@ extension MessagePersistenceActor {
         currentUserId: String?,
         preferredLanguages: [String],
         encoder: JSONEncoder,
-        quotedDeletedAt: Date? = nil
+        quotedDeletedAt: Date? = nil,
+        quotedHasLeft: Bool = false
     ) -> IngestedReply {
+        if quotedHasLeft || api.quoteIsWithdrawn {
+            return IngestedReply(served: nil, fallback: nil, isWithdrawn: true)
+        }
         let served = replyToJson(for: api, currentUserId: currentUserId,
                                  preferredLanguages: preferredLanguages, encoder: encoder,
                                  quotedDeletedAt: quotedDeletedAt)

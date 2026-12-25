@@ -6,6 +6,7 @@ import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.sdk.model.JoinNoticePresentation
 import me.meeshy.sdk.model.MessageExitOffer
 import me.meeshy.sdk.model.PinAction
+import me.meeshy.sdk.model.ThreadNoticeKind
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.DeliveryStatus
 import org.junit.Test
@@ -63,6 +64,20 @@ class MessageRowOfferTest {
     private val arrival = JoinNoticePresentation(primaryName = "Bruno", handle = null, showsNoAccountBadge = false, rules = null)
 
     private fun offer(bubble: BubbleContent, canWrite: Boolean = true) = MessageRowOffer.of(bubble, canWrite)
+
+    @Test
+    fun a_trace_offers_nothing_where_a_common_setting_keeps_the_menu_of_a_notice() {
+        fun menuOf(kind: ThreadNoticeKind) = MessageActionMenu.actions(
+            bubble(isSystem = true).copy(threadNotice = kind)
+                .actionContext(canWrite = true, pinAction = PinAction.Pin, hostedEntries = MessageAction.entries.toSet()),
+        )
+
+        assertThat(menuOf(ThreadNoticeKind.PEEK)).isEmpty()
+        assertThat(menuOf(ThreadNoticeKind.SCREENSHOT)).isEmpty()
+        assertThat(menuOf(ThreadNoticeKind.RECORDING)).isEmpty()
+        assertThat(menuOf(ThreadNoticeKind.LIFETIME)).contains(MessageAction.Copy)
+        assertThat(menuOf(ThreadNoticeKind.LIFETIME)).containsNoneOf(MessageAction.Reply, MessageAction.Forward)
+    }
 
     @Test
     fun an_ordinary_message_offers_reply_then_forward() {
