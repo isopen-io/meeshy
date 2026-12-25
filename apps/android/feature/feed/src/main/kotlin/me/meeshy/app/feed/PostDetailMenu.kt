@@ -66,6 +66,7 @@ internal fun PostDetailMenu(post: FeedPostPresentation, actions: PostDetailMenuA
             commentsDisabled = post.commentsDisabled,
             onToggleComments = actions.onToggleComments,
             kernelKeep = post.kernelKeep,
+            keeping = post.keeping,
         )
     }
 }

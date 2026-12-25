@@ -75,4 +75,13 @@ class StoryOptionsMenuPlanTest {
         assertThat(plan.onlyWired(setOf(Share)).entries).doesNotContain(KeepInKernel)
         assertThat(plan(isOwn = true).entries).doesNotContain(KeepInKernel)
     }
+
+    @Test
+    fun `autoriser la garde du rendu ne s offre que sur ma story, avant la suppression`() {
+        fun acting(own: Boolean, offered: Boolean) = StoryOptionsMenuPlan
+            .resolve(hasStory = true, isOwnStory = own, hasAudioTranscript = false, canCompose = false, canAllowKeeping = offered).sections[2]
+        assertThat(acting(own = true, offered = true)).containsExactly(StoryOptionsMenuEntry.AllowKeeping, Delete).inOrder()
+        assertThat(acting(own = true, offered = false)).containsExactly(Delete)
+        assertThat(acting(own = false, offered = true)).containsExactly(Report)
+    }
 }

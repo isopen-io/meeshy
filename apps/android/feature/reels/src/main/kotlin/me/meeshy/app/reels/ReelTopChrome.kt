@@ -16,8 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import me.meeshy.app.stories.StoryVideoExportMenuEntries
 import me.meeshy.app.feed.LocalPostCardImager
+import me.meeshy.app.stories.rememberRenderedKernelKeep
 import me.meeshy.app.stories.rememberSceneVideoExport
 import me.meeshy.feature.reels.R
 import me.meeshy.feature.feed.R as FeedR
@@ -27,6 +30,7 @@ import me.meeshy.ui.component.chrome.FullscreenTopBar
 import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.icon
+import me.meeshy.ui.component.kernel.rememberKeepingPermission
 import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -88,6 +92,9 @@ private fun ReelMenuButton(
     val export = rememberSceneVideoExport { listOfNotNull(reel.export) }
     val cardImager = LocalPostCardImager.current
     val keeper = rememberPublicationKernelKeeper()
+    val keepsFiles = keeper.offers(reel.kernelKeep)
+    val keepRender = rememberRenderedKernelKeep()
+    val permission = rememberKeepingPermission(reel.id, reel.allowsKeeping, offered = reel.offersKeepingPermission)
     if (reporting) ReelReportDialog(
         onDismiss = { reporting = false },
         onPick = { reason ->
@@ -111,7 +118,8 @@ private fun ReelMenuButton(
                 commentsDisabled = reel.commentsDisabled,
                 viewerRole = viewModel.viewerRole,
                 canToggleComments = viewModel.canToggleComments,
-                canKeepInKernel = keeper.offers(reel.kernelKeep),
+                canKeepInKernel = keepsFiles || (reel.keepsRendered && reel.export != null && keeper.offersRendered),
+                canAllowKeeping = permission != null,
             ).forEach { action ->
                 if (action == ReelMenu.Action.EXPORT) {
                     StoryVideoExportMenuEntries(
@@ -126,7 +134,7 @@ private fun ReelMenuButton(
                     )
                     return@forEach
                 }
-                ReelMenuEntry(action) {
+                ReelMenuEntry(action, checked = permission?.isAllowed.takeIf { action == ReelMenu.Action.ALLOW_KEEPING }) {
                     expanded = false
                     when (action) {
                         ReelMenu.Action.OPEN -> onOpen(reel.id)
@@ -141,7 +149,7 @@ private fun ReelMenuButton(
                         }
                         ReelMenu.Action.KEEP_IN_KERNEL -> {
                             haptics.light()
-                            reel.kernelKeep?.let(keeper::tap)
+                            if (keepsFiles) reel.kernelKeep?.let(keeper::tap) else export.renderWhole(onRendered = keepRender)
                         }
                         ReelMenu.Action.PIN -> {
                             haptics.light()
@@ -163,6 +171,10 @@ private fun ReelMenuButton(
                             haptics.light()
                             viewModel.toggleComments(reel.id)
                         }
+                        ReelMenu.Action.ALLOW_KEEPING -> {
+                            haptics.light()
+                            permission?.toggle()
+                        }
                         ReelMenu.Action.EXPORT -> Unit
                     }
                 }
@@ -173,7 +185,7 @@ private fun ReelMenuButton(
 
 /** Une entrée du menu, son icône et son libellé ; l'export y pose ses trois sorties à part ([StoryVideoExportMenuEntries]). */
 @Composable
-private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
+private fun ReelMenuEntry(action: ReelMenu.Action, checked: Boolean? = null, onClick: () -> Unit) {
     val label = stringResource(
         when (action) {
             ReelMenu.Action.OPEN -> R.string.reels_menu_open
@@ -185,6 +197,7 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
             ReelMenu.Action.EDIT -> R.string.reels_menu_edit
             ReelMenu.Action.DISABLE_COMMENTS -> FeedR.string.feed_action_disable_comments
             ReelMenu.Action.ENABLE_COMMENTS -> FeedR.string.feed_action_enable_comments
+            ReelMenu.Action.ALLOW_KEEPING -> me.meeshy.ui.R.string.publication_keeping_allow
             ReelMenu.Action.DELETE -> R.string.reels_menu_delete
             ReelMenu.Action.REPORT -> R.string.reels_menu_report
         },
@@ -203,6 +216,7 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
                     ReelMenu.Action.EDIT -> MeeshyIcons.Edit
                     ReelMenu.Action.DISABLE_COMMENTS -> MeeshyIcons.Lock
                     ReelMenu.Action.ENABLE_COMMENTS -> MeeshyIcons.ChatBubbleOutline
+                    ReelMenu.Action.ALLOW_KEEPING -> MeeshyIcons.Lock
                     ReelMenu.Action.DELETE -> MeeshyIcons.Delete
                     ReelMenu.Action.REPORT -> MeeshyIcons.Warning
                 },
@@ -211,6 +225,8 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
             )
         },
         text = { Text(text = label, color = if (destructive) MeeshyPalette.Error else androidx.compose.ui.graphics.Color.Unspecified) },
+        trailingIcon = if (checked == true) ({ Icon(MeeshyIcons.Check, contentDescription = null) }) else null,
+        modifier = Modifier.semantics { checked?.let { selected = it } },
         onClick = onClick,
     )
 }

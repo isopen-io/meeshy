@@ -27,6 +27,7 @@ enum class PostAction {
     NearHere,
     DisableComments,
     EnableComments,
+    AllowKeeping,
     Report,
     Delete,
     RetrySend,
@@ -57,6 +58,8 @@ data class PostActionContext(
     val canToggleComments: Boolean = false,
     /** Les médias du post peuvent entrer dans le Kernel du lecteur, et le Kernel est là (#24654). */
     val canKeepInKernel: Boolean = false,
+    /** L'œuvre composée est la mienne : « Autoriser à garder dans le Kernel » (#22821). */
+    val canAllowKeeping: Boolean = false,
 )
 
 /**
@@ -88,6 +91,7 @@ object PostActionMenu {
             commentsDisabled = ctx.commentsDisabled,
             canToggleComments = ctx.canToggleComments,
             canKeepInKernel = ctx.canKeepInKernel,
+            canAllowKeeping = ctx.canAllowKeeping,
         ),
     ).map(PostMenuEntry::asAction)
 }
@@ -110,6 +114,7 @@ private fun PostMenuEntry.asAction(): PostAction = when (this) {
     PostMenuEntry.NearHere -> PostAction.NearHere
     PostMenuEntry.DisableComments -> PostAction.DisableComments
     PostMenuEntry.EnableComments -> PostAction.EnableComments
+    PostMenuEntry.AllowKeeping -> PostAction.AllowKeeping
     PostMenuEntry.Report -> PostAction.Report
     PostMenuEntry.Delete -> PostAction.Delete
     PostMenuEntry.RetrySend -> PostAction.RetrySend

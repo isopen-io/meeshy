@@ -158,6 +158,8 @@ data class FeedPostPresentation(
     val viewerRole: String? = null,
     /** Ce que le post laisse entrer dans le Kernel de CE lecteur (#24654) ; `null` : la scène d'un autre, ou aucun média. */
     val kernelKeep: PublicationKernelKeep? = null,
+    /** La garde du RENDU (#22821) : la coche de l'auteur, ou l'offre faite aux autres. */
+    val keeping: FeedPostKeeping? = null,
 ) {
     /**
      * Le réel que ce réel republie, quand il n'a pas de média propre : la carte montre alors UNE couverture, celle du
@@ -302,6 +304,7 @@ object FeedPostBuilder {
             commentsDisabled = post.commentsDisabled,
             commentsClosed = post.commentsClosed,
             viewerRole = viewerRole,
+            keeping = FeedPostKeeping.of(post, currentUserId),
             kernelKeep = PublicationKernelKeep.of(post, currentUserId) { resolveFeedMediaUrl(it, mediaBaseUrl) }
                 .takeUnless { media.isEmpty() && repostEmbed?.isUnavailable == true },
         )

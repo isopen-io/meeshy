@@ -372,6 +372,11 @@ data class StoryViewerUiState(
     val commentsClosed: Boolean = false,
     /** Ce que la story courante laisse entrer dans le Kernel : les miennes seules (#24654). */
     val kernelKeep: PublicationKernelKeep? = null,
+    /** L'auteur laisse garder le RENDU de cette story (#22821) : l'offre quand ses fichiers ne se gardent pas. */
+    val keepsRendered: Boolean = false,
+    /** MA story : son menu porte la coche « Autoriser à garder dans le Kernel », avec l'état servi. */
+    val offersKeepingPermission: Boolean = false,
+    val allowsKeeping: Boolean = false,
 ) {
     val hasNextGroup: Boolean get() = groupIndex < groupCount - 1
     val hasPreviousGroup: Boolean get() = groupIndex > 0

@@ -33,7 +33,7 @@ public object ReelScrub {
  * juste après « Partager », l'export : Enregistrer, Partager et Imager la vidéo (#13896). « Modifier » (rang iOS : après Épingler) n'est offert que si l'hôte sait ouvrir l'édition.
  */
 public object ReelMenu {
-    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, KEEP_IN_KERNEL, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, DELETE, REPORT }
+    public enum class Action { OPEN, COPY_TEXT, SHARE, EXPORT, KEEP_IN_KERNEL, PIN, EDIT, DISABLE_COMMENTS, ENABLE_COMMENTS, ALLOW_KEEPING, DELETE, REPORT }
 
     /**
      * Fermer ou rouvrir les commentaires (#16541) s'offre à l'auteur, avant « Supprimer », et à la modération de la
@@ -48,6 +48,7 @@ public object ReelMenu {
         viewerRole: String? = null,
         canToggleComments: Boolean = false,
         canKeepInKernel: Boolean = false,
+        canAllowKeeping: Boolean = false,
     ): List<Action> = buildList {
         add(Action.OPEN)
         if (hasText) add(Action.COPY_TEXT)
@@ -60,6 +61,7 @@ public object ReelMenu {
             add(Action.PIN)
             if (canEdit) add(Action.EDIT)
             toggle?.let(::add)
+            if (canAllowKeeping) add(Action.ALLOW_KEEPING)
             add(Action.DELETE)
         } else {
             toggle?.let(::add)

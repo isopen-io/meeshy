@@ -450,6 +450,8 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="publication_keeping_allow">Permitir guardar no Kernel</string>
+    <string name="publication_keeping_error">Não foi possível alterar esta permissão</string>
     <string name="pull_refresh_armed">Solte para atualizar</string>
     <string name="pull_refresh_done">Atualizado</string>
     <string name="pull_refresh_refreshing">Atualizando</string>

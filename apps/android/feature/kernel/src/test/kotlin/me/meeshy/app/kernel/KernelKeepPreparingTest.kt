@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.keep.KernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.core.kernel.keep.KernelKeeping
 import me.meeshy.core.kernel.service.KernelCategory
 import okhttp3.mockwebserver.MockResponse
@@ -261,5 +263,26 @@ class KernelKeepPreparingTest {
 
         val source = (fetched as KernelKeepFetch.Read).source
         assertThat(source.read(0, source.size.toInt())).isEqualTo(bytes(300))
+    }
+
+    @Test
+    fun `the work file a host lends is given back once read, kept or refused, and at once when nothing starts`() = runBlocking {
+        fun lent(onRelease: () -> Unit) = KernelKeepRequest(url = "content://me.meeshy.app.fileprovider/scene_exports/a.mp4", source = KernelKeepSource.PUBLICATION, release = onRelease)
+        for (answer in listOf(KernelKeepFetch.Read(bytes(8)), KernelKeepFetch.Refused(KernelKeepRefusal.UNREADABLE))) {
+            var released = 0
+            val fetcher = GatedFetcher(answer)
+            val parts = KeepParts(HostGateway(), appScope, fetcher = fetcher)
+            assertThat(available(parts)).isTrue()
+
+            parts.coordinator.keep(listOf(lent { released++ }))
+            assertThat(released).isEqualTo(0)
+            var second = 0
+            parts.coordinator.keep(listOf(lent { second++ }))
+            assertThat(second).isEqualTo(1)
+
+            fetcher.gate.complete(Unit)
+            preparingEnds(parts)
+            assertThat(released).isEqualTo(1)
+        }
     }
 }

@@ -36,6 +36,8 @@ public class KernelKeepRequest(
     public val width: Int? = null,
     public val height: Int? = null,
     public val durationMs: Long? = null,
+    /** Appelé une fois la garde finie de lire, succès comme refus : l'hôte efface le fichier de travail qu'il lui a remis (#22821). */
+    public val release: () -> Unit = {},
 ) {
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"

@@ -67,6 +67,10 @@ data class StoryItem(
     val sourceCommentsDisabled: Boolean = false,
     /** La story montre l'œuvre d'un autre sans que sa source soit servie : copie détachée, ou source retirée (#24654). */
     val copiesAnotherOnesWork: Boolean = false,
+    /** L'auteur laisse garder le RENDU de cette story dans le Kernel d'un autre (#22821) ; absent = refusé. */
+    val allowKeeping: Boolean = false,
+    /** La story republiée porte cette permission : c'est la sienne qui compte pour la republication. */
+    val sourceAllowKeeping: Boolean = false,
 ) {
     /** Les commentaires sont fermés, par la story ou par sa source — la même loi que `ApiPost.commentsClosed`. */
     val commentsClosed: Boolean get() = commentsDisabled || sourceCommentsDisabled

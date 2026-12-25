@@ -468,6 +468,8 @@
     </plurals>
     <string name="presence_offline">غير متصل</string>
     <string name="presence_online">متصل</string>
+    <string name="publication_keeping_allow">السماح بالحفظ في Kernel</string>
+    <string name="publication_keeping_error">تعذّر تغيير هذا الإذن</string>
     <string name="pull_refresh_armed">أفلِت للتحديث</string>
     <string name="pull_refresh_done">تم التحديث</string>
     <string name="pull_refresh_refreshing">جارٍ التحديث</string>

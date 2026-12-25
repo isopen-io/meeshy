@@ -319,4 +319,12 @@ class StoryGroupingTest {
         assertThat(copies(mine.copy(copiesEphemeralSource = true))).isTrue()
         assertThat(copies(mine.copy(repostOfId = "gone"))).isTrue()
     }
+
+    @Test
+    fun `the keeping permission of the story and of its source are read apart`() {
+        val post = storyPost("p", "u1", createdAt = isoAgo(1)).copy(allowKeeping = true, repostOf = ApiRepostOf(id = "orig", type = "STORY"))
+        assertThat(post.toStoryItem().allowKeeping).isTrue()
+        assertThat(post.toStoryItem().sourceAllowKeeping).isFalse()
+        assertThat(post.copy(repostOf = post.repostOf!!.copy(allowKeeping = true)).toStoryItem().sourceAllowKeeping).isTrue()
+    }
 }

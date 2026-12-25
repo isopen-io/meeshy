@@ -14,6 +14,8 @@ enum class StoryOptionsMenuEntry {
     MakePrivate,
     /** « Désactiver / Réactiver les commentaires » (#16541) : l'auteur, et la modération de la plateforme. */
     ToggleComments,
+    /** « Autoriser à garder dans le Kernel » (#22821) : la coche de MA story. */
+    AllowKeeping,
     Remove,
     Delete,
     Close,
@@ -48,6 +50,7 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             canRemove: Boolean = false,
             canToggleComments: Boolean = false,
             canKeepInKernel: Boolean = false,
+            canAllowKeeping: Boolean = false,
         ): StoryOptionsMenuPlan {
             val reading = if (hasAudioTranscript) {
                 listOf(StoryOptionsMenuEntry.Fullscreen, StoryOptionsMenuEntry.Transcript)
@@ -65,7 +68,7 @@ data class StoryOptionsMenuPlan(val sections: List<List<StoryOptionsMenuEntry>>)
             }
             val toggle = listOfNotNull(StoryOptionsMenuEntry.ToggleComments.takeIf { canToggleComments })
             val acting = when {
-                isOwnStory -> toggle + StoryOptionsMenuEntry.Delete
+                isOwnStory -> toggle + listOfNotNull(StoryOptionsMenuEntry.AllowKeeping.takeIf { canAllowKeeping }) + StoryOptionsMenuEntry.Delete
                 canRemove -> listOf(StoryOptionsMenuEntry.Report, StoryOptionsMenuEntry.MakePrivate) + toggle + StoryOptionsMenuEntry.Remove
                 else -> toggle + StoryOptionsMenuEntry.Report
             }

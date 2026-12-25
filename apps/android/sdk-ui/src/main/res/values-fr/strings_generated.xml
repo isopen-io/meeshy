@@ -450,6 +450,8 @@
     </plurals>
     <string name="presence_offline">Hors ligne</string>
     <string name="presence_online">En ligne</string>
+    <string name="publication_keeping_allow">Autoriser à garder dans le Kernel</string>
+    <string name="publication_keeping_error">Impossible de modifier cette permission</string>
     <string name="pull_refresh_armed">Relâcher pour rafraîchir</string>
     <string name="pull_refresh_done">Rafraîchi</string>
     <string name="pull_refresh_refreshing">Rafraîchissement en cours</string>

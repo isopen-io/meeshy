@@ -126,6 +126,8 @@ public fun ApiPost.toStoryItem(): StoryItem {
         trackingLinks = servedTrackingLinks,
         commentsDisabled = commentsDisabled,
         sourceCommentsDisabled = source?.commentsDisabled == true,
+        allowKeeping = allowKeeping,
+        sourceAllowKeeping = source?.allowKeeping == true,
         copiesAnotherOnesWork = copiesEphemeralSource || source?.copiesEphemeralSource == true || isRepostSourceUnavailable,
     )
 }

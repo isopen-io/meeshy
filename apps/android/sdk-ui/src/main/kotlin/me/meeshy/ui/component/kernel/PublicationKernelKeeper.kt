@@ -57,6 +57,18 @@ public class PublicationKernelKeeper internal constructor(private val keeping: K
         if (keep.asksFirst) asking = keep else send(keep.whole)
     }
 
+    /** Le Kernel est là : le RENDU d'une œuvre dont l'auteur le permet peut s'y garder (#22821). */
+    public val offersRendered: Boolean get() = isAvailable
+
+    /**
+     * Garde le rendu que l'hôte vient d'écrire, à une adresse `content:` de Meeshy : il est lu, puis [release] efface le
+     * fichier. Une adresse illisible l'efface aussitôt.
+     */
+    public fun keepRendered(address: String, mimeType: String, release: () -> Unit) {
+        if (!isAvailable || !KernelKeepAddress.isOnDevice(address)) return release()
+        keeping.keep(listOf(KernelKeepRequest(url = address, source = KernelKeepSource.PUBLICATION, mimeType = mimeType, release = release)))
+    }
+
     public fun choose(choice: PublicationKernelKeep.Choice) {
         val keep = asking ?: return
         asking = null

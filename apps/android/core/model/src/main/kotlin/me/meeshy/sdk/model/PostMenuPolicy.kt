@@ -19,6 +19,7 @@ enum class PostMenuEntry {
     NearHere,
     DisableComments,
     EnableComments,
+    AllowKeeping,
     Report,
     Delete,
     RetrySend,
@@ -55,6 +56,8 @@ data class PostMenuContext(
     val canToggleComments: Boolean = false,
     /** Les médias du contenu peuvent entrer dans le Kernel du lecteur (#24654) : le verbe suit « Enregistrer le média ». */
     val canKeepInKernel: Boolean = false,
+    /** C'est mon œuvre composée : son menu porte la coche « Autoriser à garder dans le Kernel » (#22821). */
+    val canAllowKeeping: Boolean = false,
 )
 
 /**
@@ -105,6 +108,7 @@ object PostMenuPolicy {
         if (ctx.canToggleComments && PostCommentSettings.mayToggle(ctx.isAuthor, ctx.viewerRole)) {
             add(if (ctx.commentsDisabled) PostMenuEntry.EnableComments else PostMenuEntry.DisableComments)
         }
+        if (ctx.isAuthor && ctx.canAllowKeeping) add(PostMenuEntry.AllowKeeping)
         if (!ctx.isAuthor) add(PostMenuEntry.Report)
         if (ctx.isAuthor) add(PostMenuEntry.Delete)
     }

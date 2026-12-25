@@ -444,6 +444,8 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="publication_keeping_allow">Allow keeping in the Kernel</string>
+    <string name="publication_keeping_error">Couldn’t change this permission</string>
     <string name="pull_refresh_armed">Release to refresh</string>
     <string name="pull_refresh_done">Refreshed</string>
     <string name="pull_refresh_refreshing">Refreshing</string>

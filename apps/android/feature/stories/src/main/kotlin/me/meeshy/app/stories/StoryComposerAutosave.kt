@@ -451,6 +451,7 @@ fun StoryComposerDraft.annotations(): StoryDraftAnnotations = StoryDraftAnnotati
     mediaCaption = mediaCaption,
     allowSoundExtraction = allowSoundExtraction,
     commentsDisabled = commentsDisabled,
+    allowKeeping = allowKeeping,
 )
 
 /** The draft with [annotations] put back (restore, reopening). */
@@ -460,4 +461,5 @@ fun StoryComposerDraft.withAnnotations(annotations: StoryDraftAnnotations): Stor
     mediaCaption = annotations.mediaCaption,
     allowSoundExtraction = annotations.allowSoundExtraction,
     commentsDisabled = annotations.commentsDisabled,
+    allowKeeping = annotations.allowKeeping,
 )

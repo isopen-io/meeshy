@@ -10,6 +10,8 @@ import me.meeshy.sdk.model.ApiPostMedia
 import me.meeshy.sdk.model.fullscreen.MediaChromeBackdrop
 import me.meeshy.sdk.model.displayContent
 import me.meeshy.sdk.model.isTranslated
+import me.meeshy.sdk.model.PublicationKeepingPermission
+import me.meeshy.sdk.model.renderedKeepWork
 import me.meeshy.sdk.model.PublicationKernelKeep
 import me.meeshy.sdk.model.ReelMediaLayout
 import me.meeshy.sdk.model.FeedMedia
@@ -78,6 +80,11 @@ data class ReelPresentation(
     val commentsClosed: Boolean = false,
     /** Ce que le réel laisse entrer dans le Kernel de ce lecteur (#24654), et le média qu'il montre quand il n'y en a qu'un à l'image. */
     val kernelKeep: PublicationKernelKeep? = null,
+    /** Mon œuvre composée porte la coche « Autoriser à garder dans le Kernel » (#22821), avec l'état servi. */
+    val offersKeepingPermission: Boolean = false,
+    val allowsKeeping: Boolean = false,
+    /** L'auteur laisse garder le RENDU : l'offre quand les fichiers ne se gardent pas. */
+    val keepsRendered: Boolean = false,
 ) {
     /** Le réel après un geste sur ses commentaires : la fermeture héritée de la source reste. */
     fun withCommentsDisabled(disabled: Boolean): ReelPresentation =
@@ -157,6 +164,9 @@ object ReelBuilder {
                     backdrop = post.media.orEmpty().sortedBy { it.order ?: Int.MAX_VALUE }.firstNotNullOfOrNull { MediaChromeBackdrop.postMedia(it) },
                     commentsDisabled = post.commentsDisabled,
                     commentsClosed = post.commentsClosed,
+                    offersKeepingPermission = PublicationKeepingPermission.isOffered(post, viewerId),
+                    allowsKeeping = post.allowKeeping,
+                    keepsRendered = post.renderedKeepWork != null,
                     kernelKeep = PublicationKernelKeep.of(post, viewerId, resolve)?.showing(video?.id),
                 )
             }

@@ -110,7 +110,9 @@ fun StoryViewerScreen(
     )
     val cardImager = LocalPostCardImager.current
     val imager: (() -> Unit)? = cardImager?.let { open -> { storyImagerRequest(currentItem, slide, state, videoExport)?.let(open) } }
+    val keepRender = rememberRenderedKernelKeep()
     val actions = rememberStoryViewerActions(
+        keepRendered = { videoExport.renderWhole(onRendered = keepRender) },
         imager = imager,
         state = state,
         currentItem = currentItem,

@@ -223,7 +223,7 @@ class KernelKeepCoordinator @Inject constructor(
      * un second appui pendant ce temps est sans effet (comme iOS, `guard !isProcessing`), et l'indicateur le montre.
      */
     override fun keep(requests: List<KernelKeepRequest>) {
-        prepare(requests, fetcher::fetch)
+        if (!prepare(requests, fetcher::fetch)) requests.forEach { it.release() }
     }
 
     /**
@@ -249,7 +249,10 @@ class KernelKeepCoordinator @Inject constructor(
         }
         preparation = job
         if (account.current() != owner) job.cancel()
-        job.invokeOnCompletion { preparing.value = false }
+        job.invokeOnCompletion {
+            requests.forEach { it.release() }
+            preparing.value = false
+        }
         return true
     }
 

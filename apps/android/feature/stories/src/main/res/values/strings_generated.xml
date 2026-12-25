@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">From Files</string>
     <string name="composer_media_from_library">Photo Library</string>
     <string name="composer_more_addSlide">Add a slide</string>
+    <string name="composer_more_allowKeeping">Allow keeping in the Kernel</string>
     <string name="composer_more_background">Background</string>
     <string name="composer_more_clear_all">Clear all</string>
     <string name="composer_more_legend">Caption</string>

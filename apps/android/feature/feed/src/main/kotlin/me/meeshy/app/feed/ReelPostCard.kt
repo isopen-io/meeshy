@@ -175,6 +175,7 @@ internal fun ReelPostCard(
                 commentsDisabled = post.commentsDisabled,
                 onToggleComments = onToggleComments,
                 kernelKeep = post.kernelKeep,
+                keeping = post.keeping,
             )
         }
     }

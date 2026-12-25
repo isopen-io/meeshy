@@ -123,4 +123,12 @@ class ReelPlayerLawsTest {
         assertThat(menu.indexOf(ReelMenu.Action.KEEP_IN_KERNEL)).isEqualTo(menu.indexOf(ReelMenu.Action.EXPORT) + 1)
         assertThat(ReelMenu.actions(isOwn = false, hasText = true, exportable = true)).doesNotContain(ReelMenu.Action.KEEP_IN_KERNEL)
     }
+
+    @Test
+    fun `autoriser la garde du rendu ne s offre que sur son propre reel, avant la suppression`() {
+        val mine = ReelMenu.actions(isOwn = true, hasText = false, canAllowKeeping = true)
+        assertThat(mine.takeLast(2)).containsExactly(ReelMenu.Action.ALLOW_KEEPING, ReelMenu.Action.DELETE).inOrder()
+        assertThat(ReelMenu.actions(isOwn = true, hasText = false)).doesNotContain(ReelMenu.Action.ALLOW_KEEPING)
+        assertThat(ReelMenu.actions(isOwn = false, hasText = false, canAllowKeeping = true)).doesNotContain(ReelMenu.Action.ALLOW_KEEPING)
+    }
 }

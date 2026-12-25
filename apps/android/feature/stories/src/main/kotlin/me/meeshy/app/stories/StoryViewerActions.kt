@@ -14,6 +14,8 @@ import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.sdk.model.story.StoryOptionsMenuEntry
 import me.meeshy.sdk.model.story.StoryTranscriptState
 import me.meeshy.feature.stories.R
+import me.meeshy.ui.component.kernel.KeepingPermissionControl
+import me.meeshy.ui.component.kernel.rememberKeepingPermission
 import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -43,6 +45,8 @@ internal class StoryViewerActions(
 internal class StoryMenuEntryAction(
     @StringRes val labelRes: Int,
     val icon: ImageVector,
+    /** `null` : une action ; sinon une coche, allumée ou éteinte. */
+    val checked: Boolean? = null,
     val onClick: () -> Unit,
 )
 
@@ -62,11 +66,13 @@ internal fun rememberStoryViewerActions(
     onEditStory: ((String) -> Unit)?,
     onComposeStory: ((String) -> Unit)?,
     imager: (() -> Unit)? = null,
+    keepRendered: (() -> Unit)? = null,
 ): StoryViewerActions {
     val shareLauncher = LocalShareLauncher.current
     val context = LocalContext.current
     val shareOut = rememberContentShareOut()
     val keeper = rememberPublicationKernelKeeper()
+    val permission = rememberKeepingPermission(state.currentStoryId.orEmpty(), state.allowsKeeping, offered = state.offersKeepingPermission && state.currentStoryId != null)
 
     fun storyCard(): ShareCard? = state.currentStoryId?.let { storyId ->
         ShareCards.story(
@@ -105,12 +111,29 @@ internal fun rememberStoryViewerActions(
             put(StoryOptionsMenuEntry.Fullscreen, fullscreenMenuEntry(fullscreen, haptics))
             if (StoryTranscriptState.isAvailable(currentItem?.storyEffects)) put(StoryOptionsMenuEntry.Transcript, transcriptMenuEntry(chrome, haptics))
             imager?.let { put(StoryOptionsMenuEntry.Imager, imagerMenuEntry(it, haptics)) }
-            state.kernelKeep?.takeIf(keeper::offers)?.let { keep -> put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics) { keeper.tap(keep) }) }
+            val files = state.kernelKeep?.takeIf(keeper::offers)
+            when {
+                files != null -> put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics) { keeper.tap(files) })
+                keepRendered != null && state.keepsRendered && keeper.offersRendered -> put(StoryOptionsMenuEntry.KeepInKernel, kernelKeepMenuEntry(haptics, keepRendered))
+            }
+            permission?.let { put(StoryOptionsMenuEntry.AllowKeeping, keepingPermissionMenuEntry(it, haptics)) }
         },
     )
 }
 
-/** « Ajouter au Kernel » : les médias bruts de MA story ; son texte et ses effets restent sur le serveur. */
+/** « Autoriser à garder dans le Kernel » : une coche, l'état écrit d'abord par le geste. */
+private fun keepingPermissionMenuEntry(permission: KeepingPermissionControl, haptics: MeeshyHaptics): StoryMenuEntryAction =
+    StoryMenuEntryAction(
+        labelRes = me.meeshy.ui.R.string.publication_keeping_allow,
+        icon = MeeshyIcons.Lock,
+        checked = permission.isAllowed,
+        onClick = {
+            haptics.light()
+            permission.toggle()
+        },
+    )
+
+/** « Ajouter au Kernel » : les médias bruts de MA story, ou le rendu de celle d'un autre quand il le permet. */
 private fun kernelKeepMenuEntry(haptics: MeeshyHaptics, keep: () -> Unit): StoryMenuEntryAction =
     StoryMenuEntryAction(
         labelRes = me.meeshy.ui.R.string.viewer_keep_in_kernel,
