@@ -265,7 +265,10 @@ final class KernelBackgroundKeep {
     /// La feuille d'un nouvel essai s'est fermée sans avoir gardé : le doute reste entier, et se redit.
     func giveBack(_ parcel: KernelKeptParcel, to account: String?) {
         guard parcel.draft.mayBeKept else { return }
-        guard let account, owner() == account else { return parcel.draft.discard() }
+        guard let account, owner() == account else {
+            parcel.draft.discard()
+            return
+        }
         offerAgain(parcel, saying: KernelKeptCopy.maybeKept)
     }
 
