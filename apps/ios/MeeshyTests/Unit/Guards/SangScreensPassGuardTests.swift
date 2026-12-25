@@ -188,8 +188,10 @@ final class SangScreensPassGuardTests: XCTestCase {
         let viewer = Self.source("Kernel/KernelViewerView.swift")
         XCTAssertTrue(viewer.contains("MeeshyMediaTransferControl("))
         XCTAssertFalse(viewer.contains("ProgressView()"), "la lecture se dit par l'anneau du kit")
-        XCTAssertEqual(viewer.components(separatedBy: "\"kernel.close\"").count - 1, 1,
-                       "« Fermer » ne vit que dans la barre")
+        XCTAssertEqual(viewer.components(separatedBy: "defaultValue: \"Fermer\")) { dismiss() }").count - 1, 1,
+                       "un seul « Fermer » quitte la visionneuse : celui de la barre")
+        XCTAssertEqual(viewer.components(separatedBy: "\"kernel.close\"").count - 1, 2,
+                       "le second ne ferme que l'alerte")
         XCTAssertTrue(viewer.contains("KernelPrivacyShield()"))
         XCTAssertFalse(Self.source("Kernel/SourcesSheet.swift").contains("MeeshyProgressRing("))
     }

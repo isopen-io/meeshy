@@ -52,7 +52,6 @@ function monter() {
     conversation: {
       findUnique: jest.fn<any>().mockResolvedValue({
         id: CONV_ID, title: 'Groupe', type: 'group', isActive: true, closedAt: null,
-        participants: [{ id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo', user: { id: ACTOR, username: 'demo', role: 'USER' } }],
       }),
       update: jest.fn<any>().mockResolvedValue(undefined),
       // #14659 — une conversation démarrée : l'avis part à la room.
@@ -60,6 +59,7 @@ function monter() {
     },
     user: { findMany: jest.fn<any>().mockResolvedValue([]), findUnique: jest.fn<any>().mockResolvedValue(bob), findFirst: jest.fn<any>().mockResolvedValue(bob) },
     participant: {
+      findFirst: jest.fn<any>(async (args: any) => (args.where.userId === ACTOR ? { id: 'p-actor', userId: ACTOR, role: 'admin', displayName: 'Demo' } : null)),
       findMany: jest.fn<any>().mockResolvedValue([]),
       create: jest.fn<any>().mockResolvedValue({ id: 'p-bob', userId: BOB, displayName: 'Bob', user: bob }),
       // #4557 — l'invitation relit la ligne écrite par l'admission partagée.
@@ -110,7 +110,7 @@ describe('#7593 — inviter un membre écrit « Demo a ajouté Bob »', () => {
   it("la lecture de l'inviteur demande son nom affiché", async () => {
     const { route, reply, request, prisma } = monter();
     await route.handler(request, reply);
-    const select = prisma.conversation.findUnique.mock.calls[0][0].include.participants.select;
-    expect(select.displayName).toBe(true);
+    const read = prisma.participant.findFirst.mock.calls.find(([args]: any) => args.where.userId === ACTOR)![0] as any;
+    expect(read.select.displayName).toBe(true);
   });
 });

@@ -113,6 +113,14 @@ describe('noteMessageInteractions', () => {
     expect(days).toHaveLength(0);
   });
 
+  // #26473 — chaque message d'un groupe relisait tous ses membres ; hors du tête-à-tête, seule la ligne de l'expéditeur sert.
+  it.each(['group', 'community', 'public', 'broadcast'])('dans une conversation « %s », ne lit que la ligne de l’expéditeur', async (type) => {
+    const store = setup({ type, participants: participants(ME, PEER, THIRD) });
+    const days = await run(store, { replyToAuthorUserId: PEER, mentionedUserIds: [THIRD] });
+    expect(days.map((d) => d.userHighId)).toEqual([PEER, THIRD]);
+    expect(store.participantReads.map((read) => read.where)).toEqual([{ conversationId: 'cv1', isActive: true, type: 'user', userId: ME }]);
+  });
+
   it('une conversation introuvable ne casse rien', async () => {
     const store = pairInteractionStore();
     expect(await run(store as never)).toHaveLength(0);

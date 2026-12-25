@@ -161,53 +161,27 @@ export function registerInviteRoute(
       const { userId } = request.body as { userId: string };
       const inviterId = authContext.userId;
 
-      // Vérifier que la conversation existe
-      const conversation = await fastify.prisma.conversation.findUnique({
-        where: { id: conversationId },
-        include: {
-          participants: {
-            // #20104 — la PARTICIPATION VIVANTE, et dans la CLAUSE : c'est le
-            // seul endroit qu'un balayage de source sait lire (#20050). Cette
-            // liste a UN consommateur dans cette route — la porte de l'inviteur
-            // vingt lignes plus bas — et un membre actif-et-banni la franchissait,
-            // faisant entrer qui il veut dans une conversation dont il est exclu ;
-            // « inviter » écrit ici un `Participant` immédiatement ACTIF.
-            //
-            // L'inventaire du cliquet d'audiences classait ce site
-            // « porte-sur-un-sur-ensemble » en interdisant de resserrer, au motif
-            // que « la même lecture tient `newMemberRefusal`, un refus par
-            // égalité exacte ». **Mesuré faux** : `newMemberRefusal` ne lit que
-            // `type` et `encryptionMode` (`conversations/newMemberAdmission.ts`)
-            // — le tête-à-tête chiffré de #16188 se tient par `isEndToEndDirect`,
-            // qui ne compte personne. Et `resolveConversationEntry` relit ses
-            // propres lignes avec leur `bannedAt` ; `isConversationClosed` ne lit
-            // que des colonnes de la conversation. Aucun refus ne dépend du
-            // sur-ensemble ici, donc rien n'oblige à juger la loi en code.
-            where: { ...PARTICIPATION_VIVANTE, type: 'user' },
-            select: {
-              id: true,
-              userId: true,
-              role: true,
-              // #7593 — l'inviteur est l'ACTEUR de l'avis : « Demo a ajouté X ».
-              displayName: true,
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  role: true
-                }
-              }
-            }
-          }
-        }
-      });
+      // La conversation, et la SEULE ligne de l'inviteur : la liste des membres
+      // chargée ici, compte compris, ne servait qu'à le retrouver, et son coût
+      // croît comme le carré de l'effectif (#26473).
+      const [conversation, inviterMember] = await Promise.all([
+        fastify.prisma.conversation.findUnique({ where: { id: conversationId } }),
+        // #20104 — la PARTICIPATION VIVANTE, et dans la CLAUSE : c'est le seul
+        // endroit qu'un balayage de source sait lire (#20050). Cette lecture est
+        // une PORTE : « inviter » écrit ici un `Participant` immédiatement ACTIF,
+        // qu'un membre exclu de la conversation ne doit pas pouvoir faire entrer.
+        fastify.prisma.participant.findFirst({
+          where: { conversationId, userId: inviterId, ...PARTICIPATION_VIVANTE, type: 'user' },
+          // #7593 — l'inviteur est l'ACTEUR de l'avis : « Demo a ajouté X ».
+          select: { id: true, userId: true, role: true, displayName: true },
+        }),
+      ]);
 
       if (!conversation) {
         return refuserCommeIntrouvable(reply);
       }
 
       // Vérifier que l'inviteur est membre de la conversation
-      const inviterMember = conversation.participants.find(m => m.userId === inviterId);
       if (!inviterMember) {
         return sendForbidden(reply, 'Vous n\'êtes pas membre de cette conversation');
       }
