@@ -863,8 +863,7 @@ describe('DELETE /notifications/:id', () => {
 // DELETE /notifications/test/clear-all and POST /notifications/test/create
 // were reachable by any authenticated USER (no admin/ownership check) and let
 // any account wipe every notification in the system or spoof a notification
-// to an arbitrary recipientUserId. The sanctioned, admin-gated equivalent is
-// DELETE /notifications/admin/clear-all below.
+// to an arbitrary recipientUserId.
 
 describe('removed debug notification routes', () => {
   it('no longer registers DELETE /notifications/test/clear-all', () => {
@@ -912,60 +911,20 @@ describe('DELETE /notifications/read', () => {
 });
 
 // ─── DELETE /notifications/admin/clear-all ───────────────────────────────────
+//
+// Aucun client ne l'appelle, et personne n'y a jamais été admis : le rang qu'elle
+// lisait n'est pas porté par la requête. Elle reste fermée, quel que soit ce rang (#26481).
 
-describe('DELETE /notifications/admin/clear-all', () => {
+describe('DELETE /notifications/admin/clear-all reste fermée', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('clears all notifications for ADMIN user', async () => {
+  it.each(['BIGBOSS', 'ADMIN', 'MODERATOR', 'USER', undefined])('le rang %s est refusé, aucune notification ne s’efface', async (role) => {
     const { fastify, pr, reply } = setup();
     const route = getRoute(fastify, 'DELETE', 'admin/clear-all');
-    pr.notification.deleteMany.mockResolvedValue({ count: 99 });
 
-    const req = makeRequest({ user: { userId: USER_ID, role: 'ADMIN' } });
-    await route.handler(req, reply);
-
-    expect(mockSendSuccess).toHaveBeenCalledWith(reply, { deletedCount: 99 });
-  });
-
-  it('clears all notifications for BIGBOSS user', async () => {
-    const { fastify, pr, reply } = setup();
-    const route = getRoute(fastify, 'DELETE', 'admin/clear-all');
-    pr.notification.deleteMany.mockResolvedValue({ count: 10 });
-
-    const req = makeRequest({ user: { userId: USER_ID, role: 'BIGBOSS' } });
-    await route.handler(req, reply);
-
-    expect(mockSendSuccess).toHaveBeenCalledWith(reply, { deletedCount: 10 });
-  });
-
-  it('returns 403 for non-admin USER role', async () => {
-    const { fastify, reply } = setup();
-    const route = getRoute(fastify, 'DELETE', 'admin/clear-all');
-
-    const req = makeRequest({ user: { userId: USER_ID, role: 'USER' } });
-    await route.handler(req, reply);
+    await route.handler(makeRequest({ user: { userId: USER_ID, role } }), reply);
 
     expect(mockSendForbidden).toHaveBeenCalledWith(reply, expect.any(String));
-  });
-
-  it('returns 403 for MODERATOR role', async () => {
-    const { fastify, reply } = setup();
-    const route = getRoute(fastify, 'DELETE', 'admin/clear-all');
-
-    const req = makeRequest({ user: { userId: USER_ID, role: 'MODERATOR' } });
-    await route.handler(req, reply);
-
-    expect(mockSendForbidden).toHaveBeenCalledWith(reply, expect.any(String));
-  });
-
-  it('returns 500 on DB error', async () => {
-    const { fastify, pr, reply } = setup();
-    const route = getRoute(fastify, 'DELETE', 'admin/clear-all');
-    pr.notification.deleteMany.mockRejectedValue(new Error('DB error'));
-
-    const req = makeRequest({ user: { userId: USER_ID, role: 'ADMIN' } });
-    await route.handler(req, reply);
-
-    expect(mockSendInternalError).toHaveBeenCalledWith(reply, expect.any(String));
+    expect(pr.notification.deleteMany).not.toHaveBeenCalled();
   });
 });
