@@ -354,7 +354,6 @@ export async function recordEngagementBatch(
   batchStanding: AnalyticsStanding = 'not_granted',
 ): Promise<number> {
   const { prisma } = deps;
-  const capped = sessions.slice(0, 50);
   // Le MÊME filtre d'audience que `recordView`, résolu au plus une fois par lot,
   // à la première session (un lot vide n'en coûte aucune) : une session sur un
   // post que le lecteur ne peut pas voir ne crédite rien et n'écrit rien —
@@ -364,7 +363,7 @@ export async function recordEngagementBatch(
   const audienceOf = () => (visibilityFilter ??= deps.visibilityFilter(userId));
   let recorded = 0;
 
-  for (const s of capped) {
+  for (const s of sessions) {
     try {
       const post = await readableEngagementTarget(deps, s.postId, userId, audienceOf);
       if (!post) continue; // skip-and-continue: supprimé, hors audience ou inconnu — même porte

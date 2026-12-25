@@ -12,6 +12,7 @@ import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import { PostService } from '../services/PostService';
 import { postCounterWritesOf } from './helpers/posts-counter-writes';
 import { noBlockUserDelegate } from './helpers/separation-double';
+import { SOCIAL_EVENTS_BATCH_CAP } from '../routes/social/eventsSchemas';
 
 const POST_A = '507f1f77bcf86cd799439011';
 const POST_B = '507f1f77bcf86cd799439012';
@@ -105,6 +106,15 @@ describe('PostService.recordEngagementBatch — ingestion', () => {
       sessionId: '11111111-1111-1111-1111-111111111111',
       userId: 'u1',
     });
+  });
+
+  // #26475 — la borne est à la PORTE (200 événements) : en recouper une seconde ici, plus basse et muette, perdait le reste du lot.
+  it('range toutes les sessions que la porte a acceptées, jusqu’à la dernière', async () => {
+    const sent = Array.from({ length: SOCIAL_EVENTS_BATCH_CAP }, (_, n) =>
+      mkSession({ sessionId: `11111111-1111-1111-1111-${String(n).padStart(12, '0')}` }));
+
+    expect(await service.recordEngagementBatch(sent, 'u1', 'granted')).toBe(sent.length);
+    expect(prisma.postEngagement.upsert.mock.calls.map((_, i) => upsertArg(i).where.sessionId)).toEqual(sent.map((s) => s.sessionId));
   });
 
   it('une session de lecture a une durée de conservation : 25 mois (760 jours) par défaut (décision porteur, #10510)', async () => {
