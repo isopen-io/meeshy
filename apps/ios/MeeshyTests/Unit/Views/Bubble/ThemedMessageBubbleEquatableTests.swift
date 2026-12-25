@@ -73,6 +73,21 @@ final class ThemedMessageBubbleEquatableTests: XCTestCase {
         XCTAssertNotEqual(a, b)
     }
 
+    /// #26424 — la marque de traduction d'une suite change de porteur quand un voisin arrive, part ou devient
+    /// traduisible : rien d'autre ne bouge sur la bulle, et elle doit pourtant se redessiner.
+    func test_carriesGroupLanguageFlagsChange_invalidates() {
+        var carrier = makeBubble()
+        carrier.carriesGroupLanguageFlags = true
+        var member = makeBubble()
+        member.carriesGroupLanguageFlags = false
+
+        XCTAssertNotEqual(carrier, member)
+    }
+
+    func test_carriesGroupLanguageFlags_outsideTheThread_theBubbleCarriesItsOwnAction() {
+        XCTAssertTrue(makeBubble().carriesGroupLanguageFlags)
+    }
+
     // MARK: - User-level prefs (settings flips that don't touch the message)
 
     func test_translationOfferChange_invalidates() {
