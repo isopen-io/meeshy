@@ -50,6 +50,16 @@ const CREATED_COMMENT_SELECT = {
   author: { select: postAuthorSelect },
 } as const;
 
+type ReplyAuthor = { readonly id: string; readonly authorId: string };
+
+/** `parentId` absent : ce geste n'a rien décompté, le client n'a rien à refléter. */
+export type CommentRemoval = {
+  readonly success: true;
+  readonly postId: string;
+  readonly deletedCommentIds: string[];
+  readonly parentId?: string | null;
+};
+
 export class PostCommentService {
   private readonly trackingLinkService: TrackingLinkService;
 
@@ -617,7 +627,7 @@ export class PostCommentService {
     // (`canModerateContent`, hiérarchie), et la reprise des crédits suit la règle
     // `removalReclaimsAuthorCredits` sous modération.
     options: { readonly byModeration?: boolean } = {},
-  ) {
+  ): Promise<CommentRemoval | null> {
     const byModeration = options.byModeration === true;
     const comment = await this.prisma.postComment.findFirst({
       where: { id: commentId, deletedAt: NOT_DELETED },
@@ -635,44 +645,34 @@ export class PostCommentService {
     // `getReplies` is never called for them — and (b) permanently over-count
     // `commentCount` by the number of surviving descendants. Collect the subtree
     // breadth-first and remove it atomically-in-count.
-    const descendantIds: string[] = [];
-    const descendantAuthors: Array<{ readonly id: string; readonly authorId: string }> = [];
-    let frontier = [commentId];
-    while (frontier.length > 0) {
-      const children = await this.prisma.postComment.findMany({
-        where: { parentId: { in: frontier }, deletedAt: NOT_DELETED },
-        select: { id: true, authorId: true },
-      });
-      if (children.length === 0) break;
-      const childIds = children.map((c) => c.id);
-      descendantIds.push(...childIds);
-      descendantAuthors.push(...children);
-      frontier = childIds;
-    }
+    const descendants = await this.liveRepliesUnder([commentId]);
 
     // La liste est calculée UNE fois et sert partout : soft-delete, décompte,
     // retrait des notifications, et — rendue à l'appelant — annonce Socket.IO.
     // Une seconde dérivation dériverait : après le soft-delete, la reconstruire
     // demanderait de relire des lignes que `NOT_DELETED` masque désormais.
-    const deletedCommentIds = [commentId, ...descendantIds];
+    const deletedCommentIds = [commentId, ...descendants.map(({ id }) => id)];
 
-    const deletedAt = new Date();
-    await this.prisma.postComment.updateMany({
-      where: { id: { in: deletedCommentIds } },
-      data: { deletedAt },
-    });
+    const removedCount = await this.markRemoved(deletedCommentIds);
+    // Un autre retrait du même commentaire est passé pendant la lecture : lui
+    // seul compte, reprend et retire les notifications. L'auteur obtient ce
+    // qu'il demandait — la réponse d'un rejeu, sans `parentId` à décompter — ;
+    // un modérateur n'a rien retiré, et son geste ne se consigne pas.
+    if (removedCount === 0) {
+      return byModeration ? null : { success: true as const, postId: comment.postId, deletedCommentIds: [commentId] };
+    }
 
     // Ce que chaque commentaire retiré a rapporté à SON auteur se reprend
     // selon `removalReclaimsAuthorCredits` (#9584) : la cible, retirée par son
     // auteur, oui ; les réponses des AUTRES qu'elle emporte, non. Une
     // suppression rejouée ne reprend rien.
-    [{ id: commentId, authorId: comment.authorId }, ...descendantAuthors]
+    [{ id: commentId, authorId: comment.authorId }, ...descendants]
       .filter(({ authorId }) => removalReclaimsAuthorCredits({ removedBy: userId, authorId, byModeration }))
       .forEach(({ id, authorId }) => reclaimContentCredits(this.prisma, authorId, creditSource.comment(id), this.engagement));
 
     await this.prisma.post.update({
       where: { id: comment.postId },
-      data: { commentCount: { decrement: 1 + descendantIds.length } },
+      data: { commentCount: { decrement: removedCount } },
     });
 
     // Only the direct parent's `replyCount` moves: it counts direct children, and
@@ -721,6 +721,29 @@ export class PostCommentService {
       deletedCommentIds,
       parentId: comment.parentId ?? null,
     };
+  }
+
+  /** Les réponses vivantes sous ces commentaires, à toute profondeur, niveau par niveau. */
+  private async liveRepliesUnder(parentIds: string[]): Promise<readonly ReplyAuthor[]> {
+    const replies = await this.prisma.postComment.findMany({
+      where: { parentId: { in: parentIds }, deletedAt: NOT_DELETED },
+      select: { id: true, authorId: true },
+    });
+    if (replies.length === 0) return [];
+    return [...replies, ...(await this.liveRepliesUnder(replies.map(({ id }) => id)))];
+  }
+
+  /**
+   * Retire la cible puis ses réponses, et rend combien de lignes CE geste a
+   * retirées : 0 quand un autre a déjà retiré la cible. La condition est dans
+   * l'écriture, donc de plusieurs retraits simultanés un seul compte une ligne.
+   */
+  private async markRemoved([target, ...replies]: readonly string[]): Promise<number> {
+    const data = { deletedAt: new Date() };
+    const claimed = await this.prisma.postComment.updateMany({ where: { id: target, deletedAt: NOT_DELETED }, data });
+    if (claimed.count === 0 || replies.length === 0) return claimed.count;
+    const swept = await this.prisma.postComment.updateMany({ where: { id: { in: replies }, deletedAt: NOT_DELETED }, data });
+    return claimed.count + swept.count;
   }
 
   async likeComment(commentId: string, userId: string, emoji: string = '❤️') {
