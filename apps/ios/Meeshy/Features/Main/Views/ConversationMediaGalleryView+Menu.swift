@@ -322,7 +322,7 @@ extension ConversationMediaGalleryView {
             suggestedFileName: attachment.originalName.isEmpty ? nil : attachment.originalName,
             attachmentId: attachment.id.isEmpty ? nil : attachment.id,
             mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType
-        )
+        ).from(senderInfoMap[attachment.id]?.senderName, at: senderInfoMap[attachment.id]?.sentAt)
     }
 
     // MARK: - Ce que le menu DIT

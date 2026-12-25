@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRun
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -35,11 +36,12 @@ class KernelKeepViewModel @Inject constructor(
     private val foreground: KernelForeground,
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
-    private val deposits: KernelBackgroundDeposit,
+    private val retries: KernelKeepRetries,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
+    private val position: KernelPositionSource = KernelPositionSource { null },
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -87,7 +89,7 @@ class KernelKeepViewModel @Inject constructor(
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
         if (isLeaving) return
-        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false)
+        val vault = KernelVault(service, client, appScope, clock = clock::now, depositPins = pins.of(batch?.owner), isPanel = false, lastPosition = position::lastKnown)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
@@ -112,7 +114,7 @@ class KernelKeepViewModel @Inject constructor(
         if (rest.size == items.value.size) return false
         if (rest.isEmpty()) return true
         mutableItems.value = rest
-        deposits.discard(listOf(item))
+        retries.discard(listOf(item), batch?.owner)
         return false
     }
 
@@ -125,7 +127,7 @@ class KernelKeepViewModel @Inject constructor(
         if (isHandedOff || isLeaving || !isMine) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, retry = coordinator.resumer)
+        background.keep(items.value, from = 0, vault = vault, owner = batch?.owner, retry = coordinator.resumerFor(batch?.owner))
         return true
     }
 
@@ -139,7 +141,7 @@ class KernelKeepViewModel @Inject constructor(
 
     suspend fun destroy(accountPassword: String): Boolean = mine?.destroy(accountPassword) ?: false
 
-    suspend fun create(code: String): KernelCreateOutcome = mine?.create(code) ?: KernelCreateOutcome.FAILED
+    suspend fun create(code: String, kind: KernelCodeKind? = null): KernelCreateOutcome = mine?.create(code, kind) ?: KernelCreateOutcome.FAILED
 
     /**
      * Ouvrir pour GARDER ne précharge pas les Récents : on ne parcourt rien (`kernelUnlockIsForKeeping` d'iOS). Un code
@@ -165,7 +167,7 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) deposits.discard(items.value)
+        if (!isHandedOff) retries.giveBack(items.value, batch?.owner, coordinator.resumerFor(batch?.owner))
         coordinator.sheetClosed()
         super.onCleared()
     }

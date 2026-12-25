@@ -38,8 +38,17 @@ class SessionKernelKeepAccount @Inject constructor(private val session: SessionR
 interface KernelKeepAnnouncing {
     fun kept(items: List<KernelIncoming>)
 
-    /** [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). [failed] : les noms de ce qui n'est pas gardé. */
-    fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit)
+    /**
+     * [problem] : ce que le coffre a refusé ; `null` — on est SORTI du Kernel (arrière-plan, verrouillage ailleurs). [failed] :
+     * les noms de ce qui n'est pas gardé. [forget] : le nouvel essai s'en est allé sans être demandé, rien ne le redemandera.
+     */
+    fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit = {}, retry: () -> Unit)
+
+    /** La validation est partie, sa réponse s'est perdue : [doubtful] est peut-être gardé, et [retry] ne le gardera pas deux fois. */
+    fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit = {}, retry: () -> Unit)
+
+    /** On renonce à ce qui est peut-être gardé : seul le Kernel, ouvert, le dira. */
+    fun unconfirmed()
 
     /** [retry] relance la garde sur les MÊMES requêtes ; seul un média injoignable l'offre. [name] : celui du média refusé, s'il en a un. */
     fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit)
@@ -59,6 +68,7 @@ interface KernelKeepAnnouncing {
 class KernelBackgroundKeep @Inject constructor(
     private val account: KernelKeepAccount,
     private val announcer: KernelKeepAnnouncing,
+    private val retries: KernelKeepRetries,
     private val stateEvents: KernelStateEvents,
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
@@ -84,17 +94,17 @@ class KernelBackgroundKeep @Inject constructor(
     fun holds(vault: KernelVault): Boolean = synchronized(lock) { runs.containsKey(vault) }
 
     /**
-     * Garde [items] à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
+     * Garde [items], demandés par [owner], à partir de [from] sous [vault], déjà lisible. Un coffre déjà en garde n'en reçoit pas une seconde.
      * [retry] rouvre la feuille sur ce qui reste, sous les MÊMES instances. Appelée sur le fil principal. La garde démarre
      * atomiquement : coupée avant même sa première instruction (l'app passe en arrière-plan aussitôt), elle passe quand
      * même par sa fin — elle sort du Kernel, le dit, et rend le coffre.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, retry: (List<KernelIncoming>) -> Unit): Job {
+    fun keep(items: List<KernelIncoming>, from: Int, vault: KernelVault, owner: String?, retry: (List<KernelIncoming>) -> Unit): Job {
         watchForeground()
         val run = synchronized(lock) {
             runs[vault]?.job?.let { return it }
-            Run(account.current()).also { runs[vault] = it }
+            Run(owner).also { runs[vault] = it }
         }
         vault.narrowKeys(items.map { it.category }.toSet())
         vault.clearError()
@@ -102,7 +112,7 @@ class KernelBackgroundKeep @Inject constructor(
             var kept = from
             try {
                 KernelKeepRun.resume(items, from) { item ->
-                    isActive && vault.library.add(item).also { added -> if (added) kept++ }
+                    isActive && account.current() == owner && vault.library.add(item).also { added -> if (added) kept++ }
                 }
                 vault.deposits.settled()
             } finally {
@@ -155,10 +165,6 @@ class KernelBackgroundKeep @Inject constructor(
         val rest = items.drop(kept)
         if (run.silenced || account.current() != run.owner) return KernelKeepRun.discard(rest)
         if (rest.isEmpty()) return announcer.kept(items)
-        val owner = run.owner
-        announcer.stopped(problem, kept, items.size, rest.map { it.name }) {
-            // Ces médias sont à un compte : un autre ne les reçoit pas (#26073).
-            if (account.current() == owner) retry(rest) else KernelKeepRun.discard(rest)
-        }
+        retries.offer(rest, run.owner, problem, kept, items.size, retry)
     }
 }

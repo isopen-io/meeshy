@@ -25,7 +25,7 @@ class KernelVaultLawsTest {
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.ACTIVE, ready = true, consecutiveFailures = 2), isOpen = false, now = now))
             .isEqualTo(KernelPhase.Locked(KernelLockInfo(failures = 2, attemptsBeforeNextConsequence = 0, nextConsequenceIsDestroy = false, nextPauseMs = 0, nextFailureDestroys = false)))
         assertThat(KernelPhases.phase(KernelStatus(KernelStatus.State.DESTROYED, reason = "FAILURES"), isOpen = false, now = now))
-            .isEqualTo(KernelPhase.Destroyed(atEpochMs = null, byFailures = true))
+            .isEqualTo(KernelPhase.Destroyed(atEpochMs = null, cause = KernelDestroyCause.FAILURES))
     }
 
     @Test
@@ -104,9 +104,26 @@ class KernelVaultLawsTest {
     }
 
     @Test
+    fun `au plafond de l'envoi, cocher ne change rien, et chaque coche dit son rang`() {
+        val full = KernelSelection().begin("a", cap = 2).toggle("b")
+
+        assertThat(full.toggle("c")).isEqualTo(full)
+        assertThat(full.number("b")).isEqualTo(2)
+        assertThat(full.number("c")).isNull()
+        assertThat(full.toggle("a").toggle("c").ids).containsExactly("b", "c").inOrder()
+        assertThat(full.end()).isEqualTo(KernelSelection())
+    }
+
+    @Test
     fun `la lecture garde le dernier dixième pour le déchiffrement`() {
         assertThat(KernelReading.fraction(received = 0, of = 4)).isEqualTo(0.0)
         assertThat(KernelReading.fraction(received = 4, of = 4)).isWithin(1e-9).of(0.9)
         assertThat(KernelReading.fraction(received = 9, of = 4)).isWithin(1e-9).of(0.9)
+    }
+
+    @Test
+    fun `un effacement de raison inconnue ne se prete pas a la personne`() {
+        assertThat(listOf("USER_REQUEST", "EMAIL_LINK").map(KernelDestroyCause::of).toSet()).containsExactly(KernelDestroyCause.REQUEST)
+        assertThat(listOf(null, "ACCOUNT_CLOSED").map(KernelDestroyCause::of).toSet()).containsExactly(KernelDestroyCause.UNKNOWN)
     }
 }

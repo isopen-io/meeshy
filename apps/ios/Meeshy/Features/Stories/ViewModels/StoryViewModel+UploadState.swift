@@ -91,8 +91,8 @@ extension StoryViewModel {
         /// publie exactement ce qu'elle publiait.
         var targetType: PostType = .story
         /// « Publier AUSSI en réel » (#9476) — le réel part avec la story, sur
-        /// ses propres médias copiés par le serveur. `false` = la story seule.
-        var alsoAsReel: Bool = false
+        /// ses propres médias copiés par le serveur. `allowKeeping` : garder son RENDU (#22821), `nil` = refus.
+        var alsoAsReel: Bool = false, allowKeeping: Bool?
         /// IDs of slide-Posts already created server-side. Tracked so that:
         /// (a) `retryUpload()` skips them (otherwise a partial-failure retry creates
         ///     duplicate slides — what was previously committed plus the same again),

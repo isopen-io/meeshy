@@ -33,6 +33,7 @@ struct KernelUnlockView: View {
         let line = Self.lockLine(host: info, lastFailure: lastFailure)
         let title = Self.title(category: category)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
+            ?? model.closedBy?.notice
             ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
@@ -45,12 +46,12 @@ struct KernelUnlockView: View {
                     subtitle: subtitle,
                     warning: warning,
                     minimumLength: 6,
-                    kind: Self.codeKind(of: model.status, category: category),
+                    kind: Self.codeKind(of: model.status, category: category, remembered: KernelCodeKindMemory.remembered(for: model.account())),
                     isWorking: submitting || model.isWorking,
                     rejection: rejection,
                     chromeHeight: chrome ?? KernelPinPadLook.chromeHeight,
                     givenHeight: available.height > 0 ? KernelVaultDoorLayout.padHeight(in: available.height, below: vaultSide) : nil,
-                    onSubmit: { code, _ in submit(code) })
+                    onSubmit: { submit($0, as: $1) })
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(alignment: .top) {
@@ -76,6 +77,7 @@ struct KernelUnlockView: View {
         }
         // Une relecture a abouti : l'hôte fait foi, même revenu à zéro.
         .adaptiveOnChange(of: model.statusReads) { _, _ in lastFailure = nil }
+        .task(id: model.status?.alertPosition) { await model.alertPosition.prepare(for: model.status) }
     }
 
     private var vaultSide: CGFloat? {
@@ -97,8 +99,9 @@ struct KernelUnlockView: View {
     }
 
     /// La forme servie est celle du code du coffre : un dossier à code propre garde la bascule (#22929).
-    static func codeKind(of status: KernelStatus?, category: KernelCategory?) -> KernelCodeKind? {
-        category == nil ? status?.vaultCodeKind : nil
+    /// Un Kernel plus ancien n'en sert aucune : celle du dernier code qui a ouvert ici (#22847).
+    static func codeKind(of status: KernelStatus?, category: KernelCategory?, remembered: KernelCodeKind? = nil) -> KernelCodeKind? {
+        category == nil ? status?.vaultCodeKind ?? remembered : nil
     }
 
     /// La page du code ne dit qu'UNE phrase (#26179), à l'ouverture comme à l'ajout ; un dossier à code propre y met
@@ -165,7 +168,7 @@ struct KernelUnlockView: View {
         width > 0 && width < 340 ? .xxxLarge : .accessibility2
     }
 
-    private func submit(_ code: String) {
+    private func submit(_ code: String, as kind: KernelCodeKind) {
         // Fermée pendant le battement du dernier point : le code ne part pas, aucun essai ne se compte.
         guard isAbandoned?() != true else { return }
         submitting = true
@@ -173,7 +176,10 @@ struct KernelUnlockView: View {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
                                              warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
-            if outcome == .opened { onOpened(); return }
+            if outcome == .opened {
+                if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
+                return onOpened()
+            }
             if let line = Self.warning(for: outcome) { warning = line }
             if let next = Self.failure(after: outcome) { lastFailure = next }
             rejection += 1
@@ -255,7 +261,7 @@ struct KernelLockoutView: View {
 /// N6 — Kernel détruit.
 struct KernelDestroyedView: View {
     let at: Date?
-    let byFailures: Bool
+    let cause: KernelErasureCause
     let onRecreate: () -> Void
 
     var body: some View {
@@ -264,14 +270,22 @@ struct KernelDestroyedView: View {
                 .accessibilityHidden(true)
             Text(String(localized: "kernel.destroyed.title", defaultValue: "Ton Kernel a été détruit")).font(.title3.weight(.semibold))
             if let at {
-                Text(byFailures
-                     ? String(localized: "kernel.destroyed.failures", defaultValue: "Le \(at.formatted(date: .long, time: .shortened)), après \(KernelAttemptPolicy.destroyAt) échecs consécutifs.")
-                     : String(localized: "kernel.destroyed.request", defaultValue: "Le \(at.formatted(date: .long, time: .shortened)), à ta demande."))
+                Text(Self.sentence(at: at, cause: cause))
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
             }
             MeeshyButton(String(localized: "kernel.destroyed.recreate", defaultValue: "Recréer un Kernel"), width: .fill, action: onRecreate)
         }
         .padding(MeeshySpacing.xxl)
+    }
+
+    static func sentence(at: Date, cause: KernelErasureCause) -> String {
+        let when = at.formatted(date: .long, time: .shortened)
+        return switch cause {
+        case .failures:
+            String(localized: "kernel.destroyed.failures", defaultValue: "Le \(when), après \(KernelAttemptPolicy.destroyAt) échecs consécutifs.")
+        case .request: String(localized: "kernel.destroyed.request", defaultValue: "Le \(when), à ta demande.")
+        case .unknown: String(localized: "kernel.destroyed.unknown", defaultValue: "Le \(when).")
+        }
     }
 }
 

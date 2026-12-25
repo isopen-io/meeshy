@@ -46,9 +46,13 @@ internal class FakeKeepAccount(initial: String? = "me") : KernelKeepAccount {
 
 /** Ce que la garde dit à sa fin, retenu pour les témoins. */
 internal class RecordingAnnouncer : KernelKeepAnnouncing {
-    class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val failed: List<String>, val retry: () -> Unit)
+    class Stop(val problem: KernelProblem?, val kept: Int, val total: Int, val failed: List<String>, val forget: () -> Unit, val retry: () -> Unit)
+
+    class Doubt(val kept: Int, val total: Int, val doubtful: List<String>, val forget: () -> Unit, val retry: () -> Unit)
 
     val kept = CopyOnWriteArrayList<List<KernelIncoming>>()
+    val doubts = CopyOnWriteArrayList<Doubt>()
+    val unconfirmed = AtomicInteger(0)
     val stops = CopyOnWriteArrayList<Stop>()
     val refusals = CopyOnWriteArrayList<KernelKeepRefusal>()
     val refusedNames = CopyOnWriteArrayList<String?>()
@@ -58,8 +62,16 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         kept += items
     }
 
-    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, retry: () -> Unit) {
-        stops += Stop(problem, kept, total, failed, retry)
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
+        stops += Stop(problem, kept, total, failed, forget, retry)
+    }
+
+    override fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit, retry: () -> Unit) {
+        doubts += Doubt(kept, total, doubtful, forget, retry)
+    }
+
+    override fun unconfirmed() {
+        unconfirmed.incrementAndGet()
     }
 
     override fun refused(reason: KernelKeepRefusal, name: String?, retry: () -> Unit) {
@@ -74,7 +86,7 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
         withdrawals.incrementAndGet()
     }
 
-    val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || refusals.isNotEmpty()
+    val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || doubts.isNotEmpty() || unconfirmed.get() > 0 || refusals.isNotEmpty()
 }
 
 internal object PlainLabels : KernelKeepLabels {
@@ -196,6 +208,9 @@ internal object NoDeposits : KernelDepositingServiceProviding {
     override suspend fun abandonDeposit(itemId: String, token: String) = error("aucun ajout sans code ici")
 }
 
+/** « Réessayer » du compte des témoins. */
+internal val KernelKeepCoordinator.resumer: (List<KernelIncoming>) -> Unit get() = resumerFor("me")
+
 /** La garde de toute l'application, câblée sur une passerelle et un compte de témoin. */
 internal class KeepParts(
     val gateway: KernelServiceProviding,
@@ -211,13 +226,13 @@ internal class KeepParts(
     val announcer = RecordingAnnouncer()
     val navigator = KernelKeepNavigator()
     val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
-    val deposits = KernelBackgroundDeposit(
-        KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now), pins, account, announcer, appScope,
-    )
-    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, navigator, clock, stateEvents, appScope)
-    val background = KernelBackgroundKeep(account, announcer, SilentStateEvents, StillForeground, appScope)
+    private val depositor = KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now)
+    val retries = KernelKeepRetries(depositor, pins, account, announcer, appScope)
+    val deposits = KernelBackgroundDeposit(depositor, pins, account, announcer, retries, appScope)
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, retries, navigator, clock, stateEvents, appScope)
+    val background = KernelBackgroundKeep(account, announcer, retries, SilentStateEvents, StillForeground, appScope)
 
     fun viewModel() = KernelKeepViewModel(
-        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, deposits, appScope, clock, pins, account,
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, retries, appScope, clock, pins, account,
     )
 }

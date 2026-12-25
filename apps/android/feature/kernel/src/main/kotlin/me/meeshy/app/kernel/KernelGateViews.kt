@@ -41,6 +41,7 @@ import java.util.Date
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelAttemptPolicy
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
 import me.meeshy.core.kernel.screen.KernelCreatedNotice
 import me.meeshy.core.kernel.screen.KernelDuration
@@ -49,6 +50,7 @@ import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.screen.KernelUnlockWarning
 import me.meeshy.core.kernel.screen.KernelVaultDoorLayout
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelDestroyCause
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
@@ -77,6 +79,7 @@ private const val RESERVED_LINE = "\u00A0"
  * N3 + N5, miroir de `KernelUnlockView` d'iOS : le pavé, les essais restants, et l'écran rouge avant l'essai qui
  * détruirait le Kernel. Les essais restants se lisent sur la réponse du dernier échec tant que l'hôte n'a pas relu
  * d'état ([KernelUnlockLaw.lockLine]). [hint] : ce que l'hôte dit du code tant qu'aucun avertissement n'en prend la place.
+ * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -91,6 +94,7 @@ internal fun KernelUnlockGate(
     category: KernelCategory? = null,
     padModifier: Modifier = Modifier.fillMaxSize(),
     hint: String? = null,
+    codeKind: KernelCodeKind? = null,
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -130,7 +134,8 @@ internal fun KernelUnlockGate(
                 isWorking = submitting || isWorking,
                 rejection = rejection,
                 modifier = padModifier,
-                onSubmit = { code ->
+                kind = codeKind.takeIf { category == null },
+                onSubmit = { code, _ ->
                     submitting = true
                     hasSubmitted = true
                     scope.launch {
@@ -172,7 +177,7 @@ private fun warningLine(warning: KernelUnlockWarning): String = when (warning) {
 
 /** La durée d'une pause, dans les mots de l'assistant : 1 h, 12 h, 48 h. */
 @Composable
-private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
+internal fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
     1L -> stringResource(R.string.kernel_setup_pause1h)
     12L -> stringResource(R.string.kernel_setup_pause12h)
     48L -> stringResource(R.string.kernel_setup_pause48h)
@@ -301,19 +306,19 @@ internal fun KernelLockout(
     }
 }
 
-/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. */
+/** N6 — le Kernel détruit, et le chemin pour en recréer un vide. Une raison inconnue ne dit que la date. */
 @Composable
-internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: () -> Unit) {
+internal fun KernelDestroyed(atEpochMs: Long?, cause: KernelDestroyCause, onRecreate: () -> Unit) {
     GateColumn {
         Icon(MeeshyIcons.DeleteForever, contentDescription = null, tint = MeeshyPalette.Error, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_destroyed_title))
         if (atEpochMs != null) {
             val at = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date(atEpochMs))
             GateBody(
-                if (byFailures) {
-                    stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
-                } else {
-                    stringResource(R.string.kernel_destroyed_request, at)
+                when (cause) {
+                    KernelDestroyCause.FAILURES -> stringResource(R.string.kernel_destroyed_failures, at, KernelAttemptPolicy.DESTROY_AT)
+                    KernelDestroyCause.REQUEST -> stringResource(R.string.kernel_destroyed_request, at)
+                    KernelDestroyCause.UNKNOWN -> stringResource(R.string.kernel_destroyed_unknown, at)
                 },
             )
         }

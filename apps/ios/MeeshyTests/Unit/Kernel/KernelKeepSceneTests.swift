@@ -81,7 +81,7 @@ final class KernelKeepSceneTests: XCTestCase {
             try media("m2", type: "POST", index: 1, count: 2),
         ]
         let keep = try XCTUnwrap(PublicationKernelKeep.scene(section(items), shown: items[1], authorUsername: "awa"))
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         coordinator.keepOrAsk(keep)
         XCTAssertEqual(coordinator.pendingKernelChoice, keep)
         XCTAssertNil(coordinator.kernelBatch)

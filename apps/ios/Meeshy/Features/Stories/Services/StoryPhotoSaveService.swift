@@ -340,6 +340,9 @@ final class StoryPhotoSaveService: ObservableObject {
                             plan: await dressings.plan(for: .forWork(of: author, viewer: .current)))?.url
     }
 
+    /// Efface un fichier rendu ici, une fois lu (#22821).
+    func discardRendered(_ file: URL) { exporter.cleanupExport(at: file) }
+
     private func renderPost(_ post: FeedPost, dressing: StoryExportDressing) async -> URL? {
         let languages = preferredLanguages()
         return await render(slides: Self.renderableSlides(of: post, preferredLanguages: languages),

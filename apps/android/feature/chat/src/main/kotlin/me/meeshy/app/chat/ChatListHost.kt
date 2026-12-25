@@ -472,7 +472,12 @@ internal fun ChatListHost(
             }
         }
     }
-    FileViewerHost(openedDocument, accentColor, host.navigation.onOpenConversation) { openedDocument = null }
+    FileViewerHost(
+        request = openedDocument,
+        accent = accentColor,
+        onOpenConversation = host.navigation.onOpenConversation,
+        onKeepInKernel = rememberDocumentKernelKeep(openedDocument, state) { openedDocument = null },
+    ) { openedDocument = null }
     when (val presented = media.active) {
         is MediaPresentation.Video ->
             ChatVideoViewer(

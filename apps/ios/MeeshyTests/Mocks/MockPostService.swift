@@ -671,6 +671,33 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         return try setCommentsDisabledResult?.get() ?? disabled
     }
 
+    /// #22821 — la permission de garder le rendu, à l'édition et à la création.
+    var setAllowKeepingCalls: [(postId: String, allowed: Bool)] = []
+    var setAllowKeepingResult: Result<Bool, Error>?
+    var createCanvasAllowKeeping: [Bool?] = []
+
+    func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool {
+        setAllowKeepingCalls.append((postId, allowed))
+        return try setAllowKeepingResult?.get() ?? allowed
+    }
+
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?,
+                          visibility: String, visibilityUserIds: [String]?, originalLanguage: String?,
+                          mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?,
+                          allowSoundExtraction: Bool?, mediaAlt: [String: String]?,
+                          mediaCaption: [String: String]?, alsoAsReel: Bool?,
+                          clientMutationId: String?, originPosition: PostOriginPosition?,
+                          allowKeeping: Bool?) async throws -> APIPost {
+        createCanvasAllowKeeping.append(allowKeeping)
+        return try await createCanvasPost(type: type, content: content, storyEffects: storyEffects,
+                                          visibility: visibility, visibilityUserIds: visibilityUserIds,
+                                          originalLanguage: originalLanguage, mediaIds: mediaIds,
+                                          repostOfId: repostOfId, mentions: mentions,
+                                          allowSoundExtraction: allowSoundExtraction, mediaAlt: mediaAlt,
+                                          mediaCaption: mediaCaption, alsoAsReel: alsoAsReel,
+                                          clientMutationId: clientMutationId, originPosition: originPosition)
+    }
+
     func pinPost(postId: String) async throws {}
 
     func unpinPost(postId: String) async throws {}

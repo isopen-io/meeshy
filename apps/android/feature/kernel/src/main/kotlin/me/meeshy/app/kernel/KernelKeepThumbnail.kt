@@ -48,7 +48,7 @@ internal class DeviceKernelKeepThumbnails internal constructor(private val first
         if (edge <= 0) return null
         val options = BitmapFactory.Options().apply {
             inMutable = true
-            inSampleSize = generateSequence(1) { it * 2 }.last { it == 1 || edge / it >= SIDE }
+            inSampleSize = generateSequence(1) { it * 2 }.takeWhile { it == 1 || edge / it >= SIDE }.last()
         }
         return BitmapFactory.decodeStream(KernelPlainStream(source), null, options)
     }

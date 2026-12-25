@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,10 +68,10 @@ internal fun KernelVaultDoorView(door: KernelVaultDoor, side: Dp, rejection: Int
             },
     ) {
         if (reduceMotion) {
-            Crossfade(door.isAccepted, animationSpec = tween(FADE_MS), label = "kernel-vault") { VaultArt(side) { if (it) 1f else 0f } }
+            Crossfade(door.isAccepted, animationSpec = tween(FADE_MS), label = "kernel-vault") { KernelVaultArt(side) { if (it) 1f else 0f } }
         } else {
             val openness by animateFloatAsState(door.openness, tween(DOOR_MS, easing = LinearOutSlowInEasing), label = "kernel-vault")
-            VaultArt(side) { openness }
+            KernelVaultArt(side) { openness }
         }
     }
 }
@@ -84,9 +85,9 @@ private fun doorLine(door: KernelVaultDoor): String = stringResource(
     },
 )
 
-/** Quatre cases derrière une porte qui pivote. [openness] se lit au dessin : la porte bouge sans rien recomposer. */
+/** Quatre cases derrière une porte qui pivote. [openness] se lit au dessin : la porte bouge sans rien recomposer. [icon] : ce que dit la porte ; [filled] : les cases occupées. */
 @Composable
-private fun VaultArt(side: Dp, openness: () -> Float) {
+internal fun KernelVaultArt(side: Dp, icon: ImageVector = MeeshyIcons.LockFilled, filled: Int = KernelCategory.entries.size, openness: () -> Float) {
     val corner = RoundedCornerShape(side * 0.26f)
     val edge = MeeshyPalette.Indigo300.copy(alpha = 0.55f)
     Box(
@@ -96,7 +97,7 @@ private fun VaultArt(side: Dp, openness: () -> Float) {
             .background(Brush.verticalGradient(listOf(MeeshyPalette.Indigo800, MeeshyPalette.Indigo950)), corner)
             .border(side * 0.014f, edge, corner),
     ) {
-        KernelCategory.entries.forEachIndexed { index, category -> Slot(category, index, side) }
+        KernelCategory.entries.forEachIndexed { index, category -> Slot(category, index, side, isFilled = index < filled) }
     }
     Box(
         contentAlignment = Alignment.Center,
@@ -120,25 +121,30 @@ private fun VaultArt(side: Dp, openness: () -> Float) {
                 .graphicsLayer { alpha = 1f - (openness() * 1.6f).coerceAtMost(1f) }
                 .background(Color.White, CircleShape),
         ) {
-            Icon(MeeshyIcons.LockFilled, contentDescription = null, tint = MeeshyPalette.Indigo600, modifier = Modifier.size(side * 0.2f))
+            Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo600, modifier = Modifier.size(side * 0.2f))
         }
     }
 }
 
 @Composable
-private fun Slot(category: KernelCategory, index: Int, side: Dp) {
+private fun Slot(category: KernelCategory, index: Int, side: Dp, isFilled: Boolean) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .offset(x = side * (if (index % 2 == 0) -SLOT_OFFSET else SLOT_OFFSET), y = side * (if (index < 2) -SLOT_OFFSET else SLOT_OFFSET))
+            .offset(x = side * kernelSlotX(index), y = side * kernelSlotY(index))
             .size(side * 0.32f)
-            .background(slotTint(category), RoundedCornerShape(side * 0.09f)),
+            .background(if (isFilled) categoryTint(category) else Color.White.copy(alpha = 0.08f), RoundedCornerShape(side * 0.09f)),
     ) {
-        Icon(categoryIcon(category), contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.16f))
+        if (isFilled) Icon(categoryIcon(category), contentDescription = null, tint = Color.White, modifier = Modifier.size(side * 0.16f))
     }
 }
 
-private fun slotTint(category: KernelCategory): Color = when (category) {
+/** La place d'une case, en part du côté du coffre. */
+internal fun kernelSlotX(index: Int): Float = if (index % 2 == 0) -SLOT_OFFSET else SLOT_OFFSET
+
+internal fun kernelSlotY(index: Int): Float = if (index < 2) -SLOT_OFFSET else SLOT_OFFSET
+
+internal fun categoryTint(category: KernelCategory): Color = when (category) {
     KernelCategory.IMAGE -> MeeshyPalette.TileAmethyst
     KernelCategory.VIDEO -> MeeshyPalette.TileRose
     KernelCategory.DOCUMENT -> MeeshyPalette.TileBlue

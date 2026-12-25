@@ -2,6 +2,7 @@ import Foundation
 import MeeshySDK
 import MeeshyUI
 import os
+import UniformTypeIdentifiers
 
 private let mediaSaveLog = MeeshyLog.logger(.mediaSave)
 
@@ -34,6 +35,8 @@ struct MediaSaveRequest: Identifiable, Equatable {
     /// Kernel range sous sa catégorie (#22453).
     let mimeType: String?
     let thumbnailURLString: String?
+    /// De qui et de quand, DÉCLARÉ par l'hôte pour la feuille du Kernel (#22950) ; `nil` : il ne le dit pas.
+    var provenance: KernelProvenance?
 
     init(kind: AttachmentKind,
          origin: MediaOrigin,
@@ -212,6 +215,8 @@ final class MediaSaveCoordinator: ObservableObject {
     private let originProbe: GalleryOriginProbing
     /// `true` : le lot part au Kernel sans code, aucune feuille ne s'ouvre.
     private let keepsWithoutCode: @MainActor (KernelKeepBatch) async -> Bool
+    /// Le compte actif : lu au GESTE, avant tout rendu ou téléchargement, et porté par le lot.
+    private let account: @MainActor () -> String?
 
     init(exitGate: ContentExitGate? = nil,
          resolver: MediaSaveSourceResolving = AttachmentMediaSaveResolver(),
@@ -220,7 +225,8 @@ final class MediaSaveCoordinator: ObservableObject {
          branding: MediaSaveBranding = MeeshyMediaSaveBranding(),
          origins: GalleryOriginLinking? = nil,
          originProbe: GalleryOriginProbing = PhotosOriginAssetProbe(),
-         keepsWithoutCode: @escaping @MainActor (KernelKeepBatch) async -> Bool = { await KernelBackgroundKeep.shared.takes($0) }) {
+         keepsWithoutCode: @escaping @MainActor (KernelKeepBatch) async -> Bool = { await KernelBackgroundKeep.shared.takes($0) },
+         account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId }) {
         self.exitGate = exitGate
         self.resolver = resolver
         self.photoSaver = photoSaver
@@ -229,11 +235,22 @@ final class MediaSaveCoordinator: ObservableObject {
         self.origins = origins ?? SentMediaOriginLedger.shared
         self.originProbe = originProbe
         self.keepsWithoutCode = keepsWithoutCode
+        self.account = account
     }
 
-    /// Le passage obligé de tout lot vers le Kernel : sans code quand la porte le permet, sinon la feuille.
+    /// Le passage obligé de tout lot vers le Kernel : sans code quand la porte le permet, sinon la feuille. Le compte
+    /// a changé depuis le geste, ou n'est pas connu : le lot s'oublie, sans un mot au suivant.
     private func routeKernelBatch(_ batch: KernelKeepBatch) async {
-        if await !keepsWithoutCode(batch) { kernelBatch = batch }
+        guard isStillMine(batch), await !keepsWithoutCode(batch), isStillMine(batch) else { return }
+        kernelBatch = batch
+    }
+
+    private func isStillMine(_ batch: KernelKeepBatch) -> Bool {
+        guard let owner = batch.owner, account() == owner else {
+            batch.message?.draft.discard()
+            return false
+        }
+        return true
     }
 
     func requestSave(_ request: MediaSaveRequest) {
@@ -284,19 +301,21 @@ final class MediaSaveCoordinator: ObservableObject {
     /// publication à plusieurs vidéos se garde donc entière.
     func keepInKernel(_ requests: [MediaSaveRequest], source: KernelKeepSource) async {
         guard !isProcessing, kernelBatch == nil, !requests.isEmpty, requests.allSatisfy({ mayLeave($0.attachmentId) }) else { return }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         var items: [KernelIncoming] = []
         for request in requests {
             let prepared = await kernelIncoming(for: request, source: source)
-            guard case .success(let incoming) = prepared else {
+            guard case .success(var incoming) = prepared else {
                 lastOutcome = .failed(Self.message(for: prepared))
                 return
             }
+            incoming.provenance = request.provenance
             items.append(incoming)
         }
-        await routeKernelBatch(KernelKeepBatch(items: items))
+        await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
     }
 
     /// **Un MESSAGE entier** (#26055) : `prepare` le fige et lit ses fichiers par le résolveur de ce coordinateur. Un
@@ -306,16 +325,17 @@ final class MediaSaveCoordinator: ObservableObject {
     func keepInKernel(messageId: String, keeper: KernelBackgroundKeep = .shared,
                       preparing prepare: (any MediaSaveSourceResolving) async -> KernelKeptPreparation) async {
         guard !isProcessing, kernelBatch == nil else { return }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         switch keeper.pending(messageId: messageId) {
         case .inProgress: return lastOutcome = .failed(KernelKeptCopy.inProgress)
-        case .doubtful(let parcel): return await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, isRetry: true))
+        case .doubtful(let parcel): return await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, isRetry: true, owner: owner))
         case .none: break
         }
         switch await prepare(resolver) {
-        case .ready(let parcel): await routeKernelBatch(KernelKeepBatch(items: [], message: parcel))
+        case .ready(let parcel): await routeKernelBatch(KernelKeepBatch(items: [], message: parcel, owner: owner))
         case .refused(let reason): lastOutcome = .failed(reason)
         }
     }
@@ -327,18 +347,19 @@ final class MediaSaveCoordinator: ObservableObject {
         guard !isProcessing, kernelBatch == nil, !assets.isEmpty, mayLeave(nil) else {
             return RecentMediaAsset.discardTemporaryCopies(assets)
         }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         let now = Date()
         var prepared: [KernelPreparation] = []
-        for asset in assets { prepared.append(await Self.galleryIncoming(asset.payload, at: now)) }
+        for asset in assets { prepared.append(await Self.galleryIncoming(asset, at: now)) }
         let items = prepared.compactMap { if case .success(let incoming) = $0 { incoming } else { nil } }
         if let failure = prepared.first(where: { if case .success = $0 { false } else { true } }) {
             lastOutcome = .failed(Self.message(for: failure))
             return
         }
-        await routeKernelBatch(KernelKeepBatch(items: items))
+        await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
     }
 
     /// **#23117 : des fichiers de l'appareil** — les pièces en attente de la zone (ce que rendent l'app Fichiers et
@@ -346,10 +367,11 @@ final class MediaSaveCoordinator: ObservableObject {
     /// est (la pièce ne quitte pas la zone).
     func keepInKernel(localFiles files: [KernelLocalFile]) async {
         guard !isProcessing, kernelBatch == nil, !files.isEmpty, mayLeave(nil) else { return }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
-        await prepareLocal(files)
+        await prepareLocal(files, for: owner)
     }
 
     /// **#23117 : un fichier déjà passé par Meeshy**, dont `fetch` pose une copie locale (téléchargée ou lue du
@@ -358,6 +380,7 @@ final class MediaSaveCoordinator: ObservableObject {
     func keepInKernel(fetching fetch: () async -> KernelLocalFile?,
                       discard: (URL) -> Void = { FileManager.default.removeItemLogging(at: $0, context: "media-save kernel fetched copy cleanup") }) async {
         guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
@@ -366,7 +389,31 @@ final class MediaSaveCoordinator: ObservableObject {
             return
         }
         defer { discard(file.url) }
-        await prepareLocal([file])
+        await prepareLocal([file], for: owner)
+    }
+
+    /// **#22821 : le RENDU d'une œuvre composée**, jamais ses fichiers. `render` en fait un fichier temporaire
+    /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue.
+    func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?, discard: (URL) -> Void) async {
+        guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
+        let owner = account()
+        lastOutcome = nil
+        isProcessing = true
+        defer { isProcessing = false }
+        guard let file = await render() else {
+            lastOutcome = .failed(Self.message(for: .unavailable))
+            return
+        }
+        defer { discard(file) }
+        let isImage = UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
+        let prepared = await Self.conversationIncoming(file, kind: isImage ? .image : .video, declaredMimeType: nil,
+                                                       suggestedName: nil, source: .publication, at: Date())
+        guard case .success(var incoming) = prepared else {
+            lastOutcome = .failed(Self.message(for: prepared))
+            return
+        }
+        incoming.provenance = provenance
+        await routeKernelBatch(KernelKeepBatch(items: [incoming], owner: owner))
     }
 
     /// **#26192 : ce qu'une autre app a partagé vers Meeshy** — ses fichiers, puis son texte ou son lien en document.
@@ -378,14 +425,15 @@ final class MediaSaveCoordinator: ObservableObject {
         }
         let text = incoming.text.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         guard !isProcessing, kernelBatch == nil, !files.isEmpty || text != nil, mayLeave(nil) else { return }
+        let owner = account()
         lastOutcome = nil
         isProcessing = true
         defer { isProcessing = false }
         let pieces = shareId.map { id in (media.map(\.id) + [ShareRelayHandoff.textPiece]).map { KernelSharedPiece(shareId: id, id: $0) } }
-        await prepareLocal(files, text: text, pieces: pieces ?? [])
+        await prepareLocal(files, for: owner, text: text, pieces: pieces ?? [])
     }
 
-    private func prepareLocal(_ files: [KernelLocalFile], text: String? = nil, pieces: [KernelSharedPiece] = []) async {
+    private func prepareLocal(_ files: [KernelLocalFile], for owner: String?, text: String? = nil, pieces: [KernelSharedPiece] = []) async {
         let now = Date()
         var items: [KernelIncoming] = []
         for file in files {
@@ -398,7 +446,7 @@ final class MediaSaveCoordinator: ObservableObject {
         }
         if let text { items.append(.fromSharedText(text, at: now)) }
         for (index, piece) in pieces.enumerated() where items.indices.contains(index) { items[index].sharedPiece = piece }
-        await routeKernelBatch(KernelKeepBatch(items: items))
+        await routeKernelBatch(KernelKeepBatch(items: items, owner: owner))
     }
 
     /// Hors du fil principal (#25159) : la projection du fichier, le type que ses octets disent et la vignette.
@@ -413,19 +461,19 @@ final class MediaSaveCoordinator: ObservableObject {
         }
     }
 
-    @concurrent nonisolated private static func galleryIncoming(_ payload: RecentMediaAsset.Payload,
+    @concurrent nonisolated private static func galleryIncoming(_ asset: RecentMediaAsset,
                                                                 at date: Date) async -> KernelPreparation {
-        switch payload {
+        switch asset.payload {
         case .imageData(let data):
             guard KernelVaultModel.fitsTheKernel(plainSize: data.count) else { return .tooLarge }
-            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date))
+            return .success(KernelIncoming.fromGallery(data, kind: .image, fileExtension: "", at: date).coming(from: asset))
         case .video(let file):
             defer { FileManager.default.removeItemLogging(at: file, context: "media-save kernel gallery temporary cleanup") }
             do {
                 let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                 guard KernelVaultModel.fitsTheKernel(plainSize: size) else { return .tooLarge }
                 let data = try Data(contentsOf: file, options: .alwaysMapped)
-                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date))
+                return .success(KernelIncoming.fromGallery(data, kind: .video, fileExtension: file.pathExtension, at: date).coming(from: asset))
             } catch {
                 return .unavailable
             }

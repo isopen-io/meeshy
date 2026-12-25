@@ -72,8 +72,8 @@ struct KernelRootView: View {
             KernelUnlockView(model: model, info: info, onCancel: onLeave)
         case .pausedUntil(let until, let failures):
             KernelLockoutView(until: until, failures: failures, onElapsed: { Task { await model.pauseElapsed() } }) { destroying = true }
-        case .destroyed(let at, let byFailures):
-            KernelDestroyedView(at: at, byFailures: byFailures) { model.setupInProgress = true }
+        case .destroyed(let at, let cause):
+            KernelDestroyedView(at: at, cause: cause) { model.setupInProgress = true }
         case .open:
             KernelHomeView(model: model, mode: mode, showsExit: !hostOwnsExit, onExit: onLeave)
         }

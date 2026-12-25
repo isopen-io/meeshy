@@ -29,6 +29,7 @@ class KernelBackgroundDeposit @Inject constructor(
     private val pins: KernelDepositPins,
     private val account: KernelKeepAccount,
     private val announcer: KernelKeepAnnouncing,
+    private val retries: KernelKeepRetries,
     @KernelAppScope private val appScope: CoroutineScope,
 ) {
     private class Run(val owner: String, val items: List<KernelIncoming>) {
@@ -56,6 +57,7 @@ class KernelBackgroundDeposit @Inject constructor(
         askCode: (List<KernelIncoming>) -> Unit,
     ) {
         val run = synchronized(lock) {
+            if (account.current() != owner) return KernelKeepRun.discard(items)
             val busy = runs.flatMap { it.items }
             val added = items.filter { item -> !item.isReleased && busy.none { it === item } }
             if (added.isEmpty()) return
@@ -66,7 +68,7 @@ class KernelBackgroundDeposit @Inject constructor(
             var failure: KernelDepositOutcome.Failure? = null
             try {
                 KernelKeepRun.resume(run.items, from = 0) { item ->
-                    if (!isActive) return@resume false
+                    if (!isActive || !stays(run)) return@resume false
                     when (val outcome = depositor.deposit(item, pin)) {
                         KernelDepositOutcome.Kept -> true.also { kept++ }
                         is KernelDepositOutcome.Failure -> false.also { failure = outcome }
@@ -76,16 +78,14 @@ class KernelBackgroundDeposit @Inject constructor(
                 withContext(NonCancellable) { finish(run, kept, failure, retry, askCode) }
             }
         }
-        synchronized(lock) { run.job = job }
+        synchronized(lock) {
+            run.job = job
+            if (run.silenced) job.cancel()
+        }
     }
 
-    /** On ne gardera pas [items]. Ce qui était parti sans code se retire, sauf si le code est exigé : rien ne part alors sans lui. */
-    fun discard(items: List<KernelIncoming>) {
-        KernelKeepRun.discard(items)
-        val owner = account.current() ?: return
-        if (pins.of(owner).read().setting.requiresCode) return
-        appScope.launch { depositor.abandon(items) }
-    }
+    /** Rien ne part sous un autre compte que celui du lot, même avant que son changement ne soit lu. */
+    private fun stays(run: Run): Boolean = account.current() == run.owner && synchronized(lock) { !run.silenced }
 
     private fun accountChanged(owner: String?) {
         val others = synchronized(lock) { runs.filter { it.owner != owner }.onEach { it.silenced = true } }
@@ -104,17 +104,14 @@ class KernelBackgroundDeposit @Inject constructor(
     ) {
         synchronized(lock) { runs.remove(run) }
         val rest = run.items.drop(kept)
-        val owner = run.owner
         when {
-            run.silenced || account.current() != run.owner -> KernelKeepRun.discard(rest)
+            !stays(run) -> KernelKeepRun.discard(rest)
             rest.isEmpty() -> announcer.kept(run.items)
             failure is KernelDepositOutcome.NeedsCode -> {
                 if (failure.required) pins.of(run.owner).update { it.requiringCode() }
                 askCode(rest)
             }
-            else -> announcer.stopped((failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size, rest.map { it.name }) {
-                if (account.current() == owner) retry(rest) else KernelKeepRun.discard(rest)
-            }
+            else -> retries.offer(rest, run.owner, (failure as? KernelDepositOutcome.Stopped)?.problem, kept, run.items.size, retry)
         }
     }
 }

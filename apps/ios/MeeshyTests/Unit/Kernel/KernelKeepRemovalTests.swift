@@ -221,7 +221,7 @@ final class KernelKeepRemovalTests: XCTestCase {
 
     /// Un média à vue unique ou flouté n'arrive jamais jusqu'à la feuille : le portillon de sortie refuse avant.
     func test_protectedMedia_neverReachesTheSheet() async {
-        let coordinator = MediaSaveCoordinator(exitGate: .sealed)
+        let coordinator = MediaSaveCoordinator(exitGate: .sealed, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/p1.jpg", attachmentId: "p1", mimeType: "image/jpeg")
         await coordinator.keepInKernel(request, source: .conversation)
         XCTAssertNil(coordinator.kernelBatch)
@@ -362,7 +362,7 @@ final class KernelKeepRemovalTests: XCTestCase {
         let accounts = Empty<String?, Never>(completeImmediately: false).eraseToAnyPublisher()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { "compte-a" },
                                           accounts: accounts, sessionEnding: nil)
-        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: model, owner: "compte-a", accounts: accounts,
+        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message, owner: "compte-a"), model: model, accounts: accounts,
                                     keeper: keeper, onClose: { closings.count += 1 })
         let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active),
                                     size: CGSize(width: 402, height: 874))

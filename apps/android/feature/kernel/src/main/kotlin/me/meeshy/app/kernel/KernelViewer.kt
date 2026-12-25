@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -70,8 +72,16 @@ private sealed interface Viewing {
  * (la lecture vidéo, audio et document suit, #23850). Le clair s'efface dès que la visionneuse se ferme.
  */
 @Composable
-internal fun KernelViewer(entry: KernelEntry, read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?, onClose: () -> Unit) {
-    KernelViewer(entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) }, onClose = onClose, addedWithoutCode = entry.isDeposit)
+internal fun KernelViewer(
+    entry: KernelEntry,
+    read: suspend (KernelEntry, (Double) -> Unit) -> ByteArray?,
+    onClose: () -> Unit,
+    onSend: ((ByteArray?) -> Unit)? = null,
+) {
+    KernelViewer(
+        entry.id, entry.manifest.name, entry.manifest.mimeType, read = { progress -> read(entry, progress) },
+        onClose = onClose, addedWithoutCode = entry.isDeposit, onSend = onSend,
+    )
 }
 
 /**
@@ -86,35 +96,12 @@ internal fun KernelViewer(
     read: suspend ((Double) -> Unit) -> ByteArray?,
     onClose: () -> Unit,
     addedWithoutCode: Boolean = false,
+    onSend: ((ByteArray?) -> Unit)? = null,
 ) {
     BackHandler(onBack = onClose)
     val holder = remember(id) { KernelPlainHolder() }
     DisposableEffect(id) { onDispose { holder.wipe() } }
-    val readable = kernelShowsPicture(mimeType) || kernelShowsText(mimeType)
-    val viewing by produceState<Viewing>(if (readable) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
-        if (!readable) return@produceState
-        value = try {
-            val plain = read { value = Viewing.Reading(it) }
-            when {
-                plain == null -> Viewing.Failed
-                !holder.keep(plain) -> Viewing.Failed
-                kernelShowsText(mimeType) -> {
-                    val text = plain.decodeToString(0, minOf(plain.size, MAX_TEXT_BYTES))
-                    holder.wipePlain()
-                    Viewing.Words(text)
-                }
-                else -> {
-                    val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
-                    holder.wipePlain()
-                    if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            Viewing.Failed
-        }
-    }
+    val viewing by rememberViewing(id, mimeType, holder, keepsPlain = onSend != null, read)
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
         when (val shown = viewing) {
             is Viewing.Reading -> Column(
@@ -140,22 +127,68 @@ internal fun KernelViewer(
             Viewing.NoPreview -> ViewerMessage(stringResource(R.string.kernel_viewer_noPreview), Modifier.align(Alignment.Center))
             Viewing.Failed -> ViewerMessage(stringResource(R.string.kernel_viewer_error), Modifier.align(Alignment.Center))
         }
+        ViewerFoot(addedWithoutCode, onSend?.let { send -> { send(holder.take()) } }, Modifier.align(Alignment.BottomCenter))
+        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MeeshySpacing.sm)) {
+            Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = Color.White)
+        }
+    }
+}
+
+/** Le contenu lu, puis montré. [keepsPlain] : le clair reste jusqu'à la fermeture, parce qu'un envoi peut le reprendre. */
+@Composable
+private fun rememberViewing(
+    id: String,
+    mimeType: String,
+    holder: KernelPlainHolder,
+    keepsPlain: Boolean,
+    read: suspend ((Double) -> Unit) -> ByteArray?,
+): State<Viewing> {
+    val readable = kernelShowsPicture(mimeType) || kernelShowsText(mimeType)
+    return produceState<Viewing>(if (readable) Viewing.Reading(0.0) else Viewing.NoPreview, id) {
+        if (!readable) return@produceState
+        value = try {
+            val plain = read { value = Viewing.Reading(it) }
+            when {
+                plain == null -> Viewing.Failed
+                !holder.keep(plain) -> Viewing.Failed
+                kernelShowsText(mimeType) -> {
+                    val text = plain.decodeToString(0, minOf(plain.size, MAX_TEXT_BYTES))
+                    if (!keepsPlain) holder.wipePlain()
+                    Viewing.Words(text)
+                }
+                else -> {
+                    val image = decodeErasingOnCancel(plain, MAX_VIEWER_EDGE)
+                    if (!keepsPlain) holder.wipePlain()
+                    if (image != null && holder.keep(image)) Viewing.Picture(image.asImageBitmap()) else Viewing.NoPreview
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Viewing.Failed
+        }
+    }
+}
+
+/** Au pied de la visionneuse : ce que l'ajout sans code doit dire, et « Envoyer » quand on choisit. */
+@Composable
+private fun ViewerFoot(addedWithoutCode: Boolean, onSend: (() -> Unit)?, modifier: Modifier) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        modifier = modifier.navigationBarsPadding().padding(MeeshySpacing.md),
+    ) {
         if (addedWithoutCode) {
             Text(
                 text = stringResource(R.string.kernel_item_addedWithoutCode),
                 color = Color.White,
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(MeeshySpacing.md)
                     .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
                     .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
             )
         }
-        IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MeeshySpacing.sm)) {
-            Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = Color.White)
-        }
+        onSend?.let { MeeshyButton(title = stringResource(R.string.kernel_send), onClick = it, tint = LocalKernelHostTint.current) }
     }
 }
 
@@ -184,6 +217,10 @@ internal class KernelPlainHolder {
         if (closed) bitmap.eraseIfMutable() else image = bitmap
         return !closed
     }
+
+    /** Rend le clair à qui l'envoie : il ne s'efface plus ici, et n'est pas relu. `null` tant qu'il n'est pas lu. */
+    @Synchronized
+    fun take(): ByteArray? = plain.also { plain = null }
 
     @Synchronized
     fun wipePlain() {

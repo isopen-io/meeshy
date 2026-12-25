@@ -87,6 +87,49 @@ final class KernelVideoPosterTests: XCTestCase {
         XCTAssertLessThan(window, count / 2)
     }
 
+    // MARK: - #23136 — une vidéo gardée avant les affiches
+
+    /// Sa tuile ne montrait qu'un pictogramme : l'ouvrir la dessine, sans rien envoyer.
+    func test_openingAnOldVideo_drawsItsPoster_inMemoryOnly() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let entry = Self.oldVideo()
+        model.setEntries([entry], for: .video)
+        phone.gateway.forgetTape()
+
+        await model.drawMissingPoster(of: entry, from: try await Self.tinyMovie())
+
+        let shown = try XCTUnwrap(model.entries[.video]?.first)
+        XCTAssertNotNil(shown.manifest.thumbnail, "la tuile a de quoi se dessiner, même évincée du cache")
+        XCTAssertNotNil(shown.manifest.durationMs)
+        XCTAssertNotNil(model.thumbnails.image(for: entry.id))
+        XCTAssertEqual(phone.gateway.tape, [], "rien ne part vers la passerelle")
+        await model.leave().value
+        XCTAssertNil(model.thumbnails.image(for: entry.id), "elle s'efface avec les clés")
+    }
+
+    func test_leavingBeforeThePosterIsDrawn_keepsNothing() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        let entry = Self.oldVideo()
+        model.setEntries([entry], for: .video)
+        let movie = try await Self.tinyMovie()
+
+        let drawing = Task { await model.drawMissingPoster(of: entry, from: movie) }
+        await Task.yield()
+        await model.leave().value
+        await drawing.value
+
+        XCTAssertNil(model.entries[.video])
+        XCTAssertNil(model.thumbnails.image(for: entry.id))
+    }
+
+    private static func oldVideo() -> KernelEntry {
+        KernelEntry(id: "ancienne", row: KernelItemRow(id: "ancienne", clientItemId: "c", category: .video, cipherSize: 1, partCount: 1,
+                                                       encryptedManifest: "", wrappedDek: "", createdAt: Date()),
+                    manifest: KernelManifest(name: "plage.mp4", mimeType: "video/mp4", plainSize: 1))
+    }
+
     /// Une seconde de vidéo H.264 32×32, écrite par le TÉMOIN seul (le code de production n'écrit jamais rien).
     static func tinyMovie() async throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("poster-\(UUID().uuidString).mp4")

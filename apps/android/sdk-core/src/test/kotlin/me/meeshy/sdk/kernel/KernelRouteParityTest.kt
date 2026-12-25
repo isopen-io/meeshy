@@ -19,6 +19,7 @@ class KernelRouteParityTest {
         KernelRoute.UNLOCK_FINISH to ApiRoutesMe.KERNEL_UNLOCK_FINISH,
         KernelRoute.UNLOCK_ABORT to ApiRoutesMe.KERNEL_UNLOCK_ABORT,
         KernelRoute.LOCK to ApiRoutesMe.KERNEL_LOCK,
+        KernelRoute.ALERT_POSITION to ApiRoutesMe.KERNEL_ALERT_POSITION,
         KernelRoute.CODE_START to ApiRoutesMe.KERNEL_CODE_START,
         KernelRoute.CODE_FINISH to ApiRoutesMe.KERNEL_CODE_FINISH,
         KernelRoute.FOLDERS to ApiRoutesMe.KERNEL_FOLDERS,

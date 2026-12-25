@@ -31,20 +31,21 @@ function harness() {
   let clock = new Date('2026-12-04T10:00:00Z');
   const alerts: KernelAlertRequest[] = [];
   const events: string[] = [];
+  const devices: Array<[string, string | null]> = [];
   const states: string[] = [];
   const origins: Array<string | undefined> = [];
   const removed: string[] = [];
   let onEvent: (eventType: string) => Promise<void> = async () => {};
   const effects: KernelSideEffects = {
     async sendAlert(r) { alerts.push(r); },
-    async recordSecurityEvent(e) { events.push(e.eventType); await onEvent(e.eventType); },
+    async recordSecurityEvent(e) { events.push(e.eventType); devices.push([e.eventType, e.context?.deviceLabel ?? null]); await onEvent(e.eventType); },
     emitState(_u, reason, _epoch, origin) { states.push(reason); origins.push(origin); },
     async removeBlobs(keys) { removed.push(...keys); },
   };
   const service = new KernelVaultService({ prisma, opaque: serenityKernelOpaqueServer(serverSetup), effects, now: () => clock });
   const advance = (ms: number) => { clock = new Date(clock.getTime() + ms); };
 
-  async function create(code: string) {
+  async function create(code: string, context: KernelAttemptContext | null = null) {
     const start = opaque.client.startRegistration({ password: code });
     const { registrationResponse } = await service.startSetup(USER, start.registrationRequest);
     const finish = opaque.client.finishRegistration({
@@ -54,6 +55,7 @@ function harness() {
       registrationRecord: finish.registrationRecord,
       wrappedMasterKey: sealedKey('wrapped-mk'),
       categories: KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: sealedKey(`wrapped-${category}`) })),
+      context,
     });
     return { exportKey: finish.exportKey, grant };
   }
@@ -66,12 +68,50 @@ function harness() {
       password: code, loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained',
     });
     if (!done) return { ok: false as const, failure: await service.abortUnlock(USER, loginId, context) };
-    const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, null, session, opener);
+    const result = await service.finishUnlock(USER, loginId, done.finishLoginRequest, context, session, opener);
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
-  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
+  return { prisma, service, alerts, events, devices, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
 }
+
+describe("le journal porte l'appareil de l'acte (#21623)", () => {
+  const phone: KernelAttemptContext = { ip: null, userAgent: null, deviceFingerprint: null, location: null, deviceLabel: 'iPhone', timezone: null };
+
+  it('à la création et à chaque changement de code', async () => {
+    const h = harness();
+    const { grant } = await h.create('483920', phone);
+    const registrationRecord = opaque.client.finishRegistration({
+      password: '112233', keyStretching: 'memory-constrained', identifiers, ...await (async () => {
+        const start = opaque.client.startRegistration({ password: '112233' });
+        const { registrationResponse } = await h.service.startCodeChange(USER, grant.sessionToken, 'IMAGE', start.registrationRequest);
+        return { clientRegistrationState: start.clientRegistrationState, registrationResponse };
+      })(),
+    }).registrationRecord;
+    await h.service.finishCodeChange(USER, grant.sessionToken, { target: 'IMAGE', mode: 'OWN_CODE', registrationRecord, wrappedKey: sealedKey('wrapped-IMAGE'), context: phone });
+    expect(h.devices).toEqual([['KERNEL_CREATED', 'iPhone'], ['KERNEL_CATEGORY_CODE_CHANGED', 'iPhone']]);
+  });
+
+  it("jamais celui du propriétaire pour un essai qu'un autre a laissé en plan (#21622)", async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.service.startUnlock(USER, 'VAULT', opaque.client.startLogin({ password: '000000' }).startLoginRequest, null);
+    h.advance(3 * 60_000);
+    await h.attempt('483920', 'VAULT', null, null, phone);
+    expect(h.devices.slice(1)).toEqual([['KERNEL_UNLOCK_INTERRUPTED', null], ['KERNEL_UNLOCKED', 'iPhone']]);
+  });
+});
+
+describe('une panne en refermant les sessions', () => {
+  it("ne retient ni l'alerte ni le journal de la pause (#21491)", async () => {
+    const h = harness();
+    await h.create('483920');
+    h.prisma.kernelSession.deleteMany = async () => { throw new Error('coupure'); };
+    for (let n = 0; n < 3; n++) await h.attempt('000000', 'VAULT', null, null, null);
+    expect(h.alerts).toHaveLength(1);
+    expect(h.devices.map(([type]) => type)).toContain('KERNEL_LOCKED');
+  });
+});
 
 describe('la position GPS dans les alertes (#22777)', () => {
   const position = { latitude: 48.8566, longitude: 2.3522, accuracy: 12 };
@@ -100,6 +140,16 @@ describe('la position GPS dans les alertes (#22777)', () => {
     await other.service.allowAlertPosition(USER, token, true);
     await other.service.allowAlertPosition(USER, token, false);
     expect(await alerted(other)).toEqual([null]);
+  });
+
+  it("répéter l'accord ne le redate pas", async () => {
+    const h = harness();
+    const { grant } = await h.create('483920');
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    const first = h.prisma.kernelVault.rows[0].alertPositionSince;
+    h.advance(60_000);
+    await h.service.allowAlertPosition(USER, grant.sessionToken, true);
+    expect(h.prisma.kernelVault.rows[0].alertPositionSince).toEqual(first);
   });
 
   it('se règle coffre ouvert seulement', async () => {

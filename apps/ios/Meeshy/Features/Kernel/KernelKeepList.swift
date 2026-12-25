@@ -20,9 +20,10 @@ struct KernelKeepLine: Identifiable {
         thumbnail = item.thumbnail
         symbol = KernelCategoryLabel.icon(item.category)
         title = item.name
+        subtitle = item.provenance?.line()
         folder = KernelCategoryLabel.title(item.category)
         folderSymbol = KernelCategoryLabel.icon(item.category)
-        spoken = "\(item.name), \(KernelKeepCopy.filedIn(item.category))"
+        spoken = "\([item.name, subtitle].compactMap { $0 }.joined(separator: ", ")), \(KernelKeepCopy.filedIn(item.category))"
         hasPreview = true
     }
 

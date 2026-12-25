@@ -449,7 +449,6 @@
     "GET /api/v1/me/media-library",
     "POST /api/v1/me/kernel/code/finish",
     "POST /api/v1/me/kernel/code/start",
-    "POST /api/v1/me/kernel/code/trial",
     "POST /api/v1/me/kernel/destroy",
     "POST /api/v1/me/kernel/destroy/confirm",
     "POST /api/v1/me/kernel/folders",
@@ -458,7 +457,6 @@
     "POST /api/v1/me/kernel/lock",
     "POST /api/v1/me/kernel/setup/finish",
     "POST /api/v1/me/kernel/setup/start",
-    "POST /api/v1/me/kernel/setup/trial",
     "POST /api/v1/me/kernel/unlock/abort",
     "POST /api/v1/me/kernel/unlock/finish",
     "POST /api/v1/me/kernel/unlock/start",
@@ -567,6 +565,15 @@
     "POST /api/v1/me/kernel/deposits/convert",
     "GET /api/v1/me/kernel/deposits/unconverted",
     "POST /api/v1/me/kernel/deposits/discard"
+   ]
+  },
+  {
+   "status": "implementee-par-transport",
+   "reason": "Position dans les alertes (#22777) et essai du code avant l'export_key (création et changement de code) : appelées par KernelService à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Leurs gabarits vivent dans KernelRoute et KernelRouteParityTest les confronte à ceux du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/code/trial",
+    "POST /api/v1/me/kernel/setup/trial",
+    "PUT /api/v1/me/kernel/alert-position"
    ]
   },
   {

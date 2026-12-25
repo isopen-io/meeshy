@@ -61,7 +61,9 @@ struct ComposerSceneRestRelay {
             overflow: host.documentOverflowEntries,
             offersSoundReuse: ComposerSoundReuse.isOffered(slides: host.viewModel.slides),
             offersCommentSettings: ComposerCommentSettings.isOffered(format: host.selectedFormat,
-                                                                     origin: host.intent.origin)))
+                                                                     origin: host.intent.origin),
+            offersKeepingPermission: ComposerKeepingPermission.isOffered(format: host.selectedFormat,
+                                                                         origin: host.intent.origin)))
     }
 
     var moreMenu: AnyView {
@@ -76,7 +78,8 @@ struct ComposerSceneRestRelay {
                     onAnimation: { host.toggleSceneAnimation() },
                     onTimeline: { host.toggleSceneFrise() },
                     soundReuseAllowed: ComposerSoundReuse.isAllowed(host.soundExtractionChoice),
-                    commentsDisabled: host.commentsDisabledChoice)
+                    commentsDisabled: host.commentsDisabledChoice,
+                    keepingAllowed: host.allowKeepingChoice)
             }
         )
     }
@@ -98,6 +101,7 @@ struct ComposerSceneRestRelay {
         case .slideDuration: host.presentedPortal = .slideDuration
         case .soundReuse: host.soundExtractionChoice = ComposerSoundReuse.toggled(host.soundExtractionChoice)
         case .commentsOff: host.commentsDisabledChoice.toggle()
+        case .allowKeeping: host.allowKeepingChoice.toggle()
         case .animation, .hashtags: break
         }
     }

@@ -53,7 +53,7 @@ final class KernelLingering {
          sessionEnding: SessionEndingHooks? = .shared, sessionSuspending: SessionEndingHooks? = .suspending) {
         observers = [
             center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { _ = self?.drop() }
+                MainActor.assumeIsolated { _ = self?.drop(.background) }
             },
             center.addObserver(forName: .kernelStateChanged, object: nil, queue: .main) { [weak self] notification in
                 let event = notification.object as? KernelStateEvent
@@ -62,9 +62,10 @@ final class KernelLingering {
         ]
         accountWatch = (accounts ?? KernelBackgroundKeep.activeAccounts()).sink { [weak self] account in
             guard let self, let held, held.account != account else { return }
-            drop()
+            drop(.accountEnded)
         }
-        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in await self?.drop()?.value } }
+        // Sans attendre : `KernelRevocations` tient cette révocation, et l'attend dans la borne de la sortie (#23677).
+        for exits in [sessionEnding, sessionSuspending] { exits?.add { [weak self] in _ = self?.drop(.accountEnded) } }
     }
 
     var isHolding: Bool { held != nil }
@@ -111,18 +112,18 @@ final class KernelLingering {
     }
 
     @discardableResult
-    func drop() -> Task<Void, Never>? {
+    func drop(_ why: KernelExit = .stayOver) -> Task<Void, Never>? {
         expiry?.cancel()
         expiry = nil
         let model = held?.model
         held = nil
-        return model?.leave()
+        return model?.leave(why)
     }
 
     private func stateChanged(_ event: KernelStateEvent?) {
         guard let held else { return }
         if let event, !held.model.stateEventLocks(event) { return }
-        drop()
+        drop(.stateChanged)
     }
 }
 

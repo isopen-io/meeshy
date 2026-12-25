@@ -155,6 +155,8 @@ describe('aucun refus n’est sans sortie', () => {
     await w.part(data.id, data.depositToken, Buffer.from('mauvaise clé'));
     await refuse(w);
     expect((await w.start('un')).code).toBe(code);
+    // La pause ferme aussi les sessions : on ajoute avec le code quand elle est finie.
+    w.advance(MINUTE);
     const done = (await w.addWithCode('un', Buffer.from('bonne clé'))).data;
     expect(done.state).toBe('COMMITTED');
     expect(await w.reread(done.id)).toBe('bonne clé');

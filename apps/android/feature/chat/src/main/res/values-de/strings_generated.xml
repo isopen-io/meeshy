@@ -168,6 +168,7 @@
     <string name="common_unknown">Unbekannt</string>
     <string name="composer_a11y_addSelection">Auswahl hinzufügen</string>
     <string name="composer_a11y_cancelSelection">Auswahl abbrechen</string>
+    <string name="composer_a11y_keepSelection">Auswahl zum Kernel hinzufügen</string>
     <string name="composer_a11y_openFullLibrary">Gesamte Fotomediathek öffnen</string>
     <string name="composer_a11y_recentPhoto">Neues Foto</string>
     <string name="composer_a11y_recentVideo">Neues Video</string>
@@ -236,6 +237,7 @@
     <string name="composer_recent_edit">Bearbeiten</string>
     <string name="composer_recent_grantAccess">Zugriff auf Fotos erlauben</string>
     <string name="composer_recent_grantAccess_hint">Damit deine neuesten Medien hier erscheinen</string>
+    <string name="composer_recent_keepSelection">Kernel</string>
     <string name="composer_recent_select">Auswählen</string>
     <string name="composer_recording_add_image">Bild hinzufügen</string>
     <string name="composer_recording_placeholder">Schreiben…</string>
@@ -580,6 +582,8 @@
     <string name="guest_attach_refused_size">%1$s ist zu groß: höchstens %2$s.</string>
     <string name="guest_attach_title">In %1$s teilen</string>
     <string name="imager_more">Weitere Optionen</string>
+    <string name="kernel_piece_onlineOnly">Eine Datei aus deinem Kernel wird nur mit Verbindung gesendet: Sie wartet nie auf dem Gerät. Versuche es erneut, sobald du online bist.</string>
+    <string name="kernel_search">Im Kernel suchen</string>
     <string name="location_geocoding">Adresse wird gesucht…</string>
     <string name="location_move_prompt">Karte bewegen, um auszuwählen</string>
     <string name="location_precision_badge_around">~100 m</string>

@@ -64,6 +64,8 @@ extension PostDetailViewModel {
     func applyServedCommentClosure(_ served: APIPost) {
         post?.commentsDisabled = served.commentsDisabled ?? false
         post?.repost?.commentsDisabled = served.repostOf?.commentsDisabled ?? false
+        post?.allowKeeping = served.allowKeeping ?? false
+        post?.repost?.allowKeeping = served.repostOf?.allowKeeping ?? false
         if !served.commentsClosed { commentsRefusedLocally = false }
     }
 

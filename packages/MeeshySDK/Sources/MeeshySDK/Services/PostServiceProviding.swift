@@ -191,6 +191,8 @@ public protocol PostServiceProviding: Sendable {
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?) async throws -> APIPost
     /// La même publication par canevas, avec la VILLE d'origine (spec « ville des publications » § 1).
     func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?) async throws -> APIPost
+    /// La même, avec la permission de garder le RENDU (#22821). Requirement SÉPARÉE avec défaut.
+    func createCanvasPost(type: PostType, content: String?, storyEffects: StoryEffects?, visibility: String, visibilityUserIds: [String]?, originalLanguage: String?, mediaIds: [String]?, repostOfId: String?, mentions: [PostMentionInput]?, allowSoundExtraction: Bool?, mediaAlt: [String: String]?, mediaCaption: [String: String]?, alsoAsReel: Bool?, clientMutationId: String?, originPosition: PostOriginPosition?, allowKeeping: Bool?) async throws -> APIPost
     func createWithType(_ type: PostType, content: String, visibility: String, moodEmoji: String?, storyEffects: StoryEffects?) async throws -> APIPost
     func requestTranslation(postId: String, targetLanguage: String) async throws
     /// `POST /posts/media/:mediaId/caption/translate` — traduction à la demande de
@@ -235,6 +237,9 @@ public protocol PostServiceProviding: Sendable {
     /// (`PostService+CommentSettings.swift`) : un double qui ne la surcharge
     /// pas reste conforme, et ÉCHOUE plutôt que de prétendre avoir écrit.
     func setCommentsDisabled(postId: String, disabled: Bool) async throws -> Bool
+    /// `PUT /posts/:postId` (#22821) — l'auteur donne ou retire la permission de garder le RENDU. Rend l'état
+    /// ÉCRIT. Défaut dans `PostService+KeepingPermission.swift` : un double qui ne la surcharge pas ÉCHOUE.
+    func setAllowKeeping(postId: String, allowed: Bool) async throws -> Bool
 }
 
 /// Accusé de `POST /posts/media/:mediaId/caption/translate` (#6280) :

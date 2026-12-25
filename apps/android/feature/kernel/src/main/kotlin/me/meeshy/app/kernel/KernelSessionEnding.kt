@@ -23,6 +23,8 @@ class KernelSessionEnding @Inject constructor(
         background.accountChanged(null)
         openVaults.leaveAll()
     }
+
+    override fun afterCredentialsLeft() = openVaults.reopen()
 }
 
 @Module

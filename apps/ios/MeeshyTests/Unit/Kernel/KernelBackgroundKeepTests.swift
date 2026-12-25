@@ -33,6 +33,20 @@ final class KernelBackgroundKeepTests: XCTestCase {
         XCTAssertEqual(revoked, ["session-1"])
     }
 
+    /// #24641 — personne ne regarde pendant une garde : chaque dossier touché se relit une fois, et l'état une fois, à la fin.
+    func test_keep_severalMedia_rereadsEachFolderAndTheStatusOnce() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel(forKeeping: true)
+        phone.gateway.forgetTape()
+
+        await phone.keeper.keep([.photo("a.jpg"), .photo("b.jpg"), .photo("c.jpg"), .photo("d.pdf", in: .document)], from: 0, with: model).value
+
+        XCTAssertEqual(phone.gateway.items.filter { $0.state == "COMMITTED" }.count, 4)
+        let tape = phone.gateway.tape
+        XCTAssertEqual(tape.filter { $0 == "GET /me/kernel/items" }.count, 2, "un dossier d'images, un de documents")
+        XCTAssertEqual(tape.filter { $0 == "GET /me/kernel" }.count, 1)
+    }
+
     func test_keep_severalMedia_saysHowManyWereKept() async throws {
         let (model, _) = try await openedModel()
         let (keeper, announcer, _) = makeKeeper()

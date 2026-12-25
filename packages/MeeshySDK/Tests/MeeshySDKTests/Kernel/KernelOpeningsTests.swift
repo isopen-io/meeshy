@@ -8,6 +8,13 @@ struct KernelOpeningsTests {
 
     private static let grant = #"{"success":true,"data":{"sessionToken":"s","expiresAt":"2026-12-25T10:15:00.000Z","epoch":1}}"#
 
+    /// Le compte de l'app, que les témoins changent.
+    private actor Account {
+        var id = "a"
+        func become(_ id: String) { self.id = id }
+    }
+    private let account = Account()
+
     private func withService(_ run: (KernelService, KernelOpenings) async throws -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [OpeningStubProtocol.self]
@@ -21,7 +28,8 @@ struct KernelOpeningsTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let openings = KernelOpenings()
-        try await run(KernelService(api: api, capabilities: GatewayCapabilityMemory(defaults: defaults), openings: openings), openings)
+        try await run(KernelService(api: api, capabilities: GatewayCapabilityMemory(defaults: defaults), openings: openings,
+                                    account: { [account] in await account.id }), openings)
     }
 
     private func open(_ service: KernelService, session: String? = nil) async throws {
@@ -54,6 +62,30 @@ struct KernelOpeningsTests {
             try await open(service)
             #expect(announced == [true, true])
         }
+    }
+
+    /// La bascule de A vers B : la session que B a laissée au lancement d'avant se referme aussi, et celles de A vivent.
+    @Test func eachAccount_announcesItsOwnFirstOpening() async throws {
+        try await withService { service, _ in
+            try await open(service)
+            await account.become("b")
+            try await open(service)
+            try await open(service)
+            await account.become("a")
+            try await open(service)
+            #expect(announced == [true, true, false, false])
+        }
+    }
+
+    /// La première échoue pendant qu'une seconde aboutit : la suivante se tait, sinon elle refermerait la session ouverte.
+    @Test func aFailedFirstOpening_staysSilentOnceAnotherSucceeded() async throws {
+        let openings = KernelOpenings()
+        #expect(await openings.take(for: "a"))
+        _ = try await openings.opening(for: "a") { first in #expect(!first) }
+
+        await openings.giveBack(for: "a")
+
+        #expect(await !openings.take(for: "a"))
     }
 
     /// Son Kernel tout juste créé vit encore : l'ouverture suivante ne doit pas le refermer.

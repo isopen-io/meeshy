@@ -51,6 +51,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private let ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
+    private var alertPosition: Bool?
+    private var attempts: [[String: Any]] = []
     private var isCreated: Bool
 
     /// `isCreated: false` : aucun Kernel encore, un appareil le crée.
@@ -114,6 +116,12 @@ final class KernelGatewayDouble: @unchecked Sendable {
         }
     }
 
+    /// Une passerelle qui sait mettre la position dans ses alertes.
+    func serveAlertPosition(_ enabled: Bool) { lock.withLock { alertPosition = enabled } }
+    var alertPositionConsent: Bool? { lock.withLock { alertPosition } }
+    /// La position jointe à chaque fin d'essai, dans l'ordre ; `nil` : le champ n'y est pas.
+    var attemptPositions: [[String: Double]?] { lock.withLock { attempts.map { $0["position"] as? [String: Double] } } }
+
     // MARK: - Se brancher
 
     func service() -> KernelService {
@@ -175,6 +183,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
         case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
+        case ("PUT", "alert-position", _):
+            alertPosition = json["enabled"] as? Bool
+            return Self.ok(status)
         case ("POST", "folders", _):
             wrappedKeptKey = wrappedKeptKey ?? (json["wrappedKey"] as? String)
             return Self.ok(#"{"wrappedKey":"\#(wrappedKeptKey ?? "")"}"#)
@@ -195,7 +206,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
         let folders = pairs.values.map { #"{"folder":"\#($0.folder)","keyId":"\#($0.keyId)"}"# }
         let unconverted = stored.filter { $0.state == "DEPOSITED" && $0.depositKeyId != nil }.count
         return """
-        {"state":"ACTIVE","vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
+        {"state":"ACTIVE",\(alertPosition.map { "\"alertPosition\":\($0)," } ?? "")"vaultId":"\(vaultId)","epoch":\(epoch),"ready":true,"consecutiveFailures":0,"attemptsBeforeNextConsequence":3,
          "nextConsequence":"pause","nextPauseMs":3600000,"nextFailureDestroys":false,"supportedFolders":["KEPT"],
          "folders":[{"folder":"KEPT","ready":\(wrappedKeptKey != nil),"itemCount":\(count(in: "KEPT"))}],
          "categories":[\(categories.joined(separator: ","))],
@@ -224,6 +235,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
 
     private func unlock(_ step: String, _ json: [String: Any]) throws -> (Int, Data) {
         let target = json["target"] as? String ?? json["loginId"] as? String ?? ""
+        if step != "start" { attempts.append(json) }
         switch step {
         case "start": return Self.ok(#"{"loginId":"\#(target)","loginResponse":"r","expiresAt":"2099-01-01T00:00:00.000Z"}"#)
         case "finish": return Self.ok(try grant(for: target))

@@ -16,7 +16,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   SECURITY_EVENT_ACTORS,
-  forAccountHolder,
+  forAccountHolder, forVaultJournal,
   forAdministration,
 } from '../../../services/auth/security-event-view';
 
@@ -100,24 +100,34 @@ describe('forAdministration', () => {
  * essayé. Lui servir cette trace lui livrerait l'adresse d'un tiers.
  */
 describe('coffre My Kernel — l’acteur, jamais le sujet', () => {
-  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DESTROYED_BY_OWNER'])(
+  it.each(['KERNEL_UNLOCKED', 'KERNEL_CODE_CHANGED', 'KERNEL_CATEGORY_CODE_CHANGED', 'KERNEL_DESTROYED_BY_OWNER'])(
     '%s : la preuve est faite, le titulaire voit sa trace',
     (type) => {
       expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: '198.51.100.9', geoLocation: 'Lyon, France' });
     },
   );
 
-  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
+  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
     '%s : masqué au titulaire — la trace est celle de qui a essayé',
     (type) => {
       expect(forAccountHolder(event(type))).toMatchObject({ ipAddress: null, userAgent: null, geoLocation: null, deviceFingerprint: null });
     },
   );
 
-  it.each(['KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
+  it.each(['KERNEL_CREATED', 'KERNEL_UNLOCK_FAILED', 'KERNEL_UNLOCK_INTERRUPTED', 'KERNEL_LOCKED', 'KERNEL_DESTROY_PASSWORD_BLOCKED', 'KERNEL_DESTROYED'])(
     '%s : servi à l’administration — c’est ce qu’une enquête cherche',
     (type) => {
       expect(forAdministration(event(type))).toMatchObject({ ipAddress: '198.51.100.9' });
     },
   );
+});
+
+describe('le journal du Kernel (#21621)', () => {
+  const line = (eventType: string) => ({ eventType, ipAddress: '203.0.113.7', userAgent: 'x', geoLocation: 'Lyon, France' });
+
+  it('montre au propriétaire la trace d\'une tentative, jamais celle d\'un type non classé', () => {
+    expect(forVaultJournal(line('KERNEL_UNLOCK_FAILED')).geoLocation).toBe('Lyon, France');
+    expect(forAccountHolder(line('KERNEL_UNLOCK_FAILED')).geoLocation).toBeNull();
+    expect(forVaultJournal(line('TYPE_INCONNU'))).toMatchObject({ geoLocation: null, userAgent: null, ipAddress: null });
+  });
 });

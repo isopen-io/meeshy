@@ -58,7 +58,7 @@ enum KernelSetupCopy {
     static var noRecoveryConsent: String { String(localized: "kernel.setup.noRecovery", defaultValue: "J'ai compris que personne ne peut récupérer mon code.") }
     static var consentRequired: String { String(localized: "kernel.setup.consent.required", defaultValue: "Coche la case pour continuer") }
     static var categoriesTitle: String { String(localized: "kernel.setup.categories.title", defaultValue: "Tes catégories") }
-    static var categoriesBody: String { String(localized: "kernel.setup.categories.body", defaultValue: "Elles s'ouvrent avec le code du Kernel. Tu peux en protéger une par un second code.") }
+    static var categoriesBody: String { String(localized: "kernel.setup.categories.body", defaultValue: "Elles s'ouvrent avec le code du Kernel. Un second code peut en protéger une.") }
     static var kernelCode: String { String(localized: "kernel.setup.categories.kernelCode", defaultValue: "Code du Kernel") }
     static var ownCode: String { String(localized: "kernel.setup.categories.ownCode", defaultValue: "Code propre") }
     static var ownCodeNext: String { String(localized: "kernel.setup.categories.next", defaultValue: "Leur code se crée à l'étape suivante.") }

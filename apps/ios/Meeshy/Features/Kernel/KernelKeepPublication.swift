@@ -15,6 +15,7 @@ struct PublicationKernelKeep: Equatable, Identifiable {
     let postId: String
     let whole: [PostSaveMedia]
     let shown: PostSaveMedia?
+    var provenance: KernelProvenance?
 
     var id: String { postId }
 
@@ -26,10 +27,11 @@ struct PublicationKernelKeep: Equatable, Identifiable {
     var asksFirst: Bool { whole.count > 1 && shown != nil }
 
     func requests(for choice: Choice) -> [MediaSaveRequest] {
-        switch choice {
-        case .whole: whole.map(\.request)
-        case .shown: shown.map { [$0.request] } ?? []
+        let medias: [PostSaveMedia] = switch choice {
+        case .whole: whole
+        case .shown: shown.map { [$0] } ?? []
         }
+        return medias.map { $0.request.from(provenance?.author, at: provenance?.date) }
     }
 
     /// Par le même portillon que « Sauvegarder ». Une publication COMPOSÉE
@@ -49,7 +51,7 @@ struct PublicationKernelKeep: Equatable, Identifiable {
         }
         guard !medias.isEmpty else { return nil }
         let shown = medias.count == 1 ? medias.first?.1 : medias.first(where: { $0.0.id == shownMediaId })?.1
-        return PublicationKernelKeep(postId: post.id, whole: medias.map(\.1), shown: shown)
+        return PublicationKernelKeep(postId: post.id, whole: medias.map(\.1), shown: shown, provenance: post.kernelProvenance)
     }
 }
 
@@ -115,6 +117,12 @@ nonisolated extension FeedPost {
         showsTheRepostFiles ? repost?.authorUsername : authorUsername
     }
 
+    /// Le nom qu'on affiche, et la date, de la publication dont les fichiers sont montrés.
+    var kernelProvenance: KernelProvenance {
+        guard showsTheRepostFiles, let repost else { return KernelProvenance(author: author, date: timestamp) }
+        return KernelProvenance(author: repost.author, date: repost.timestamp)
+    }
+
     /// La preuve POSITIVE qu'aucune scène ne se cache dans la publication ni
     /// dans sa source : pas d'effets, aucun effet servi que ce client n'a su
     /// lire, pas une story — l'absence d'un champ ne prouve rien d'autre.
@@ -136,7 +144,7 @@ nonisolated extension FeedPost {
 /// garde, lue sur le groupe qui la porte ; une story repartagée se range dans
 /// le groupe de celui qui repartage mais montre les médias de la SOURCE, elle
 /// ne se garde donc jamais — pas plus que la copie d'une story d'un autre,
-/// même détachée de sa source. Aucune permission de sortie de l'auteur n'est servie.
+/// même détachée de sa source. Celle d'un autre se garde RENDUE, si son auteur le permet (`offer`, #22821).
 enum StoryKernelKeep {
     static func requests(for story: StoryItem, in group: StoryGroup?, viewerId: String?) -> [MediaSaveRequest] {
         guard let group, let viewerId, !viewerId.isEmpty, group.id == viewerId,
@@ -145,7 +153,7 @@ enum StoryKernelKeep {
         return story.media.compactMap { media in
             guard let url = media.url, !url.isEmpty else { return nil }
             return PostSaveMedia(kind: media.type.attachmentKind, url: url, fileName: media.fileName,
-                                 authorUsername: group.username).request
+                                 authorUsername: group.username).request.from(group.username, at: story.createdAt)
         }
     }
 }
@@ -177,6 +185,8 @@ struct KernelKeepBatch: Identifiable {
     var message: KernelKeptParcel?
     /// Un second essai : ce lot a déjà été coupé une fois.
     var isRetry = false
+    /// Le compte du GESTE : aucun autre ne reçoit ce lot, même après un rendu ou un téléchargement (#22821).
+    let owner: String?
 
     /// Les dossiers que ce lot remplit ; un message entier va au sien.
     var folders: Set<String> { message == nil ? Set(items.map(\.category.rawValue)) : [KernelKept.folder] }
@@ -184,10 +194,11 @@ struct KernelKeepBatch: Identifiable {
     /// Les partages d'une autre app dont ce lot tient des pièces.
     var shares: Set<String> { items.shares }
 
-    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false) {
+    init(items: [KernelIncoming], message: KernelKeptParcel? = nil, isRetry: Bool = false, owner: String?) {
         self.items = KernelIncomingName.distinct(items)
         self.message = message
         self.isRetry = isRetry
+        self.owner = owner
     }
 }
 

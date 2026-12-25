@@ -1,6 +1,8 @@
 package me.meeshy.app.kernel
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -49,7 +51,7 @@ class KernelSettingsScreenTest {
         accepts: Boolean = true,
         destroyAsked: () -> Unit = {},
     ) = KernelSettingsActions(
-        changeVaultCode = { saved += it; accepts },
+        changeVaultCode = { code, _ -> saved += code; accepts },
         setOwnCode = { _, _ -> true },
         removeOwnCode = { removed += it; true },
         attempts = { reads() },
@@ -105,8 +107,8 @@ class KernelSettingsScreenTest {
     @Test
     fun `the journal shows each attempt with its place, partial IP and device`() {
         val rows = listOf(
-            KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-18T10:00:00Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"),
-            KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"),
+            KernelAttemptRow(kind = "KERNEL_UNLOCK_FAILED", success = false, at = "2026-12-18T10:00:00Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"),
+            KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"),
         )
         compose.setContent {
             MeeshyTheme { KernelSettings(KernelSettingsPage.Journal, facts(), actions(rows = rows), onPage = {}) }
@@ -121,8 +123,8 @@ class KernelSettingsScreenTest {
     @Test
     fun `each attempt says whether it succeeded or failed to the screen reader`() {
         val rows = listOf(
-            KernelAttemptRow(kind = "unlock", success = false, at = "2026-12-18T10:00:00Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"),
-            KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 8"),
+            KernelAttemptRow(kind = "KERNEL_UNLOCK_FAILED", success = false, at = "2026-12-18T10:00:00Z", device = "Pixel 9", location = "Lyon", ip = "81.2.x.x"),
+            KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 8"),
         )
         show(KernelSettingsPage.Journal, actions(rows = rows))
 
@@ -130,6 +132,25 @@ class KernelSettingsScreenTest {
             compose.onAllNodes(hasText("Lyon · 81.2.x.x · Pixel 9") and hasStateDescription("Failed")).fetchSemanticsNodes().isNotEmpty()
         }
         assertThat(compose.onAllNodes(hasText("Pixel 8") and hasStateDescription("Succeeded")).fetchSemanticsNodes()).hasSize(1)
+    }
+
+    @Test
+    fun `each line names its event, an unknown one stays neutral and an unnamed one keeps its outcome`() {
+        val rows = listOf(
+            KernelAttemptRow(kind = "KERNEL_UNLOCK_FAILED", success = false, at = "2026-12-18T10:00:00Z", device = "okhttp/4.12.0"),
+            KernelAttemptRow(kind = "KERNEL_LOCKED", success = false, at = "2026-12-18T10:01:00Z"),
+            KernelAttemptRow(kind = "KERNEL_LATER", success = true, at = "2026-12-18T10:02:00Z"),
+            KernelAttemptRow(success = true, at = "2026-12-18T10:03:00Z", device = "Pixel 9"),
+        )
+        show(KernelSettingsPage.Journal, actions(rows = rows))
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(hasText("Wrong code") and hasText("Android") and hasStateDescription("Failed")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val said = SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription)
+        assertThat(compose.onAllNodes(hasText("Kernel paused") and !said).fetchSemanticsNodes()).hasSize(1)
+        assertThat(compose.onAllNodes(hasText("Other event") and !said).fetchSemanticsNodes()).hasSize(1)
+        assertThat(compose.onAllNodes(hasText("Pixel 9") and hasStateDescription("Succeeded")).fetchSemanticsNodes()).hasSize(1)
     }
 
     @Test
@@ -156,7 +177,7 @@ class KernelSettingsScreenTest {
     @Test
     fun `a journal that could not be read says why and reads again on Try again`() {
         var calls = 0
-        val rows = listOf(KernelAttemptRow(kind = "unlock", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"))
+        val rows = listOf(KernelAttemptRow(kind = "KERNEL_UNLOCKED", success = true, at = "2026-12-18T10:05:00Z", device = "Pixel 9"))
         show(
             KernelSettingsPage.Journal,
             actions(reads = { calls += 1; if (calls == 1) KernelAttemptsRead.Failed(KernelProblem.GENERIC) else KernelAttemptsRead.Rows(rows) }),

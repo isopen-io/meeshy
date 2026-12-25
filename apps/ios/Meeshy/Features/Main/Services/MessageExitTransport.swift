@@ -79,7 +79,7 @@ enum MessageExitTransport {
                   guard let attachmentId else { return true }
                   return candidate.id == attachmentId && !MessagePieceTarget.isProtected(candidate, in: message)
               }) else { return nil }
-        return pieceRequest(for: attachment)
+        return pieceRequest(for: attachment).from(message.senderName, at: message.createdAt)
     }
 
     /// Enregistre la pièce que le menu désigne par le coordinateur de l'hôte,

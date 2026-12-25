@@ -21,7 +21,7 @@ async function harness(options: { claims?: { setnx: () => Promise<boolean>; del:
     now: () => NOW, claims: claims as never, removeFiles: removeFiles ?? (async (keys) => { removed.push(...keys); }),
     notices: {
       async recordSecurityEvent(event) { told.push(`${event.eventType} ${event.userId} ${event.metadata?.reason}`); },
-      async sendAlert(alert) { told.push(`${alert.email} ${alert.userId} ${alert.consecutiveFailures}`); },
+      async sendAlert(alert) { told.push(`${alert.email} ${alert.userId} ${alert.consecutiveFailures}${alert.byOwner ? ' à sa demande' : ''}`); },
     },
   });
   const vault = async (userId: string, state: string, destroyedAt: Date | null, epoch = 1) => {
@@ -53,7 +53,7 @@ describe('la reprise d’un effacement interrompu', () => {
     await h.vault('a', 'DESTROYING', interrupted);
     h.prisma.kernelVault.rows[0].destroyedReason = 'USER_REQUEST';
     await h.job().runNow();
-    expect(h.told).toEqual(['KERNEL_DESTROYED_BY_OWNER a USER_REQUEST', 'destroyed a 0']);
+    expect(h.told).toEqual(['KERNEL_DESTROYED_BY_OWNER a USER_REQUEST', 'destroyed a 0 à sa demande']);
   });
 
   it('une raison perdue n’est jamais prêtée au propriétaire', async () => {
@@ -61,7 +61,7 @@ describe('la reprise d’un effacement interrompu', () => {
     await h.vault('a', 'DESTROYING', interrupted);
     h.prisma.kernelVault.rows[0].destroyedReason = null;
     await h.job().runNow();
-    expect(h.told[0]).toBe('KERNEL_DESTROYED a UNKNOWN');
+    expect(h.told).toEqual(['KERNEL_DESTROYED a UNKNOWN', 'destroyed a 0']);
   });
 
   it('laisse un effacement qui vient de commencer à la requête qui le mène', async () => {

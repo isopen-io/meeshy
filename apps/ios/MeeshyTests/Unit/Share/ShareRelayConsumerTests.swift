@@ -158,7 +158,8 @@ final class ShareRelayConsumerTests: XCTestCase {
             try ShareRelayHandoff(shareId: "cid_k", createdAt: Date(timeIntervalSince1970: 1_000), text: "note", media: [],
                                   conversationIds: [], ownerUserId: "alice", destination: .kernel).write(in: dir)
             let sut = ShareRelayConsumer(directory: { dir }, mediaRoot: { media }, pendingSends: { nil },
-                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" })
+                                         now: { Date(timeIntervalSince1970: 2_000) }, currentUserId: { "alice" },
+                                         kernelKeep: MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { "alice" }))
             sut.consumeNext()
             let relay = try XCTUnwrap(sut.presentable())
             sut.markPresented(relay.shareId)

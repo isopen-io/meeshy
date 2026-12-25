@@ -140,7 +140,7 @@ struct ReelFeedCard: View, Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.trackedLinkMap == rhs.post.trackedLinkMap
             && lhs.post.translatedContent == rhs.post.translatedContent
-            && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+            && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.allowKeeping == rhs.post.allowKeeping && lhs.post.repost?.allowKeeping == rhs.post.repost?.allowKeeping
             && (lhs.onToggleComments == nil) == (rhs.onToggleComments == nil)
             && (lhs.onTapAuthor == nil) == (rhs.onTapAuthor == nil)
     }
@@ -622,6 +622,7 @@ struct ReelFeedCard: View, Equatable {
         if let onToggleComments {
             CommentSettingsMenuItem(commentsDisabled: post.commentsDisabled) { onToggleComments(post.id) }
         }
+        KeepingPermissionMenuItem.offered(for: post)
         PublicationDestructiveMenuItems(postId: post.id, onDelete: onDelete, onRemove: onRemove)
         if let onReport {
             Divider()

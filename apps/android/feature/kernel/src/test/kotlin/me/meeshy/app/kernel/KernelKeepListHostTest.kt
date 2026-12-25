@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.meeshy.core.kernel.KernelPlainSource
 import me.meeshy.core.kernel.keep.KernelKeepIncoming
+import me.meeshy.core.kernel.service.KernelAlertPosition
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -70,8 +71,8 @@ class KernelKeepListHostTest {
         override suspend fun unlockStart(target: String, startLoginRequest: String, session: String?) =
             this.target.unlockStart(target, startLoginRequest, session).also { started.incrementAndGet() }
 
-        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?) =
-            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session) }.also { settled.incrementAndGet() }
+        override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) =
+            run { holdFinish?.await() }.let { target.unlockFinish(loginId, finishLoginRequest, session, position) }.also { settled.incrementAndGet() }
     }
 
     private val inner = KeepGateway()

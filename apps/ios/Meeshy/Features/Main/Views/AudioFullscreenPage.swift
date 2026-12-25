@@ -719,7 +719,8 @@ struct AudioFullscreenPage: View, Equatable {
                 style: .disc(.adaptive)
             ) {
                 saveCoordinator.exitGate = exitGate
-                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
+                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment).from(item.authorName, at: item.createdAt),
+                                                          source: kernelKeep.source) }
             }
         case .save:
             ContentExitGated(contentId: attachment.id) { downloadButton }

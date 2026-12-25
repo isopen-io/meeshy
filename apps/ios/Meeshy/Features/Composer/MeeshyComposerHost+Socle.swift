@@ -318,7 +318,8 @@ extension MeeshyComposerHost {
             composerReferences,
             accessibilityCarryingComposerCaptions(.empty, slides: viewModel.slides)
                 .carryingAlsoAsReel(ComposerPublishMenuRule.publishedAlsoAsReel(requested: alsoAsReel,
-                                                                                served: format.postType)),
+                                                                                served: format.postType))
+                .allowingKeeping(allowKeepingChoice),
             format.postType
         )
         isPublishingDocument = false
@@ -714,7 +715,7 @@ extension MeeshyComposerHost {
         // brouillon NUL est une anomalie, et un refus muet est pire qu'une donnée
         // perdue : il se dit.
         guard canPublishDocument(as: choice.format) else { return }
-        guard let draft = documentDraft(for: choice) else {
+        guard let draft = documentDraft(for: choice)?.allowingKeeping(allowKeepingChoice) else {
             FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishError)
             settled?(false)
             return

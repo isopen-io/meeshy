@@ -40,6 +40,7 @@ public enum class KernelRoute(public val template: String) {
     UNLOCK_FINISH("me/kernel/unlock/finish"),
     UNLOCK_ABORT("me/kernel/unlock/abort"),
     LOCK("me/kernel/lock"),
+    ALERT_POSITION("me/kernel/alert-position"),
     CODE_START("me/kernel/code/start"),
     CODE_TRIAL("me/kernel/code/trial"),
     CODE_FINISH("me/kernel/code/finish"),

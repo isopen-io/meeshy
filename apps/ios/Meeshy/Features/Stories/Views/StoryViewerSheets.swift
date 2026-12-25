@@ -51,9 +51,9 @@ struct StoryViewerSheets: ViewModifier {
 
     /// La story reste en pause jusqu'à la fin du geste : feuille refermée,
     /// ou échec dit sans feuille.
-    private func keepInKernel(_ requests: [MediaSaveRequest]) {
+    private func keepInKernel(_ offer: StoryKernelOffer) {
         Task {
-            await kernelKeep.keepInKernel(requests, source: .publication)
+            await KernelRenderedKeep.keep(offer, coordinator: kernelKeep, service: saveService)
             if kernelKeep.kernelBatch == nil { resumeTimer() }
         }
     }
@@ -179,11 +179,11 @@ struct StoryViewerSheets: ViewModifier {
 /// L'en-tête DEMANDE « Ajouter au Kernel » ; le lecteur garde. `nil` hors du
 /// lecteur : l'entrée n'existe pas.
 private struct StoryKernelKeepKey: EnvironmentKey {
-    static let defaultValue: (([MediaSaveRequest]) -> Void)? = nil
+    static let defaultValue: ((StoryKernelOffer) -> Void)? = nil
 }
 
 extension EnvironmentValues {
-    var storyKernelKeep: (([MediaSaveRequest]) -> Void)? {
+    var storyKernelKeep: ((StoryKernelOffer) -> Void)? {
         get { self[StoryKernelKeepKey.self] }
         set { self[StoryKernelKeepKey.self] = newValue }
     }

@@ -40,9 +40,12 @@ import me.meeshy.ui.component.composer.ComposerAttachmentOffer
 import me.meeshy.ui.component.composer.ComposerAttachmentTray
 import me.meeshy.ui.component.composer.ComposerDrawerTab
 import me.meeshy.ui.component.composer.ComposerDrawerTabs
+import me.meeshy.ui.component.composer.ComposerKernelDelivery
 import me.meeshy.ui.component.composer.ComposerPlusBadge
 import me.meeshy.ui.component.composer.ComposerStickerPick
+import me.meeshy.ui.component.composer.LocalComposerKernelPage
 import me.meeshy.ui.component.composer.LocalComposerStickerPage
+import me.meeshy.ui.component.composer.composerKernelServed
 import me.meeshy.ui.component.kit.MeeshyAddPanelRequest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -172,6 +175,8 @@ internal fun ChatComposer(
     panelLink: ComposerPanelHostLink? = null,
     /** #23090 — les pièces de la zone, reconnues par l'onglet dont elles viennent ; `null` : il joint sans numéroter. */
     joinedPieces: ComposerJoinedPieces? = null,
+    /** #24444 — ce qu'une pièce du Kernel devient dans la zone ; `null` : l'hôte n'en prend pas, l'onglet n'est pas offert. */
+    onKernelPick: ComposerKernelDelivery? = null,
 ) {
     val context = LocalContext.current
     var guestSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -287,11 +292,15 @@ internal fun ChatComposer(
         )
     }
     // Chaque tuile de l'échelle est la porte d'un onglet du panneau d'ajout (#24434) : l'offre s'en DÉRIVE.
-    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration) {
+    val kernelPage = LocalComposerKernelPage.current.takeIf {
+        composerKernelServed() && onKernelPick != null && joinsPieces && !guestAllowance.isRestricted && affordances.canSendFiles
+    }
+    val attachmentOffer = remember(ladderTiles, canCapture, affordances, configuration, kernelPage != null) {
         ComposerAttachmentOffer.of(
             tiles = ladderTiles,
             recentMediaStrip = canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY),
             emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
+            kernel = kernelPage != null,
         )
     }
     val drawerTabs = remember(attachmentOffer, tabRequest) { ComposerDrawerTabs.tabs(attachmentOffer, asking = tabRequest?.tab) }
@@ -668,6 +677,9 @@ internal fun ChatComposer(
                         tint = accentColor,
                         recentMedia = recentStrip,
                         emoji = { ComposerEmojiPage(emojiSearch, accentColor, onSelect = { interact(); insertEmoji(it) }) },
+                        kernel = kernelPage?.let { page ->
+                            composerKernelTab(page, panelSearches, accentColor, isOpen = attachmentTrayOpen) { onKernelPick?.invoke(it) }
+                        },
                         cover = panelSize::cover,
                         galleryAction = selectDoor.open?.let { open -> { RecentMediaSelectButton(accentColor) { interact(); open() } } },
                         pages = composerPanelPages(
@@ -700,6 +712,7 @@ internal fun ChatComposer(
                                 ComposerDrawerTab.Emoji,
                                 ComposerDrawerTab.Stickers.takeIf { stickerPage != null },
                                 ComposerDrawerTab.Location.takeIf { placePage != null },
+                                ComposerDrawerTab.Kernel.takeIf(panelSearches::isSearchable),
                             ),
                         ),
                         searchRoom = panelRoom,

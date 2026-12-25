@@ -148,13 +148,13 @@ class KernelVaultHostTest {
         }
         settle { shows("Create a new Kernel") }
         compose.onNodeWithText("Create a new Kernel").performScrollTo().performClick()
-        settle { shows("Create my Kernel") }
+        settle { shows("Skip") }
 
         gateway.hasVault = true
         restoration.emulateSavedInstanceStateRestore()
 
         settle { shows("Enter your Kernel code") }
-        assertThat(shows("Create my Kernel")).isFalse()
+        assertThat(shows("Skip")).isFalse()
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()

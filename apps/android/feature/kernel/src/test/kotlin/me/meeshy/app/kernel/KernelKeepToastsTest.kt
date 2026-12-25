@@ -2,6 +2,8 @@ package me.meeshy.app.kernel
 
 import android.content.Context
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
@@ -21,7 +23,7 @@ class KernelKeepToastsTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
     private val center = FeedbackToastCenter()
-    private val toasts = KernelKeepToasts(context, center, KernelKeepNavigator())
+    private val toasts = KernelKeepToasts(context, center, KernelKeepNavigator(), CoroutineScope(Dispatchers.Unconfined))
 
     @Test
     fun `a file this phone cannot hold right now is said short of memory, never too large for the Kernel`() {
@@ -92,5 +94,32 @@ class KernelKeepToastsTest {
         toasts.retryWithdrawn()
 
         assertThat(center.current.value?.message).isEqualTo("Autre chose")
+    }
+
+    @Test
+    fun `a retry covered by another toast comes back after it, and is forgotten only once left alone`() {
+        var forgotten = 0
+        var retried = 0
+        toasts.stopped(null, kept = 0, total = 1, failed = listOf("a.jpg"), forget = { forgotten++ }) { retried++ }
+        val offered = center.current.value!!
+
+        center.show("Autre chose")
+        assertThat(forgotten).isEqualTo(0)
+        center.dismiss(center.current.value!!.id)
+
+        val back = center.current.value!!
+        assertThat(back.message).isEqualTo(offered.message)
+        center.dismiss(back.id)
+        assertThat(center.current.value).isNull()
+        assertThat(listOf(forgotten, retried)).containsExactly(1, 0).inOrder()
+    }
+
+    @Test
+    fun `a media maybe kept says so, never that it is not kept`() {
+        toasts.maybeKept(kept = 1, total = 3, doubtful = listOf("b.jpg")) {}
+
+        assertThat(center.current.value!!.message.lines()).containsExactly(
+            "b.jpg", context.getString(R.string.kernel_keep_maybeKept), context.getString(R.string.kernel_keep_partial, 1, 3),
+        ).inOrder()
     }
 }

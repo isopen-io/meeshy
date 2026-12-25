@@ -36,14 +36,16 @@ class AuthRepositorySessionEndingTest {
     private val store: TokenStore = InMemoryTokenStore(jwt = "jwt-a", sessionToken = "sess-a")
     private val wipes = AtomicInteger(0)
 
-    private fun repository(vararg hooks: SessionEndingHook): AuthRepository {
+    private fun repository(vararg hooks: SessionEndingHook) = repository(SessionEndingHooks(hooks.toList()))
+
+    private fun repository(ending: SessionEndingHooks): AuthRepository {
         val api = mockk<AuthApi> { coEvery { logout(any(), any()) } returns ApiResponse(success = true) }
         val teardown = object : SessionTeardown {
             override suspend fun wipe() {
                 wipes.incrementAndGet()
             }
         }
-        return AuthRepository(api, store, SessionRepository(api, store), teardown, SyncSeqTracker(), sessionEnding = SessionEndingHooks(hooks.toList()))
+        return AuthRepository(api, store, SessionRepository(api, store), teardown, SyncSeqTracker(), sessionEnding = ending)
     }
 
     @Test
@@ -93,6 +95,29 @@ class AuthRepositorySessionEndingTest {
 
         assertThat(played.get()).isEqualTo(1)
         assertThat(store.jwt).isNull()
+    }
+
+    @Test
+    fun `un crochet qui ne se construit pas n'empeche pas les jetons de s'effacer`() = runTest {
+        repository(SessionEndingHooks({ error("graphe incomplet") }, SessionEndingHooks.TIMEOUT_MILLIS)).logout()
+
+        assertThat(store.jwt).isNull()
+        assertThat(wipes.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `un crochet apprend que les jetons sont partis, une fois partis`() = runTest {
+        var left: Boolean? = null
+        val hook = object : SessionEndingHook {
+            override suspend fun beforeCredentialsLeave() = Unit
+            override fun afterCredentialsLeft() {
+                left = store.jwt == null
+            }
+        }
+
+        repository(hook).logout()
+
+        assertThat(left).isTrue()
     }
 
     @Test

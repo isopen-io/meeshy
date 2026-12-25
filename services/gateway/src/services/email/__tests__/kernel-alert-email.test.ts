@@ -20,8 +20,8 @@ describe('composeKernelAlertEmail', () => {
 
   it('la position GPS paraît quand elle est donnée, et sa ligne disparaît sinon (#22777)', () => {
     const position = alertPositionText({ latitude: 48.8566, longitude: 2.3522, accuracy: 12.4 });
-    expect(composeKernelAlertEmail({ ...base, position }, shell).text).toContain('Position GPS : 48.85660, 2.35220 (± 12 m)');
-    expect(composeKernelAlertEmail(base, shell).html).not.toContain('Position GPS');
+    expect(composeKernelAlertEmail({ ...base, position }, shell).text).toContain("Position déclarée par l'appareil (non vérifiée) : 48.85660, 2.35220 (± 12 m)");
+    expect(composeKernelAlertEmail(base, shell).html).not.toContain('Position déclarée');
   });
 
   it.each([null, {}, { latitude: 91, longitude: 0 }, { latitude: '48', longitude: 2 }, { latitude: NaN, longitude: 2 }])(
@@ -56,5 +56,12 @@ describe('composeKernelAlertEmail', () => {
     const { subject, text } = composeKernelAlertEmail({ ...base, language: 'en', kind: 'destroyed', consecutiveFailures: 10, lockedUntil: null }, shell);
     expect(subject).toContain('destroyed');
     expect(text).toContain('after 10 consecutive failures');
+  });
+
+  it('un effacement ne se dit demandé que s’il l’a été', () => {
+    const told = (byOwner?: boolean) => composeKernelAlertEmail({ ...base, kind: 'destroyed', consecutiveFailures: 0, lockedUntil: null, byOwner }, shell).text;
+    expect(told(true)).toContain('à ta demande');
+    expect(told(false)).toContain('Ton Kernel a été détruit. ');
+    expect(told()).not.toContain('demande');
   });
 });

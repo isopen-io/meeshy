@@ -25,6 +25,7 @@ import { readableStates } from '../../services/kernel/kernel-kept-store';
 import { kernelJournalTypes } from '../../services/kernel/kernel-journal';
 import { KERNEL_DESTROY_MAX_PASSWORD_ATTEMPTS, createKernelDestroyAttempts, kernelDestroyRefusal } from '../../services/kernel/kernel-destroy-password';
 import { announceWaitingDeposits } from '../../services/kernel/kernel-deposit-notice';
+import { forVaultJournal } from '../../services/auth/security-event-view';
 import { sendError, sendSuccess } from '../../utils/response.js';
 import { validatePagination } from '../../utils/pagination';
 import { acceptKernelParts, codeChangeRateLimit, kernelHandler, kernelRuntime, partsArePresent, type KernelRoutesOptions } from './kernel-http';
@@ -86,7 +87,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/setup/finish', auth, handle(async ({ userId, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), opener: openerOf(request, body) }));
+    return sendSuccess(reply, await service.finishSetup(userId, { ...setupInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), opener: openerOf(request, body), context: await kernelAttemptContextFrom(request) }));
   }));
 
   fastify.post('/kernel/unlock/start', auth, handle(async ({ userId, session, service, request, reply }) => {
@@ -141,7 +142,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   fastify.post('/kernel/code/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
-    await service.finishCodeChange(userId, session, { ...codeInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof) });
+    await service.finishCodeChange(userId, session, { ...codeInput(body), origin: kernelOrigin(body.origin), proof: readCodeProof(body.proof), context: await kernelAttemptContextFrom(request) });
     return sendSuccess(reply, await service.status(userId, deposits));
   }));
 
@@ -230,17 +231,17 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
 
   // ── Journal (N13) et destruction (N14, W1) ─────────────────────────────────
 
-  // `?interrupted=1` : le client sait montrer une ouverture interrompue autrement qu'un échec (#26124).
+  // `?all=1` : le client nomme chaque événement (#21623) ; `?interrupted=1` : les ouvertures interrompues seules en plus (#26124).
   fastify.get('/kernel/attempts', auth, handle(async ({ userId, session, service, request, reply }) => {
     await service.requireSession(userId, session);
-    const { interrupted } = request.query as Record<string, unknown>;
+    const { all, interrupted } = request.query as Record<string, unknown>;
     const rows = await fastify.prisma.securityEvent.findMany({
-      where: { userId, eventType: { in: kernelJournalTypes({ interrupted: interrupted === '1' }) } },
+      where: { userId, eventType: { in: [...kernelJournalTypes({ everything: all === '1', interrupted: interrupted === '1' })] } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       select: { eventType: true, status: true, createdAt: true, userAgent: true, geoLocation: true, ipAddress: true },
     });
-    return sendSuccess(reply, rows.map((r) => ({
+    return sendSuccess(reply, rows.map(forVaultJournal).map((r) => ({
       kind: r.eventType,
       success: r.status === 'SUCCESS',
       at: r.createdAt.toISOString(),

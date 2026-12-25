@@ -11,6 +11,7 @@ import { KernelVaultService } from '../KernelVaultService';
 import { serenityKernelOpaqueServer } from '../KernelOpaqueServer';
 import { kernelNotices } from '../kernel-effects';
 import { interruptedErasures } from '../kernel-erase';
+import { hashKernelToken } from '../kernel-tokens';
 import { countFailedAttempt } from '../kernel-failed-attempt';
 
 jest.setTimeout(120_000);
@@ -116,7 +117,32 @@ describeWithMongod('les essais du Kernel, sur un MongoDB réel', () => {
     expect(w.mails).toContain('destroyed');
   });
 
-  it('la pause referme les sessions dans la même écriture', async () => {
+  it('une session qui sert sans cesse n’empêche ni de compter l’échec, ni de poser la pause', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const w = await world({ pendingExpiresAt: new Date(Date.now() + HOUR), consecutiveFailures: 2 });
+      await w.prisma.kernelSession.create({ data: { tokenHash: hashKernelToken('jeton'), vaultId: w.vaultId, userId: w.userId, epoch: 1, expiresAt: new Date(Date.now() + HOUR) } });
+      let running = true;
+      const reads = Array.from({ length: TOGETHER }, async () => { while (running) await w.service.requireSession(w.userId, 'jeton').catch(() => undefined); });
+      try {
+        expect(await w.service.abortUnlock(w.userId, LOGIN, null)).toMatchObject({ consecutiveFailures: 3, lockedUntil: expect.any(String) });
+      } finally {
+        running = false;
+        await Promise.all(reads);
+      }
+      expect(await w.kept()).toMatchObject({ consecutiveFailures: 3, pendingLoginId: null });
+      await expect(w.service.requireSession(w.userId, 'jeton')).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    }
+  });
+
+  it('la pause ferme une session dont la ligne est restée : la passerelle s’est arrêtée avant de la ranger', async () => {
+    const w = await world({ pendingExpiresAt: new Date(Date.now() - HOUR) });
+    await w.prisma.kernelSession.create({ data: { tokenHash: hashKernelToken('jeton'), vaultId: w.vaultId, userId: w.userId, epoch: 1, expiresAt: new Date(Date.now() + HOUR) } });
+    expect(await w.service.requireSession(w.userId, 'jeton')).toMatchObject({ vaultId: w.vaultId });
+    await w.prisma.kernelAttemptLedger.updateMany({ data: { lockedUntil: new Date(Date.now() + HOUR) } });
+    await expect(w.service.requireSession(w.userId, 'jeton')).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+  });
+
+  it('la pause referme les sessions avant que l’échec se journalise', async () => {
     const w = await world({ pendingExpiresAt: new Date(Date.now() + HOUR), consecutiveFailures: 2 }, async (type) => { if (type === failed) throw new Error('arrêt'); });
     await w.prisma.kernelSession.create({ data: { tokenHash: 'h', vaultId: w.vaultId, userId: w.userId, epoch: 1, expiresAt: new Date(Date.now() + HOUR) } });
     await expect(w.service.abortUnlock(w.userId, LOGIN, null)).rejects.toThrow('arrêt');

@@ -1,7 +1,11 @@
 /** Compter un code faux de My Kernel, et poser sa conséquence, dans UNE transaction (#21491). */
 import { kernelAttemptPolicy, type KernelAttemptOutcome } from '@meeshy/shared/utils/kernel-attempt-policy';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { loggablePrismaError } from '../../utils/prisma-error-log';
 import { closeVault, NO_PENDING_ATTEMPT } from './kernel-erase';
 import { settledWrite, type KernelPrisma } from './kernel-writes';
+
+const logger = enhancedLogger.child({ module: 'KernelAttempts' });
 
 export type KernelCountedFailure = { readonly failures: number; readonly outcome: KernelAttemptOutcome; readonly lockedUntil: Date | null };
 
@@ -9,7 +13,7 @@ export type KernelCountedFailure = { readonly failures: number; readonly outcome
 const ROUNDS = 6;
 
 /**
- * L'écriture qui libère la place de l'essai pose aussi la pause et referme les sessions, ou commence la destruction :
+ * L'écriture qui libère la place de l'essai pose aussi la pause, qui referme les sessions, ou commence la destruction :
  * entre deux écritures, un essai de plus passait, et un arrêt de la passerelle perdait la conséquence. Le compteur lu
  * est dans la condition : changé entre-temps, on relit. `null` : cet essai est déjà réglé.
  */
@@ -30,10 +34,14 @@ export async function countFailedAttempt(
       });
       if (counted.count !== 1) return counted;
       if (outcome.destroy) await closeVault(tx, { vaultId, epoch, erasedAt: now, reason: 'FAILURES' });
-      if (lockedUntil) await tx.kernelSession.deleteMany({ where: { vaultId } });
       return counted;
     });
-    if (count === 1) return { failures, outcome, lockedUntil };
+    if (count !== 1) continue;
+    // Hors de la transaction : une session qui sert écrit sans cesse sa ligne, et ce conflit ferait perdre l'échec
+    // lui-même. La pause ferme déjà ces sessions (`requireSession`), et dure plus qu'elles : ceci ne fait que ranger,
+    // et sa panne ne retient ni le courriel ni le journal.
+    if (lockedUntil) await prisma.kernelSession.deleteMany({ where: { vaultId } }).catch((error: unknown) => logger.error('kernel sessions left after a pause', loggablePrismaError(error)));
+    return { failures, outcome, lockedUntil };
   }
   throw new Error('kernel attempt ledger never settled');
 }

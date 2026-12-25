@@ -4,6 +4,7 @@
  * ni base, ni journal.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { settledWrite, unset, type KernelPrisma } from './kernel-writes';
 
 export interface KernelAlertPosition {
   readonly latitude: number;
@@ -19,6 +20,14 @@ export function readAlertPosition(value: unknown): KernelAlertPosition | null {
   const { latitude, longitude, accuracy } = (value ?? {}) as Record<string, unknown>;
   if (!within(latitude, 90) || !within(longitude, 180)) return null;
   return { latitude, longitude, accuracy: within(accuracy, 100_000) && accuracy >= 0 ? accuracy : null };
+}
+
+/** `since` : l'accord, que répéter ne redate pas. `null` : son retrait. */
+export async function writeAlertConsent(prisma: KernelPrisma, { vaultId, epoch, since }: { readonly vaultId: string; readonly epoch: number; readonly since: Date | null }): Promise<void> {
+  await settledWrite(prisma, (tx) => tx.kernelVault.updateMany({
+    where: { id: vaultId, epoch, state: 'ACTIVE', ...(since ? unset('alertPositionSince') : {}) },
+    data: { alertPositionSince: since },
+  }));
 }
 
 /** Le consentement se relit à l'envoi : un appareil qui joindrait une position sans lui n'obtient rien. */

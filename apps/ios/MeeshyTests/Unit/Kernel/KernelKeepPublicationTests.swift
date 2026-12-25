@@ -345,7 +345,7 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     func test_postAction_multiMedia_asksFirst_andResolvesNothingYet() throws {
         let resolver = FilesByURLResolver()
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
                                                                      shownMediaId: "6aa868a7d5f0ce06898b8312", viewerId: viewerId,
                                                                      isRegistered: true, kernelAvailable: true))
@@ -362,7 +362,7 @@ final class KernelKeepPublicationTests: XCTestCase {
             "https://cdn.meeshy.test/vague.mp4": try file([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32], "mp4"),
             "https://cdn.meeshy.test/dune.jpg": try file([0xFF, 0xD8, 0xFF, 0x02], "jpg"),
         ]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator, viewerId: viewerId,
                                                                      isRegistered: true, kernelAvailable: true))
         action()
@@ -373,7 +373,7 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     /// #22801 — la page montrée au TOUCHER, pas celle du rendu du menu.
     func test_postAction_afterASwipe_offersTheMediaShownAtTheTap() throws {
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver(), keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
                                                                      shownMediaId: "6aa868a7d5f0ce06898b8310", viewerId: viewerId,
                                                                      isRegistered: true, kernelAvailable: true))
@@ -385,7 +385,7 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     /// Une page notée pour un AUTRE réel du lecteur ne désigne rien ici.
     func test_postAction_pageNotedForAnotherPost_keepsTheStartingMedia() throws {
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver(), keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         coordinator.noteShownMedia("6aa868a7d5f0ce06898b8312", in: "un-autre-reel")
         let action = try XCTUnwrap(PostSaveAction.keepInKernelAction(for: threeMediaPost, coordinator: coordinator,
                                                                      shownMediaId: "6aa868a7d5f0ce06898b8311", viewerId: viewerId,
@@ -397,7 +397,7 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_postAction_someoneElsesScene_offersNoEntry() {
         var scened = threeMediaPost
         scened.storyEffects = boundedScene()
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver())
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver(), keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         XCTAssertNil(PostSaveAction.keepInKernelAction(for: scened, coordinator: coordinator, viewerId: viewerId,
                                                        isRegistered: true, kernelAvailable: true))
     }
@@ -407,7 +407,7 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_keepInKernel_secondTapWhilePreparing_readsNothingMore() async throws {
         let resolver = SlowFilesResolver()
         resolver.files = ["https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let request = PostSaveMedia(kind: .image, url: "https://cdn.meeshy.test/plage.jpg", fileName: "plage.jpg").request
         let first = Task { await coordinator.keepInKernel([request], source: .publication) }
         let second = Task { await coordinator.keepInKernel([request], source: .publication) }
@@ -428,7 +428,7 @@ final class KernelKeepPublicationTests: XCTestCase {
         let second = try sparseFile(size: half, "mp4")
         let resolver = FilesByURLResolver()
         resolver.files = ["https://cdn.meeshy.test/a.mp4": first, "https://cdn.meeshy.test/b.mp4": second]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let requests = ["a.mp4", "b.mp4"].map { (name: String) in
             PostSaveMedia(kind: .video, url: "https://cdn.meeshy.test/" + name, fileName: name).request
         }
@@ -457,7 +457,7 @@ final class KernelKeepPublicationTests: XCTestCase {
             "https://cdn.meeshy.test/vague.mp4": try file([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6D, 0x70, 0x34, 0x32], "mp4"),
             "https://cdn.meeshy.test/dune.jpg": try file([0xFF, 0xD8, 0xFF, 0x02], "jpg"),
         ]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId,
                                                                shownMediaId: "6aa868a7d5f0ce06898b8311"))
 
@@ -477,7 +477,7 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_keepWholePublication_oneMediaUnreachable_saysTheFailure_andPreparesNothing() async throws {
         let resolver = FilesByURLResolver()
         resolver.files = ["https://cdn.meeshy.test/plage.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId))
         await coordinator.keepInKernel(choice: .whole, of: keep)
         XCTAssertNil(coordinator.kernelBatch)
@@ -486,7 +486,7 @@ final class KernelKeepPublicationTests: XCTestCase {
 
     func test_keepInKernel_sealedGate_preparesNothing() async throws {
         let resolver = FilesByURLResolver()
-        let coordinator = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .sealed, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let keep = try XCTUnwrap(PublicationKernelKeep.resolve(for: threeMediaPost, mayLeave: true, viewerId: viewerId))
         await coordinator.keepInKernel(choice: .whole, of: keep)
         XCTAssertNil(coordinator.kernelBatch)
@@ -548,7 +548,7 @@ final class KernelKeepPublicationTests: XCTestCase {
     func test_storyKeep_bringsItsMediaToTheSheet_asAPublication() async throws {
         let resolver = FilesByURLResolver()
         resolver.files = ["https://cdn.meeshy.test/s1.jpg": try file([0xFF, 0xD8, 0xFF], "jpg")]
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let media = [FeedMedia(id: "m1", type: .image, url: "https://cdn.meeshy.test/s1.jpg", thumbnailColor: "000000")]
         await coordinator.keepInKernel(StoryKernelKeep.requests(for: story(media: media), in: group(of: authorId), viewerId: authorId),
                                        source: .publication)

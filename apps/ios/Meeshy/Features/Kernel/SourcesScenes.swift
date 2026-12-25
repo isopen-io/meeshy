@@ -240,6 +240,10 @@ struct SceneSourceView: View {
         case .busy:
             return
         case .join:
+            pieces?.onTake?(key, model.keepable[media.origin.postId].flatMap {
+                PublicationKernelKeep.scene($0, shown: media, authorUsername: AuthManager.shared.currentUser?.username)?
+                    .requests(for: .shown).first
+            })
             let ext = UTType(mimeType: media.mimeType)?.preferredFilenameExtension ?? "bin"
             let name = media.originalName ?? "\(media.origin.type.lowercased())-\(media.id).\(ext)"
             await SourcesJoining.join(media.id, address: media.fileUrl, name: name, mimeType: media.mimeType,
