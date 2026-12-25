@@ -58,7 +58,8 @@ final class KernelAddRoutingTests: XCTestCase {
         for (way, goIn) in ways {
             for opens in [true, false] {
                 let door = Door(opens: opens)
-                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture), keepsWithoutCode: { door.takes($0) })
+                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture), keepsWithoutCode: { door.takes($0) },
+                                                       account: { KernelKeptVaultTests.account })
 
                 await goIn(coordinator)
 
@@ -104,6 +105,51 @@ final class KernelAddRoutingTests: XCTestCase {
             XCTAssertEqual(phone.gateway.depositCalls.count, before, way)
             XCTAssertEqual(phone.gateway.items.count, 0, way)
         }
+    }
+
+    /// Une publication, la Galerie et un partage entrant : le compte lu au geste n'est plus celui de l'arrivée.
+    func test_theAccountOfTheGesture_isTheOnlyOneServed_andAnUnknownOneGetsNothing() async throws {
+        let picture = try file("plage.jpg", in: try directory())
+        let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/plage.jpg", mimeType: "image/jpeg")
+        let ways: [(String, @MainActor (MediaSaveCoordinator) async -> Void)] = [
+            ("publication", { await $0.keepInKernel([request], source: .publication) }),
+            ("galerie", { await $0.keepInKernel(galleryAssets: [RecentMediaAsset(assetId: "A1", payload: .imageData(Data([0xFF, 0xD8, 0xFF, 0xE0])))]) }),
+            ("partage", { await $0.keepInKernel(shared: ShareIncoming(media: [], text: "une note")) }),
+        ]
+        for (way, goIn) in ways {
+            for accounts in [["compte-a", "compte-b"], [nil, nil]] as [[String?]] {
+                let session = Session(accounts), door = Door(opens: true)
+                let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: OneFileResolver(url: picture),
+                                                       keepsWithoutCode: { door.takes($0) }, account: { session.next() })
+                await goIn(coordinator)
+                XCTAssertNil(coordinator.kernelBatch, way)
+                XCTAssertTrue(door.batches.isEmpty, way)
+            }
+        }
+    }
+
+    @MainActor
+    private final class Session {
+        nonisolated deinit {}
+        private var accounts: [String?]
+        init(_ accounts: [String?]) { self.accounts = accounts }
+        func next() -> String? { accounts.count > 1 ? accounts.removeFirst() : accounts[0] }
+    }
+
+    /// Un nouvel essai ne revient qu'au compte du lot, que la feuille le rende ou que son toast soit touché plus tard.
+    func test_aRetry_goesBackOnlyToTheAccountOfItsBatch() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        var item = KernelIncoming.photo("plage.jpg")
+        item.mayBeKept = true
+        phone.keeper.giveBack([item], to: "compte-b")
+        phone.keeper.giveBack([item], to: nil)
+        XCTAssertEqual(phone.said.stops, [])
+
+        phone.keeper.giveBack([item], to: phone.around.account)
+        XCTAssertEqual(phone.said.stops.count, 1)
+        phone.around.account = "compte-b"
+        phone.said.retry?()
+        XCTAssertFalse(phone.hasRetried)
     }
 
     /// La garde elle-même refuse le lot d'un autre compte : elle le prend pour l'oublier, sans pavé.

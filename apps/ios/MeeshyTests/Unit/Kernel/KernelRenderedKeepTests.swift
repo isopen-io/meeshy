@@ -92,7 +92,7 @@ final class KernelRenderedKeepTests: XCTestCase {
     }
 
     private func coordinator(_ resolver: RefusingResolver) -> MediaSaveCoordinator {
-        MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false })
+        MediaSaveCoordinator(exitGate: .open, resolver: resolver, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
     }
 
     private func action(_ post: FeedPost, _ coordinator: MediaSaveCoordinator, _ service: StoryPhotoSaveService) -> (() -> Void)? {
@@ -208,6 +208,21 @@ final class KernelRenderedKeepTests: XCTestCase {
         var refused = bareRepost(allowKeeping: false)
         refused.allowKeeping = true
         XCTAssertNil(refused.renderedKeepWork, "la permission d'une enveloppe ne vaut rien pour l'œuvre d'un autre")
+    }
+
+    func test_aRepost_whoseSourceWithdrewItsPermission_keepsNothing() async throws {
+        let cached = bareRepost(allowKeeping: true)
+        let served: APIPost = JSONStub.decode("""
+        {"id":"6aa868a7d5f0ce06898b8302","type":"POST","createdAt":"2026-12-08T10:00:00.000Z","allowKeeping":true,
+         "author":{"id":"68f33afa8ae497b2054c84d7","username":"auteur"}\(repostJSON(allowKeeping: false, extra: ""))}
+        """)
+        let exporter = BytesExporter()
+        let coordinator = coordinator(RefusingResolver())
+
+        await KernelRenderedKeep.keep(cached, coordinator: coordinator, service: service(exporter), reread: { _ in served })
+
+        XCTAssertNil(coordinator.kernelBatch)
+        XCTAssertFalse(exporter.rendered.contains { FileManager.default.fileExists(atPath: $0.path) })
     }
 
     func test_aCopyOfAnEphemeralSource_isNeverKept() {

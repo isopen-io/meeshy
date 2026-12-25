@@ -221,7 +221,7 @@ final class KernelKeepRemovalTests: XCTestCase {
 
     /// Un média à vue unique ou flouté n'arrive jamais jusqu'à la feuille : le portillon de sortie refuse avant.
     func test_protectedMedia_neverReachesTheSheet() async {
-        let coordinator = MediaSaveCoordinator(exitGate: .sealed)
+        let coordinator = MediaSaveCoordinator(exitGate: .sealed, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let request = MediaSaveRequest(kind: .image, origin: .transmitted, remoteURLString: "https://x/p1.jpg", attachmentId: "p1", mimeType: "image/jpeg")
         await coordinator.keepInKernel(request, source: .conversation)
         XCTAssertNil(coordinator.kernelBatch)

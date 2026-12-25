@@ -18,7 +18,7 @@ final class KernelPhone {
         private(set) var kept: [FeedbackToast] = []
         private(set) var stops: [String] = []
         private(set) var refusals: [String] = []
-        fileprivate var retry: (() -> Void)?
+        private(set) var retry: (() -> Void)?
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
         func stopped(_ message: String, retry: @escaping () -> Void) {
             stops.append(message)
@@ -66,6 +66,8 @@ final class KernelPhone {
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
             released: released)
     }
+
+    var hasRetried: Bool { around.again != nil }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }
 

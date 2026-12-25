@@ -102,7 +102,7 @@ final class KernelKeepListTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let sent = Date(timeIntervalSince1970: 1_000)
         let request = MediaSaveRequest(kind: .other, origin: .transmitted, remoteURLString: "a", mimeType: "text/plain").from("Awa", at: sent)
-        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: Local(file: file), keepsWithoutCode: { _ in false })
+        let coordinator = MediaSaveCoordinator(exitGate: .open, resolver: Local(file: file), keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         await coordinator.keepInKernel(request, source: .conversation)
         XCTAssertEqual(coordinator.kernelBatch?.items.first?.provenance, KernelProvenance(author: "Awa", date: sent))
     }

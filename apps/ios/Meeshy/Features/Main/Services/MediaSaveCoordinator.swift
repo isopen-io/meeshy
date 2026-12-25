@@ -239,14 +239,14 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// Le passage obligé de tout lot vers le Kernel : sans code quand la porte le permet, sinon la feuille. Le compte
-    /// a changé depuis le geste : le lot s'oublie, sans un mot au suivant.
+    /// a changé depuis le geste, ou n'est pas connu : le lot s'oublie, sans un mot au suivant.
     private func routeKernelBatch(_ batch: KernelKeepBatch) async {
         guard isStillMine(batch), await !keepsWithoutCode(batch), isStillMine(batch) else { return }
         kernelBatch = batch
     }
 
     private func isStillMine(_ batch: KernelKeepBatch) -> Bool {
-        guard account() == batch.owner else {
+        guard let owner = batch.owner, account() == owner else {
             batch.message?.draft.discard()
             return false
         }

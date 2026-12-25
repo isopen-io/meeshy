@@ -43,7 +43,7 @@ final class KernelKeptDoubtTests: XCTestCase {
     func test_sameGestureAgain_takesTheHeldDraft_withoutPreparingAnother() async throws {
         let scene = try await doubted()
         scene.announcer.stops = []
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         var prepared = 0
 
         await coordinator.keepInKernel(messageId: "m1", keeper: scene.keeper) { _ in
@@ -58,7 +58,7 @@ final class KernelKeptDoubtTests: XCTestCase {
 
     func test_anotherMessage_isPreparedAsUsual() async throws {
         let scene = try await doubted()
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         let other = try KernelKeptVaultTests.parcel()
 
         await coordinator.keepInKernel(messageId: "m2", keeper: scene.keeper) { _ in .ready(other) }
@@ -71,7 +71,7 @@ final class KernelKeptDoubtTests: XCTestCase {
     func test_sameGesture_whileItIsBeingKept_opensNothing() async throws {
         let gateway = FakeKeptGateway(), master = KernelCrypto.randomKey()
         let keeper = Self.keeper(Announcer(), Retried())
-        let coordinator = MediaSaveCoordinator(exitGate: .open)
+        let coordinator = MediaSaveCoordinator(exitGate: .open, keepsWithoutCode: { _ in false }, account: { KernelKeptVaultTests.account })
         await gateway.whileCommitting {
             await coordinator.keepInKernel(messageId: "m1", keeper: keeper) { _ in .refused("ne se prépare pas") }
         }
