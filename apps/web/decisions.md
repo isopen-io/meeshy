@@ -6760,3 +6760,21 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne fait pas.** Les exemples d'un pack (`GET /publishers/:slug/shops`) ne sont pas dessinés : mesuré sur l'index du dépôt, 47 des 65 packs officiels en rayon n'ont que des films `.lottie` parmi leurs sept premiers stickers (422 exemples sur 455), et le plafond des films vivants (3 à 8 selon l'appareil) ne tient pas une liste. Il y faut une image fixe par sticker. Les mots restent « Installer » et « Retirer » ; iOS dit « Télécharger » et « Supprimer ».
 
 **Gardes.** `lib/api/sticker-packs-shop.test.ts`, `components/composer-sticker-shop-catalogue.test.tsx`, `components/composer-sticker-sheet.test.tsx`, `routes/settings-packs.test.tsx`.
+
+## D-283 — My Kernel s'ouvre sur le web, et rien de ce qu'il montre ne quitte la mémoire de l'onglet (2026-12-25, #21489, garanties de #24420)
+
+**Pourquoi.** Un élément gardé sur un iPhone s'ouvre sur le web, et l'inverse. Un navigateur n'a ni Secure Enclave ni fenêtre protégée : ce qu'on ne sait pas y garder en sécurité, on ne l'y garde pas.
+
+**Ce qui est décidé.**
+- **Mêmes formats que les apps.** OPAQUE (RFC 9807, `@serenity-kit/opaque` 1.1.0, la version de la passerelle), étirement Argon2id `memory-constrained`, HKDF-SHA256 et AES-256-GCM par WebCrypto. Les vecteurs croisés d'iOS et d'Android sont rejoués par `lib/kernel/kernel-crypto.test.ts`. Le moteur OPAQUE vit dans un Worker chargé au premier code, jamais au premier rendu.
+- **En mémoire seulement.** Clés, noms et contenus ne touchent ni IndexedDB, ni Cache Storage, ni `localStorage`, ni le cache de requêtes ; `/me/kernel` est exclu du cache du service worker. Quitter l'écran, masquer l'onglet, fermer la page, se déconnecter ou changer de compte efface tout et révoque la session serveur. Ce qui revient après est jeté.
+- **La file d'ajout survit au verrouillage.** Sur un téléphone, choisir un fichier masque l'onglet, donc referme le coffre. Elle ne tient que des références à des fichiers de l'appareil et la clé qui les scellera, jamais un contenu sorti du Kernel. Chaque fichier porte le compte qui l'a remis, relevé au geste : un changement de compte vide la file, coffre ouvert ou non.
+- **Un coffre ne parle que pour son compte.** Il a son propre transport ; le compte changé, il est retiré et ne se rouvre plus. Seul ce qui conclut (révoquer, finir une ouverture) part encore, sous le crédential qui l'a commencé.
+- **Un code envoyé va à son terme**, même si on sort pendant le calcul : l'ouverture se finit ou se déclare fausse, sa session est révoquée sans rien adopter, puis le Worker se ferme. Le code reste donc en mémoire du Worker le temps de ce calcul. La page tuée pendant ce calcul laisse une ouverture interrompue : rien ne peut l'éviter.
+- **Un SVG n'a volontairement pas d'aperçu**, comme tout ce qui n'est ni image matricielle, ni vidéo, ni son : c'est un document actif, et une adresse `blob:` a l'origine de l'app. Il se garde entier et se télécharge sous son nom.
+- **Un document sans aperçu se télécharge**, au geste de la personne et averti qu'il sort du Kernel : la CSP interdit les cadres, donc le lecteur PDF du navigateur.
+- **« Ajouter au Kernel » (#22603)** suit « Enregistrer » partout où il est offert, par la même loi de sortie, et seulement devant une passerelle connue pour servir le Kernel à un compte inscrit (`lib/kernel/kernel-offer.ts`). La feuille descend le média en mémoire, demande le code, range, et dit où. La fermer avant la fin renonce ; un autre compte la ferme. Toute porte remet ses octets à la file d'ajout, avec le compte relevé au geste.
+
+**Ce que ce lot ne couvre pas.** Un serveur web compromis sert un client compromis ; une réponse d'ouverture altérée mais bien formée ne se distingue pas d'un code faux ; une passerelle qui n'a jamais répondu à un essai de code peut le prétendre absent ; une extension ou un appareil infecté lit ce que l'onglet lit ; le ramasse-miettes peut garder des copies d'une clé ou d'un code, et le navigateur paginer un gros contenu sur le disque. Une revue cryptographique externe reste nécessaire.
+
+**Gardes.** `lib/kernel/*.test.ts`, `components/kernel/*.test.tsx`, `lib/i18n-kernel.test.ts`.
