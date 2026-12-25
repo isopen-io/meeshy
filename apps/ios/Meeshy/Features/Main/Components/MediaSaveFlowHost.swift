@@ -13,6 +13,8 @@ import MeeshyUI
 /// `NotificationToastManager`).
 struct MediaSaveFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
+    var kernelModel: @MainActor () -> KernelVaultModel = { KernelVaultModel() }
+    var keeper: KernelBackgroundKeep = .shared
 
     private struct StagedFile: Identifiable {
         let url: URL
@@ -63,7 +65,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
-            .modifier(KernelKeepFlowModifier(coordinator: coordinator))
+            .modifier(KernelKeepFlowModifier(coordinator: coordinator, model: kernelModel, keeper: keeper))
             .modifier(AlreadyInPhoneFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
@@ -109,12 +111,15 @@ struct MediaSaveFlowModifier: ViewModifier {
 /// plusieurs médias demande d'abord ce qu'on garde.
 private struct KernelKeepFlowModifier: ViewModifier {
     @ObservedObject var coordinator: MediaSaveCoordinator
+    let model: @MainActor () -> KernelVaultModel
+    let keeper: KernelBackgroundKeep
     @Environment(\.colorScheme) private var colorScheme
 
     func body(content: Content) -> some View {
         content
             .sheet(item: $coordinator.kernelBatch) { batch in
-                KernelKeepSheet(batch: batch, isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
+                KernelKeepSheet(batch: batch, model: model(), keeper: keeper,
+                                isStillAsked: { [weak coordinator] in coordinator?.kernelBatch?.id == batch.id })
                     .preferredColorScheme(colorScheme)
             }
             // G4 (#22451) : une publication à plusieurs médias demande d'abord

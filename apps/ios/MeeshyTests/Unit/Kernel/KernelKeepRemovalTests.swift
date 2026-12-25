@@ -285,7 +285,7 @@ final class KernelKeepRemovalTests: XCTestCase {
     /// garde ne se perd pas, et le code tapé ensuite le garde.
     func test_hiddenThenBack_whileStillAsked_keepsEverythingOnceOpened() async throws {
         let scene = try await scene(photos(2), isStillAsked: { true })
-        try await cover(scene)
+        try await cover(scene.screen)
 
         _ = await scene.model.unlock(code: "code-du-kernel-1")
         for _ in 0..<100 where scene.announcer.toasts.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
@@ -302,7 +302,7 @@ final class KernelKeepRemovalTests: XCTestCase {
         _ = await scene.model.unlock(code: "code-du-kernel-1")
         XCTAssertTrue(scene.model.isOpen)
 
-        try await cover(scene) { XCTAssertFalse(scene.model.isOpen, "les clés ne survivent pas à la feuille cachée") }
+        try await cover(scene.screen) { XCTAssertFalse(scene.model.isOpen, "les clés ne survivent pas à la feuille cachée") }
         scene.model.setupInProgress = false
         _ = await scene.model.unlock(code: "code-du-kernel-1")
         for _ in 0..<100 where scene.announcer.toasts.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
@@ -311,11 +311,61 @@ final class KernelKeepRemovalTests: XCTestCase {
         scene.screen.dismount()
     }
 
+    /// Le vrai branchement : l'écran présente la feuille par `mediaSaveFlow` pendant que « Plus… » se ferme. Ce faux départ
+    /// jetait le message, et le bon code ne gardait rien.
+    func test_presentedByItsHost_whileAnotherSheetCloses_keepsEverythingOnceOpened() async throws {
+        for delay in [0, 100, 300] {
+            let bench = try await bench()
+            let host = Hosted()
+            let coordinator = MediaSaveCoordinator()
+            let screen = RenderedScreen(HostScreen(host: host, coordinator: coordinator, model: bench.model, keeper: bench.keeper)
+                .environment(\.scenePhase, .active), size: CGSize(width: 402, height: 874))
+            try await settle()
+            XCTAssertTrue(screen.says(Hosted.other), "l'autre feuille est là")
+
+            host.showsOther = false
+            try await Task.sleep(for: .milliseconds(delay))
+            coordinator.kernelBatch = KernelKeepBatch(items: photos(2))
+            try await settle()
+            try await settle()
+            XCTAssertTrue(screen.says(KernelKeepCopy.mediaCount(2)), "la feuille est revenue, \(delay) ms")
+            try await cover(screen)
+
+            _ = await bench.model.unlock(code: "code-du-kernel-1")
+            for _ in 0..<100 where bench.announcer.toasts.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertEqual(bench.announcer.toasts.map(\.message), [KernelKeepCopy.kept(count: 2)], "\(delay) ms")
+            try await settle()
+            XCTAssertNil(coordinator.kernelBatch, "gardé, la feuille se ferme d'elle-même")
+            screen.dismount()
+        }
+    }
+
     // MARK: - Fabriques
 
+    /// L'écran d'une conversation, réduit à ce qui compte : une feuille déjà ouverte et le flux de sauvegarde.
+    @MainActor
+    private final class Hosted: ObservableObject {
+        nonisolated deinit {}
+        static let other = "Plus…"
+        @Published var showsOther = true
+    }
+
+    private struct HostScreen: View {
+        @ObservedObject var host: Hosted
+        let coordinator: MediaSaveCoordinator
+        let model: KernelVaultModel
+        let keeper: KernelBackgroundKeep
+
+        var body: some View {
+            Color.clear
+                .sheet(isPresented: $host.showsOther) { Text(verbatim: Hosted.other) }
+                .modifier(MediaSaveFlowModifier(coordinator: coordinator, kernelModel: { model }, keeper: keeper))
+        }
+    }
+
     /// Couvre la feuille d'un plein écran, comme un appel, puis la découvre.
-    private func cover(_ scene: Scene, during: @MainActor () -> Void = {}) async throws {
-        var top = try XCTUnwrap(scene.screen.root.window?.rootViewController)
+    private func cover(_ screen: RenderedScreen, during: @MainActor () -> Void = {}) async throws {
+        var top = try XCTUnwrap(screen.root.window?.rootViewController)
         while let presented = top.presentedViewController { top = presented }
         let call = UIViewController()
         call.modalPresentationStyle = .fullScreen
@@ -396,7 +446,16 @@ final class KernelKeepRemovalTests: XCTestCase {
 
     private func settle() async throws { try await Task.sleep(for: .milliseconds(900)) }
 
-    private func scene(_ items: [KernelIncoming], message: KernelKeptParcel? = nil, isStillAsked: @escaping @MainActor () -> Bool = { false }) async throws -> Scene {
+    /// Un Kernel joué, et la garde qui dit sa fin.
+    private struct Bench {
+        let model: KernelVaultModel
+        let service: MockKernelService
+        let keeper: KernelBackgroundKeep
+        let announcer: Announcer
+        let accounts: AnyPublisher<String?, Never>
+    }
+
+    private func bench() async throws -> Bench {
         let exportKey = Data((0..<64).map { UInt8($0) })
         let grant = try KernelVaultModelTests.grant(exportKey: exportKey, masterKey: KernelCrypto.randomKey(), categoryKey: KernelCrypto.randomKey())
         let service = MockKernelService(status: try KernelVaultModelTests.status(failures: 0, before: 3), grant: grant)
@@ -404,15 +463,20 @@ final class KernelKeepRemovalTests: XCTestCase {
                                      thumbnails: KernelThumbnailCache(), backgroundTasks: RecordingBackgroundTasks(),
                                      keptAvailability: KernelKeptVaultTests.availability())
         await model.refresh()
-        let announcer = Announcer(), closings = Closings()
+        let announcer = Announcer()
         let accounts = Empty<String?, Never>(completeImmediately: false).eraseToAnyPublisher()
         let keeper = KernelBackgroundKeep(announcer: announcer, retry: { _ in }, center: NotificationCenter(), owner: { "compte-a" },
                                           accounts: accounts, sessionEnding: nil)
-        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: model, owner: "compte-a", accounts: accounts,
-                                    keeper: keeper, onClose: { closings.count += 1 }, isStillAsked: isStillAsked)
+        return Bench(model: model, service: service, keeper: keeper, announcer: announcer, accounts: accounts)
+    }
+
+    private func scene(_ items: [KernelIncoming], message: KernelKeptParcel? = nil, isStillAsked: @escaping @MainActor () -> Bool = { false }) async throws -> Scene {
+        let bench = try await bench(), closings = Closings()
+        let sheet = KernelKeepSheet(batch: KernelKeepBatch(items: items, message: message), model: bench.model, owner: "compte-a", accounts: bench.accounts,
+                                    keeper: bench.keeper, onClose: { closings.count += 1 }, isStillAsked: isStillAsked)
         let screen = RenderedScreen(Color.clear.sheet(isPresented: .constant(true)) { sheet }.environment(\.scenePhase, .active),
                                     size: CGSize(width: 402, height: 874))
         try await Task.sleep(for: .milliseconds(1_200))
-        return Scene(screen: screen, model: model, service: service, keeper: keeper, announcer: announcer, closings: closings, items: items, message: message)
+        return Scene(screen: screen, model: bench.model, service: bench.service, keeper: bench.keeper, announcer: bench.announcer, closings: closings, items: items, message: message)
     }
 }

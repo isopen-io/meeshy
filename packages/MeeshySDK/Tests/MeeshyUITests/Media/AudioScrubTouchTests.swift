@@ -26,10 +26,21 @@ struct AudioScrubTouchTests {
     @Test("un doigt qui glisse règle la lecture jusqu'au lever, même revenu à son départ")
     func drag_scrubsUntilTheLift() {
         let down = AudioScrubTouch.following(nil, travel: .zero, at: start)
-        let moved = AudioScrubTouch.following(down, travel: CGSize(width: -20, height: 0), at: start.addingTimeInterval(0.4))
+        let moved = AudioScrubTouch.following(down, travel: CGSize(width: -20, height: 0), at: start.addingTimeInterval(0.2))
         let back = AudioScrubTouch.following(moved, travel: .zero, at: start.addingTimeInterval(0.9))
         #expect(moved.isScrubbing)
         #expect(back.isScrubbing)
         #expect(back.seeks(liftedAt: start.addingTimeInterval(1)))
+    }
+
+    /// Le menu de l'hôte est ouvert : le doigt qui dérive ensuite ne déplace plus la lecture sous lui.
+    @Test("un doigt tenu puis qui dérive reste à l'hôte jusqu'au lever")
+    func holdThenDrift_neverScrubs() {
+        let down = AudioScrubTouch.following(nil, travel: .zero, at: start)
+        let drifting = AudioScrubTouch.following(down, travel: CGSize(width: 20, height: 0), at: start.addingTimeInterval(0.8))
+        let further = AudioScrubTouch.following(drifting, travel: CGSize(width: 90, height: 0), at: start.addingTimeInterval(1))
+        #expect(!drifting.isScrubbing)
+        #expect(!further.isScrubbing)
+        #expect(!further.seeks(liftedAt: start.addingTimeInterval(1.1)))
     }
 }

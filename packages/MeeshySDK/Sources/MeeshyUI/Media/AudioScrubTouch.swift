@@ -15,13 +15,18 @@ nonisolated struct AudioScrubTouch: Equatable, Sendable {
 
     static func scrubs(_ travel: CGSize) -> Bool { hypot(travel.width, travel.height) >= slop }
 
-    /// Le toucher après ce mouvement : une fois qu'il glisse, il glisse jusqu'au lever.
+    /// Le toucher après ce mouvement : une fois qu'il glisse, il glisse jusqu'au lever ; tenu sans avoir glissé, il reste
+    /// à l'hôte jusqu'au lever, même s'il dérive sous le menu ouvert.
     static func following(_ touch: AudioScrubTouch?, travel: CGSize, at now: Date) -> AudioScrubTouch {
-        AudioScrubTouch(startedAt: touch?.startedAt ?? now, isScrubbing: touch?.isScrubbing == true || scrubs(travel))
+        guard let touch else { return AudioScrubTouch(startedAt: now, isScrubbing: scrubs(travel)) }
+        guard !touch.isScrubbing, !touch.isHeld(at: now) else { return touch }
+        return AudioScrubTouch(startedAt: touch.startedAt, isScrubbing: scrubs(travel))
     }
 
+    private func isHeld(at now: Date) -> Bool { now.timeIntervalSince(startedAt) >= Self.holdDuration }
+
     /// Le doigt se lève : la lecture va-t-elle là où il était ?
-    func seeks(liftedAt now: Date) -> Bool { isScrubbing || now.timeIntervalSince(startedAt) < Self.holdDuration }
+    func seeks(liftedAt now: Date) -> Bool { isScrubbing || !isHeld(at: now) }
 }
 
 /// La nappe posée sur l'onde : glisser règle la lecture AU LIEU de faire défiler la liste ou de répondre par glissement, un
@@ -52,7 +57,9 @@ struct AudioScrubSurface: View {
 
     private func scrub(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .updating($isMoving) { value, moving, _ in moving = moving || AudioScrubTouch.scrubs(value.translation) }
+            .updating($isMoving) { value, moving, _ in
+                moving = AudioScrubTouch.following(touch, travel: value.translation, at: value.time).isScrubbing
+            }
             .updating($isTouched) { _, touched, _ in touched = true }
             .onChanged { value in
                 let current = AudioScrubTouch.following(touch, travel: value.translation, at: value.time)
