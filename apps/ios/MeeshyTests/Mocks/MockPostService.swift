@@ -225,6 +225,8 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     var lastRemoveBookmarkPostId: String?
 
     var getPostResult: Result<APIPost, Error> = .success(stubPost)
+    /// Le temps que mettent `getPost` et `getComments` : annulés pendant ce temps, ils lèvent comme une vraie requête.
+    var readDelay: Duration?
     var getPostCallCount = 0
     var lastGetPostId: String?
 
@@ -776,6 +778,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
     func getPost(postId: String) async throws -> APIPost {
         getPostCallCount += 1
         lastGetPostId = postId
+        if let readDelay { try await Task.sleep(for: readDelay) }
         return try getPostResult.get()
     }
 
@@ -784,6 +787,7 @@ final class MockPostService: PostServiceProviding, @unchecked Sendable {
         lastGetCommentsPostId = postId
         lastGetCommentsCursor = cursor
         lastGetCommentsLimit = limit
+        if let readDelay { try await Task.sleep(for: readDelay) }
         if !getCommentsResultsQueue.isEmpty {
             return try getCommentsResultsQueue.removeFirst().get()
         }

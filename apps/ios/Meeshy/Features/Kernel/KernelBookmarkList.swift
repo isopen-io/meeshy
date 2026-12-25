@@ -36,9 +36,13 @@ struct KernelBookmarkList: View {
         }
     }
 
-    /// Une story s'ouvre dans son lecteur, tout le reste dans sa page.
+    /// Une story s'ouvre dans son lecteur, une humeur dans sa surface, tout le reste dans sa page.
     static func place(of postId: String, type: String) -> TranslationRequestLedger.Place {
-        type.uppercased() == "STORY" ? .story(storyId: postId, commentId: nil) : .post(postId: postId, commentId: nil)
+        switch type.uppercased() {
+        case "STORY": .story(storyId: postId, commentId: nil)
+        case "STATUS": .mood(statusId: postId)
+        default: .post(postId: postId, commentId: nil)
+        }
     }
 }
 

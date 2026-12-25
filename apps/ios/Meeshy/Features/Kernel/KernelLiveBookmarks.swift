@@ -27,6 +27,9 @@ final class KernelLiveBookmarks: ObservableObject {
     @Published private(set) var readings: [String: Reading] = [:]
     @Published private(set) var images: [String: UIImage] = [:]
     private var inFlight: Set<String> = []
+    /// Une carte qui repasse à l'écran ne redemande pas une réponse aussi récente.
+    static let freshness: TimeInterval = 60
+    private var readAt: [String: Date] = [:]
     private let readPost: Read
     private let readImage: ReadImage
     private let viewer: @MainActor () -> String?
@@ -66,8 +69,9 @@ final class KernelLiveBookmarks: ObservableObject {
         return post.expiresAt
     }
 
-    /// À chaque affichage de la carte : ce qui est lu reste à l'écran pendant la relecture.
+    /// À l'affichage de la carte : ce qui est lu reste à l'écran pendant la relecture.
     func read(_ postId: String, now: @MainActor () -> Date = { Date() }) async {
+        if let last = readAt[postId], now().timeIntervalSince(last) < Self.freshness { return }
         guard inFlight.insert(postId).inserted else { return }
         defer { inFlight.remove(postId) }
         let answer = await readPost(postId)
@@ -79,18 +83,25 @@ final class KernelLiveBookmarks: ObservableObject {
         case .refused(let card):
             readings[postId] = .refused(card)
             images[postId] = nil
+            // Une panne se retente dès que la carte repasse.
+            if card != .unreachable { readAt[postId] = now() }
         case .served(let post):
             readings[postId] = .served(post, Self.content(of: post, languages: languages(post.type ?? "")))
-            guard let content = content(of: postId, now: now()) else { return images[postId] = nil }
-            guard images[postId] == nil, let address = content.imageAddress, let data = await readImage(address),
-                  let image = await Self.small(data), self.content(of: postId, now: now()) != nil else { return }
+            let content = content(of: postId, now: now())
+            if content == nil { images[postId] = nil }
+            guard images[postId] == nil, let address = content?.imageAddress else { return readAt[postId] = now() }
+            // Sans son image, la carte se relit quand elle repasse.
+            guard let data = await readImage(address), let image = await Self.small(data),
+                  self.content(of: postId, now: now()) != nil else { return }
             images[postId] = image
+            readAt[postId] = now()
         }
     }
 
     /// « Réessayer » : la panne s'efface, la carte se relit.
     func retry(_ postId: String) async {
         readings[postId] = nil
+        readAt[postId] = nil
         await read(postId)
     }
 
