@@ -135,7 +135,13 @@ public data class KernelSetupStarted(val registrationResponse: String, val epoch
 
 /** L'ouverture d'essai d'un code proposé (#26067) ; `wrappedKey` est la clé telle que la passerelle l'a REÇUE. */
 @Serializable
-public data class KernelCodeTrial(val wrappedKey: String, val loginResponse: String, val trialToken: String)
+public data class KernelCodeTrial(
+    val wrappedKey: String,
+    val loginResponse: String,
+    val trialToken: String,
+    /** À la création : les clés de dossier telles que la passerelle les a reçues (#26438). */
+    val categories: List<KernelWrappedCategory>? = null,
+)
 
 /** Ce que l'appareil joint à la fin : le code proposé a ouvert une fois. */
 @Serializable

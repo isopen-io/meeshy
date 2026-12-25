@@ -60,4 +60,35 @@ struct KernelCodeTrialTests {
             try await trial.prove(other, code: "111222", state: "s", with: Self.opaque)
         }
     }
+
+    // MARK: - Aucune clé remplacée sans avoir été rouverte (#26438)
+
+    private static let masterKey = KernelCrypto.randomKey()
+
+    private static func wrapped(_ key: SymmetricKey, _ category: KernelCategory) throws -> KernelService.WrappedCategory {
+        .init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(key, with: masterKey, category: category.rawValue))
+    }
+
+    private static func received(_ categories: [KernelService.WrappedCategory]?) -> KernelCodeTrial {
+        KernelCodeTrial(wrappedKey: "", loginResponse: "", trialToken: "t", categories: categories)
+    }
+
+    @Test func everyFolderKeyReceived_opensBeforeACreationEnds() throws {
+        let keys: [KernelCategory: SymmetricKey] = [.image: KernelCrypto.randomKey(), .audio: KernelCrypto.randomKey()]
+        let sent = try keys.map { try Self.wrapped($0.value, $0.key) }
+        try Self.received(sent).proveFolders(keys, masterKey: Self.masterKey)
+
+        let swapped = try [Self.wrapped(KernelCrypto.randomKey(), .image), Self.wrapped(try #require(keys[.audio]), .audio)]
+        #expect(throws: KernelCodeNotProven()) { try Self.received(swapped).proveFolders(keys, masterKey: Self.masterKey) }
+        #expect(throws: KernelCodeNotProven()) { try Self.received([sent[0]]).proveFolders(keys, masterKey: Self.masterKey) }
+        #expect(throws: KernelCodeNotProven()) { try Self.received(nil).proveFolders(keys, masterKey: Self.masterKey) }
+    }
+
+    @Test func aReturnedFolderKey_opensWithTheMasterKeyAlone() throws {
+        let key = KernelCrypto.randomKey()
+        let trial = Self.trial(try Self.wrapped(key, .image).wrappedKey)
+        #expect(try trial.proveReturned(.image, key: key, masterKey: Self.masterKey) == KernelCodeProof(trialToken: "t", finishLoginRequest: ""))
+        #expect(throws: KernelCodeNotProven()) { try trial.proveReturned(.image, key: KernelCrypto.randomKey(), masterKey: Self.masterKey) }
+        #expect(throws: KernelCodeNotProven()) { try trial.proveReturned(.audio, key: key, masterKey: Self.masterKey) }
+    }
 }

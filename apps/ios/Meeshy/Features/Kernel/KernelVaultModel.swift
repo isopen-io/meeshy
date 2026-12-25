@@ -257,6 +257,7 @@ final class KernelVaultModel: ObservableObject {
             let login = try await opaque.startLogin(code: code)
             let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
             let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
+            try trial?.proveFolders(keys, masterKey: mk)
             let echo = expectOwnEcho("created")
             origin = echo
             finishSent = true

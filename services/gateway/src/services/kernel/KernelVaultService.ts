@@ -360,7 +360,9 @@ export class KernelVaultService {
 
   /** L'ouverture d'essai d'une création (#26067) : rien n'est posé. */
   async trySetup(userId: string, input: KernelSetupInput, startLoginRequest: string): Promise<KernelCodeTrial> {
-    return startCodeTrial(this.opaque, (await this.readSetup(userId, input)).proposal, startLoginRequest, this.now());
+    const { proposal, byCategory } = await this.readSetup(userId, input);
+    const categories = KERNEL_CATEGORIES.map((category) => ({ category, wrappedKey: byCategory.get(category)! }));
+    return { ...(await startCodeTrial(this.opaque, proposal, startLoginRequest, this.now())), categories };
   }
 
   /**
@@ -768,21 +770,20 @@ export class KernelVaultService {
     }
   }
 
-  /** Un code proposé, vérifié avant d'être essayé ou écrit. Sans enregistrement, un dossier rend son code propre : rien à essayer. */
+  /** Un code proposé, vérifié avant d'être essayé ou écrit. Sans enregistrement, un dossier rend son code propre : seule sa clé s'essaie (#26438). */
   private async readCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput) {
     if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
     const session = input.target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, input.target);
-    if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: null };
-    await this.requireReadableRecord(input.registrationRecord);
     const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
+    if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: { credentialId, registrationRecord: '', sealed: [input.wrappedKey] } };
+    await this.requireReadableRecord(input.registrationRecord);
     return { session, proposal: { credentialId, registrationRecord: input.registrationRecord!, sealed: [input.wrappedKey] } };
   }
 
   /** L'ouverture d'essai d'un nouveau code (#26067) : l'ancien reste en place, et rien n'est compté. */
   async tryCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput, startLoginRequest: string): Promise<KernelCodeTrial> {
     const { proposal } = await this.readCodeChange(userId, sessionToken, input);
-    if (!proposal) throw new KernelServiceError('INVALID_INPUT', { reason: 'mode' });
     return startCodeTrial(this.opaque, proposal, startLoginRequest, this.now());
   }
 
@@ -795,7 +796,7 @@ export class KernelVaultService {
   async finishCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput & { origin?: string; proof?: KernelCodeProof }): Promise<void> {
     const { session, proposal } = await this.readCodeChange(userId, sessionToken, input);
     // Un essai qui n'a pas ouvert ne touche à rien : l'ancien code reste.
-    if (proposal) await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
+    await requireCodeTrial(this.opaque, proposal, input.proof, this.now());
     const now = this.now();
     if (input.target === 'VAULT') {
       // Bornée à l'époque de la session ET au code qu'elle a ouvert : jamais sur un coffre en cours d'effacement ou

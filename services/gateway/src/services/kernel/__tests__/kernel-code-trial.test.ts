@@ -150,7 +150,7 @@ describe('changer le code (#26067)', () => {
     expect(await h.opens(OLD)).toBe(true);
   });
 
-  it('le code propre d’un dossier s’essaie aussi ; le retirer n’a rien à essayer', async () => {
+  it('le code propre d’un dossier s’essaie aussi', async () => {
     const h = await world();
     const session = await h.open();
     const image = await h.newCode(session, NEW, 'IMAGE');
@@ -158,7 +158,6 @@ describe('changer le code (#26067)', () => {
     expect(opened).toBe(true);
     await h.service.finishCodeChange(USER, session, { ...image, proof });
     expect(h.prisma.kernelCategoryKey.rows.find(({ category }) => category === 'IMAGE')!.mode).toBe('OWN_CODE');
-    await expect(h.tryOpening(NEW, (request) => h.service.tryCodeChange(USER, session, { ...image, mode: 'INHERITED' }, request))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     // L'appareil qui vient de poser le code reste dans le dossier.
     await expect(h.service.requireCategoryAccess(USER, session, 'IMAGE')).resolves.toBeDefined();
   });
@@ -214,5 +213,55 @@ describe('créer un Kernel (#26067)', () => {
     const proposal = await h.newVault(OLD);
     await h.service.finishSetup(USER, proposal);
     await expect(h.tryOpening(OLD, (request) => h.service.trySetup(USER, proposal, request))).rejects.toMatchObject({ code: 'VAULT_EXISTS' });
+  });
+});
+
+describe('aucune clé remplacée sans avoir été rouverte (#26438)', () => {
+  const withOwnCode = async () => {
+    const h = await world();
+    const session = await h.open();
+    await h.service.finishCodeChange(USER, session, await h.newCode(session, NEW, 'IMAGE'));
+    const removal = { target: 'IMAGE' as const, mode: 'INHERITED' as const, wrappedKey: sealedKey('rendue') };
+    const folder = () => h.prisma.kernelCategoryKey.rows.find((row: { category: string }) => row.category === 'IMAGE');
+    return { ...h, session, removal, folder };
+  };
+
+  it('la création rend les quatre clés de dossier reçues, à ouvrir avant de finir', async () => {
+    const h = await world();
+    const proposal = await h.newVault(OLD);
+    const start = opaque.client.startLogin({ password: OLD });
+    const trial = await h.service.trySetup(USER, proposal, start.startLoginRequest);
+    expect(trial.categories).toEqual(proposal.categories);
+  });
+
+  it('retirer un code propre rend d’abord la clé reçue, sans rien changer', async () => {
+    const h = await withOwnCode();
+    const trial = await h.service.tryCodeChange(USER, h.session, h.removal, '');
+    expect(trial.wrappedKey).toBe(h.removal.wrappedKey);
+    expect(h.folder()).toMatchObject({ mode: 'OWN_CODE' });
+    await h.service.finishCodeChange(USER, h.session, { ...h.removal, proof: { trialToken: trial.trialToken, finishLoginRequest: '' } });
+    expect(h.folder()).toMatchObject({ mode: 'INHERITED', wrappedKey: h.removal.wrappedKey, opaqueRecord: null });
+  });
+
+  it('une autre clé que celle de l’essai se refuse, et le code propre reste', async () => {
+    const h = await withOwnCode();
+    const { trialToken } = await h.service.tryCodeChange(USER, h.session, h.removal, '');
+    const proof = { trialToken, finishLoginRequest: '' };
+    await expect(h.service.finishCodeChange(USER, h.session, { ...h.removal, wrappedKey: sealedKey('autre'), proof })).rejects.toMatchObject(trialRefused());
+    expect(h.folder()).toMatchObject({ mode: 'OWN_CODE' });
+  });
+
+  it('l’essai d’un retrait ne vaut jamais pour poser un code', async () => {
+    const h = await withOwnCode();
+    const proposal = await h.newCode(h.session, OLD, 'IMAGE');
+    const { trialToken } = await h.service.tryCodeChange(USER, h.session, { ...h.removal, wrappedKey: proposal.wrappedKey }, '');
+    await expect(h.service.finishCodeChange(USER, h.session, { ...proposal, proof: { trialToken, finishLoginRequest: '' } })).rejects.toMatchObject(trialRefused());
+    await expect(h.service.tryCodeChange(USER, h.session, { ...proposal, registrationRecord: '' }, '')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('un client d’avant retire son code propre sans essai', async () => {
+    const h = await withOwnCode();
+    await h.service.finishCodeChange(USER, h.session, h.removal);
+    expect(h.folder()).toMatchObject({ mode: 'INHERITED' });
   });
 });

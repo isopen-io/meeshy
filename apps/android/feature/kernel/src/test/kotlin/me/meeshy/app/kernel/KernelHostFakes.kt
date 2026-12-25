@@ -90,7 +90,7 @@ internal class HostGateway : KernelServiceProviding {
     }
 
     override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial? =
-        KernelCodeTrial(proposal.wrappedMasterKey, loginResponse = proposal.registrationRecord, trialToken = "trial")
+        KernelCodeTrial(proposal.wrappedMasterKey, loginResponse = proposal.registrationRecord, trialToken = "trial", categories = proposal.categories)
 
     override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? =
         KernelCodeTrial(wrappedKey, loginResponse = registrationRecord, trialToken = "trial")

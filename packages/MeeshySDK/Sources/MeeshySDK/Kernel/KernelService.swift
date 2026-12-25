@@ -379,7 +379,7 @@ public final class KernelService: KernelServiceProviding {
         return try decode(KernelSetupStarted.self, data)
     }
 
-    public struct WrappedCategory: Encodable, Sendable {
+    public struct WrappedCategory: Codable, Sendable, Equatable {
         public let category: KernelCategory
         public let wrappedKey: String
         public init(category: KernelCategory, wrappedKey: String) {

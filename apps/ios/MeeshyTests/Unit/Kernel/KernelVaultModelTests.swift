@@ -540,6 +540,39 @@ final class KernelVaultModelTests: XCTestCase {
         XCTAssertTrue(proofs.isEmpty, "rien n'est posé")
     }
 
+    func test_removingAnOwnCodeWhoseKeyArrivesAltered_keepsThatCode() async throws {
+        let (model, service, _) = try await openedModel()
+        await service.alterWrappedKeys()
+
+        let removed = await model.removeOwnCode(for: .image)
+
+        XCTAssertFalse(removed)
+        XCTAssertEqual(model.lastError, KernelVaultModel.message(for: KernelCodeNotProven()))
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "l'ancienne clé reste en place")
+    }
+
+    func test_removingAnOwnCode_sendsTheProofOfTheKeyReceived() async throws {
+        let (model, service, _) = try await openedModel()
+
+        let removed = await model.removeOwnCode(for: .image)
+
+        XCTAssertTrue(removed)
+        let proofs = await service.proofs
+        XCTAssertEqual(proofs, [KernelCodeProof(trialToken: "trial", finishLoginRequest: "")])
+    }
+
+    func test_aCreationWithOneAlteredFolderKey_createsNothing() async throws {
+        let (model, service) = try unopenedModel()
+        await service.alterOneFolder()
+
+        let outcome = await model.create(code: "code-du-kernel-1")
+
+        XCTAssertEqual(outcome, .failed)
+        let proofs = await service.proofs
+        XCTAssertTrue(proofs.isEmpty, "rien n'est créé")
+    }
+
     func test_aGatewayWithoutTrials_stillChangesTheCode() async throws {
         let (model, service, _) = try await openedModel()
         await service.forgetTrials()
@@ -931,12 +964,19 @@ actor MockKernelService: KernelServiceProviding {
     func alterWrappedKeys() { altersWrappedKeys = true }
     func forgetTrials() { knowsTrials = false }
 
-    private func trial(of wrapped: String) -> KernelCodeTrial? {
+    /// `true` : seule une clé de dossier arrive altérée à la création (#26438).
+    private var altersOneFolder = false
+    func alterOneFolder() { altersOneFolder = true }
+
+    private func trial(of wrapped: String, categories: [KernelService.WrappedCategory]? = nil) -> KernelCodeTrial? {
         guard knowsTrials else { return nil }
-        return KernelCodeTrial(wrappedKey: altersWrappedKeys ? String(wrapped.reversed()) : wrapped, loginResponse: "resp", trialToken: "trial")
+        let received = categories?.map { row in
+            altersOneFolder && row.category == .document ? KernelService.WrappedCategory(category: row.category, wrappedKey: String(row.wrappedKey.reversed())) : row
+        }
+        return KernelCodeTrial(wrappedKey: altersWrappedKeys ? String(wrapped.reversed()) : wrapped, loginResponse: "resp", trialToken: "trial", categories: received)
     }
     func setupTrial(_ proposal: KernelSetupProposal, startLoginRequest: String) async throws -> KernelCodeTrial? {
-        trial(of: proposal.wrappedMasterKey)
+        trial(of: proposal.wrappedMasterKey, categories: proposal.categories)
     }
     func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
                    startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {

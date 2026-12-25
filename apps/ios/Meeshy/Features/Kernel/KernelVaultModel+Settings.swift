@@ -19,16 +19,22 @@ extension KernelVaultModel {
         await reRegister(code, reason: "category-code-changed") { .category(category, key: try self.key(for: category), masterKey: $0) }
     }
 
-    /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel.
+    /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel. La clé reçue par la passerelle se
+    /// rouvre AVANT de remplacer l'ancienne (#26438).
     func removeOwnCode(for category: KernelCategory) async -> Bool {
         isWorking = true
         defer { isWorking = false }
         do {
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            let wrapped = try KernelCrypto.wrapCategoryKey(try key(for: category), with: mk, category: category.rawValue)
+            let folderKey = try key(for: category)
+            let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: mk, category: category.rawValue)
             let token = try session()
+            let trial = try await service.codeTrial(target: category.rawValue, mode: .inherited, registrationRecord: "", wrappedKey: wrapped,
+                                                    startLoginRequest: "", session: token)
+            let proof = try trial?.proveReturned(category, key: folderKey, masterKey: mk)
+            guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: nil)
+                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof)
             }
             await refresh()
             return true

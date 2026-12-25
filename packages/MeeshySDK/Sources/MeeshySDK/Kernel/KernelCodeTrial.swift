@@ -9,11 +9,14 @@ public struct KernelCodeTrial: Decodable, Sendable, Equatable {
     public let wrappedKey: String
     public let loginResponse: String
     public let trialToken: String
+    /// À la création : les clés de dossier telles que la passerelle les a reçues (#26438).
+    public let categories: [KernelService.WrappedCategory]?
 
-    public init(wrappedKey: String, loginResponse: String, trialToken: String) {
+    public init(wrappedKey: String, loginResponse: String, trialToken: String, categories: [KernelService.WrappedCategory]? = nil) {
         self.wrappedKey = wrappedKey
         self.loginResponse = loginResponse
         self.trialToken = trialToken
+        self.categories = categories
     }
 }
 
@@ -88,6 +91,24 @@ public extension KernelCodeTrial {
               let exportKey = Data(base64URLKernel: done.exportKey), door.isOpened(by: exportKey, wrappedKey)
         else { throw KernelCodeNotProven() }
         return KernelCodeProof(trialToken: trialToken, finishLoginRequest: done.finishRequest)
+    }
+
+    /// Une création ne finit que si CHAQUE clé de dossier reçue s'ouvre avec la clé maîtresse (#26438).
+    func proveFolders(_ keys: [KernelCategory: SymmetricKey], masterKey: SymmetricKey) throws {
+        let received = Dictionary((categories ?? []).map { ($0.category, $0.wrappedKey) }, uniquingKeysWith: { first, _ in first })
+        for (category, key) in keys {
+            guard let wrapped = received[category], Self.opens(wrapped, category: category, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
+        }
+    }
+
+    /// Un dossier rend son code propre : sa clé reçue doit s'ouvrir avec la clé maîtresse seule (#26438).
+    func proveReturned(_ category: KernelCategory, key: SymmetricKey, masterKey: SymmetricKey) throws -> KernelCodeProof {
+        guard Self.opens(wrappedKey, category: category, with: masterKey, giving: key) else { throw KernelCodeNotProven() }
+        return KernelCodeProof(trialToken: trialToken, finishLoginRequest: "")
+    }
+
+    private static func opens(_ wrapped: String, category: KernelCategory, with masterKey: SymmetricKey, giving key: SymmetricKey) -> Bool {
+        (try? KernelCrypto.unwrapCategoryKey(wrapped, with: masterKey, category: category.rawValue)) == key
     }
 }
 

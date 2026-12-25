@@ -100,13 +100,21 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     var onItems: suspend (KernelCategory) -> Unit = {}
     val proofs = mutableListOf<KernelCodeProof?>()
 
+    /** Vrai : seule une clé de dossier arrive altérée à la création (#26438). */
+    var altersOneFolder = false
+
+    private fun oneBitOff(wrapped: String) = KernelBase64Url.encode(KernelBase64Url.decode(wrapped)!!.also { it[20] = (it[20].toInt() xor 1).toByte() })
+
     private fun trial(record: String, wrapped: String): KernelCodeTrial? {
         if (!knowsTrials) return null
-        val received = if (altersWrappedKeys) KernelBase64Url.encode(KernelBase64Url.decode(wrapped)!!.also { it[20] = (it[20].toInt() xor 1).toByte() }) else wrapped
+        val received = if (altersWrappedKeys) oneBitOff(wrapped) else wrapped
         return KernelCodeTrial(received, loginResponse = record, trialToken = "trial")
     }
 
-    override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String) = trial(proposal.registrationRecord, proposal.wrappedMasterKey)
+    override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String) =
+        trial(proposal.registrationRecord, proposal.wrappedMasterKey)?.copy(
+            categories = proposal.categories.map { if (altersOneFolder && it.category == KernelCategory.DOCUMENT) it.copy(wrappedKey = oneBitOff(it.wrappedKey)) else it },
+        )
 
     override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? {
         onCodeTrial()

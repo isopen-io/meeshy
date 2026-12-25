@@ -12,6 +12,21 @@ import me.meeshy.core.kernel.service.KernelCodeTrial
 /** Le code proposé n'a pas ouvert (#26067) : rien n'est posé, l'ancien code reste. */
 public class KernelCodeNotProven : Exception("kernel code not proven")
 
+/** Une création ne finit que si CHAQUE clé de dossier reçue s'ouvre avec la clé maîtresse (#26438). */
+internal fun KernelCodeTrial.proveFolders(keys: Map<KernelCategory, ByteArray>, masterKey: ByteArray) {
+    val received = categories.orEmpty().associate { it.category to it.wrappedKey }
+    keys.forEach { (category, key) -> if (received[category]?.opensTo(key, category, masterKey) != true) throw KernelCodeNotProven() }
+}
+
+/** Un dossier rend son code propre : sa clé reçue doit s'ouvrir avec la clé maîtresse seule (#26438). */
+internal fun KernelCodeTrial.proveReturned(category: KernelCategory, key: ByteArray, masterKey: ByteArray): KernelCodeProof {
+    if (!wrappedKey.opensTo(key, category, masterKey)) throw KernelCodeNotProven()
+    return KernelCodeProof(trialToken, finishLoginRequest = "")
+}
+
+private fun String.opensTo(key: ByteArray, category: KernelCategory, masterKey: ByteArray): Boolean =
+    runCatching { KernelCrypto.unwrapCategoryKey(this, masterKey, category.name) }.getOrNull()?.use { MessageDigest.isEqual(it, key) } ?: false
+
 /**
  * Ce qu'un code protège : la clé maîtresse du coffre, ou celle d'un dossier à code propre. Miroir de `KernelCodeDoor`
  * (MeeshySDK). Les clés sont celles de l'appelant, qui les efface.

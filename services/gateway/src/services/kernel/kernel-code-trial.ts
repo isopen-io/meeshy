@@ -22,7 +22,14 @@ export const KERNEL_CODE_TRIAL_MS = 2 * 60 * 1000;
 export type KernelCodeProposal = { readonly credentialId: string; readonly registrationRecord: string; readonly sealed: readonly string[] };
 export type KernelCodeProof = { readonly trialToken: string; readonly finishLoginRequest: string };
 /** `wrappedKey` : la clé enveloppée telle que la passerelle l'a REÇUE ; c'est elle que l'appareil ouvre. */
-export type KernelCodeTrial = { readonly wrappedKey: string; readonly loginResponse: string; readonly trialToken: string; readonly expiresAt: string };
+export type KernelCodeTrial = {
+  readonly wrappedKey: string;
+  readonly loginResponse: string;
+  readonly trialToken: string;
+  readonly expiresAt: string;
+  /** À la création : les clés de dossier REÇUES, que l'appareil ouvre toutes avant de finir (#26438). */
+  readonly categories?: readonly { readonly category: string; readonly wrappedKey: string }[];
+};
 
 type Sealed = { readonly digest: string; readonly state: string; readonly until: number };
 
@@ -31,10 +38,19 @@ const refused = (reason: string) => new KernelServiceError('INVALID_INPUT', { re
 const digestOf = ({ credentialId, registrationRecord, sealed }: KernelCodeProposal): string =>
   createHash('sha256').update(JSON.stringify([credentialId, registrationRecord, ...sealed]), 'utf8').digest('base64url');
 
+/**
+ * Retirer le code propre d'un dossier (#26438) : aucun code à éprouver, seulement la clé reçue, que l'appareil rouvre
+ * avec sa clé maîtresse. `readCodeChange` est seul à produire cette proposition : partout ailleurs, l'enregistrement
+ * est exigé avant l'essai comme avant l'écriture.
+ */
+const hasNoCode = (proposal: KernelCodeProposal): boolean => proposal.registrationRecord === '';
+
 /** L'ouverture d'essai : la réponse OPAQUE, comme si le nouveau code était déjà posé. */
 export async function startCodeTrial(opaque: KernelOpaqueServer, proposal: KernelCodeProposal, startLoginRequest: string, now: Date): Promise<KernelCodeTrial> {
-  if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw refused('startLoginRequest');
-  const started = await opaque.startLogin(proposal.credentialId, proposal.registrationRecord, startLoginRequest).catch(() => { throw refused('opaque'); });
+  if (!hasNoCode(proposal) && !hasOpaqueShape('startLoginRequest', startLoginRequest)) throw refused('startLoginRequest');
+  const started = hasNoCode(proposal)
+    ? { loginResponse: '', serverLoginState: '' }
+    : await opaque.startLogin(proposal.credentialId, proposal.registrationRecord, startLoginRequest).catch(() => { throw refused('opaque'); });
   const until = now.getTime() + KERNEL_CODE_TRIAL_MS;
   const content: Sealed = { digest: digestOf(proposal), state: started.serverLoginState, until };
   return { wrappedKey: proposal.sealed[0]!, loginResponse: started.loginResponse, trialToken: opaque.sealTrial(JSON.stringify(content)), expiresAt: new Date(until).toISOString() };
@@ -44,10 +60,11 @@ export async function startCodeTrial(opaque: KernelOpaqueServer, proposal: Kerne
 export async function requireCodeTrial(opaque: KernelOpaqueServer, proposal: KernelCodeProposal, proof: KernelCodeProof | undefined, now: Date): Promise<void> {
   if (!proof) return;
   const content = opaque.openTrial(proof.trialToken);
-  if (!content || !hasOpaqueShape('finishLoginRequest', proof.finishLoginRequest)) throw refused('trial');
+  if (!content || (!hasNoCode(proposal) && !hasOpaqueShape('finishLoginRequest', proof.finishLoginRequest))) throw refused('trial');
   const { digest, state, until } = JSON.parse(content) as Sealed;
   if (until <= now.getTime()) throw refused('trial-expired');
-  if (digest !== digestOf(proposal) || !(await opaque.finishLogin(state, proof.finishLoginRequest))) throw refused('trial');
+  if (digest !== digestOf(proposal)) throw refused('trial');
+  if (!hasNoCode(proposal) && !(await opaque.finishLogin(state, proof.finishLoginRequest))) throw refused('trial');
 }
 
 /** La preuve telle qu'elle arrive : absente chez un ancien client ; présente mais mal formée, elle se refuse. */

@@ -101,6 +101,28 @@ class KernelVaultSettingsTest {
     }
 
     @Test
+    fun `une seule cle de dossier alteree, et la creation ne cree rien`() = runTest {
+        val gateway = FakeGateway().apply { altersOneFolder = true }
+
+        assertThat(vault(gateway).create("246813")).isEqualTo(KernelCreateOutcome.FAILED)
+        assertThat(gateway.hasVault).isFalse()
+    }
+
+    @Test
+    fun `retirer un code propre dont la cle arrive alteree garde ce code`() = runTest {
+        val gateway = FakeGateway()
+        val vault = vault(gateway)
+        vault.create("246813")
+        vault.setOwnCode("975318", KernelCategory.VIDEO)
+        gateway.altersWrappedKeys = true
+
+        assertThat(vault.removeOwnCode(KernelCategory.VIDEO)).isFalse()
+
+        assertThat(vault.state.value.lastError).isEqualTo(KernelProblem.CODE_NOT_PROVEN)
+        assertThat(vault.mode(KernelCategory.VIDEO)).isEqualTo(KernelCategoryMode.OWN_CODE)
+    }
+
+    @Test
     fun `une passerelle sans essai pose le code comme avant`() = runTest {
         val gateway = FakeGateway().apply { knowsTrials = false }
         val vault = vault(gateway)

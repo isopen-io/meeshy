@@ -167,7 +167,9 @@ public class KernelVault(
                 }
                 val proposal = KernelSetupProposal(finished.record, wrappedMasterKey, wrapped, started.epoch)
                 val login = opaque.startLogin(code)
-                val proof = service.setupTrial(proposal, login.request)?.let { withContext(crypto) { door.prove(it, code, login.state, opaque) } }
+                val proof = service.setupTrial(proposal, login.request)?.let { trial ->
+                    withContext(crypto) { door.prove(trial, code, login.state, opaque).also { trial.proveFolders(keys, masterKey) } }
+                }
                 origin = expectOwnEcho("created")
                 finishSent = true
                 val granted = service.setupFinish(proposal, origin, proof).also { grant = it }
@@ -562,12 +564,13 @@ public class KernelVault(
     public suspend fun removeOwnCode(category: KernelCategory): Boolean = toTheEnd {
         working {
             try {
-                val wrapped = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
-                    categoryKey(category).use { KernelCrypto.wrapCategoryKey(it, mk, category.name) }
-                }
                 val token = session()
+                val (wrapped, proof) = (ring.masterKey() ?: throw KernelServiceError.SessionRequired).use { mk ->
+                    categoryKey(category).use { key -> returnedKey(category, key, mk, token) }
+                }
+                if (ring.session(clock()) != token) throw KernelServiceError.SessionRequired
                 withOwnEcho("category-code-changed") { origin ->
-                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin, proof = null)
+                    service.codeFinish(category.name, KernelCategoryMode.INHERITED, null, wrapped, token, origin, proof)
                 }
                 refresh()
                 true
@@ -578,6 +581,13 @@ public class KernelVault(
                 false
             }
         }
+    }
+
+    /** La clé d'un dossier sous la clé maîtresse, rouverte telle que la passerelle l'a reçue AVANT de remplacer l'ancienne (#26438). */
+    private suspend fun returnedKey(category: KernelCategory, key: ByteArray, masterKey: ByteArray, token: String): Pair<String, KernelCodeProof?> {
+        val wrapped = KernelCrypto.wrapCategoryKey(key, masterKey, category.name)
+        val trial = service.codeTrial(category.name, KernelCategoryMode.INHERITED, registrationRecord = "", wrapped, startLoginRequest = "", token)
+        return wrapped to trial?.proveReturned(category, key, masterKey)
     }
 
     /** Les codes propres choisis à la création, appliqués un par un ; rend ceux qui ne l'ont PAS été. */
