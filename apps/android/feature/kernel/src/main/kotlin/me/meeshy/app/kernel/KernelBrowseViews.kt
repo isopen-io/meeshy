@@ -2,6 +2,7 @@ package me.meeshy.app.kernel
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.text.format.Formatter
 import android.util.LruCache
 import java.text.NumberFormat
 import java.util.concurrent.atomic.AtomicReference
@@ -11,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -25,9 +27,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,14 +44,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,21 +91,32 @@ private const val PLACEHOLDER_TILES = 12
 private const val THUMBNAIL_BUDGET_BYTES = 16 * 1024 * 1024
 private const val BYTES_PER_PIXEL = 4
 
+/** Une tuile qu'on n'a pas cochée s'efface un peu devant celles qu'on a choisies. */
+private const val UNPICKED_ALPHA = 0.75f
+
 /**
  * Les vignettes DÉCHIFFRÉES du Kernel, en mémoire seulement et bornées : elles vivent le temps d'une ouverture
  * ([epoch]) et se jettent avec elle. Aucune n'est écrite sur le disque. Jeter une vignette EFFACE ses pixels : un
- * bitmap relâché garderait l'image en clair dans le tas natif jusqu'à ce que le système le réutilise.
+ * bitmap relâché garderait l'image en clair dans le tas natif jusqu'à ce que le système le réutilise. Celle que le
+ * budget évince pendant qu'une tuile la montre s'efface quand la dernière tuile s'en va ([hidden]), jamais sous les yeux.
  */
-internal class KernelThumbnails {
+internal class KernelThumbnails(budgetBytes: Int = THUMBNAIL_BUDGET_BYTES) {
+    private val lock = Any()
     private val categories = HashMap<String, KernelCategory>()
-    private val cache = object : LruCache<String, Bitmap>(THUMBNAIL_BUDGET_BYTES) {
+    private val onScreen = HashMap<String, Int>()
+    private val overBudget = HashMap<String, Bitmap>()
+    private val cache = object : LruCache<String, Bitmap>(budgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.width * value.height * BYTES_PER_PIXEL
+
+        override fun entryRemoved(evicted: Boolean, key: String, oldValue: Bitmap, newValue: Bitmap?) {
+            if (evicted) leftBudget(key, oldValue)
+        }
     }
 
-    fun cached(id: String): ImageBitmap? = cache.get(id)?.asImageBitmap()
+    fun cached(id: String): ImageBitmap? = synchronized(lock) { held(id) }?.asImageBitmap()
 
     suspend fun load(entry: KernelEntry): ImageBitmap? {
-        cache.get(entry.id)?.let { return it.asImageBitmap() }
+        cached(entry.id)?.let { return it }
         val bytes = entry.manifest.thumbnail ?: return null
         val options = BitmapFactory.Options().apply { inMutable = true }
         val decoded = AtomicReference<Bitmap?>(null)
@@ -105,29 +126,60 @@ internal class KernelThumbnails {
             decoded.get()?.eraseIfMutable()
             throw cancelled
         } ?: return null
-        synchronized(categories) { categories[entry.id] = entry.row.category }
-        cache.put(entry.id, bitmap)
-        return bitmap.asImageBitmap()
+        return keep(entry, bitmap).asImageBitmap()
+    }
+
+    /** Une tuile montre cette vignette : le budget peut l'évincer, pas l'effacer sous elle. */
+    fun shown(id: String) {
+        synchronized(lock) { onScreen.put(id, (onScreen[id] ?: 0) + 1) }
+    }
+
+    fun hidden(id: String) {
+        synchronized(lock) {
+            val left = (onScreen.remove(id) ?: 0) - 1
+            if (left > 0) onScreen.put(id, left) else overBudget.remove(id)?.let { discard(id, it) }
+        }
     }
 
     /**
      * N'y restent que les vignettes qu'on peut encore montrer ([KernelThumbnailLaw]) : un dossier refermé (sa minute de
      * grâce passée) emporte les siennes, un élément retiré la sienne seulement.
      */
-    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) {
-        val held = synchronized(categories) { categories.toMap() }
-        KernelThumbnailLaw.evicted(held, readable, library).forEach(::erase)
+    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) = synchronized(lock) {
+        KernelThumbnailLaw.evicted(categories.toMap(), readable, library).forEach(::erase)
     }
 
-    fun clear() {
-        val all = synchronized(categories) { categories.keys.toList() }
-        all.forEach(::erase)
-        cache.evictAll()
+    fun clear() = synchronized(lock) { categories.keys.toList().forEach(::erase) }
+
+    private fun held(id: String): Bitmap? = cache.get(id) ?: overBudget[id]
+
+    /** Deux tuiles du même élément décodent parfois ensemble : la première gardée sert aux deux, l'autre s'efface. */
+    private fun keep(entry: KernelEntry, bitmap: Bitmap): Bitmap = synchronized(lock) {
+        val first = held(entry.id)
+        if (first == null) {
+            categories[entry.id] = entry.row.category
+            cache.put(entry.id, bitmap)
+        } else {
+            bitmap.eraseIfMutable()
+        }
+        first ?: bitmap
+    }
+
+    private fun leftBudget(id: String, bitmap: Bitmap) {
+        synchronized(lock) {
+            if (id in onScreen) overBudget.put(id, bitmap) else discard(id, bitmap)
+        }
+    }
+
+    private fun discard(id: String, bitmap: Bitmap) {
+        categories.remove(id)
+        bitmap.eraseIfMutable()
     }
 
     private fun erase(id: String) {
-        synchronized(categories) { categories.remove(id) }
+        categories.remove(id)
         cache.remove(id)?.eraseIfMutable()
+        overBudget.remove(id)?.eraseIfMutable()
     }
 }
 
@@ -149,6 +201,10 @@ internal fun KernelThumbnailRetention(thumbnails: KernelThumbnails, readable: Se
 
 @Composable
 private fun rememberThumbnail(entry: KernelEntry, thumbnails: KernelThumbnails): ImageBitmap? {
+    DisposableEffect(thumbnails, entry.id) {
+        thumbnails.shown(entry.id)
+        onDispose { thumbnails.hidden(entry.id) }
+    }
     val image by produceState(thumbnails.cached(entry.id), entry.id) { value = thumbnails.load(entry) }
     return image
 }
@@ -201,6 +257,7 @@ private fun KernelTile(
     val label = entry.manifest.name
     Box(
         modifier = Modifier
+            .alpha(if (selecting && !selected) UNPICKED_ALPHA else 1f)
             .aspectRatio(1f)
             .clip(TILE_CORNER)
             .background(MeeshyTheme.tokens.surfaceFill)
@@ -215,55 +272,109 @@ private fun KernelTile(
         } else {
             Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.align(Alignment.Center))
         }
-        if (duration != null) {
-            Text(
-                text = KernelDuration.label(duration),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(MeeshySpacing.xs)
-                    .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = MeeshySpacing.xs),
-            )
-        }
+        if (duration != null) VideoDuration(duration, Modifier.align(Alignment.BottomStart).padding(MeeshySpacing.xs))
         if (selecting) SelectionMark(selected, Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs))
     }
 }
 
-/** Documents et musique, en liste : le nom seul, sans métadonnée de plus. */
-@OptIn(ExperimentalFoundationApi::class)
+/** ▶ et la durée, au coin de début : ce qui dit « vidéo » d'une vignette. */
+@Composable
+private fun VideoDuration(durationMs: Long, modifier: Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+            .padding(horizontal = MeeshySpacing.xs),
+    ) {
+        Icon(MeeshyIcons.Play, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+        Text(text = KernelDuration.label(durationMs), style = MaterialTheme.typography.labelSmall, color = Color.White)
+    }
+}
+
+/** Documents et musique, en liste : le nom, puis la taille ; un balayage vers la fin demande à supprimer. */
 @Composable
 internal fun KernelEntryList(
     entries: List<KernelEntry>,
     selection: KernelSelection,
     onTouch: (KernelEntry) -> Unit,
     onHold: (KernelEntry) -> Unit,
+    onDelete: (KernelEntry) -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(MeeshySpacing.md)) {
         items(entries, key = { it.id }) { entry ->
-            val selected = entry.id in selection
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
-                    .padding(vertical = MeeshySpacing.md)
-                    .semantics { if (selection.isActive) this.selected = selected },
-            ) {
-                Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
-                Text(
-                    text = entry.manifest.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (selection.isActive) SelectionMark(selected)
+            SweptToDelete(onDelete = { onDelete(entry) }) {
+                KernelEntryRow(entry, entry.id in selection, selection.isActive, onTouch, onHold, onDelete)
             }
         }
+    }
+}
+
+/** Le balayage ne supprime rien : la ligne revient en place et la question se pose. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
+    val ask by rememberUpdatedState(onDelete)
+    val swipe = rememberSwipeToDismissBoxState(
+        confirmValueChange = { target ->
+            if (target == SwipeToDismissBoxValue.EndToStart) ask()
+            false
+        },
+    )
+    SwipeToDismissBox(
+        state = swipe,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+                Box(
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier.fillMaxSize().background(MeeshyPalette.Error).padding(horizontal = MeeshySpacing.xl),
+                ) {
+                    Icon(MeeshyIcons.DeleteFilled, contentDescription = null, tint = Color.White)
+                }
+            }
+        },
+    ) { content() }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun KernelEntryRow(
+    entry: KernelEntry,
+    selected: Boolean,
+    selecting: Boolean,
+    onTouch: (KernelEntry) -> Unit,
+    onHold: (KernelEntry) -> Unit,
+    onDelete: (KernelEntry) -> Unit,
+) {
+    val deleteLabel = stringResource(R.string.kernel_delete)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = { onTouch(entry) }, onLongClick = { onHold(entry) })
+            .padding(vertical = MeeshySpacing.md)
+            .semantics {
+                if (selecting) this.selected = selected
+                customActions = listOf(CustomAccessibilityAction(deleteLabel) { onDelete(entry); true })
+            },
+    ) {
+        Icon(categoryIcon(entry.row.category), contentDescription = null, tint = MeeshyPalette.Indigo500)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = entry.manifest.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MeeshyTheme.tokens.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = Formatter.formatShortFileSize(LocalContext.current, entry.manifest.plainSize),
+                style = MaterialTheme.typography.bodySmall,
+                color = MeeshyTheme.tokens.textSecondary,
+            )
+        }
+        if (selecting) SelectionMark(selected)
     }
 }
 
