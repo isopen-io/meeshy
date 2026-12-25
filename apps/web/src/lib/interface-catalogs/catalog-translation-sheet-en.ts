@@ -44,6 +44,7 @@ const enTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} translations didn’t work',
   'translation_sheet.pill.see': 'View',
   'translation_sheet.pill.retry': 'Try again',
+  'translation_sheet.pill.reported': 'Thanks, it’s reported. Your text is not sent.',
   'compose_language.askMessage': 'This message seems to be in {language}.',
   'compose_language.askText': 'This text seems to be in {language}.',
   'compose_language.send': 'Send in {language}',

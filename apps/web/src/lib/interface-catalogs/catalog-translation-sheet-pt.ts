@@ -44,6 +44,7 @@ const ptTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} traduções não foram concluídas',
   'translation_sheet.pill.see': 'Ver',
   'translation_sheet.pill.retry': 'Tentar de novo',
+  'translation_sheet.pill.reported': 'Obrigado, foi sinalizado. O seu texto não é enviado.',
   'compose_language.askMessage': 'Esta mensagem parece estar em {language}.',
   'compose_language.askText': 'Este texto parece estar em {language}.',
   'compose_language.send': 'Enviar em {language}',

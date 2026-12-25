@@ -44,6 +44,7 @@ const itTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} traduzioni non sono riuscite',
   'translation_sheet.pill.see': 'Vedi',
   'translation_sheet.pill.retry': 'Riprova',
+  'translation_sheet.pill.reported': 'Grazie, segnalato. Il testo non viene inviato.',
   'compose_language.askMessage': 'Questo messaggio sembra essere in {language}.',
   'compose_language.askText': 'Questo testo sembra essere in {language}.',
   'compose_language.send': 'Invia in {language}',

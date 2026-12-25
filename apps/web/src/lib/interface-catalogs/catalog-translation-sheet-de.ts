@@ -44,6 +44,7 @@ const deTranslationSheet = {
   'translation_sheet.pill.manyFailed': '{count} Übersetzungen sind nicht gelungen',
   'translation_sheet.pill.see': 'Ansehen',
   'translation_sheet.pill.retry': 'Erneut versuchen',
+  'translation_sheet.pill.reported': 'Danke, gemeldet. Ihr Text wird nicht gesendet.',
   'compose_language.askMessage': 'Diese Nachricht scheint auf {language} zu sein.',
   'compose_language.askText': 'Dieser Text scheint auf {language} zu sein.',
   'compose_language.send': 'Auf {language} senden',

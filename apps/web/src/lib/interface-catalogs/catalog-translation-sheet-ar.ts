@@ -44,6 +44,7 @@ const arTranslationSheet = {
   'translation_sheet.pill.manyFailed': 'تعذّرت {count} ترجمات',
   'translation_sheet.pill.see': 'عرض',
   'translation_sheet.pill.retry': 'إعادة المحاولة',
+  'translation_sheet.pill.reported': 'شكرًا، تم الإبلاغ. لا يُرسَل نصك.',
   'compose_language.askMessage': 'يبدو أن هذه الرسالة مكتوبة باللغة {language}.',
   'compose_language.askText': 'يبدو أن هذا النص مكتوب باللغة {language}.',
   'compose_language.send': 'إرسال باللغة {language}',

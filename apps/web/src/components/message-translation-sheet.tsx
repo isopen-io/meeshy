@@ -14,12 +14,13 @@ import { useOnline } from '@/lib/net/online';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { translationChoiceStore } from '@/lib/translation/choices';
 import { translationRequestStore } from '@/lib/translation/request-store';
+import { reportIncorrectTranslation } from '@/lib/translation/quality';
 import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
 import { spokenLanguageName } from '@/lib/view/language-name';
 import { displayPrism } from '@/lib/view/display-prism';
 import { servedMessageLanguage, translatedLanguagesOf } from '@/lib/view/message';
 import { transcribablePieceOf } from '@/lib/view/message-actions';
-import { messageCarriesVoice, type MessageTranslationHost } from '@/lib/view/message-translation';
+import { messageCarriesVoice, translatedKindOf, type MessageTranslationHost } from '@/lib/view/message-translation';
 import { useTranslationSheetWords } from '@/lib/view/translation-sheet-words';
 
 import { MeeshyTranslationSheet } from './kit/meeshy-translation-sheet';
@@ -54,7 +55,7 @@ export function MessageTranslationSheet({
   const chosen = useStore(translationChoiceStore, (state) => state.byContent.get(message.id));
   const entries = useStore(translationRequestStore.store, (state) => state.entries);
 
-  const sheet = useMemo(() => {
+  const { sheet, reported } = useMemo(() => {
     const available = translatedLanguagesOf(message);
     const displayed = servedMessageLanguage({ message, chosen, languages: displayPrism(host) });
     const requests = Object.values(entries)
@@ -80,9 +81,10 @@ export function MessageTranslationSheet({
             device: serverReads ? 'unsupported' : canRequest ? 'ready' : 'unsupported',
             isOnline,
           });
-    return resolveTranslationSheet({
+    const isTranslated = !isSameLanguage(displayed, message.originalLanguage);
+    const sheet = resolveTranslationSheet({
       originalLanguage: message.originalLanguage,
-      displayedLanguage: isSameLanguage(displayed, message.originalLanguage) ? null : displayed,
+      displayedLanguage: isTranslated ? displayed : null,
       availableLanguages: available,
       requests,
       interfaceLanguage: host.interfaceLanguage,
@@ -91,6 +93,8 @@ export function MessageTranslationSheet({
       engine,
       transcript: transcriptOf(message),
     });
+    const mayReport = isTranslated && serverReads && protectionOf(message, Date.now()) === 'standard';
+    return { sheet, reported: mayReport ? { contentId: message.id, kind: translatedKindOf(message), originalLanguage: message.originalLanguage, language: displayed } : null };
   }, [message, chosen, entries, host, encryptionMode, isOnline]);
 
   if (words === null) return null;
@@ -108,6 +112,14 @@ export function MessageTranslationSheet({
       }}
       onRequest={pick}
       onTranscribe={onTranscribe}
+      onReport={
+        reported === null
+          ? undefined
+          : () => {
+              reportIncorrectTranslation(reported);
+              closeTranslationSheet();
+            }
+      }
     />
   );
 }
