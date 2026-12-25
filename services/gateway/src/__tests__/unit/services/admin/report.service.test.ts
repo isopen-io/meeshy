@@ -17,6 +17,7 @@ function makePrisma(methods: Partial<{
   update: jest.Mock;
   delete: jest.Mock;
   groupBy: jest.Mock;
+  aggregateRaw: jest.Mock;
 }> = {}) {
   return {
     report: {
@@ -28,6 +29,7 @@ function makePrisma(methods: Partial<{
       update: methods.update ?? jest.fn(),
       delete: methods.delete ?? jest.fn(),
       groupBy: methods.groupBy ?? jest.fn(),
+      aggregateRaw: methods.aggregateRaw ?? jest.fn().mockResolvedValue([]),
     },
   } as unknown as PrismaClient;
 }
@@ -395,10 +397,23 @@ describe('ReportService.getReportStats', () => {
     const groupBy = jest.fn()
       .mockResolvedValueOnce(byType)
       .mockResolvedValueOnce(byReportedType);
-    const findMany = jest.fn().mockResolvedValue(resolvedWithTime);
+    // Ce que rend `$group`/`$avg` : une durée illisible (`null`) n'entre pas dans la moyenne.
+    // La vraie commande est éprouvée sur MongoDB par `reportStats.mongo.test.ts`.
+    const durations = resolvedWithTime.flatMap(({ createdAt, resolvedAt }) => (resolvedAt ? [resolvedAt.getTime() - createdAt.getTime()] : []));
+    const averageMs = durations.length > 0 ? durations.reduce((sum, ms) => sum + ms, 0) / durations.length : null;
+    const aggregateRaw = jest.fn().mockResolvedValue(resolvedWithTime.length > 0 ? [{ _id: null, averageMs }] : []);
 
-    return makePrisma({ count, groupBy, findMany });
+    return makePrisma({ count, groupBy, aggregateRaw });
   }
+
+  // #26481 — le tableau de bord chargeait TOUS les signalements traités, à chaque ouverture, pour une moyenne.
+  it('lets the database compute the average: no report is loaded', async () => {
+    const prisma = makeStatsPrisma({ resolvedWithTime: [{ createdAt: new Date(0), resolvedAt: new Date(7_200_000) }] });
+
+    await makeService(prisma).getReportStats();
+
+    expect(prisma.report.findMany).not.toHaveBeenCalled();
+  });
 
   it('returns zeroed stats when there are no reports', async () => {
     const svc = makeService(makeStatsPrisma());
