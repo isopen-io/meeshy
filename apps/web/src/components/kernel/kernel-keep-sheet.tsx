@@ -12,6 +12,7 @@ import type { KernelSession } from '@/lib/kernel/kernel-session';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
+import { KernelCodeOnce } from './kernel-deposit-parts';
 import { INK, INK_2, KernelNoticeView, KernelTextProvider, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 
@@ -49,7 +50,7 @@ export function KernelKeepSheet(props: KernelKeepSheetProps) {
   );
 }
 
-function Choice({ items, touched, onChoose }: { readonly items: readonly KernelKeepItem[]; readonly touched: KernelKeepItem; readonly onChoose: (items: readonly KernelKeepItem[]) => void }) {
+export function Choice({ items, touched, onChoose }: { readonly items: readonly KernelKeepItem[]; readonly touched: KernelKeepItem; readonly onChoose: (items: readonly KernelKeepItem[]) => void }) {
   const text = useKernelText();
   return (
     <div className="px-4 pb-4">
@@ -121,6 +122,7 @@ function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }:
           {text.say('kernel.keep.filedIn', text.say(TAB_NAMES[incoming.category]))}
         </p>
       )}
+      <KernelCodeOnce vault={vault} category={item.category} />
       <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
         {() => {
           if (problem !== null)

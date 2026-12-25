@@ -45,7 +45,7 @@ async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kern
     window,
   });
   const seen = { closed: 0, opened: 0, ends: [] as KernelKeepEnd[] };
-  const items = [{ id: 'm1', name: 'plage.jpg', read }, ...more];
+  const items = [{ id: 'm1', name: 'plage.jpg', category: 'IMAGE' as const, read }, ...more];
   const host = await mounter.mount(
     <KernelKeepSheet
       session={session}
@@ -172,7 +172,7 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     expect(signal?.aborted).toBe(true);
   });
 
-  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', read }];
+  const second = (read: Read = async () => secretFile({ name: 'mer.mp4', mimeType: 'video/mp4', text: 'vague' })): readonly KernelKeepItem[] => [{ id: 'm2', name: 'mer.mp4', category: 'IMAGE' as const, read }];
 
   test('une publication : on demande quoi garder, et le lot ne se dit qu’une fois (#24422)', async () => {
     const s = await sheet(async () => photo(), undefined, 'u:lea', second());

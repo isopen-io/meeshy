@@ -9,6 +9,10 @@ import type { KernelCategory } from './kernel-wire';
 export type KernelKeepItem = {
   readonly id: string;
   readonly name: string;
+  /** Le dossier que son type annonce ; le média lu a le dernier mot. */
+  readonly category: KernelCategory;
+  /** Déjà lu et pas encore gardé, après un ajout sans code arrêté : le même élément, donc sans doublon. */
+  readonly held?: KernelIncoming;
   /** Le signal s'éteint quand le lot s'arrête : un média qui descend encore s'arrête avec lui. */
   readonly read: (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 };
