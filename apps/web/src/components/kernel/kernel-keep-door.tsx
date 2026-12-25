@@ -1,15 +1,18 @@
 import { createRoot } from 'react-dom/client';
 
-import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import { kernelTextOf, loadKernelCatalog, type KernelText } from '@/lib/i18n-kernel';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { deviceFile } from '@/lib/kernel/device-file';
 import { kernelSession } from '@/lib/kernel/kernel';
 import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelKeepLot, KernelKeepSource } from '@/lib/kernel/kernel-offer';
 import { fetchPiece, type SavableMedia } from '@/lib/media/save-piece';
+import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
 
+import { problemText, TAB_NAMES } from './kernel-parts';
 import { KernelKeepSheet, type KernelKeepSheetProps } from './kernel-keep-sheet';
 import { useKernelAccount } from './use-kernel-account';
 
@@ -26,8 +29,35 @@ const AccountKeep = (props: Omit<KernelKeepSheetProps, 'names' | 'sendPasswordLi
   return <KernelKeepSheet {...props} names={names} sendPasswordLink={sendPasswordLink} />;
 };
 
+/** Ce qu'un lot dit après sa feuille : gardé, ou ce qui manque et qu'un toucher reprend. Aucun nom : le coffre s'est refermé. */
+export function keepEndPill(end: KernelKeepEnd, text: KernelText, again: () => void): FeedbackPill {
+  const id = `kernel-keep:${crypto.randomUUID()}`;
+  const total = end.kept.length + end.rest.length;
+  const last = end.kept.at(-1);
+  if (end.reason === 'kept' && last !== undefined) return { id, kind: 'success', message: total > 1 ? text.say('kernel.web.keep.doneMany', total) : text.say('kernel.keep.done', text.say(TAB_NAMES[last])) };
+  const why = end.reason === 'locked' || end.reason === 'kept' ? text.say('kernel.keep.interrupted') : end.reason === 'needs-code' ? null : problemText(text, end.reason);
+  const message = [why, text.say('kernel.keep.partial', end.kept.length, total)].filter((part) => part !== null).join(' ');
+  return { id, kind: 'warning', message, action: { label: text.say('kernel.retry'), run: again } };
+}
+
+/** Une fin arrivée onglet masqué attend qu'on puisse la lire. */
+const whenSeen = (say: () => void): void => {
+  if (document.visibilityState !== 'hidden') return say();
+  const seen = (): void => {
+    if (document.visibilityState === 'hidden') return;
+    document.removeEventListener('visibilitychange', seen);
+    say();
+  };
+  return document.addEventListener('visibilitychange', seen);
+};
+
 /** La feuille se monte elle-même, à la demande : aucun hôte permanent, donc rien au premier rendu de l'application. */
-export async function openKernelKeep({ lot, source, owner }: { readonly lot: KernelKeepLot; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
+export function openKernelKeep({ lot, source, owner }: { readonly lot: KernelKeepLot; readonly source: KernelKeepSource; readonly owner: string | null }): Promise<void> {
+  const items = lot.medias.map((media): KernelKeepItem => ({ id: media.id, name: media.originalName, read: (signal) => readMedia(media, source, signal) }));
+  return openSheet(items, owner, lot.shown);
+}
+
+async function openSheet(items: readonly KernelKeepItem[], owner: string | null, shown?: number): Promise<void> {
   const language = currentInterfaceLanguage();
   await loadKernelCatalog(language);
   if (owner === null || kernelSession.account() !== owner) return;
@@ -47,5 +77,10 @@ export async function openKernelKeep({ lot, source, owner }: { readonly lot: Ker
     close();
     navigate(href('kernel'));
   };
-  root.render(<AccountKeep session={kernelSession} owner={owner} items={lot.medias.map((media) => ({ id: media.id, name: media.originalName, read: (signal) => readMedia(media, source, signal) }))} {...(lot.shown === undefined ? {} : { shown: lot.shown })} text={kernelTextOf(language)} onClose={close} onOpenKernel={openKernel} />);
+  const text = kernelTextOf(language);
+  const ended = (end: KernelKeepEnd): void =>
+    whenSeen(() => {
+      if (kernelSession.account() === owner) showFeedbackPill(keepEndPill(end, text, () => void openSheet(end.rest, owner)));
+    });
+  root.render(<AccountKeep session={kernelSession} owner={owner} items={items} {...(shown === undefined ? {} : { shown })} text={text} onEnd={ended} onClose={close} onOpenKernel={openKernel} />);
 }

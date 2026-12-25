@@ -64,6 +64,7 @@ const frKernel = {
   'kernel.keep.action': 'Ajouter au Kernel',
   'kernel.keep.done': 'Gardé dans {0}',
   'kernel.web.keep.doneMany': '{0} médias gardés dans le Kernel',
+  'kernel.keep.interrupted': 'Garde interrompue : tu es sorti du Kernel.',
   'kernel.keep.partial': '{0} sur {1} déjà gardés',
   'kernel.keep.choice.title': 'Ajouter quoi au Kernel ?',
   'kernel.keep.choice.whole': 'La publication · ses {0} médias',

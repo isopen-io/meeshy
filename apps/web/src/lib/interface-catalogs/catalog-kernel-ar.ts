@@ -78,6 +78,7 @@ const arKernel = {
   'kernel.keep.action': 'إضافة إلى Kernel',
   'kernel.keep.done': 'حُفظ في {0}',
   'kernel.web.keep.doneMany': 'حُفظت {0} وسائط في Kernel',
+  'kernel.keep.interrupted': 'توقف الحفظ: لقد خرجت من الـ Kernel.',
   'kernel.keep.partial': 'حُفظ {0} من {1} بالفعل',
   'kernel.keep.choice.title': 'ماذا تضيف إلى Kernel؟',
   'kernel.keep.choice.whole': 'المنشور · وسائطه الـ {0}',

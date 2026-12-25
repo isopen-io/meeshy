@@ -66,6 +66,7 @@ const esKernel = {
   'kernel.keep.action': 'Añadir al Kernel',
   'kernel.keep.done': 'Guardado en {0}',
   'kernel.web.keep.doneMany': '{0} medios guardados en el Kernel',
+  'kernel.keep.interrupted': 'Guardado interrumpido: saliste de tu Kernel.',
   'kernel.keep.partial': '{0} de {1} ya guardados',
   'kernel.keep.choice.title': '¿Qué añadir al Kernel?',
   'kernel.keep.choice.whole': 'La publicación · sus {0} medios',

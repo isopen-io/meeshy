@@ -66,6 +66,7 @@ const deKernel = {
   'kernel.keep.action': 'Zum Kernel hinzufügen',
   'kernel.keep.done': 'Behalten in {0}',
   'kernel.web.keep.doneMany': '{0} Medien im Kernel behalten',
+  'kernel.keep.interrupted': 'Behalten unterbrochen: Du hast deinen Kernel verlassen.',
   'kernel.keep.partial': '{0} von {1} bereits behalten',
   'kernel.keep.choice.title': 'Was zum Kernel hinzufügen?',
   'kernel.keep.choice.whole': 'Den Beitrag · seine {0} Medien',
