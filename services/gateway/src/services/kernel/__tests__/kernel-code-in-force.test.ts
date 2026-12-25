@@ -226,6 +226,19 @@ describe('le code qui ouvre est celui en vigueur', () => {
     await expect(h.service.requireCategoryAccess(h.user, other, 'VIDEO')).resolves.toBeDefined();
   });
 
+  it.each(['VAULT', 'IMAGE'] as const)('un changement de code (%s) commencé avant la pause n’aboutit pas pendant elle', async (door) => {
+    const h = await setup();
+    await h.opens('000000');
+    const recode = await h.change(h.sessionToken, NEW, door);
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => {
+      h.prisma.$transaction = run;
+      h.ledger().lockedUntil = new Date(Date.now() + 3_600_000);
+      return run(write);
+    };
+    await expect(recode()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+  });
+
   it('retirer un essai écrit toujours une valeur neuve, sinon MongoDB n’y verrait aucun conflit', async () => {
     const h = await setup();
     const before = new Date(Date.now() + 60_000);
@@ -233,7 +246,7 @@ describe('le code qui ouvre est celui en vigueur', () => {
     const write = h.prisma.kernelAttemptLedger.updateMany;
     const dates: Date[] = [];
     h.prisma.kernelAttemptLedger.updateMany = async (args: any) => { dates.push(args.data.updatedAt); return write(args); };
-    await withdrawAttempt(h.prisma as never, h.ledger().vaultId, 'VAULT');
+    await withdrawAttempt(h.prisma as never, h.ledger().vaultId, 'VAULT', new Date());
     expect(dates[0]!.getTime()).toBeGreaterThan(before.getTime());
   });
 });

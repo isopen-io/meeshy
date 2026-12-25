@@ -20,8 +20,8 @@ describe('composeKernelAlertEmail', () => {
 
   it('la position GPS paraît quand elle est donnée, et sa ligne disparaît sinon (#22777)', () => {
     const position = alertPositionText({ latitude: 48.8566, longitude: 2.3522, accuracy: 12.4 });
-    expect(composeKernelAlertEmail({ ...base, position }, shell).text).toContain('Position GPS : 48.85660, 2.35220 (± 12 m)');
-    expect(composeKernelAlertEmail(base, shell).html).not.toContain('Position GPS');
+    expect(composeKernelAlertEmail({ ...base, position }, shell).text).toContain("Position déclarée par l'appareil (non vérifiée) : 48.85660, 2.35220 (± 12 m)");
+    expect(composeKernelAlertEmail(base, shell).html).not.toContain('Position déclarée');
   });
 
   it.each([null, {}, { latitude: 91, longitude: 0 }, { latitude: '48', longitude: 2 }, { latitude: NaN, longitude: 2 }])(

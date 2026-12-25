@@ -67,7 +67,7 @@ import { announceErasedOrLater } from './kernel-erasure-notice';
 import { KERNEL_SESSION_TTL_MS, openKernelSession, type KernelOpener, type KernelSession } from './kernel-session';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
-import { consentedPosition, type KernelAlertPosition } from './kernel-alert-position';
+import { consentedPosition, writeAlertConsent, type KernelAlertPosition } from './kernel-alert-position';
 import { countFailedAttempt, isDoomed } from './kernel-failed-attempt';
 import type { KernelEventType } from './kernel-journal';
 import { KERNEL_VAULT_QUOTA } from './kernel-quota';
@@ -738,10 +738,10 @@ export class KernelVaultService {
     await this.prisma.kernelSession.deleteMany({ where: { tokenHash: hashKernelToken(sessionToken), userId } });
   }
 
-  /** Permet ou retire la position GPS dans les courriels d'alerte ; la date garde la trace du consentement (#22777). */
+  /** Permet ou retire la position GPS dans les courriels d'alerte ; la date reste celle du premier accord (#22777). */
   async allowAlertPosition(userId: string, sessionToken: string | null, enabled: boolean): Promise<void> {
     const { vaultId, epoch } = await this.requireSession(userId, sessionToken);
-    await this.prisma.kernelVault.updateMany({ where: { id: vaultId, epoch, state: 'ACTIVE' }, data: { alertPositionSince: enabled ? this.now() : null } });
+    await writeAlertConsent(this.prisma, { vaultId, epoch, since: enabled ? this.now() : null });
   }
 
   /** Une catégorie à code propre exige que la session l'ait ouverte. */
@@ -817,7 +817,7 @@ export class KernelVaultService {
         });
         if (written.count !== 1) return written;
         await tx.kernelSession.deleteMany({ where: { vaultId: session.vaultId, NOT: { id: session.id } } });
-        await withdrawAttempt(tx, session.vaultId, 'VAULT');
+        if (!(await withdrawAttempt(tx, session.vaultId, 'VAULT', now))) throw new KernelServiceError('SESSION_REQUIRED');
         return written;
       });
       if (changed !== 1) throw new KernelServiceError('SESSION_REQUIRED');
@@ -839,7 +839,7 @@ export class KernelVaultService {
         data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
       });
       if (written.count !== 1) return written;
-      await withdrawAttempt(tx, session.vaultId, input.target);
+      if (!(await withdrawAttempt(tx, session.vaultId, input.target, now))) throw new KernelServiceError('SESSION_REQUIRED');
       await closeFolderElsewhere(tx, session, input.target);
       // L'appareil qui pose le code tient déjà la clé du dossier : il y reste.
       if (mode === 'OWN_CODE') await openFolderHere(tx, session.id, input.target);
