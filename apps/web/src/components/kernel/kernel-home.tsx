@@ -54,7 +54,7 @@ export function GridCell(cell: CellProps) {
     <button type="button" data-kernel-entry={entry.id} aria-label={name} aria-pressed={selected ?? undefined} {...press} className={`kernel-thumb btn-press relative grid aspect-square place-items-center overflow-hidden rounded-field ${FOCUS}`} style={{ ...CARD, ...INK_2, outlineColor: 'var(--color-ios-brand)' }}>
       <Thumbnail entry={entry} />
       {durationMs === undefined ? null : (
-        <span className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'rgb(0 0 0 / 0.6)', color: 'white' }}>
+        <span className="absolute end-1 bottom-1 rounded-chip px-1.5 text-chip tabular-nums" style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}>
           {clockOf(durationMs)}
         </span>
       )}

@@ -5,6 +5,7 @@ import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelIncoming } from '@/lib/kernel/kernel-incoming';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, SECRET_NAME, SECRET_TEXT, secretFile, settle } from '@/test-support/kernel-bench';
 
@@ -221,15 +222,15 @@ describe('dedans', () => {
   test('sortir ne laisse à l’écran ni nom ni adresse de contenu', async () => {
     const live = new Set<string>();
     const { createObjectURL, revokeObjectURL } = URL;
-    URL.createObjectURL = (source) => {
+    const rendreCreation = stubGlobal(URL, 'createObjectURL', (source: Blob) => {
       const url = createObjectURL.call(URL, source);
       live.add(url);
       return url;
-    };
-    URL.revokeObjectURL = (url) => {
+    });
+    const rendreRetrait = stubGlobal(URL, 'revokeObjectURL', (url: string) => {
       live.delete(url);
       revokeObjectURL.call(URL, url);
-    };
+    });
     try {
       const s = await opened();
       await act(async () => s.session.adding.add([secretFile()], 'u:lea'));
@@ -244,7 +245,8 @@ describe('dedans', () => {
       expect(document.body.innerHTML).not.toContain(SECRET_NAME);
       expect(document.body.innerHTML).not.toContain('blob:');
     } finally {
-      Object.assign(URL, { createObjectURL, revokeObjectURL });
+      rendreRetrait();
+      rendreCreation();
     }
   });
 
