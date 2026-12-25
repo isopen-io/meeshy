@@ -145,7 +145,8 @@ final class ReelPageMotionAndAvatarTests: XCTestCase {
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/ReelPageView.swift"))
         XCTAssertFalse(page.contains(".easeInOut("))
         XCTAssertFalse(page.contains(".spring("))
-        XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 2)
+        XCTAssertEqual(page.components(separatedBy: "meeshyWithMotion(.rise, reduceMotion: reduceMotion)").count - 1, 1,
+                       "la description se déplie par le kit ; la traduction s'ouvre dans sa feuille (#26310)")
     }
 }
 

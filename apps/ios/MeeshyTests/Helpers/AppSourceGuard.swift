@@ -305,6 +305,8 @@ enum AppSourceGuard {
         // Le voile de progression d'export, sorti du meuble au #10988 : il reste
         // dans l'unité pour que les gardes négatives du meuble le balaient.
         "Meeshy/Features/Composer/ComposerExportProgressVeil.swift",
+        // La capsule de langue et l'état qu'elle écrit, sortis du meuble au #26310.
+        "Meeshy/Features/Composer/ComposerHostLanguage.swift",
     ]
 
     /// L'unité de la surface de scène : le type et ses extensions par

@@ -133,7 +133,7 @@ extension MeeshyComposerHost {
         // format, disposition — revient (#9419) : aucune bascule ne l'écrase.
         if let choix = state.publishChoice { chooseArmedPublish(choix) }
         commentsDisabledChoice = state.commentsDisabled
-        allowKeepingChoice = state.allowKeeping
+        allowKeepingChoice = ComposerKeepingPermission.restored(state.allowKeeping)
         soundExtractionChoice = state.soundExtractionChoice
     }
 

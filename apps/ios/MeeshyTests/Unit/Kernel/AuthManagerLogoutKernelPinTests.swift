@@ -35,6 +35,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         AuthManager.shared.currentUser = originalUser
         AuthManager.shared.isAuthenticated = originalIsAuthenticated
         APIClient.shared.authToken = originalAuthToken
+        AuthManager.shared.acknowledgeSessionRevocationNotice()
         try await super.tearDown()
     }
 
@@ -116,6 +117,28 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
             XCTAssertEqual(witness.seen, [ExitWitness.Seen(token: "jeton", revoked: ["session-1"])], "session finie : \(ending)")
             XCTAssertFalse(model.isOpen)
         }
+    }
+
+    /// Le serveur révoque la session, par le vrai chemin : aucun crochet de sortie ne passe, le Kernel se referme quand même.
+    func test_aSessionRevokedByTheServer_closesAKernelOpenOnScreen() async throws {
+        _ = try openSession("compte-a")
+        let (model, _) = try await openedKernel()
+        XCTAssertNotNil(model.masterKeyIfOpen)
+
+        AuthManager.shared.handleSessionRevoked()
+
+        XCTAssertNil(model.masterKeyIfOpen)
+        XCTAssertFalse(model.isOpen)
+    }
+
+    func test_everyExit_closesTheScreensOfTheKernel() async {
+        var closed = 0
+        let hooks = SessionEndingHooks()
+        let sut = KernelRevocations(exits: [hooks], closeScreens: { closed += 1 })
+
+        await sut.leaveAll()
+
+        XCTAssertEqual(closed, 1)
     }
 
     /// Une ouverture en vol quand le compte change : la session qui arrive trop tard se révoque sous le même jeton.

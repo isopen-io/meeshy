@@ -39,43 +39,28 @@ const person = (id: string, overrides: Partial<Person> = {}): Person => ({
 const online = (id: string, overrides: Partial<Person> = {}) => person(id, { isOnline: true, lastActiveAt: NOW, ...overrides });
 const crowd = (count: number, prefix = 'u-off') => Array.from({ length: count }, (_, i) => person(`${prefix}-${i}`));
 
-type OnlineFilter = { OR: readonly [{ isOnline: boolean }, { lastActiveAt: { gte: Date } }] };
-type LivingFilter = { isActive: boolean; AND: readonly unknown[] };
-type MemberWhere = {
-  communityId: string;
-  isActive: boolean;
-  userId: { not: string };
-  user?: { is: OnlineFilter | LivingFilter };
+type AccountFilter = {
+  _id: { $in: ReadonlyArray<{ $oid: string }> };
+  isActive: true;
+  deletedAt: null;
+  deactivatedAt: null;
+  $or?: readonly [{ isOnline: true }, { lastActiveAt: { $gte: { $date: string } } }];
 };
 
-const isLivingFilter = (filter: OnlineFilter | LivingFilter): filter is LivingFilter => 'AND' in filter;
-const living = (p: Person) => (p.isActive ?? true) && !p.deactivatedAt && !p.deletedAt;
-
 const fakes = (people: readonly Person[], viewerBlocks: readonly string[] = []) => {
-  const memberOf = (p: Person, where: MemberWhere) => {
-    if ((p.communityId ?? COMMUNITY) !== where.communityId) return false;
-    if ((p.memberActive ?? true) !== where.isActive) return false;
-    if (p.id === where.userId.not) return false;
-    if (!where.user) return true;
-    if (isLivingFilter(where.user.is)) return living(p);
-    const since = where.user.is.OR[1].lastActiveAt.gte;
-    return p.isOnline || (p.lastActiveAt !== null && p.lastActiveAt >= since);
-  };
-  const count = jest.fn(async ({ where }: { where: MemberWhere }) => people.filter((p) => memberOf(p, where)).length);
-  const findMany = jest.fn(async ({ where, take }: { where: MemberWhere; take: number }) =>
+  const memberFindMany = jest.fn(async ({ where }: { where: { communityId: string; isActive: boolean; userId: { not: string } } }) =>
     people
-      .filter((p) => memberOf(p, where))
-      .slice(0, take)
-      .map((p) => ({
-        userId: p.id,
-        user: {
-          isOnline: p.isOnline,
-          lastActiveAt: p.lastActiveAt,
-          isActive: p.isActive ?? true,
-          deactivatedAt: p.deactivatedAt ?? null,
-          deletedAt: p.deletedAt ?? null,
-        },
-      })),
+      .filter((p) => (p.communityId ?? COMMUNITY) === where.communityId && (p.memberActive ?? true) === where.isActive && p.id !== where.userId.not)
+      .map((p) => ({ userId: p.id })),
+  );
+  /** Le filtre BRUT que le service demande, appliqué à chaque compte ; un compte à deux adhésions n'est rendu qu'une fois. */
+  const findRaw = jest.fn(async ({ filter, options }: { filter: AccountFilter; options: { limit: number } }) =>
+    [...new Map(people.map((p) => [p.id, p])).values()]
+      .filter((p) => filter._id.$in.some(({ $oid }) => $oid === p.id))
+      .filter((p) => (p.isActive ?? true) === filter.isActive && (p.deletedAt ?? null) === filter.deletedAt && (p.deactivatedAt ?? null) === filter.deactivatedAt)
+      .filter((p) => !filter.$or || p.isOnline || (p.lastActiveAt !== null && p.lastActiveAt >= new Date(filter.$or[1].lastActiveAt.$gte.$date)))
+      .slice(0, options.limit)
+      .map((p) => ({ _id: { $oid: p.id }, isOnline: p.isOnline, ...(p.lastActiveAt ? { lastActiveAt: { $date: p.lastActiveAt.toISOString() } } : {}) })),
   );
   const userFindMany = jest.fn(async ({ where }: { where: { id: { in: string[] }; blockedUserIds: { has: string } } }) =>
     people
@@ -84,8 +69,8 @@ const fakes = (people: readonly Person[], viewerBlocks: readonly string[] = []) 
   );
   const userFindUnique = jest.fn(async () => ({ blockedUserIds: [...viewerBlocks] }));
   const prisma = {
-    communityMember: { count, findMany },
-    user: { findMany: userFindMany, findUnique: userFindUnique, findFirst: userFindUnique },
+    communityMember: { findMany: memberFindMany },
+    user: { findRaw, findMany: userFindMany, findUnique: userFindUnique, findFirst: userFindUnique },
   };
   const getPreferencesForUsers = jest.fn(async (ids: ReadonlyArray<{ id: string }>) =>
     new Map(
@@ -94,7 +79,7 @@ const fakes = (people: readonly Person[], viewerBlocks: readonly string[] = []) 
         .map(({ id }) => [id, { showOnlineStatus: people.find((p) => p.id === id)?.showOnlineStatus ?? true }]),
     ),
   );
-  return { prisma, privacy: { getPreferencesForUsers }, findMany, getPreferencesForUsers };
+  return { prisma, privacy: { getPreferencesForUsers }, findRaw, memberFindMany, getPreferencesForUsers };
 };
 
 const countFor = async (people: readonly Person[], viewerBlocks: readonly string[] = []) => {
@@ -121,9 +106,21 @@ describe('countOnlineMembers (#18014)', () => {
   });
 
   it(`ne sert rien sous ${ONLINE_COUNT_ANONYMITY_FLOOR} autres membres actifs : dans une petite communauté, un compte désigne quelqu’un`, async () => {
-    const { value, findMany } = await countFor([...crowd(ONLINE_COUNT_ANONYMITY_FLOOR - 2), online('u-a')]);
+    const { value, findRaw } = await countFor([...crowd(ONLINE_COUNT_ANONYMITY_FLOOR - 2), online('u-a')]);
     expect(value).toBeNull();
-    expect(findMany).not.toHaveBeenCalled();
+    expect(findRaw).not.toHaveBeenCalled();
+  });
+
+  // Rien n'interdit en base deux adhésions du même compte : le plancher les compte, le nombre en ligne non.
+  it('un compte à deux adhésions n’entre qu’une fois dans le nombre en ligne', async () => {
+    const { value } = await countFor([...crowd(ONLINE_COUNT_ANONYMITY_FLOOR - 2), online('u-a'), online('u-a')]);
+    expect(value).toBe(1);
+  });
+
+  // #26473 — le filtre par la relation `user` joignait, deux fois, chaque compte de la communauté.
+  it('ne filtre jamais les adhésions par la relation du compte', async () => {
+    const { memberFindMany } = await countFor([...crowd(10), online('u-a')]);
+    expect(memberFindMany.mock.calls.map(([args]) => Object.keys(args.where))).toEqual([['communityId', 'isActive', 'userId']]);
   });
 
   it('le plancher ne compte ni le lecteur ni les anciens membres', async () => {

@@ -474,8 +474,10 @@ final class CaptureShieldCoverageGuardTests: XCTestCase {
         XCTAssertTrue(try code("River/Core/RiverConversationMapping.swift")
             .contains("capturesBlocked:message.exitOffer.capture.shieldsCapture(),"),
                       "la Rivière ne pose aucun accusé de lecture par bulle : elle n'annonce pas, la flamme y reste noire")
-        XCTAssertTrue(try code("Main/Models/Message.swift")
-            .contains("!ContentCaptureVisibility.renderedVerdict(for:$0).shieldsCapture(surfaceAnnounces:surfaceAnnounces)"))
+        let message = try code("Main/Models/Message.swift")
+        XCTAssertTrue(message.contains("shields:ContentCaptureVisibility.renderedVerdict(for:$0).shieldsCapture(surfaceAnnounces:surfaceAnnounces)"))
+        XCTAssertTrue(message.contains(".allExcept(Set(judged.filter{!$0.shields}.flatMap(\\.pieces)).subtracting(shielded))"),
+                      "une pièce que deux copies portent reste noire dès que l'une la protège (#26446)")
     }
 
     // MARK: - #9617 — annoncé OU noir, jamais capturé en silence
