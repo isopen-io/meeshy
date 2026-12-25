@@ -990,6 +990,7 @@ describe('registerCoreRoutes', () => {
 
     it('handles beforeCursor with valid lastMessageAt', async () => {
       const cursorDate = new Date('2024-01-01');
+      prisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
       prisma.conversation.findFirst.mockResolvedValue({ lastMessageAt: cursorDate });
       prisma.conversation.findMany.mockResolvedValue([]);
 
@@ -1005,6 +1006,7 @@ describe('registerCoreRoutes', () => {
     });
 
     it('handles beforeCursor when cursorConversation has null lastMessageAt', async () => {
+      prisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
       prisma.conversation.findFirst.mockResolvedValue({ lastMessageAt: null });
       prisma.conversation.findMany.mockResolvedValue([]);
 
@@ -1015,6 +1017,16 @@ describe('registerCoreRoutes', () => {
 
       // No lastMessageAt filter applied — just verify findMany was called
       expect(prisma.conversation.findMany).toHaveBeenCalled();
+    });
+
+    it('un curseur refusé répond 400 sans lire les conversations du lecteur (#26456)', async () => {
+      const reply = makeReply();
+
+      await getListHandler(fastify)(makeRequest({ query: { before: CONV_ID } }), reply);
+
+      expect(mockSendBadRequest).toHaveBeenCalledWith(reply, 'Unknown pagination cursor', { code: 'INVALID_CURSOR' });
+      expect(prisma.participant.findMany).not.toHaveBeenCalled();
+      expect(prisma.conversation.findMany).not.toHaveBeenCalled();
     });
 
     it('applies updatedSince filter for valid ISO date', async () => {
@@ -1070,6 +1082,7 @@ describe('registerCoreRoutes', () => {
 
     it('lets the before-cursor keep the recency order it bounds on', async () => {
       const cursorDate = new Date('2024-01-01');
+      prisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
       prisma.conversation.findFirst.mockResolvedValue({ lastMessageAt: cursorDate });
       prisma.conversation.findMany.mockResolvedValue([]);
 

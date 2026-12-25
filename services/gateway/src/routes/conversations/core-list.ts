@@ -183,18 +183,9 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
-      // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
-      // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
-      const ownClocks = await loadOwnClocks(prisma, userId);
-      const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
-      const whereClause: Prisma.ConversationWhereInput = {
-        ...scope.where,
-        ...(typeFilter ? { type: typeFilter } : {}),
-        // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
-        AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
-      };
       appendVary(reply, CLIENT_CAPABILITIES_HEADER);
+
+      const ownClocks = await loadOwnClocks(prisma, userId);
 
       // Pagination par curseur — résolue DANS LE SCOPE DU LECTEUR (#6991).
       //
@@ -213,6 +204,17 @@ export function registerConversationListRoute(
       }
       // La borne du curseur porte sur le RANG de la ligne (#9026) : elle est posée
       // par `loadRankedConversationPage`, pas sur `whereClause`.
+
+      // Le PÉRIMÈTRE — ce que CE lecteur a le droit d'ouvrir (#20209), la paire demandée, la visibilité d'un DM vide
+      // (Prisme 2026-08-04) et la boîte de demandes (#14107) — vit dans `utils/list-viewer-scope.ts`. Il NOMME ses
+      // conversations : un filtre de relation ferait lire à chaque appel celles de toute la plateforme (#26456).
+      const scope = await resolveListScope(prisma, { userId, withUserId, requests: request.query.requests, ownIds: [...ownClocks.keys()] });
+      const whereClause: Prisma.ConversationWhereInput = {
+        ...scope.where,
+        ...(typeFilter ? { type: typeFilter } : {}),
+        // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
+        AND: externalVisibilityClauses(announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations)),
+      };
 
       // Filtre delta-sync. DEUX consommateurs, qui doivent rester d'accord sur
       // ce que « mis à jour » veut dire :

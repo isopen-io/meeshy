@@ -12,6 +12,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
 import { registerConversationListRoute } from '../../../../routes/conversations/core-list';
+import { resolveListCursor } from '../../../../routes/conversations/list-cursor';
 import { registerSearchRoutes } from '../../../../routes/conversations/search';
 import { directConversationIdsOf, directLookupWheres, firstSharedFound, otherReadableDirectOf } from '../../../../services/conversations/directPair';
 
@@ -147,6 +148,20 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     expectSameCost(after.examined, before.examined);
   });
 
+  const salonGrows = (round: number) => prisma.participant.createMany({
+    data: Array.from({ length: 300 }, (_, n) => membership(100_000 * round + n, SALON, user(100_000 * round + n))) as never,
+  });
+
+  it('la page qui suit un salon ne relit pas les membres de ce salon', async () => {
+    const resume = () => resolveListCursor({ prisma, beforeCursor: SALON, userId: VIEWER });
+    const before = await measured(resume);
+    await salonGrows(6);
+    const after = await measured(resume);
+    expect(before.result).toEqual({ genre: 'borne', rang: at(20), id: SALON });
+    expect(after.result).toEqual(before.result);
+    expectSameCost(after.examined, before.examined);
+  });
+
   const PAIR = { userId: VIEWER, peerId: PEER };
   it.each([
     ['par leurs identifiants', () => directConversationIdsOf(prisma as never, PAIR), [DIRECT]],
@@ -157,7 +172,7 @@ describeWithMongod('ce que lit la liste ne grandit pas avec ce que le lecteur ne
     const round = label === 'par leurs identifiants' ? 7 : label === 'quand on rouvre une conversation' ? 8 : 9;
     const before = await measured(find);
     await strangersArrive(round);
-    await prisma.participant.createMany({ data: Array.from({ length: 300 }, (_, n) => membership(100_000 * round + n, SALON, user(100_000 * round + n))) as never });
+    await salonGrows(round);
     const after = await measured(find);
     expect(before.result).toEqual(expected);
     expect(after.result).toEqual(expected);

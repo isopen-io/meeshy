@@ -92,11 +92,6 @@ const verdict = (where: MongoDocument, row: MongoDocument): boolean => matchesMo
  */
 const CLAUSE_LISTE = { isActive: true, participants: { some: listedParticipation(USER) } } as unknown as MongoDocument;
 
-const CLAUSE_CURSEUR = {
-  id: 'conv-banni',
-  participants: { some: { userId: USER, ...PARTICIPATION_VIVANTE } },
-} as unknown as MongoDocument;
-
 const CLAUSE_RECHERCHE = {
   isActive: true,
   AND: [{ OR: [{ type: 'public' }, { participants: { some: { userId: USER, ...PARTICIPATION_VIVANTE } } }] }],
@@ -172,13 +167,15 @@ describe('#20209 — ce que la LISTE principale sert (`GET /conversations`)', ()
 describe('#20209 — le CURSEUR de la même liste (`resolveListCursor`, clause CAPTURÉE)', () => {
   const capture = async (row: MongoDocument | null): Promise<{ where: MongoDocument; verdict: boolean }> => {
     let captured: MongoDocument | undefined;
+    const held = ((row?.participants ?? []) as MongoDocument[]).map((line) => ({ ...line, conversationId: row?.id }));
     const prisma = {
-      conversation: {
+      participant: {
         findFirst: jest.fn<any>(async (args: any) => {
           captured = args.where as MongoDocument;
-          return row !== null && matchesMongoWhere(row, args.where) ? { lastMessageAt: new Date('2026-11-01T00:00:00Z'), lastActivityAt: null } : null;
+          return held.find((line) => matchesMongoWhere(line, args.where)) ?? null;
         }),
       },
+      conversation: { findFirst: jest.fn<any>(async () => ({ lastMessageAt: new Date('2026-11-01T00:00:00Z'), lastActivityAt: null })) },
     };
     const out = await resolveListCursor({ prisma: prisma as never, beforeCursor: String(row?.id ?? 'x'), userId: USER });
     if (captured === undefined) throw new Error('la production n\'a passé aucun `where`');
@@ -255,7 +252,7 @@ describe('#20209 — les quatre sites épellent la loi par sa CONSTANTE', () => 
     // La clause de la liste vit désormais dans le module de périmètre, et
     // `CLAUSE_LISTE` la CAPTURE : cette garde devient une seconde ceinture.
     { file: 'routes/conversations/utils/list-viewer-scope.ts', motif: /AND:\s*\[PARTICIPATION_VIVANTE\]/ },
-    { file: 'routes/conversations/list-cursor.ts', motif: /participants:\s*\{\s*some:\s*\{\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}\s*\}/ },
+    { file: 'routes/conversations/list-cursor.ts', motif: /participant\.findFirst\(\{\s*where:\s*\{\s*conversationId: beforeCursor,\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}/ },
     // #26456 — la recherche lit ses conversations par les participations du lecteur, dans le même module.
     { file: 'routes/conversations/utils/list-viewer-scope.ts', motif: /conversationIdsWith\(prisma,\s*\{\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}\)/ },
     { file: 'routes/communities/core.ts', motif: /some:\s*\{\s*userId:\s*userId,\s*\.\.\.PARTICIPATION_VIVANTE\s*\}/ },
