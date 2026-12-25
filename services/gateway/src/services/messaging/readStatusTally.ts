@@ -8,7 +8,7 @@
  * qui tient dans la ligne figée. Un message d'avant la bascule d'exactitude,
  * qui se lit aussi au curseur, n'est pas de son ressort.
  */
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 
 export type EntryTally = {
   readonly received: number;
@@ -29,13 +29,13 @@ export type TallyRequest = {
 type RawDate = { readonly $date: string } | null;
 type RawTally = { readonly _id: { readonly $oid: string }; readonly received: number; readonly read: number; readonly lastReceivedAt: RawDate; readonly lastReadAt: RawDate };
 
-const oid = (id: string) => ({ $oid: id });
+const oid = (id: string): Prisma.InputJsonObject => ({ $oid: id });
 const dateOf = (raw: RawDate): Date | null => (raw ? new Date(raw.$date) : null);
 const later = (a: Date | null, b: Date | null): Date | null => (!a || (b && b > a) ? b : a);
-const present = (expression: unknown) => ({ $cond: [{ $ne: [expression, null] }, 1, 0] });
+const present = (expression: Prisma.InputJsonValue): Prisma.InputJsonObject => ({ $cond: [{ $ne: [expression, null] }, 1, 0] });
 
-function pipelineOf(request: TallyRequest, participantIds: readonly string[], readIsServed: boolean) {
-  const readAt = readIsServed ? { $ifNull: ['$readAt', null] } : null;
+function pipelineOf(request: TallyRequest, participantIds: readonly string[], readIsServed: boolean): Prisma.InputJsonObject[] {
+  const readAt: Prisma.InputJsonValue | null = readIsServed ? { $ifNull: ['$readAt', null] } : null;
   const receivedAt = { $ifNull: ['$receivedAt', '$deliveredAt', readAt] };
   return [
     { $match: {
