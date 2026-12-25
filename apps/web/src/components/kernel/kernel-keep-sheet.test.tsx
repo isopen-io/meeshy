@@ -20,16 +20,16 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-type Read = () => Promise<KernelIncoming | KernelProblem>;
+type Read = (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
 
 async function sheet(read: Read, prepare: (bench: Awaited<ReturnType<typeof kernelBench>>) => Promise<unknown> = async ({ another }) => {
   const maker = another();
   await maker.create(CODE, 'alphanumeric');
   await maker.leave();
-}) {
+}, initially = 'u:lea') {
   const bench = await kernelBench();
   await prepare(bench);
-  let who = 'u:lea';
+  let who = initially;
   let heard = (): void => undefined;
   const session = createKernelSession({
     createVault: () => bench.vault,
@@ -152,6 +152,20 @@ describe('« Ajouter au Kernel » (#22603)', () => {
     await mounter.unmountAll();
     expect(incoming.itemKey()).toBeNull();
     expect(s.host.textContent).not.toContain('Gardé');
+  });
+
+  test('le compte a changé avant l’ouverture : la feuille se ferme aussitôt, sans rien lire ni ranger', async () => {
+    let reads = 0;
+    const s = await sheet(async () => { reads += 1; return photo(); }, undefined, 'u:tom');
+    expect([s.seen.closed, reads, s.bench.gateway.items.size]).toEqual([1, 0, 0]);
+  });
+
+  test('fermer annule le téléchargement en cours', async () => {
+    let signal: AbortSignal | undefined;
+    await sheet((given) => { signal = given; return new Promise(() => undefined); });
+    expect(signal?.aborted).toBe(false);
+    await mounter.unmountAll();
+    expect(signal?.aborted).toBe(true);
   });
 
   test('les octets arrivés après la fermeture sont jetés', async () => {

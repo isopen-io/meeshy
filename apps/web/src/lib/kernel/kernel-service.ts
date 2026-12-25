@@ -89,7 +89,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     return isOk(response) ? response : refuse(response, request);
   };
 
-  const post = async (path: string, json: Readonly<Record<string, unknown>>, session?: string | null, survives: Pick<KernelRequest, 'keepalive' | 'concludes'> = {}): Promise<unknown> =>
+  const post = async (path: string, json: Readonly<Record<string, unknown>>, session?: string | null, survives: Pick<KernelRequest, 'keepalive' | 'concludes' | 'answersLate'> = {}): Promise<unknown> =>
     dataOf(await send({ method: 'POST', path, json, ...(session === undefined ? {} : { session }), ...survives }));
 
   /**
@@ -130,7 +130,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     setupFinish: (proposal, origin, proof) =>
       openings.opening(account, async (first) => decodeGrant(await post(meEndpoints.kernelSetupFinish, { ...wireProposal(proposal), origin, ...(proof === null ? {} : { proof }), ...withFirst(first) }, undefined, CONCLUDES))),
     async unlockStart(target, startLoginRequest, session) {
-      const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { keepalive: true }));
+      const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { answersLate: true }));
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
     unlockFinish: (loginId, finishLoginRequest, session) => {

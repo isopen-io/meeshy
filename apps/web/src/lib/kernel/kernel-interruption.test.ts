@@ -102,6 +102,7 @@ describe('sortir pendant qu’un code se vérifie ne laisse jamais une ouverture
     await vault.unlock(CODE);
     const requests = gateway.seen.filter(({ path }) => /\/unlock\/(finish|abort)$/.test(path));
     expect(requests.map(({ keepalive }) => keepalive)).toEqual([true, true]);
+    expect(gateway.seen.filter(({ path }) => path.endsWith('/unlock/start')).map(({ keepalive }) => keepalive)).toEqual([undefined, undefined]);
   });
 });
 

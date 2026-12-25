@@ -12,8 +12,10 @@ export type KernelRequest = {
   /** Le jeton d'ouverture du coffre : il ne remplace jamais la session du compte. */
   readonly session?: string | null;
   readonly signal?: AbortSignal;
-  /** Part même si l'onglet se ferme. Sa réponse se rend toujours à ce coffre : un code commencé doit pouvoir se conclure. */
+  /** Part même si l'onglet se ferme : réservé à ce qui conclut. */
   readonly keepalive?: boolean;
+  /** Sa réponse se rend à ce coffre même si le compte a changé entre-temps : un code commencé doit pouvoir se conclure. */
+  readonly answersLate?: boolean;
   /**
    * Conclut ce que ce coffre a commencé (finir ou déclarer faux un essai, révoquer) : elle seule peut encore PARTIR après un
    * changement de compte, sous le crédential d'origine. Une ouverture, elle, ne se commence jamais au nom d'un autre.
@@ -88,7 +90,7 @@ export function createKernelTransport(options: KernelTransportOptions): KernelTr
     const sameAccount = (isAllowed: boolean): void => {
       if (!isSame() && !isAllowed) throw new KernelRefused({ kind: 'account-expired' });
     };
-    const answers = concludes || request.keepalive === true;
+    const answers = concludes || request.answersLate === true;
     sameAccount(concludes);
     // Le compte a changé : seul le crédential qui a ouvert ce coffre peut conclure, jamais celui du compte suivant.
     if (!isSame()) {

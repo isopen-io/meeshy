@@ -21,7 +21,8 @@ export type KernelKeepSheetProps = {
   /** Le compte du geste : un autre ferme la feuille, et rien ne se range. */
   readonly owner: string;
   readonly name: string;
-  readonly read: () => Promise<KernelIncoming | KernelProblem>;
+  /** Le signal s'éteint à la fermeture : un média qui descend encore s'arrête. */
+  readonly read: (signal: AbortSignal) => Promise<KernelIncoming | KernelProblem>;
   readonly text: KernelText;
   readonly names: readonly string[];
   readonly sendPasswordLink: () => Promise<boolean>;
@@ -32,12 +33,13 @@ export type KernelKeepSheetProps = {
 /** « Ajouter au Kernel » (#22603, G6) : le code pendant que le média descend, puis il se range selon son type, sans question. */
 export function KernelKeepSheet(props: KernelKeepSheetProps) {
   const [vault, setVault] = useState<KernelVault | null>(null);
-  const { session, text, onClose } = props;
+  const { session, owner, text, onClose } = props;
   useEffect(() => {
+    if (session.account() !== owner) return onClose();
     const entered = session.enter();
     setVault(entered.vault);
     return entered.exit;
-  }, [session]);
+  }, [session, owner, onClose]);
   return (
     <KernelTextProvider value={text}>
       <Sheet title={text.say('kernel.keep.action')} closeLabel={text.say('kernel.close')} presentation="centered" bodyAs="div" onClose={onClose}>
@@ -56,10 +58,13 @@ function useReading({ read, session }: Pick<KernelKeepSheetProps, 'read' | 'sess
   latest.current = read;
   const held = useRef<KernelIncoming | null>(null);
   const isHere = useRef(true);
+  const download = useRef<AbortController | null>(null);
   const start = useCallback((): void => {
+    download.current?.abort();
+    const { signal } = (download.current = new AbortController());
     setReading({ kind: 'reading' });
     void latest
-      .current()
+      .current(signal)
       .catch((): KernelProblem => 'generic')
       .then((result) => {
         if (typeof result === 'string') return isHere.current ? setReading({ kind: 'unread', problem: result }) : undefined;
@@ -73,6 +78,7 @@ function useReading({ read, session }: Pick<KernelKeepSheetProps, 'read' | 'sess
     start();
     return () => {
       isHere.current = false;
+      download.current?.abort();
       if (held.current === null) return;
       session.adding.discard(held.current.clientItemId);
       held.current.release();

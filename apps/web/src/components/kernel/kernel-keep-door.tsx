@@ -14,8 +14,8 @@ import { KernelKeepSheet, type KernelKeepSheetProps } from './kernel-keep-sheet'
 import { useKernelAccount } from './use-kernel-account';
 
 /** Le média en mémoire seulement, jusqu'à son chiffrement : jamais un fichier, jamais un cache. */
-async function readMedia(media: SavableMedia, source: KernelKeepSource): Promise<KernelIncoming | KernelProblem> {
-  const fetched = await fetchPiece(media);
+async function readMedia(media: SavableMedia, source: KernelKeepSource, signal: AbortSignal): Promise<KernelIncoming | KernelProblem> {
+  const fetched = await fetchPiece(media, { signal, cache: 'no-store' });
   if (fetched.status === 'failed') return fetched.notice === 'media.viewer.offline' ? 'offline' : 'generic';
   const type = media.mimeType === '' ? fetched.blob.type : media.mimeType;
   return deviceFile(new File([fetched.blob], fetched.fileName, { type }), source);
@@ -47,5 +47,5 @@ export async function openKernelKeep({ media, source, owner }: { readonly media:
     close();
     navigate(href('kernel'));
   };
-  root.render(<AccountKeep session={kernelSession} owner={owner} name={media.originalName} read={() => readMedia(media, source)} text={kernelTextOf(language)} onClose={close} onOpenKernel={openKernel} />);
+  root.render(<AccountKeep session={kernelSession} owner={owner} name={media.originalName} read={(signal) => readMedia(media, source, signal)} text={kernelTextOf(language)} onClose={close} onOpenKernel={openKernel} />);
 }
