@@ -236,6 +236,18 @@ class KernelKeepPreparingTest {
         assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
     }
 
+    /** L'arrêt coupe la connexion, il ne vide pas le corps : fermer le flux d'un serveur lent attendait jadis sa dernière goutte. */
+    @Test
+    fun `a stopped reading never waits for the end of a slow body`() = runBlocking {
+        repeat(20) {
+            MockWebServer().use { slow ->
+                slow.enqueue(MockResponse().setBody(okio.Buffer().write(bytes(300))).throttleBody(1, 50, TimeUnit.MILLISECONDS))
+                val fetched = withTimeout(5_000) { KernelKeepHttpFetcher(totalMs = 200L + it).fetch(keepRequest(slow.url("/a.jpg").toString())) }
+                assertThat(fetched).isEqualTo(KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE))
+            }
+        }
+    }
+
     @Test
     fun `the account leaving stops the reading, says nothing and frees the verb`() = runBlocking {
         val fetcher = GatedFetcher(KernelKeepFetch.Read(bytes(8)))
