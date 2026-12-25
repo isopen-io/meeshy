@@ -36,6 +36,8 @@ final class KernelPhone {
         var isUnlocked = true
         var isAway = false
         var now = Date()
+        /// Combien de fois les écrans du Kernel ont été refermés.
+        fileprivate(set) var screensClosed = 0
         /// Les lots pour lesquels le pavé s'est ouvert, dans l'ordre.
         fileprivate(set) var asked: [KernelKeepBatch] = []
         fileprivate var again: KernelKeepBatch?
@@ -49,12 +51,15 @@ final class KernelPhone {
     let tasks = RecordingBackgroundTasks()
     var asked: [KernelKeepBatch] { around.asked }
     let service: KernelService
-    private let revocations = KernelRevocations()
+    /// Le compte part sans crochet de sortie : session close par le serveur, compte retiré.
+    let losses = PassthroughSubject<Void, Never>()
+    private let revocations: KernelRevocations
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
     init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
+        revocations = KernelRevocations(losses: losses.eraseToAnyPublisher(), closeScreens: { [around] in around.screensClosed += 1 })
         service = gateway.service()
         depositor = KernelDepositor(status: { [service] in try await service.status() }, service: service, box: KernelDepositBox(), pins: pins,
                                     account: { [around] in around.account }, isUnlocked: { [around] in around.isUnlocked }, center: center,

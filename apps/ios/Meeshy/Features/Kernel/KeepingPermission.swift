@@ -10,6 +10,9 @@ final class KeepingPermission: ObservableObject {
 
     static let shared = KeepingPermission()
 
+    /// Fermé : d'une publication, le Kernel ne garde plus que le lien (#26059), donc ce réglage ne change rien.
+    nonisolated static let isServed = false
+
     /// Ce que l'auteur vient d'écrire, en attendant que la publication resservie le porte.
     @Published private(set) var written: [String: Bool] = [:]
     private let service: PostServiceProviding
@@ -66,14 +69,14 @@ final class KeepingPermission: ObservableObject {
 
     /// L'auteur seul, et seulement sur une œuvre à lui qui se compose : un média sans scène se garde déjà tel
     /// quel, une republication suit la permission de l'original.
-    nonisolated static func isOffered(for post: FeedPost, viewerId: String?) -> Bool {
-        guard let viewerId, !viewerId.isEmpty, viewerId == post.authorId, post.repost == nil,
+    nonisolated static func isOffered(for post: FeedPost, viewerId: String?, isServed: Bool = isServed) -> Bool {
+        guard isServed, let viewerId, !viewerId.isEmpty, viewerId == post.authorId, post.repost == nil,
               !post.isRepostSourceUnavailable, !post.copiesEphemeralSource else { return false }
         return post.storyEffects != nil || post.storyEffectsUndecodable
     }
 
-    nonisolated static func isOffered(for story: StoryItem?, isOwnStory: Bool) -> Bool {
-        guard let story, isOwnStory else { return false }
+    nonisolated static func isOffered(for story: StoryItem?, isOwnStory: Bool, isServed: Bool = isServed) -> Bool {
+        guard isServed, let story, isOwnStory else { return false }
         return story.repostOfId == nil && story.originalRepostOfId == nil && story.copiesEphemeralSource != true
     }
 

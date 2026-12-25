@@ -128,10 +128,17 @@ final class BubbleContentLinkChoiceTests: XCTestCase {
 
     // MARK: - Les drapeaux du MESSAGE pilotent la langue de la carte (#21305, retour du 2026-12-02)
 
-    private func withCard(_ content: String, activeDisplayLangCode: String?) throws -> BubbleContent.Text {
-        try XCTUnwrap(BubbleContent(message: clear(content), translations: [], preferredTranslation: nil,
-                                    activeDisplayLangCode: activeDisplayLangCode,
-                                    currentUserId: "me", timeString: "10:00").text)
+    /// Le message porte une version dans chaque langue de `served` : une langue choisie ne vaut que si le message la
+    /// sert (#26314).
+    private func withCard(_ content: String, activeDisplayLangCode: String?, served: [String] = []) throws -> BubbleContent.Text {
+        let message = clear(content)
+        let translations = served.map {
+            MessageTranslation(id: "t-\($0)", messageId: message.id, sourceLanguage: message.originalLanguage, targetLanguage: $0,
+                               translatedContent: content, translationModel: nil, confidenceScore: nil)
+        }
+        return try XCTUnwrap(BubbleContent(message: message, translations: translations, preferredTranslation: nil,
+                                           activeDisplayLangCode: activeDisplayLangCode,
+                                           currentUserId: "me", timeString: "10:00").text)
     }
 
     func test_contentLinkLanguage_withoutAChoiceOnTheMessage_leavesThePrismToTheCard() throws {
@@ -141,7 +148,7 @@ final class BubbleContentLinkChoiceTests: XCTestCase {
     }
 
     func test_contentLinkLanguage_isTheLanguageChosenOnTheMessage() throws {
-        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: "ES")
+        let resolved = try withCard("Regarde https://meeshy.me/post/\(Self.postId)", activeDisplayLangCode: "ES", served: ["es"])
 
         XCTAssertEqual(resolved.contentLinkLanguage, "es")
     }

@@ -202,6 +202,7 @@ final class ComposerLanguagePillReachTests: XCTestCase {
                     mode: .message,
                     forceHideAttachment: hidesAttachment,
                     selectedLanguage: "fr",
+                    onLanguageChange: { _ in },
                     textBinding: $draft,
                     onStartRecording: {},
                     onStopRecordingToAttachment: {},

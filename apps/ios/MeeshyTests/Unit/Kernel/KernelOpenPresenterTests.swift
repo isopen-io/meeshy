@@ -53,6 +53,25 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertFalse(interruption.isActive)
     }
 
+    /// Réglages ou visionneuse ouverts par-dessus : « Fermer » emporte tout, le Kernel compris.
+    func test_close_withAScreenOnTop_closesTheKernelToo() async throws {
+        let root = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        let sut = KernelOpenPresenter(interruption: interruption, top: { root })
+        sut.open { Text(verbatim: "Kernel") }
+        try await wait { root.presentedViewController?.viewIfLoaded?.window != nil && root.presentedViewController?.isBeingPresented == false }
+        let kernel = try XCTUnwrap(root.presentedViewController), cover = UIViewController()
+        kernel.present(cover, animated: false)
+        try await wait { cover.viewIfLoaded?.window != nil && !cover.isBeingPresented }
+
+        sut.close()
+        try await wait { root.presentedViewController == nil && !interruption.isActive }
+
+        XCTAssertNil(root.presentedViewController)
+        XCTAssertFalse(interruption.isActive)
+    }
+
     func test_refusedPresentation_holdsNothing() {
         let root = Refusing(), interruption = PlaybackInterruption()
         KernelOpenPresenter(interruption: interruption, top: { root }).open { Text(verbatim: "Kernel") }

@@ -312,7 +312,7 @@ final class KernelKeepListTests: XCTestCase {
     }
 
     private func sheet(_ batch: KernelKeepBatch, model: KernelVaultModel) -> KernelKeepSheet {
-        KernelKeepSheet(batch: batch, model: model, onClose: {})
+        KernelKeepSheet(batch: batch, model: model, accounts: KernelKeptVaultTests.noAccountChange, onClose: {})
     }
 
     private func closed() async throws -> KernelVaultModel {
