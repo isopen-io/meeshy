@@ -161,6 +161,17 @@ class SceneExportCoordinatorTest {
         assertThat(folder.root.walkTopDown().filter { it.isFile }.toList()).isEmpty()
     }
 
+    /** #22821 : l'annulation qui tombe entre la fin du moteur et la remise laissait le rendu sur l'appareil. */
+    @Test
+    fun `annuler a la derniere image efface aussi un rendu complet`() = runTest {
+        lateinit var c: SceneExportCoordinator
+        c = coordinator(FakeRunner(), proof = SceneExportProof { c.cancel() })
+        c.export(SceneExportDestination.SHARE) { out, _ -> job(out) }
+        advanceUntilIdle()
+        assertThat(c.state.value).isEqualTo(SceneExportState.Idle)
+        assertThat(folder.root.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+    }
+
     @Test
     fun `un second export pendant le bake est ignore`() = runTest {
         val gate = CompletableDeferred<Unit>()

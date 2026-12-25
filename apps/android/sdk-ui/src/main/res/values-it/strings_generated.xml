@@ -312,6 +312,9 @@
     <string name="identity_role_admin">Amministratore</string>
     <string name="identity_role_creator">Creatore</string>
     <string name="identity_role_moderator">Moderatore</string>
+    <string name="kernel_keep_choice_shown">Questo media · %1$d di %2$d</string>
+    <string name="kernel_keep_choice_title">Cosa aggiungere al Kernel?</string>
+    <string name="kernel_keep_choice_whole">Il post · i suoi %1$d media</string>
     <string name="kit_anchored_sheet_close">Chiudi</string>
     <string name="kit_anchored_sheet_height">Altezza del foglio</string>
     <string name="kit_anchored_sheet_height_expanded">ingrandita</string>
@@ -447,6 +450,8 @@
     </plurals>
     <string name="presence_offline">Non in linea</string>
     <string name="presence_online">In linea</string>
+    <string name="publication_keeping_allow">Consenti di conservare nel Kernel</string>
+    <string name="publication_keeping_error">Impossibile modificare questa autorizzazione</string>
     <string name="pull_refresh_armed">Rilascia per aggiornare</string>
     <string name="pull_refresh_done">Aggiornato</string>
     <string name="pull_refresh_refreshing">Aggiornamento in corso</string>

@@ -45,10 +45,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.time.ZoneId
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.feature.kernel.R
+import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.ui.format.RelativeTimeLongText
+import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -99,7 +104,8 @@ private fun KeepLine(item: KernelIncoming, onPreview: () -> Unit, onRemove: () -
     val haptics = rememberMeeshyHaptics()
     val preview by rememberUpdatedState(onPreview)
     val folder = categoryTitle(item.category)
-    val spoken = "${item.name}. ${stringResource(R.string.kernel_keep_filedIn, folder)}"
+    val provenance = item.cameFrom?.let { keepProvenanceLine(it) }
+    val spoken = "${listOfNotNull(item.name, provenance).joinToString(", ")}. ${stringResource(R.string.kernel_keep_filedIn, folder)}"
     val previewLabel = stringResource(R.string.kernel_keep_line_preview)
     val removeLabel = stringResource(R.string.kernel_keep_line_remove)
     val removeNamed = stringResource(R.string.kernel_keep_line_removeNamed, item.name)
@@ -135,9 +141,10 @@ private fun KeepLine(item: KernelIncoming, onPreview: () -> Unit, onRemove: () -
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (stacked) KeepFolder(folder)
+                provenance?.let { KeepDetail(it) }
+                if (stacked) KeepDetail(folder)
             }
-            if (!stacked) KeepFolder(folder)
+            if (!stacked) KeepDetail(folder)
         }
         IconButton(onClick = onRemove, modifier = Modifier.size(TOUCH)) {
             Icon(MeeshyIcons.Close, contentDescription = removeNamed, tint = MeeshyTheme.tokens.textSecondary)
@@ -145,9 +152,19 @@ private fun KeepLine(item: KernelIncoming, onPreview: () -> Unit, onRemove: () -
     }
 }
 
+/** « de Awa · il y a 2 h » ; sans auteur connu, la date seule (#24654, `KernelProvenance.line` d'iOS). */
 @Composable
-private fun KeepFolder(title: String) {
-    Text(text = title, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun keepProvenanceLine(provenance: KeepProvenance): String {
+    val strings = rememberRelativeTimeLongStrings()
+    val said = remember(provenance, strings) {
+        RelativeTimeLongText.long(provenance.atMillis, System.currentTimeMillis(), ZoneId.systemDefault(), Locale.getDefault(), strings)
+    }
+    return provenance.author?.let { stringResource(R.string.kernel_keep_from, it, said) } ?: said
+}
+
+@Composable
+private fun KeepDetail(text: String) {
+    Text(text = text, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** La vignette se tire des octets déjà lus en mémoire, et ses pixels s'effacent avec la rangée. */

@@ -95,6 +95,7 @@ internal fun KernelUnlockGate(
     padModifier: Modifier = Modifier.fillMaxSize(),
     hint: String? = null,
     codeKind: KernelCodeKind? = null,
+    onShown: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -103,6 +104,7 @@ internal fun KernelUnlockGate(
     var confirmedLastChance by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     LaunchedEffect(statusReads) { lastFailure = null }
+    LaunchedEffect(statusReads) { onShown() }
 
     val line = KernelUnlockLaw.lockLine(info, lastFailure)
     if (KernelUnlockLaw.showsFinalWarning(line, confirmedLastChance)) {

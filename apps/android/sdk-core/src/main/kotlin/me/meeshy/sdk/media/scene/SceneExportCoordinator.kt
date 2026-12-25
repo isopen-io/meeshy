@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.CaptureGallery
@@ -103,8 +104,7 @@ public class SceneExportCoordinator(
     /** `true` quand le fichier doit survivre (partage : la feuille le lit PENDANT sa présentation). */
     private suspend fun deliver(destination: SceneExportDestination, output: File): Boolean = when (destination) {
         SceneExportDestination.SHARE -> {
-            mutableState.update { SceneExportReducer.completed(it, output.absolutePath) }
-            true
+            mutableState.updateAndGet { SceneExportReducer.completed(it, output.absolutePath) } is SceneExportState.Ready
         }
         SceneExportDestination.GALLERY -> {
             settle(gallery.saveVideo(output, output.name), output.name)
@@ -116,8 +116,7 @@ public class SceneExportCoordinator(
     private suspend fun deliverStill(destination: SceneExportDestination, still: File, image: File): Boolean = when (destination) {
         SceneExportDestination.SHARE -> {
             still.copyTo(image, overwrite = true)
-            mutableState.update { SceneExportReducer.completed(it, image.absolutePath) }
-            true
+            mutableState.updateAndGet { SceneExportReducer.completed(it, image.absolutePath) } is SceneExportState.Ready
         }
         SceneExportDestination.GALLERY -> {
             settle(gallery.saveImage(still.readBytes(), image.name), image.name)

@@ -321,6 +321,9 @@
     <string name="identity_role_admin">مشرف</string>
     <string name="identity_role_creator">المنشئ</string>
     <string name="identity_role_moderator">مُنظّم</string>
+    <string name="kernel_keep_choice_shown">هذه الوسيطة · %1$d من %2$d</string>
+    <string name="kernel_keep_choice_title">ماذا تضيف إلى Kernel؟</string>
+    <string name="kernel_keep_choice_whole">المنشور · وسائطه الـ %1$d</string>
     <string name="kit_anchored_sheet_close">إغلاق</string>
     <string name="kit_anchored_sheet_height">ارتفاع اللوحة</string>
     <string name="kit_anchored_sheet_height_expanded">موسّعة</string>
@@ -465,6 +468,8 @@
     </plurals>
     <string name="presence_offline">غير متصل</string>
     <string name="presence_online">متصل</string>
+    <string name="publication_keeping_allow">السماح بالحفظ في Kernel</string>
+    <string name="publication_keeping_error">تعذّر تغيير هذا الإذن</string>
     <string name="pull_refresh_armed">أفلِت للتحديث</string>
     <string name="pull_refresh_done">تم التحديث</string>
     <string name="pull_refresh_refreshing">جارٍ التحديث</string>

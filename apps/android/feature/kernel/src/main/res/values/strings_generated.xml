@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">Photo</string>
     <string name="kernel_add_name_video">Video</string>
     <string name="kernel_alertPosition_denied">Location not allowed</string>
+    <string name="kernel_attempt_failed">Failed</string>
+    <string name="kernel_attempt_interrupted">Interrupted opening</string>
+    <string name="kernel_attempt_succeeded">Succeeded</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documents</string>
     <string name="kernel_category_empty">Nothing here yet</string>
@@ -52,9 +55,11 @@
     <string name="kernel_intro_defense_body">At each step of wrong codes it pauses. After %1$d wrong codes in a row, everything is erased.</string>
     <string name="kernel_intro_defense_body_mail">At each step of wrong codes it pauses and an email alerts you. After %1$d wrong codes in a row, everything is erased.</string>
     <string name="kernel_intro_defense_title">Force it and it self-destructs</string>
+    <string name="kernel_intro_done">Got it</string>
     <string name="kernel_intro_page">Page %1$d of %2$d</string>
     <string name="kernel_intro_privacy_body">Everything is encrypted on your phone. Meeshy neither receives nor recovers your code.</string>
     <string name="kernel_intro_privacy_title">Your code stays yours</string>
+    <string name="kernel_intro_replay">Watch the introduction again</string>
     <string name="kernel_intro_skip">Skip</string>
     <string name="kernel_item_addedWithoutCode">Added without the code</string>
     <string name="kernel_item_unreadableDeposit">Unreadable addition</string>
@@ -64,6 +69,7 @@
     <string name="kernel_journal_erasedByOwner">Kernel erased at your request</string>
     <string name="kernel_journal_erasureBlocked">Erasure refused</string>
     <string name="kernel_journal_folderCodeChanged">Folder code changed</string>
+    <string name="kernel_journal_loading">Loading…</string>
     <string name="kernel_journal_openFailed">Wrong code</string>
     <string name="kernel_journal_opened">Opened</string>
     <string name="kernel_journal_other">Other event</string>
@@ -73,6 +79,7 @@
     <string name="kernel_keep_done">Kept in %1$s</string>
     <string name="kernel_keep_done_many">%1$d media kept in the Kernel</string>
     <string name="kernel_keep_filedIn">Filed in %1$s.</string>
+    <string name="kernel_keep_from">from %1$s · %2$s</string>
     <string name="kernel_keep_interrupted">Keeping stopped: you left your Kernel.</string>
     <string name="kernel_keep_maybeKept">This item may already be kept. Tap Try again: it won\'t be kept twice.</string>
     <string name="kernel_keep_mediaCount">%1$d media</string>
@@ -98,6 +105,7 @@
     <string name="kernel_pin_submit">Confirm</string>
     <string name="kernel_pin_tooShort">Code too short</string>
     <string name="kernel_pin_useAlphanumeric">Alphanumeric code</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Use an alphanumeric code (recommended)</string>
     <string name="kernel_pin_useDigits">Digit code</string>
     <string name="kernel_pin_working">Checking the code</string>
     <string name="kernel_retry">Try again</string>
@@ -207,4 +215,5 @@
     <string name="kernel_vault_a11y_opening">Code accepted, the vault is opening</string>
     <string name="kernel_viewer_error">Can\'t open this file</string>
     <string name="kernel_viewer_noPreview">Preview unavailable for this file type</string>
+    <string name="kernel_viewer_seek">Skip forward or back</string>
 </resources>

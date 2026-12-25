@@ -66,53 +66,55 @@ internal fun PostCard(
         )
         return
     }
-    MeeshyGlassSurface(
-        shape = RoundedCornerShape(MeeshyRadius.xl),
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-    ) {
-        Column(Modifier.padding(MeeshySpacing.lg)) {
-            FeedPostCardHeader(
-                post = post,
-                isOwn = isOwn,
-                onShare = onShare,
-                onCopyLink = onCopyLink,
-                onCopyText = onCopyText,
-                onOpenProfile = onOpenProfile,
-                onRepost = onRepost,
-                onQuote = onQuote,
-                onBookmark = onBookmark,
-                onPin = onPin,
-                onReport = onReport,
-                onDelete = onDelete,
-                onOpen = onClick,
-                pendingSend = pendingSend,
-                onToggleComments = onToggleComments,
-            )
-            FeedPostCardBody(
-                post = post,
-                onFlagTap = onFlagTap,
-                onOpenHashtag = onOpenHashtag,
-                onOpenProfile = onOpenProfile,
-                translatingCodes = translatingCodes,
-                onSelectLanguage = onSelectLanguage,
-            )
-            FeedPostCardMediaSlot(post = post, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
-            if (pendingSend != null) {
-                FeedPendingPublicationChip(pendingSend)
-                return@Column
+    ProvidePostShownMedia(post.id) {
+        MeeshyGlassSurface(
+            shape = RoundedCornerShape(MeeshyRadius.xl),
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+        ) {
+            Column(Modifier.padding(MeeshySpacing.lg)) {
+                FeedPostCardHeader(
+                    post = post,
+                    isOwn = isOwn,
+                    onShare = onShare,
+                    onCopyLink = onCopyLink,
+                    onCopyText = onCopyText,
+                    onOpenProfile = onOpenProfile,
+                    onRepost = onRepost,
+                    onQuote = onQuote,
+                    onBookmark = onBookmark,
+                    onPin = onPin,
+                    onReport = onReport,
+                    onDelete = onDelete,
+                    onOpen = onClick,
+                    pendingSend = pendingSend,
+                    onToggleComments = onToggleComments,
+                )
+                FeedPostCardBody(
+                    post = post,
+                    onFlagTap = onFlagTap,
+                    onOpenHashtag = onOpenHashtag,
+                    onOpenProfile = onOpenProfile,
+                    translatingCodes = translatingCodes,
+                    onSelectLanguage = onSelectLanguage,
+                )
+                FeedPostCardMediaSlot(post = post, onImageTap = onImageTap, onOpenPost = onOpenPost, onOpenReel = onOpenReel)
+                if (pendingSend != null) {
+                    FeedPendingPublicationChip(pendingSend)
+                    return@Column
+                }
+                FeedPostCardFooter(
+                    post = post,
+                    onLike = onLike,
+                    onBookmark = onBookmark,
+                    onComments = onComments,
+                    onRepost = onRepost,
+                    onQuote = onQuote,
+                    onSend = onSend,
+                )
+                post.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
             }
-            FeedPostCardFooter(
-                post = post,
-                onLike = onLike,
-                onBookmark = onBookmark,
-                onComments = onComments,
-                onRepost = onRepost,
-                onQuote = onQuote,
-                onSend = onSend,
-            )
-            post.commentsPreview?.let { FeedCommentsPreview(preview = it, onOpen = onComments, onReplyTo = onReplyToComment, onOpenProfile = onOpenProfile) }
         }
     }
 }

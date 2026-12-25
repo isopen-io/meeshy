@@ -157,6 +157,7 @@ private fun KernelKeepContent(vault: KernelVault, items: List<KernelIncoming>, v
             category = stage.category,
             padModifier = Modifier.fillMaxWidth(),
             hint = hint,
+            onShown = vault::codePadShown,
         ) }
         KernelKeepStage.Keep -> KernelLoading(stringResource(R.string.kernel_loading))
     }

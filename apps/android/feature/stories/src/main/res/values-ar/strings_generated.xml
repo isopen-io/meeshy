@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">من الملفات</string>
     <string name="composer_media_from_library">مكتبة الصور</string>
     <string name="composer_more_addSlide">إضافة شريحة</string>
+    <string name="composer_more_allowKeeping">السماح بالحفظ في Kernel</string>
     <string name="composer_more_background">الخلفية</string>
     <string name="composer_more_clear_all">مسح الكل</string>
     <string name="composer_more_legend">التعليق</string>

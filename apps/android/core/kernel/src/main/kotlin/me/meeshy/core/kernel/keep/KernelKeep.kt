@@ -9,6 +9,7 @@ import me.meeshy.core.kernel.screen.KernelEntryAvailability
 import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.sdk.model.KeepProvenance
 import me.meeshy.sdk.model.MimeTypeResolver
 
 /**
@@ -36,7 +37,15 @@ public class KernelKeepRequest(
     public val width: Int? = null,
     public val height: Int? = null,
     public val durationMs: Long? = null,
+    /** Appelé une fois la garde finie de lire, succès comme refus : l'hôte efface le fichier de travail qu'il lui a remis (#22821). */
+    public val release: () -> Unit = {},
+    /** De qui vient le média, et de quand (#24654) : dit sous son nom avant de garder, jamais scellé avec lui. */
+    public val provenance: KeepProvenance? = null,
 ) {
+    /** Le même média, dont l'hôte dit la provenance. */
+    public fun from(provenance: KeepProvenance?): KernelKeepRequest =
+        KernelKeepRequest(url, source, name, mimeType, width, height, durationMs, release, provenance)
+
     /** Ni l'adresse ni le nom ne partent dans un journal : ils disent ce que l'utilisateur met à l'abri. */
     override fun toString(): String = "KernelKeepRequest(${source.wire}, $mimeType)"
 }
@@ -102,6 +111,12 @@ public interface KernelKeeping {
     public val isPreparing: StateFlow<Boolean>
 
     public fun keep(requests: List<KernelKeepRequest>)
+
+    /**
+     * Un geste dont le média se PRÉPARE encore (le rendu d'une scène, #22821) : ce qu'il rend ne se garde que chez le compte
+     * qui l'a demandé ; un autre compte arrivé entre-temps rend le fichier de travail à son hôte, sans un mot.
+     */
+    public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
 
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}
@@ -231,6 +246,7 @@ public object KernelKeepIncoming {
             durationMs = request.durationMs,
             thumbnail = thumbnail,
             origin = request.source.wire,
+            cameFrom = request.provenance,
         )
     }
 

@@ -179,6 +179,7 @@ private fun SettingsPage(
             onSaved = toMain,
         )
         KernelSettingsPage.Journal -> AttemptsJournal(actions.attempts)
+        KernelSettingsPage.Intro -> KernelIntroReplay(onDone = toMain)
     }
 }
 
@@ -188,6 +189,7 @@ private fun headerTitle(page: KernelSettingsPage): String = when (page) {
     KernelSettingsPage.ChangeCode -> stringResource(R.string.kernel_settings_changeCode)
     is KernelSettingsPage.OwnCode -> stringResource(R.string.kernel_settings_ownCodes)
     KernelSettingsPage.Journal -> stringResource(R.string.kernel_settings_journal)
+    KernelSettingsPage.Intro -> stringResource(R.string.kernel_intro_replay)
 }
 
 @Composable
@@ -210,7 +212,7 @@ private fun SettingsHeader(title: String, enabled: Boolean, onBack: () -> Unit) 
 }
 
 /**
- * N12 : six sections — le code, le code à chaque ajout (#25158), les codes propres, le journal, la position dans les
+ * N12 : six sections — le code, le code à chaque ajout (#25158), les codes propres, le journal et la présentation (#23872), la position dans les
  * alertes (#22777), la destruction. Les pieds d'iOS ne sont pas repris : le module est au plafond de son cliquet de texte natif (#17587), écart
  * consigné sur #24428.
  */
@@ -273,6 +275,14 @@ private fun SettingsMain(
                 title = stringResource(R.string.kernel_settings_journal),
                 onClick = { onPage(KernelSettingsPage.Journal) },
                 accessory = MeeshyToggleRowAccessory.Chevron,
+                tone = MeeshyGlassTone.Theme,
+                enabled = !facts.isWorking,
+            )
+            MeeshyToggleRow(
+                title = stringResource(R.string.kernel_intro_replay),
+                onClick = { onPage(KernelSettingsPage.Intro) },
+                accessory = MeeshyToggleRowAccessory.Chevron,
+                showsDivider = true,
                 tone = MeeshyGlassTone.Theme,
                 enabled = !facts.isWorking,
             )
@@ -398,6 +408,7 @@ private fun NewCodePad(
         warning = entry.rejection?.let { rejectionLine(it) } ?: if (failed) problemLine(facts.problem ?: KernelProblem.GENERIC) else null,
         isWorking = facts.isWorking,
         rejection = entry.rejections + failures,
+        recommendsAlphanumeric = true,
         modifier = Modifier.fillMaxSize(),
         onSubmit = { code, kind ->
             if (!facts.isWorking) {

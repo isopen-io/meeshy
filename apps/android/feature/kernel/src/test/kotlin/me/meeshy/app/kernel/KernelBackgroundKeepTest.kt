@@ -60,6 +60,22 @@ class KernelBackgroundKeepTest {
         assertThat(parts.background.holds(vault)).isFalse()
     }
 
+    @Test
+    fun `a keep of several items reads each folder and the state once, at the end`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        gateway.reads.clear()
+
+        parts.background.keep(
+            listOf(keptMedia("a.jpg"), keptMedia("b.jpg"), keptMedia("c.jpg"), keptMedia("d.mp4", mimeType = "video/mp4")),
+            from = 0, vault = vault, owner = "me",
+        ) {}.join()
+
+        assertThat(gateway.created).hasSize(4)
+        assertThat(gateway.reads).containsExactly(KernelCategory.IMAGE, KernelCategory.VIDEO, null).inOrder()
+    }
+
     /** #25158 : sortir avant que la clé de dépôt soit posée ferait redemander le code au prochain ajout. */
     @Test
     fun `the keep waits for the deposit key being stored before it leaves the Kernel`() = runBlocking {

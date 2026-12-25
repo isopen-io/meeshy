@@ -16,6 +16,7 @@ class KernelSettingsLawsTest {
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.ChangeCode)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.OwnCode(KernelCategory.VIDEO))).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Journal)).isEqualTo(KernelSettingsPage.Main)
+        assertThat(KernelSettingsLaw.back(KernelSettingsPage.Intro)).isEqualTo(KernelSettingsPage.Main)
         assertThat(KernelSettingsLaw.back(KernelSettingsPage.Main)).isNull()
     }
 

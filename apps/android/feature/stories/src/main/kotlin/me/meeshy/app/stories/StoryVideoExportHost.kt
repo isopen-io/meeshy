@@ -44,6 +44,9 @@ class StoryVideoExport internal constructor(
     fun start(mode: StoryExportMode, scenes: List<Pair<StoryItem, StorySlideView>>) = launch(mode, scenes, null)
 
     fun renderCard(scenes: List<Pair<StoryItem, StorySlideView>>, onRendered: (File?) -> Unit) = launch(StoryExportMode.CARD, scenes, onRendered)
+
+    /** L'œuvre ENTIÈRE, telle que « Partager » la rend, remise à l'hôte au lieu de sortir (#22821). */
+    fun renderWhole(scenes: List<Pair<StoryItem, StorySlideView>>? = null, onRendered: (File?) -> Unit) = launch(StoryExportMode.SHARE, scenes, onRendered)
 }
 
 /**

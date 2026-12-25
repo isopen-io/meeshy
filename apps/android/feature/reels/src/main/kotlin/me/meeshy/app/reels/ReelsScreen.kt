@@ -348,6 +348,7 @@ private fun ReelsPager(
             railActions = railActions,
             onChromeHidden = onChromeHidden,
             onOpenAuthor = onOpenAuthor,
+            onShownImage = { rank -> viewModel.shownMedia.note(reel.id, reel.imageIds.getOrNull(rank)) },
         )
     }
 }

@@ -9,6 +9,7 @@ import io.mockk.every
 import io.mockk.justRun
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -250,6 +251,20 @@ class ChatComposerTrayTest {
         assertThat(r.previews.kept).isEmpty()
         assertThat(r.previews.playable).isEmpty()
         assertThat(r.tray.state.value.items).isEmpty()
+    }
+
+    @Test
+    fun `a send that is cancelled while sealing erases what the piece held in memory`() = runTest {
+        val r = rig()
+        coEvery { r.uploads.enqueueAs(any(), any(), any(), any(), any(), any()) } throws CancellationException("screen left")
+        val clear = byteArrayOf(1, 2, 3)
+        r.tray.beginHeld("k1", "photo.jpg", "image/jpeg", thumbnail = null)
+        r.tray.completeHeld("k1", clear)
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        assertThat(clear).isEqualTo(byteArrayOf(0, 0, 0))
     }
 
     @Test

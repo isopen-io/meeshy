@@ -163,7 +163,8 @@ private class PinPadState(private val scope: CoroutineScope) {
  * parte, et les points pleins ondulent tant que l'hôte vérifie le code puis déchiffre ce qu'il ouvre. TalkBack entend
  * « chiffre saisi », jamais le chiffre. Un code ne part jamais d'un pavé quitté : le battement s'annule si l'écran part
  * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; elle ne
- * choisit que le clavier de départ — périmée, elle ne doit pas rendre le bon code insaisissable. [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
+ * choisit que le clavier de départ — périmée, elle ne doit pas rendre le bon code insaisissable.
+ * [recommendsAlphanumeric] : un code qu'on choisit, où les lettres sont dites « recommandées ». [onSubmit] reçoit le code et la forme sous laquelle il a été tapé.
  */
 @Composable
 internal fun KernelPinPad(
@@ -176,6 +177,7 @@ internal fun KernelPinPad(
     rejection: Int = 0,
     minimumLength: Int = KernelPinEntry.PIN_LENGTH,
     allowsAlphanumeric: Boolean = true,
+    recommendsAlphanumeric: Boolean = false,
     kind: KernelCodeKind? = null,
     announcer: AccessibilityAnnouncer = rememberPadAnnouncer(),
 ) {
@@ -201,7 +203,7 @@ internal fun KernelPinPad(
             val shown = state.shown(kind)
             PinEntryArea(state, shown, side, warning, isWorking, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
             if (allowsAlphanumeric) {
-                PinKindSwitch(shown, enabled = !state.isBeating && !isWorking) { state.switchFrom(shown) }
+                PinKindSwitch(shown, recommendsAlphanumeric, enabled = !state.isBeating && !isWorking) { state.switchFrom(shown) }
             }
         }
     }
@@ -261,10 +263,16 @@ private fun rememberPadAnnouncer(): AccessibilityAnnouncer {
 }
 
 @Composable
-private fun PinKindSwitch(shown: KernelCodeKind, enabled: Boolean, onSwitch: () -> Unit) {
+private fun PinKindSwitch(shown: KernelCodeKind, recommended: Boolean, enabled: Boolean, onSwitch: () -> Unit) {
     TextButton(enabled = enabled, onClick = onSwitch) {
         Text(
-            text = stringResource(if (shown == KernelCodeKind.ALPHANUMERIC) R.string.kernel_pin_useDigits else R.string.kernel_pin_useAlphanumeric),
+            text = stringResource(
+                when {
+                    shown == KernelCodeKind.ALPHANUMERIC -> R.string.kernel_pin_useDigits
+                    recommended -> R.string.kernel_pin_useAlphanumeric_recommended
+                    else -> R.string.kernel_pin_useAlphanumeric
+                },
+            ),
             style = MaterialTheme.typography.bodySmall,
         )
     }

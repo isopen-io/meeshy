@@ -58,12 +58,12 @@ suspend fun Context.awaitFreshLocationFix(timeoutMs: Long = 12_000): MeeshyLocat
 }
 
 /**
- * La plus récente des positions déjà connues et encore plausibles, sans rien demander à l'appareil : ni autorisation, ni
+ * La plus récente des positions déjà connues depuis [maxAgeMillis] au plus, sans rien demander à l'appareil : ni autorisation, ni
  * relevé, ni attente. `null` sans autorisation accordée, ou quand aucune n'est assez récente.
  */
-fun Context.recentKnownLocation(): MeeshyLocationCoordinate? {
+fun Context.recentKnownLocation(maxAgeMillis: Long): MeeshyLocationCoordinate? {
     val manager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
-    return DeviceFixPolicy.fallback(manager.knownFixes(manager.enabledFixProviders()))
+    return DeviceFixPolicy.latest(manager.knownFixes(manager.enabledFixProviders()), maxAgeMillis)
 }
 
 @SuppressLint("MissingPermission")

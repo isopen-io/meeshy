@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">Foto</string>
     <string name="kernel_add_name_video">Vídeo</string>
     <string name="kernel_alertPosition_denied">Localização não autorizada</string>
+    <string name="kernel_attempt_failed">Malsucedida</string>
+    <string name="kernel_attempt_interrupted">Abertura interrompida</string>
+    <string name="kernel_attempt_succeeded">Bem-sucedida</string>
     <string name="kernel_category_audio">Áudio</string>
     <string name="kernel_category_document">Documentos</string>
     <string name="kernel_category_empty">Nada aqui ainda</string>
@@ -52,9 +55,11 @@
     <string name="kernel_intro_defense_body">A cada nível de erros, ele pausa. Após %1$d erros seguidos, tudo é apagado.</string>
     <string name="kernel_intro_defense_body_mail">A cada nível de erros, ele pausa e um e-mail avisa você. Após %1$d erros seguidos, tudo é apagado.</string>
     <string name="kernel_intro_defense_title">Se forçarem, ele se destrói</string>
+    <string name="kernel_intro_done">Entendi</string>
     <string name="kernel_intro_page">Página %1$d de %2$d</string>
     <string name="kernel_intro_privacy_body">Tudo é criptografado no seu telefone. O Meeshy não recebe seu código nem pode recuperá-lo.</string>
     <string name="kernel_intro_privacy_title">Seu código é só seu</string>
+    <string name="kernel_intro_replay">Rever a apresentação</string>
     <string name="kernel_intro_skip">Pular</string>
     <string name="kernel_item_addedWithoutCode">Adicionado sem código</string>
     <string name="kernel_item_unreadableDeposit">Adição ilegível</string>
@@ -64,6 +69,7 @@
     <string name="kernel_journal_erasedByOwner">Kernel apagado a seu pedido</string>
     <string name="kernel_journal_erasureBlocked">Exclusão recusada</string>
     <string name="kernel_journal_folderCodeChanged">Mudança do código de uma pasta</string>
+    <string name="kernel_journal_loading">Carregando…</string>
     <string name="kernel_journal_openFailed">Código incorreto</string>
     <string name="kernel_journal_opened">Abertura</string>
     <string name="kernel_journal_other">Outro evento</string>
@@ -73,6 +79,7 @@
     <string name="kernel_keep_done">Guardado em %1$s</string>
     <string name="kernel_keep_done_many">%1$d mídias guardadas no Kernel</string>
     <string name="kernel_keep_filedIn">Fica em %1$s.</string>
+    <string name="kernel_keep_from">de %1$s · %2$s</string>
     <string name="kernel_keep_interrupted">Guarda interrompida: você saiu do Kernel.</string>
     <string name="kernel_keep_maybeKept">Talvez já esteja guardada. Toque em Tentar novamente: não será duplicada.</string>
     <string name="kernel_keep_mediaCount">%1$d mídias</string>
@@ -99,6 +106,7 @@
     <string name="kernel_pin_submit">Confirmar</string>
     <string name="kernel_pin_tooShort">Código curto demais</string>
     <string name="kernel_pin_useAlphanumeric">Código alfanumérico</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Usar um código alfanumérico (recomendado)</string>
     <string name="kernel_pin_useDigits">Código numérico</string>
     <string name="kernel_pin_working">Verificando o código</string>
     <string name="kernel_retry">Tentar de novo</string>
@@ -210,4 +218,5 @@
     <string name="kernel_vault_a11y_opening">Código aceito, o cofre está se abrindo</string>
     <string name="kernel_viewer_error">Não foi possível abrir este arquivo</string>
     <string name="kernel_viewer_noPreview">Visualização não disponível para este tipo de arquivo</string>
+    <string name="kernel_viewer_seek">Avançar ou voltar</string>
 </resources>

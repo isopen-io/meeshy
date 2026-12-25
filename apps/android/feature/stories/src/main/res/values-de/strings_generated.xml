@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Aus Dateien</string>
     <string name="composer_media_from_library">Fotomediathek</string>
     <string name="composer_more_addSlide">Folie hinzufügen</string>
+    <string name="composer_more_allowKeeping">Behalten im Kernel erlauben</string>
     <string name="composer_more_background">Hintergrund</string>
     <string name="composer_more_clear_all">Alles löschen</string>
     <string name="composer_more_legend">Bildunterschrift</string>

@@ -136,7 +136,8 @@ public data class KernelSetupFlow(
     }
 
     public fun back(): KernelSetupFlow = when (val current = step) {
-        KernelSetupStep.CodeKind -> copy(mismatch = false, step = KernelSetupStep.Welcome)
+        // La présentation ne montre aucun code : celui qu'on avait choisi ne l'y attend pas.
+        KernelSetupStep.CodeKind -> KernelSetupFlow(introPage = introPage, kind = kind)
         KernelSetupStep.CreateCode -> copy(mismatch = false, step = KernelSetupStep.CodeKind)
         KernelSetupStep.ConfirmCode, KernelSetupStep.Consent -> copy(mismatch = false, draft = code ?: draft, step = KernelSetupStep.CreateCode)
         KernelSetupStep.Categories -> copy(mismatch = false, step = KernelSetupStep.Consent)
@@ -144,6 +145,12 @@ public data class KernelSetupFlow(
         is KernelSetupStep.CategoryConfirm ->
             copy(mismatch = false, pendingCategoryCode = null, step = KernelSetupStep.CategoryCode(current.category))
         KernelSetupStep.Welcome, KernelSetupStep.Creating, KernelSetupStep.Ready, KernelSetupStep.OwnCodesPending -> this
+    }
+
+    /** Quitter le Kernel : rien n'est gardé de ce qui n'est pas encore créé ; une création en vol et des codes à poser restent. */
+    public fun pageLeft(): KernelSetupFlow = when (step) {
+        KernelSetupStep.Creating, KernelSetupStep.OwnCodesPending, KernelSetupStep.Ready -> this
+        else -> KernelSetupFlow()
     }
 
     private inline fun on(expected: KernelSetupStep, change: KernelSetupFlow.() -> KernelSetupFlow): KernelSetupFlow =

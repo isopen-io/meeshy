@@ -15,6 +15,8 @@ public sealed interface KernelSettingsPage {
     public data class OwnCode(val category: KernelCategory) : KernelSettingsPage
     /** N13 — le journal des tentatives. */
     public data object Journal : KernelSettingsPage
+    /** La présentation revue (#23872) : elle se tourne et se referme, elle ne crée rien. */
+    public data object Intro : KernelSettingsPage
 }
 
 /** Ce que l'interrupteur « code propre » d'un dossier déclenche. */

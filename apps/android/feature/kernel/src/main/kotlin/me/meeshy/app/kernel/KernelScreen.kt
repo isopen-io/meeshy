@@ -124,7 +124,7 @@ internal fun KernelVaultContent(
     }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
         val facts = homeFacts(vault, state, library)
-        val actions = remember(viewModel) {
+        val actions = remember(viewModel, vault) {
             KernelHomeActions(
                 decodeEverything = viewModel::decodeEverything,
                 read = { entry, progress -> viewModel.content(entry, progress) },
@@ -133,6 +133,7 @@ internal fun KernelVaultContent(
                 discardUnreadable = { viewModel.discardUnreadable(it) },
                 categoryEntered = viewModel::categoryEntered,
                 categoryLeft = viewModel::categoryLeft,
+                codePadShown = vault::codePadShown,
                 openSettings = { settings = KernelSettingsPage.Main },
                 exit = leave,
             )

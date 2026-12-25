@@ -5,6 +5,9 @@
     <string name="kernel_add_name_photo">Foto</string>
     <string name="kernel_add_name_video">Video</string>
     <string name="kernel_alertPosition_denied">Posizione non autorizzata</string>
+    <string name="kernel_attempt_failed">Fallito</string>
+    <string name="kernel_attempt_interrupted">Apertura interrotta</string>
+    <string name="kernel_attempt_succeeded">Riuscito</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documenti</string>
     <string name="kernel_category_empty">Niente qui per ora</string>
@@ -52,9 +55,11 @@
     <string name="kernel_intro_defense_body">A ogni soglia di errori va in pausa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
     <string name="kernel_intro_defense_body_mail">A ogni soglia di errori va in pausa e una mail ti avvisa. Dopo %1$d errori di fila, tutto viene cancellato.</string>
     <string name="kernel_intro_defense_title">Se lo forzano, si distrugge</string>
+    <string name="kernel_intro_done">Ho capito</string>
     <string name="kernel_intro_page">Pagina %1$d di %2$d</string>
     <string name="kernel_intro_privacy_body">Tutto è cifrato sul tuo telefono. Meeshy non riceve il tuo codice e non può recuperarlo.</string>
     <string name="kernel_intro_privacy_title">Il tuo codice resta tuo</string>
+    <string name="kernel_intro_replay">Rivedi la presentazione</string>
     <string name="kernel_intro_skip">Salta</string>
     <string name="kernel_item_addedWithoutCode">Aggiunto senza codice</string>
     <string name="kernel_item_unreadableDeposit">Aggiunta illeggibile</string>
@@ -64,6 +69,7 @@
     <string name="kernel_journal_erasedByOwner">Kernel cancellato su tua richiesta</string>
     <string name="kernel_journal_erasureBlocked">Cancellazione rifiutata</string>
     <string name="kernel_journal_folderCodeChanged">Codice di una cartella cambiato</string>
+    <string name="kernel_journal_loading">Caricamento…</string>
     <string name="kernel_journal_openFailed">Codice errato</string>
     <string name="kernel_journal_opened">Apertura</string>
     <string name="kernel_journal_other">Altro evento</string>
@@ -73,6 +79,7 @@
     <string name="kernel_keep_done">Conservato in %1$s</string>
     <string name="kernel_keep_done_many">%1$d media conservati nel Kernel</string>
     <string name="kernel_keep_filedIn">Viene archiviato in %1$s.</string>
+    <string name="kernel_keep_from">da %1$s · %2$s</string>
     <string name="kernel_keep_interrupted">Conservazione interrotta: sei uscito dal Kernel.</string>
     <string name="kernel_keep_maybeKept">Forse è già conservato. Tocca Riprova: non verrà conservato due volte.</string>
     <string name="kernel_keep_mediaCount">%1$d media</string>
@@ -99,6 +106,7 @@
     <string name="kernel_pin_submit">Conferma</string>
     <string name="kernel_pin_tooShort">Codice troppo corto</string>
     <string name="kernel_pin_useAlphanumeric">Codice alfanumerico</string>
+    <string name="kernel_pin_useAlphanumeric_recommended">Usa un codice alfanumerico (consigliato)</string>
     <string name="kernel_pin_useDigits">Codice numerico</string>
     <string name="kernel_pin_working">Verifica del codice</string>
     <string name="kernel_retry">Riprova</string>
@@ -210,4 +218,5 @@
     <string name="kernel_vault_a11y_opening">Codice accettato, la cassaforte si apre</string>
     <string name="kernel_viewer_error">Impossibile aprire questo file</string>
     <string name="kernel_viewer_noPreview">Anteprima non disponibile per questo tipo di file</string>
+    <string name="kernel_viewer_seek">Avanti o indietro</string>
 </resources>

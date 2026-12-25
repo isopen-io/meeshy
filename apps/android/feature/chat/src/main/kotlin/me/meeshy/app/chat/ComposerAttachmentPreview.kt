@@ -6,7 +6,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -38,7 +40,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * **L'APERÇU PLEIN ÉCRAN D'UNE PIÈCE EN ATTENTE** (appui long, ou toucher quand rien ne s'édite) : l'image se
- * zoome, la vidéo est lue, un son est joué ; « Supprimer » retire la pièce. Le lecteur est relâché dès que
+ * zoome, la vidéo est lue, un son est joué ; « Ajouter au Kernel » la garde (#23874), « Supprimer » la retire. Le lecteur est relâché dès que
  * l'aperçu quitte l'écran — retirer la pièce coupe donc la lecture d'un vocal en attente.
  */
 @Composable
@@ -50,6 +52,7 @@ internal fun ComposerAttachmentPreview(
     val held = item.held
     val path = item.localPath
     if (path == null && held == null) return
+    val keep = rememberPieceKernelKeep(item)
     // Une pièce du Kernel reste hors des captures, comme dans le coffre (#23875).
     val secure = if (held != null) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
     ViewerDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = secure)) {
@@ -68,8 +71,15 @@ internal fun ComposerAttachmentPreview(
             TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart).padding(MeeshySpacing.md)) {
                 Text(stringResource(R.string.chat_delete_confirm_cancel), color = MeeshyMediaChromeColors.OnMedia)
             }
-            TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.BottomCenter).padding(MeeshySpacing.lg)) {
-                Text(stringResource(R.string.piece_action_delete), color = MeeshyMediaChromeColors.OnMedia)
+            Row(Modifier.align(Alignment.BottomCenter).padding(MeeshySpacing.lg), horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.lg)) {
+                if (keep != null) {
+                    TextButton(onClick = { onDismiss(); keep() }) {
+                        Text(stringResource(R.string.chat_action_keep_in_kernel), color = MeeshyMediaChromeColors.OnMedia)
+                    }
+                }
+                TextButton(onClick = onDelete) {
+                    Text(stringResource(R.string.piece_action_delete), color = MeeshyMediaChromeColors.OnMedia)
+                }
             }
         }
     }

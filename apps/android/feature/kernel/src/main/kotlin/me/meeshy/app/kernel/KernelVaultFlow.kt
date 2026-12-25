@@ -98,6 +98,7 @@ internal fun KernelVaultFlow(
             padModifier = padModifier,
             hint = hint,
             codeKind = state.status?.codeKind,
+            onShown = vault::codePadShown,
         )
         is KernelPhase.PausedUntil -> KernelLockout(
             untilEpochMs = phase.untilEpochMs,

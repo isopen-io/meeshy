@@ -83,6 +83,7 @@
     <string name="composer_media_from_files">Depuis les fichiers</string>
     <string name="composer_media_from_library">Photothèque</string>
     <string name="composer_more_addSlide">Ajouter une diapo</string>
+    <string name="composer_more_allowKeeping">Autoriser à garder dans le Kernel</string>
     <string name="composer_more_background">Fond</string>
     <string name="composer_more_clear_all">Tout effacer</string>
     <string name="composer_more_legend">Légende</string>
