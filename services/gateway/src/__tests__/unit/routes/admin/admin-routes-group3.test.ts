@@ -590,9 +590,8 @@ describe('broadcastRoutes', () => {
       );
       mockPrisma.user.count.mockResolvedValue(10);
       mockPrisma.user.findMany.mockResolvedValue([]); // #5334 : rapport de langue, paginé
-      mockPrisma.user.groupBy.mockImplementation((args: any) => Promise.resolve( // #5161 : écritures d'une langue ; sinon, pays
-        args.by.includes('systemLanguage') ? [] : [{ registrationCountry: 'US', _count: 10 }],
-      ));
+      mockPrisma.user.groupBy.mockImplementation(async (args: any) => // #5161 : écritures d'une langue ; sinon, pays
+        (args.by.includes('systemLanguage') ? [] : [{ registrationCountry: 'US', _count: 10 }]));
       mockTranslateContent.mockResolvedValue({ subjects: { fr: 'Bonjour' }, bodies: { fr: 'Corps' } });
       mockPrisma.adminBroadcast.update.mockResolvedValue(fakeBroadcast({ status: 'READY' }));
     }
