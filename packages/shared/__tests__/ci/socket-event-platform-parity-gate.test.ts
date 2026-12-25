@@ -183,13 +183,6 @@ const ASYMETRIES: readonly {
     events: ['bring:ring'],
   },
   {
-    absents: ['web'],
-    raison:
-      "le coffre My Kernel (#21480, PR #21482 et #21484) : iOS et Android (PR #23850) portent leur lot client ; "
-      + 'le web ouvrira le coffre avec le sien, sous la même issue.',
-    events: ['kernel:state'],
-  },
-  {
     absents: ['web', 'android'],
     raison:
       "« Tu es où ? » (#23175) : iOS porte le premier lot client et lit la demande de position et sa "
