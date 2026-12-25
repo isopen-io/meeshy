@@ -1,12 +1,15 @@
 package me.meeshy.app.kernel
 
+import android.app.Activity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +31,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * L'assistant de création dans l'écran My Kernel (#23915, #23918) : ses codes et son étape vivent dans le ViewModel, et
@@ -41,6 +45,7 @@ class KernelSetupScreenTest {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var shown by mutableStateOf(true)
+    private lateinit var activity: Activity
 
     @After
     fun tearDown() {
@@ -50,6 +55,7 @@ class KernelSetupScreenTest {
     private fun openScreen(gateway: HostGateway): KernelVault {
         val viewModel = KernelViewModel(gateway, HostClients(), SilentStateEvents, StillForeground, appScope, SystemKernelClock(), memoryPins(), FakeKeepAccount())
         compose.setContent {
+            activity = LocalContext.current as Activity
             CompositionLocalProvider(LocalReduceMotion provides true) {
                 MeeshyTheme { if (shown) KernelScreen(onClose = {}, onCreatePassword = {}, viewModel = viewModel) }
             }
@@ -74,6 +80,19 @@ class KernelSetupScreenTest {
     }
 
     private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    /** Ce que le système pose sur l'activité qu'il détruit pour la refaire (thème, langue, rotation). */
+    private fun recreating(isRecreating: Boolean) = compose.runOnIdle {
+        ReflectionHelpers.setField(Activity::class.java, activity, "mChangingConfigurations", isRecreating)
+        assertThat(activity.isChangingConfigurations).isEqualTo(isRecreating)
+    }
+
+    private fun leavesAndComesBack() {
+        shown = false
+        compose.waitForIdle()
+        shown = true
+        compose.waitForIdle()
+    }
 
     private fun waitFor(text: String) = compose.waitUntil(timeoutMillis = 5_000) { shows(text) }
 
@@ -101,16 +120,33 @@ class KernelSetupScreenTest {
     }
 
     @Test
-    fun `the screen leaves and comes back at the same step`() {
+    fun `the activity recreates its screen, which comes back at the same step`() {
         val vault = openScreen(HostGateway())
         vault.goTo(::toConfirm)
         waitFor("Confirm your code")
 
-        shown = false
-        compose.waitForIdle()
-        shown = true
+        recreating(true)
+        leavesAndComesBack()
+        recreating(false)
 
         waitFor("Confirm your code")
+        tap(CODE)
+        compose.waitUntil(timeoutMillis = 5_000) { vault.setup.flow.value.step == KernelSetupStep.Consent }
+    }
+
+    @Test
+    fun `leaving the screen for another tab forgets the code, coming back starts over`() {
+        val vault = openScreen(HostGateway())
+        vault.goTo(::toConfirm)
+        waitFor("Confirm your code")
+
+        leavesAndComesBack()
+
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithContentDescription("Page 1 of 4").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertThat(shows("Confirm your code")).isFalse()
+        assertThat(vault.setup.flow.value).isEqualTo(KernelSetupFlow())
     }
 
     @Test
