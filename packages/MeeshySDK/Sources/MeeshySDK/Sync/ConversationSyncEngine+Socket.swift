@@ -291,13 +291,14 @@ extension ConversationSyncEngine {
         let preferredLanguages = await MessagePersistenceActor.readerPrism(in: apiMessage.conversationId)
         let msg = apiMessage.toMessage(
             currentUserId: userId, currentUsername: username, currentUserDisplayName: displayName, preferredLanguages: preferredLanguages)
-        if apiMessage.threadNotice != nil {
+        if apiMessage.isRewrittenSystemLine {
             await ThreadNoticeRewrite(engine: self).apply(apiMessage, as: msg, for: userId)
         } else {
+            let quote = apiMessage.servedQuote(currentUserId: userId, preferredLanguages: preferredLanguages)
             await cache.messages.upsertPatch(for: msg.conversationId, itemId: msg.id) { existing in
-                existing = Self.edit(msg, keepingLocalStateOf: existing)
+                existing = Self.edit(msg, quote: quote, keepingLocalStateOf: existing)
             }
-            await realtimeMessagePersistor?(Self.mutation(for: apiMessage, content: msg.content))
+            await realtimeMessagePersistor?(Self.mutation(for: apiMessage, content: msg.content, quote: quote))
         }
         _messagesDidChange.send(msg.conversationId)
         // If the edited message is the conversation's last message, the list-row
@@ -307,12 +308,17 @@ extension ConversationSyncEngine {
             systemEvent: apiMessage.systemEvent)
     }
 
-    /// `message:edited` ne sert que le texte : les réactions et les pièces
-    /// jointes que la charge ne porte pas restent celles du cache (#7927).
-    static func edit(_ edited: MeeshyMessage, keepingLocalStateOf existing: MeeshyMessage) -> MeeshyMessage {
-        var merged = edited
+    /// `message:edited` ne ressert que ce qu'une modification change : les
+    /// réactions, les pièces jointes, la citation et la durée de vie que la
+    /// charge tait restent celles du cache (#7927, #26334).
+    static func edit(
+        _ edited: MeeshyMessage, quote: ServedQuote, keepingLocalStateOf existing: MeeshyMessage
+    ) -> MeeshyMessage {
+        var merged = edited.adoptingLifetime(over: existing)
         if merged.reactions.isEmpty { merged.reactions = existing.reactions }
         if merged.attachments.isEmpty { merged.attachments = existing.attachments }
+        merged.replyTo = quote.adopted(over: existing.replyTo)
+        merged.replyToId = edited.replyToId ?? existing.replyToId
         return merged
     }
 
@@ -326,7 +332,6 @@ extension ConversationSyncEngine {
         if let callId {
             await CallTranscriptStore.shared.invalidate(for: callId)
         }
-        await DepartedMessageCaches(engine: self).withdrawSilent(event.messageId, conversationId: event.conversationId)
         _messagesDidChange.send(event.conversationId)
         // If the deleted message was the conversation's last message, the list-row
         // preview still shows the (now-deleted) text — recompute it from the most
@@ -354,20 +359,30 @@ extension ConversationSyncEngine {
         }
     }
 
-    /// `message:expired` — même effet local que la suppression : contenu vidé,
-    /// aperçu recalculé. La table canonique reçoit `.expired`, que l'hôte
-    /// applique comme la conversation ouverte (citations scellées, favori
-    /// retiré). La mort se GRAVE au registre de réception (#7552).
+    /// `message:expired`. La table canonique reçoit `.expired`, que l'hôte
+    /// applique comme la conversation ouverte. Au bout de sa durée de vie, le
+    /// message quitte aussi les caches, sans trace (#26334). La fin d'une
+    /// flamme a le même effet local que la suppression, et se GRAVE au registre
+    /// de réception (#7552) ; un message absent de la page a pu en être une.
     private func handleExpiredMessage(_ event: MessageExpiredEvent) async {
-        let expiredAt = Date()
-        await cache.eraseMessageContent(.tombstone(at: expiredAt), messageId: event.messageId, conversationId: event.conversationId)
-        await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
-        await realtimeMessagePersistor?(.expired(messageId: event.messageId, expiredAt: expiredAt))
-        EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)
-        await DepartedMessageCaches(engine: self).withdrawSilent(event.messageId, conversationId: event.conversationId)
-        _messagesDidChange.send(event.conversationId)
-        await recomputeLastMessagePreviewAfterDeletion(
-            conversationId: event.conversationId, deletedMessageId: event.messageId)
+        let (messageId, conversationId, expiredAt) = (event.messageId, event.conversationId, Date())
+        let held = await cache.messages.load(for: conversationId).snapshot() ?? []
+        let endsSilently = DepartedMessageCaches.endsSilently(messageId, in: held, at: expiredAt)
+        if !endsSilently {
+            await cache.eraseMessageContent(.tombstone(at: expiredAt), messageId: messageId, conversationId: conversationId)
+            await dropFromMediaIndex(conversationId: conversationId, messageId: messageId)
+        }
+        await realtimeMessagePersistor?(.expired(messageId: messageId, expiredAt: expiredAt))
+        if !endsSilently || !held.contains(where: { $0.id == messageId }) {
+            EphemeralReceiptLedger.shared.noteDestruction(of: messageId)
+        }
+        guard !endsSilently else {
+            return await DepartedMessageCaches(engine: self).withdraw([
+                DepartedMessage(localId: messageId, serverId: messageId, conversationId: conversationId)
+            ])
+        }
+        _messagesDidChange.send(conversationId)
+        await recomputeLastMessagePreviewAfterDeletion(conversationId: conversationId, deletedMessageId: messageId)
     }
 
     private func handleCitedPostWithdrawn(_ event: MessageCitedPostWithdrawnEvent) async {
@@ -739,15 +754,16 @@ extension ConversationSyncEngine {
     }
 
     nonisolated static func mutation(
-        for apiMessage: APIMessage, content: String
+        for apiMessage: APIMessage, content: String, quote: ServedQuote = .untouched
     ) -> RealtimeMessageMutation {
         guard let callSummary = apiMessage.callSummary else {
-            return .servedEdit(of: apiMessage, content: content)
+            return .servedEdit(of: apiMessage, content: content, quote: quote)
         }
         return .callNoticeUpdated(
             messageId: apiMessage.id,
             content: content,
             callSummaryJson: try? JSONEncoder().encode(callSummary),
+            lifetime: apiMessage.lifetime,
             serverUpdatedAt: apiMessage.updatedAt ?? apiMessage.editedAt ?? Date()
         )
     }

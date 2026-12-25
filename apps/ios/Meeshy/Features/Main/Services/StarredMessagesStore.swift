@@ -229,7 +229,7 @@ extension StarredMessagesStore {
             }
         case let .unstarred(messageId), let .deleted(messageId, _), let .expired(messageId, _):
             await MainActor.run { (store ?? .shared).remove(messageId: messageId) }
-        case let .edited(messageId, content, _, _, _):
+        case let .edited(messageId, content, _, _, _, _):
             await MainActor.run { (store ?? .shared).updatePreview(messageId: messageId, contentPreview: content) }
         case .callNoticeUpdated, .reactionAdded, .reactionRemoved, .consumed, .viewOnceOpened, .citedPostWithdrawn,
              .attachmentRemoved, .senderRepainted, .attachmentEnriched, .translationsReceived:

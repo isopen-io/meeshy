@@ -39,9 +39,11 @@ extension MessagePersistenceActor {
         now: Date = Date()
     ) async throws -> [String] {
         guard !deadIds.isEmpty else { return [] }
-        let outcome = try await dbWriter.write { db in
+        let outcome = try await dbWriter.write { [departures] db in
             for id in deadIds { try MessageContentErasure.eraseTranslations(id, in: db) }
-            return try QuoteCascadeRows.settle(deadIds: deadIds, in: db, ledger: ledger, now: now)
+            let outcome = try QuoteCascadeRows.settle(deadIds: deadIds, in: db, ledger: ledger, now: now)
+            departures.note(outcome.departed)
+            return outcome
         }
         if !outcome.releasedIn.isEmpty { postMessageStoreRefresh(conversationIds: outcome.releasedIn) }
         guard !outcome.doomed.isEmpty else { return [] }

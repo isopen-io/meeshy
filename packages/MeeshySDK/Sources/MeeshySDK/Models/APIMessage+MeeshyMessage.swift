@@ -113,7 +113,7 @@ extension APIMessage {
         )
 
         let uiReplyTo: ReplyReference? = {
-            if let reply = livingReplyTo {
+            if let reply = replyTo {
                 // Site UNIQUE, partagé avec le jumeau CACHE
                 // (`MessagePersistenceActor.replyToJson`) : média représentatif,
                 // protection, Prisme et faits gravés y sont décidés une fois.

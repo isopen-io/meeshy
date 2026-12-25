@@ -526,13 +526,69 @@ extension DependencyContainerTests {
     /// ne reste pas lisible hors ligne dans GRDB.
     func test_persist_expired_emptiesTheMessageInTheCanonicalTable() async throws {
         let (persistence, queue) = try realtimeStore()
-        try await persistence.insertOptimistic(realtimeRecord(id: "m-exp"))
+        var flame = realtimeRecord(id: "m-exp")
+        flame.effectFlags = MessageEffectFlags.ephemeral.rawValue
+        try await persistence.insertOptimistic(flame)
 
         await DependencyContainer.persist(.expired(messageId: "m-exp", expiredAt: Date()), into: persistence)
 
         let row = try await queue.read { db in try MessageRecord.filter(Column("localId") == "m-exp").fetchOne(db) }
         XCTAssertNil(row?.content)
         XCTAssertNotNil(row?.deletedAt)
+    }
+
+    /// #26334 — au bout de sa durée de vie, le message quitte la base sans trace ; sa réponse reste, sans citation.
+    func test_persist_expired_withoutAFlame_removesTheRow_andOnlyTheQuoteOfItsReply() async throws {
+        let (persistence, queue) = try realtimeStore()
+        for record in [realtimeRecord(id: "m-fin"), try reply(to: "m-fin")] { try await persistence.insertOptimistic(record) }
+
+        await DependencyContainer.persist(.expired(messageId: "m-fin", expiredAt: Date()), into: persistence)
+
+        let rows = try await queue.read { db in try MessageRecord.fetchAll(db) }
+        XCTAssertEqual(rows.map(\.localId), ["m-reply"])
+        XCTAssertEqual(rows.first?.content, "le code est 4271")
+        XCTAssertNil(rows.first?.replyToJson)
+    }
+
+    func test_persist_edited_withItsQuoteWithdrawn_removesTheQuote() async throws {
+        let (persistence, queue) = try realtimeStore()
+        try await persistence.insertOptimistic(try reply(to: "m-fin"))
+
+        await DependencyContainer.persist(
+            .edited(messageId: "m-reply", content: "corrigé", editedAt: Date(), quote: .withdrawn), into: persistence)
+
+        let row = try await queue.read { db in try MessageRecord.filter(Column("localId") == "m-reply").fetchOne(db) }
+        XCTAssertEqual(row?.content, "corrigé")
+        XCTAssertNil(row?.replyToJson)
+        XCTAssertEqual(row?.replyToId, "m-fin")
+    }
+
+    private func reply(to quoted: String) throws -> MessageRecord {
+        let quote = ReplyReference(messageId: quoted, authorName: "Bob", previewText: "le code est 4271")
+        var reply = realtimeRecord(id: "m-reply", replyToJson: try JSONEncoder().encode(quote))
+        reply.replyToId = quoted
+        return reply
+    }
+
+    /// Une bulle d'appel réécrite repart pour une durée : ce que le serveur en dit fait foi, `nil` compris.
+    func test_persist_callNoticeUpdated_takesTheLifetimeItIsServedWith() async throws {
+        let (persistence, queue) = try realtimeStore()
+        var call = realtimeRecord(id: "m-call")
+        call.messageSource = "system"
+        call.lifetimeSeconds = 3_600
+        call.lifetimeEndsAt = Date(timeIntervalSince1970: 1_798_000_000)
+        try await persistence.insertOptimistic(call)
+
+        for lifetime in [ServedMessageLifetime(seconds: 60, endsAt: nil), nil] {
+            await DependencyContainer.persist(
+                .callNoticeUpdated(messageId: "m-call", content: "Appel · 04:32", callSummaryJson: nil, lifetime: lifetime,
+                                   serverUpdatedAt: Date().addingTimeInterval(lifetime == nil ? 120 : 60)),
+                into: persistence)
+
+            let row = try await queue.read { db in try MessageRecord.filter(Column("localId") == "m-call").fetchOne(db) }
+            XCTAssertEqual(row?.lifetimeSeconds, lifetime?.seconds)
+            XCTAssertNil(row?.lifetimeEndsAt)
+        }
     }
 
     /// #8633 — la ligne d'arrivées complétée par le serveur (`isEdited: false`)

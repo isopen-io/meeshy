@@ -3,40 +3,38 @@ import Foundation
 extension MeeshyMessage {
     /// Une flamme a sa propre fin, qui se voit et emporte ses réponses.
     public var isFlame: Bool {
-        protectionFlags.contains(.ephemeral) || expiresAt != nil || (effects.ephemeralDuration ?? 0) > 0
+        !protectionFlags.isDisjoint(with: [.ephemeral, .ephemeralAfterRead])
+            || expiresAt != nil || (effects.ephemeralDuration ?? 0) > 0
     }
-
-    /// Une flamme ou une vue unique : la durée de vie ne prend ce message qu'une fois passée.
-    public var hasItsOwnEnd: Bool { isFlame || holdsViewOnce }
 
     /// Parti au bout de sa durée de vie : aucune surface ne le montre plus (#26334).
     public func hasLeftWithItsLifetime(at now: Date) -> Bool {
-        MessageLifetimeDeparture.hasLeft(
-            lifetime: lifetime, leavesAt: leavesAt, deletedAt: deletedAt, hasItsOwnEnd: hasItsOwnEnd, at: now
+        lifetime?.hasEnded(at: now) ?? false
+    }
+
+    /// Annoncé expiré, part-il sans trace ? `thread` dit si une flamme citée l'emporte.
+    public func endsSilentlyWhenAnnounced(in thread: QuoteCascade.MessageThread, at now: Date) -> Bool {
+        MessageLifetimeDeparture.endsSilentlyWhenAnnounced(
+            lifetime, isFlame: isFlame, holdsViewOnce: holdsViewOnce, at: now,
+            diesWithItsQuote: thread.inheritedDeath(of: self).map { $0 <= now } ?? false
         )
     }
 
-    /// L'annonce de sa fin le fait-elle partir sans trace ?
-    public var leavesInSilence: Bool {
-        MessageLifetimeDeparture.leavesInSilence(lifetime, hasItsOwnEnd: hasItsOwnEnd)
-    }
-}
-
-extension APIMessageReplyTo {
-    /// `expiresAt` n'en dit rien ici : c'est aussi la marque d'une citation scellée.
-    var isFlame: Bool {
-        let flags = MessageEffectFlags(rawValue: effectFlags ?? 0)
-        return (ephemeralDuration ?? 0) > 0 || flags.contains(.ephemeral) || flags.contains(.ephemeralAfterRead)
+    /// La durée de vie de cette version par-dessus celle de la ligne tenue.
+    func adoptingLifetime(over held: MeeshyMessage) -> MeeshyMessage {
+        var next = self
+        next.lifetime = ServedMessageLifetime.adopted(
+            lifetime, over: held.lifetime,
+            rewritten: ServedMessageLifetime.rewrites(isSystemLine: messageSource == .system, served: updatedAt, held: held.updatedAt)
+        )
+        return next
     }
 }
 
 extension APIMessage {
-    /// Le message cité, sauf celui que sa durée de vie a emporté : la réponse
-    /// reste alors sans citation.
-    var livingReplyTo: APIMessageReplyTo? {
-        replyTo.flatMap { quoted in
-            MessageLifetimeDeparture.sealsQuote(deletedAt: quoted.deletedAt, expiresAt: quoted.expiresAt, isFlame: quoted.isFlame)
-                ? nil : quoted
-        }
-    }
+    var isSystemLine: Bool { threadNotice != nil || messageSource?.lowercased() == "system" }
+
+    /// `message:edited` d'une ligne système la ressert ENTIÈRE (`ThreadNoticeRewrite`). La bulle d'un appel et la ligne
+    /// d'arrivées ont leur propre chemin.
+    public var isRewrittenSystemLine: Bool { isSystemLine && callSummary == nil && arrivalsNotice == nil }
 }

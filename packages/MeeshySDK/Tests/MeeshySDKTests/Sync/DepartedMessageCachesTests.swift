@@ -48,6 +48,15 @@ final class DepartedMessageCachesTests: XCTestCase {
         return message
     }
 
+    /// Le message n° 2, qui répond à `quoted` ; `nature` : ce que sa citation dit de lui.
+    private func reply(to quoted: String, nature: ContentExitLaw.Nature? = nil) -> MeeshyMessage {
+        var reply = message("m-2", 2)
+        reply.replyToId = quoted
+        reply.replyTo = ReplyReference(messageId: quoted, authorName: "Awa", previewText: "SECRET")
+        reply.replyTo?.quotedExitNature = nature
+        return reply
+    }
+
     private func departed(_ id: String, in conversation: String = peer) -> DepartedMessage {
         DepartedMessage(localId: "cid-\(id)", serverId: id, conversationId: conversation)
     }
@@ -92,10 +101,7 @@ final class DepartedMessageCachesTests: XCTestCase {
     }
 
     func test_withdraw_theReplies_stayWithoutTheirQuote() async throws {
-        var reply = message("m-2", 2)
-        reply.replyToId = "m-1"
-        reply.replyTo = ReplyReference(messageId: "m-1", authorName: "Awa", previewText: "SECRET")
-        let rig = try await makeRig(rows: [row(showing: "m-2")], messages: [message("m-1", 1), reply])
+        let rig = try await makeRig(rows: [row(showing: "m-2")], messages: [message("m-1", 1), reply(to: "m-1")])
 
         await DepartedMessageCaches(engine: rig.engine).withdraw([departed("m-1")])
 
@@ -154,15 +160,67 @@ final class DepartedMessageCachesTests: XCTestCase {
         XCTAssertTrue(reverted)
     }
 
-    func test_deleted_aMessageWithALifetime_leavesNoTombstoneInTheThread() async throws {
+    /// Une bulle pré-enregistrée par l'extension ignore sa durée, une ligne système la tait.
+    func test_expired_aMessageOfUnknownLifetime_leavesNoTombstoneInTheThread() async throws {
+        let rig = try await makeRig(
+            rows: [row(showing: "m-2")], messages: [message("m-1", 1, seconds: nil), message("m-2", 2, seconds: nil)])
+        await rig.engine.startSocketRelay()
+
+        rig.socket.messageExpired.send(MessageExpiredEvent(messageId: "m-2", conversationId: Self.peer))
+
+        let left = await waitUntil { await self.held(rig).map(\.id) == ["m-1"] }
+        XCTAssertTrue(left)
+    }
+
+    /// Le message cité peut être sorti de la page gardée : sa citation, elle, y est encore.
+    func test_expired_aMessageThePageNoLongerHolds_itsReplyStaysWithoutItsQuote() async throws {
+        let rig = try await makeRig(rows: [row(showing: "m-2")], messages: [reply(to: "m-cite")])
+        await rig.engine.startSocketRelay()
+
+        rig.socket.messageExpired.send(MessageExpiredEvent(messageId: "m-cite", conversationId: Self.peer))
+
+        let withdrawn = await waitUntil { await self.held(rig).first?.replyTo == nil }
+        XCTAssertTrue(withdrawn)
+        let messages = await held(rig)
+        XCTAssertEqual(messages.map(\.content), ["texte de m-2"])
+    }
+
+    func test_endsSilently_aMessageThePageNoLongerHolds_isJudgedOnTheQuotesThatNameIt() {
+        let ledger = FixedLedger()
+        XCTAssertTrue(DepartedMessageCaches.endsSilently("m-cite", in: [], ledger: ledger, at: Self.start))
+        XCTAssertTrue(DepartedMessageCaches.endsSilently("m-cite", in: [reply(to: "m-cite")], ledger: ledger, at: Self.start))
+        XCTAssertTrue(DepartedMessageCaches.endsSilently(
+            "m-cite", in: [reply(to: "m-autre", nature: .timedFlame)], ledger: ledger, at: Self.start))
+        for flame in [ContentExitLaw.Nature.timedFlame, .afterReadFlame] {
+            XCTAssertFalse(DepartedMessageCaches.endsSilently(
+                "m-cite", in: [reply(to: "m-cite", nature: flame)], ledger: ledger, at: Self.start), "c'était une flamme")
+        }
+    }
+
+    private struct FixedLedger: EphemeralReceiptRecording {
+        func firstReception(of messageId: String) -> Date? { nil }
+        func noteReception(of messageId: String, at date: Date) -> Date { date }
+        func destruction(of messageId: String) -> Date? { nil }
+        func noteDestruction(of messageId: String, at date: Date) {}
+    }
+
+    /// Supprimé par son auteur avant l'heure, il se dit supprimé ; à l'heure, il n'est plus là.
+    func test_deleted_aMessageWithALifetime_saysDeleted_untilItsEnd() async throws {
         let rig = try await makeRig(
             rows: [row(showing: "m-1")], messages: [message("m-1", 1, seconds: nil), message("m-2", 2)])
         await rig.engine.startSocketRelay()
 
         rig.socket.messageDeleted.send(MessageDeletedEvent(messageId: "m-2", conversationId: Self.peer))
 
-        let left = await waitUntil { await self.held(rig).map(\.id) == ["m-1"] }
-        XCTAssertTrue(left)
+        let deleted = await waitUntil { await self.held(rig).last?.deletedAt != nil }
+        XCTAssertTrue(deleted)
+        let kept = await held(rig)
+        XCTAssertEqual(kept.map(\.id), ["m-1", "m-2"])
+        XCTAssertEqual(kept.last?.content, "")
+
+        await DepartedMessageCaches(engine: rig.engine).withdraw([departed("m-2")])
+        let left = await held(rig)
+        XCTAssertEqual(left.map(\.id), ["m-1"])
     }
 
     /// Une flamme garde sa propre fin : elle reste au cache, vidée, comme avant.

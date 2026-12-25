@@ -1,7 +1,7 @@
 import Foundation
 
-/// **Un avis du fil que le serveur réécrit** (#26333) : une trace qui se répète,
-/// une durée de vie ou un fond réglés deux fois de suite gardent leur
+/// **Une ligne système que le serveur réécrit** (#26333) : une trace qui se
+/// répète, une durée de vie ou un fond réglés deux fois de suite gardent leur
 /// identifiant, leur place et leur heure. `message:edited` sert alors la ligne
 /// ENTIÈRE : elle prend la place de la mienne, phrase, décompte et durée de vie
 /// compris, et ne se dit jamais « modifiée ».
@@ -14,7 +14,9 @@ struct ThreadNoticeRewrite {
 
     /// Conversation ouverte ou fermée : le cache, puis la base du compte.
     func apply(_ served: APIMessage, as line: MeeshyMessage, for userId: String) async {
-        await engine.cache.messages.upsertPatch(for: line.conversationId, itemId: line.id) { $0 = line }
+        await engine.cache.messages.upsertPatch(for: line.conversationId, itemId: line.id) { held in
+            held = line.adoptingLifetime(over: held)
+        }
         await ConversationSyncEngine.$syncOwner.withValue(userId) {
             await engine.apiMessagePersistor?([served])
         }
@@ -30,7 +32,7 @@ struct ThreadNoticeRewrite {
         }
         guard message.threadNotice != nil else { return held }
         var next = held
-        next[index] = message
+        next[index] = message.adoptingLifetime(over: held[index])
         return next
     }
 }

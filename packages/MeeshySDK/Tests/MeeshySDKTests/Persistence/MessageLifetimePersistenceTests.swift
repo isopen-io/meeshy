@@ -122,6 +122,17 @@ final class MessageLifetimePersistenceTests: XCTestCase {
         XCTAssertEqual(try message(in: actor).lifetime?.seconds, 3_600)
     }
 
+    /// Une modification ressert le message sans sa date : elle n'efface pas celle que l'appareil tient.
+    func test_upsert_anEditedMessage_servedWithoutItsDate_keepsIt() async throws {
+        let (actor, _) = try makeSUT()
+        try await actor.upsertFromAPIMessages([payload(extra: #","lifetimeSeconds":3600,"lifetimeEndsAt":"2026-12-24T11:00:00.000Z""#)])
+
+        try await actor.upsertFromAPIMessages([payload(
+            content: "Rendez-vous à une heure", updatedAt: "2026-12-24T10:05:00.000Z", extra: #","lifetimeSeconds":3600,"lifetimeEndsAt":null"#)])
+
+        XCTAssertEqual(try message(in: actor).leavesAt, WireDate.date(from: "2026-12-24T11:00:00.000Z"))
+    }
+
     func test_reconcileBatch_fromTheCache_keepsTheLifetimeAndTheNotice() async throws {
         let (actor, queue) = try makeSUT()
         await actor.start()
@@ -217,5 +228,56 @@ final class MessageLifetimePersistenceTests: XCTestCase {
         ])
 
         XCTAssertNil(try message(in: actor).lifetime, "la durée retirée pendant que la ligne vivait")
+    }
+
+    private static let dated = #","lifetimeSeconds":3600,"lifetimeEndsAt":"2026-12-24T11:00:00.000Z""#
+
+    /// La même version resservie sans sa date (« en attente », ou « tu n'as pas à le savoir ») garde la sienne.
+    func test_systemLine_servedAgainUnchanged_keepsItsDate() async throws {
+        let (actor, _) = try makeSUT()
+        try await actor.upsertFromAPIMessages([trace(count: 2, at: "2026-12-24T10:00:00.000Z", extra: Self.dated)])
+
+        try await actor.upsertFromAPIMessages([
+            trace(count: 2, at: "2026-12-24T10:00:00.000Z", extra: #","lifetimeSeconds":null,"lifetimeEndsAt":null"#)
+        ])
+
+        XCTAssertEqual(try message(in: actor).leavesAt, WireDate.date(from: "2026-12-24T11:00:00.000Z"))
+    }
+
+    // MARK: - La bulle d'un appel
+
+    private func call(at updatedAt: String, extra: String) throws -> APIMessage {
+        try payload(content: "Appel vidéo", source: "system", type: "system", updatedAt: updatedAt, extra: extra)
+    }
+
+    private func rewrite(_ actor: MessagePersistenceActor, lifetime: ServedMessageLifetime?, at version: String) async throws {
+        try await actor.applyCallNoticeUpdate(
+            localId: Self.messageId, content: "Appel vidéo terminé", callSummaryJson: nil, lifetime: lifetime,
+            serverUpdatedAt: try XCTUnwrap(WireDate.date(from: version)))
+    }
+
+    func test_callBubble_rewritten_adoptsTheLifetimeOfTheMoment() async throws {
+        let (actor, _) = try makeSUT()
+        try await actor.upsertFromAPIMessages([call(at: "2026-12-24T10:00:00.000Z", extra: Self.dated)])
+
+        try await rewrite(actor, lifetime: ServedMessageLifetime(seconds: 3_600, endsAt: nil), at: "2026-12-24T10:20:00.000Z")
+        let restarted = try XCTUnwrap(try actor.messages(for: Self.conversationId, limit: 5).first)
+        XCTAssertEqual(restarted.content, "Appel vidéo terminé")
+        XCTAssertEqual(restarted.lifetimeSeconds, 3_600)
+        XCTAssertNil(restarted.lifetimeEndsAt, "elle repart pour une durée")
+
+        try await rewrite(actor, lifetime: nil, at: "2026-12-24T10:21:00.000Z")
+        XCTAssertNil(try actor.messages(for: Self.conversationId, limit: 5).first?.lifetimeSeconds)
+    }
+
+    /// Conversation ouverte, la même version passe deux fois ; la date a pu être servie entre-temps.
+    func test_callBubble_theSameVersionTwice_keepsTheDateServedInBetween() async throws {
+        let (actor, _) = try makeSUT()
+        let version = "2026-12-24T10:20:00.000Z"
+        try await actor.upsertFromAPIMessages([call(at: version, extra: Self.dated)])
+
+        try await rewrite(actor, lifetime: nil, at: version)
+
+        XCTAssertEqual(try message(in: actor).leavesAt, WireDate.date(from: "2026-12-24T11:00:00.000Z"))
     }
 }

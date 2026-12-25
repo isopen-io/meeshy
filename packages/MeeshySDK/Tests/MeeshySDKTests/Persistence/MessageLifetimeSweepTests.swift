@@ -129,6 +129,79 @@ final class MessageLifetimeSweepTests: XCTestCase {
         XCTAssertEqual(toErase, [])
     }
 
+    // MARK: - Annoncé par le serveur
+
+    /// `message:expired` ne dit pas de quoi : tout ce qui n'est pas une flamme est au bout de sa durée de vie, même
+    /// quand rien ici ne la dit (une ligne système la tait, une bulle pré-enregistrée par l'extension l'ignore).
+    func test_announcedEnd_removesTheRow_whetherItsLifetimeIsKnownHereOrNot() async throws {
+        let (_, actor, queue) = try makeSUT()
+        try await seed([row("m-connue"), row("m-ignoree", seconds: nil), row("m-vivant")], in: queue)
+
+        for id in ["m-connue", "m-ignoree"] { try await actor.markDeleted(localId: id, deletedAt: Self.now, expired: true) }
+
+        let left = try await held(in: queue)
+        XCTAssertEqual(left, ["m-vivant"])
+    }
+
+    func test_announcedEnd_aFlameOrAnUnexplainedViewOnce_keepsItsOwnEnd() async throws {
+        let (_, actor, queue) = try makeSUT()
+        var flame = row("m-flamme")
+        flame.effectFlags = MessageEffectFlags.ephemeral.rawValue
+        var viewOnce = row("m-vue-unique", seconds: nil)
+        viewOnce.effectFlags = MessageEffectFlags.viewOnce.rawValue
+        try await seed([flame, viewOnce], in: queue)
+
+        for id in ["m-flamme", "m-vue-unique"] { try await actor.markDeleted(localId: id, deletedAt: Self.now, expired: true) }
+
+        let ended = try await queue.read { db in try MessageRecord.fetchAll(db) }
+        XCTAssertEqual(ended.count, 2)
+        XCTAssertTrue(ended.allSatisfy { $0.deletedAt == Self.now && $0.content == nil })
+    }
+
+    func test_deletedByItsAuthor_staysAsDeleted_untilTheMessageLeaves() async throws {
+        let (store, actor, queue) = try makeSUT()
+        try await seed([row("m-supprime", endsIn: 60)], in: queue)
+
+        try await actor.markDeleted(localId: "m-supprime", deletedAt: Self.now)
+
+        let deleted = try await queue.read { db in try MessageRecord.fetchOne(db, key: "m-supprime") }
+        XCTAssertEqual(deleted?.deletedAt, Self.now)
+        XCTAssertNil(deleted?.content)
+        try await store.sweep(now: Self.now.addingTimeInterval(60))
+        let left = try await held(in: queue)
+        XCTAssertEqual(left, [])
+    }
+
+    func test_announcedEnd_beforeTheMessage_leavesNoRowWhenItArrives() async throws {
+        let (_, actor, queue) = try makeSUT()
+        try await actor.markDeleted(localId: "m-tardif", deletedAt: Self.now, expired: true)
+
+        try await actor.upsertFromAPIMessages([served("m-tardif"), served("m-vivant")])
+
+        let left = try await held(in: queue)
+        XCTAssertEqual(left, ["m-vivant"])
+    }
+
+    /// Une page partie avant la fin, ou servie par un serveur dont l'horloge retarde.
+    func test_aLatePage_doesNotGiveBackWhatJustLeft() async throws {
+        let (store, actor, queue) = try makeSUT()
+        try await seed([row("m-echu", endsIn: 0), row("m-annonce")], in: queue)
+        try await store.sweep(now: Self.now)
+        try await actor.markDeleted(localId: "m-annonce", deletedAt: Self.now, expired: true)
+
+        try await actor.upsertFromAPIMessages([served("m-echu"), served("m-annonce"), served("m-vivant")])
+
+        let left = try await held(in: queue)
+        XCTAssertEqual(left, ["m-vivant"])
+    }
+
+    private func served(_ id: String) throws -> APIMessage {
+        try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data("""
+        {"id":"\(id)","conversationId":"\(Self.conversationId)","senderId":"u-awa","content":"Bonjour","messageType":"text",
+         "createdAt":"2026-12-24T10:00:00.000Z","updatedAt":"2026-12-24T10:00:00.000Z"}
+        """.utf8))
+    }
+
     // MARK: - Le fil ouvert
 
     func test_sweep_tellsEachThreadWhichMessagesLeft() async throws {
@@ -141,12 +214,30 @@ final class MessageLifetimeSweepTests: XCTestCase {
             forName: .messageStoreShouldRefresh, object: nil, queue: .main
         ) { notification in
             guard (notification.userInfo?["conversationId"] as? String) == "c-bob",
-                  (notification.userInfo?["departedIds"] as? Set<String>) == ["cid-2", "m-2"] else { return }
+                  notification.departedMessageIds == ["cid-2", "m-2"] else { return }
             told.fulfill()
         }
         defer { NotificationCenter.default.removeObserver(observer) }
 
         try await store.sweep(now: Self.now)
+
+        await fulfillment(of: [told], timeout: 1.0)
+    }
+
+    func test_announcedEnd_tellsTheThreadWhichMessageLeft() async throws {
+        let (_, actor, queue) = try makeSUT()
+        try await seed([row("m-1", in: "c-bob")], in: queue)
+        let told = expectation(description: "le fil de Bob apprend qui est parti")
+        let observer = NotificationCenter.default.addObserver(
+            forName: .messageStoreShouldRefresh, object: nil, queue: .main
+        ) { notification in
+            guard notification.departedMessages == [DepartedMessage(localId: "m-1", serverId: "m-1", conversationId: "c-bob")]
+            else { return }
+            told.fulfill()
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        try await actor.markDeleted(localId: "m-1", deletedAt: Self.now, expired: true)
 
         await fulfillment(of: [told], timeout: 1.0)
     }

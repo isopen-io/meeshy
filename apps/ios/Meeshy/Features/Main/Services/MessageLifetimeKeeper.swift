@@ -12,7 +12,8 @@ protocol MessageLifetimeKeeperProviding: AnyObject {
 /// **À l'échéance, l'appareil retire lui-même le message** (#26334), réseau ou
 /// pas. Un seul réveil pour toute la base, sur la plus proche des échéances
 /// qu'elle connaît ; il se recale à chaque écriture, à chaque reprise de la base
-/// et à chaque changement de compte.
+/// et à chaque changement de compte. Ce que la base annonce parti, à l'échéance
+/// ou parce que le serveur l'a dit, quitte aussi le reste de l'appareil.
 @MainActor
 final class MessageLifetimeKeeper: MessageLifetimeKeeperProviding {
     nonisolated deinit {}
@@ -36,6 +37,7 @@ final class MessageLifetimeKeeper: MessageLifetimeKeeperProviding {
     private let steps: Steps
     private var loop: Task<Void, Never>?
     private var observation: AnyCancellable?
+    private var departures: AnyCancellable?
 
     init(steps: Steps? = nil) {
         self.steps = steps ?? .live
@@ -59,6 +61,11 @@ final class MessageLifetimeKeeper: MessageLifetimeKeeperProviding {
             .merge(with: wakes)
             .throttle(for: Self.quietDelay, scheduler: DispatchQueue.main, latest: true)
             .sink { [weak self] _ in self?.refresh() }
+        departures = center.publisher(for: .messageStoreShouldRefresh)
+            .receive(on: DispatchQueue.main)
+            .map { $0.departedMessages }
+            .filter { !$0.isEmpty }
+            .sink { [weak self] departed in self?.steps.withdraw(departed) }
     }
 
     func refresh() {
@@ -79,7 +86,6 @@ final class MessageLifetimeKeeper: MessageLifetimeKeeperProviding {
                 guard wait <= 0 else { return wait }
                 let departed = try await steps.sweep(steps.now())
                 guard !departed.isEmpty else { return Self.retryDelay }
-                steps.withdraw(departed)
             }
             return nil
         } catch {

@@ -52,7 +52,9 @@ final class ConversationSyncEngineErasedProvenanceTests: XCTestCase {
 
     func test_expireLocally_erasesTheClearAndItsProvenance() async throws {
         let cache = try makeCache()
-        try await cache.messages.save([decrypted(id: "m-burn", plaintext: "oui")], for: conversationId)
+        var flame = decrypted(id: "m-burn", plaintext: "oui")
+        flame.effects.flags = .ephemeralAfterRead
+        try await cache.messages.save([flame], for: conversationId)
         let engine = makeEngine(cache: cache)
 
         await engine.expireLocally(conversationId: conversationId, messageIds: ["m-burn"])

@@ -208,7 +208,7 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
         let mutation = ConversationSyncEngine.mutation(
             for: TestFactories.makeAPIMessage(id: "m1", content: "corrigé"), content: "corrigé"
         )
-        guard case let .edited(messageId, content, _, _, _) = mutation else {
+        guard case let .edited(messageId, content, _, _, _, _) = mutation else {
             return XCTFail("un message sans résumé d'appel est une édition")
         }
         XCTAssertEqual(messageId, "m1")
@@ -227,6 +227,7 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
             "id": "m-call", "conversationId": "c1", "senderId": "s1",
             "content": "Appel", "createdAt": "2026-01-01T00:00:00Z",
             "updatedAt": "2026-01-01T00:05:00Z",
+            "lifetimeSeconds": 3600, "lifetimeEndsAt": null,
             "metadata": {
                 "kind": "call",
                 "callId": "call-1", "initiatorId": "s1", "callType": "audio",
@@ -239,12 +240,13 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
 
         let mutation = ConversationSyncEngine.mutation(for: apiMessage, content: "Appel · 04:32")
 
-        guard case let .callNoticeUpdated(messageId, content, json, _) = mutation else {
+        guard case let .callNoticeUpdated(messageId, content, json, lifetime, _) = mutation else {
             return XCTFail("un résumé d'appel ne doit JAMAIS devenir une édition")
         }
         XCTAssertEqual(messageId, "m-call")
         XCTAssertEqual(content, "Appel · 04:32")
         XCTAssertNotNil(json)
+        XCTAssertEqual(lifetime, ServedMessageLifetime(seconds: 3_600, endsAt: nil), "réécrite, elle repart pour une durée")
     }
 
     // MARK: - realtimeMessagePersistor (table canonique)
@@ -260,7 +262,7 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
         ))
 
         let received = await waitUntil { await collector.mutations.contains {
-            if case let .edited(messageId, content, _, _, _) = $0 { return messageId == "m-edit" && content == "corrigé" }
+            if case let .edited(messageId, content, _, _, _, _) = $0 { return messageId == "m-edit" && content == "corrigé" }
             return false
         } }
         XCTAssertTrue(received)
@@ -640,8 +642,9 @@ final class ConversationSyncEngineRealtimePersistenceTests: XCTestCase {
         engine.realtimeMessagePersistor = { await collector.append($0) }
         let survivor = TestFactories.makeMessage(id: "m-keep", conversationId: "c-exp", content: "reste",
                                                  createdAt: Date(timeIntervalSince1970: 100))
-        let doomed = TestFactories.makeMessage(id: "m-exp", conversationId: "c-exp", content: "secret",
+        var doomed = TestFactories.makeMessage(id: "m-exp", conversationId: "c-exp", content: "secret",
                                                createdAt: Date(timeIntervalSince1970: 200))
+        doomed.effects.flags = .ephemeral
         try await cache.messages.save([survivor, doomed], for: "c-exp")
         try await cache.conversations.save([MeeshyConversation(
             id: "c-exp", identifier: "c-exp", type: .direct,

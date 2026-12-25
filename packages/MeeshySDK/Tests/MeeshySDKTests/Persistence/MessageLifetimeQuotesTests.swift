@@ -133,65 +133,136 @@ final class MessageLifetimeQuotesTests: XCTestCase {
         let ofAFlame = try await stored("m-de-flamme", in: queue)
         XCTAssertNil(ofAFlame)
         let undeclared = try await stored("m-sans-nature", in: queue)
-        XCTAssertNil(undeclared, "une nature jamais déclarée reste celle d'une flamme, comme avant")
+        XCTAssertEqual(undeclared?.content, "Test message", "rien ne dit que c'était une flamme : la réponse reste")
+        XCTAssertNil(undeclared?.replyToJson)
     }
 
-    func test_deletedForEveryone_ofALifetimeMessage_leavesNoTombstoneInTheReply() async throws {
+    /// Fil ouvert, un même `message:expired` se traite deux fois : au second passage, la base ne tient plus le message.
+    func test_messageExpired_ofAnUnknownLifetime_announcedTwice_keepsTheReply() async throws {
         let (actor, queue) = try makeSUT()
-        try await seed([
-            message("m-cite", lifetime: 3_600), reply("m-reponse", to: "m-cite"),
-            message("m-ancien"), reply("m-reponse-2", to: "m-ancien")
-        ], in: queue)
+        try await seed([message("m-cite"), reply("m-reponse", to: "m-cite", nature: nil)], in: queue)
 
-        try await actor.markDeleted(localId: "m-cite", deletedAt: Self.now)
+        for _ in 0..<2 { try await announceExpired("m-cite", to: actor) }
+
+        let left = try await stored("m-cite", in: queue)
+        XCTAssertNil(left)
+        let answer = try await stored("m-reponse", in: queue)
+        XCTAssertEqual(answer?.content, "Test message")
+        XCTAssertNil(answer?.replyToJson)
+    }
+
+    /// Une réponse annoncée après sa flamme meurt de la flamme : ce qui la cite part avec elle (#10433).
+    func test_messageExpired_ofAReplyWhoseFlameDied_isNotItsLifetime() async throws {
+        let (actor, queue) = try makeSUT()
+        var toTheFlame = try reply("m-reponse", to: "m-flamme")
+        toTheFlame.lifetimeSeconds = 3_600
+        var quote = ReplyReference(messageId: "m-flamme", authorName: "Awa", previewText: "Code 4521")
+        quote.quotedExitNature = .timedFlame
+        quote.quotedExpiresAt = Self.now.addingTimeInterval(-1)
+        toTheFlame.replyToJson = try JSONEncoder().encode(quote)
+        try await seed([toTheFlame, reply("m-suite", to: "m-reponse")], in: queue)
+
+        try await announceExpired("m-reponse", to: actor)
+
+        let answer = try await stored("m-reponse", in: queue)
+        XCTAssertNil(answer)
+        let followUp = try await stored("m-suite", in: queue)
+        XCTAssertNil(followUp)
+    }
+
+    // MARK: - Supprimé par son auteur, avant l'heure
+
+    func test_deletedByItsAuthor_beforeTheEnd_isSaidDeleted_untilTheMessageLeaves() async throws {
+        let (actor, queue) = try makeSUT()
+        try await seed([message("m-cite", lifetime: 3_600, endsAt: Self.now), reply("m-reponse", to: "m-cite")], in: queue)
+
+        try await actor.markDeleted(localId: "m-cite", deletedAt: Self.now.addingTimeInterval(-60))
+
+        let sealed = try await quote(of: "m-reponse", in: queue)
+        XCTAssertEqual(sealed?.isQuotedMessageDeleted, true)
+        XCTAssertEqual(sealed?.isQuotedMessageExpired, false, "supprimé, jamais expiré")
+        XCTAssertEqual(sealed?.previewText, "")
+
+        try await MessageLifetimeStore(persistence: actor).sweep(now: Self.now)
+
+        let afterwards = try await stored("m-reponse", in: queue)
+        XCTAssertEqual(afterwards?.content, "Test message")
+        XCTAssertNil(afterwards?.replyToJson)
+    }
+
+    func test_deletedByItsAuthor_withoutALifetime_changesNothing() async throws {
+        let (actor, queue) = try makeSUT()
+        try await seed([message("m-ancien"), reply("m-reponse", to: "m-ancien")], in: queue)
+
         try await actor.markDeleted(localId: "m-ancien", deletedAt: Self.now)
 
-        let withdrawn = try await quote(of: "m-reponse", in: queue)
-        XCTAssertNil(withdrawn)
-        let sealed = try await quote(of: "m-reponse-2", in: queue)
-        XCTAssertEqual(sealed?.isQuotedMessageDeleted, true, "sans durée de vie, rien ne change")
+        let sealed = try await quote(of: "m-reponse", in: queue)
+        XCTAssertEqual(sealed?.isQuotedMessageDeleted, true)
     }
 
     // MARK: - Une réponse servie après coup
 
-    private func served(_ id: String, quoting quoted: String, extra: String = "") throws -> APIMessage {
+    /// `quote` : la clé `replyTo` telle qu'elle voyage, ou rien quand la charge la tait.
+    private func payload(_ id: String, quoting quoted: String, quote: String) throws -> APIMessage {
         try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data("""
         {"id":"\(id)","conversationId":"\(Self.conversationId)","senderId":"u-awa","content":"J'arrive",
          "messageType":"text","messageSource":"user","isEdited":false,"replyToId":"\(quoted)",
-         "createdAt":"2026-12-24T10:00:00.000Z","updatedAt":"2026-12-24T10:00:00.000Z",
-         "replyTo":{"id":"\(quoted)","senderId":"p-awa","content":"","attachments":[]\(extra)}}
+         "createdAt":"2026-12-24T10:00:00.000Z","updatedAt":"2026-12-24T10:00:00.000Z"\(quote)}
         """.utf8))
     }
 
+    private func served(_ id: String, quoting quoted: String, extra: String = "") throws -> APIMessage {
+        try payload(id, quoting: quoted, quote: #","replyTo":{"id":"\#(quoted)","senderId":"p-awa","content":"Code 4521","attachments":[]\#(extra)}"#)
+    }
+
+    /// Le message cité est au bout de sa durée de vie : la passerelle garde `replyToId` et sert `replyTo: null`.
+    private func servedAfterTheEnd(_ id: String, quoting quoted: String) throws -> APIMessage {
+        try payload(id, quoting: quoted, quote: #","replyTo":null"#)
+    }
+
+    private static let ordinary = #","effectFlags":0"#
     private static let sealing = #","deletedAt":"2026-12-24T09:00:00.000Z","expiresAt":"2026-12-24T09:00:00.000Z""#
 
-    func test_aSealedQuoteWithoutFlameMark_isNoQuote_onTheWireAndInTheBase() async throws {
+    func test_aQuoteServedAsGone_isNoQuote_onTheWireAndInTheBase() async throws {
         let (actor, queue) = try makeSUT()
-        let api = try served("m-reponse", quoting: "m-cite", extra: Self.sealing)
+        let api = try servedAfterTheEnd("m-reponse", quoting: "m-cite")
 
         XCTAssertNil(api.toMessage(currentUserId: "u-lecteur", preferredLanguages: ["fr"]).replyTo)
         try await actor.upsertFromAPIMessages([api])
 
         let kept = try await stored("m-reponse", in: queue)
-        XCTAssertNotNil(kept)
+        XCTAssertEqual(kept?.content, "J'arrive")
         XCTAssertNil(kept?.replyToJson)
+        XCTAssertEqual(kept?.replyToId, "m-cite")
     }
 
-    func test_aSealedQuote_takesAwayTheOneAlreadyWritten() async throws {
+    func test_aQuoteServedAsGone_takesAwayTheOneAlreadyWritten() async throws {
         let (actor, queue) = try makeSUT()
         try await actor.upsertFromAPIMessages([served("m-reponse", quoting: "m-cite")])
         let before = try await quote(of: "m-reponse", in: queue)
-        XCTAssertNotNil(before)
+        XCTAssertEqual(before?.previewText, "Code 4521")
 
-        try await actor.upsertFromAPIMessages([served("m-reponse", quoting: "m-cite", extra: Self.sealing)])
+        try await actor.upsertFromAPIMessages([servedAfterTheEnd("m-reponse", quoting: "m-cite")])
 
-        let after = try await quote(of: "m-reponse", in: queue)
-        XCTAssertNil(after)
+        let after = try await stored("m-reponse", in: queue)
+        XCTAssertNil(after?.replyToJson)
+        XCTAssertEqual(after?.content, "J'arrive")
     }
 
+    func test_aPayloadThatSaysNothingOfTheQuote_keepsTheOneAlreadyWritten() async throws {
+        let (actor, queue) = try makeSUT()
+        try await actor.upsertFromAPIMessages([served("m-reponse", quoting: "m-cite")])
+
+        try await actor.upsertFromAPIMessages([payload("m-reponse", quoting: "m-cite", quote: "")])
+
+        let kept = try await quote(of: "m-reponse", in: queue)
+        XCTAssertEqual(kept?.previewText, "Code 4521")
+    }
+
+    /// La forme scellée (`deletedAt` et `expiresAt`) est celle d'une flamme finie, avec ou sans sa marque.
     func test_aSealedFlame_keepsItsSeal() async throws {
         let (actor, queue) = try makeSUT()
-        for mark in [#","ephemeralDuration":30"#, #","effectFlags":1"#] {
+        for mark in ["", #","ephemeralDuration":30"#, #","effectFlags":1"#, #","isViewOnce":true"#] {
             let api = try served("m-reponse", quoting: "m-flamme", extra: Self.sealing + mark)
             XCTAssertEqual(api.toMessage(currentUserId: "u-lecteur", preferredLanguages: ["fr"]).replyTo?.isQuotedMessageExpired, true, mark)
             try await actor.upsertFromAPIMessages([api])
@@ -200,27 +271,60 @@ final class MessageLifetimeQuotesTests: XCTestCase {
         }
     }
 
-    func test_aSealedViewOnce_wasTakenByItsLifetime_andIsNoQuote() throws {
-        let api = try served("m-reponse", quoting: "m-oeil", extra: Self.sealing + #","isViewOnce":true"#)
-
-        XCTAssertNil(api.toMessage(currentUserId: "u-lecteur", preferredLanguages: ["fr"]).replyTo)
-    }
-
     func test_aReplyServedAfterItsQuotedMessageLeft_hasNoQuote() async throws {
         let (actor, queue) = try makeSUT()
-        var withdrawn = message("m-retire", lifetime: 3_600)
-        withdrawn.deletedAt = Self.now
-        try await seed([message("m-echu", lifetime: 60, endsAt: Date().addingTimeInterval(-1)), withdrawn, message("m-vivant", lifetime: 3_600)], in: queue)
+        var deleted = message("m-supprime", lifetime: 3_600)
+        deleted.deletedAt = Self.now
+        try await seed([message("m-echu", lifetime: 60, endsAt: Date().addingTimeInterval(-1)), deleted, message("m-vivant", lifetime: 3_600)], in: queue)
 
         try await actor.upsertFromAPIMessages([
-            served("m-1", quoting: "m-echu"), served("m-2", quoting: "m-retire"), served("m-3", quoting: "m-vivant")
+            served("m-1", quoting: "m-echu"), served("m-2", quoting: "m-supprime"), served("m-3", quoting: "m-vivant")
         ])
 
-        let first = try await quote(of: "m-1", in: queue)
-        XCTAssertNil(first)
+        let first = try await stored("m-1", in: queue)
+        XCTAssertNotNil(first)
+        XCTAssertNil(first?.replyToJson)
         let second = try await quote(of: "m-2", in: queue)
-        XCTAssertNil(second)
+        XCTAssertEqual(second?.isQuotedMessageDeleted, true, "supprimé avant l'heure : cela se dit encore")
         let third = try await quote(of: "m-3", in: queue)
-        XCTAssertNotNil(third)
+        XCTAssertEqual(third?.previewText, "Code 4521")
+    }
+
+    // MARK: - Une relecture ne la rend pas
+
+    /// Le serveur sert `null` dès la fin ; une page partie avant elle peut encore porter la citation.
+    func test_readAgainAfterTheEnd_theReplyKeepsItsText_andItsQuoteDoesNotComeBack() async throws {
+        for (heldHere, mark) in [(true, ""), (true, Self.ordinary), (false, ""), (false, Self.ordinary)] {
+            let (actor, queue) = try makeSUT()
+            let label = "cité tenu ici : \(heldHere), nature servie : \(!mark.isEmpty)"
+            if heldHere { try await seed([message("m-cite", lifetime: 3_600)], in: queue) }
+            try await actor.upsertFromAPIMessages([served("m-reponse", quoting: "m-cite", extra: mark)])
+
+            try await announceExpired("m-cite", to: actor)
+
+            for reread in try [
+                servedAfterTheEnd("m-reponse", quoting: "m-cite"), payload("m-reponse", quoting: "m-cite", quote: ""),
+                served("m-reponse", quoting: "m-cite", extra: mark)
+            ] {
+                try await actor.upsertFromAPIMessages([reread])
+                let kept = try await stored("m-reponse", in: queue)
+                XCTAssertEqual(kept?.content, "J'arrive", label)
+                XCTAssertNil(kept?.replyToJson, label)
+            }
+        }
+    }
+
+    func test_readAgainAfterTheSweep_theQuoteDoesNotComeBack() async throws {
+        let (actor, queue) = try makeSUT()
+        try await seed([message("m-cite", lifetime: 60, endsAt: Self.now), reply("m-reponse", to: "m-cite")], in: queue)
+        try await MessageLifetimeStore(persistence: actor).sweep(now: Self.now)
+
+        try await actor.upsertFromAPIMessages([served("m-reponse", quoting: "m-cite"), served("m-tardive", quoting: "m-cite")])
+
+        for id in ["m-reponse", "m-tardive"] {
+            let kept = try await stored(id, in: queue)
+            XCTAssertNotNil(kept, id)
+            XCTAssertNil(kept?.replyToJson, id)
+        }
     }
 }

@@ -10,21 +10,23 @@ public struct DepartedMessageCaches: Sendable {
         self.engine = engine
     }
 
-    /// Ce que la base vient de retirer (`MessageLifetimeStore.sweep`).
+    /// Ce qui vient de partir, à l'échéance ou annoncé (`MessageLifetimeStore`).
     public func withdraw(_ departed: [DepartedMessage]) async {
         let left = departed.idsByConversation
         for (conversationId, messageIds) in left { await forget(messageIds, in: conversationId) }
         await revertListRows(showing: left)
     }
 
-    /// `message:expired` ou `message:deleted` d'un message à durée de vie : la
-    /// pierre tombale que le cache vient de poser ne dit rien à personne.
-    func withdrawSilent(_ messageId: String, conversationId: String) async {
-        let now = Date()
-        await engine.cache.messages.update(for: conversationId) { held in
-            guard held.contains(where: { $0.id == messageId && $0.hasLeftWithItsLifetime(at: now) }) else { return held }
-            return Self.without([messageId], in: held)
+    /// Un message annoncé expiré part-il sans trace ? Celui que la page ne tient
+    /// pas se juge sur les citations qui le visent : une seule qui se déclare de
+    /// flamme, et c'en était une.
+    public static func endsSilently(
+        _ messageId: String, in held: [MeeshyMessage], ledger: EphemeralReceiptRecording = EphemeralReceiptLedger.shared, at now: Date
+    ) -> Bool {
+        guard let message = held.first(where: { $0.id == messageId }) else {
+            return !held.contains { $0.replyTo?.messageId == messageId && $0.replyTo?.declaresEphemeralQuote == true }
         }
+        return message.endsSilentlyWhenAnnounced(in: QuoteCascade.MessageThread(held, ledger: ledger, now: now), at: now)
     }
 
     private func forget(_ messageIds: Set<String>, in conversationId: String) async {

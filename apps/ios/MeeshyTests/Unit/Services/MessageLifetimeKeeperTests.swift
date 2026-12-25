@@ -22,6 +22,7 @@ final class MessageLifetimeKeeperTests: XCTestCase {
         private(set) var sweeps = 0
         private(set) var waits: [TimeInterval] = []
         private(set) var interrupted = 0
+        private(set) var swept: [String] = []
         var withdrawn: [String] = []
 
         init(deadlines: [Date]) { self.deadlines = deadlines }
@@ -36,7 +37,9 @@ final class MessageLifetimeKeeperTests: XCTestCase {
             guard !keepsWhatItSweeps else { return [] }
             let lapsed = deadlines.filter { $0 <= now }
             deadlines.removeAll { $0 <= now }
-            return lapsed.indices.map { DepartedMessage(localId: "cid-\($0)", serverId: "m-\($0)", conversationId: "c") }
+            let departed = lapsed.indices.map { DepartedMessage(localId: "cid-\($0)", serverId: "m-\($0)", conversationId: "c") }
+            swept += departed.map(\.id)
+            return departed
         }
 
         /// Ne rend la main qu'une fois interrompu : le témoin n'attend jamais l'échéance.
@@ -98,7 +101,7 @@ final class MessageLifetimeKeeperTests: XCTestCase {
 
         let wait = await sut.pass()
 
-        XCTAssertEqual(base.withdrawn, ["m-0", "m-1"])
+        XCTAssertEqual(base.swept, ["m-0", "m-1"])
         XCTAssertEqual(wait, 30)
     }
 
@@ -109,7 +112,7 @@ final class MessageLifetimeKeeperTests: XCTestCase {
         let wait = await sut.pass()
 
         XCTAssertEqual(wait, MessageLifetimeKeeper.retryDelay)
-        XCTAssertTrue(base.withdrawn.isEmpty)
+        XCTAssertTrue(base.swept.isEmpty)
     }
 
     func test_pass_sweepThatRemovesNothing_isAskedAgainLater_neverInALoop() async {
@@ -156,6 +159,25 @@ final class MessageLifetimeKeeperTests: XCTestCase {
         XCTAssertTrue(afterWrite, "une écriture dans la base")
         XCTAssertTrue(afterResume, "une base reprise, au retour au premier plan")
         base.deadlines = []
+        sut.refresh()
+    }
+
+    // MARK: - Le reste de l'appareil
+
+    /// La base annonce tout ce qui part, à l'échéance ou parce que le serveur l'a dit : un seul chemin pour les deux.
+    func test_follow_whatTheBaseSaysHasLeft_leavesTheRestOfTheDevice() async {
+        let center = NotificationCenter()
+        let (sut, base) = makeSUT()
+        sut.follow(center, accounts: Empty<Bool, Never>().eraseToAnyPublisher())
+
+        center.post(name: .messageStoreShouldRefresh, object: nil, userInfo: ["conversationId": "c"])
+        center.post(name: .messageStoreShouldRefresh, object: nil, userInfo: [
+            "conversationId": "c", "departed": [DepartedMessage(localId: "cid-1", serverId: "m-1", conversationId: "c")]
+        ])
+        let withdrawn = await settle { !base.withdrawn.isEmpty }
+
+        XCTAssertTrue(withdrawn)
+        XCTAssertEqual(base.withdrawn, ["m-1"], "une écriture ordinaire ne retire rien")
         sut.refresh()
     }
 }

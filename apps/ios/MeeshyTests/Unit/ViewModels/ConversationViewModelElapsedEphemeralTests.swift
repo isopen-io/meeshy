@@ -287,17 +287,38 @@ final class ConversationViewModelElapsedEphemeralTests: XCTestCase {
 
     func test_announcedEnd_aMessageWithALifetime_neverBurns() async throws {
         let sut = try await makeSUT()
-        let aging = uniqueId(), flame = uniqueId()
+        let aging = uniqueId(), unknown = uniqueId(), flame = uniqueId()
         var message = plain(aging)
         message.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: Date().addingTimeInterval(60))
         var burning = elapsed(flame)
         burning.expiresAt = Date().addingTimeInterval(60)
-        sut.messages = [message, burning]
+        sut.messages = [message, plain(unknown), burning]
 
-        sut.burnAnnouncedEphemerals([aging, flame])
+        sut.burnAnnouncedEphemerals([aging, unknown, flame])
 
         XCTAssertNil(sut.burningEphemeralIds[aging])
+        XCTAssertNil(sut.burningEphemeralIds[unknown], "une bulle pré-enregistrée par l'extension ignore sa durée")
         XCTAssertEqual(sut.burningEphemeralIds[flame], true, "témoin : une flamme annoncée morte brûle")
+    }
+
+    /// `message:expired`, fil ouvert : le message n'est plus là, sa réponse reste et ne cite plus rien.
+    func test_announcedEnd_theOpenThreadLosesTheMessage_andItsReplyItsQuote() async throws {
+        let sut = try await makeSUT()
+        let parti = uniqueId(), reponse = uniqueId()
+        var answer = row(reponse, replyToId: parti)
+        answer.replyToJson = try JSONEncoder().encode(ReplyReference(messageId: parti, authorName: "Awa", previewText: "secret"))
+        for record in [row(parti), answer] {
+            try await MessageStoreObservationHelper.insertRecord(record, into: sut.messagePersistence)
+        }
+        await waitUntil(timeout: 3) { Set(sut.messages.map(\.id)).isSuperset(of: [parti, reponse]) }
+        XCTAssertNotNil(sut.messages.first { $0.id == reponse }?.replyTo)
+
+        try await sut.messagePersistence.markDeleted(localId: parti, deletedAt: Date(), expired: true)
+        await waitUntil(timeout: 3) { sut.messages.map(\.id) == [reponse] && sut.messages.first?.replyTo == nil }
+
+        XCTAssertEqual(sut.messages.map(\.id), [reponse])
+        XCTAssertNil(sut.messages.first?.replyTo)
+        XCTAssertEqual(sut.messages.first?.content, "Hello")
     }
 
     /// L'hôte garde toute ligne que le magasin ne rend pas : le départ doit lui être nommé.

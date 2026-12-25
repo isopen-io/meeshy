@@ -126,6 +126,9 @@ public struct APIMessage: Sendable {
     /// Même patron `var`/défaut que `trackingLinks` : l'init memberwise reste
     /// source-compatible.
     public var editAuthorship: EditAuthorship = .untouched
+    /// `replyTo: null` sous un `replyToId` servi : le message cité est au bout de sa durée de vie, la réponse n'a plus
+    /// de citation (#26334). Une clé ABSENTE n'en dit rien.
+    public var quoteIsWithdrawn: Bool = false
 
     /// #11375 — l'éditeur tiers servi (`User.id`, ou la marque sans identité) ;
     /// `nil` quand c'est l'auteur ou que la charge ne le dit pas. Sa présence
@@ -306,5 +309,7 @@ extension APIMessage: Decodable {
         bringMark = isEdited == true || deletedAt != nil ? nil : (try? c.decode(BringMetadata.self, forKey: .metadata))?.mark
         systemEvent = try? c.decodeIfPresent(LastMessageSystemEvent.self, forKey: .systemEvent)
         trackingLinks = Self.servedTrackingLinks(in: c)
+        quoteIsWithdrawn = c.contains(.replyTo) && replyTo == nil && postReplyTo == nil
+            && replyToId?.isEmpty == false && storyReplyToId?.isEmpty != false
     }
 }

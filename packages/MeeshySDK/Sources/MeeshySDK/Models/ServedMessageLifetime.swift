@@ -45,4 +45,12 @@ public struct ServedMessageLifetime: Codable, Sendable, Equatable {
         guard served.endsAt == nil, let held, held.seconds == served.seconds else { return served }
         return held
     }
+
+    /// Une ligne SYSTÈME réécrite repart pour une durée : ce que le serveur en
+    /// dit fait foi, son silence compris. La même version servie deux fois garde
+    /// son décompte ; la base arrondit à la milliseconde.
+    static func rewrites(isSystemLine: Bool, served: Date?, held: Date) -> Bool {
+        guard isSystemLine, let served else { return false }
+        return abs(served.timeIntervalSince(held)) > 0.000_5
+    }
 }

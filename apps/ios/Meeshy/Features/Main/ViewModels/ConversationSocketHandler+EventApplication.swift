@@ -26,12 +26,9 @@ extension ConversationSocketHandler {
         guard let persistence else { return }
         if let callSummary = apiMsg.callSummary {
             await persistCallNoticeEdit(apiMsg, callSummary: callSummary, in: persistence)
-        } else if apiMsg.threadNotice != nil {
-            // #26333 — un avis réécrit est servi ENTIER : sa phrase, son décompte et sa durée de vie changent ensemble.
-            await persistence.bufferIncomingAPIMessages(
-                [apiMsg],
-                preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId)
-            )
+        } else if apiMsg.isRewrittenSystemLine {
+            // #26333 — une ligne système réécrite est servie ENTIÈRE : phrase, décompte et durée de vie changent ensemble.
+            await persistence.bufferIncomingAPIMessages([apiMsg], preferredLanguages: displayedLanguages(for: apiMsg))
         } else {
             await persistContentEdit(apiMsg, in: persistence)
         }
@@ -50,6 +47,7 @@ extension ConversationSocketHandler {
                 localId: msgId,
                 content: apiMsg.content ?? "",
                 callSummaryJson: try? JSONEncoder().encode(callSummary),
+                lifetime: apiMsg.lifetime,
                 serverUpdatedAt: apiMsg.updatedAt ?? apiMsg.editedAt ?? Date()
             )
             try await persistence.applyCallNoticeAttachments(from: apiMsg)
@@ -72,11 +70,16 @@ extension ConversationSocketHandler {
                 marksEdited: apiMsg.isEdited ?? true,
                 arrivalsNotice: apiMsg.arrivalsNotice,
                 // #11375 — l'auteur servi : le modérateur est gravé, l'auteur efface la mention.
-                authorship: apiMsg.editAuthorship
+                authorship: apiMsg.editAuthorship,
+                quote: apiMsg.servedQuote(currentUserId: currentUserId, preferredLanguages: displayedLanguages(for: apiMsg))
             )
         } catch {
             Logger.messages.warning("[ConversationSocket] markEdited failed \(msgId, privacy: .public): \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    private func displayedLanguages(for apiMsg: APIMessage) -> [String] {
+        ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .message, in: apiMsg.conversationId)
     }
 
     func applyDeleted(_ event: MessageDeletedEvent) async {
@@ -93,7 +96,9 @@ extension ConversationSocketHandler {
     }
 
     /// Jumeau SERVEUR d'une suppression (un message auto-détruit brûlé par
-    /// `ExpiredMessagesCleanupService`) : même effet local, même écriture.
+    /// `ExpiredMessagesCleanupService`) : même effet local, même écriture. Un
+    /// message au bout de sa durée de vie part, lui, sans trace ni combustion
+    /// (#26334).
     ///
     /// **La mort se GRAVE, elle ne s'oublie pas** (#7552) : le registre de
     /// réception est renseigné AVANT l'écriture, sans quoi la projection

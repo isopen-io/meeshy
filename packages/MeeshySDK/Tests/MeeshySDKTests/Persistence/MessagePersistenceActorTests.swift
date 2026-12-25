@@ -1251,6 +1251,7 @@ final class MessagePersistenceActorTests: XCTestCase {
             localId: "srv_call_1",
             content: "Appel audio · 04:32",
             callSummaryJson: terminal,
+            lifetime: nil,
             serverUpdatedAt: Date()
         )
 
@@ -1275,6 +1276,7 @@ final class MessagePersistenceActorTests: XCTestCase {
             localId: "srv_call_2",
             content: "Appel audio manqué",
             callSummaryJson: callSummaryJSON(kind: "call", outcome: "missed"),
+            lifetime: nil,
             serverUpdatedAt: Date()
         )
 

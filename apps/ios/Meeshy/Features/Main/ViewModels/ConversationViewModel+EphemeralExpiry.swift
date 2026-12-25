@@ -130,7 +130,9 @@ extension ConversationViewModel {
     /// rejouer sa combustion ») vise un RECHARGEMENT, pas une destruction en
     /// cours. Une ligne absente, qui brûle déjà, ou que sa durée de vie emporte (#26334), ne brûle pas.
     func burnAnnouncedEphemerals(_ ids: [String]) {
-        let burning = Set(ids.filter { id in messageIndex(for: id).map { !messages[$0].isBurning && !messages[$0].leavesInSilence } ?? false })
+        let now = Date()
+        let shown = ids.compactMap { messageIndex(for: $0) }.map { messages[$0] }.filter { !$0.isBurning }
+        let burning = Set(shown.map(\.id).filter { !DepartedMessageCaches.endsSilently($0, in: messages, at: now) })
         guard !burning.isEmpty else { return }
         retire(alreadyDead: [], burning: burning)
     }

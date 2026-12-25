@@ -10,6 +10,8 @@ enum QuoteCascadeRows {
         let doomed: [String]
         /// Conversations où une réponse vient de perdre sa citation.
         let releasedIn: Set<String>
+        /// Les messages absents d'ici que leurs réponses disent partis au bout de leur durée de vie.
+        let departed: [DepartedMessage]
     }
 
     static func settle(
@@ -27,7 +29,8 @@ enum QuoteCascadeRows {
         }
         let taken = Set(diedWithTheirQuote.map(\.localId))
         let silent = Set(dead.filter { $0.leavesItsReplies && !taken.contains($0.localId) }.flatMap(identifiers))
-        let released = try releaseReplies(ofSilent: silent, ofUnknown: Set(deadIds).subtracting(dead.flatMap(identifiers)), in: db)
+        let orphans = try releaseReplies(ofUnknown: Set(deadIds).subtracting(dead.flatMap(identifiers)), in: db)
+        let released = try MessageLifetimeStore.withdrawQuotes(of: Array(silent), in: db) + orphans
 
         let roots = Set(deadIds + dead.flatMap(identifiers))
         var seen = roots.union(released.map(\.localId))
@@ -43,7 +46,11 @@ enum QuoteCascadeRows {
             seen.formUnion(frontier)
         }
         return Outcome(
-            doomed: (diedWithTheirQuote + citers).map(\.localId), releasedIn: Set(released.map(\.conversationId))
+            doomed: (diedWithTheirQuote + citers).map(\.localId),
+            releasedIn: Set(released.map(\.conversationId)),
+            departed: orphans.compactMap { reply in
+                reply.replyToId.map { DepartedMessage(localId: $0, serverId: $0, conversationId: reply.conversationId) }
+            }
         )
     }
 
@@ -52,22 +59,20 @@ enum QuoteCascadeRows {
     }
 
     /// Un message que cet appareil ne tient plus est annoncé mort sans dire de
-    /// quoi : la citation gravée répond. Une nature jamais déclarée reste celle
-    /// d'une flamme, comme avant.
-    private static func releaseReplies(
-        ofSilent silent: Set<String>, ofUnknown unknown: Set<String>, in db: Database
-    ) throws -> [MessageRecord] {
-        try MessageLifetimeStore.withdrawQuotes(of: Array(silent), in: db)
-            + MessageLifetimeStore.withdrawQuotes(of: Array(unknown), in: db) { reply in
-                guard let blob = reply.replyToJson,
-                      let quote = try? JSONDecoder().decode(ReplyReference.self, from: blob) else { return false }
-                return quote.quotedExitNature == .ordinary
-            }
+    /// quoi : la citation gravée répond. Seule une citation qui se déclare de
+    /// flamme part avec elle ; une nature que le fil n'a pas dite n'en est pas
+    /// une.
+    private static func releaseReplies(ofUnknown unknown: Set<String>, in db: Database) throws -> [MessageRecord] {
+        try MessageLifetimeStore.withdrawQuotes(of: Array(unknown), in: db) { reply in
+            guard let blob = reply.replyToJson,
+                  let quote = try? JSONDecoder().decode(ReplyReference.self, from: blob) else { return true }
+            return !quote.declaresEphemeralQuote
+        }
     }
 
     /// L'échéance qu'une ligne hérite de sa chaîne citée, chaque maillon relu
     /// en base par son id local OU serveur.
-    private static func inheritedDeath(
+    static func inheritedDeath(
         of record: MessageRecord,
         in db: Database,
         ledger: EphemeralReceiptRecording,

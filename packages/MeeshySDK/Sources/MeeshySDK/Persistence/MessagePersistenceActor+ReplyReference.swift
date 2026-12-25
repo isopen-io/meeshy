@@ -75,7 +75,7 @@ extension MessagePersistenceActor {
         quotedDeletedAt: Date? = nil,
         quotedHasLeft: Bool = false
     ) -> IngestedReply {
-        if quotedHasLeft || (api.replyTo != nil && api.livingReplyTo == nil) {
+        if quotedHasLeft || api.quoteIsWithdrawn {
             return IngestedReply(served: nil, fallback: nil, isWithdrawn: true)
         }
         let served = replyToJson(for: api, currentUserId: currentUserId,

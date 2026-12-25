@@ -142,6 +142,55 @@ final class ConversationSyncEngineThreadNoticeTests: XCTestCase {
         XCTAssertEqual(listed?.lastMessageNature?.systemEvent?.key, "system.message-lifetime")
     }
 
+    /// Un avis que cette version ne sait pas encore lire se réécrit aussi en entier, durée de vie comprise.
+    func test_edited_aSystemLineOfAnUnknownKind_isRewrittenWhole() async throws {
+        let rig = try await makeRig(row: row())
+        let kind = #"{"kind":"conversation-weather","sky":"clear"}"#
+        rig.socket.messageReceived.send(try line(
+            id: "s-1", metadata: kind, extra: #","lifetimeSeconds":3600,"lifetimeEndsAt":"2026-12-24T13:10:00.000Z""#))
+        rig.socket.messageEdited.send(try line(
+            id: "s-1", metadata: kind, updated: "12:14:00", edited: true, extra: #","lifetimeSeconds":null,"lifetimeEndsAt":null"#))
+        try await settle()
+
+        let messages = await held(rig), whole = await rig.written.whole, mutations = await rig.written.mutations
+        XCTAssertEqual(messages.map(\.id), ["s-1"])
+        XCTAssertNil(messages.first?.lifetime, "elle dira sa durée avec sa date")
+        XCTAssertEqual(whole.map(\.id), ["s-1", "s-1"])
+        XCTAssertTrue(mutations.isEmpty)
+    }
+
+    // MARK: - Un message modifié par son auteur
+
+    /// `message:edited` ne ressert ni la durée de vie, ni toujours la citation : ce qu'il tait reste.
+    func test_edited_aMessage_keepsItsLifetime_andTheQuoteTheFrameDoesNotWithdraw() async throws {
+        let quote = ReplyReference(messageId: "m-cite", authorName: "Awa", previewText: "Code 4521")
+        for withdrawn in [false, true] {
+            let rig = try await makeRig(row: row())
+            var mine = MeeshyMessage(id: "m-1", conversationId: "c-1", content: "J'arrive", createdAt: now)
+            mine.lifetime = ServedMessageLifetime(seconds: 3_600, endsAt: now.addingTimeInterval(3_600))
+            mine.replyToId = "m-cite"
+            mine.replyTo = quote
+            try await rig.cache.messages.save([mine], for: "c-1")
+
+            rig.socket.messageEdited.send(try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data("""
+            {"id":"m-1","conversationId":"c-1","senderId":"p-awa","content":"J'arrive à midi","originalLanguage":"fr",
+             "messageType":"text","messageSource":"user","createdAt":"2026-12-24T12:00:00.000Z",
+             "updatedAt":"2026-12-24T12:14:00.000Z","isEdited":true,"editedAt":"2026-12-24T12:14:00.000Z",
+             "replyToId":"m-cite"\(withdrawn ? #","replyTo":null"# : "")}
+            """.utf8)))
+            try await settle()
+
+            let messages = await held(rig), mutations = await rig.written.mutations
+            let after = try XCTUnwrap(messages.first)
+            XCTAssertEqual(after.content, "J'arrive à midi")
+            XCTAssertEqual(after.lifetime, mine.lifetime)
+            XCTAssertEqual(after.replyTo, withdrawn ? nil : quote)
+            XCTAssertEqual(after.replyToId, "m-cite")
+            guard case .edited(_, _, _, _, _, let told)? = mutations.first else { return XCTFail("\(mutations)") }
+            XCTAssertEqual(told, withdrawn ? .withdrawn : .untouched, "la base suit la même loi")
+        }
+    }
+
     // MARK: - Une livraison rejouée
 
     func test_admitting_replacesANotice_keepsAMessage() throws {
@@ -154,5 +203,17 @@ final class ConversationSyncEngineThreadNoticeTests: XCTestCase {
         XCTAssertEqual(ThreadNoticeRewrite.admitting(again, into: [first, text]).first?.threadNotice, again.threadNotice)
         XCTAssertEqual(ThreadNoticeRewrite.admitting(other, into: [first, text]).map(\.content), [first.content, "Bonjour"])
         XCTAssertEqual(ThreadNoticeRewrite.admitting(text, into: [first], limit: 1).map(\.id), ["m-1"], "le plafond du cache tient")
+    }
+
+    /// La même version resservie sans sa date garde la mienne ; une version neuve fait foi.
+    func test_admitting_theSameVersionAgain_keepsItsDate() throws {
+        let dated = #","lifetimeSeconds":3600,"lifetimeEndsAt":"2026-12-24T13:10:00.000Z""#
+        let held = try line(id: "t-1", metadata: trace(), extra: dated).toMessage(currentUserId: "u-me")
+        let again = try line(id: "t-1", metadata: trace()).toMessage(currentUserId: "u-me")
+        let rewritten = try line(id: "t-1", metadata: trace(count: 2), updated: "12:14:00").toMessage(currentUserId: "u-me")
+
+        XCTAssertNotNil(held.lifetime)
+        XCTAssertEqual(ThreadNoticeRewrite.admitting(again, into: [held]).first?.lifetime, held.lifetime)
+        XCTAssertNil(ThreadNoticeRewrite.admitting(rewritten, into: [held]).first?.lifetime)
     }
 }

@@ -12,31 +12,22 @@ extension MessageRecord {
 
     /// Une flamme a sa propre fin, qui se voit et emporte ses réponses.
     var isFlame: Bool {
-        MessageEffectFlags(rawValue: effectFlags).contains(.ephemeral) || expiresAt != nil || (ephemeralDuration ?? 0) > 0
+        !MessageEffectFlags(rawValue: effectFlags).isDisjoint(with: [.ephemeral, .ephemeralAfterRead])
+            || expiresAt != nil || (ephemeralDuration ?? 0) > 0
     }
 
     /// Partie au bout de sa durée de vie : aucune surface ne montre plus cette ligne.
     public func hasLeftWithItsLifetime(at now: Date) -> Bool {
-        MessageLifetimeDeparture.hasLeft(
-            lifetime: lifetime, leavesAt: leavesAt, deletedAt: deletedAt, hasItsOwnEnd: isFlame || holdsViewOnce, at: now
-        )
+        lifetime?.hasEnded(at: now) ?? false
     }
 
     /// Quand elle part, ses réponses restent, sans leur citation.
     var leavesItsReplies: Bool { lifetime != nil && !isFlame }
 
-    /// La durée servie par-dessus celle de la ligne. Un avis que le serveur
-    /// réécrit fait foi, durée retirée comprise ; la même version servie deux
-    /// fois garde son décompte.
+    /// La durée servie par-dessus celle de la ligne.
     mutating func adoptServedLifetime(of api: APIMessage) {
-        let rewritten = api.threadNotice != nil && isAnotherVersion(api.updatedAt)
+        let rewritten = ServedMessageLifetime.rewrites(isSystemLine: api.isSystemLine, served: api.updatedAt, held: updatedAt)
         lifetime = ServedMessageLifetime.adopted(api.lifetime, over: lifetime, rewritten: rewritten)
-    }
-
-    /// La base arrondit à la milliseconde : en deçà, c'est la même version.
-    private func isAnotherVersion(_ served: Date?) -> Bool {
-        guard let served else { return false }
-        return abs(served.timeIntervalSince(updatedAt)) > 0.000_5
     }
 
     /// En privé, la commune n'est servie qu'une fois la réception connue du

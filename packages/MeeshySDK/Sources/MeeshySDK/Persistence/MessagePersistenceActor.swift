@@ -11,6 +11,8 @@ public actor MessagePersistenceActor {
 
     /// `+EditDelete.swift` — suppressions, modifications, réactions arrivées avant leur message.
     var pendingRowEvents = PendingRowEventBuffer()
+    /// Ce qui vient de partir au bout de sa durée de vie ne revient pas par une page en retard.
+    nonisolated let departures = RecentDepartures()
 
     /// The authenticated user's id. The on-device DB has no userId column and
     /// the aggregated reaction payload only flags WHICH emojis the current user

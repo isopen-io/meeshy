@@ -17,6 +17,7 @@ struct PendingEdit: Sendable {
     let marksEdited: Bool
     let noticeJson: Data?
     var authorship: EditAuthorship = .untouched
+    var quote: ServedQuote = .untouched
 }
 
 /// Une pièce retirée (`attachment:deleted`) avant que son message n'ait atteint la base.
@@ -68,7 +69,7 @@ extension PendingRowEvents {
             guard let edit else { return }
             try persistence.applyServerEdit(localId: id, newContent: edit.newContent, editedAt: edit.editedAt,
                                             marksEdited: edit.marksEdited, noticeJson: edit.noticeJson,
-                                            authorship: edit.authorship)
+                                            authorship: edit.authorship, quote: edit.quote)
         }
         attempt("reactions", id) { for change in reactions { try persistence.mutateReactions(localId: id, change: change) } }
         attempt("announcedReactions", id) {
