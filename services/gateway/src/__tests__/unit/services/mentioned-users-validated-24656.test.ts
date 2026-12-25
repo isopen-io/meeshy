@@ -77,7 +77,7 @@ describe('les deux chemins de messages passent la liste validée (#24656)', () =
   };
 
   it.each([
-    ['socketio/handlers/MessageHandler.ts', 'message:new'],
+    ['socketio/newMessage/buildNewMessagePayload.ts', 'message:new'],
     ['routes/conversations/messages-list.ts', 'GET /conversations/:id/messages'],
   ])('%s (%s) ne résout jamais le texte brut seul', (relative) => {
     const calls = callsIn(relative);

@@ -22,7 +22,7 @@ struct KernelUnlockView: View {
     @Environment(\.kernelUnlockIsForKeeping) private var forKeeping
     @Environment(\.kernelUnlockChromeMeasured) private var chromeMeasured
     @Environment(\.kernelUnlockIsAbandoned) private var isAbandoned
-    @Environment(\.kernelUnlockIsAskedOnce) private var isAskedOnce
+    @Environment(\.kernelCodeHaptic) private var haptic
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Ce que le pavé prend hors de ses touches, mesuré au-dessus de la liste de « Ajouter au Kernel » (#26100).
     @State private var chrome: CGFloat?
@@ -32,7 +32,7 @@ struct KernelUnlockView: View {
         let title = Self.title(category: category)
         let subtitle = Self.remaining(line) ?? Self.createdNotice(createdWhileLeaving: model.createdWhileLeaving, unconfirmed: model.creationUnconfirmed)
             ?? model.closedBy?.notice
-            ?? (isAskedOnce ? KernelKeepCopy.codeOnce : Self.reservedLine)
+            ?? Self.reservedLine
         Group {
             if line.nextFailureDestroys && !confirmedLastChance {
                 KernelFinalWarningView(onContinue: { confirmedLastChance = true }, onCancel: onCancel)
@@ -87,8 +87,7 @@ struct KernelUnlockView: View {
 
     @ViewBuilder private func vault(in available: CGSize) -> some View {
         if let side = KernelVaultDoorLayout.side(in: available, isAccessibilitySize: typeSize.isAccessibilitySize, measured: forKeeping ? chrome ?? KernelPinPadLook.chromeHeight : nil) {
-            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection,
-                                holdsConversations: model.servesMessages)
+            KernelVaultDoorView(door: model.door(above: category).shown(whileWorking: submitting || model.isWorking), side: side, rejection: rejection)
                 .padding(.top, KernelVaultDoorLayout.margin(side: side))
         }
     }
@@ -176,7 +175,8 @@ struct KernelUnlockView: View {
         Task {
             defer { submitting = false }
             let outcome = await model.unlock(code: code, category: category,
-                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping)
+                                             warmsRecents: Self.warmsRecents(category: category, forKeeping: forKeeping), forKeeping: forKeeping,
+                                             accepted: { haptic(.soft) })
             if outcome == .opened {
                 if category == nil { KernelCodeKindMemory.opened(with: kind, for: model.account()) }
                 return onOpened()
@@ -330,17 +330,7 @@ private struct KernelUnlockIsForKeepingKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct KernelUnlockIsAskedOnceKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
-    /// Le code ouvre l'ajout sans code sur cet appareil : le pavé le dit.
-    var kernelUnlockIsAskedOnce: Bool {
-        get { self[KernelUnlockIsAskedOnceKey.self] }
-        set { self[KernelUnlockIsAskedOnceKey.self] = newValue }
-    }
-
     /// Le pavé s'ouvre dans la feuille G6 « Ajouter au Kernel ».
     var kernelUnlockIsForKeeping: Bool {
         get { self[KernelUnlockIsForKeepingKey.self] }
@@ -385,6 +375,33 @@ enum KernelCategoryLabel {
         case .video: return "video.fill"
         case .document: return "doc.fill"
         case .audio: return "music.note"
+        }
+    }
+}
+
+/// Ce qui se garde entier ou par son lien, nommé comme sa puce.
+enum KernelKeptLabel {
+    static func title(_ folder: KernelKeptShelf.Folder) -> String {
+        switch folder {
+        case .conversations: return KernelKeptCopy.folder
+        case .publications: return KernelBookmarkCopy.folder
+        case .communities: return KernelBookmarkCopy.communities
+        }
+    }
+
+    static func tint(_ folder: KernelKeptShelf.Folder) -> Color {
+        switch folder {
+        case .conversations: return MeeshyColors.tileSaffron
+        case .publications: return MeeshyColors.tileCoral
+        case .communities: return MeeshyColors.tileTeal
+        }
+    }
+
+    static func icon(_ folder: KernelKeptShelf.Folder) -> String {
+        switch folder {
+        case .conversations: return "bubble.left.fill"
+        case .publications: return "square.text.square.fill"
+        case .communities: return "person.3.fill"
         }
     }
 }

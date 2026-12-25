@@ -294,7 +294,7 @@ const makePrisma = () => ({
   },
   messageStatusEntry: {
     findMany: jest.fn().mockResolvedValue([]),
-    updateMany: jest.fn().mockResolvedValue({}),
+    updateMany: jest.fn().mockResolvedValue({ count: 1 }),
   },
 });
 

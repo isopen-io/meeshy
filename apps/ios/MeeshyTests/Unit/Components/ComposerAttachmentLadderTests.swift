@@ -239,7 +239,10 @@ final class ComposerAttachmentLadderTests: XCTestCase {
         XCTAssertEqual(ComposerDrawerSelection().kernelVerdict, .unknown)
         var open = ComposerDrawerSelection()
         open.kernelVerdict = .served
+        open.mediaLibraryVerdict = .served
         XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).kernelVerdict, .served)
+        XCTAssertEqual(ComposerDrawerSelection.stickers(keeping: open).mediaLibraryVerdict, .served)
+        XCTAssertEqual(ComposerDrawerSelection.emojis(keeping: open).mediaLibraryVerdict, .served)
     }
 
     /// Un seul onglet Meeshy : plus de jumeau « Fichiers ».

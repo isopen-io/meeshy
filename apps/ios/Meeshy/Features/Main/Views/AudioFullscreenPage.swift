@@ -620,7 +620,7 @@ struct AudioFullscreenPage: View, Equatable {
     /// boutons sont NUS — leurs disques de verre, sans plaque derrière.
     private var actionRail: some View {
         FullscreenActionRail { actionButtons }
-            .mediaSaveFlow(saveCoordinator)
+            .mediaSaveFlow(saveCoordinator).environment(\.composerPanelTint, accent)
     }
 
     private var captionAndLanguages: some View {
