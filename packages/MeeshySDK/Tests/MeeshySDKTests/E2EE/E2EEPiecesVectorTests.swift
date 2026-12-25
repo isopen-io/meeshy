@@ -113,6 +113,11 @@ struct E2EEPiecesVectorTests {
         }
     }
 
+    @Test func aServedCountAboveTheCeiling_isBroughtBackToIt() {
+        let row = MeeshyMessageAttachment(isViewOnce: true, maxViewOnceCount: Int(Int32.max) + 1)
+        #expect(row.servedProtection.maxViewOnceCount == Int(Int32.max))
+    }
+
     @Test func anIntentWithNothingArmed_isStillSaid() {
         #expect(E2EEAttachmentProtection(MessageProtectionIntent.none) == E2EEAttachmentProtection(isViewOnce: false, isBlurred: false, effectFlags: 0))
     }

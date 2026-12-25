@@ -114,6 +114,11 @@ describe('la protection d’une pièce est l’union du scellé et de la ligne s
     expect(effectiveE2EEAttachmentProtection(sealed ?? undefined, served)).toEqual(expected);
   });
 
+  it('au-delà du plafond, un nombre servi s’y ramène', () => {
+    const served = { isViewOnce: true, maxViewOnceCount: 0x80000000 };
+    expect(effectiveE2EEAttachmentProtection(undefined, served).maxViewOnceCount).toBe(0x7fffffff);
+  });
+
   it('un message antérieur garde ses pièces, et leur protection est inconnue', () => {
     const { cases } = load('attachments.vectors.json');
     const [piece] = cases.find((c) => c.name === 'file-without-caption')!.object.attachments!;

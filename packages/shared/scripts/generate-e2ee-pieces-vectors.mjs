@@ -259,6 +259,7 @@ const unions = [
   { name: 'server-lowers-the-openings', sealed: TWICE, served: { isViewOnce: true, maxViewOnceCount: 1 }, expected: effective(true, true, 6, 1, true) },
   { name: 'served-openings-below-one', sealed: OPEN, served: { isViewOnce: true, maxViewOnceCount: 0 }, expected: effective(true, false, 4, 1, true) },
   { name: 'served-openings-negative', sealed: TWICE, served: { isViewOnce: true, maxViewOnceCount: -5 }, expected: effective(true, true, 6, 1, true) },
+  { name: 'served-openings-at-the-ceiling', sealed: OPEN, served: { isViewOnce: true, maxViewOnceCount: 2147483647 }, expected: effective(true, false, 4, 2147483647, true) },
   { name: 'bit-without-boolean', sealed: { ...OPEN, effectFlags: 6 }, served: OPEN, expected: effective(true, true, 6, 1, true) },
   { name: 'high-bit-stays-unsigned', sealed: { ...OPEN, effectFlags: 2147483648 }, served: { effectFlags: 1 }, expected: effective(false, false, 2147483649, null, true) },
   { name: 'older-sender-served-open', sealed: null, served: OPEN, expected: effective(false, false, 0, null, false) },

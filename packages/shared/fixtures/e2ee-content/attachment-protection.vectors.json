@@ -206,6 +206,25 @@
       }
     },
     {
+      "name": "served-openings-at-the-ceiling",
+      "sealed": {
+        "isViewOnce": false,
+        "isBlurred": false,
+        "effectFlags": 0
+      },
+      "served": {
+        "isViewOnce": true,
+        "maxViewOnceCount": 2147483647
+      },
+      "expected": {
+        "known": true,
+        "isViewOnce": true,
+        "isBlurred": false,
+        "effectFlags": 4,
+        "maxViewOnceCount": 2147483647
+      }
+    },
+    {
       "name": "bit-without-boolean",
       "sealed": {
         "isViewOnce": false,
