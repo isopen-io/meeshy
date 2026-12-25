@@ -23,6 +23,7 @@ from datetime import datetime
 import aiohttp
 
 from utils.audio_path_guard import guard_requested_audio_path
+from utils.media_input import UnreadableRecording, admit_recording, write_recording
 from utils.audio_url_guard import (
     AudioUrlRejected,
     GetAddrInfo,
@@ -193,8 +194,7 @@ class AudioFetcherService:
             output_path = self._generate_temp_filename(attachment_id, mime_type)
 
             # Écrire le fichier directement (pas de décodage nécessaire!)
-            with open(output_path, 'wb') as f:
-                f.write(audio_binary)
+            await asyncio.to_thread(write_recording, output_path, audio_binary)
 
             logger.debug(
                 f"[AudioFetcher] Binaire sauvegardé: {len(audio_binary)} bytes → {output_path}"
@@ -221,8 +221,7 @@ class AudioFetcherService:
             output_path = self._generate_temp_filename(attachment_id, mime_type)
 
             # Écrire le fichier
-            with open(output_path, 'wb') as f:
-                f.write(audio_data)
+            await asyncio.to_thread(write_recording, output_path, audio_data)
 
             logger.debug(
                 f"[AudioFetcher] Base64 décodé: {len(audio_data)} bytes → {output_path}"
@@ -294,8 +293,13 @@ class AudioFetcherService:
                     if total_size > MAX_DOWNLOAD_SIZE:
                         raise OverflowError("max download size")
                     f.write(chunk)
+            await asyncio.to_thread(admit_recording, output_path)
         except OverflowError:
             logger.error("[AudioFetcher] Téléchargement interrompu: taille max dépassée")
+            os.remove(output_path)
+            return None
+        except UnreadableRecording as refused:
+            logger.error(f"[AudioFetcher] Son refusé: {refused.reason}")
             os.remove(output_path)
             return None
         except BaseException:

@@ -25,6 +25,7 @@ import os from 'os';
 import path from 'path';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { runFfmpegReadingStderr } from './ffmpeg-run';
+import { mediaInput } from './media-input';
 import { timeMediaStage } from '../metrics/mediaStageMetrics';
 
 const logger = enhancedLogger.child({ module: 'audio-normalization' });
@@ -63,7 +64,7 @@ const finiteOrNull = (value: unknown): number | null => {
 
 function probeAudio(filePath: string): Promise<AudioProbe | null> {
   return new Promise((resolve) => {
-    const child = spawn('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,channels,bit_rate:format=bit_rate', '-of', 'json', filePath], { timeout: PROBE_TIMEOUT_MS });
+    const child = spawn('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,channels,bit_rate:format=bit_rate', '-of', 'json', ...mediaInput(filePath)], { timeout: PROBE_TIMEOUT_MS });
     const chunks: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk));
     child.on('error', () => resolve(null));
@@ -101,12 +102,12 @@ function loudnormReport(stderr: string): LoudnormReport | null {
 const LOUDNORM_TARGET = `I=${TARGET_LOUDNESS_LUFS}:TP=${TARGET_TRUE_PEAK_DB}:LRA=${TARGET_LOUDNESS_RANGE}`;
 
 async function measureLoudness(filePath: string): Promise<LoudnormReport | null> {
-  const stderr = await runFfmpegReadingStderr(['-hide_banner', '-nostats', '-i', filePath, '-map', '0:a:0', '-af', `loudnorm=${LOUDNORM_TARGET}:print_format=json`, '-f', 'null', '-']);
+  const stderr = await runFfmpegReadingStderr(['-hide_banner', '-nostats', ...mediaInput(filePath), '-map', '0:a:0', '-af', `loudnorm=${LOUDNORM_TARGET}:print_format=json`, '-f', 'null', '-']);
   return loudnormReport(stderr);
 }
 
 async function remux(input: string, output: string): Promise<number | null> {
-  await runFfmpegReadingStderr(['-v', 'error', '-i', input, '-map', '0:a:0', '-map_metadata', '-1', '-c:a', 'copy', '-movflags', '+faststart', '-f', NORMALIZED_AUDIO.ffmpegFormat, '-y', output]);
+  await runFfmpegReadingStderr(['-v', 'error', ...mediaInput(input), '-map', '0:a:0', '-map_metadata', '-1', '-c:a', 'copy', '-movflags', '+faststart', '-f', NORMALIZED_AUDIO.ffmpegFormat, '-y', output]);
   const report = await measureLoudness(output);
   return finiteOrNull(report?.input_i);
 }
@@ -119,7 +120,7 @@ async function transcode(input: string, output: string): Promise<number | null> 
     : [];
   const stderr = await runFfmpegReadingStderr([
     '-hide_banner', '-nostats',
-    '-i', input,
+    ...mediaInput(input),
     '-map', '0:a:0',
     '-map_metadata', '-1',
     ...filter,

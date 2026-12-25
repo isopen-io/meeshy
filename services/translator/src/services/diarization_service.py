@@ -18,6 +18,8 @@ from typing import Optional, List, Dict, Any, Tuple
 from dataclasses import dataclass
 from pathlib import Path
 
+from utils.media_input import media_input
+
 logger = logging.getLogger(__name__)
 
 # Patch huggingface_hub for pyannote compatibility
@@ -236,7 +238,7 @@ class DiarizationService:
 
         try:
             result = subprocess.run(
-                ['ffmpeg', '-i', audio_path, '-ar', '16000', '-ac', '1', '-y', wav_path],
+                ['ffmpeg', *media_input(audio_path), '-ar', '16000', '-ac', '1', '-y', wav_path],
                 capture_output=True,
                 timeout=30
             )

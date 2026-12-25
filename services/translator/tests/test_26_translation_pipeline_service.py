@@ -34,6 +34,8 @@ from dataclasses import dataclass
 # Add src directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
+from fixtures.real_recording import REAL_RECORDING
+
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -753,7 +755,7 @@ class TestTranslationPipelineServiceJobSubmission:
 
         await pipeline_service.initialize()
 
-        audio_base64 = base64.b64encode(b"fake_audio_data").decode('utf-8')
+        audio_base64 = base64.b64encode(REAL_RECORDING).decode('utf-8')
 
         job = await pipeline_service.submit_job(
             user_id="user_base64",
@@ -959,7 +961,7 @@ class TestTranslationPipelineServiceAudioInput:
 
         # Create a test audio file
         audio_path = Path(temp_audio_dir) / "test_audio.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         job = TranslationJob(
             id="job_path",
@@ -978,7 +980,7 @@ class TestTranslationPipelineServiceAudioInput:
         logger.info("Test 26.28: prepare_audio_input base64")
         from services.translation_pipeline_service import TranslationJob
 
-        audio_data = b"fake_audio_data"
+        audio_data = REAL_RECORDING
         audio_base64 = base64.b64encode(audio_data).decode('utf-8')
 
         job = TranslationJob(
@@ -1328,7 +1330,7 @@ class TestTranslationPipelineServiceTranslationStage:
 
         # Create test audio file
         audio_path = Path(temp_audio_dir) / "voice_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Mock the translation_stage.process_languages to return a result dict
         mock_translated_audio = MagicMock()
@@ -1383,7 +1385,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "no_voice_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         mock_translated_audio = MagicMock()
         mock_translated_audio.translated_text = "Hola mundo"
@@ -1430,7 +1432,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "same_lang_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # When source == target, process_languages is still called with the language.
         # The translation stage handles same-language cases internally.
@@ -1478,7 +1480,7 @@ class TestTranslationPipelineServiceTranslationStage:
         await pipeline_service.initialize()
 
         audio_path = Path(temp_audio_dir) / "error_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Make process_languages raise an exception
         pipeline_service.translation_stage.process_languages = AsyncMock(
@@ -1523,7 +1525,7 @@ class TestTranslationPipelineServiceSyncTranslation:
 
         # Create a test audio file
         audio_path = Path(temp_audio_dir) / "test_sync.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Submit a job via translate_sync but don't wait for completion
         # Just verify that job submission works correctly
@@ -1669,7 +1671,7 @@ class TestTranslationPipelineServiceWorkerLoop:
 
         # Create test audio file
         audio_path = Path(temp_audio_dir) / "worker_test.wav"
-        audio_path.write_bytes(b"fake_audio_data")
+        audio_path.write_bytes(REAL_RECORDING)
 
         # Submit a job
         job = await pipeline_service.submit_job(
