@@ -22,7 +22,6 @@
  */
 import {
   KERNEL_DESTROY_AT,
-  kernelAttemptPolicy,
   kernelAttemptsBeforeNextConsequence,
   kernelEmailOffersDestroy,
   kernelNextFailureDestroys,
@@ -65,6 +64,7 @@ import {
 import { announceErasedOrLater } from './kernel-erasure-notice';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
+import { countFailedAttempt } from './kernel-failed-attempt';
 import type { KernelEventType } from './kernel-journal';
 import { KERNEL_VAULT_QUOTA } from './kernel-quota';
 import {
@@ -647,15 +647,10 @@ export class KernelVaultService {
   ): Promise<KernelUnlockFailure> {
     const now = this.now();
     const epoch = await this.currentEpoch(userId);
-    const count = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
-      where: { vaultId, pendingLoginId: loginId },
-      data: { consecutiveFailures: { increment: 1 }, lastFailureAt: now, ...NO_PENDING_ATTEMPT },
-    }));
-    const ledger = await this.ledgerFor(vaultId);
-    if (count !== 1) return this.failureView(ledger, false);
-
-    const failures: number = ledger.consecutiveFailures;
-    const outcome = kernelAttemptPolicy(failures, this.destroyAt);
+    await this.ledgerFor(vaultId);
+    const counted = await countFailedAttempt(this.prisma, { vaultId, loginId, now, destroyAt: this.destroyAt });
+    if (!counted) return this.failureView(await this.ledgerFor(vaultId), false);
+    const { failures, outcome, lockedUntil } = counted;
     await this.effects.recordSecurityEvent({
       userId,
       eventType: 'KERNEL_UNLOCK_FAILED',
@@ -671,10 +666,7 @@ export class KernelVaultService {
       return { consecutiveFailures: failures, lockedUntil: null, destroyed: true, attemptsBeforeNextConsequence: 0, nextFailureDestroys: false };
     }
 
-    let lockedUntil: Date | null = null;
-    if (outcome.lockForMs > 0) {
-      lockedUntil = new Date(now.getTime() + outcome.lockForMs);
-      await this.prisma.kernelAttemptLedger.updateMany({ where: { vaultId }, data: { lockedUntil } });
+    if (lockedUntil) {
       await this.prisma.kernelSession.deleteMany({ where: { vaultId } });
       const vault = await this.prisma.kernelVault.findUnique({ where: { userId } });
       this.effects.emitState(userId, 'locked', vault?.epoch ?? 0);
@@ -691,7 +683,7 @@ export class KernelVaultService {
         userId, vaultId, email: outcome.email, consecutiveFailures: failures, lockedUntil, destroyAt: this.destroyAt, context, destroyToken, at: now,
       });
     }
-    return this.failureView({ ...ledger, lockedUntil: lockedUntil ?? ledger.lockedUntil }, false);
+    return this.failureView({ consecutiveFailures: failures, lockedUntil }, false);
   }
 
   private failureView(ledger: { consecutiveFailures: number; lockedUntil: Date | null }, destroyed: boolean): KernelUnlockFailure {

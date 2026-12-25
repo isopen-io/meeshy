@@ -33,9 +33,10 @@ function harness() {
   const states: string[] = [];
   const origins: Array<string | undefined> = [];
   const removed: string[] = [];
+  let onEvent: (eventType: string) => Promise<void> = async () => {};
   const effects: KernelSideEffects = {
     async sendAlert(r) { alerts.push(r); },
-    async recordSecurityEvent(e) { events.push(e.eventType); },
+    async recordSecurityEvent(e) { events.push(e.eventType); await onEvent(e.eventType); },
     emitState(_u, reason, _epoch, origin) { states.push(reason); origins.push(origin); },
     async removeBlobs(keys) { removed.push(...keys); },
   };
@@ -68,7 +69,7 @@ function harness() {
     return 'grant' in result ? { ok: true as const, grant: result.grant, exportKey: done.exportKey } : { ok: false as const, failure: result.failure };
   }
 
-  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt };
+  return { prisma, service, alerts, events, states, origins, removed, advance, create, attempt, onEvent: (hook: typeof onEvent) => { onEvent = hook; } };
 }
 
 describe('KernelVaultService — création et ouverture', () => {
@@ -126,6 +127,23 @@ describe('KernelVaultService — l’échelle 3 / 5 / 7 / 10', () => {
     await expect(h.attempt('483920')).rejects.toMatchObject({ code: 'LOCKED' });
     h.advance(HOUR);
     expect((await h.attempt('483920')).ok).toBe(true);
+  });
+
+  it('la pause est posée avec l’échec : aucun essai ne passe avant elle, même si la suite échoue (#21491)', async () => {
+    const h = harness();
+    await h.create('483920');
+    await h.attempt('bad0'); await h.attempt('bad1');
+    const slipped: unknown[] = [];
+    h.onEvent(async (eventType) => {
+      if (eventType !== 'KERNEL_UNLOCK_FAILED') return;
+      const start = opaque.client.startLogin({ password: '483920' });
+      await h.service.startUnlock(USER, 'VAULT', start.startLoginRequest, null).then((r) => slipped.push(r), (error) => expect(error).toMatchObject({ code: 'LOCKED' }));
+      throw new Error('journal indisponible');
+    });
+    await expect(h.attempt('bad2')).rejects.toThrow('journal indisponible');
+    expect(slipped).toEqual([]);
+    h.onEvent(async () => {});
+    await expect(h.attempt('483920')).rejects.toMatchObject({ code: 'LOCKED' });
   });
 
   it('suit toute l’échelle jusqu’à la destruction au 10e échec, en 157 h au minimum', async () => {
