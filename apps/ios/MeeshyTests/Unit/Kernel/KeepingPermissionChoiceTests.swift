@@ -113,6 +113,28 @@ final class KeepingPermissionChoiceTests: XCTestCase {
         XCTAssertFalse(permission.isAllowed("p1", served: true))
     }
 
+    /// L'écran qui part pendant l'écriture n'annule que son attente : l'état affiché reste celui de la passerelle.
+    func test_set_whenItsScreenGoesAway_keepsWhatTheGatewayWrote() async {
+        let service = MockPostService()
+        let (answer, giveAnswer) = AsyncStream<Void>.makeStream()
+        let (sent, send) = AsyncStream<Void>.makeStream()
+        service.beforeSetAllowKeepingAnswers = { _ in
+            send.finish()
+            for await _ in answer {}
+            XCTAssertFalse(Task.isCancelled, "l'écriture survit à l'écran")
+        }
+        service.setAllowKeepingResult = .success(true)
+        let permission = KeepingPermission(service: service, refused: { XCTFail("aucun refus") })
+
+        let screen = Task { await permission.set(false, on: "p1") }
+        for await _ in sent {}
+        screen.cancel()
+        giveAnswer.finish()
+        await screen.value
+
+        XCTAssertTrue(permission.isAllowed("p1", served: true), "« interdit » ne reste pas affiché quand la passerelle permet")
+    }
+
     /// Le dernier geste refusé rend ce que la passerelle avait ÉCRIT, pas ce qui avait seulement été touché.
     func test_set_twice_whenBothAreRefused_putsTheServedStateBack_andSaysItOnce() async {
         let service = MockPostService()
