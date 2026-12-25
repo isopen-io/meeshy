@@ -43,11 +43,14 @@ extension KernelBackgroundKeep {
                 }
             } else {
                 let end = await depositor.deposit(batch.items, under: pin, for: account) { self?.released($0) }
-                var rest = Array(batch.items.dropFirst(end.kept))
+                var rest = Array(batch.items.dropFirst(end.kept + end.refused.count))
                 if !rest.isEmpty { rest[0].mayBeKept = end.isUnsure }
                 ending = { keeper in
-                    guard let error = end.error else { return keeper.announce(batch.items, rest: [], reason: "") }
-                    keeper.stopped(batch, rest: rest, by: error)
+                    var left = batch
+                    left.items = keeper.refuse(end.refused, in: batch.items)
+                    guard !left.items.isEmpty else { return }
+                    guard let error = end.error else { return keeper.announce(left.items, rest: [], reason: "") }
+                    keeper.stopped(left, rest: rest, by: error)
                 }
             }
             lease.end()

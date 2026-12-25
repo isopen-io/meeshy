@@ -393,8 +393,10 @@ final class MediaSaveCoordinator: ObservableObject {
     }
 
     /// **#22821 : le RENDU d'une œuvre composée**, jamais ses fichiers. `render` en fait un fichier temporaire
-    /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue.
-    func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?, discard: (URL) -> Void) async {
+    /// que Meeshy possède ; il est lu en mémoire et `discard` l'efface, quelle que soit l'issue. `permits` se relit
+    /// au moment de sceller.
+    func keepInKernel(rendering render: () async -> URL?, provenance: KernelProvenance?,
+                      permits: (@MainActor @Sendable () async -> Bool)? = nil, discard: (URL) -> Void) async {
         guard !isProcessing, kernelBatch == nil, mayLeave(nil) else { return }
         let owner = account()
         lastOutcome = nil
@@ -413,6 +415,7 @@ final class MediaSaveCoordinator: ObservableObject {
             return
         }
         incoming.provenance = provenance
+        incoming.permits = permits
         await routeKernelBatch(KernelKeepBatch(items: [incoming], owner: owner))
     }
 

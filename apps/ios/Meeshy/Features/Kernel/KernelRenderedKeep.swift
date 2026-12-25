@@ -50,11 +50,13 @@ extension StoryKernelKeep {
 }
 
 /// **Garder le rendu** : le chemin de « Enregistrer », jusqu'au fichier temporaire que Meeshy possède ; il est
-/// lu en mémoire puis effacé. La permission affichée peut venir d'un cache : la publication se relit juste avant de
-/// garder, et une permission retirée ou illisible ferme (#22821).
+/// lu en mémoire puis effacé. La permission affichée peut venir d'un cache : la publication se relit une fois rendue, puis
+/// juste avant de sceller, et une permission retirée ou illisible ferme (#22821).
 @MainActor
 enum KernelRenderedKeep {
-    typealias Reread = @MainActor (String) async throws -> APIPost
+    typealias Reread = @MainActor @Sendable (String) async throws -> APIPost
+
+    typealias Permission = @MainActor @Sendable () async -> Bool
 
     static let served: Reread = { try await PostService.shared.getPost(postId: $0) }
 
@@ -64,40 +66,44 @@ enum KernelRenderedKeep {
     }
 
     static func keep(_ post: FeedPost, coordinator: MediaSaveCoordinator, service: StoryPhotoSaveService = .shared,
-                     reread: Reread = KernelRenderedKeep.served) async {
+                     reread: @escaping Reread = KernelRenderedKeep.served) async {
         guard offers(post, mayLeave: coordinator.mayLeave(nil)), let work = post.renderedKeepWork else { return }
+        let postId = post.id, workId = work.id
+        let permits: Permission = {
+            guard let served = try? await reread(postId) else { return false }
+            return served.toFeedPost(preferredLanguages: []).renderedKeepWork?.id == workId
+        }
         await coordinator.keepInKernel(rendering: {
-            await permitted(await service.renderSceneFile(of: work), service: service) {
-                try await reread(post.id).toFeedPost(preferredLanguages: []).renderedKeepWork?.id == work.id
-            }
+            await permitted(await service.renderSceneFile(of: work), service: service, permits: permits)
         },
-                                       provenance: work.kernelProvenance, discard: { service.discardRendered($0) })
+                                       provenance: work.kernelProvenance, permits: permits, discard: { service.discardRendered($0) })
     }
 
     static func keep(_ offer: StoryKernelOffer, coordinator: MediaSaveCoordinator,
-                     service: StoryPhotoSaveService = .shared, reread: Reread = KernelRenderedKeep.served) async {
+                     service: StoryPhotoSaveService = .shared, reread: @escaping Reread = KernelRenderedKeep.served) async {
         switch offer {
         case .files(let requests):
             await coordinator.keepInKernel(requests, source: .publication)
         case .rendered(let story, let author, let provenance):
+            let permits: Permission = {
+                guard let post = try? await reread(story.id) else { return false }
+                var current = story
+                current.allowKeeping = post.allowKeeping
+                current.sourceAllowKeeping = post.repostOf?.allowKeeping
+                current.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true
+                return StoryKernelKeep.allowsRendered(current)
+            }
             await coordinator.keepInKernel(rendering: {
-                await permitted(await service.renderStoryFile(of: story, author: author), service: service) {
-                    var current = story
-                    let post = try await reread(story.id)
-                    current.allowKeeping = post.allowKeeping
-                    current.sourceAllowKeeping = post.repostOf?.allowKeeping
-                    current.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true
-                    return StoryKernelKeep.allowsRendered(current)
-                }
+                await permitted(await service.renderStoryFile(of: story, author: author), service: service, permits: permits)
             },
-                                           provenance: provenance, discard: { service.discardRendered($0) })
+                                           provenance: provenance, permits: permits, discard: { service.discardRendered($0) })
         }
     }
 
     /// Le rendu, si la publication relue le permet encore ; sinon il s'efface et rien n'est gardé.
-    private static func permitted(_ file: URL?, service: StoryPhotoSaveService, isAllowed: () async throws -> Bool) async -> URL? {
+    private static func permitted(_ file: URL?, service: StoryPhotoSaveService, permits: Permission) async -> URL? {
         guard let file else { return nil }
-        guard (try? await isAllowed()) == true else {
+        guard await permits() else {
             service.discardRendered(file)
             return nil
         }
