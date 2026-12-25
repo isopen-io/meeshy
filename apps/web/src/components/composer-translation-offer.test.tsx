@@ -7,13 +7,19 @@ import type { DeviceTranslationCapability } from '@meeshy/shared/utils/message-a
 import { conversationQueryKey } from '@/lib/api/conversations';
 import { message, minutesAgo, translation } from '@/lib/api/fixtures-base';
 import { APP_PREFERENCES_QUERY_KEY } from '@/lib/api/me-keys';
+import { apiDeps } from '@/lib/api/deps';
+import type { HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { Conversation, Message } from '@/lib/api/types';
 import { conversationStore } from '@/lib/conversation-store';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { loadPollCatalog } from '@/lib/i18n-poll-catalog';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
+import { pollComposeSourceStore } from '@/lib/polls/poll-compose-source';
 import { clearTranslationChoices } from '@/lib/translation/choices';
 import { conversationOfferStorageKey } from '@/lib/translation/conversation-offer-memory';
 import type { ComposerFoldMemory } from '@/lib/view/composer-fold-memory';
+import type { MessageEditState } from '@/lib/view/use-message-edit';
 import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 import { useThreadTranslation } from '@/lib/view/use-thread-translation';
 import { createActMounter } from '@/test-support/act-mount';
@@ -21,6 +27,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 
 import { Composer } from './composer';
+import { MessageEditDock } from './message-edit-composer';
 import { ThreadComposerFold } from './thread-composer-fold';
 
 /**
@@ -35,7 +42,7 @@ const VIEWER = 'u-offre';
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadTranslationSheetCatalog('fr'), import('./composer-translation-offer'), import('./composer-emoji-rail'), import('@/lib/translation/conversation-offer-live')]);
+  await Promise.all([loadTranslationSheetCatalog('fr'), loadMessagePiecesCatalog('fr'), import('./composer-translation-offer'), import('./composer-emoji-rail'), import('@/lib/translation/conversation-offer-live')]);
 });
 const conversation = (over: Record<string, unknown> = {}): Conversation => ({ id: 'c-o', type: 'group', encryptionMode: null, userPreferences: [], ...over }) as unknown as Conversation;
 beforeEach(() => {
@@ -61,29 +68,32 @@ const said = (id: string, senderId: string, minutes: number): Message =>
 const MESSAGES = [said('a-1', 'u-ana', 9), said('moi-1', VIEWER, 8), said('b-1', 'u-ana', 7), said('b-2', 'u-ana', 6), said('moi-2', VIEWER, 5), said('c-1', 'u-ana', 4)];
 const find = (id: string): Message => MESSAGES.find((candidate) => candidate.id === id) as Message;
 
-type Bench = { readonly viewerId?: string; readonly hasAccount?: boolean; readonly device?: DeviceTranslationCapability; readonly folded?: boolean };
-type Shown = { translate: (id: string, language?: string) => Promise<void> };
+type Bench = { readonly viewerId?: string; readonly hasAccount?: boolean; readonly device?: DeviceTranslationCapability; readonly folded?: boolean; readonly editing?: boolean };
+type Shown = { translate: (ids: readonly string[], language?: string) => Promise<void> };
 
-async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAccount = true, device = 'unavailable', folded = false }: Bench = {}) {
+async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAccount = true, device = 'unavailable', folded = false, editing = false }: Bench = {}) {
   const shown = {} as Shown;
   const sent: string[] = [];
   const memory: ComposerFoldMemory = { isFolded: () => folded, remember: () => {} };
   const onSend = ({ text }: { readonly text: string }) => void sent.push(text);
   const probe = async () => device;
+  const edit = { editing: editing ? { messageId: 'moi-1', original: 'Hola' } : null, cancel: () => {}, submit: () => {} } as unknown as MessageEditState;
   function Thread() {
     const { data } = useQuery<Conversation>({ queryKey: conversationQueryKey('c-o'), queryFn: skipToken });
     const languages = useThreadDisplayLanguages(data);
     const { host, conversationOffer } = useThreadTranslation({ conversationId: 'c-o', conversation: data, messages: MESSAGES, viewerId, hasAccount, probe });
-    shown.translate = (id, language = 'fr') =>
+    shown.translate = (ids, language = 'fr') =>
       act(async () => {
-        host.show(find(id), language);
+        ids.forEach((id) => host.show(find(id), language));
         await new Promise((resolve) => setTimeout(resolve, 5));
       });
     return (
       <>
         <p data-behind>{languages.includes('fr') ? 'français' : 'original'}</p>
         <ThreadComposerFold spec={{ conversationId: 'c-o', memory }}>
-          <Composer onSend={onSend} translationOffer={conversationOffer} />
+          <MessageEditDock edit={edit}>
+            <Composer onSend={onSend} translationOffer={conversationOffer} />
+          </MessageEditDock>
         </ThreadComposerFold>
       </>
     );
@@ -102,7 +112,7 @@ async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAc
       field().value = text;
       field().dispatchEvent(new window.Event('input', { bubbles: true }));
     });
-  return { host, band, press, type, field, sent, viewerId, translate: (id: string, language?: string) => shown.translate(id, language), behind: () => host.querySelector('[data-behind]')?.textContent };
+  return { host, band, press, type, field, sent, viewerId, translate: (id: string, language?: string) => shown.translate([id], language), translateAtOnce: (...ids: readonly string[]) => shown.translate(ids), behind: () => host.querySelector('[data-behind]')?.textContent };
 }
 const afterTwoSuites = async (bench: Bench = {}) => {
   const thread = await openThread(bench);
@@ -157,6 +167,25 @@ describe('quand l’offre paraît', () => {
   });
 });
 
+describe('avant que l’offre soit chargée', () => {
+  test('un fil que personne ne traduit n’en porte rien', async () => {
+    const { host } = await openThread();
+    expect(host.querySelector('[data-translation-offer-voice]')).toBeNull();
+  });
+
+  test('deux suites traduites pendant le chargement comptent toutes les deux', async () => {
+    const thread = await openThread();
+    await thread.translateAtOnce('a-1', 'b-1');
+    expect(thread.band()).not.toBeNull();
+  });
+
+  test('un message en cours de modification cache la barre : elle n’est pas consommée', async () => {
+    const { viewerId, band } = await afterTwoSuites({ editing: true });
+    expect(band()).toBeNull();
+    expect(localStorage.getItem(conversationOfferStorageKey(`u_${viewerId}`))).toBeNull();
+  });
+});
+
 describe('Activer, puis Annuler', () => {
   test('Activer traduit aussitôt le fil et le confirme ; Annuler remet le réglage général', async () => {
     const thread = await afterTwoSuites();
@@ -199,6 +228,38 @@ describe('une fois, sans insister', () => {
     expect(thread.band()).toBeNull();
   });
 
+  test('envoyer un sondage la retire', async () => {
+    const deps = apiDeps as { transport: HttpTransport };
+    const real = deps.transport;
+    const poll = { pollId: 'p', messageId: 'm-p', conversationId: 'c-o', question: 'Où ?', multipleChoice: false, anonymous: false, closesAt: null, closedAt: null, totalVoters: 0, options: [], myOptionIds: [] };
+    deps.transport = { request: async () => ({ ok: true, data: { message: { id: 'm-p' }, poll } }) } as unknown as HttpTransport;
+    try {
+      await Promise.all([loadPollCatalog('fr'), import('./composer-tray'), import('./composer-attachment-panel'), import('./poll-compose-sheet')]);
+      pollComposeSourceStore.setState({ conversationId: 'c-o' });
+      const thread = await afterTwoSuites();
+      const click = (selector: string) =>
+        act(async () => {
+          document.querySelector<HTMLElement>(selector)?.click();
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        });
+      await click('[data-composer-attach-glyph]');
+      await click('[data-composer-source="poll"]');
+      for (const [name, value] of [['question', 'Où ?'], ['option="0"', 'Ici'], ['option="1"', 'Là']] as const)
+        await act(async () => {
+          const input = document.querySelector<HTMLInputElement>(`[data-poll-compose-${name}]`) as HTMLInputElement;
+          input.value = value;
+          input.dispatchEvent(new window.Event('input', { bubbles: true }));
+        });
+      expect(thread.band()).not.toBeNull();
+      await click('[data-poll-compose-send]');
+      expect(document.querySelector('[data-poll-compose]')).toBeNull();
+      expect(thread.band()).toBeNull();
+    } finally {
+      deps.transport = real;
+      pollComposeSourceStore.setState({ conversationId: null });
+    }
+  });
+
   test('la fermer la retire, et le fil rouvert ne la remontre plus au même compte', async () => {
     const thread = await afterTwoSuites();
     expect(thread.band()?.querySelector('[data-translation-offer-close]')?.getAttribute('aria-label')).toBe('Fermer');
@@ -225,11 +286,11 @@ describe('sa place, et sa voix', () => {
 
   test('elle s’annonce poliment dans une région née avant elle, et ne prend pas le focus', async () => {
     const thread = await openThread();
+    await thread.translate('a-1');
     const region = thread.host.querySelector<HTMLElement>('[data-translation-offer-voice]');
     expect([region?.getAttribute('role'), region?.textContent]).toEqual(['status', '']);
     expect(region?.closest('.relative')).not.toBeNull();
     const focused = document.activeElement;
-    await thread.translate('a-1');
     await thread.translate('b-1');
     expect(region?.textContent).toBe('Toujours traduire cette conversation');
     expect(document.activeElement).toBe(focused);
