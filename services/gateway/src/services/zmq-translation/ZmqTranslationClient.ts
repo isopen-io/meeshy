@@ -171,7 +171,9 @@ export class ZmqTranslationClient extends EventEmitter {
   /**
    * Registers a timeout for a pending ZMQ request.
    *
-   * Default behavior: 30s timeout + up to 3 retries with the SAME taskId.
+   * Default behavior: 30s timeout + up to 4 retries with the SAME taskId. A
+   * silent translator is not sent another copy: the PUSH socket still holds the
+   * last one, and its queue is bounded. The attempt counts all the same.
    *
    * When `retryEnabled` is false (long voice pipelines), the function arms a
    * single long "deadman" timeout (`timeoutMs`) with no retry: the translator
@@ -196,7 +198,7 @@ export class ZmqTranslationClient extends EventEmitter {
     const retryEnabled = opts.retryEnabled !== false;
     const timeoutMs = opts.timeoutMs ?? ZMQ_REQUEST_TIMEOUT_MS;
 
-    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages) => {
+    this.requestSender.registerTimeout(taskId, timeoutMs, async (pendingLanguages, keepPending) => {
       if (!retryEnabled) {
         logger.error(`❌ ZMQ deadman timeout (${Math.round(timeoutMs / 1000)}s) for taskId=${taskId}, giving up (retry disabled by caller)`);
         this._forgetRequest(taskId);
@@ -208,9 +210,11 @@ export class ZmqTranslationClient extends EventEmitter {
       const retries = this.retryCount.get(taskId) ?? 0;
 
       if (retries < ZMQ_MAX_RETRIES) {
-        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), retrying with same taskId...`);
+        const isSilent = this.pulse.isSilent();
+        logger.warn(`⏱️ ZMQ timeout for taskId=${taskId} (attempt ${retries + 1}/${ZMQ_MAX_RETRIES + 1}), ${isSilent ? 'translator silent, last copy still queued' : 'retrying with same taskId'}...`);
         try {
-          await resend(taskId, pendingLanguages);
+          if (isSilent) keepPending();
+          else await resend(taskId, pendingLanguages);
           this.retryCount.set(taskId, retries + 1);
           this._registerRequestTimeout(taskId, errorEventName, errorEvent, resend, opts);
         } catch (err) {
