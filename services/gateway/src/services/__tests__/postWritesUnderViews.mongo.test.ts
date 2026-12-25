@@ -69,17 +69,20 @@ describeWithMongod('les écritures d’une publication regardée', () => {
     expect((await prisma.post.findUniqueOrThrow({ where: { id: post.id } })).content).toBe('Après');
   }, 60_000);
 
-  it('les langues d’une audience sont celles des conversations de l’auteur, et d’aucune autre', async () => {
-    const [author, spaniard, stranger] = [await account('auteur'), await account('espagnole'), await account('etrangere')];
+  it('les langues d’une audience sont celles des membres présents aux conversations de l’auteur, et d’aucune autre', async () => {
+    const [author, spaniard, stranger, former] =
+      [await account('auteur'), await account('espagnole'), await account('etrangere'), await account('partie')];
+    await prisma.user.update({ where: { id: former.id }, data: { systemLanguage: 'it' } });
     await prisma.user.update({ where: { id: spaniard.id }, data: { systemLanguage: 'es' } });
     await prisma.user.update({ where: { id: stranger.id }, data: { systemLanguage: 'de' } });
-    const seat = (conversationId: string, userId: string) =>
-      prisma.participant.create({ data: { conversationId, userId, type: 'user', displayName: userId, permissions: {} } });
-    const [ours, theirs] = [
-      await prisma.conversation.create({ data: { identifier: 'ours', type: 'group' } }),
-      await prisma.conversation.create({ data: { identifier: 'theirs', type: 'group' } }),
-    ];
-    await Promise.all([seat(ours.id, author.id), seat(ours.id, spaniard.id), seat(theirs.id, stranger.id)]);
+    const seat = (conversationId: string, userId: string, isActive = true) =>
+      prisma.participant.create({ data: { conversationId, userId, type: 'user', displayName: userId, permissions: {}, isActive } });
+    const [ours, theirs, left] = await Promise.all(
+      ['ours', 'theirs', 'left'].map((identifier) => prisma.conversation.create({ data: { identifier, type: 'group' } })));
+    await Promise.all([
+      seat(ours.id, author.id), seat(ours.id, spaniard.id), seat(ours.id, former.id, false),
+      seat(theirs.id, stranger.id), seat(left.id, author.id, false), seat(left.id, stranger.id),
+    ]);
     const languagesFor = (service as unknown as { resolveAudienceTargetLanguages: (id: string) => Promise<string[]> });
 
     expect(await languagesFor.resolveAudienceTargetLanguages(author.id)).toEqual(['es']);

@@ -16,16 +16,12 @@ import { batteryContextReaderOf } from './batteryContext';
 import { batteryPusherOf } from './batteryPush';
 import type { BatteryAskDeps } from './batteryAsk';
 import { batteryAskNotifierOf } from './batteryAskPush';
+import { memberSetsOf, type SetClient } from './batteryMemberSets';
 import type { BatteryPullDeps } from './batteryPull';
 import { refreshBatteryReaders, type BatteryPushPair, type BatteryRelayDeps } from './batteryRelay';
 import type { BatteryCache } from './batteryStore';
 import { sharedBatteryGrantsAmong } from '../sharedLocation/sharedLocationBattery';
 import { lazySharedLocationCache } from '../sharedLocation/sharedLocationLazyCache';
-
-/** Sans Redis (développement, panne), l'ensemble des émetteurs surveillés vit dans le processus. */
-const localSets = new Map<string, Set<string>>();
-
-type SetClient = { sadd(key: string, member: string): Promise<unknown>; srem(key: string, member: string): Promise<unknown>; smembers(key: string): Promise<string[]> };
 
 const nativeSets = (): SetClient | null => {
   const store = getCacheStore() as Partial<ReturnType<typeof getCacheStore>>;
@@ -38,20 +34,7 @@ const lazyCache: BatteryCache = {
   set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds),
   del: (key) => getCacheStore().del(key),
   setnx: (key, value, ttlSeconds) => getCacheStore().setnx(key, value, ttlSeconds),
-  addMember: async (key, member) => {
-    const redis = nativeSets();
-    if (redis === null) localSets.set(key, new Set([...(localSets.get(key) ?? []), member]));
-    else await redis.sadd(key, member);
-  },
-  removeMember: async (key, member) => {
-    const redis = nativeSets();
-    if (redis === null) localSets.get(key)?.delete(member);
-    else await redis.srem(key, member);
-  },
-  members: async (key) => {
-    const redis = nativeSets();
-    return redis === null ? [...(localSets.get(key) ?? [])] : redis.smembers(key);
-  },
+  ...memberSetsOf(nativeSets),
 };
 
 const MOBILE_PLATFORMS: ReadonlySet<string> = new Set(['ios', 'android']);

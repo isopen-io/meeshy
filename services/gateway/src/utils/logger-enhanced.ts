@@ -37,35 +37,41 @@ function hashPII(value: string): string {
 }
 
 const CIRCULAR = '[circulaire]';
+const TRUNCATED = '[tronqué]';
 
-type Ancestors = ReadonlySet<object>;
+/** Ce qu'une ligne décrit au plus : des objets qui se citent tous entre eux se relisent une fois par chemin. */
+const MAX_OBJECTS_PER_LINE = 5_000;
+
+type Walk = { readonly ancestors: ReadonlySet<object>; readonly visits: { count: number } };
 
 /**
  * Une `Error` n'a aucune propriété énumérable : parcourue par `Object.entries`
  * elle s'écrit `{}`, et la ligne qui devait nommer la panne se tait (#26451).
  */
-function describeError(error: Error, ancestors: Ancestors): Record<string, unknown> {
+function describeError(error: Error, walk: Walk): Record<string, unknown> {
   const { name, message, stack, cause, code } = error as Error & { cause?: unknown; code?: unknown };
   return {
     name,
     message,
     stack,
     ...(typeof code === 'string' || typeof code === 'number' ? { code } : {}),
-    ...(cause !== undefined ? { cause: redactValue(cause, ancestors) } : {}),
+    ...(cause !== undefined ? { cause: redactValue(cause, walk) } : {}),
   };
 }
 
-function redactField(key: string, value: unknown, ancestors: Ancestors): unknown {
-  if (!PII_FIELDS.includes(key) || value === null || value === undefined) return redactValue(value, ancestors);
+function redactField(key: string, value: unknown, walk: Walk): unknown {
+  if (!PII_FIELDS.includes(key) || value === null || value === undefined) return redactValue(value, walk);
   return typeof value === 'string' ? `${value.substring(0, 4)}...${hashPII(value)}` : '[redacted]';
 }
 
-function redactValue(value: unknown, ancestors: Ancestors): unknown {
+function redactValue(value: unknown, walk: Walk): unknown {
   if (typeof value !== 'object' || value === null || value instanceof Date) return value;
   if (Buffer.isBuffer(value)) return `[Buffer ${value.length} o]`;
-  if (ancestors.has(value)) return CIRCULAR;
+  if (walk.ancestors.has(value)) return CIRCULAR;
+  if (walk.visits.count >= MAX_OBJECTS_PER_LINE) return TRUNCATED;
+  walk.visits.count += 1;
 
-  const within = new Set(ancestors).add(value);
+  const within: Walk = { ancestors: new Set(walk.ancestors).add(value), visits: walk.visits };
   if (value instanceof Error) return describeError(value, within);
   if (Array.isArray(value)) return value.map((item) => redactValue(item, within));
   if (value instanceof Set) return [...value].map((item) => redactValue(item, within));
@@ -79,10 +85,10 @@ function redactValue(value: unknown, ancestors: Ancestors): unknown {
 
 /**
  * Le contexte d'une ligne de journal, données personnelles masquées. Ne lève
- * jamais sur un cycle : un journal n'emporte pas l'appelant.
+ * jamais sur un cycle, et son coût est borné : un journal n'emporte pas l'appelant.
  */
 export function redactPII(obj: any): any {
-  return redactValue(obj, new Set());
+  return redactValue(obj, { ancestors: new Set(), visits: { count: 0 } });
 }
 
 /**

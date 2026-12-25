@@ -323,6 +323,18 @@ describe('CallEventsHandler — restart / disconnect resilience', () => {
       expect(mockLeaveCall).toHaveBeenCalled();
     });
 
+    it('une grappe muette ne prouve pas une absence : la grâce se prolonge, et le plafond tranche (#26465)', async () => {
+      const { handlers, io } = setupWithUserSocket({ userSocketsAtExpiry: [] });
+      Object.assign(io, { in: () => ({ fetchSockets: () => Promise.reject(new Error('Redis muet')), socketsLeave: () => undefined }) });
+
+      await handlers['disconnect']();
+      await jest.advanceTimersByTimeAsync(GRACE_MS + 100);
+      expect(mockLeaveCall).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(10 * 15_000);
+      expect(mockLeaveCall).toHaveBeenCalledTimes(1);
+    });
+
     it('still ends at the first expiry when the user has no socket at all', async () => {
       const { handlers } = setupWithUserSocket({ userSocketsAtExpiry: [] });
 

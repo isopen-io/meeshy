@@ -6,6 +6,7 @@ import {
   type QueuedMessagePayload,
 } from '@meeshy/shared/types/delivery-queue';
 import type { Redis } from 'ioredis';
+import { carriesMessageText } from '../socketio/queuedEventContract';
 import { normalizedEventType } from './deliveryQueueOrdering';
 
 /**
@@ -39,6 +40,22 @@ const identitiesKeyOf = (key: string): string =>
  */
 export function messageIndexKey(messageId: string): string {
   return `${DELIVERY_QUEUE_MESSAGE_INDEX_PREFIX}${messageId}`;
+}
+
+/**
+ * La marque d'un message détruit (#26458) : une prise rendue après sa destruction, par n'importe quelle passerelle, ne
+ * ramène pas son texte. Une prise vit au plus le temps d'un rejeu ; dix minutes le dépassent largement.
+ */
+const DESTROYED_MARK_TTL_SECONDS = 600;
+const destroyedKeyOf = (messageId: string): string => `delivery:destroyed:${messageId}`;
+
+/** Marque le message détruit, PUIS rend les comptes dont la file peut le porter. */
+export async function markDestroyed(redis: Redis, messageId: string): Promise<string[]> {
+  const [, holders] = await Promise.all([
+    redis.set(destroyedKeyOf(messageId), '1', 'EX', DESTROYED_MARK_TTL_SECONDS),
+    redis.smembers(messageIndexKey(messageId)),
+  ]);
+  return holders;
 }
 
 // L'INDEX D'IDENTITÉS — ce qui rend le coût d'une mise en file indépendant de
@@ -247,7 +264,8 @@ return removed
 // L'index d'identités est jeté : la remise est rare, la mise en file suivante le
 // reconstruit.
 // KEYS[1] = queue key, KEYS[2] = identity index key, ARGV[1] = TTL, ARGV[2] = max entries per user,
-// ARGV[3..] = serialized entries, oldest first
+// ARGV[3..] = serialized entries, oldest first, KEYS[i] = la marque de destruction du message d'ARGV[i] ('' : une entrée
+// sans texte, qui revient toujours). La marque se lit DANS le script : la purge la pose avant de lire les files.
 const RESTORE_LUA = `
 ${IDENTITY_INDEX_LUA}
 local present = {}
@@ -259,7 +277,8 @@ local restored = 0
 local len = 0
 for i = #ARGV, 3, -1 do
   local identity = identityOf(ARGV[i])
-  if identity and not present[identity] then
+  local destroyed = KEYS[i] ~= '' and redis.call('EXISTS', KEYS[i]) == 1
+  if identity and not present[identity] and not destroyed then
     len = redis.call('LPUSH', KEYS[1], ARGV[i])
     restored = restored + 1
   end
@@ -298,8 +317,9 @@ export async function removeFromQueue(redis: Redis, key: string, raws: readonly 
 
 export function putBackInQueue(redis: Redis, userId: string, entries: readonly QueuedMessagePayload[]): Promise<unknown> {
   const key = queueKey(userId);
+  const marks = entries.map((entry) => (carriesMessageText(entry.eventType) ? destroyedKeyOf(entry.messageId) : ''));
   return redis.eval(
-    RESTORE_LUA, 2, key, identitiesKeyOf(key), String(DELIVERY_QUEUE_TTL_SECONDS), String(DELIVERY_QUEUE_MAX_PER_USER),
-    ...entries.map((entry) => JSON.stringify(entry)),
+    RESTORE_LUA, 2 + marks.length, key, identitiesKeyOf(key), ...marks,
+    String(DELIVERY_QUEUE_TTL_SECONDS), String(DELIVERY_QUEUE_MAX_PER_USER), ...entries.map((entry) => JSON.stringify(entry)),
   );
 }

@@ -21,6 +21,7 @@ import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
 import type { BatteryContextReader, BatteryReaderContext } from '../battery/batteryRelay';
 import { ACCOUNT_STATE_SELECT, isUsableAccount, type AccountState } from '../relations/usableAccount';
+import { sharedReads } from '../relations/sharedReads';
 import { phoneCallAllowedAmong, type PhoneCallDb } from './phoneCallAccess';
 import { clearPhoneCall, readPhoneCall, storePhoneCall, withPhoneCallLock, type PhoneCallCache, type StoredPhoneCall } from './phoneCallStore';
 
@@ -160,9 +161,10 @@ export async function reportPhoneCall(deps: PhoneCallRelayDeps, params: { readon
 
 /** Ce que `readerId` voit, à la connexion. La loi est jugée sur TOUS les candidats avant toute lecture d'état. */
 export async function phoneCallSnapshotFor(deps: PhoneCallRelayDeps, readerId: string): Promise<PhoneCallSnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await phoneCallAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
+  const allowed = await phoneCallAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
   const states = await Promise.all([...allowed].map(async (id) => servedNow(deps, id, await readPhoneCall(deps.cache, id))));
   return { items: states.filter((item): item is PhoneCallState => item !== null) };
 }

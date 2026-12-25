@@ -105,4 +105,19 @@ describe('un objet qui se référence lui-même', () => {
     const shared = { id: 'm1' };
     expect(redactPII({ first: shared, second: shared })).toEqual({ first: { id: 'm1' }, second: { id: 'm1' } });
   });
+
+  it('ne lit pas mille fois des objets qui se citent tous entre eux', () => {
+    const reads = { count: 0 };
+    const nodes = Array.from({ length: 9 }, () => ({}));
+    nodes.forEach((node, index) => nodes.forEach((other, peer) => {
+      if (peer !== index) Object.defineProperty(node, `n${peer}`, { enumerable: true, get: () => { reads.count += 1; return other; } });
+    }));
+    expect(JSON.stringify(redactPII({ nodes }))).toContain('[tronqué]');
+    expect(reads.count).toBeLessThan(50_000);
+  });
+
+  it('écrit en entier un long tableau ordinaire', () => {
+    const rows = Array.from({ length: 1_000 }, (_, index) => ({ id: index }));
+    expect(redactPII({ rows })).toEqual({ rows });
+  });
 });

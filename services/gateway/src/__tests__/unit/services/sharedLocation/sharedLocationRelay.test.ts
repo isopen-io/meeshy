@@ -134,6 +134,20 @@ describe('démarrer — chaque destinataire reçoit SA projection, et lui seul',
 });
 
 describe('mettre à jour et arrêter', () => {
+  it('un point est jugé avant et après l\'envoi, chaque jugement en DEUX lectures de comptes (l\'état et l\'âge ensemble, les blocages), sans rien changer à ce que chacun reçoit (#26479)', async () => {
+    const m = monde();
+    await demarrer(m);
+    m.emissions.length = 0;
+    m.lectures.comptes = 0;
+    m.avancer(60_000);
+    await updateSharedLocation(m.deps, EMETTEUR, PLUS_LOIN);
+
+    expect(m.lectures.comptes).toBe(4);
+    expect(m.vers(AMI).map((e) => e.data.latitude)).toEqual([48.8738]);
+    expect(m.vers(CONNAISSANCE)).toEqual([]);
+    expect(m.vers(BLOQUEUR)).toEqual([]);
+  });
+
   it('une mise à jour part à la précision de chacun, sans changer le terme', async () => {
     const m = monde();
     await demarrer(m);

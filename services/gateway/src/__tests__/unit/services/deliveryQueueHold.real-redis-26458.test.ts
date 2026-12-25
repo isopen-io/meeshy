@@ -138,6 +138,34 @@ describeWithRedisServer('la prise d\'un rejeu, sur un vrai Redis (#26458)', () =
     expect((await server.redis.lrange(KEY, 0, -1)).join('')).toContain('"eventType":"deleted"');
   });
 
+  it('un message détruit par une AUTRE passerelle pendant le vol ne revient pas ; sa suppression, si', async () => {
+    const holder = queueWith();
+    await holder.enqueue(READER, entry('m-1'));
+    await holder.enqueue(READER, entry('m-1', { eventType: 'deleted', payload: { messageId: 'm-1' } }));
+    await holder.enqueue(READER, entry('m-2'));
+    const hold = new ReplayHold();
+    await holder.drain(READER, hold);
+
+    await queueWith().purgeMessage('m-1');
+    await hold.returnToQueue();
+
+    expect(await storedIds()).toEqual(['m-1', 'm-2']);
+    expect((await server.redis.lrange(KEY, 0, -1)).join('')).toContain('"eventType":"deleted"');
+  });
+
+  it('une prise rendue PENDANT la destruction ne ramène pas le texte, ni dans Redis ni dans le tas', async () => {
+    const queue = queueWith(sealer(() => true));
+    await queue.enqueue(READER, entry('m-1'), { sealAtRest: true });
+    await queueWith().enqueue(READER, entry('m-2'));
+    const hold = new ReplayHold();
+    expect(await queue.drain(READER, hold)).toHaveLength(2);
+
+    await Promise.all([queue.purgeMessage('m-1'), queue.purgeMessage('m-2'), hold.returnToQueue()]);
+
+    expect(await storedIds()).toEqual([]);
+    expect(await queue.drain(READER)).toEqual([]);
+  });
+
   it('sans prise, un drain reste définitif', async () => {
     const queue = queueWith();
     await queue.enqueue(READER, entry('m-1'));

@@ -68,6 +68,7 @@ import { resolveCreatedPostGeo, geoColumnsWritten } from './location/createdPost
 import { geoAfterPlaceEdit } from './location/postOriginPosition';
 import { attachmentTranscriptionFromMobile } from './posts/mobile-transcription';
 import { parseAttachmentTranscription } from '@meeshy/shared/utils/attachment-validators';
+import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { detectContentLanguage } from '../utils/content-language';
 import { unclaimedContentLanguage } from './posts/unclaimedContentLanguage';
 import { translateStoryContent } from './posts/storyContentTranslation';
@@ -582,13 +583,13 @@ export class PostService {
     return [...new Set(canonical)].slice(0, 10);
   }
 
-  /** G3 — langues cibles réelles de l'audience de `authorId` (participants de
-   *  conversations communes). Partagée par les pipelines `content`
+  /** G3 — langues cibles réelles de l'audience de `authorId` (membres présents de
+   *  ses conversations). Partagée par les pipelines `content`
    *  (triggerStoryTextTranslation) et `textObjects`. */
   private async resolveAudienceTargetLanguages(authorId: string): Promise<string[]> {
-    const conversationIds = await conversationIdsWith(this.prisma, { userId: authorId });
+    const conversationIds = await conversationIdsWith(this.prisma, { userId: authorId, ...PARTICIPATION_VIVANTE });
     const contacts = await this.prisma.participant.findMany({
-      where: { conversationId: idAmong(conversationIds.slice(0, AUDIENCE_SAMPLE)), userId: { not: authorId } },
+      where: { conversationId: idAmong(conversationIds.slice(0, AUDIENCE_SAMPLE)), userId: { not: authorId }, ...PARTICIPATION_VIVANTE },
       select: { user: { select: { systemLanguage: true } } },
       take: AUDIENCE_SAMPLE,
     });

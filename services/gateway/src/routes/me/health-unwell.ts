@@ -5,6 +5,7 @@ import { ReachabilityBusyError } from '../../services/phoneReachability/phoneRea
 import { unwellRelayDepsOf } from '../../services/unwell/unwellDeps';
 import { clearUnwell, declareUnwell, withdrawUnwellConsent } from '../../services/unwell/unwellRelay';
 import { readUnwellConsentSettings, writeUnwellConsent } from '../../services/unwell/unwellSettings';
+import { ensureAlertResendSweep } from '../../socketio/handlers/AlertResendHandler';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendError, sendInternalError, sendSuccess } from '../../utils/response';
@@ -48,6 +49,7 @@ export default async function healthUnwellMeRoutes(fastify: FastifyInstance): Pr
     const parsed = unwellDeclareSchema.safeParse(request.body);
     if (!parsed.success) return sendBadRequest(reply, 'Déclaration illisible');
     try {
+      ensureAlertResendSweep({ prisma: fastify.prisma, io: relationIoOf(fastify) });
       const outcome = await declareUnwell(relayOf(), { userId: request.user!.userId });
       if (outcome.kind === 'consent-required') return sendError(reply, 403, 'Accord requis', { code: 'UNWELL_CONSENT_REQUIRED' });
       return sendSuccess(reply, { recorded: outcome.kind === 'recorded', since: outcome.state.since, expiresAt: outcome.state.expiresAt, servedCount: outcome.servedCount });

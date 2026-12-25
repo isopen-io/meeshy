@@ -10,7 +10,8 @@
  * 1. après le délai choisi, la personne reçoit « Tout va bien ? » — une notification VISIBLE, à elle seule ;
  * 2. sans réponse dans la fenêtre, chaque Sang autorisé (`inactivityAccess.ts`) reçoit dans
  *    `user:<Sang>` l'état (`inactivity:alert`, avec l'annonce) et la notification poussée — une
- *    alerte de sécurité part par les deux canaux, en conversation ou non ;
+ *    alerte de sécurité part par les deux canaux, en conversation ou non ; la notification qui n'est
+ *    pas partie repart au balayage, de plus en plus espacée ;
  * 3. la première activité qui suit annonce le retour aux mêmes Sangs (`inactivity:cleared`).
  *
  * La dernière position et la dernière batterie ne sont servies qu'au Sang qui les reçoit DÉJÀ —
@@ -28,7 +29,11 @@ import type {
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { inactivityCheckStep } from '@meeshy/shared/utils/inactivity-check';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 import { batteryCandidatesOf, formerEmittersFor, settleEach, type FormerEmitters } from '../battery/batteryAccess';
+import { answeredBy, claimed, dueOnSweep, owedTo, stillClaimed, withoutOwed, type OwedAlert } from '../relations/alertResend';
+import { sharedReads } from '../relations/sharedReads';
 import { inactivityAllowedAmong, type InactivityDb } from './inactivityAccess';
 import { readCollectedInactivityDelay, readInactivityDelay } from './inactivitySettings';
 import {
@@ -76,6 +81,9 @@ export type InactivityRelayDeps = {
   /** La dernière batterie de `emitterId` telle que `readerId` la reçoit DÉJÀ ; `null` sinon. */
   readonly lastBatteryFor: (emitterId: string, readerId: string) => Promise<InactivityLastBattery | null>;
 };
+
+const logger = enhancedLogger.child({ module: 'inactivityRelay' });
+const failureMessage = (error: unknown): string => (error instanceof Error ? error.message : 'unknown');
 
 const safely = (send: () => void): void => {
   try {
@@ -196,6 +204,8 @@ async function tickLocked(deps: InactivityRelayDeps, userId: string): Promise<Ti
     return IDLE;
   }
   const delayHours = await readInactivityDelay(deps.prisma, userId);
+  // Coupée pendant l'alerte : rien ne repart, et la coupure elle-même efface l'alerte (`refreshInactivityAudience`).
+  if (previous.phase === 'alerted') return delayHours === null ? IDLE : resendLocked(deps, userId, previous);
   if (delayHours === null) {
     await dropWatch(deps, userId);
     return IDLE;
@@ -225,9 +235,45 @@ async function tickLocked(deps: InactivityRelayDeps, userId: string): Promise<Ti
   const announcement = due.announcement;
   if (!announcement) return IDLE;
   const readers = [...audience];
-  const stored: StoredInactivity = { ...due.state, alertedAt: announcement.at, alertedTo: readers, deliveredTo: [] };
+  const stored: StoredInactivity = { ...due.state, alertedAt: announcement.at, alertedTo: readers, deliveredTo: [], owed: owedTo(readers, announcement.at) };
   await storeInactivity(deps.cache, userId, stored);
   return { alerted: true, fanOut: () => fanOutAlert(deps, userId, stored, announcement) };
+}
+
+/** Un jour après l'alerte, elle ne se renvoie plus. */
+const RESEND_UNTIL_MS = 24 * 3_600_000;
+
+/** Les Sangs à qui l'alerte se renvoie maintenant, de plus en plus espacée (`relations/alertResend.ts`). */
+const dueAgain = (record: StoredInactivity, now: number): readonly OwedAlert[] =>
+  record.alertedAt && now - Date.parse(record.alertedAt) < RESEND_UNTIL_MS ? dueOnSweep(record.owed ?? [], now) : [];
+
+/**
+ * L'alerte repart vers les seuls Sangs qui ne l'ont pas reçue (#26472), jamais vers un Sang entré depuis sans
+ * annonce. Le téléphone revenu répond à la place de la personne ; un Sang sorti de l'audience ne reçoit plus que
+ * l'effacement. Le renvoi se réserve sous le verrou : deux passerelles n'envoient pas deux fois.
+ */
+async function resendLocked(deps: InactivityRelayDeps, userId: string, previous: StoredInactivity): Promise<TickResult> {
+  const due = dueAgain(previous, deps.now());
+  if (due.length === 0 || !previous.lastActivityAt || !previous.alertedAt) return IDLE;
+  if (await deps.trackedDeviceConnected(userId)) {
+    return { alerted: false, fanOut: async () => void (await noteInactivityActivity(deps, { userId, sessionId: null, anyDevice: true })) };
+  }
+  const audience = await audienceOf(deps, userId);
+  const again = due.filter((entry) => audience.has(entry.userId) && previous.alertedTo.includes(entry.userId));
+  const readers = again.map((entry) => entry.userId);
+  const gone = due.map((entry) => entry.userId).filter((id) => !readers.includes(id));
+  const owed = claimed(withoutOwed(previous.owed ?? [], gone), again, iso(deps));
+  const stored: StoredInactivity = { ...previous, alertedTo: previous.alertedTo.filter((id) => !gone.includes(id)), owed };
+  await storeInactivity(deps.cache, userId, stored);
+  const announcement: InactivityAnnouncement = { kind: 'alert', inactiveSince: previous.lastActivityAt, at: previous.alertedAt };
+  return {
+    alerted: false,
+    fanOut: async () => {
+      gone.filter((id) => previous.alertedTo.includes(id)).forEach((readerId) => emitCleared(deps, readerId, userId));
+      await retract(deps, gone.map((readerId) => ({ emitterId: userId, readerId })));
+      await fanOutAlert(deps, userId, { ...stored, alertedTo: readers }, announcement);
+    },
+  };
 }
 
 /** L'alerte rangée est-elle encore celle-ci ? Un retour, une coupure ou une nouvelle alerte la périment. */
@@ -251,23 +297,25 @@ async function askThenVerify(deps: InactivityRelayDeps, userId: string, ask: { r
  * que si l'alerte est encore la sienne ; et si un « Je vais bien », une coupure ou une perte d'accès
  * est arrivé PENDANT, le dernier mot chez chaque Sang atteint est corrigé : le retour s'il a répondu,
  * l'effacement et le retrait de la notification sinon. Aucune fausse alerte ne survit à la réponse.
+ * Un Sang dont la notification n'est pas partie garde l'alerte due ({@link resendLocked}).
  */
 async function fanOutAlert(deps: InactivityRelayDeps, userId: string, stored: StoredInactivity, announcement: InactivityAnnouncement): Promise<void> {
   const served = await Promise.all(stored.alertedTo.map(async (readerId) => [readerId, await servedStateFor(deps, userId, readerId, stored)] as const));
   const before = await readInactivity(deps.cache, userId);
   if (!stillAlerted(before, stored.alertedAt)) return;
-  const delivered = (await Promise.all(served.map(async ([readerId, state]) => {
-    if (!state || !before?.alertedTo.includes(readerId)) return null;
-    emitAlert(deps, readerId, state, announcement);
-    await deps.push({ readerId, emitterId: userId, announcement, state }).catch(() => false);
-    return readerId;
-  }))).filter((id): id is string => id !== null);
+  const sent = (await Promise.all(served.map(async ([readerId, state]) => {
+    if (!state || !before?.alertedTo.includes(readerId) || !stillClaimed(before.owed ?? [], stored.owed ?? [], readerId)) return null;
+    if (!before.deliveredTo?.includes(readerId)) emitAlert(deps, readerId, state, announcement);
+    return { readerId, notified: await deps.push({ readerId, emitterId: userId, announcement, state }).catch(() => false) };
+  }))).filter((one): one is { readonly readerId: string; readonly notified: boolean } => one !== null);
+  const delivered = sent.map((one) => one.readerId);
   if (delivered.length === 0) return;
   const after = await withInactivityLock(deps.cache, userId, async () => {
     const current = await readInactivity(deps.cache, userId);
     if (!current || !stillAlerted(current, stored.alertedAt)) return { current, departed: [] as readonly string[] };
     const reached = delivered.filter((id) => current.alertedTo.includes(id));
-    await storeInactivity(deps.cache, userId, { ...current, deliveredTo: [...new Set([...(current.deliveredTo ?? []), ...reached])] });
+    const owed = sent.reduce((rest, one) => answeredBy(rest, one.readerId, one.notified), current.owed ?? []);
+    await storeInactivity(deps.cache, userId, { ...current, deliveredTo: [...new Set([...(current.deliveredTo ?? []), ...reached])], owed });
     return { current, departed: delivered.filter((id) => !current.alertedTo.includes(id)) };
   });
   if (after.current && stillAlerted(after.current, stored.alertedAt)) {
@@ -315,27 +363,30 @@ async function emitStateIfStillAlerted(deps: InactivityRelayDeps, userId: string
   if (!fresh(await readInactivity(deps.cache, userId))) emitCleared(deps, readerId, userId);
 }
 
-/**
- * Le BALAYAGE : chaque personne surveillée reçoit un `tick`. Idempotent — une question posée ne se
- * repose pas, une alerte partie ne repart pas. Rend le nombre d'alertes parties par cette passe.
- */
-export async function sweepInactivity(deps: InactivityRelayDeps): Promise<number> {
-  const users = await watchedInactivity(deps.cache);
-  const alerted: boolean[] = [];
-  for (let start = 0; start < users.length; start += SWEEP_CONCURRENCY) {
-    const batch = await Promise.all(users.slice(start, start + SWEEP_CONCURRENCY).map(async (userId) => {
-      if (!mayBeDue(await readInactivity(deps.cache, userId), iso(deps))) return false;
-      const step = await withInactivityLock(deps.cache, userId, () => tickLocked(deps, userId));
-      await step.fanOut?.();
-      return step.alerted;
-    }));
-    alerted.push(...batch);
-  }
-  return alerted.filter(Boolean).length;
+/** Un pas du balayage pour UNE personne ; `true` si l'alerte est partie. */
+async function sweepOne(deps: InactivityRelayDeps, userId: string): Promise<boolean> {
+  if (!mayBeDue(await readInactivity(deps.cache, userId), deps.now())) return false;
+  const step = await withInactivityLock(deps.cache, userId, () => tickLocked(deps, userId));
+  await step.fanOut?.();
+  return step.alerted;
 }
 
 /** Les personnes balayées en même temps : la passe tient sa minute sans saturer la base. */
 const SWEEP_CONCURRENCY = 50;
+
+/**
+ * Le BALAYAGE : chaque personne surveillée reçoit un `tick`. Idempotent — une question posée ne se
+ * repose pas, une alerte reçue ne repart pas. L'échec d'une personne se dit au journal et ne retient
+ * pas les suivantes. Rend le nombre d'alertes parties par cette passe.
+ */
+export async function sweepInactivity(deps: InactivityRelayDeps): Promise<number> {
+  const outcomes = await settleWithConcurrency(await watchedInactivity(deps.cache), SWEEP_CONCURRENCY, (userId) => sweepOne(deps, userId));
+  outcomes.forEach((outcome) => {
+    if (outcome.status === 'rejected') logger.warn('inactivity sweep step failed, retried on the next pass', { error: failureMessage(outcome.reason) });
+  });
+  return outcomes.filter((outcome) => outcome.status === 'fulfilled' && outcome.value).length;
+}
+
 const MIN_DELAY_MINUTES = Math.min(...INACTIVITY_DELAY_HOURS) * 60;
 
 /**
@@ -343,10 +394,10 @@ const MIN_DELAY_MINUTES = Math.min(...INACTIVITY_DELAY_HOURS) * 60;
  * délais : la grande majorité des personnes surveillées sort ici, à chaque minute. Un état illisible
  * ou absent passe au pas verrouillé, qui sait l'oublier.
  */
-function mayBeDue(record: StoredInactivity | null, now: string): boolean {
+function mayBeDue(record: StoredInactivity | null, now: number): boolean {
   if (record === null || record.lastActivityAt === null) return true;
-  if (record.phase === 'alerted') return false;
-  const since = (from: string): number => (Date.parse(now) - Date.parse(from)) / 60_000;
+  if (record.phase === 'alerted') return dueAgain(record, now).length > 0;
+  const since = (from: string): number => (now - Date.parse(from)) / 60_000;
   if (record.phase === 'asked') return record.askedAt === null || since(record.askedAt) >= INACTIVITY_CHECK_CONFIG.answerWindowMinutes;
   return since(record.lastActivityAt) >= MIN_DELAY_MINUTES;
 }
@@ -356,9 +407,10 @@ function mayBeDue(record: StoredInactivity | null, now: string): boolean {
  * est jugée sur TOUS les candidats avant toute lecture d'état.
  */
 export async function inactivitySnapshotFor(deps: InactivityRelayDeps, readerId: string): Promise<InactivitySnapshot> {
-  const candidates = await batteryCandidatesOf(deps.prisma, readerId);
+  const reads = sharedReads(deps.prisma);
+  const candidates = await batteryCandidatesOf(reads, readerId);
   if (candidates.length === 0) return { items: [] };
-  const allowed = await inactivityAllowedAmong(deps.prisma, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
+  const allowed = await inactivityAllowedAmong(reads, { subjectId: readerId, otherIds: candidates, subjectIs: 'viewer', now: new Date(deps.now()) });
   const states = await Promise.all([...allowed].map(async (id) => servedStateFor(deps, id, readerId, await readInactivity(deps.cache, id))));
   return { items: states.filter((state): state is InactivityAlertState => state !== null) };
 }
