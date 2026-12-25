@@ -125,6 +125,9 @@ final class ReaderPrismReadingSurfacesGuardTests: XCTestCase {
         "Main/Views/Bubble/CatalogueStickerArtwork.swift", "Main/Views/CommentAttachmentIntake.swift",
         "Main/Views/CommentStickerFace.swift", "Main/Views/ConversationListView.swift",
         "Main/Services/SocialTranslation.swift",
+        // N'affiche rien : lit d'avance le VISUEL d'un sticker sous la clé (référence, prisme) que la bulle et le
+        // commentaire relisent par cette même descente ; par `displayed`, vide par défaut, ils ne le retrouveraient pas (#26351).
+        "Main/Views/StickerRefWarmUp.swift",
     ]
 
     func test_whatIsDisplayed_goesThroughTheDisplayGate() throws {
