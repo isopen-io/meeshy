@@ -18,7 +18,7 @@ import { transformTranslationsToArray } from '../utils/translation-transformer';
 import { applyResolvedLanguagesRefresh } from './utils/resolved-languages-refresh';
 import { MaintenanceService } from '../services/MaintenanceService';
 import { disconnectRevokedSessions } from './disconnectRevokedSessions';
-import { StatusService } from '../services/StatusService';
+import { statusServiceFor, type StatusService } from '../services/StatusService';
 import { MessagingService } from '../services/MessagingService';
 import { CallEventsHandler } from './CallEventsHandler';
 import { SocialEventsHandler } from './handlers/SocialEventsHandler';
@@ -303,8 +303,7 @@ export class MeeshySocketIOManager {
     const emailService = new EmailService();
     this.maintenanceService = new MaintenanceService(prisma, attachmentService, emailService);
 
-    // Initialiser StatusService pour throttling des updates lastActiveAt
-    this.statusService = new StatusService(prisma);
+    this.statusService = statusServiceFor(prisma);
 
     // Initialiser PrivacyPreferencesService pour vérifier les préférences de confidentialité
     this.privacyPreferencesService = new PrivacyPreferencesService(prisma);
@@ -930,16 +929,6 @@ export class MeeshySocketIOManager {
    */
   public getSocialEventsHandler(): SocialEventsHandler {
     return this.socialEventsHandler;
-  }
-
-  /**
-   * Expose broadcast function for REST-triggered presence updates
-   * Permet au StatusService du serveur de broadcaster les changements de présence
-   */
-  public getPresenceBroadcastCallback(): (userId: string, isOnline: boolean, isAnonymous: boolean) => void {
-    return (userId: string, isOnline: boolean, isAnonymous: boolean) => {
-      this._broadcastUserStatus(userId, isOnline, isAnonymous);
-    };
   }
 
   /**

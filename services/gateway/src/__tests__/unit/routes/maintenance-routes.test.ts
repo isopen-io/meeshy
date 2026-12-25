@@ -36,10 +36,11 @@ jest.mock('../../../services/attachments', () => ({
 }));
 
 jest.mock('../../../services/StatusService', () => ({
-  StatusService: jest.fn().mockImplementation(() => ({
+  ...(jest.requireActual('../../../services/StatusService') as object),
+  statusServiceFor: () => ({
     getMetrics: (...a: unknown[]) => mockGetMetrics(...a),
     resetMetrics: (...a: unknown[]) => mockResetMetrics(...a),
-  })),
+  }),
 }));
 
 jest.mock('../../../utils/logger-enhanced.js', () => ({

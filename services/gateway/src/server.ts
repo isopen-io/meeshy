@@ -44,7 +44,7 @@ import { MessageTranslationService } from './services/message-translation/Messag
 import { setSharedTranslationCache } from './services/message-translation/translationCacheRegistry';
 import { MessagingService } from './services/MessagingService';
 import { MentionService } from './services/MentionService';
-import { StatusService } from './services/StatusService';
+import { statusServiceFor, type StatusService } from './services/StatusService';
 import { createUnifiedAuthMiddleware } from './middleware/auth';
 import { registerGlobalRateLimiter } from './middleware/rate-limiter';
 import { registerClientMutationIdHook } from './middleware/clientMutationId';
@@ -254,7 +254,7 @@ class MeeshyServer {
 
     registerEmailRecipientLookup(prismaRecipientAddressLookup(this.prisma)); // #8238 — garde centrale des e-mails
     configureAtRestFileAccess(atRestFileAccessFor(this.prisma)); // #13100 — les fichiers scellés au repos s'ouvrent par ce processus
-    this.statusService = new StatusService(this.prisma); // requis par AuthMiddleware
+    this.statusService = statusServiceFor(this.prisma); // requis par AuthMiddleware
 
     // Initialiser le cache multi-niveau partagé pour les mappings de jobs (avant MessageTranslationService)
     this.jobMappingCache = new MultiLevelJobMappingCache(getCacheStore());
@@ -876,11 +876,6 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
         const socialEventsHandler = manager.getSocialEventsHandler();
         this.server.decorate('socialEvents', socialEventsHandler);
         logger.info('[GWY] ✅ SocialEventsHandler exposed for routes');
-
-        // Câbler le callback de broadcast sur le StatusService REST
-        // Permet aux requêtes REST de marquer un utilisateur en ligne et broadcaster
-        this.statusService.setPresenceCallback(manager.getPresenceBroadcastCallback());
-        logger.info('[GWY] ✅ StatusService presence callback wired to SocketIO broadcast');
 
         // Exposer la source de vérité runtime de présence aux routes REST.
         // Utilisé par GET /conversations pour overrider isOnline (potentiellement
