@@ -7,23 +7,39 @@ import XCTest
 /// #26056 — d'un message gardé à sa conversation : le Kernel se referme, tout de suite ou après le délai réglé.
 @MainActor
 final class KernelChatsDoorTests: XCTestCase {
-    private let now = Date(timeIntervalSince1970: 1_000)
+    private let now = ContinuousClock.now
 
     // MARK: - Le délai
 
-    func test_theStay_isImmediateByDefault_andKeptPerAccount() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: "kernel.stay.tests.\(UUID().uuidString)"))
-        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .none)
+    func test_theStay_isImmediateByDefault_andKeptPerAccount_inTheKeychain() {
+        let keychain = StayKeychain()
+        XCTAssertEqual(KernelStay.stored(for: "a", in: keychain), .none)
 
-        KernelStay.fiveMinutes.store(for: "a", in: defaults)
+        KernelStay.fiveMinutes.store(for: "a", in: keychain)
 
-        XCTAssertEqual(KernelStay.stored(for: "a", in: defaults), .fiveMinutes)
-        XCTAssertEqual(KernelStay.stored(for: "b", in: defaults), .none, "le réglage d'un compte ne vaut pas pour un autre")
-        XCTAssertEqual(KernelStay.stored(for: nil, in: defaults), .none)
+        XCTAssertEqual(KernelStay.stored(for: "a", in: keychain), .fiveMinutes)
+        XCTAssertEqual(KernelStay.stored(for: "b", in: keychain), .none, "le réglage d'un compte ne vaut pas pour un autre")
+        XCTAssertEqual(KernelStay.stored(for: nil, in: keychain), .none)
     }
 
-    func test_theStay_neverOutlivesTheServerSession() {
-        XCTAssertLessThanOrEqual(KernelStay.allCases.map(\.rawValue).max() ?? 0, 15 * 60)
+    /// D7 : rien au-delà de cinq minutes, et une valeur qu'on ne connaît pas (un quart d'heure d'avant) ferme aussitôt.
+    func test_theStay_isAtMostFiveMinutes_andAnUnknownValueMeansAtOnce() throws {
+        XCTAssertEqual(KernelStay.allCases.map(\.rawValue), [0, 60, 300])
+        let keychain = StayKeychain()
+        for unknown in ["900", "-1", "61", "demain", ""] {
+            try keychain.save(unknown, forKey: KernelStay.key, account: "a")
+            XCTAssertEqual(KernelStay.stored(for: "a", in: keychain), .none, unknown)
+        }
+    }
+
+    func test_aStayTheKeychainRefuses_neverLeavesALongerOneBehind() {
+        let keychain = StayKeychain()
+        KernelStay.fiveMinutes.store(for: "a", in: keychain)
+        keychain.refusesToSave = true
+
+        KernelStay.none.store(for: "a", in: keychain)
+
+        XCTAssertEqual(KernelStay.stored(for: "a", in: keychain), .none)
     }
 
     // MARK: - Sortir vers les Chats
@@ -49,8 +65,8 @@ final class KernelChatsDoorTests: XCTestCase {
         lingering.hostClosed(model)
 
         XCTAssertTrue(model.isOpen, "l'écran qui se ferme ne referme pas un Kernel tenu")
-        XCTAssertIdentical(lingering.resume(now: now.addingTimeInterval(59)), model)
-        XCTAssertNil(lingering.resume(now: now.addingTimeInterval(59)), "un seul écran le reprend")
+        XCTAssertIdentical(lingering.resume(now: now + .seconds(59)), model)
+        XCTAssertNil(lingering.resume(now: now + .seconds(59)), "un seul écran le reprend")
         lingering.hostClosed(model)
         XCTAssertFalse(model.isOpen, "repris, il se referme avec son écran comme un autre")
     }
@@ -60,7 +76,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let lingering = makeLingering()
         lingering.leave(model, stay: .oneMinute, now: now)
 
-        XCTAssertNil(lingering.resume(now: now.addingTimeInterval(60)))
+        XCTAssertNil(lingering.resume(now: now + .seconds(60)))
         XCTAssertFalse(model.isOpen)
     }
 
@@ -68,7 +84,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, _) = try await openedModel()
         let center = NotificationCenter()
         let lingering = makeLingering(center: center)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
 
@@ -80,7 +96,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let accounts = CurrentValueSubject<String?, Never>("a")
         let (model, _) = try await openedModel(account: { "a" })
         let lingering = makeLingering(accounts: accounts.eraseToAnyPublisher())
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         accounts.send("b")
 
@@ -92,9 +108,9 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, _) = try await openedModel()
         let center = NotificationCenter()
         let lingering = makeLingering(center: center)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
-        center.post(name: .kernelStateChanged, object: KernelStateEvent(reason: "locked", epoch: 1, at: now))
+        center.post(name: .kernelStateChanged, object: KernelStateEvent(reason: "locked", epoch: 1, at: Date()))
 
         XCTAssertFalse(model.isOpen)
     }
@@ -104,12 +120,111 @@ final class KernelChatsDoorTests: XCTestCase {
         let (model, service) = try await openedModel()
         let hooks = SessionEndingHooks()
         let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: hooks)
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         await hooks.runAll()
 
         XCTAssertFalse(model.isOpen)
         await assertRevoked(service)
+    }
+
+    // MARK: - Ouvert sans clé maîtresse (D7)
+
+    func test_aHeldKernel_hasNoMasterKey_butStillReadsItsFolders_evenAfterAReread() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+
+        lingering.leave(model, stay: .oneMinute, now: now)
+
+        XCTAssertNil(model.masterKeyIfOpen, "la clé maîtresse ne reste pas en mémoire dehors")
+        XCTAssertTrue(model.isReduced)
+        XCTAssertTrue(model.isReadable(.image))
+        await model.refresh()
+        XCTAssertTrue(model.isOpen, "relire l'état ne l'affiche pas fermé avec des clés encore en mémoire")
+    }
+
+    func test_aResumedKernel_asksForItsCodeBeforeAnythingThatNeedsTheMasterKey() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .oneMinute, now: now)
+        _ = lingering.resume(now: now + .seconds(10))
+
+        guard case .error = await model.unlock(code: "code-du-dossier-1", category: .video) else { return XCTFail("le code du coffre d'abord") }
+        XCTAssertTrue(model.isReduced)
+
+        let outcome = await model.unlock(code: "code-du-kernel-1")
+
+        XCTAssertEqual(outcome, .opened)
+        XCTAssertFalse(model.isReduced)
+        XCTAssertNotNil(model.masterKeyIfOpen)
+    }
+
+    /// Aller et venir sans redonner le code ne repousse pas la première échéance.
+    func test_leavingAgainWithoutTheCode_neverPushesTheDeadlineBack() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .oneMinute, now: now)
+        XCTAssertIdentical(lingering.resume(now: now + .seconds(50)), model)
+
+        lingering.leave(model, stay: .fiveMinutes, now: now + .seconds(55))
+
+        XCTAssertTrue(lingering.holds(model))
+        XCTAssertNil(lingering.resume(now: now + .seconds(60)))
+        XCTAssertFalse(model.isOpen)
+    }
+
+    func test_leavingAgainAfterTheDeadline_closesAtOnce() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .oneMinute, now: now)
+        _ = lingering.resume(now: now + .seconds(50))
+
+        lingering.leave(model, stay: .fiveMinutes, now: now + .seconds(90))
+
+        XCTAssertFalse(model.isOpen)
+        XCTAssertFalse(lingering.isHolding)
+    }
+
+    /// Un dossier à code propre garde sa minute, plus courte : sortir du Kernel vaut le quitter.
+    func test_anOwnCodeFolder_closesAfterItsMinute_evenHeldForFive() async throws {
+        let model = try await KernelPanelLockTests.openedModel(ownCode: [.video])
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .fiveMinutes, now: now)
+
+        model.expireCategoryGrace(now: now + .seconds(59))
+        XCTAssertTrue(model.isReadable(.video))
+        model.expireCategoryGrace(now: now + .seconds(60))
+
+        XCTAssertFalse(model.isReadable(.video))
+        XCTAssertTrue(model.isReadable(.image))
+        XCTAssertTrue(lingering.holds(model))
+    }
+
+    func test_anOwnCodeFolderAlreadyLeft_keepsItsFirstMinute() async throws {
+        let model = try await KernelPanelLockTests.openedModel(ownCode: [.video])
+        model.categoryLeft(.video, now: now)
+        makeLingering().leave(model, stay: .fiveMinutes, now: now + .seconds(40))
+
+        model.expireCategoryGrace(now: now + .seconds(60))
+
+        XCTAssertFalse(model.isReadable(.video), "quitté il y a une minute, avant même la sortie")
+    }
+
+    // MARK: - La capsule « Kernel encore ouvert »
+
+    func test_theCapsule_livesOnlyAsLongAsTheKernelIsHeld() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        let capsule = KernelStayCapsulePresenter()
+        capsule.follow(lingering)
+        XCTAssertFalse(capsule.isWindowMounted)
+
+        lingering.leave(model, stay: .oneMinute, now: now)
+        XCTAssertEqual(capsule.isWindowMounted, DeviceLayout.activeWindowScene != nil)
+
+        lingering.drop(.left)
+        XCTAssertFalse(capsule.isWindowMounted)
+        XCTAssertFalse(model.isOpen, "« Fermer » referme le Kernel")
     }
 
     /// Le panneau monte la page voisine d'avance : elle n'efface pas l'échéance d'un Kernel que personne ne regarde.
@@ -125,20 +240,20 @@ final class KernelChatsDoorTests: XCTestCase {
         let lingering = makeLingering()
         lingering.leave(model, stay: .oneMinute, now: now)
 
-        lingering.pageReturned(model, now: now.addingTimeInterval(30))
+        lingering.pageReturned(model, now: now + .seconds(30))
 
         XCTAssertTrue(model.isOpen)
         XCTAssertFalse(lingering.isHolding, "repris : l'échéance ne le referme plus pendant l'usage")
 
         lingering.leave(model, stay: .oneMinute, now: now)
-        lingering.pageReturned(model, now: now.addingTimeInterval(60))
+        lingering.pageReturned(model, now: now + .seconds(60))
         XCTAssertFalse(model.isOpen, "passé le délai, revenir ne le rouvre pas")
     }
 
     func test_signingOut_revokesAHeldKernelBeforeTheTokenGoes() async throws {
         let (model, service) = try await openedModel()
         let lingering = makeLingering()
-        lingering.leave(model, stay: .fifteenMinutes, now: now)
+        lingering.leave(model, stay: .fiveMinutes, now: now)
 
         await lingering.drop()?.value
 
@@ -150,7 +265,7 @@ final class KernelChatsDoorTests: XCTestCase {
 
     func test_aKnownConversation_opensWithoutAsking() async {
         var asked = 0
-        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in asked += 1 })
+        let door = KernelChatsDoor(known: { _ in true }, ask: { _ in asked += 1; return true })
 
         let answer = await door.answer(for: "c1")
 
@@ -172,12 +287,21 @@ final class KernelChatsDoorTests: XCTestCase {
         }
     }
 
+    /// La passerelle sert encore une conversation supprimée pour tous, `isActive` à faux.
+    func test_aConversationDeletedForEveryone_isGone_evenWhenTheGatewayStillServesIt() async {
+        let served: [(Bool?, KernelChatsDoor.Answer)] = [(false, .gone), (true, .reachable), (nil, .reachable)]
+        for (isActive, expected) in served {
+            let answer = await KernelChatsDoor(known: { _ in false }, ask: { _ in isActive }).answer(for: "c1")
+            XCTAssertEqual(answer, expected, "isActive = \(String(describing: isActive))")
+        }
+    }
+
     func test_aCancelledRequest_neverLeavesTheKernel() async {
         let gate = AsyncStream<Void>.makeStream()
         let door = KernelChatsDoor(known: { _ in
             for await _ in gate.stream { break }
             return true
-        }, ask: { _ in })
+        }, ask: { _ in true })
         let request = KernelConversationRequest()
         var left = 0
 
@@ -195,7 +319,7 @@ final class KernelChatsDoorTests: XCTestCase {
         let request = KernelConversationRequest()
         var left = 0
 
-        await request.start(for: "c1", through: KernelChatsDoor(known: { _ in true }, ask: { _ in })) { left += 1 }.value
+        await request.start(for: "c1", through: KernelChatsDoor(known: { _ in true }, ask: { _ in true })) { left += 1 }.value
         XCTAssertEqual(left, 1)
         XCTAssertNil(request.refusal)
 
@@ -250,4 +374,20 @@ final class KernelChatsDoorTests: XCTestCase {
         }
         XCTFail("la session du serveur doit être révoquée", file: file, line: line)
     }
+}
+
+private final class StayKeychain: KeychainStoring, @unchecked Sendable {
+    struct Refused: Error {}
+    private let lock = NSLock()
+    private var values: [String: String] = [:]
+    var refusesToSave = false
+
+    func save(_ value: String, forKey key: String, account: String?) throws {
+        if refusesToSave { throw Refused() }
+        lock.withLock { values["\(account ?? "")|\(key)"] = value }
+    }
+    func load(forKey key: String, account: String?) -> String? { lock.withLock { values["\(account ?? "")|\(key)"] } }
+    func delete(forKey key: String, account: String?) { lock.withLock { values["\(account ?? "")|\(key)"] = nil } }
+    func saveAsync(_ value: String, forKey key: String, account: String?) async throws { try save(value, forKey: key, account: account) }
+    func loadAsync(forKey key: String, account: String?) async -> String? { load(forKey: key, account: account) }
 }

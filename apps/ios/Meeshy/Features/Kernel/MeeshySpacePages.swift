@@ -40,6 +40,10 @@ private struct ComposerPanelReturnKey: EnvironmentKey {
     static let defaultValue: (() -> Void)? = nil
 }
 
+private struct ComposerPanelCloseKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 private struct ComposerPanelDoorKey: EnvironmentKey {
     static let defaultValue: ((ComposerDrawerTab) -> Void)? = nil
 }
@@ -74,6 +78,12 @@ extension EnvironmentValues {
     var composerPanelReturn: (() -> Void)? {
         get { self[ComposerPanelReturnKey.self] }
         set { self[ComposerPanelReturnKey.self] = newValue }
+    }
+
+    /// Fermer le panneau entier (« Voir dans la conversation » d'un message gardé, #26056) ; `nil` hors du panneau.
+    var composerPanelClose: (() -> Void)? {
+        get { self[ComposerPanelCloseKey.self] }
+        set { self[ComposerPanelCloseKey.self] = newValue }
     }
 
     /// La porte d'un onglet chez l'hôte (`ComposerAddPanelWiring.door`, #23118) : une page en ligne ouvre le

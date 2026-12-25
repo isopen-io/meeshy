@@ -12,6 +12,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
 
     private var originalKeychain: (any KeychainStoring)!
     private var originalUser: MeeshyUser?
+    private var originalActiveUserId: String?
     private var originalIsAuthenticated = false
     private var originalAuthToken: String?
 
@@ -21,6 +22,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         originalIsAuthenticated = AuthManager.shared.isAuthenticated
         originalAuthToken = APIClient.shared.authToken
         originalKeychain = AuthManager.shared.keychain
+        originalActiveUserId = AuthManager.shared.activeUserId
         AuthManager.shared.keychain = PerAccountKeychain()
         // L'app hôte a pu reprendre une session au lancement : `applySession` refuserait d'en poser une autre par-dessus.
         AuthManager.shared.isAuthenticated = false
@@ -29,6 +31,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
 
     override func tearDown() async throws {
         AuthManager.shared.keychain = originalKeychain
+        AuthManager.shared.activeUserId = originalActiveUserId
         AuthManager.shared.currentUser = originalUser
         AuthManager.shared.isAuthenticated = originalIsAuthenticated
         APIClient.shared.authToken = originalAuthToken
@@ -36,6 +39,9 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
     }
 
     private func openSession(_ id: String) throws -> KernelDepositPinKeychain {
+        // Une bascule garde `isAuthenticated` levé : au tour suivant, la même garde refuserait la nouvelle session.
+        AuthManager.shared.isAuthenticated = false
+        AuthManager.shared.currentUser = nil
         let user = MeeshyUser(id: id, username: id, email: "\(id)@test.com", role: "USER", systemLanguage: "fr",
                               createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z")
         try AuthManager.shared.applySession(token: "jeton", sessionToken: "session", user: user)
@@ -89,7 +95,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
         let (model, service) = try await openedKernel()
         let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil)
         let witness = ExitWitness(of: service)
-        lingering.leave(model, stay: .fifteenMinutes)
+        lingering.leave(model, stay: .fiveMinutes)
 
         await AuthManager.shared.leaveActiveSession(endingIt: false)
 
@@ -139,7 +145,7 @@ final class AuthManagerLogoutKernelPinTests: XCTestCase {
             let (model, service) = try await openedKernel()
             let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher())
             await service.hold(.lock)
-            lingering.leave(model, stay: .fifteenMinutes)
+            lingering.leave(model, stay: .fiveMinutes)
             let left = expectation(description: "sortie, session finie : \(ending)")
 
             let leaving = Task {

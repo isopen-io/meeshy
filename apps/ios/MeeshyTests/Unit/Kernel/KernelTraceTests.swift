@@ -51,7 +51,7 @@ final class KernelTraceTests: XCTestCase {
         let phone = KernelPhone(KernelGatewayDouble(ownCodes: [.image]))
         let model = try await phone.openKernel(opening: .image)
         let epoch = model.epoch
-        model.categoryLeft(.image, now: Date(timeIntervalSinceNow: -61))
+        model.categoryLeft(.image, now: .now - .seconds(61))
         model.expireCategoryGrace()
         XCTAssertFalse(model.isReadable(.image), "le code se redemande après la minute")
         XCTAssertTrue(model.isOpen)

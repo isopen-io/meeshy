@@ -183,6 +183,7 @@ struct KernelInlineHostProbe: UIViewRepresentable {
 /// Dit son départ quel qu'en soit le chemin : « Fermer », un glissé vers le bas, ou l'hôte emporté. Couvert par un
 /// écran plus haut, il n'est pas parti.
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
+    nonisolated deinit {}
     var onGone: (() -> Void)?
 
     override func viewDidDisappear(_ animated: Bool) {

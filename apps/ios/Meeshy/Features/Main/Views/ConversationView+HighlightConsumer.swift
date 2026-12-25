@@ -42,12 +42,20 @@ struct ConversationHighlightConsumer {
 
     /// La conversation a quitté l'écran avant l'atterrissage : sa prochaine ouverture ne saute pas.
     private func forgetIfLeft(_ messageId: String) {
-        guard target == messageId, !(conversationId.map(router.isStacked) ?? false) else { return }
+        guard target == messageId, !(conversationId.map(router.isShown) ?? false) else { return }
         forget()
     }
 
     private func forget() {
         router.pendingHighlightMessageId = nil
         router.pendingHighlightConversationId = nil
+    }
+}
+
+extension ConversationHighlightConsumer {
+    init(router: Router, conversationId: String?, viewModel: ConversationViewModel, scrollTo: @escaping (String) -> Void) {
+        self.init(router: router, conversationId: conversationId,
+                  isLoaded: { id in viewModel.messages.contains { $0.id == id } },
+                  loadAround: { await viewModel.loadMessagesAround(messageId: $0) }, scrollTo: scrollTo)
     }
 }

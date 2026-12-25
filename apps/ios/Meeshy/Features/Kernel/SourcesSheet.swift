@@ -491,7 +491,7 @@ struct SourcesJoinControl: View {
 /// des autres navigations. Un élément envoyé part EN MÉMOIRE (`onKernelPick`, #22449), sans confirmation, annoncé
 /// à la zone d'envoi dès le geste (#23822, #23823). Quitter la page ou
 /// l'onglet, c'est quitter le Kernel (#22450) ; « Sortir » (et « Annuler » du pavé) verrouille PUIS rend
-/// l'onglet d'où l'on venait, sans fermer le panneau.
+/// l'onglet d'où l'on venait, sans fermer le panneau. « Voir dans la conversation », lui, le ferme : il couvrirait le fil.
 ///
 /// Le panneau monte cette page d'avance, à côté de l'onglet choisi. Tant qu'un Kernel est tenu ouvert depuis les
 /// Chats, elle attend d'être choisie : montée hors de l'écran, elle le reprendrait et en effacerait l'échéance (#26056).
@@ -522,10 +522,11 @@ private struct MyKernelPanel: View {
     let onKernelPick: @MainActor (KernelPickEvent) -> Void
     @StateObject private var kernel = KernelVaultModel.forNewScreen()
     @Environment(\.composerPanelReturn) private var panelReturn
+    @Environment(\.composerPanelClose) private var panelClose
     @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
 
     var body: some View {
-        KernelRootView(model: kernel, mode: MyKernelPage.mode(onKernelPick: onKernelPick), onLeave: leave)
+        KernelRootView(model: kernel, mode: MyKernelPage.mode(onKernelPick: onKernelPick), onLeave: leave, onGoToChats: panelClose)
             .modifier(KernelLeavesWithThePage { if !KernelLingering.shared.holds(kernel) { Task { await kernel.lock() } } })
             .frame(maxHeight: .infinity)
             .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if isCurrent { KernelLingering.shared.pageReturned(kernel) } }
