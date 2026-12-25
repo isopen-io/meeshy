@@ -169,13 +169,25 @@ final class ReelInstantSwitchTests: XCTestCase {
                            "\(file.lastPathComponent) élit une langue LUE sur les défauts de composition : ReaderPrism.resolve(for:)")
         }
 
-        let wired = ["Main/Views/ReelPageView.swift", "Main/Views/ReelsPlayerView+Scene.swift", "Main/Views/ReelFeedCard.swift",
+        let wired = ["Main/Views/ReelsPlayerView+Scene.swift", "Main/Views/ReelFeedCard.swift",
                      "Main/Views/ReelPrewarm.swift", "Main/ViewModels/ReelsViewModel.swift", "Navigation/ReelNotificationOpener.swift"]
         for path in wired {
             let source = try String(contentsOf: appRoot.appendingPathComponent(path), encoding: .utf8)
             XCTAssertTrue(source.contains("ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post)"),
                           "\(path) doit lire le Prisme strict du lecteur")
         }
+
+        // #26315 — la page d'un réel ne décide plus de sa langue : elle porte la porte des contenus sociaux, qui
+        // descend le même prisme strict derrière les réglages d'affichage.
+        let page = try String(contentsOf: appRoot.appendingPathComponent("Main/Views/ReelPageView.swift"), encoding: .utf8)
+        XCTAssertTrue(page.contains("@StateObject var translation = SocialTranslation()"),
+                      "Main/Views/ReelPageView.swift doit lire sa langue par la porte des contenus sociaux")
+        XCTAssertFalse(page.contains("ReaderPrism."), "la page ne redescend pas le prisme à côté de sa porte")
+        let gate = try String(contentsOf: appRoot.appendingPathComponent("Main/Services/SocialTranslation.swift"), encoding: .utf8)
+        XCTAssertTrue(gate.contains("ReaderPrism.displayed("), "la porte tient l'original devant le prisme")
+        XCTAssertTrue(gate.contains("readerLanguages: ReaderPrism.resolve(for: reader())"),
+                      "Main/Services/SocialTranslation.swift doit lire le Prisme strict du lecteur")
+        XCTAssertFalse(gate.contains("preferredContentLanguages"), "jamais les défauts de composition")
     }
 
     // MARK: - Mesure
