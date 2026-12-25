@@ -6,6 +6,7 @@ import { latestSurvivingThreadMessage } from '@/lib/api/messages';
 import { mayHaveReachedServer } from '@/lib/api/outcome';
 import type { Message } from '@/lib/api/types';
 
+import { retirePreviewUrl } from './attachment-preview-url';
 import { entriesOf, type OutboxState } from './outbox-store';
 import { abortSend } from './send-cancel';
 
@@ -66,5 +67,6 @@ export function discardSend(params: {
   const confirmed = latestSurvivingThreadMessage(deps.queryClient, conversationId, entry.message.id);
   const survivor = newest(confirmed === undefined ? remaining : [confirmed, ...remaining]);
   withdrawLastMessage(deps.queryClient, conversationId, entry.message.id, survivor);
+  (entry.message.attachments ?? []).forEach(({ fileUrl }) => retirePreviewUrl(fileUrl));
   return { uncertain: mayHaveReachedServer(entry.lastError) };
 }
