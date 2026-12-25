@@ -88,6 +88,9 @@ public class KernelVault(
 
     /** L'ajout sans code (#25158). */
     public val deposits: KernelDeposits = KernelDeposits(this, depositService, depositPins, crypto)
+
+    /** L'assistant de création (#23918) : il vit autant que le coffre, jamais sur le disque. */
+    public val setup: KernelSetupAssistant = KernelSetupAssistant(this)
     internal val owed = KernelOwedWithdrawals(this, service, depositPins)
 
     public val isAvailable: Boolean get() = opaque != null
@@ -201,6 +204,9 @@ public class KernelVault(
             }
         }
     }
+
+    /** La relecture dit qu'aucun Kernel n'est né de cette création. */
+    internal fun creationRefuted() = mutable.update { it.copy(creationUnconfirmed = false) }
 
     // Ouverture (N3, N9)
 

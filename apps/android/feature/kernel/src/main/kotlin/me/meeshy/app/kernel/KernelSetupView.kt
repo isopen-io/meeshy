@@ -14,10 +14,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,11 +30,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.meeshy.core.kernel.screen.KernelCodeKind
 import me.meeshy.core.kernel.screen.KernelCodeRejection
+import me.meeshy.core.kernel.screen.KernelCodeRule
 import me.meeshy.core.kernel.screen.KernelConfirmLaw
-import me.meeshy.core.kernel.screen.KernelNewCodeEntry
+import me.meeshy.core.kernel.screen.KernelSetupStep
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelSetupAssistant
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
@@ -43,65 +47,70 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-/** Les étapes de la création (N0 → N2d), dans l'ordre où elles se suivent. */
-private enum class SetupStep { WELCOME, CODE, CONSENT, CREATING }
-
 /**
  * L'assistant de création du Kernel, miroir resserré de `KernelSetupView` d'iOS : l'accueil et ses trois promesses,
- * le code puis sa confirmation ([KernelNewCodeEntry]), le consentement « personne ne peut récupérer mon code », puis la
- * création. Rien n'est créé avant la dernière étape ; le code ne vit qu'en mémoire de composition, jamais sur le disque.
+ * le code puis sa confirmation, le consentement « personne ne peut récupérer mon code », puis la création. L'état et la
+ * création vivent dans [assistant], tenu par le ViewModel (#23918) : cette vue peut partir et revenir sans rien perdre.
  */
 @Composable
-internal fun KernelSetup(onCreate: suspend (String) -> KernelCreateOutcome, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var step by remember { mutableStateOf(SetupStep.WELCOME) }
-    var entry by remember { mutableStateOf(KernelNewCodeEntry()) }
-    var chosen by remember { mutableStateOf<String?>(null) }
-    var failed by remember { mutableStateOf(false) }
-
-    when (step) {
-        SetupStep.WELCOME -> SetupWelcome(onStart = { step = SetupStep.CODE }, onClose = onClose)
-        SetupStep.CODE -> KernelPinPad(
-            title = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_title else R.string.kernel_setup_code_title),
-            subtitle = stringResource(if (entry.confirming) R.string.kernel_setup_confirm_hint else R.string.kernel_setup_code_digitsHint),
-            warning = entry.rejection?.let { rejectionLine(it) },
-            rejection = entry.rejections,
-            allowsAlphanumeric = false,
-            modifier = Modifier.fillMaxSize(),
-            onSubmit = { code ->
-                val next = entry.receive(code)
-                entry = next.entry
-                next.saved?.let { saved ->
-                    chosen = saved
-                    step = SetupStep.CONSENT
-                }
-            },
-        )
-        SetupStep.CONSENT -> SetupConsent(
-            failed = failed,
-            onConfirm = {
-                if (step != SetupStep.CONSENT) return@SetupConsent
-                val code = chosen ?: return@SetupConsent
-                step = SetupStep.CREATING
-                scope.launch {
-                    val outcome = onCreate(code)
-                    if (outcome == KernelCreateOutcome.FAILED) {
-                        failed = true
-                        step = SetupStep.CONSENT
-                    } else {
-                        chosen = null
-                    }
-                }
-            },
-            onRestart = {
-                chosen = null
-                entry = KernelNewCodeEntry(rejections = entry.rejections)
-                failed = false
-                step = SetupStep.CODE
-            },
-        )
-        SetupStep.CREATING -> KernelLoading(stringResource(R.string.kernel_setup_creating))
+internal fun KernelSetup(assistant: KernelSetupAssistant, onCreate: suspend (String) -> KernelCreateOutcome, onClose: () -> Unit) {
+    val flow by assistant.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(flow.step) {
+        assistant.startCreation(onCreate)
+        if (flow.step == KernelSetupStep.Ready) assistant.finish()
     }
+    when (flow.step) {
+        KernelSetupStep.Welcome, KernelSetupStep.CodeKind -> SetupWelcome(
+            onStart = { assistant.update { it.start().chooseKind(KernelCodeKind.DIGITS).continueFromKind() } },
+            onClose = onClose,
+        )
+        KernelSetupStep.CreateCode -> SetupCreateCode(assistant)
+        KernelSetupStep.ConfirmCode -> SetupConfirmCode(flow.mismatch, assistant)
+        KernelSetupStep.Consent, KernelSetupStep.Categories, KernelSetupStep.Interrupted -> {
+            val failed = flow.step == KernelSetupStep.Interrupted
+            SetupConsent(
+                failed = failed,
+                onConfirm = { assistant.update { if (failed) it.retry() else it.accept(true).acceptConsent().skipCategories() } },
+                onRestart = { assistant.update { it.restart() } },
+            )
+        }
+        else -> KernelLoading(stringResource(R.string.kernel_setup_creating))
+    }
+}
+
+@Composable
+private fun SetupCreateCode(assistant: KernelSetupAssistant) {
+    var refusal by remember { mutableStateOf<KernelCodeRejection?>(null) }
+    var refusals by remember { mutableIntStateOf(0) }
+    KernelPinPad(
+        title = stringResource(R.string.kernel_setup_code_title),
+        subtitle = stringResource(R.string.kernel_setup_code_digitsHint),
+        warning = refusal?.let { rejectionLine(it) },
+        rejection = refusals,
+        allowsAlphanumeric = false,
+        modifier = Modifier.fillMaxSize(),
+        onSubmit = { code ->
+            refusal = KernelCodeRule.rejection(code)
+            if (refusal == null) assistant.update { it.typed(code).submitCode(emptyList()) } else refusals += 1
+        },
+    )
+}
+
+@Composable
+private fun SetupConfirmCode(mismatch: Boolean, assistant: KernelSetupAssistant) {
+    var refusals by remember { mutableIntStateOf(0) }
+    KernelPinPad(
+        title = stringResource(R.string.kernel_setup_confirm_title),
+        subtitle = stringResource(R.string.kernel_setup_confirm_hint),
+        warning = if (mismatch) stringResource(R.string.kernel_setup_mismatch) else null,
+        rejection = refusals,
+        allowsAlphanumeric = false,
+        modifier = Modifier.fillMaxSize(),
+        onSubmit = { code ->
+            assistant.update { it.confirm(code) }
+            if (assistant.flow.value.mismatch) refusals += 1
+        },
+    )
 }
 
 @Composable

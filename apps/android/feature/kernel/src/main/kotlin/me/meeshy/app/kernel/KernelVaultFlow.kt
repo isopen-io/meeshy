@@ -2,6 +2,7 @@ package me.meeshy.app.kernel
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -9,10 +10,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.screen.KernelRootLaw
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
+import me.meeshy.core.kernel.vault.KernelSetupAssistant
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.core.kernel.vault.KernelVaultState
@@ -61,11 +64,16 @@ internal fun KernelVaultFlow(
         )
         return
     }
-    if (KernelRootLaw.showsSetup(state.phase, settingUp)) {
-        KernelSetup(
-            onCreate = { code -> actions.create(code).also { if (it != KernelCreateOutcome.FAILED) onSettingUp(false) } },
-            onClose = actions.leave,
-        )
+    val setup by vault.setup.flow.collectAsStateWithLifecycle()
+    val creating = KernelSetupAssistant.inProgress(setup)
+    val recreating = settingUp && state.phase is KernelPhase.Destroyed
+    LaunchedEffect(creating, setup.step, state.phase) {
+        vault.setup.settle()
+        // L'hôte garde le parcours monté tant que l'assistant n'a pas fini, coffre ouvert compris.
+        if (creating) onSettingUp(true) else if (state.phase != KernelPhase.Loading && !recreating) onSettingUp(false)
+    }
+    if (KernelRootLaw.showsSetup(state.phase, settingUp = creating || recreating)) {
+        KernelSetup(assistant = vault.setup, onCreate = actions.create, onClose = actions.leave)
         return
     }
     when (val phase = state.phase) {
