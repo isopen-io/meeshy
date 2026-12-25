@@ -692,6 +692,11 @@ export class CallService {
     return (this.heartbeats.get(callId)?.size ?? 0) > 0;
   }
 
+  /** Vrai si CETTE ligne a battu depuis le démarrage : les autres se jugent sur la base. */
+  hasBeaten(callId: string, participantId: string): boolean {
+    return this.heartbeats.get(callId)?.has(participantId) ?? false;
+  }
+
   /**
    * Clear heartbeat tracking for a call and cancel any pending DB write timers.
    */
