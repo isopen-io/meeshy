@@ -1,9 +1,9 @@
 import Foundation
 import MeeshySDK
 
-/// Ce que le fil sait d'un groupe de rangées en Script et en Focal, lu sur la fenêtre AFFICHÉE (même source
-/// que `isFirstInGroup`) : les ids du groupe qu'un choix de langue touche (#24663) et le bloc que coiffe la
-/// ligne de l'auteur (#24913). Les règles pures sont dans `MessageGroupRules`.
+/// Ce que le fil sait d'un groupe de rangées, lu sur la fenêtre AFFICHÉE (même source que `isFirstInGroup`) : les
+/// ids du groupe qu'un choix de langue touche, en bulles comme en rangées plates (#24663, #26424), et le bloc que
+/// coiffe la ligne de l'auteur en Script et en Focal (#24913). Les règles pures sont dans `MessageGroupRules`.
 @MainActor
 struct MessageRowGroupReader {
     let prep: MessageListSnapshotPrep?

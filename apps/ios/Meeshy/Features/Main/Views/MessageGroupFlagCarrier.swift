@@ -1,8 +1,8 @@
 import Foundation
 import MeeshySDK
 
-/// Où vit l'action de traduction d'un groupe en Script et en Focal (#24663), et quelles rangées se
-/// redessinent quand ils se déplacent. Les règles pures sont dans `MessageGroupRules` ; ce type les branche
+/// Où vit l'action de traduction d'un groupe, en bulles (#26424) comme en Script et en Focal (#24663), et quelles
+/// rangées se redessinent quand elle se déplace. Les règles pures sont dans `MessageGroupRules` ; ce type les branche
 /// sur ce que le fil connaît : la fenêtre affichée, le store et les traductions servies par la conversation.
 @MainActor
 enum MessageGroupFlagCarrier {
