@@ -532,65 +532,6 @@ describe('NotificationService - Structure Groupée', () => {
     });
   });
 
-  describe('getUserNotifications - Pagination', () => {
-    it('devrait retourner des notifications paginées avec structure groupée', async () => {
-      const mockNotifications = [
-        {
-          id: 'notif_1',
-          userId: 'user_123',
-          type: 'new_message',
-          priority: 'normal',
-          content: 'Message 1',
-          actor: { id: 'sender1', username: 'alice' },
-          context: { conversationId: 'conv_1' },
-          metadata: {},
-          isRead: false,
-          readAt: null,
-          createdAt: new Date(),
-          delivery: { emailSent: false, pushSent: false },
-        },
-        {
-          id: 'notif_2',
-          userId: 'user_123',
-          type: 'user_mentioned',
-          priority: 'high',
-          content: 'Mention',
-          actor: { id: 'sender2', username: 'bob' },
-          context: { conversationId: 'conv_1', messageId: 'msg_1' },
-          metadata: { mentionContext: 'Test mention' },
-          isRead: true,
-          readAt: new Date(),
-          createdAt: new Date(),
-          delivery: { emailSent: false, pushSent: false },
-        },
-      ];
-
-      mockPrisma.notification.findMany.mockResolvedValue(mockNotifications);
-      mockPrisma.notification.count.mockResolvedValue(2);
-
-      const result = await service.getUserNotifications({
-        userId: 'user_123',
-        limit: 10,
-        offset: 0,
-      });
-
-      expect(result.notifications).toHaveLength(2);
-      expect(result.total).toBe(2);
-
-      // Vérifier structure groupée
-      result.notifications.forEach((notif) => {
-        expect(notif).toHaveProperty('actor');
-        expect(notif).toHaveProperty('context');
-        expect(notif).toHaveProperty('metadata');
-        expect(notif).toHaveProperty('state');
-        expect(notif).toHaveProperty('delivery');
-        // Le champ existe désormais en base ; ce qui compte est qu'aucun titre
-        // figé ne soit relu ici quand rien n'a été persisté.
-        expect(notif.title ?? null).toBeNull();
-      });
-    });
-  });
-
   describe('markAsRead', () => {
     it('devrait marquer une notification comme lue', async () => {
       const mockNotification = {

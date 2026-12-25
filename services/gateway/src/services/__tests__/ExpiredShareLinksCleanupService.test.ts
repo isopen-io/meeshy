@@ -26,6 +26,7 @@ jest.mock('../../socketio/revokeShareLinkGuests', () => ({
 }));
 
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { matchesMongoWhere, type MongoDocument } from '../../__tests__/helpers/mongo-where';
 import { ExpiredShareLinksCleanupService } from '../ExpiredShareLinksCleanupService';
 
 const sharedLog = enhancedLogger.child({ module: 'test-probe' }) as unknown as {
@@ -43,18 +44,25 @@ const sharedLog = enhancedLogger.child({ module: 'test-probe' }) as unknown as {
 
 const NOW = new Date('2026-09-12T12:00:00.000Z');
 
-interface LinkRow {
-  id: string;
-}
+const EXPIRED_AT = new Date('2026-09-12T11:00:00.000Z');
+
+type LinkRow = { id: string; isActive: boolean; expiresAt: Date | null };
 
 function linkRow(overrides: Partial<LinkRow> = {}): LinkRow {
-  return { id: 'link-1', ...overrides };
+  return { id: 'link-1', isActive: true, expiresAt: EXPIRED_AT, ...overrides };
 }
 
 function buildPrisma(rows: LinkRow[]) {
+  const matching = (where: MongoDocument) => rows.filter((row) => matchesMongoWhere(row, where));
   const conversationShareLink = {
-    findMany: jest.fn<(args: unknown) => Promise<LinkRow[]>>().mockResolvedValue(rows),
-    update: jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({}),
+    findMany: jest.fn<(args: unknown) => Promise<Array<{ id: string }>>>().mockImplementation(async () => rows.map(({ id }) => ({ id }))),
+    count: jest.fn<(args: { where: MongoDocument }) => Promise<number>>().mockImplementation(async ({ where }) => matching(where).length),
+    updateMany: jest.fn<(args: { where: MongoDocument; data: Partial<LinkRow> }) => Promise<{ count: number }>>()
+      .mockImplementation(async ({ where, data }) => {
+        const touched = matching(where);
+        touched.forEach((row) => Object.assign(row, data));
+        return { count: touched.length };
+      }),
   };
   return {
     conversationShareLink,
@@ -91,11 +99,9 @@ const findManyArgs = (prisma: unknown) =>
     take?: number;
   };
 
-const updateCalls = (prisma: unknown) =>
-  (prisma as { conversationShareLink: { update: jest.Mock } })
-    .conversationShareLink.update.mock.calls as Array<[
-    { where: { id: string }; data: Record<string, unknown> },
-  ]>;
+const closeMock = (prisma: unknown) =>
+  (prisma as { conversationShareLink: { updateMany: jest.Mock<(args: { where: MongoDocument }) => Promise<{ count: number }>> } })
+    .conversationShareLink.updateMany;
 
 describe('ExpiredShareLinksCleanupService', () => {
   beforeEach(() => {
@@ -142,13 +148,44 @@ describe('ExpiredShareLinksCleanupService', () => {
   });
 
   it('pose `isActive: false` — sinon le lien reste candidat à chaque passe, pour toujours', async () => {
-    const { service, prisma } = buildService([linkRow({ id: 'link-1' })]);
+    const link = linkRow({ id: 'link-1' });
+    const { service } = buildService([link]);
 
     await service.cleanup();
 
-    expect(updateCalls(prisma)).toEqual([
-      [{ where: { id: 'link-1' }, data: { isActive: false } }],
-    ]);
+    expect(link.isActive).toBe(false);
+  });
+
+  it('un lien prolongé pendant la passe reste ouvert, et ses invités restent', async () => {
+    const first = linkRow({ id: 'link-a' });
+    const extended = linkRow({ id: 'link-b' });
+    const { service } = buildService([first, extended]);
+    const inThirtyDays = new Date(NOW.getTime() + 30 * 24 * 60 * 60 * 1000);
+    revokeShareLinkGuests.mockImplementationOnce(async () => {
+      extended.expiresAt = inThirtyDays;
+      return [];
+    });
+
+    const result = await service.cleanup();
+
+    expect(extended).toEqual({ id: 'link-b', isActive: true, expiresAt: inThirtyDays });
+    expect(revokeShareLinkGuests).toHaveBeenCalledTimes(1);
+    expect(first.isActive).toBe(false);
+    expect(result).toEqual({ revokedLinks: 1, revokedGuests: 0 });
+  });
+
+  it('un lien prolongé pendant la révocation de ses propres invités n’est pas fermé', async () => {
+    const link = linkRow({ id: 'link-1' });
+    const { service } = buildService([link]);
+    revokeShareLinkGuests.mockImplementationOnce(async () => {
+      link.expiresAt = null;
+      return ['guest-1'];
+    });
+
+    const result = await service.cleanup();
+
+    expect(link.isActive).toBe(true);
+    expect(result).toEqual({ revokedLinks: 0, revokedGuests: 1 });
   });
 
   it('pose `isActive: false` APRÈS la révocation, jamais avant', async () => {
@@ -157,25 +194,22 @@ describe('ExpiredShareLinksCleanupService', () => {
     await service.cleanup();
 
     const revokeOrder = revokeShareLinkGuests.mock.invocationCallOrder[0];
-    const updateOrder = (prisma as unknown as { conversationShareLink: { update: jest.Mock } })
-      .conversationShareLink.update.mock.invocationCallOrder[0];
+    const updateOrder = closeMock(prisma).mock.invocationCallOrder[0];
     expect(revokeOrder).toBeLessThan(updateOrder);
   });
 
   it('un lien dont la révocation échoue reste `isActive: true` — repris à la passe suivante', async () => {
-    const { service, prisma } = buildService([
-      linkRow({ id: 'link-echoue' }),
-      linkRow({ id: 'link-ok' }),
-    ]);
+    const failed = linkRow({ id: 'link-echoue' });
+    const closed = linkRow({ id: 'link-ok' });
+    const { service } = buildService([failed, closed]);
     revokeShareLinkGuests
       .mockRejectedValueOnce(new Error('mongo down'))
       .mockResolvedValueOnce([]);
 
     const result = await service.cleanup();
 
-    expect(updateCalls(prisma)).toEqual([
-      [{ where: { id: 'link-ok' }, data: { isActive: false } }],
-    ]);
+    expect(failed.isActive).toBe(true);
+    expect(closed.isActive).toBe(false);
     expect(result).toEqual({ revokedLinks: 1, revokedGuests: 0 });
     expect(sharedLog.warn).toHaveBeenCalledWith(
       'expired share link revocation failed',
@@ -188,8 +222,7 @@ describe('ExpiredShareLinksCleanupService', () => {
       linkRow({ id: 'link-1' }),
       linkRow({ id: 'link-2' }),
     ]);
-    (prisma as unknown as { conversationShareLink: { update: jest.Mock } })
-      .conversationShareLink.update.mockRejectedValueOnce(new Error('write conflict'));
+    closeMock(prisma).mockRejectedValueOnce(new Error('write conflict'));
 
     const result = await service.cleanup();
 

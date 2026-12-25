@@ -33,9 +33,10 @@ function makePrisma(options: { referralCode?: string | null } = {}) {
         // Collision check by referralCode — always free in this harness.
         return null;
       }),
-      update: jest.fn<any>().mockImplementation(async (args: any) => {
+      updateMany: jest.fn<any>().mockImplementation(async (args: any) => {
+        if (stored !== null) return { count: 0 };
         stored = args.data.referralCode;
-        return { referralCode: stored };
+        return { count: 1 };
       }),
     },
   } as any;
@@ -71,7 +72,7 @@ describe('GET /users/me/referral-code', () => {
     expect(body.success).toBe(true);
     expect(typeof body.data.referralCode).toBe('string');
     expect(body.data.referralCode.startsWith('ref_')).toBe(true);
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
     await app.close();
   });
 
@@ -83,7 +84,7 @@ describe('GET /users/me/referral-code', () => {
     const second = await app.inject({ method: 'GET', url: '/users/me/referral-code' });
 
     expect(first.json().data.referralCode).toBe(second.json().data.referralCode);
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    expect(prisma.user.updateMany).toHaveBeenCalledTimes(1);
     await app.close();
   });
 
@@ -94,7 +95,7 @@ describe('GET /users/me/referral-code', () => {
     const res = await app.inject({ method: 'GET', url: '/users/me/referral-code' });
 
     expect(res.json().data.referralCode).toBe('ref_deja_la');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.user.updateMany).not.toHaveBeenCalled();
     await app.close();
   });
 });

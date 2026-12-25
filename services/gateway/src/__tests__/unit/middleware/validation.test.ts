@@ -71,12 +71,13 @@ describe('createValidationMiddleware', () => {
     expect(reply.send).toHaveBeenCalledWith(
       expect.objectContaining({
         success: false,
-        error: expect.objectContaining({ code: 'VALIDATION_ERROR' }),
+        error: 'Request validation failed',
+        code: 'VALIDATION_ERROR',
       })
     );
   });
 
-  it('returns details array with field paths for each issue', async () => {
+  it('names every refused field, and says the first one in the message', async () => {
     const middleware = createValidationMiddleware(bodySchema);
     const req = makeRequest({ body: { name: '', age: -1 } });
     const reply = makeReply();
@@ -84,10 +85,8 @@ describe('createValidationMiddleware', () => {
     await middleware(req as any, reply as any);
 
     const sent = reply.send.mock.calls[0][0];
-    expect(sent.error.details).toBeInstanceOf(Array);
-    expect(sent.error.details.length).toBeGreaterThanOrEqual(1);
-    expect(sent.error.details[0]).toHaveProperty('field');
-    expect(sent.error.details[0]).toHaveProperty('message');
+    expect(sent.violations.map((violation: { path: string }) => violation.path)).toEqual(['body.name', 'body.age']);
+    expect(sent.message).toBe(`body.name: ${sent.violations[0].message}`);
   });
 
   it('rethrows non-Zod errors', async () => {

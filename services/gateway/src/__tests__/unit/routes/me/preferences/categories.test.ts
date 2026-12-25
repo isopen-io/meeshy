@@ -48,11 +48,14 @@ import { categoriesRoutes } from '../../../../../routes/me/preferences/categorie
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 const USER_ID = 'usr-cat-test-00001';
+const CATEGORY_ID = '68b000000000000000000001';
+const OTHER_CATEGORY_ID = '68b000000000000000000002';
+const UNKNOWN_CATEGORY_ID = '68b0000000000000000000ff';
 
 const now = new Date('2024-01-15T12:00:00Z');
 
 const makeCategoryRow = (overrides = {}) => ({
-  id: 'cat-1',
+  id: CATEGORY_ID,
   userId: USER_ID,
   name: 'Work',
   color: '#3B82F6',
@@ -159,14 +162,14 @@ describe('GET /:categoryId — get specific category', () => {
   afterAll(() => app.close());
 
   it('returns 200 with the category', async () => {
-    const res = await app.inject({ method: 'GET', url: '/cat-1' });
+    const res = await app.inject({ method: 'GET', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
   });
 
   it('returns 401 when unauthenticated', async () => {
     const anonApp = await buildApp({ auth: 'unauthenticated' });
-    const res = await anonApp.inject({ method: 'GET', url: '/cat-1' });
+    const res = await anonApp.inject({ method: 'GET', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(401);
     await anonApp.close();
   });
@@ -175,7 +178,7 @@ describe('GET /:categoryId — get specific category', () => {
     const prisma = makePrisma();
     prisma.userConversationCategory.findFirst = jest.fn<any>().mockResolvedValue(null);
     const notFoundApp = await buildApp({ prisma });
-    const res = await notFoundApp.inject({ method: 'GET', url: '/nonexistent' });
+    const res = await notFoundApp.inject({ method: 'GET', url: `/${UNKNOWN_CATEGORY_ID}` });
     expect(res.statusCode).toBe(404);
     await notFoundApp.close();
   });
@@ -184,7 +187,7 @@ describe('GET /:categoryId — get specific category', () => {
     const prisma = makePrisma();
     prisma.userConversationCategory.findFirst = jest.fn<any>().mockRejectedValue(new Error('db error'));
     const errApp = await buildApp({ prisma });
-    const res = await errApp.inject({ method: 'GET', url: '/cat-1' });
+    const res = await errApp.inject({ method: 'GET', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(500);
     await errApp.close();
   });
@@ -289,7 +292,7 @@ describe('PATCH /:categoryId — update category', () => {
   it('returns 200 with updated category', async () => {
     const res = await app.inject({
       method: 'PATCH',
-      url: '/cat-1',
+      url: `/${CATEGORY_ID}`,
       headers: { 'content-type': 'application/json' },
       payload: { name: 'Updated' },
     });
@@ -301,7 +304,7 @@ describe('PATCH /:categoryId — update category', () => {
     const anonApp = await buildApp({ auth: 'unauthenticated' });
     const res = await anonApp.inject({
       method: 'PATCH',
-      url: '/cat-1',
+      url: `/${CATEGORY_ID}`,
       headers: { 'content-type': 'application/json' },
       payload: { name: 'Updated' },
     });
@@ -315,7 +318,7 @@ describe('PATCH /:categoryId — update category', () => {
     const notFoundApp = await buildApp({ prisma });
     const res = await notFoundApp.inject({
       method: 'PATCH',
-      url: '/nonexistent',
+      url: `/${UNKNOWN_CATEGORY_ID}`,
       headers: { 'content-type': 'application/json' },
       payload: { name: 'X' },
     });
@@ -329,7 +332,7 @@ describe('PATCH /:categoryId — update category', () => {
     const errApp = await buildApp({ prisma });
     const res = await errApp.inject({
       method: 'PATCH',
-      url: '/cat-1',
+      url: `/${CATEGORY_ID}`,
       headers: { 'content-type': 'application/json' },
       payload: { name: 'X' },
     });
@@ -346,14 +349,14 @@ describe('DELETE /:categoryId — delete category', () => {
   afterAll(() => app.close());
 
   it('returns 200 on successful deletion', async () => {
-    const res = await app.inject({ method: 'DELETE', url: '/cat-1' });
+    const res = await app.inject({ method: 'DELETE', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
   });
 
   it('returns 401 when unauthenticated', async () => {
     const anonApp = await buildApp({ auth: 'unauthenticated' });
-    const res = await anonApp.inject({ method: 'DELETE', url: '/cat-1' });
+    const res = await anonApp.inject({ method: 'DELETE', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(401);
     await anonApp.close();
   });
@@ -362,7 +365,7 @@ describe('DELETE /:categoryId — delete category', () => {
     const prisma = makePrisma();
     prisma.userConversationCategory.findFirst = jest.fn<any>().mockResolvedValue(null);
     const notFoundApp = await buildApp({ prisma });
-    const res = await notFoundApp.inject({ method: 'DELETE', url: '/nonexistent' });
+    const res = await notFoundApp.inject({ method: 'DELETE', url: `/${UNKNOWN_CATEGORY_ID}` });
     expect(res.statusCode).toBe(404);
     await notFoundApp.close();
   });
@@ -374,7 +377,7 @@ describe('DELETE /:categoryId — delete category', () => {
     const prisma = makePrisma();
     prisma.userConversationCategory.delete = jest.fn<any>().mockRejectedValue(new Error('delete error'));
     const errApp = await buildApp({ prisma });
-    const res = await errApp.inject({ method: 'DELETE', url: '/cat-1' });
+    const res = await errApp.inject({ method: 'DELETE', url: `/${CATEGORY_ID}` });
     expect(res.statusCode).toBe(500);
     await errApp.close();
   });
@@ -394,8 +397,8 @@ describe('POST /reorder — reorder categories', () => {
       headers: { 'content-type': 'application/json' },
       payload: {
         updates: [
-          { categoryId: 'cat-1', order: 0 },
-          { categoryId: 'cat-2', order: 1 },
+          { categoryId: CATEGORY_ID, order: 0 },
+          { categoryId: OTHER_CATEGORY_ID, order: 1 },
         ],
       },
     });
@@ -409,7 +412,7 @@ describe('POST /reorder — reorder categories', () => {
       method: 'POST',
       url: '/reorder',
       headers: { 'content-type': 'application/json' },
-      payload: { updates: [{ categoryId: 'cat-1', order: 0 }] },
+      payload: { updates: [{ categoryId: CATEGORY_ID, order: 0 }] },
     });
     expect(res.statusCode).toBe(401);
     await anonApp.close();
@@ -423,10 +426,76 @@ describe('POST /reorder — reorder categories', () => {
       method: 'POST',
       url: '/reorder',
       headers: { 'content-type': 'application/json' },
-      payload: { updates: [{ categoryId: 'cat-1', order: 0 }] },
+      payload: { updates: [{ categoryId: CATEGORY_ID, order: 0 }] },
     });
     expect(res.statusCode).toBe(500);
     await errApp.close();
+  });
+});
+
+// ─── Une demande mal formée est une erreur de l'appelant ──────────────────────
+
+describe('une demande mal formée ne devient jamais une erreur du serveur', () => {
+  const send = async (prisma: ReturnType<typeof makePrisma>, method: 'GET' | 'PATCH' | 'DELETE' | 'POST', url: string, payload?: object) => {
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method, url, ...(payload ? { payload } : {}) });
+    await app.close();
+    return res;
+  };
+  // Ce que la base répond à un identifiant qui n'en est pas un, ou à un `null` sur une colonne requise.
+  const strictPrisma = () => {
+    const prisma = makePrisma();
+    const table = prisma.userConversationCategory;
+    const refuseId = (id: string) => {
+      if (!/^[0-9a-f]{24}$/.test(id)) throw Object.assign(new Error('Malformed ObjectID'), { code: 'P2023' });
+    };
+    table.findFirst = jest.fn<any>().mockImplementation(async ({ where }: any) => { refuseId(where.id); return makeCategoryRow(); });
+    table.updateMany = jest.fn<any>().mockImplementation(async ({ where }: any) => { refuseId(where.id); return { count: 1 }; });
+    table.update = jest.fn<any>().mockImplementation(async ({ data }: any) => {
+      if ([data.name, data.order, data.isExpanded].includes(null)) throw new Error('Argument must not be null');
+      return makeCategoryRow(data);
+    });
+    return prisma;
+  };
+  const written = (prisma: ReturnType<typeof makePrisma>) => prisma.userConversationCategory.update.mock.calls.map(([args]: any[]) => args.data);
+
+  it.each(['GET', 'PATCH', 'DELETE'] as const)('%s sur un identifiant qui n’en est pas un rend 400, sans toucher la base', async (method) => {
+    const prisma = strictPrisma();
+    const res = await send(prisma, method, '/abc', method === 'PATCH' ? { name: 'Travail' } : undefined);
+
+    expect(res.statusCode).toBe(400);
+    expect(prisma.userConversationCategory.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('un identifiant invalide dans un nouvel ordre rend 400, et aucune position ne bouge', async () => {
+    const prisma = strictPrisma();
+    const res = await send(prisma, 'POST', '/reorder', { updates: [{ categoryId: CATEGORY_ID, order: 0 }, { categoryId: 'abc', order: 1 }] });
+
+    expect(res.statusCode).toBe(400);
+    expect(prisma.userConversationCategory.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([{ name: null }, { order: null }, { isExpanded: null }])('%j ne change pas ce champ, et le reste s’écrit', async (field) => {
+    const prisma = strictPrisma();
+    const res = await send(prisma, 'PATCH', `/${CATEGORY_ID}`, { ...field, color: '#3B82F6' });
+
+    expect(res.statusCode).toBe(200);
+    expect(written(prisma)).toEqual([{ color: '#3B82F6' }]);
+  });
+
+  it('une couleur ou une icône à `null` s’efface', async () => {
+    const prisma = strictPrisma();
+    await send(prisma, 'PATCH', `/${CATEGORY_ID}`, { color: null, icon: null });
+
+    expect(written(prisma)).toEqual([{ color: null, icon: null }]);
+  });
+
+  it('un nom vide rend 400, comme à la création', async () => {
+    const prisma = strictPrisma();
+    const res = await send(prisma, 'PATCH', `/${CATEGORY_ID}`, { name: '  ' });
+
+    expect(res.statusCode).toBe(400);
+    expect(written(prisma)).toEqual([]);
   });
 });
 

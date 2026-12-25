@@ -1804,9 +1804,8 @@ describe('MessageReadStatusService', () => {
       expect(result.readBy[0].readAt).toEqual(frozenRead);
     });
 
-    // Edge case: `cleanupObsoleteCursors` deletes a participant's cursor when its
-    // `lastReadMessageId` points at a now-deleted message. The write-once frozen
-    // `MessageStatusEntry` for OTHER (still-live) messages survives that cleanup.
+    // Edge case: a participant's cursor can be missing while the write-once frozen
+    // `MessageStatusEntry` for this message is still there.
     // The receipt must still surface from the frozen entry — enumerating only via
     // cursors would silently drop it.
     it('should still surface a frozen receipt when the participant cursor was deleted by cleanup', async () => {
@@ -1822,7 +1821,7 @@ describe('MessageReadStatusService', () => {
         { id: testParticipantId, displayName: 'User1', avatar: null, user: null },
         { id: testParticipantId2, displayName: 'User2', avatar: 'av2.jpg', user: null },
       ]);
-      // Cursor removed by cleanupObsoleteCursors — none remain.
+      // No cursor remains.
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
       // But the frozen write-once receipt for THIS message survived.
       const frozenDelivered = new Date('2025-01-01T10:05:00Z');
@@ -2343,9 +2342,8 @@ describe('MessageReadStatusService', () => {
 
     // Parity with the single-message siblings (getMessageReadStatus /
     // getMessageStatusDetails), which enumerate the UNION of cursors + frozen
-    // MessageStatusEntry rows. cleanupObsoleteCursors deletes a cursor whose
-    // lastReadMessageId points at a now-deleted message but NEVER touches the
-    // write-once frozen entry — so a valid delivery/read receipt survives its
+    // MessageStatusEntry rows. A cursor can be missing while the write-once
+    // frozen entry remains — so a valid delivery/read receipt survives its
     // cursor. This batch method must still count it, otherwise it under-reports
     // relative to the single-message endpoint for the exact same data.
     it('counts a frozen receipt whose cursor was deleted by cleanup (union parity)', async () => {
@@ -2418,8 +2416,7 @@ describe('MessageReadStatusService', () => {
     // ------------------------------------------------------------------
     // `deliveredToAllAt` / `readByAllAt` — les DATES du seuil « tous servis ».
     // Les colonnes homonymes de la ligne `Message` n'ont aucun écrivain
-    // (`updateMessageComputedStatus` est un no-op assumé depuis le passage aux
-    // curseurs) : les trois routes qui les servaient rendaient donc toujours
+    // depuis le passage aux curseurs : les trois routes qui les servaient rendaient donc toujours
     // `null`, y compris quand la conversation entière avait lu. C'est le même
     // défaut que les compteurs — corrigé au cycle 102 — une couche plus haut.
     // La date se DÉRIVE de la même union curseur/reçu figé que les compteurs.
@@ -2576,61 +2573,12 @@ describe('MessageReadStatusService', () => {
   });
 
   // ==============================================
-  // CLEANUP OBSOLETE CURSORS TESTS
-  // ==============================================
-
-  describe('cleanupObsoleteCursors', () => {
-    it('should return 0 when no cursors exist', async () => {
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
-
-      const count = await service.cleanupObsoleteCursors(testConversationId);
-
-      expect(count).toBe(0);
-      expect(mockPrisma.conversationReadCursor.deleteMany).not.toHaveBeenCalled();
-    });
-
-    it('should delete cursors pointing to deleted messages', async () => {
-      const cursors = [
-        { id: 'cursor-1', lastReadMessageId: 'deleted-msg' },
-        { id: 'cursor-2', lastReadMessageId: 'existing-msg' }
-      ];
-
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue(cursors);
-      mockPrisma.message.findMany.mockResolvedValue([{ id: 'existing-msg' }]);
-      mockPrisma.conversationReadCursor.deleteMany.mockResolvedValue({ count: 1 });
-
-      const count = await service.cleanupObsoleteCursors(testConversationId);
-
-      expect(count).toBe(1);
-      expect(mockPrisma.conversationReadCursor.deleteMany).toHaveBeenCalledWith({
-        where: { id: { in: ['cursor-1'] } }
-      });
-    });
-
-    it('should not delete any cursors when all messages exist', async () => {
-      const cursors = [
-        { id: 'cursor-1', lastReadMessageId: 'msg-1' },
-        { id: 'cursor-2', lastReadMessageId: 'msg-2' }
-      ];
-
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue(cursors);
-      mockPrisma.message.findMany.mockResolvedValue([{ id: 'msg-1' }, { id: 'msg-2' }]);
-
-      const count = await service.cleanupObsoleteCursors(testConversationId);
-
-      expect(count).toBe(0);
-      expect(mockPrisma.conversationReadCursor.deleteMany).not.toHaveBeenCalled();
-    });
-  });
-
-  // ==============================================
   // COMPUTED STATUS FIELDS TESTS
   // ==============================================
 
   describe('Computed Status Fields', () => {
-    describe('updateMessageComputedStatus is now a no-op', () => {
+    describe('no computed status column is written', () => {
       it('should NOT update message computed fields (cursor-based approach)', async () => {
-        // In the new cursor-based architecture, updateMessageComputedStatus is a no-op
         // Read statuses are computed dynamically via cursors, not stored on Message
         const mockMessage = { id: testMessageId, createdAt: new Date() };
 
@@ -4207,7 +4155,7 @@ describe('MessageReadStatusService', () => {
       expect(result.statuses[0].readDevice).toBe('ios');
     });
 
-    // Mirror of getMessageReadStatus: a cursor deleted by cleanupObsoleteCursors
+    // Mirror of getMessageReadStatus: a missing cursor
     // must not erase a surviving frozen receipt. The participant row is resolved
     // from the frozen entry's id (not only from cursor ids).
     it('still surfaces a frozen receipt when the participant cursor was deleted by cleanup', async () => {
@@ -4635,8 +4583,7 @@ describe('MessageReadStatusService', () => {
         senderId: 'sender-id',
       });
       mockPrisma.participant.findMany.mockResolvedValue([{ id: 'p1' }]);
-      // cleanupObsoleteCursors deleted p1's cursor (its lastReadMessageId pointed
-      // at a since-deleted message), but the write-once frozen delivery entry for
+      // p1 has no cursor, but the write-once frozen delivery entry for
       // the latest message survives.
       mockPrisma.conversationReadCursor.findMany.mockResolvedValue([]);
       mockPrisma.messageStatusEntry.findMany.mockResolvedValue([
@@ -4760,18 +4707,8 @@ describe('MessageReadStatusService', () => {
     });
   });
 
-  describe('cleanupObsoleteCursors error path', () => {
-    it('throws when conversationReadCursor.findMany fails', async () => {
-      mockPrisma.conversationReadCursor.findMany.mockRejectedValue(new Error('cursor error'));
-
-      await expect(
-        service.cleanupObsoleteCursors(testConversationId)
-      ).rejects.toThrow('cursor error');
-    });
-  });
-
   // ===========================================================
-  // BRANCH GAP-FILL: uncovered catch blocks + no-op method
+  // BRANCH GAP-FILL: uncovered catch blocks
   // ===========================================================
 
   describe('markMessagesAsReceived — cursor read error swallowed', () => {
@@ -4799,14 +4736,6 @@ describe('MessageReadStatusService', () => {
       await expect(
         service.markMessagesAsRead(testParticipantId, testConversationId, testMessageId)
       ).resolves.toEqual(expect.any(Number));
-    });
-  });
-
-  describe('updateMessageComputedStatus — no-op legacy method', () => {
-    it('resolves to undefined without side effects', async () => {
-      await expect(
-        service.updateMessageComputedStatus(testMessageId)
-      ).resolves.toBeUndefined();
     });
   });
 

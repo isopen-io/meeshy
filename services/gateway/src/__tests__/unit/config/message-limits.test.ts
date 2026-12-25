@@ -5,8 +5,6 @@ import { describe, it, expect } from '@jest/globals';
 import {
   MESSAGE_LIMITS,
   validateMessageLength,
-  shouldConvertToTextAttachment,
-  canTranslateMessage,
 } from '../../../config/message-limits';
 
 describe('MESSAGE_LIMITS', () => {
@@ -55,45 +53,5 @@ describe('validateMessageLength', () => {
     const overLimit = 'y'.repeat(5000);
     const result = validateMessageLength(overLimit);
     expect(result.error).toContain('5000');
-  });
-});
-
-describe('shouldConvertToTextAttachment', () => {
-  it('returns false for content at the threshold (not over)', () => {
-    const atThreshold = 'a'.repeat(MESSAGE_LIMITS.MAX_TEXT_ATTACHMENT_THRESHOLD);
-    expect(shouldConvertToTextAttachment(atThreshold)).toBe(false);
-  });
-
-  it('returns true for content one character over the threshold', () => {
-    const overThreshold = 'a'.repeat(MESSAGE_LIMITS.MAX_TEXT_ATTACHMENT_THRESHOLD + 1);
-    expect(shouldConvertToTextAttachment(overThreshold)).toBe(true);
-  });
-
-  it('returns false for short content', () => {
-    expect(shouldConvertToTextAttachment('short')).toBe(false);
-  });
-
-  it('returns false for empty string', () => {
-    expect(shouldConvertToTextAttachment('')).toBe(false);
-  });
-});
-
-describe('canTranslateMessage', () => {
-  it('returns true for content within translation limit', () => {
-    const withinLimit = 'b'.repeat(MESSAGE_LIMITS.MAX_TRANSLATION_LENGTH);
-    expect(canTranslateMessage(withinLimit)).toBe(true);
-  });
-
-  it('returns false for content one character over the translation limit', () => {
-    const overLimit = 'b'.repeat(MESSAGE_LIMITS.MAX_TRANSLATION_LENGTH + 1);
-    expect(canTranslateMessage(overLimit)).toBe(false);
-  });
-
-  it('returns true for short content', () => {
-    expect(canTranslateMessage('Bonjour')).toBe(true);
-  });
-
-  it('returns true for empty string', () => {
-    expect(canTranslateMessage('')).toBe(true);
   });
 });

@@ -24,6 +24,7 @@
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CerclesAchievements } from '../../../../services/achievements/CerclesAchievements';
+import { gloryTables } from '../../../helpers/glory-tables';
 import { getSharedNotificationService } from '../../../../services/notifications/notification-service-registry';
 
 jest.mock('../../../../services/notifications/notification-service-registry');
@@ -49,6 +50,7 @@ describe('conversation.join ne compte ni ce qu\'on a créé ni les tête-à-têt
           return 0;
         }),
       },
+      ...gloryTables(),
       engagementMilestone: {
         findMany: jest.fn(async () => []),
         create: jest.fn(async () => ({})),
