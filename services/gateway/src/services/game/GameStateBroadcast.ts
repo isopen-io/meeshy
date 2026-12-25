@@ -3,8 +3,10 @@
  * de Meesh, `game:updated` part dans la room `user:<id>` du seul compte concerné, avec le bloc `game` SERVI (celui que
  * `GET /me/engagement` rendrait au même instant) et son marqueur d'ordre `gameRevision` (`types/game-sync.ts`).
  *
- * Quatre propriétés :
+ * Cinq propriétés :
  *
+ *  - **personne à l'écoute, rien à lire** (#26477) : un compte sans appareil connecté ne fait construire aucun bloc ; il
+ *    lira le sien à l'ouverture. Avec plusieurs passerelles, les salles locales ne disent pas tout : on émet toujours ;
  *  - **le marqueur est la révision GRAVÉE (#10912), lue AVANT le bloc** : toute écriture gravée avant elle est dans le
  *    bloc, quelle que soit l'horloge de la passerelle qui émet ; un client qui a déjà appliqué plus récent ignore
  *    celui-ci (`shouldApplyGameState`). Compte sans révision gravée : l'instant, comme avant ;
@@ -23,6 +25,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { GameBlock } from '@meeshy/shared/types/game';
 import type { GameUpdateReason } from '@meeshy/shared/types/game-sync';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
+import { hasSocketIOClusterAdapter } from '../../socketio/redis-adapter';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { guardedTimeout } from '../../utils/guarded-timer';
 
@@ -45,6 +48,15 @@ export type GameStateBroadcastDeps = {
   readonly schedule?: (fn: () => void, ms: number) => Cancel;
   readonly creditWindowMs?: number;
 };
+
+type LocalRooms = { readonly sockets?: { readonly adapter?: { readonly rooms?: ReadonlyMap<string, { readonly size: number }> } } };
+
+/** Personne n'écoute cette salle, et c'est CERTAIN. Au doute (plusieurs passerelles, salles illisibles), on émet. */
+function surelyEmpty(io: ServerEmitIO, room: string): boolean {
+  if (hasSocketIOClusterAdapter(io)) return false;
+  const rooms = (io as LocalRooms).sockets?.adapter?.rooms;
+  return rooms !== undefined && (rooms.get(room)?.size ?? 0) === 0;
+}
 
 type UserSlot = {
   cancelWindow: Cancel | null;
@@ -142,6 +154,9 @@ export class GameStateBroadcast {
   }
 
   private async publish(userId: string, reason: GameUpdateReason): Promise<void> {
+    const room = ROOMS.user(userId);
+    const io = this.deps.io();
+    if (io === undefined || surelyEmpty(io, room)) return;
     // Le repli (compte sans révision gravée) est pris AVANT toute lecture, comme la révision gravée.
     const takenAt = this.now();
     const graved = this.deps.revision === undefined ? null : await this.deps.revision(userId).catch(() => null);
@@ -153,7 +168,7 @@ export class GameStateBroadcast {
       });
       return null;
     });
-    this.deps.io()?.to(ROOMS.user(userId)).emit(SERVER_EVENTS.GAME_UPDATED, { gameRevision, reason, game });
+    this.deps.io()?.to(room).emit(SERVER_EVENTS.GAME_UPDATED, { gameRevision, reason, game });
   }
 }
 

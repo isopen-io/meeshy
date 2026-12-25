@@ -112,16 +112,17 @@ export class GameBlockExtrasService {
   /** Les extensions, ou `null` quand une lecture a échoué : le bloc part sans elles. */
   async build(base: ExtrasBase): Promise<GameBlockExtras | null> {
     const now = base.now ?? new Date();
+    const reading = this.league.reading(base.userId, now);
     try {
       const [placement, friends, pseudonym, duo, season, trophies, atlas, settings, schedule] = await Promise.all([
-        this.league.placement(base.userId, now),
-        this.league.friendsFacts(base.userId, now),
+        this.league.placement(base.userId, now, reading),
+        this.league.friendsFacts(base.userId, now, reading),
         this.league.pseudonyms.current(base.userId),
         this.duo.current(base.userId, now),
         this.seasons.state(base.userId, now),
         this.trophies.list(base.userId),
         this.atlas.state(base.userId),
-        this.profile.settings(base.userId),
+        reading.settings(),
         seasonSchedule(this.prisma),
       ]);
 
