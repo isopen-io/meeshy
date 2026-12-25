@@ -168,7 +168,7 @@ Huit planches, dans [`traduction-vue-finale/`](traduction-vue-finale/). Les plan
 | 4 | [Les états de la marque](traduction-vue-finale/captures/4-etats-de-la-marque.png) | Les six états, et une marque à essayer (planche interactive). | 4 |
 | 5 | [Une seule place, et la voix](traduction-vue-finale/captures/5-une-seule-place-et-la-voix.png) | Post et commentaire, vocal, aperçu de liste, appui long. | 2, 7, 9 |
 | 6 | [Lire sans les yeux, lire en grand](traduction-vue-finale/captures/6-lire-sans-les-yeux.png) | VoiceOver, très grand texte, contraste mesuré. | 8 |
-| 7 | [L'envoi et l'arrière-plan](traduction-vue-finale/captures/7-envoi-et-arriere-plan.png) | Ce que le serveur prépare, le délai d'une demande. | 11 |
+| 7 | [L'arrière-plan, et l'envoi](traduction-vue-finale/captures/7-envoi-et-arriere-plan.png) | Ce que le serveur prépare, les délais d'une demande, et ce que #26408 a posé à l'envoi. | 11 |
 | 8 | [Contrat entre les clients, décisions, lots](traduction-vue-finale/captures/8-contrat-decisions-lots.png) | Qui fait foi, les neuf décisions, l'ordre des lots. | 10 |
 
 ## Les lots

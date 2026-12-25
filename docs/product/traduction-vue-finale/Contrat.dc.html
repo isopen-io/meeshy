@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Contrat entre les clients, décisions, lots</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#4338CA}a:hover{color:#312E81}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:#EEF2FF;color:#3730A3;padding:1px 5px;border-radius:5px}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E0E7FF;border-radius:14px;background:#FFFFFF}
+.t th,.t td{padding:13px 18px;border-bottom:1px solid #E0E7FF;text-align:left;vertical-align:top;font-size:15px;line-height:1.45}
+.t thead th{background:#EEF2FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#3730A3}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div style="width:1440px;min-height:3560px;box-sizing:border-box;padding:72px 80px;background:#F7F7FB;font-family:Inter,system-ui,sans-serif;color:#1E1B4B;display:flex;flex-direction:column;gap:40px">
+  <div style="display:flex;flex-direction:column;gap:16px;max-width:1180px">
+    <div style="font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#4F46E5">Pour les trois clients, et pour le porteur · 25 décembre 2026</div>
+    <h1 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:50px;line-height:1.08;font-weight:700">Neuf décisions tranchées. Une loi s'écrit une fois, puis ses hôtes, un client à la fois.</h1>
+    <p style="margin:0;font-size:19px;line-height:1.55;color:#374151">iOS est la référence d'interface, <code>packages/shared</code> la référence des règles. Cinq lois sont partagées avec leurs vecteurs. Quatre pièces n'existent encore qu'en copies écrites à la main, trois depuis qu'Android a rejoint le web et iOS. Et trois propositions de ces planches touchent des lois : chacune s'écrit d'abord dans <code>packages/shared</code>, avec ses vecteurs et ses trois miroirs, avant le premier écran.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Où en est chaque pièce</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:20%">Pièce</th><th scope="col" style="width:24%">Fait foi</th><th scope="col" style="width:19%">iOS</th><th scope="col" style="width:17%">Web</th><th scope="col" style="width:20%">Android</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Affichage, moteur, demande, feuille, question à l'envoi</th><td><code>packages/shared/utils</code>, vecteurs dans <code>fixtures/reading-modes</code></td><td>Miroirs Swift, sur les vecteurs</td><td>Consomme la source</td><td>Miroirs Kotlin, sur les vecteurs</td></tr>
+        <tr><th scope="row">La porte d'affichage</th><td>Le web seul : <code>display-prism.ts</code></td><td><code>ReaderPrism+Displayed</code>, copie à la main</td><td>Source</td><td><code>TranslationDisplaySettings</code>, copie à la main</td></tr>
+        <tr><th scope="row">L'offre sous un contenu</th><td>Le web seul : <code>message-translation.ts</code></td><td><code>TranslationOffer</code>, copie à la main</td><td>Source</td><td><code>TranslationOffer</code>, copie à la main</td></tr>
+        <tr><th scope="row">Le registre des demandes</th><td>Le web seul : <code>request-store.ts</code></td><td><code>TranslationRequestLedger</code>, copie à la main</td><td>Source</td><td><code>TranslationRequestLedger</code>, copie à la main</td></tr>
+        <tr><th scope="row">Le contenu traduisible</th><td>Le web seul : <code>content-translation.ts</code></td><td><code>TranslatableContent</code>, copie à la main</td><td>Source</td><td><code>TranslatableContent</code>, copie à la main</td></tr>
+        <tr><th scope="row">K51, la marque</th><td>Fiche K51</td><td>Densité action, verbe de l'hôte, appui long</td><td>Le verbe, l'appui long ; la densité par une classe CSS</td><td>Les trois, depuis #26408</td></tr>
+        <tr><th scope="row">K58, la feuille</th><td>Fiche K58 et <code>translation-sheet.ts</code></td><td>Hôtes pour tout contenu</td><td>Hôtes pour tout contenu</td><td>Hôtes pour tout contenu, depuis #26408</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Ce que ces planches ajoutent aux lois et au kit</h2>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px">
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 4 · LOI</div><h3 style="margin:0;font-size:18px;line-height:1.3">Les états de la marque</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">L'action rend aussi <code>waiting</code>, <code>failed</code>, <code>unavailable</code>, et l'étape en cours. Elle reçoit pour cela la demande entière, pas seulement sa langue.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 3 · LOI</div><h3 style="margin:0;font-size:18px;line-height:1.3">L'offre de conversation</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Une règle pure : deux suites demandées pendant la visite, aucun réglage en place, jamais encore proposée dans cette conversation, un moteur qui a le droit de traduire.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 3 · LOI ET KIT</div><h3 style="margin:0;font-size:18px;line-height:1.3">La rangée de réglage</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Une rangée de plus dans <code>translation-sheet.ts</code> et dans K58 : la conversation sous un message, le compte sous un contenu du fil.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">PLANCHE 5 · KIT</div><h3 style="margin:0;font-size:18px;line-height:1.3">Les mots du vocal</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">« Écouter en français », « Écouter l'original », « Voix de synthèse », « Voix clonée de… ». Quatre chaînes dans les mots de K51, pour les trois kits.</p></div>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Les neuf décisions</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:5%">N°</th><th scope="col" style="width:27%">Question</th><th scope="col" style="width:25%">Décision</th><th scope="col" style="width:30%">Raison</th><th scope="col" style="width:13%">Suivi</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">D1</th><td>Dans les bulles, une marque par suite ou par message ?</td><td><strong>Par suite.</strong></td><td>Le web et Android le font ; iOS était le seul écart. Trois touchers deviennent un.</td><td>#26424</td></tr>
+        <tr><th scope="row">D2</th><td>Publication et commentaire : la marque sous le texte ou au-dessus ?</td><td><strong>Sous le texte.</strong></td><td>Une seule règle pour tout contenu ; le web et Android le font.</td><td>#26425</td></tr>
+        <tr><th scope="row">D3</th><td>L'offre « Toujours traduire cette conversation » au deuxième geste ?</td><td><strong>Oui</strong>, une fois par conversation, dans la bande au-dessus du champ.</td><td>Le réglage existe à quatre gestes du fil, et rien n'y conduit.</td><td>#26427</td></tr>
+        <tr><th scope="row">D4</th><td>La rangée de réglage en tête de la feuille ?</td><td><strong>Oui.</strong></td><td>Deux gestes au lieu de quatre, à l'endroit où on cherche.</td><td>#26428</td></tr>
+        <tr><th scope="row">D5</th><td>La marque dit-elle l'attente du réseau, l'échec et l'indisponible ?</td><td><strong>Oui.</strong> Un échec sous les yeux vaut annonce.</td><td>Un échec muet se repropose à l'identique.</td><td>#26426</td></tr>
+        <tr><th scope="row">D6</th><td>Sous un vocal : « Écouter en français », et le nom de la voix ?</td><td><strong>Oui.</strong></td><td>On écoute un vocal, et une voix clonée s'annonce.</td><td>#26429</td></tr>
+        <tr><th scope="row">D7</th><td>La question de langue à l'envoi retient-elle l'envoi ?</td><td><strong>Tranchée par #26408</strong> : posée à l'envoi, une fois par brouillon, et l'envoi attend la réponse.</td><td>Une langue détectée ne s'applique jamais en silence.</td><td>fait</td></tr>
+        <tr><th scope="row">D8</th><td>Le serveur prépare-t-il la langue de l'interface, et où mène le geste ?</td><td><strong>Le geste mène à la langue de l'interface</strong> ; la préparer en premier est recommandé.</td><td>Sans elle, le geste attend une demande. La décision de coût appartient au porteur.</td><td>#26322</td></tr>
+        <tr><th scope="row">D9</th><td>« Traduction incorrecte » sur une route qui ne garde aucun texte ?</td><td><strong>Faite par #26408.</strong></td><td>La paire, le moteur, le type de contenu ; jamais le texte.</td><td>fait</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Les lots, dans l'ordre</h2>
+    <table class="t">
+      <thead><tr><th scope="col" style="width:7%">Ordre</th><th scope="col" style="width:24%">Clé</th><th scope="col" style="width:9%">Issue</th><th scope="col" style="width:22%">Où</th><th scope="col" style="width:38%">Ce qu'il livre</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">0</th><td><code>traduction-vue-finale</code></td><td>#26423</td><td>Docs</td><td>Le document, ces planches, le paragraphe « Prisme Linguistique » d'<code>apps/ios/CLAUDE.md</code>.</td></tr>
+        <tr><th scope="row">1</th><td><code>ios-marque-par-suite</code></td><td>#26424</td><td>iOS</td><td>Une marque par suite dans les bulles.</td></tr>
+        <tr><th scope="row">1</th><td><code>ios-marque-sous-le-texte</code></td><td>#26425</td><td>iOS</td><td>La marque sous le texte d'un post et d'un commentaire.</td></tr>
+        <tr><th scope="row">1</th><td><code>ios-appui-long-marque</code></td><td>#26431</td><td>iOS, kit</td><td>Le seuil de 0,3 s, passé par l'hôte.</td></tr>
+        <tr><th scope="row">1</th><td><code>loi-etats-marque</code></td><td>#26426</td><td>Partagé, miroirs Swift et Kotlin</td><td>Les états : la loi, ses vecteurs, ses trois miroirs.</td></tr>
+        <tr><th scope="row">2</th><td><code>web-</code>, <code>ios-</code>, <code>android-etats-marque</code></td><td>#26426</td><td>Un lot par client</td><td>Les états : K51 et les hôtes.</td></tr>
+        <tr><th scope="row">2</th><td><code>ios-</code>, <code>android-</code>, <code>web-lecteur-ecran</code></td><td>#26430</td><td>Un lot par client</td><td>La langue de lecture, le libellé, les actions nommées, le très grand texte.</td></tr>
+        <tr><th scope="row">2</th><td><code>lois-pieces-clientes</code></td><td>#26433</td><td>Partagé, web, miroirs</td><td>Les quatre pièces deviennent des lois avec leurs vecteurs.</td></tr>
+        <tr><th scope="row">3</th><td><code>loi-offre-conversation</code>, puis un hôte par client</td><td>#26427</td><td>Partagé, puis clients</td><td>L'offre dans la bande au-dessus du champ.</td></tr>
+        <tr><th scope="row">3</th><td><code>loi-rangee-feuille</code>, puis un hôte par client</td><td>#26428</td><td>Partagé, puis clients</td><td>La rangée de réglage dans K58.</td></tr>
+        <tr><th scope="row">3</th><td><code>voix-ecouter-en</code>, un par client</td><td>#26429</td><td>Clients</td><td>Les deux verbes du vocal et la ligne de voix.</td></tr>
+        <tr><th scope="row">3</th><td><code>apercu-traduit</code></td><td>#26432</td><td>iOS, puis web et Android</td><td>Le glyphe de l'aperçu de liste.</td></tr>
+      </tbody>
+    </table>
+    <p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Un lot est une issue, une branche <code>claude/&lt;clé&gt;</code> et une PR. Le workflow du dépôt qui les développe est <code>meeshy-issues-dev</code> : un worktree par lot, la preuve par <code>ios.yml</code>, <code>android.yml</code>, <code>sdk-tests.yml</code> et <code>ci.yml</code> lancés sur la branche.</p>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font-family:'Space Grotesk',Inter,sans-serif;font-size:28px;line-height:1.2">Pour les sessions des trois clients</h2>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+      <div style="background:#FFFFFF;border:1px solid #E0E7FF;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#4F46E5">STABLE</div><h3 style="margin:0;font-size:18px;line-height:1.3">À porter tel quel</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">L'original partout par défaut. Un toucher bascule, un appui long ouvre la feuille. Les mots : « Voir en français », « Voir l'original », « Traduction en cours… », « Traduire automatiquement en français », « Comme le réglage général », « Toujours traduire », « Toujours l'original ». Les deux réglages et leur priorité.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#92400E">À NE PAS RECOPIER D'iOS</div><h3 style="margin:0;font-size:18px;line-height:1.3">Trois défauts connus</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Le demi-effacement de « Traduction en cours… ». Le verbe tenu sur une seule ligne en très grand texte. L'absence de langue pour le lecteur d'écran : Compose sait porter la langue d'un texte, autant le faire dès le premier hôte.</p></div>
+      <div style="background:#FFFFFF;border:1px solid #FDE68A;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#92400E">ANDROID</div><h3 style="margin:0;font-size:18px;line-height:1.3">Ce qui attend</h3><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Les lots d'interface de la conversation Android touchent <code>apps/android/feature/chat</code>, qu'une autre session écrivait le 25 décembre. Ils partent après sa fusion ; les miroirs Kotlin des lois ne sont pas concernés.</p></div>
+    </div>
+    <div style="background:#EEF2FF;border:1px solid #C7D2FE;border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:8px"><div style="font-size:12px;font-weight:700;letter-spacing:.06em;color:#3730A3">HORS PLANCHE, ET LIMITES</div><p style="margin:0;font-size:14.5px;line-height:1.5;color:#374151">Un geste dans la bannière de notification, les seuils qui feront passer une paire en automatique (#26321), l'iPad et le mode sombre des schémas. Les écrans dessinés ici sont des schémas : la place, la hiérarchie, les états et les gestes comptent ; polices, rayons et teintes viennent du design system de chaque plateforme. Tout repose sur une lecture du code au commit <code>2680c146</code> avec #26408 ; rien n'a été compilé ni essayé sur un appareil.</p></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3560}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
