@@ -194,7 +194,14 @@ describe('postSystemNotice — un groupe encore SILENCIEUX ne s’annonce pas pa
 
     expect(broadcastMessage).not.toHaveBeenCalled();
     expect(to).toHaveBeenCalledTimes(1);
-    expect(to).toHaveBeenCalledWith(`user:${creator.userId}`);
+    expect(to).toHaveBeenCalledWith([`user:${creator.userId}`]);
     expect(emit).toHaveBeenCalledWith('message:new', expect.objectContaining({ id: 'msg-1', conversationId: CONV_ID }));
+  });
+
+  it('noticeDelivery : sans destinataire, rien ne part — `io.to([])` s’adresserait à tout le monde (#26460)', async () => {
+    const to = jest.fn().mockReturnValue({ emit: jest.fn() });
+    const delivery = noticeDelivery({ getManager: () => ({ getIO: () => ({ to }) }) } as never);
+    await delivery.deliverTo?.({ id: 'msg-1', conversationId: CONV_ID, content: 'x', createdAt: CREATED_AT, metadata: rename }, CONV_ID, []);
+    expect(to).not.toHaveBeenCalled();
   });
 });
