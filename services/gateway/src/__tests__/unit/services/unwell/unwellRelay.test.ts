@@ -395,6 +395,17 @@ describe('un push de déclaration qu\'aucun appareil n\'a reçu repart (#26472)'
     expect(m.poussesA(SANG_2)).toEqual(['declared', 'declared', 'lifted']);
   });
 
+  it('un premier push de 45 s : le balayage sert l\'autre lecteur, et l\'éventail qui reprend ne le sonne pas une seconde fois', async () => {
+    const m = monde();
+    m.auProchainPush(async () => {
+      m.avancer(45 * SEC);
+      await sweepOwedUnwells(m.deps);
+    });
+    await m.declarer();
+    const lent = m.pushes[0]!.readerId;
+    expect(m.poussesA(lent === SANG ? SANG_2 : SANG)).toEqual(['declared']);
+  });
+
   it('livrée mais inscrite nulle part (verrou resté pris), elle ne repart pas ; deux passerelles ne la doublent pas', async () => {
     const marquee = monde();
     marquee.verrouPrisApresLePush();
