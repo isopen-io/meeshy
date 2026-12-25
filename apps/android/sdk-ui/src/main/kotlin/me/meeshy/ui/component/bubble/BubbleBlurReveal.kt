@@ -60,6 +60,7 @@ import me.meeshy.ui.motion.meeshyContentTransform
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.sticker.LocalProviderMedia
 import me.meeshy.ui.theme.MeeshyPalette
 
 /**
@@ -228,6 +229,8 @@ public fun BubbleBlurReveal(
                     ) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             me.meeshy.ui.component.focal.LocalFocalMessageRevealed provides (isRevealing && !isViewOnceText),
+                            // iOS ne monte pas une vue unique scellée : son GIF ne se demande qu'une fois ouverte.
+                            LocalProviderMedia provides LocalProviderMedia.current.takeUnless { isViewOnceText && stage == BlurRevealLifecycle.ViewOnceStage.Sealed },
                         ) { content() }
                     }
                     val awaitsTap = concealed && !isRevealing

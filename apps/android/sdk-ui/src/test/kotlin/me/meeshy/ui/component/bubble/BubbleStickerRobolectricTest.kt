@@ -5,7 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
 import java.util.Base64
 import kotlinx.coroutines.CompletableDeferred
 import me.meeshy.sdk.integrations.ProviderMediaResolving
@@ -105,6 +107,33 @@ class BubbleStickerRobolectricTest {
         show(gif("Chat qui danse"), Resolver(kept = Base64.getDecoder().decode(ONE_PIXEL_GIF), found = { error("rien à redemander") }))
         compose.waitForIdle()
         compose.onNodeWithText(unavailable, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private val asked = mutableListOf<String>()
+    private val asking = object : ProviderMediaResolving {
+        override fun stored(media: ProviderMediaRef): ByteArray? = null
+        override suspend fun resolve(media: ProviderMediaRef): ByteArray? {
+            asked += media.title
+            return null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun `#22993 un GIF a vue unique ne se demande qu'une fois ouvert`() {
+        show(gif("Chat qui danse").copy(isViewOnce = true, blurReveal = BubbleBlurRevealSpec(isViewOnce = true)), asking)
+        compose.waitForIdle()
+        assertThat(asked).isEmpty()
+        compose.onNodeWithContentDescription("Reveal hidden message").performClick()
+        compose.waitForIdle()
+        assertThat(asked).containsExactly("Chat qui danse")
+    }
+
+    @Test
+    fun `#22993 un GIF floute se demande sous son flou, comme sur iOS`() {
+        show(gif("Chat qui danse").copy(blurReveal = BubbleBlurRevealSpec(isViewOnce = false)), asking)
+        compose.waitForIdle()
+        assertThat(asked).containsExactly("Chat qui danse")
     }
 
     private companion object {
