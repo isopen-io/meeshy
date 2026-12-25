@@ -10,6 +10,7 @@ import { linkMessageEmissions, type SocketEmission } from './linkMessageEmission
 import { drainedEventName, isAddressableConversationId, isDeliverableQueuedPayload } from './queuedEventContract';
 import { dropQueuedEntriesWhoseMessageDied } from './queuedMessageLiveness';
 import { receivedByDevice, type ReplaySocket } from './replayReceipt';
+import type { ReplayTurn } from './replayTurns';
 import { emitServerEvent, type ServerEmitIO, type ServerEmitTarget } from './serverEmit';
 import { socketStillAlive } from './utils/socketStillAlive';
 
@@ -26,8 +27,8 @@ export type OfflineReplayDeps = {
 /** `userId` est la CLÉ DE FILE : `User.id` pour un inscrit, `Participant.id` pour un invité de lien. */
 export type ReplayReader = { readonly userId: string; readonly isAnonymous: boolean };
 
-/** La socket dont on attend la preuve de réception, et le signal qui fait passer la main. */
-export type ReplayConnection = { readonly socket: ReplaySocket; readonly giveUp: AbortSignal };
+/** La socket dont on attend la preuve de réception, et son tour dans les rejeux du compte. */
+export type ReplayConnection = ReplayTurn & { readonly socket: ReplaySocket & ServerEmitTarget };
 
 type AdmittedReplay = {
   readonly pending: readonly QueuedMessagePayload[];
@@ -49,6 +50,7 @@ export async function replayOfflineQueue(
   const reachable = (): boolean =>
     !connection || (socketStillAlive(connection.socket) && !connection.giveUp.aborted);
   if (!reachable()) return;
+  if (connection) nameMissedThreads(reader, connection);
 
   const hold = new ReplayHold();
   try {
@@ -57,7 +59,8 @@ export async function replayOfflineQueue(
     if (!admitted) return hold.confirm();
     if (!reachable()) return await hold.returnToQueue();
 
-    const delivered = emitReplay(deps.io, reader, admitted);
+    const { delivered, conversationIds } = emitReplay(deps.io, reader, admitted);
+    const emittedAt = performance.now();
     if (connection && !(await receivedByDevice(connection.socket, connection.giveUp))) {
       logger.info('Offline replay not received: the queue keeps it for the next connection', {
         userId: reader.userId, entries: drained.length,
@@ -65,6 +68,7 @@ export async function replayOfflineQueue(
       return await hold.returnToQueue();
     }
     hold.confirm();
+    connection?.recent.note(reader.userId, { emittedAt, conversationIds });
     deps.announceArrivals(delivered).catch((error: unknown) => {
       logger.warn('Failed to emit delivery receipts for drained messages', { userId: reader.userId, error });
     });
@@ -72,6 +76,12 @@ export async function replayOfflineQueue(
     logger.warn('Failed to drain pending messages', { userId: reader.userId, error });
     await hold.returnToQueue();
   }
+}
+
+/** Une autre socket du compte a reçu la file juste avant celle-ci : le client relit les fils nommés. */
+function nameMissedThreads(reader: ReplayReader, { socket, recent, arrivedAt }: ReplayConnection): void {
+  const conversationIds = recent.missedBy(reader.userId, arrivedAt);
+  if (conversationIds.length > 0) socket.emit(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, { count: 0, conversationIds });
 }
 
 /**
@@ -160,7 +170,11 @@ function lostToAuthorization(reader: ReplayReader, authorization: DrainAuthoriza
  * est réellement parti. Chaque entrée est isolée : une seule émission qui lève
  * n'emporte ni les suivantes, ni l'annonce de fin, ni les accusés.
  */
-function emitReplay(io: ServerEmitIO, reader: ReplayReader, { pending, lost }: AdmittedReplay): QueuedMessagePayload[] {
+function emitReplay(
+  io: ServerEmitIO,
+  reader: ReplayReader,
+  { pending, lost }: AdmittedReplay,
+): { readonly delivered: QueuedMessagePayload[]; readonly conversationIds: string[] } {
   logger.info(`Delivering ${pending.length} queued messages to ${reader.userId}`);
   const room = io.to(ROOMS.user(reader.userId));
   const failures = new Map<QueuedMessagePayload, { readonly reason: string; readonly error?: unknown }>();
@@ -179,8 +193,10 @@ function emitReplay(io: ServerEmitIO, reader: ReplayReader, { pending, lost }: A
   failures.forEach(({ reason, error }, entry) => logLoss(reader, entry, reason, error));
 
   const delivered = pending.filter((entry) => !failures.has(entry));
-  announceReplayEnd(room, reader, { delivered, lost: [...lost, ...failures.keys()] });
-  return delivered;
+  const touched = [...delivered, ...lost, ...failures.keys()].map((entry) => entry.conversationId);
+  const conversationIds = [...new Set(touched.filter(isAddressableConversationId))];
+  announceReplayEnd(room, reader, { count: delivered.length, conversationIds });
+  return { delivered, conversationIds };
 }
 
 function undeliverableReason(entry: QueuedMessagePayload, emissions: readonly SocketEmission[] | null): string {
@@ -210,11 +226,10 @@ function emissionsOf(entry: QueuedMessagePayload): SocketEmission[] {
 function announceReplayEnd(
   room: ServerEmitTarget,
   reader: ReplayReader,
-  { delivered, lost }: { readonly delivered: readonly QueuedMessagePayload[]; readonly lost: readonly QueuedMessagePayload[] },
+  end: { readonly count: number; readonly conversationIds: string[] },
 ): void {
-  const conversationIds = [...new Set([...delivered, ...lost].map((entry) => entry.conversationId).filter(isAddressableConversationId))];
   try {
-    room.emit(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, { count: delivered.length, conversationIds });
+    room.emit(SERVER_EVENTS.PENDING_MESSAGES_DELIVERED, end);
   } catch (error) {
     logger.error('Failed to announce the end of the offline replay', { userId: reader.userId, error });
   }
