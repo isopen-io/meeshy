@@ -84,6 +84,8 @@ struct FocalNonMediaBlock: View, Equatable {
             && lhs.contactCardScope == rhs.contactCardScope
             && lhs.accentHex == rhs.accentHex
             && lhs.isMe == rhs.isMe
+            && lhs.sentAt == rhs.sentAt
+            && lhs.locationSender == rhs.locationSender
     }
 
     /// Libellé « lieu » de la loi partagée — sert de label d'accessibilité

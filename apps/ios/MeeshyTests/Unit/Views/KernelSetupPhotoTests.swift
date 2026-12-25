@@ -195,12 +195,15 @@ final class KernelSetupPhotoTests: XCTestCase {
         }
     }
 
-    func test_photo_steps_everyShape() throws {
+    func test_photo_steps_smallAndRightToLeft() throws {
         for step in Self.steps {
             try photograph(still(step), named: "\(step.name)-petit", size: Self.small)
             try photograph(still(step).environment(\.layoutDirection, .rightToLeft), named: "\(step.name)-droiteAGauche")
-            try photographTightly(still(step), named: step.name)
         }
+    }
+
+    func test_photo_steps_largestTextAndPanel() throws {
+        for step in Self.steps { try photographTightly(still(step), named: step.name) }
     }
 
     func test_steps_everyStepAfterTheIntro_hasItsPhoto() {

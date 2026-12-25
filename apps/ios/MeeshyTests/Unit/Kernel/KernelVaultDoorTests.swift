@@ -296,6 +296,7 @@ final class KernelVaultDoorTests: XCTestCase {
             let screen = codeScreen(KernelUnlockView(model: model, info: model.lockInfo, onCancel: {})
                 .environment(\.meeshyForceReduceMotion, reduced), tape: tape)
             defer { screen.dismount() }
+            try await Task.sleep(for: .milliseconds(300))
             let vault = try XCTUnwrap(screen.frame(labeled: KernelVaultDoor.closed.spoken)).insetBy(dx: -12, dy: 0)
             let rest = try pixels(screen, in: vault)
 
@@ -316,6 +317,7 @@ final class KernelVaultDoorTests: XCTestCase {
             let bench = DoorBench()
             let screen = RenderedScreen(BenchedDoor(bench: bench).environment(\.meeshyForceReduceMotion, reduced), size: whole.size, hostSafeArea: false)
             defer { screen.dismount() }
+            try await Task.sleep(for: .milliseconds(300))
             let closed = try (whole: pixels(screen, in: whole), air: pixels(screen, in: air))
             var passing = 0, swings = 0
             for _ in 0..<3 {
@@ -336,9 +338,14 @@ final class KernelVaultDoorTests: XCTestCase {
     /// #26081 — le coffre ouvert porte une pastille par sorte gardée, dans sa couleur ; un coffre vide n'en montre aucune.
     func test_vaultArt_showsWhatIsKept_onlyWhenServed_andNeverEmpty() throws {
         for (served, filled) in [(true, 4), (false, 4), (true, 0)] {
+            // Un coffre vide ne dessine aucun symbole : sans ce nom, l'arbre rendu serait muet.
             let screen = RenderedScreen(KernelVaultArt(side: 200, filled: filled, isClosed: false).environment(\.kernelHoldsKept, served)
-                .frame(width: 400, height: 400).background(Color.white), size: CGSize(width: 400, height: 400), hostSafeArea: false)
+                .frame(width: 400, height: 400).background(Color.white)
+                .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: "coffre")),
+                size: CGSize(width: 400, height: 400), hostSafeArea: false)
             defer { screen.dismount() }
+            // `pixels` lit ce qui est déjà peint : on laisse passer un premier rendu.
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
             for folder in KernelKeptShelf.Folder.allCases {
                 let place = KernelKeptDisc.offset(folder, side: 200)
                 let image = try pixels(screen, in: CGRect(x: 200 + place.width - 30, y: 170, width: 60, height: 60))

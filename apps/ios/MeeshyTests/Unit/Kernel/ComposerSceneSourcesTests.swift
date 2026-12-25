@@ -112,6 +112,23 @@ final class ComposerSceneSourcesTests: XCTestCase {
         XCTAssertEqual(record.events.filter { if case .left = $0 { return true }; return false }.count, 3)
     }
 
+    /// La session échue à l'horloge n'est pas une sortie voulue : rien n'arrive, et le Kernel redemande son code au lieu de tourner sans fin.
+    func test_sending_afterTheSessionRanOut_asksForTheCodeAgain() async throws {
+        let phone = KernelPhone(KernelGatewayDouble())
+        let model = try await phone.openKernel()
+        _ = await model.add(.photo("a.jpg"))
+        let picked = try XCTUnwrap(model.entries[.image])
+        let record = PickRecord()
+        model.didTouchSession(until: .distantPast)
+
+        await model.send(picked) { record.events.append($0) }.value
+        for _ in 0..<100 where model.phase == .loading { try await Task.sleep(for: .milliseconds(20)) }
+
+        XCTAssertFalse(record.events.contains { if case .delivered = $0 { return true }; return false })
+        guard case .locked = model.phase else { return XCTFail("\(model.phase)") }
+        XCTAssertEqual(model.closedBy, .sessionEnded)
+    }
+
     private struct CapProbe: View {
         @Environment(\.composerPanelSelectionCap) private var cap
         var body: some View { Text(verbatim: "encore \(cap ?? -1)") }

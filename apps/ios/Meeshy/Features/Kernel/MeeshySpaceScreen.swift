@@ -10,7 +10,9 @@ struct MeeshySpaceScreen: View {
     @Environment(\.routerCommands) private var router
     @StateObject private var taking = MeeshySpaceTaking()
     @StateObject private var saver = MediaSaveCoordinator(exitGate: .open)
-    @State private var filter: MeeshySpaceFilter = .scenes
+    /// Décidée une fois, à l'ouverture : des scènes apprises ensuite ajoutent leurs puces sans changer la page montrée.
+    @State private var filter = MeeshySpaceFilter.shown(
+        chosen: .scenes, among: MeeshySpaceScreen.filters(mediaLibrary: GatewayCapabilityMemory.shared.verdict(.mediaLibrary)))
     @State private var sent: SentPieces?
     @State private var composed: ShareComposeHandoffConsumer.PendingCompose?
     @State private var isPreparing = false

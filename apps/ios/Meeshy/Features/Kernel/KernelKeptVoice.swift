@@ -162,7 +162,12 @@ struct KernelSoundButton: View {
             do {
                 let data = try await bytes { if reading != nil { transfer = .downloading(progress: $0) } }
                 guard !Task.isCancelled else { return }
-                transfer = voice.load(data) ? .ready : .failed
+                guard voice.load(data) else {
+                    voice.unload()
+                    transfer = .failed
+                    return
+                }
+                transfer = .ready
                 voice.play()
             } catch {
                 guard !Task.isCancelled else { return }

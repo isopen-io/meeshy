@@ -582,6 +582,8 @@ final class KernelVaultModel: ObservableObject {
 
     func session() throws -> String {
         guard let token = sessionToken, let until = sessionExpiresAt, until > Date() else {
+            // Échue à l'horloge : personne d'autre ne relira l'état, l'écran resterait en chargement.
+            if sessionToken != nil { Task { await refresh() } }
             forgetKeys(.sessionEnded)
             throw KernelServiceError.sessionRequired
         }
