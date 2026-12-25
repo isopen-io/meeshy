@@ -174,7 +174,7 @@ final class KernelExitTests: XCTestCase {
             encoding: .utf8
         )
         let page = String(source[try XCTUnwrap(source.range(of: "struct MyKernelPage")).lowerBound...])
-        XCTAssertTrue(page.contains("mode: Self.mode(onKernelPick: onKernelPick)"))
+        XCTAssertTrue(page.contains("mode: MyKernelPage.mode(onKernelPick: onKernelPick)"))
         XCTAssertFalse(page.contains("onPick:"))
         XCTAssertFalse(page.contains("SourceFiles."))
         XCTAssertFalse(source.contains("case .kernel"), "l'espace Meeshy n'a plus de branche Kernel")

@@ -156,6 +156,8 @@ public enum KernelServiceError: Error, Equatable, Sendable {
     case passwordNotSet
     /// Trop de mots de passe essayés pour effacer. `retryAfter` : en secondes, si la passerelle le dit.
     case tooManyPasswordAttempts(retryAfter: TimeInterval?)
+    /// Trop de changements de code en une heure, essais compris. Rien n'a changé.
+    case tooManyCodeChanges
     /// L'effacement ne peut pas se vérifier pour l'instant. Rien n'est effacé, et le Kernel, lui, répond.
     case destroyUnavailable
     case invalid(code: String?)
@@ -335,6 +337,7 @@ public final class KernelService: KernelServiceProviding {
         case (403, "KERNEL_DEPOSIT_CODE_REQUIRED"): return .depositCodeRequired
         case (403, "KERNEL_DEPOSIT_TOKEN_INVALID"): return .depositTokenInvalid
         case (_, "KERNEL_QUOTA_EXCEEDED"): return .quotaExceeded
+        case (429, "KERNEL_TOO_MANY_CODE_CHANGES"): return .tooManyCodeChanges
         case (409, "KERNEL_DEPOSIT_SETTING_CONFLICT"):
             guard let setting = try? decoder.decode(KernelDepositSettingReply.self, from: body) else { return .server(status: status) }
             return .depositSettingConflict(setting)

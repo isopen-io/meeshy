@@ -257,6 +257,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
             code == "INVALID_PASSWORD" || code == "PASSWORD_REQUIRED" -> KernelServiceError.InvalidPassword
             code == "PASSWORD_NOT_SET" -> KernelServiceError.PasswordNotSet
             status == 429 && path in ERASING -> KernelServiceError.TooManyAttempts
+            code == "KERNEL_TOO_MANY_CODE_CHANGES" -> KernelServiceError.TooManyCodeChanges
             code == "KERNEL_WRONG_CODE" -> KernelServiceError.WrongCode(
                 KernelUnlockFailure(
                     consecutiveFailures = err.consecutiveFailures ?: 0,

@@ -79,9 +79,12 @@ nonisolated struct KernelOwnEchoes: Equatable, Sendable {
 /// Le passage d'une page à l'écran : `true` au seul instant où elle en sort.
 nonisolated struct KernelPageDeparture: Equatable, Sendable {
     private var wasOnScreen = true
+    private var isFirst = true
 
-    mutating func observe(onScreen: Bool) -> Bool {
-        defer { wasOnScreen = onScreen }
+    /// `arriving` : la page courante, vue hors de l'écran avant d'y avoir été, y glisse encore ; elle n'en sort pas.
+    mutating func observe(onScreen: Bool, arriving: Bool = false) -> Bool {
+        defer { (wasOnScreen, isFirst) = (onScreen, false) }
+        if isFirst, arriving { return false }
         return wasOnScreen && !onScreen
     }
 }
@@ -112,6 +115,7 @@ final class KernelSentOrigins {
 struct KernelLeavesWithThePage: ViewModifier {
     let onLeave: () -> Void
     @State private var departure = KernelPageDeparture()
+    @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
 
     func body(content: Content) -> some View {
         content
@@ -120,8 +124,9 @@ struct KernelLeavesWithThePage: ViewModifier {
                 return KernelPageVisibility.isOnScreen(proxy.frame(in: .global),
                                                        in: CGRect(origin: .zero, size: window))
             } action: { onScreen in
-                if departure.observe(onScreen: onScreen) { onLeave() }
+                if departure.observe(onScreen: onScreen, arriving: isCurrentPage) { onLeave() }
             }
+            .adaptiveOnChange(of: isCurrentPage) { _, isCurrent in if !isCurrent { onLeave() } }
             .onDisappear(perform: onLeave)
     }
 }

@@ -189,6 +189,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.PASSWORD -> R.string.kernel_error_password
     KernelProblem.PASSWORD_NOT_SET -> R.string.kernel_error_password_not_set
     KernelProblem.TOO_MANY_ATTEMPTS -> R.string.kernel_error_too_many_attempts
+    KernelProblem.TOO_MANY_CODE_CHANGES -> R.string.kernel_error_codeChanges
     KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
     KernelProblem.CODE_NOT_PROVEN -> R.string.kernel_error_codeNotProven
     KernelProblem.DESTROYED -> R.string.kernel_error_destroyed

@@ -269,6 +269,7 @@ final class KernelVaultModel: ObservableObject {
                 return .createdButLocked
             }
             adopt(grant: grant, masterKey: mk, categoryKeys: keys)
+            KernelStay.none.store(for: account())
             await refresh()
             return .created
         } catch {
@@ -647,6 +648,8 @@ final class KernelVaultModel: ObservableObject {
             return String(localized: "kernel.error.passwordAttempts", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie dans \(wait).")
         case KernelServiceError.tooManyPasswordAttempts:
             return String(localized: "kernel.error.passwordAttempts.later", defaultValue: "Trop d'essais. Rien n'a été effacé. Réessaie plus tard.")
+        case KernelServiceError.tooManyCodeChanges:
+            return String(localized: "kernel.error.codeChanges", defaultValue: "Trop de changements de code. Rien n'a changé. Réessaie plus tard.")
         case KernelServiceError.destroyUnavailable:
             return String(localized: "kernel.error.destroyUnavailable", defaultValue: "Rien n'a été effacé. Réessaie dans quelques minutes.")
         case KernelServiceError.quotaExceeded:

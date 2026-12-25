@@ -30,6 +30,7 @@
     <string name="kernel_destroyed_request">Le %1$s, à ta demande.</string>
     <string name="kernel_destroyed_title">Ton Kernel a été détruit</string>
     <string name="kernel_error_categoryClosed">Cette catégorie a son propre code.</string>
+    <string name="kernel_error_codeChanges">Trop de changements de code. Rien n\'a changé. Réessaie plus tard.</string>
     <string name="kernel_error_codeNotProven">Ce code n’a pas pu être vérifié. Rien n’a changé : réessaie.</string>
     <string name="kernel_error_destroyed">Ce Kernel a été détruit.</string>
     <string name="kernel_error_generic">Une erreur est survenue. Réessaie.</string>

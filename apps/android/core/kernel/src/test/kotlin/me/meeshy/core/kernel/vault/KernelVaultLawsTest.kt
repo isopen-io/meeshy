@@ -14,6 +14,7 @@ class KernelVaultLawsTest {
         assertThat(KernelPhases.problem(KernelServiceError.InvalidPassword)).isEqualTo(KernelProblem.PASSWORD)
         assertThat(KernelPhases.problem(KernelServiceError.PasswordNotSet)).isEqualTo(KernelProblem.PASSWORD_NOT_SET)
         assertThat(KernelPhases.problem(KernelServiceError.TooManyAttempts)).isEqualTo(KernelProblem.TOO_MANY_ATTEMPTS)
+        assertThat(KernelPhases.problem(KernelServiceError.TooManyCodeChanges)).isEqualTo(KernelProblem.TOO_MANY_CODE_CHANGES)
     }
 
     @Test

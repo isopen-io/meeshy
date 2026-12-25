@@ -168,6 +168,8 @@ public sealed class KernelServiceError : Exception() {
     /** Le compte n'a pas encore de mot de passe : il faut en créer un avant d'effacer (#26091). */
     public data object PasswordNotSet : KernelServiceError()
     public data object TooManyAttempts : KernelServiceError()
+    /** Trop de changements de code en une heure, essais compris. Rien n'a changé. */
+    public data object TooManyCodeChanges : KernelServiceError()
     /** Le Kernel est plein : ni le code ni un nouvel essai n'y changent rien. */
     public data object VaultFull : KernelServiceError()
     /** Un autre appareil a changé le réglage : [current] est celui de la base, à vérifier avant de le croire. */

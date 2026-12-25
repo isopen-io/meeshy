@@ -143,6 +143,7 @@ class KernelServiceTest {
         assertThat(refusalOf(400, """{"code":"PASSWORD_REQUIRED"}""")).isEqualTo(KernelServiceError.InvalidPassword)
         assertThat(refusalOf(409, """{"code":"PASSWORD_NOT_SET"}""")).isEqualTo(KernelServiceError.PasswordNotSet)
         val limited = """{"code":"RATE_LIMIT_EXCEEDED","retryAfter":1200}"""
+        assertThat(refusalOf(429, """{"code":"KERNEL_TOO_MANY_CODE_CHANGES"}""")).isEqualTo(KernelServiceError.TooManyCodeChanges)
         assertThat(refusalOf(429, limited)).isEqualTo(KernelServiceError.Server(429))
         val erasing = KernelService(FakeTransport { refusal(429, limited) })
         assertThat(runCatching { erasing.destroy("p") }.exceptionOrNull()).isEqualTo(KernelServiceError.TooManyAttempts)

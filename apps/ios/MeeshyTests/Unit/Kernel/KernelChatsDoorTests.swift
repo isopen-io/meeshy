@@ -2,7 +2,7 @@ import Combine
 import CryptoKit
 import XCTest
 @testable import Meeshy
-import MeeshySDK
+@testable import MeeshySDK
 
 /// #26056 — d'un message gardé à sa conversation : le Kernel se referme, tout de suite ou après le délai réglé.
 @MainActor
@@ -99,6 +99,42 @@ final class KernelChatsDoorTests: XCTestCase {
         XCTAssertFalse(model.isOpen)
     }
 
+    /// Le crochet lui-même, tel que la déconnexion le joue : retirer le branchement fait tomber ce témoin.
+    func test_theSignOutHook_closesAHeldKernel() async throws {
+        let (model, service) = try await openedModel()
+        let hooks = SessionEndingHooks()
+        let lingering = KernelLingering(center: NotificationCenter(), accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: hooks)
+        lingering.leave(model, stay: .fifteenMinutes, now: now)
+
+        await hooks.runAll()
+
+        XCTAssertFalse(model.isOpen)
+        await assertRevoked(service)
+    }
+
+    /// Le panneau monte la page voisine d'avance : elle n'efface pas l'échéance d'un Kernel que personne ne regarde.
+    func test_aPageMountedOffScreen_waitsToBeChosen_whileAKernelIsHeld() {
+        XCTAssertFalse(MyKernelPage.mounts(isCurrent: false, wasMounted: false, isHolding: true))
+        XCTAssertTrue(MyKernelPage.mounts(isCurrent: true, wasMounted: false, isHolding: true))
+        XCTAssertTrue(MyKernelPage.mounts(isCurrent: false, wasMounted: false, isHolding: false))
+        XCTAssertTrue(MyKernelPage.mounts(isCurrent: false, wasMounted: true, isHolding: true), "une page déjà montée le reste")
+    }
+
+    func test_thePageThatStayedMounted_takesItsKernelBack() async throws {
+        let (model, _) = try await openedModel()
+        let lingering = makeLingering()
+        lingering.leave(model, stay: .oneMinute, now: now)
+
+        lingering.pageReturned(model, now: now.addingTimeInterval(30))
+
+        XCTAssertTrue(model.isOpen)
+        XCTAssertFalse(lingering.isHolding, "repris : l'échéance ne le referme plus pendant l'usage")
+
+        lingering.leave(model, stay: .oneMinute, now: now)
+        lingering.pageReturned(model, now: now.addingTimeInterval(60))
+        XCTAssertFalse(model.isOpen, "passé le délai, revenir ne le rouvre pas")
+    }
+
     func test_signingOut_revokesAHeldKernelBeforeTheTokenGoes() async throws {
         let (model, service) = try await openedModel()
         let lingering = makeLingering()
@@ -125,7 +161,7 @@ final class KernelChatsDoorTests: XCTestCase {
     func test_onlyTheGatewaySaysAConversationIsGone() async {
         let refusals: [(Error, KernelChatsDoor.Answer)] = [
             (MeeshyError.rejected(APIRejection(statusCode: 404, message: "x", isGatewayEnvelope: true)), .gone),
-            (MeeshyError.forbidden(reason: nil, body: nil), .gone),
+            (MeeshyError.forbidden(reason: nil, body: nil), .unreachable),
             (MeeshyError.rejected(APIRejection(statusCode: 404, message: "x")), .unreachable),
             (MeeshyError.server(statusCode: 502, message: "x"), .unreachable),
             (URLError(.notConnectedToInternet), .unreachable),
@@ -134,6 +170,39 @@ final class KernelChatsDoorTests: XCTestCase {
             let answer = await KernelChatsDoor(known: { _ in false }, ask: { _ in throw error }).answer(for: "c1")
             XCTAssertEqual(answer, expected, "\(error)")
         }
+    }
+
+    func test_aCancelledRequest_neverLeavesTheKernel() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let door = KernelChatsDoor(known: { _ in
+            for await _ in gate.stream { break }
+            return true
+        }, ask: { _ in })
+        let request = KernelConversationRequest()
+        var left = 0
+
+        let asked = request.start(for: "c1", through: door) { left += 1 }
+        XCTAssertTrue(request.isAsking)
+        request.cancel()
+        gate.continuation.finish()
+        await asked.value
+
+        XCTAssertEqual(left, 0, "message fermé avant la réponse : on reste où l'on est")
+        XCTAssertFalse(request.isAsking)
+    }
+
+    func test_anAnsweredRequest_leavesOnce_orSaysWhy() async {
+        let request = KernelConversationRequest()
+        var left = 0
+
+        await request.start(for: "c1", through: KernelChatsDoor(known: { _ in true }, ask: { _ in })) { left += 1 }.value
+        XCTAssertEqual(left, 1)
+        XCTAssertNil(request.refusal)
+
+        let lost = KernelChatsDoor(known: { _ in false }, ask: { _ in throw URLError(.timedOut) })
+        await request.start(for: "c1", through: lost) { left += 1 }.value
+        XCTAssertEqual(left, 1)
+        XCTAssertEqual(request.refusal, KernelChatsCopy.refusal(.unreachable))
     }
 
     func test_aRefusal_isSaid_andAReachableConversationSaysNothing() {

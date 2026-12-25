@@ -66,6 +66,8 @@ final class KernelLingering {
         sessionEnding?.add { [weak self] in await self?.drop()?.value }
     }
 
+    var isHolding: Bool { held != nil }
+
     func holds(_ model: KernelVaultModel) -> Bool { held?.model === model }
 
     /// Sort du Kernel vers les Chats : tenu `stay`, ou refermé sur-le-champ.
@@ -100,6 +102,11 @@ final class KernelLingering {
         expiry?.cancel()
         expiry = nil
         return held.model
+    }
+
+    /// La page restée montée revient à l'écran avec le Kernel qu'on tenait pour elle : elle le reprend.
+    func pageReturned(_ model: KernelVaultModel, now: Date = Date()) {
+        if holds(model) { _ = resume(now: now) }
     }
 
     @discardableResult
@@ -145,11 +152,10 @@ struct KernelChatsDoor {
         }
     }
 
-    /// Le serveur dit qu'elle n'existe plus, ou plus pour nous ; le reste est une panne, qui se retente.
+    /// Le serveur répond le même 404 si elle n'existe plus ou n'est plus à nous ; le reste est une panne, qui se retente.
     /// Un 404 sans l'enveloppe de la passerelle vient d'un intermédiaire : il ne prouve rien.
     static func isGone(_ error: Error) -> Bool {
         switch error {
-        case MeeshyError.forbidden: true
         case MeeshyError.rejected(let refusal): refusal.isGatewayEnvelope && [404, 410].contains(refusal.statusCode)
         default: false
         }
@@ -169,27 +175,50 @@ struct KernelOpenConversationButton: View {
     /// Ferme ce message et l'écran du Kernel, puis ouvre la conversation.
     let onReachable: () -> Void
     var door = KernelChatsDoor()
-    @State private var asking = false
-    @State private var refusal: String?
+    @StateObject private var request = KernelConversationRequest()
 
     var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            MeeshyButton(KernelChatsCopy.open, systemImage: "bubble.left.and.text.bubble.right", kind: .outline, isPending: asking, action: go)
-                .disabled(asking)
+            MeeshyButton(KernelChatsCopy.open, systemImage: "bubble.left.and.text.bubble.right", kind: .outline, isPending: request.isAsking) {
+                request.start(for: origin.conversationId, through: door, onReachable: onReachable)
+            }
+                .disabled(request.isAsking)
                 .accessibilityIdentifier("kernel.kept.openConversation")
-            if let refusal { MeeshyNote(refusal, kind: .warn, lead: .systemImage("exclamationmark.triangle")) }
+            if let refusal = request.refusal { MeeshyNote(refusal, kind: .warn, lead: .systemImage("exclamationmark.triangle")) }
         }
+        .onDisappear { request.cancel() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in request.cancel() }
     }
+}
 
-    private func go() {
-        asking = true
+/// La demande en cours. Message fermé ou app quittée, sa réponse n'emmène plus personne dans les Chats.
+@MainActor
+final class KernelConversationRequest: ObservableObject {
+    nonisolated deinit {}
+    @Published private(set) var isAsking = false
+    @Published private(set) var refusal: String?
+    private var task: Task<Void, Never>?
+
+    @discardableResult
+    func start(for conversationId: String, through door: KernelChatsDoor, onReachable: @escaping @MainActor () -> Void) -> Task<Void, Never> {
+        cancel()
+        isAsking = true
         refusal = nil
-        Task {
-            let answer = await door.answer(for: origin.conversationId)
-            asking = false
+        let asked = Task { [weak self] in
+            let answer = await door.answer(for: conversationId)
+            guard !Task.isCancelled, let self else { return }
+            isAsking = false
             refusal = KernelChatsCopy.refusal(answer)
             if let refusal { UIAccessibility.post(notification: .announcement, argument: refusal) } else { onReachable() }
         }
+        task = asked
+        return asked
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        isAsking = false
     }
 }
 
@@ -231,12 +260,12 @@ struct KernelStaySection: View {
 }
 
 private struct KernelHostLeaveKey: EnvironmentKey {
-    static let defaultValue: (@MainActor @Sendable () -> Void)? = nil
+    static let defaultValue: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
     /// Ferme l'écran qui porte le Kernel, posé par `KernelRootView`.
-    var kernelHostLeave: (@MainActor @Sendable () -> Void)? {
+    var kernelHostLeave: (() -> Void)? {
         get { self[KernelHostLeaveKey.self] }
         set { self[KernelHostLeaveKey.self] = newValue }
     }

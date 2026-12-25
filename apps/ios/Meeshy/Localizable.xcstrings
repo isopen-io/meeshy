@@ -168262,6 +168262,53 @@
         }
       }
     },
+    "kernel.error.codeChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغييرات كثيرة جدًا للرمز. لم يتغير أي شيء. أعد المحاولة لاحقًا."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Code-Änderungen. Es hat sich nichts geändert. Versuche es später erneut."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many code changes. Nothing has changed. Try again later."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiados cambios de código. No ha cambiado nada. Inténtalo más tarde."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop de changements de code. Rien n'a changé. Réessaie plus tard."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Troppi cambi di codice. Non è cambiato nulla. Riprova più tardi."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas mudanças de código. Nada mudou. Tente novamente mais tarde."
+          }
+        }
+      }
+    },
     "kernel.error.codeNotProven": {
       "extractionState": "manual",
       "localizations": {
