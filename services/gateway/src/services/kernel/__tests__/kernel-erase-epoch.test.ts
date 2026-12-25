@@ -444,7 +444,7 @@ describe('un effacement va au bout', () => {
     await h.prisma.kernelDestroyToken.create({ data: { tokenHash: 'x', vaultId: h.vault().id, userId: USER, expiresAt: new Date('2026-12-05T10:00:00Z') } });
     const now = new Date('2026-12-04T10:00:00Z');
     await h.prisma.kernelVault.updateMany({ where: {}, data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, destroyedAt: now } });
-    for (const erasure of await interruptedErasures(h.prisma, now)) await eraseKernelEpoch(h.prisma, erasure, async () => {}, now);
+    for (const erasure of await interruptedErasures(h.prisma, now)) await eraseKernelEpoch(h.prisma, erasure, async () => {}, () => now);
     expect(h.vault().state).toBe('DESTROYED');
     for (const table of [h.prisma.kernelCategoryKey, h.prisma.kernelSession, h.prisma.kernelDestroyToken, h.prisma.kernelItem]) expect(table.rows).toEqual([]);
     await h.create('777333');

@@ -22,7 +22,7 @@ type RemoveFiles = (keys: readonly string[]) => Promise<void>;
 /** Durée de vie d'un essai OPAQUE en cours : passé ce délai, c'est une ouverture interrompue (#26124). */
 export const KERNEL_PENDING_ATTEMPT_MS = 2 * 60 * 1000;
 /** Aucun essai en cours. */
-export const NO_PENDING_ATTEMPT = { pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null } as const;
+export const NO_PENDING_ATTEMPT = { pendingLoginId: null, pendingExpiresAt: null, pendingServerState: null, pendingTarget: null, pendingRecordHash: null } as const;
 /** Le lien « Tout supprimer maintenant » vit 7 jours. */
 export const KERNEL_DESTROY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -109,17 +109,20 @@ export async function withdrawAttempt(tx: KernelTx, vaultId: string, door: strin
  * interrompu. Rend l'annonce due à celui qui l'a CLOS, et à lui seul : elle naît dans la même transaction, donc
  * aucun arrêt ne la perd (#26096).
  */
-export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles, now: Date): Promise<KernelErasureNotice | null> {
+export async function eraseKernelEpoch(prisma: KernelPrisma, erasure: KernelErasure, removeFiles: RemoveFiles, clock: () => Date): Promise<KernelErasureNotice | null> {
   await eraseKernelAccess(prisma, erasure);
   await resetKernelLedger(prisma, erasure.vaultId, erasure.erasedAt);
   await eraseKernelItems(prisma, erasure, removeFiles);
-  const notice: KernelErasureNotice = { ...erasure, id: new ObjectId().toHexString() };
+  // L'heure se lit ICI : effacer les fichiers a pu durer plus que le délai laissé à celui qui annonce.
+  const notice: KernelErasureNotice = {
+    ...erasure, id: new ObjectId().toHexString(), tries: 0, dueAt: new Date(clock().getTime() + KERNEL_NOTICE_LEASE_MS),
+  };
   const closed = await settledWrite(prisma, async (tx) => {
     const vault = await tx.kernelVault.updateMany({
       where: { id: erasure.vaultId, epoch: erasure.epoch, state: 'DESTROYING' },
       data: { state: 'DESTROYED' },
     });
-    if (vault.count === 1) await tx.kernelErasureNotice.create({ data: { ...notice, dueAt: new Date(now.getTime() + KERNEL_NOTICE_LEASE_MS) } });
+    if (vault.count === 1) await tx.kernelErasureNotice.create({ data: { ...notice } });
     return vault;
   });
   return closed === 1 ? notice : null;

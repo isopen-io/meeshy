@@ -77,7 +77,7 @@ import {
   type SessionItemInput,
 } from './kernel-deposit-store';
 import { KernelServiceError, type KernelError } from './kernel-errors';
-import { hashKernelToken, newKernelToken } from './kernel-tokens';
+import { attemptRecordHash, hashKernelToken, newKernelToken } from './kernel-tokens';
 import { hasOpaqueShape, kernelCredentialId, type KernelOpaqueServer } from './KernelOpaqueServer';
 import type { KernelDepositGrant, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
 import type { KernelItem } from '@meeshy/shared/prisma/client';
@@ -445,20 +445,38 @@ export class KernelVaultService {
     // Sans cette écriture, la réponse permettrait un essai que rien ne compte : elle ne part que si la place est encore à lui.
     const kept = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
       where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
-      data: { pendingServerState: started.serverLoginState },
+      data: { pendingServerState: started.serverLoginState, pendingRecordHash: attemptRecordHash(loginId, record) },
     }));
     if (kept !== 1) throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     return { loginId, loginResponse: started.loginResponse, expiresAt: expiresAt.toISOString() };
   }
 
   /** L'enregistrement que le code de cette porte doit prouver, tel qu'il est MAINTENANT ; `null` si elle n'en a plus. */
-  private async recordInForce({ id, epoch }: { id: string; epoch: number }, target: KernelTarget): Promise<string | null> {
+  private async recordInForce({ id, epoch }: { id: string; epoch: number }, target: KernelTarget, db: KernelTx = this.prisma): Promise<string | null> {
     if (target !== 'VAULT') {
-      const key = await this.prisma.kernelCategoryKey.findFirst({ where: { vaultId: id, category: target } });
+      const key = await db.kernelCategoryKey.findFirst({ where: { vaultId: id, category: target } });
       return key?.mode === 'OWN_CODE' ? key.opaqueRecord ?? null : null;
     }
-    const vault = await this.prisma.kernelVault.findUnique({ where: { id } });
+    const vault = await db.kernelVault.findUnique({ where: { id } });
     return vault?.state === 'ACTIVE' && vault.epoch === epoch ? vault.opaqueRecord ?? null : null;
+  }
+
+  /**
+   * Dans la transaction qui ouvre : le coffre est actif et l'essai a prouvé le code en vigueur, quel que soit le nœud qui
+   * l'aurait changé. Coffre et dossier s'ÉCRIVENT d'une valeur neuve : lus seulement, un effacement ou un changement au même
+   * instant n'entrerait pas en conflit.
+   */
+  private async holdDoor(tx: KernelTx, vault: { id: string; epoch: number }, target: KernelTarget, proven: { loginId: string; hash: string | null }): Promise<void> {
+    const live = await tx.kernelVault.findUnique({ where: { id: vault.id } });
+    if (!live || live.state !== 'ACTIVE' || live.epoch !== vault.epoch) throw new KernelServiceError('VAULT_DESTROYED');
+    const fresh = (row: { updatedAt: Date }) => ({ updatedAt: new Date(Math.max(this.now().getTime(), row.updatedAt.getTime() + 1)) });
+    await tx.kernelVault.updateMany({ where: { id: vault.id }, data: fresh(live) });
+    if (target !== 'VAULT') {
+      const key = await tx.kernelCategoryKey.findFirst({ where: { vaultId: vault.id, category: target } });
+      if (key) await tx.kernelCategoryKey.updateMany({ where: { id: key.id }, data: fresh(key) });
+    }
+    const record = await this.recordInForce(vault, target, tx);
+    if (!record || proven.hash !== attemptRecordHash(proven.loginId, record)) throw new KernelServiceError('NO_ATTEMPT', { reason: 'code-changed' });
   }
 
   /** Rend la place sans compter : rien n'a pu être deviné. */
@@ -488,11 +506,12 @@ export class KernelVaultService {
     if (!proven) return { ok: false, failure: await this.recordFailure(vault.id, userId, loginId, context) };
 
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } });
-    // Le code est juste : une session disparue entre-temps ne fait pas de cet essai une interruption.
-    const session = target === 'VAULT' ? null : await this.requireSession(userId, sessionToken).catch(async (error: unknown) => {
-      await this.releaseAttempt(vault.id, loginId);
+    // Le code est juste : une porte refermée entre-temps ne fait pas de cet essai une interruption.
+    const release = async (error: unknown): Promise<never> => {
+      if (error instanceof KernelServiceError) await this.releaseAttempt(vault.id, loginId);
       throw error;
-    });
+    };
+    const session = target === 'VAULT' ? null : await this.requireSession(userId, sessionToken).catch(release);
     // Succès : le compteur repart de zéro et la porte s'ouvre, en UNE écriture conditionnée par CET essai. Un changement
     // de code retire l'essai dans SA transaction : l'ancien code n'ouvre rien après lui (#26097).
     let opened: KernelSession | null = null;
@@ -502,6 +521,7 @@ export class KernelVaultService {
         data: { consecutiveFailures: 0, lockedUntil: null, interruptedOpenings: 0, ...NO_PENDING_ATTEMPT },
       });
       if (consumed.count !== 1) return consumed;
+      await this.holdDoor(tx, vault, target, { loginId, hash: ledger.pendingRecordHash });
       if (!session) {
         opened = await this.openSession(tx, vault.id, userId, vault.epoch);
         return consumed;
@@ -510,7 +530,7 @@ export class KernelVaultService {
       const widened = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { openedCategories } });
       if (widened.count !== 1) throw new KernelServiceError('SESSION_REQUIRED');
       return consumed;
-    });
+    }).catch(release);
     if (count !== 1) throw new KernelServiceError('NO_ATTEMPT');
     await this.effects.recordSecurityEvent({
       userId, eventType: 'KERNEL_UNLOCKED', severity: 'LOW', status: 'SUCCESS', description: `My Kernel opened (${target})`, metadata: { target }, context,
@@ -793,6 +813,9 @@ export class KernelVaultService {
       throw new KernelServiceError('SESSION_REQUIRED', { category: input.target });
     }
     const recoded = await settledWrite(this.prisma, async (tx) => {
+      // Comme pour le coffre : une session refermée au même instant ne change plus rien.
+      const alive = await tx.kernelSession.updateMany({ where: { id: session.id }, data: { expiresAt: new Date(session.expiresAt.getTime() + 1) } });
+      if (alive.count !== 1) throw new KernelServiceError('SESSION_REQUIRED');
       const written = await tx.kernelCategoryKey.updateMany({
         where: { id: key.id },
         data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
@@ -831,7 +854,7 @@ export class KernelVaultService {
     const erasure = await this.beginErasure(userId, reason, epoch, now);
     if (!erasure) return;
     this.effects.emitState(userId, 'destroyed', erasure.epoch);
-    const notice = await eraseKernelEpoch(this.prisma, erasure, (keys) => this.effects.removeBlobs(keys), this.now());
+    const notice = await eraseKernelEpoch(this.prisma, erasure, (keys) => this.effects.removeBlobs(keys), this.now);
     if (notice) await announceErased(this.prisma, this.effects, notice, { context, destroyAt: this.destroyAt, now: this.now() });
   }
 

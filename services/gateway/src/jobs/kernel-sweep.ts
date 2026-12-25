@@ -40,15 +40,16 @@ export class KernelSweepJob {
   async runNow(): Promise<void> {
     const now = this.options.now?.() ?? new Date();
     const store = { remove: (key: string) => (this.options.store ?? processMediaObjectStores().store).remove(key) };
-    const refused = await retryRefusedFiles(store, this.prisma, now).catch((error: unknown) => {
-      logger.error('Kernel refused files not retried', error);
-      return null;
-    });
-    if (refused && refused.removed + refused.refused > 0) logger.info('Kernel refused files retried', refused);
     const swept = await sweepKernel(this.prisma, {
       now,
       removeFiles: this.options.removeFiles ?? ((keys) => removeKernelFiles(store, keys, this.prisma, now)),
     });
     if (swept.pendingItems > 0 || swept.sessions > 0) logger.info('Kernel swept', swept);
+    // En dernier : un stockage lent ne retarde pas ce qui expire.
+    const refused = await retryRefusedFiles(store, this.prisma, now).catch((error: unknown) => {
+      logger.error('Kernel refused files not retried', error);
+      return null;
+    });
+    if (refused && refused.removed + refused.refused > 0) logger.info('Kernel refused files retried', refused);
   }
 }

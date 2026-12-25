@@ -27,8 +27,11 @@ export async function eraseKernelOf(
   const vault: { id: string } | null = await prisma.kernelVault.findUnique({ where: { userId }, select: { id: true } });
   await prisma.kernelSession.deleteMany({ where: { userId } });
   await prisma.kernelDestroyToken.deleteMany({ where: { userId } });
-  await prisma.kernelErasureNotice.deleteMany({ where: { userId } });
-  if (!vault) return 0;
+  const forgetNotices = () => prisma.kernelErasureNotice.deleteMany({ where: { userId } });
+  if (!vault) {
+    await forgetNotices();
+    return 0;
+  }
 
   for (;;) {
     const batch: ItemKeys[] = await prisma.kernelItem.findMany({ where: { vaultId: vault.id }, take: 200, select: { id: true, storageKey: true, partCount: true } });
@@ -41,5 +44,7 @@ export async function eraseKernelOf(
   await prisma.kernelSession.deleteMany({ where: { vaultId: vault.id } });
   await prisma.kernelDestroyToken.deleteMany({ where: { vaultId: vault.id } });
   const { count } = await prisma.kernelVault.deleteMany({ where: { id: vault.id, userId } });
+  // En dernier : un effacement en cours peut annoncer sa fin tant que le coffre existe, plus après.
+  await forgetNotices();
   return count;
 }

@@ -24,7 +24,7 @@ import type { NamedMigration } from './types';
  * `KernelItem [vaultId, depositKeyId]` (#25158, dépôts sans code) y est entré après
  * coup : une base déjà migrée la REJOUE avant d'ouvrir `KERNEL_DEPOSIT_ENABLED`.
  * `KernelErasureNotice` et `KernelRefusedFile` (#26095, #26096) aussi ; sans leurs index,
- * leurs reprises marchent, sur des collections presque toujours vides.
+ * leurs reprises marchent (deux premiers effacements ensemble se rejouent), sur des collections presque toujours vides.
  */
 
 type Key = Readonly<Record<string, 1>>;

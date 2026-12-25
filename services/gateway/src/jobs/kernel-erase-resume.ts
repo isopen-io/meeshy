@@ -58,22 +58,24 @@ export class KernelEraseResumeJob {
   }
 
   async runNow(): Promise<void> {
-    const now = this.options.now?.() ?? new Date();
-    const erasures = await interruptedErasures(this.prisma, new Date(now.getTime() - KERNEL_ERASE_GRACE_MS));
-    for (const erasure of erasures) await this.resume(erasure, now);
-    await resumeErasureNotices(this.prisma, this.options.notices, now);
+    const erasures = await interruptedErasures(this.prisma, new Date(this.now().getTime() - KERNEL_ERASE_GRACE_MS));
+    for (const erasure of erasures) await this.resume(erasure);
+    await resumeErasureNotices(this.prisma, this.options.notices, this.now);
   }
 
-  private async resume(erasure: KernelErasure, now: Date): Promise<void> {
+  /** Relue à chaque étape : une passe peut durer. */
+  private readonly now = (): Date => this.options.now?.() ?? new Date();
+
+  private async resume(erasure: KernelErasure): Promise<void> {
     const claims = this.options.claims ?? getCacheStore();
     const key = `kernel:erase-resume:${erasure.vaultId}:${erasure.epoch}`;
     const mine = await claims.setnx(key, '1', CLAIM_TTL_SECONDS).catch(() => true);
     if (!mine) return;
     try {
-      const removeFiles = this.options.removeFiles ?? ((keys: readonly string[]) => removeKernelFiles(processMediaObjectStores().store, keys, this.prisma, now));
-      const notice = await eraseKernelEpoch(this.prisma, erasure, removeFiles, now);
+      const removeFiles = this.options.removeFiles ?? ((keys: readonly string[]) => removeKernelFiles(processMediaObjectStores().store, keys, this.prisma, this.now()));
+      const notice = await eraseKernelEpoch(this.prisma, erasure, removeFiles, this.now);
       if (!notice) return;
-      await announceErased(this.prisma, this.options.notices, notice, { context: null, destroyAt: KERNEL_DESTROY_AT, now });
+      await announceErased(this.prisma, this.options.notices, notice, { context: null, destroyAt: KERNEL_DESTROY_AT, now: this.now() });
       logger.info('Interrupted Kernel erasure finished', { vaultId: erasure.vaultId, epoch: erasure.epoch });
     } catch (error) {
       logger.error('Interrupted Kernel erasure still unfinished', error, { vaultId: erasure.vaultId, epoch: erasure.epoch });

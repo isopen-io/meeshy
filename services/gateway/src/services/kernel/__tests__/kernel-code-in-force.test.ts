@@ -129,6 +129,52 @@ describe('le code qui ouvre est celui en vigueur', () => {
     expect(h.ledger().pendingLoginId).toBeNull();
   });
 
+  it('une session refermée au moment même d’ouvrir : l’essai est rendu, sans interruption comptée', async () => {
+    const h = await setup();
+    await (await h.change(h.sessionToken, OLD, 'IMAGE'))();
+    const open = await h.prove(OLD, 'IMAGE', h.sessionToken);
+    // Le double n'annule rien : ce qu'une transaction annulée aurait laissé se remet ici.
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => {
+      h.prisma.$transaction = run;
+      await h.service.lock(h.user, h.sessionToken);
+      const before = { ...h.ledger() };
+      return run(write).catch((error) => { Object.assign(h.ledger(), before); throw error; });
+    };
+    await expect(open()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    expect(h.ledger()).toMatchObject({ pendingLoginId: null, consecutiveFailures: 0 });
+  });
+
+  it.each(['VAULT', 'IMAGE'] as const)('un nœud d’avant change le code (%s) sans retirer l’essai : rien ne s’ouvre', async (door) => {
+    const h = await setup();
+    const session = door === 'VAULT' ? null : h.sessionToken;
+    if (door !== 'VAULT') await (await h.change(h.sessionToken, OLD, door))();
+    const open = await h.prove(OLD, door, session);
+    const row = door === 'VAULT' ? h.prisma.kernelVault.rows[0] : h.prisma.kernelCategoryKey.rows.find(({ category }) => category === door)!;
+    row.opaqueRecord = `${row.opaqueRecord.slice(0, -2)}AA`;
+    await expect(open()).rejects.toMatchObject({ code: 'NO_ATTEMPT' });
+    expect(h.alive()).toBe(1);
+    expect(h.prisma.kernelSession.rows[0].openedCategories).toEqual([]);
+  });
+
+  it('un effacement commencé pendant l’essai : rien ne s’ouvre', async () => {
+    const h = await setup();
+    const open = await h.prove(OLD);
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => { h.prisma.$transaction = run; h.prisma.kernelVault.rows[0].state = 'DESTROYING'; return run(write); };
+    await expect(open()).rejects.toMatchObject({ code: 'VAULT_DESTROYED' });
+    expect(h.alive()).toBe(1);
+  });
+
+  it('une session refermée au moment de changer le code d’un dossier : le code ne change pas', async () => {
+    const h = await setup();
+    const change = await h.change(h.sessionToken, NEW, 'IMAGE');
+    const run = h.prisma.$transaction;
+    h.prisma.$transaction = async (write) => { h.prisma.$transaction = run; await h.service.lock(h.user, h.sessionToken); return run(write); };
+    await expect(change()).rejects.toMatchObject({ code: 'SESSION_REQUIRED' });
+    expect(h.prisma.kernelCategoryKey.rows.find(({ category }) => category === 'IMAGE')!.mode).toBe('INHERITED');
+  });
+
   it('retirer un essai écrit toujours une valeur neuve, sinon MongoDB n’y verrait aucun conflit', async () => {
     const h = await setup();
     const before = new Date(Date.now() + 60_000);
@@ -158,9 +204,17 @@ describeWithMongod('ouvrir et changer le code ensemble, sur un MongoDB réel', (
 
   const userAt = (n: number) => n.toString(16).padStart(24, 'a');
   const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Quatre comptes à la fois : la preuve se calcule dans CE processus, et plus de monde y ferait expirer des transactions. */
+  const waves = async <T>(count: number, play: (n: number) => Promise<T>): Promise<T[]> => {
+    const played: T[] = [];
+    for (let from = 0; from < count; from += 4) {
+      played.push(...await Promise.all(Array.from({ length: Math.min(4, count - from) }, (_, n) => play(from + n))));
+    }
+    return played;
+  };
 
   it('aucune session née de l’ancien code ne survit au changement, quel que soit l’ordre', async () => {
-    const outcomes = await Promise.all(Array.from({ length: 24 }, async (_, n) => {
+    const outcomes = await waves(24, async (n) => {
       const k = kernel(prisma as never, userAt(n));
       const { sessionToken } = await k.create(OLD);
       const change = await k.change(sessionToken, NEW);
@@ -172,8 +226,32 @@ describeWithMongod('ouvrir et changer le code ensemble, sur un MongoDB réel', (
       const vault = await prisma.kernelVault.findUniqueOrThrow({ where: { userId: k.user } });
       const others = await prisma.kernelSession.count({ where: { vaultId: vault.id } });
       return { changed: changed.status, others, opened: opened.status };
-    }));
+    });
     expect(outcomes.map(({ changed, others }) => ({ changed, others }))).toEqual(outcomes.map(() => ({ changed: 'fulfilled', others: 1 })));
+  });
+
+  it('les premiers effacements d’une base neuve aboutissent ensemble', async () => {
+    const bare = realPrisma(mongo.url('kernel_bare'));
+    try {
+      const all = Array.from({ length: 6 }, (_, n) => kernel(bare as never, userAt(200 + n)));
+      for (const k of all) await k.create(OLD);
+      await Promise.all(all.map((k) => k.service.destroy(k.user, 'USER_REQUEST', null)));
+      expect(await bare.kernelVault.count({ where: { state: 'DESTROYED' } })).toBe(6);
+    } finally {
+      await bare.$disconnect();
+    }
+  });
+
+  it('un effacement et une ouverture ensemble : aucune session ne reste', async () => {
+    const left = await waves(12, async (n) => {
+      const k = kernel(prisma as never, userAt(300 + n));
+      await k.create(OLD);
+      const open = await k.prove(OLD);
+      await Promise.allSettled([pause(n % 4).then(() => k.service.destroy(k.user, 'USER_REQUEST', null)), open()]);
+      const vault = await prisma.kernelVault.findUniqueOrThrow({ where: { userId: k.user } });
+      return { state: vault.state, sessions: await prisma.kernelSession.count({ where: { vaultId: vault.id } }) };
+    });
+    expect(left).toEqual(left.map(() => ({ state: 'DESTROYED', sessions: 0 })));
   });
 
   it('l’annonce d’un effacement naît avec sa clôture, et une seule fois', async () => {

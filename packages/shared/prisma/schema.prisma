@@ -7893,6 +7893,8 @@ model KernelAttemptLedger {
   pendingServerState  String?
   /// "VAULT" ou la catégorie visée par l'essai en cours.
   pendingTarget       String?
+  /// Empreinte du code que l'essai en cours doit prouver : la session ne naît que s'il est encore en vigueur (#26097).
+  pendingRecordHash   String?
   lastFailureAt       DateTime?
   /// Ouvertures interrompues de suite, sans lien avec `consecutiveFailures` : une ouverture
   /// réussie le remet à zéro, il ne détruit jamais rien.
@@ -7931,6 +7933,8 @@ model KernelErasureNotice {
   erasedAt    DateTime
   /// Avant cet instant, l'annonce appartient à celui qui la mène ; après, la reprise la prend.
   dueAt       DateTime
+  /// Les envois déjà tentés : ils s'espacent, puis s'arrêtent.
+  tries       Int       @default(0)
   journaledAt DateTime?
   mailedAt    DateTime?
 

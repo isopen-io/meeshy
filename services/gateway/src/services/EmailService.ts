@@ -39,7 +39,7 @@ import { sendViaBrevo, sendViaMailgun, sendViaSendGrid, type EmailSender } from 
 import { emailBaseStyles } from './email/base-styles';
 import { formatInTimeZone, safeTimeZone } from '../utils/time-zone-format';
 import { claimWarningFor } from './email/claim-warning';
-import { emailMayLeave, registeredEmailRecipientLookup, type RecipientAddressLookup } from './email/recipient-policy';
+import { emailMayLeave, RECIPIENT_ADDRESS_UNVERIFIED, registeredEmailRecipientLookup, type RecipientAddressLookup } from './email/recipient-policy';
 import { invitationOptOutParts } from './email/invitationOptOut';
 
 const logger = enhancedLogger.child({ module: 'EmailService' });
@@ -350,7 +350,7 @@ export class EmailService {
     const lookup = this.recipientLookup ?? registeredEmailRecipientLookup();
     if (!(await emailMayLeave({ to: input.to, kind: input.trackingType, lookup }))) {
       logger.info(`[EmailService] ⛔ adresse non vérifiée — e-mail « ${input.trackingType ?? 'sans famille'} » non envoyé`);
-      return { success: false, error: 'RECIPIENT_ADDRESS_UNVERIFIED' };
+      return { success: false, error: RECIPIENT_ADDRESS_UNVERIFIED };
     }
     const data = markForEnvironment({ ...input }, this.staging);
     if (data.trackingType) {

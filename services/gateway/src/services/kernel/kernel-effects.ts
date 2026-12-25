@@ -9,6 +9,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { getRequestContext } from '../GeoIPService';
 import type { EmailService } from '../EmailService';
+import { RECIPIENT_ADDRESS_UNVERIFIED } from '../email/recipient-policy';
 import type { MediaObjectStore } from '../storage/objects/MediaObjectStore';
 import { broadcastToUser } from '../../utils/socket-broadcast';
 import { formatInTimeZone, safeTimeZone } from '../../utils/time-zone-format';
@@ -115,7 +116,8 @@ export function kernelNotices(prisma: Pick<PrismaClient, 'securityEvent' | 'user
           // Le jeton voyage dans le FRAGMENT (#10859) : jamais journalisé, jamais dans un Referer.
           destroyUrl: request.destroyToken ? emailSecretLink({ base: frontendUrl, path: '/kernel/destroy', secret: { token: request.destroyToken } }) : null,
         });
-        if (!success) throw new Error(error ?? 'email not sent');
+        // Une adresse jamais prouvée ne reçoit rien (#8238), comme un compte sans adresse : réessayer n'y change rien.
+        if (!success && error !== RECIPIENT_ADDRESS_UNVERIFIED) throw new Error(error ?? 'email not sent');
         return true;
       } catch (error) {
         logger.error('kernel alert email failed', error);

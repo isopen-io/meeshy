@@ -43,6 +43,15 @@ export async function conditionalWrite(prisma: KernelPrisma, write: Write): Prom
 const CONFLICT_TRIES = 6;
 
 /**
+ * Deux transactions qui font naître ensemble une collection absente : MongoDB en annule une, et Prisma le dit P2028.
+ * Annulée par le serveur, elle n'a rien écrit : elle se rejoue. Une transaction trop longue porte le même code, sans ces mots.
+ */
+function wasAborted(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2028'
+    && error instanceof Error && error.message.includes('has been aborted');
+}
+
+/**
  * La même, quand 0 doit vouloir dire « la condition est fausse » et rien
  * d'autre : un conflit se rejoue au lieu de passer pour un refus ou pour un
  * travail fait. Au-delà, l'erreur remonte.
@@ -51,7 +60,7 @@ export async function settledWrite(prisma: KernelPrisma, write: Write, attempt =
   try {
     return (await prisma.$transaction((tx) => write(tx))).count;
   } catch (error) {
-    if (!isWriteConflict(error) || attempt >= CONFLICT_TRIES) throw error;
+    if (!(isWriteConflict(error) || wasAborted(error)) || attempt >= CONFLICT_TRIES) throw error;
     await new Promise((resolve) => setTimeout(resolve, 25 * attempt));
     return settledWrite(prisma, write, attempt + 1);
   }

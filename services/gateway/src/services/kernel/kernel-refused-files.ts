@@ -16,6 +16,7 @@ const BATCH = 200;
 
 type Remover = Pick<MediaObjectStore, 'remove'>;
 type Traces = Pick<KernelPrisma, 'kernelRefusedFile'>;
+type Retried = Pick<KernelPrisma, 'kernelRefusedFile' | 'kernelItem'>;
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -42,11 +43,24 @@ export async function removeKernelFiles(store: Remover, keys: readonly string[],
   if (refused.length > 0) await traces.kernelRefusedFile.createMany({ data: refused.map((key) => ({ key, tries: 1, retryAt: now })) });
 }
 
+/** `kernel/<coffre>/<élément>/<n>` */
+const ITEM_OF_KEY = /^kernel\/[^/]+\/([0-9a-f]{24})\/\d+$/;
+
+/** La ligne nomme encore ce fichier : son effacement n'a pas abouti, et le fichier a pu être renvoyé depuis. */
+async function isStillNamed(traces: Retried, key: string): Promise<boolean> {
+  const id = ITEM_OF_KEY.exec(key)?.[1];
+  return id !== undefined && (await traces.kernelItem.findUnique({ where: { id }, select: { id: true } })) !== null;
+}
+
 /** Retente les fichiers refusés dont l'heure est venue, les plus anciens d'abord. */
-export async function retryRefusedFiles(store: Remover, traces: Traces, now: Date): Promise<{ readonly removed: number; readonly refused: number }> {
+export async function retryRefusedFiles(store: Remover, traces: Retried, now: Date): Promise<{ readonly removed: number; readonly refused: number }> {
   const due = await traces.kernelRefusedFile.findMany({ where: { retryAt: { lte: now } }, orderBy: { retryAt: 'asc' }, take: BATCH });
   const counts = { removed: 0, refused: 0 };
   for (const { id, key, tries } of due) {
+    if (await isStillNamed(traces, key)) {
+      await traces.kernelRefusedFile.updateMany({ where: { id }, data: { retryAt: new Date(now.getTime() + LONGEST_WAIT_MS) } });
+      continue;
+    }
     try {
       await store.remove(key);
     } catch (error) {

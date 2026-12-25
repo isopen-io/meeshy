@@ -67,6 +67,9 @@ export function registeredEmailRecipientLookup(): RecipientAddressLookup | null 
   return registeredLookup;
 }
 
+/** L'issue d'un envoi que cette garde a retenu : définitive, le réessayer n'y change rien. */
+export const RECIPIENT_ADDRESS_UNVERIFIED = 'RECIPIENT_ADDRESS_UNVERIFIED';
+
 export async function emailMayLeave(input: {
   readonly to: string;
   readonly kind: string | undefined;

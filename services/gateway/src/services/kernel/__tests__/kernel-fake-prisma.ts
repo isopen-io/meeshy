@@ -135,7 +135,7 @@ export function fakeKernelPrisma({ categoryKeyIndex = true } = {}) {
     kernelAttemptLedger: table({ consecutiveFailures: 0 }, [['vaultId']]),
     kernelDestroyToken: table({}),
     kernelSession: table({ openedCategories: [] }),
-    kernelErasureNotice: table({}),
+    kernelErasureNotice: table({ tries: 0 }),
     kernelRefusedFile: table({ tries: 1 }),
   };
   let queue: Promise<unknown> = Promise.resolve();

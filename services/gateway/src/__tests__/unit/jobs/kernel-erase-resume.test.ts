@@ -112,7 +112,7 @@ describe('la reprise d’un effacement interrompu', () => {
       const say = (what: string, queue: Array<boolean | void> = []) => async () => { told.push(what); return queue.length ? queue.shift() : true; };
       const recordSecurityEvent = say('journal', answers.journal);
       const sendAlert = say('courriel', answers.mail);
-      await h.prisma.kernelErasureNotice.create({ data: { vaultId: 'v', userId: 'a', epoch: 1, reason: 'FAILURES', erasedAt, dueAt: at(-1) } });
+      await h.prisma.kernelErasureNotice.create({ data: { vaultId: 'v', userId: 'a', epoch: 1, reason: 'FAILURES', erasedAt, dueAt: at(-1), tries: 0 } });
       const pass = (now = NOW) => new KernelEraseResumeJob(h.prisma as never, { now: () => now, claims: { async setnx() { return true; }, async del() {} } as never, notices: { recordSecurityEvent, sendAlert } }).runNow();
       return { pass, told, rows: h.prisma.kernelErasureNotice.rows };
     }
@@ -146,6 +146,34 @@ describe('la reprise d’un effacement interrompu', () => {
       const h = await due();
       await Promise.all([h.pass(), h.pass()]);
       expect(h.told).toEqual(['journal', 'courriel']);
+    });
+
+    it('toujours manqué, il s’espace puis s’arrête à cinq courriels', async () => {
+      const h = await due({ mail: Array.from({ length: 200 }, () => false) });
+      const sent: number[] = [];
+      for (let hour = 0; hour < 6 * 24; hour += 1) {
+        const before = h.told.length;
+        await h.pass(at(hour * HOUR + 1));
+        if (h.told.length > before) sent.push(hour);
+      }
+      expect(sent).toEqual([0, 1, 3, 7, 15]);
+      expect(h.rows).toEqual([]);
+    });
+
+    it('un effacement de onze minutes ne s’annonce qu’une fois : la requête l’a réservé', async () => {
+      const h = await harness();
+      const id = await h.vault('a', 'DESTROYING', interrupted);
+      let clock = NOW.getTime();
+      const said: string[] = [];
+      const job = (sendAlert: () => Promise<void>) => new KernelEraseResumeJob(h.prisma as never, {
+        now: () => new Date(clock), claims: { async setnx() { return true; }, async del() {} } as never,
+        removeFiles: async () => { clock += 11 * 60_000; },
+        notices: { async recordSecurityEvent() {}, sendAlert },
+      });
+      const other = job(async () => { said.push('reprise'); });
+      await job(async () => { said.push('requête'); await other.runNow(); }).runNow();
+      expect(h.stateOf(id)).toBe('DESTROYED');
+      expect(said).toEqual(['requête']);
     });
 
     it('au bout de sept jours, elle s’arrête', async () => {

@@ -56,7 +56,7 @@ describe('un fichier du Kernel que le stockage refuse d’effacer', () => {
     const w = world();
     const erasure = await erasing(w);
     w.refusing.add('kernel/v/a/1');
-    expect(await eraseKernelEpoch(w.prisma as never, erasure, w.remove, NOW)).not.toBeNull();
+    expect(await eraseKernelEpoch(w.prisma as never, erasure, w.remove, () => NOW)).not.toBeNull();
     expect(w.prisma.kernelVault.rows[0].state).toBe('DESTROYED');
     expect(w.prisma.kernelItem.rows).toEqual([]);
     expect(w.traces().map(({ key }) => key)).toEqual(['kernel/v/a/1']);
@@ -67,7 +67,7 @@ describe('un fichier du Kernel que le stockage refuse d’effacer', () => {
     const erasure = await erasing(w);
     w.refusing.add('kernel/v/a/1');
     w.prisma.kernelRefusedFile.createMany = async () => { throw new Error('mongo muet'); };
-    await expect(eraseKernelEpoch(w.prisma as never, erasure, w.remove, NOW)).rejects.toThrow('mongo muet');
+    await expect(eraseKernelEpoch(w.prisma as never, erasure, w.remove, () => NOW)).rejects.toThrow('mongo muet');
     expect(w.prisma.kernelItem.rows).toHaveLength(2);
     expect(w.prisma.kernelVault.rows[0].state).toBe('DESTROYING');
   });
@@ -80,6 +80,36 @@ describe('un fichier du Kernel que le stockage refuse d’effacer', () => {
     await eraseKernelOf(w.prisma as never, USER, w.store);
     expect(w.traces().map(({ key }) => key)).toEqual(['kernel/v/b/0']);
     expect(JSON.stringify(w.traces())).not.toContain(USER);
+    expect(w.prisma.kernelErasureNotice.rows).toEqual([]);
+  });
+
+  it('tant que sa ligne existe, le fichier ne se retente pas : il a pu être renvoyé', async () => {
+    const w = world();
+    const id = 'c'.repeat(24);
+    const key = `kernel/v/${id}/0`;
+    await w.prisma.kernelItem.create({ data: { id, vaultId: 'v', clientItemId: 'c', storageKey: `kernel/v/${id}`, partCount: 1 } });
+    w.stored.add(key);
+    w.refusing.add(key);
+    await w.remove([key]);
+    w.refusing.clear();
+    await retryRefusedFiles(w.store, w.prisma as never, NOW);
+    expect(w.stored.has(key)).toBe(true);
+    await w.prisma.kernelItem.deleteMany({ where: { id } });
+    await retryRefusedFiles(w.store, w.prisma as never, later(24));
+    expect(w.stored.has(key)).toBe(false);
+    expect(w.traces()).toEqual([]);
+  });
+
+  it('un compte supprimé pendant que son effacement se clôt ne laisse aucune annonce', async () => {
+    const w = world();
+    const erasure = await erasing(w);
+    const close = w.prisma.kernelItem.findMany;
+    w.prisma.kernelItem.findMany = async (args: any) => {
+      w.prisma.kernelItem.findMany = close;
+      await eraseKernelEpoch(w.prisma as never, erasure, w.remove, () => NOW);
+      return close(args);
+    };
+    await eraseKernelOf(w.prisma as never, USER, w.store);
     expect(w.prisma.kernelErasureNotice.rows).toEqual([]);
   });
 
