@@ -29,6 +29,7 @@ function makePrisma(overrides: Overrides = {}) {
     if (!models.has(name)) {
       const base: Record<string, unknown> = {
         findMany: jest.fn(async () => []),
+        findRaw: jest.fn(async () => []),
         findUnique: jest.fn(async () => null),
         findFirst: jest.fn(async () => null),
         count: jest.fn(async () => 0),

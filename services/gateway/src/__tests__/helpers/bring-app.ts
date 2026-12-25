@@ -100,8 +100,8 @@ export async function buildBringApp(
     user: withBlockRawRead({
       findUnique: jest.fn(async (args: { where: { id: string } }) => users.get(args.where.id) ?? null),
       // Honore `blockedUserIds: { has }` (qui m'a bloqué ?) : sans lui, tous les candidats se lisaient bloqués.
-      findMany: jest.fn(async (args: { where: { id: { in: string[] }; blockedUserIds?: { has: string } } }) =>
-        args.where.id.in
+      findMany: jest.fn(async (args: { where: { id?: { in: string[] }; blockedUserIds?: { has: string } } }) =>
+        (args.where.id?.in ?? [...users.keys()])
           .map((id) => users.get(id))
           .filter((u) => u !== undefined)
           .filter((u) => args.where.blockedUserIds === undefined || ((u.blockedUserIds as string[]) ?? []).includes(args.where.blockedUserIds.has))),

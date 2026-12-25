@@ -119,12 +119,12 @@ export function monde(world: World = {}) {
       findFirst: async (args: { where: { OR?: ReadonlyArray<{ id: string; blockedUserIds: { has: string } }> } }) =>
         (args.where.OR ?? []).find((clause) => blockedOf(clause.id).includes(clause.blockedUserIds.has)) ? { id: 'blocked' } : null,
       // Un compte jamais supprimé n'a PAS de clé `deletedAt` (leçon 318) : `{ deletedAt: null }` seul ne l'apparie pas.
-      findMany: async (args: { where: LivingWhere & { id: { in: string[] }; blockedUserIds?: { has: string }; isActive?: boolean } }) => {
+      findMany: async (args: { where: LivingWhere & { id?: { in: string[] }; blockedUserIds?: { has: string }; isActive?: boolean } }) => {
         const { blockedUserIds } = args.where;
-        // Sans candidats nommés, la question est « qui a bloqué X ? » : tous les comptes répondent.
-        if (blockedUserIds) return (args.where.id?.in ?? Object.keys(blocks)).filter((id) => blockedOf(id).includes(blockedUserIds.has)).map((id) => ({ id }));
+        const ids = args.where.id?.in ?? Object.keys(blocks);
+        if (blockedUserIds) return ids.filter((id) => blockedOf(id).includes(blockedUserIds.has)).map((id) => ({ id }));
         if (args.where.isActive !== true) {
-          return args.where.id.in.map((id) => ({
+          return ids.map((id) => ({
             id,
             role: 'USER',
             birthDate: (world.minors ?? []).includes(id) ? new Date(2016, 0, 1) : null,
@@ -133,7 +133,7 @@ export function monde(world: World = {}) {
           }));
         }
         const docOf = (id: string): Record<string, unknown> => ((world.deleted ?? []).includes(id) ? { deletedAt: new Date(0) } : {});
-        return args.where.id.in
+        return ids
           .filter((id) => !(world.inactive ?? []).includes(id) && livingMatches(docOf(id), args.where))
           .map((id) => ({ id }));
       },
