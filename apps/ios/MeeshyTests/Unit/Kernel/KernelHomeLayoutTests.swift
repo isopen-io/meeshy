@@ -23,6 +23,17 @@ final class KernelHomeLayoutTests: XCTestCase {
                        Bundle.main.localizedString(forKey: "kernel.category.audio", value: nil, table: nil))
     }
 
+    /// #24524 — le pied « Code propre par catégorie » tient dans l'épure, dans chaque langue.
+    func test_theOwnCodesFooter_fitsEightyCharacters_inEveryLanguage() throws {
+        for language in ["fr", "en", "de", "es", "it", "pt-BR", "ar"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: language, ofType: "lproj"), language)
+            let footer = try XCTUnwrap(Bundle(path: path))
+                .localizedString(forKey: "kernel.settings.ownCodesFooter", value: nil, table: nil)
+            XCTAssertNotEqual(footer, "kernel.settings.ownCodesFooter", language)
+            XCTAssertLessThanOrEqual(footer.count, 80, language)
+        }
+    }
+
     func test_raised_thePadNeedsTheLargePanel_neverLowersIt() {
         XCTAssertEqual(ComposerPanelDetent.compact.raised(to: .large), .large)
         XCTAssertEqual(ComposerPanelDetent.medium.raised(to: .large), .large)

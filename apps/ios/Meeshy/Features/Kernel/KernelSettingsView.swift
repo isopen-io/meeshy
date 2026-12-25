@@ -26,7 +26,7 @@ struct KernelSettingsView: View {
             } header: {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {
-                Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel."))
+                Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
                 if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
             }
             Section {

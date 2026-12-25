@@ -170068,43 +170068,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تتطلب الفئة ذات الرمز الخاص رمزًا ثانيًا، حتى لو كان مطابقًا لرمز الـ Kernel. تُحسب المحاولات الفاشلة على مستوى الـ Kernel كله."
+            "value": "رمز ثانٍ، حتى لو كان مطابقًا. تُحسب المحاولات الفاشلة على الـ Kernel كله."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Kategorie mit eigenem Code verlangt einen zweiten Code, selbst wenn er mit dem des Kernels identisch ist. Fehlversuche zählen für den gesamten Kernel."
+            "value": "Ein zweiter Code, auch ein gleicher. Fehler zählen für den ganzen Kernel."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A category with its own code asks for a second code, even if identical to the Kernel's. Failures count for the whole Kernel."
+            "value": "A second code, even if identical. Failures count for the whole Kernel."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una categoría con código propio pide un segundo código, aunque sea idéntico al del Kernel. Los fallos cuentan para todo el Kernel."
+            "value": "Un segundo código, aunque sea igual. Los fallos cuentan en todo el Kernel."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une catégorie à code propre demande un second code, même identique à celui du Kernel. Les échecs comptent pour tout le Kernel."
+            "value": "Un second code, même identique. Les échecs comptent pour tout le Kernel."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una categoria con codice proprio richiede un secondo codice, anche se identico a quello del Kernel. I tentativi falliti contano per tutto il Kernel."
+            "value": "Un secondo codice, anche se uguale. Gli errori contano per tutto il Kernel."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uma categoria com código próprio pede um segundo código, mesmo que idêntico ao do Kernel. As falhas contam para todo o Kernel."
+            "value": "Um segundo código, mesmo que igual. As falhas contam para todo o Kernel."
           }
         }
       }
