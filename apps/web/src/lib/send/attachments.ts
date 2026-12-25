@@ -19,7 +19,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { geometryOf } from '@/lib/media/pending-geometry';
 
 import { previewUrlFor } from './attachment-preview-url';
-import { MEMORY_ONLY_PREVIEW } from './memory-only-preview';
+import { MEMORY_ONLY_PREVIEW } from '@/lib/api/ephemeral-cache';
 import type { GuestAttachmentKind } from '@meeshy/shared/types/guest-attachment-kind-rules';
 import { guestAttachmentVerdict, guestRefusalText } from './guest-attachment-policy';
 

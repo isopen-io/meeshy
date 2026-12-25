@@ -4,9 +4,7 @@ import { endToEndRegimeLedger, mayPersistConversationContent } from '@/lib/end-t
 
 import { createAccountCacheShelf } from './account-caches';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-order';
-import { pruneGoneEphemerals } from './ephemeral-cache';
-import { withoutMemoryOnlyDetail } from '../send/memory-only-preview';
-
+import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { ApiError } from './client';
 import { apiConfig } from './config';
 import { resetAbsentMedia } from './media-absent';

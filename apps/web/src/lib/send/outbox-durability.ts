@@ -6,7 +6,7 @@ import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/en
 
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
 import type { DeviceRecords } from './device-records';
-import { undetailedPreview } from './memory-only-preview';
+import { undetailedPreview } from '@/lib/api/ephemeral-cache';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 import { SEND_CANCELLED } from './send-cancel';
