@@ -107,7 +107,10 @@ data class TranslationRequest(
         UNAVAILABLE("unavailable"), REJECTED("rejected"), UNSUPPORTED_PAIR("unsupported-pair"), TIMEOUT("timeout"),
         OFFLINE("offline"), CONSENT_REQUIRED("consent-required"), NOT_ALLOWED("not-allowed"), CONTENT_GONE("content-gone");
 
-        /** Refaire la même demande n'y changerait rien. */
+        /**
+         * Refaire la même demande n'y changerait rien. Miroir de `isTranslationFailureFinal`
+         * (`packages/shared/utils/translation-request.ts`), qui fait foi.
+         */
         val isFinal: Boolean get() = this == UNSUPPORTED_PAIR || this == NOT_ALLOWED || this == CONTENT_GONE
 
         companion object {

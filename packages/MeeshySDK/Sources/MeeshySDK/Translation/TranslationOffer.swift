@@ -39,7 +39,7 @@ public struct TranslationOffer: Equatable, Sendable {
             ),
             canRequest: canRequest
         )
-        guard case .translate(let language, .request) = action, Self.contains(runningLanguages, language) else { return action }
+        guard case .translate(let language, .request, _, _) = action, Self.contains(runningLanguages, language) else { return action }
         return .translate(language: language, state: .pending)
     }
 
