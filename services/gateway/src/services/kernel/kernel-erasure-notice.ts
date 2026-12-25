@@ -60,7 +60,9 @@ export async function announceErased(
   // « 0 échec » fait écrire « à ta demande » au courriel.
   const consecutiveFailures = reason === 'FAILURES' ? destroyAt : 0;
   // Deux acteurs, deux types (#21620) : la trace d'un effacement demandé est celle du propriétaire, l'autre celle de qui s'est trompé dix fois.
-  const event = reason === 'FAILURES' ? { eventType: 'KERNEL_DESTROYED' as const } : { eventType: 'KERNEL_DESTROYED_BY_OWNER' as const };
+  // Une raison inconnue n'est jamais prêtée au propriétaire.
+  const byOwner = reason === 'USER_REQUEST' || reason === 'EMAIL_LINK';
+  const event = byOwner ? { eventType: 'KERNEL_DESTROYED_BY_OWNER' as const } : { eventType: 'KERNEL_DESTROYED' as const };
   const mark = (done: { journaledAt: Date } | { mailedAt: Date }) => prisma.kernelErasureNotice.updateMany({ where: { id }, data: done });
   const journaled = Boolean(journaledAt) || (await notices.recordSecurityEvent({
     userId, ...event, severity: 'CRITICAL', status: 'SUCCESS',

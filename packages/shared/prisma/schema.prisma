@@ -7794,6 +7794,9 @@ model KernelVault {
   wrappedMasterKey String?
   cryptoVersion    Int       @default(1)
   codeChangedAt    DateTime?
+  /// "digits" | "alphanumeric" (#22929) : la forme du code, que l'appareil déclare en le posant, pour ouvrir le bon pavé.
+  /// Absent : un code posé par un client qui ne la dit pas.
+  codeKind         String?
   destroyedAt      DateTime?
   /// "FAILURES" | "USER_REQUEST" | "EMAIL_LINK"
   destroyedReason  String?

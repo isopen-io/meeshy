@@ -1,29 +1,50 @@
-/** Compter un code faux de My Kernel, et poser sa pause, en UNE écriture (#21491). */
+/** Compter un code faux de My Kernel, et poser sa conséquence, dans UNE transaction (#21491). */
 import { kernelAttemptPolicy, type KernelAttemptOutcome } from '@meeshy/shared/utils/kernel-attempt-policy';
-import { NO_PENDING_ATTEMPT } from './kernel-erase';
+import { closeVault, NO_PENDING_ATTEMPT } from './kernel-erase';
 import { settledWrite, type KernelPrisma } from './kernel-writes';
 
 export type KernelCountedFailure = { readonly failures: number; readonly outcome: KernelAttemptOutcome; readonly lockedUntil: Date | null };
 
+/** Une seule place d'essai par coffre : le compteur ne bouge presque jamais entre la lecture et l'écriture. */
+const ROUNDS = 6;
+
 /**
- * L'écriture qui libère la place de l'essai pose aussi la pause : entre deux écritures, un essai de plus passait, et
- * un arrêt de la passerelle perdait la pause. Le compteur lu est dans la condition : changé entre-temps, on relit.
- * `null` : cet essai est déjà réglé.
+ * L'écriture qui libère la place de l'essai pose aussi la pause et referme les sessions, ou commence la destruction :
+ * entre deux écritures, un essai de plus passait, et un arrêt de la passerelle perdait la conséquence. Le compteur lu
+ * est dans la condition : changé entre-temps, on relit. `null` : cet essai est déjà réglé.
  */
 export async function countFailedAttempt(
   prisma: KernelPrisma,
-  { vaultId, loginId, now, destroyAt }: { readonly vaultId: string; readonly loginId: string; readonly now: Date; readonly destroyAt: number }
+  { vaultId, epoch, loginId, now, destroyAt }: { readonly vaultId: string; readonly epoch: number; readonly loginId: string; readonly now: Date; readonly destroyAt: number }
 ): Promise<KernelCountedFailure | null> {
-  for (;;) {
+  for (let round = 0; round < ROUNDS; round += 1) {
     const before = await prisma.kernelAttemptLedger.findUnique({ where: { vaultId } });
     if (!before || before.pendingLoginId !== loginId) return null;
     const failures = before.consecutiveFailures + 1;
     const outcome = kernelAttemptPolicy(failures, destroyAt);
     const lockedUntil = outcome.lockForMs > 0 ? new Date(now.getTime() + outcome.lockForMs) : null;
-    const count = await settledWrite(prisma, (tx) => tx.kernelAttemptLedger.updateMany({
-      where: { vaultId, pendingLoginId: loginId, consecutiveFailures: before.consecutiveFailures },
-      data: { consecutiveFailures: failures, lastFailureAt: now, ...(lockedUntil ? { lockedUntil } : {}), ...NO_PENDING_ATTEMPT },
-    }));
+    const count = await settledWrite(prisma, async (tx) => {
+      const counted = await tx.kernelAttemptLedger.updateMany({
+        where: { vaultId, pendingLoginId: loginId, consecutiveFailures: before.consecutiveFailures },
+        data: { consecutiveFailures: failures, lastFailureAt: now, ...(lockedUntil ? { lockedUntil } : {}), ...NO_PENDING_ATTEMPT },
+      });
+      if (counted.count !== 1) return counted;
+      if (outcome.destroy) await closeVault(tx, { vaultId, epoch, erasedAt: now, reason: 'FAILURES' });
+      if (lockedUntil) await tx.kernelSession.deleteMany({ where: { vaultId } });
+      return counted;
+    });
     if (count === 1) return { failures, outcome, lockedUntil };
   }
+  throw new Error('kernel attempt ledger never settled');
 }
+
+type Counted = { readonly consecutiveFailures: number; readonly lastFailureAt: Date | null };
+type Coded = { readonly state: string; readonly opaqueRecord: string | null; readonly codeChangedAt: Date | null };
+
+/**
+ * Un coffre que son compteur condamnait et que rien n'a détruit : un arrêt, avant que la destruction ne s'écrive avec
+ * l'échec. Seuls les échecs du code EN PLACE comptent : un coffre recréé n'hérite pas du compteur de l'ancien.
+ */
+export const isDoomed = (vault: Coded | null, ledger: Counted | null, destroyAt: number): boolean =>
+  vault?.state === 'ACTIVE' && Boolean(vault.opaqueRecord) && ledger !== null && ledger.consecutiveFailures >= destroyAt
+  && ledger.lastFailureAt !== null && ledger.lastFailureAt >= (vault.codeChangedAt ?? new Date(0));

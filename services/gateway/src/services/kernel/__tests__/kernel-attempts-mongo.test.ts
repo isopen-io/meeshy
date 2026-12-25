@@ -10,6 +10,8 @@ import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from
 import { KernelVaultService } from '../KernelVaultService';
 import { serenityKernelOpaqueServer } from '../KernelOpaqueServer';
 import { kernelNotices } from '../kernel-effects';
+import { interruptedErasures } from '../kernel-erase';
+import { countFailedAttempt } from '../kernel-failed-attempt';
 
 jest.setTimeout(120_000);
 
@@ -32,13 +34,13 @@ describeWithMongod('les essais du Kernel, sur un MongoDB réel', () => {
   });
 
   /** Un coffre dont un essai est en place, et le vrai journal de sécurité. */
-  const world = async (ledger: { pendingExpiresAt: Date; interruptedOpenings?: number; interruptedInWindow?: number; interruptedWindowAt?: Date; interruptedAt?: Date; consecutiveFailures?: number }) => {
+  const world = async (ledger: { pendingExpiresAt: Date; interruptedOpenings?: number; interruptedInWindow?: number; interruptedWindowAt?: Date; interruptedAt?: Date; consecutiveFailures?: number; lastFailureAt?: Date }, onEvent: (eventType: string) => Promise<void> = async () => {}) => {
     const prisma = realPrisma(mongo.url(`kernel_attempts_${(databases += 1)}`));
     clients.push(prisma);
     const { id: userId } = await prisma.user.create({
       data: { username: 'awa', firstName: 'Awa', lastName: 'Diop', email: 'awa@example.com', password: 'x', systemLanguage: 'fr' },
     });
-    const vault = await prisma.kernelVault.create({ data: { userId, opaqueRecord: 'r', wrappedMasterKey: 'k' } });
+    const vault = await prisma.kernelVault.create({ data: { userId, opaqueRecord: 'r', wrappedMasterKey: 'k', codeChangedAt: new Date('2026-01-01') } });
     await prisma.kernelAttemptLedger.create({ data: { vaultId: vault.id, pendingLoginId: LOGIN, pendingTarget: 'VAULT', pendingServerState: 'etat', ...ledger } });
     const mails: string[] = [];
     const notices = kernelNotices(prisma, {
@@ -46,11 +48,17 @@ describeWithMongod('les essais du Kernel, sur un MongoDB réel', () => {
       async sendKernelAlertEmail({ kind }: { kind: string }) { mails.push(kind); return { success: true }; },
     } as never);
     const service = new KernelVaultService({
-      prisma, opaque: serenityKernelOpaqueServer(opaque.server.createSetup()), effects: { ...notices, emitState() {}, async removeBlobs() {} },
+      prisma, opaque: serenityKernelOpaqueServer(opaque.server.createSetup()), effects: {
+        ...notices,
+        async recordSecurityEvent(event) { await onEvent(event.eventType); return notices.recordSecurityEvent(event); },
+        emitState() {},
+        async removeBlobs() {},
+      },
     });
     const journal = (eventType: string) => prisma.securityEvent.count({ where: { userId, eventType } });
     const kept = () => prisma.kernelAttemptLedger.findUniqueOrThrow({ where: { vaultId: vault.id } });
-    return { service, userId, mails, journal, kept };
+    const state = async () => (await prisma.kernelVault.findUniqueOrThrow({ where: { id: vault.id } })).state;
+    return { prisma, vaultId: vault.id, service, userId, mails, journal, kept, state };
   };
 
   it('huit lectures d’état d’un même essai échu : une interruption, une ligne au journal, un courriel', async () => {
@@ -75,5 +83,49 @@ describeWithMongod('les essais du Kernel, sur un MongoDB réel', () => {
     expect(ledger.lockedUntil!.getTime()).toBeGreaterThanOrEqual(now + HOUR);
     expect(await w.journal('KERNEL_UNLOCK_FAILED')).toBe(1);
     expect(w.mails).toEqual(['first-alert']);
+  });
+
+  const failed = 'KERNEL_UNLOCK_FAILED';
+
+  it('la passerelle s’arrête au 10e échec : le coffre est déjà condamné, plus rien ne s’ouvre et la reprise le finit', async () => {
+    const w = await world({ pendingExpiresAt: new Date(Date.now() + HOUR), consecutiveFailures: 9 }, async (type) => { if (type === failed) throw new Error('arrêt'); });
+    await expect(w.service.abortUnlock(w.userId, LOGIN, null)).rejects.toThrow('arrêt');
+    expect(await w.state()).toBe('DESTROYING');
+    expect(await w.service.status(w.userId)).toMatchObject({ state: 'DESTROYED' });
+    expect(await interruptedErasures(w.prisma, new Date(Date.now() + HOUR))).toEqual([expect.objectContaining({ vaultId: w.vaultId, reason: 'FAILURES' })]);
+  });
+
+  it('aucun essai ne part pendant que le 10e échec se journalise', async () => {
+    const during: unknown[] = [];
+    const { startLoginRequest } = opaque.client.startLogin({ password: '483920' });
+    const w: Awaited<ReturnType<typeof world>> = await world({ pendingExpiresAt: new Date(Date.now() + HOUR), consecutiveFailures: 9 }, async (type) => {
+      if (type === failed) during.push(await w.service.startUnlock(w.userId, 'VAULT', startLoginRequest, null).catch(({ code }) => code));
+    });
+    expect(await w.service.abortUnlock(w.userId, LOGIN, null)).toMatchObject({ destroyed: true });
+    expect(during).toEqual(['VAULT_DESTROYED']);
+    expect(await w.state()).toBe('DESTROYED');
+  });
+
+  it('un coffre resté actif à dix échecs, d’avant ce correctif, se détruit au premier regard ; recréé, il n’hérite de rien', async () => {
+    const past = new Date(Date.now() - HOUR);
+    const w = await world({ pendingExpiresAt: past, consecutiveFailures: 10, lastFailureAt: past });
+    await w.prisma.kernelVault.updateMany({ data: { codeChangedAt: new Date() } });
+    expect(await w.service.status(w.userId)).toMatchObject({ state: 'ACTIVE' });
+    await w.prisma.kernelVault.updateMany({ data: { codeChangedAt: new Date('2026-01-01') } });
+    expect(await w.service.status(w.userId)).toMatchObject({ state: 'DESTROYED' });
+    expect(w.mails).toContain('destroyed');
+  });
+
+  it('la pause referme les sessions dans la même écriture', async () => {
+    const w = await world({ pendingExpiresAt: new Date(Date.now() + HOUR), consecutiveFailures: 2 }, async (type) => { if (type === failed) throw new Error('arrêt'); });
+    await w.prisma.kernelSession.create({ data: { tokenHash: 'h', vaultId: w.vaultId, userId: w.userId, epoch: 1, expiresAt: new Date(Date.now() + HOUR) } });
+    await expect(w.service.abortUnlock(w.userId, LOGIN, null)).rejects.toThrow('arrêt');
+    expect(await w.prisma.kernelSession.count()).toBe(0);
+  });
+
+  it('un compteur illisible s’arrête sur une erreur, jamais dans une boucle', async () => {
+    const w = await world({ pendingExpiresAt: new Date(Date.now() + HOUR) });
+    await w.prisma.$runCommandRaw({ update: 'KernelAttemptLedger', updates: [{ q: {}, u: { $unset: { consecutiveFailures: '' } } }] });
+    await expect(countFailedAttempt(w.prisma, { vaultId: w.vaultId, epoch: 1, loginId: LOGIN, now: new Date(), destroyAt: 10 })).rejects.toThrow('never settled');
   });
 });

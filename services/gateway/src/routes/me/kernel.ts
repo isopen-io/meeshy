@@ -40,6 +40,7 @@ const setupInput = (body: Record<string, unknown>): KernelSetupInput => ({
   categories: rows(body.categories).map((c) => ({ category: str(c?.category), wrappedKey: str(c?.wrappedKey) })),
   folders: rows(body.folders).map((f) => ({ folder: str(f?.folder), wrappedKey: str(f?.wrappedKey) })),
   epoch: body.epoch,
+  codeKind: body.codeKind,
 });
 
 function codeInput(body: Record<string, unknown>): KernelCodeInput {
@@ -50,6 +51,7 @@ function codeInput(body: Record<string, unknown>): KernelCodeInput {
     mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
     registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
     wrappedKey: str(body.wrappedKey),
+    codeKind: body.codeKind,
   };
 }
 

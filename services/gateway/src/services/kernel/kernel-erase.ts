@@ -26,6 +26,9 @@ export const NO_PENDING_ATTEMPT = { pendingLoginId: null, pendingExpiresAt: null
 /** Le lien « Tout supprimer maintenant » vit 7 jours. */
 export const KERNEL_DESTROY_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** Le réglage appartient à une époque : la ligne du coffre lui survit, il s'efface avec elle. */
+export const NO_DEPOSIT_SETTING = { depositRequiresCodeAt: null, depositSettingSeal: null, depositSettingVersion: null } as const;
+
 /** `époque.aléa` : couverte par l'empreinte stockée, l'époque ne se falsifie pas. */
 export function newDestroyToken(epoch: number): string {
   return `${epoch}.${randomBytes(32).toString('base64url')}`;
@@ -41,6 +44,17 @@ export function destroyTokenEpoch(token: string): number | null {
 export function kernelPartKeys(item: { storageKey: string; partCount: number }): string[] {
   if (!item.storageKey) return [];
   return Array.from({ length: Math.max(0, item.partCount) }, (_, n) => `${item.storageKey}/${n}`);
+}
+
+/**
+ * L'effacement cryptographique : le code et la clé maîtresse disparaissent, l'ajout sans code aussi. Borné à l'époque ;
+ * dès cette écriture la reprise finit le reste, quoi qu'il arrive à la passerelle.
+ */
+export function closeVault(tx: KernelTx, { vaultId, epoch, erasedAt, reason }: Omit<KernelErasure, 'userId'>): Promise<{ count: number }> {
+  return tx.kernelVault.updateMany({
+    where: { id: vaultId, epoch, state: { in: ['ACTIVE', 'DESTROYING'] } },
+    data: { state: 'DESTROYING', opaqueRecord: null, wrappedMasterKey: null, codeKind: null, destroyedAt: erasedAt, destroyedReason: reason, ...NO_DEPOSIT_SETTING },
+  });
 }
 
 /** Les clés, les sessions et les liens de l'époque effacée. */
@@ -70,7 +84,7 @@ async function eraseKernelItems(
  * en retard ne rend pas ses essais à qui devine le code du coffre suivant.
  */
 export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, asOf: Date): Promise<void> {
-  await prisma.kernelAttemptLedger.updateMany({
+  await settledWrite(prisma, (tx) => tx.kernelAttemptLedger.updateMany({
     where: {
       vaultId,
       AND: [
@@ -83,7 +97,7 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
       consecutiveFailures: 0, lockedUntil: null, ...NO_PENDING_ATTEMPT,
       interruptedOpenings: 0, interruptedAt: null, interruptedWindowAt: null, interruptedInWindow: 0,
     },
-  });
+  }));
 }
 
 /**
