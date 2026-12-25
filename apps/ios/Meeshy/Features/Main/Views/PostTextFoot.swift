@@ -14,6 +14,12 @@ nonisolated enum PostTextFoot {
         let translate: [Slot] = showsTranslation ? [.translate] : []
         return fold + translate
     }
+
+    /// Sur la carte du fil, un texte déplié garde « voir moins » tant qu'il est déplié, même quand la version choisie
+    /// tient sans repli ; replié, le repli ne paraît que sur un texte coupé.
+    static func foldsOnCard(isTruncated: Bool, isExpanded: Bool) -> Bool {
+        isTruncated || isExpanded
+    }
 }
 
 /// **La ligne au pied du texte d'une publication** : le repli et la marque de traduction, dans l'ordre de

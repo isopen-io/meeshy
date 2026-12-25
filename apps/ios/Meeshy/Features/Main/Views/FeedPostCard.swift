@@ -215,7 +215,7 @@ struct FeedPostCard: View {
                                 .accessibilityAction { onTapPost?(post) }
                         }
 
-                        textFoot(isFoldable: truncation.isTruncated)
+                        textFoot(isFoldable: PostTextFoot.foldsOnCard(isTruncated: truncation.isTruncated, isExpanded: isTextExpanded))
                     }
 
                 }
