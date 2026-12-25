@@ -149,6 +149,8 @@ final class KernelOpenPresenter {
 private final class KernelOpenController<Content: View>: UIHostingController<Content> {
     var onGone: (() -> Void)?
 
+    nonisolated deinit {}
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         guard isBeingDismissed || presentingViewController == nil else { return }
