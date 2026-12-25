@@ -65,7 +65,6 @@ const enKernel = {
   'kernel.viewer.noPreview': 'Preview unavailable for this file type',
   'kernel.settings.codeOnAdd': 'Ask for the code on every add',
   'kernel.settings.codeOnAdd.footer': 'Off: adding doesn’t ask for the code. Viewing, sending and removing always do.',
-  'kernel.keep.codeOnce': 'Once on this device, then never again to add.',
   'kernel.item.addedWithoutCode': 'Added without the code',
   'kernel.item.unreadableDeposit': 'Unreadable addition',
   'kernel.deposit.unreadable.remove': 'Remove unreadable additions',

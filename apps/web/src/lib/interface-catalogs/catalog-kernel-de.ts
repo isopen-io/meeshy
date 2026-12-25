@@ -65,7 +65,6 @@ const deKernel = {
   'kernel.viewer.noPreview': 'Vorschau für diesen Dateityp nicht verfügbar',
   'kernel.settings.codeOnAdd': 'Code bei jedem Hinzufügen verlangen',
   'kernel.settings.codeOnAdd.footer': 'Aus: Hinzufügen verlangt keinen Code. Ansehen, Senden und Entfernen immer.',
-  'kernel.keep.codeOnce': 'Einmal auf diesem Gerät, danach nicht mehr zum Hinzufügen.',
   'kernel.item.addedWithoutCode': 'Ohne Code hinzugefügt',
   'kernel.item.unreadableDeposit': 'Unlesbarer Eintrag',
   'kernel.deposit.unreadable.remove': 'Unlesbare Einträge entfernen',

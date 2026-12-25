@@ -63,7 +63,6 @@ const frKernel = {
   'kernel.viewer.noPreview': 'Aperçu indisponible pour ce type de fichier',
   'kernel.settings.codeOnAdd': 'Demander le code à chaque ajout',
   'kernel.settings.codeOnAdd.footer': 'Désactivé : ajout sans code. Voir, envoyer et retirer le demandent toujours.',
-  'kernel.keep.codeOnce': 'Une fois sur cet appareil, puis plus pour ajouter.',
   'kernel.item.addedWithoutCode': 'Ajouté sans code',
   'kernel.item.unreadableDeposit': 'Ajout illisible',
   'kernel.deposit.unreadable.remove': 'Retirer les ajouts illisibles',

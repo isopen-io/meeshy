@@ -12,7 +12,6 @@ import type { KernelCategory } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { KernelFolderDoor } from './kernel-gate';
-import { KernelCodeOnce } from './kernel-deposit-parts';
 import { INK, INK_2, KernelNoticeView, KernelTextProvider, problemText, TAB_NAMES, TextButton, useKernelText } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 
@@ -130,7 +129,6 @@ function Keeping({ run, items, names, sendPasswordLink, onClose, onOpenKernel }:
           {text.say('kernel.keep.filedIn', text.say(TAB_NAMES[incoming.category]))}
         </p>
       )}
-      <KernelCodeOnce vault={vault} category={item.category} />
       <KernelThreshold state={threshold} waiting={0} names={names} sendPasswordLink={sendPasswordLink} onLeave={onClose}>
         {() => {
           if (problem !== null)

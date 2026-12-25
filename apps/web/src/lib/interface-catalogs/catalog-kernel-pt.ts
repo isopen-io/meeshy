@@ -65,7 +65,6 @@ const ptKernel = {
   'kernel.viewer.noPreview': 'Visualização não disponível para este tipo de arquivo',
   'kernel.settings.codeOnAdd': 'Pedir o código a cada adição',
   'kernel.settings.codeOnAdd.footer': 'Desativado: adicionar não pede o código. Ver, enviar e remover sempre pedem.',
-  'kernel.keep.codeOnce': 'Uma vez neste aparelho; depois, não mais para adicionar.',
   'kernel.item.addedWithoutCode': 'Adicionado sem código',
   'kernel.item.unreadableDeposit': 'Adição ilegível',
   'kernel.deposit.unreadable.remove': 'Remover adições ilegíveis',

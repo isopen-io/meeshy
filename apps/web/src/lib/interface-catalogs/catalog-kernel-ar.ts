@@ -77,7 +77,6 @@ const arKernel = {
   'kernel.viewer.noPreview': 'المعاينة غير متاحة لهذا النوع من الملفات',
   'kernel.settings.codeOnAdd': 'طلب الرمز عند كل إضافة',
   'kernel.settings.codeOnAdd.footer': 'متوقف: الإضافة لا تطلب الرمز. العرض والإرسال والإزالة تطلبه دائمًا.',
-  'kernel.keep.codeOnce': 'مرة واحدة على هذا الجهاز، ثم لا حاجة له للإضافة.',
   'kernel.item.addedWithoutCode': 'أُضيف بدون رمز',
   'kernel.item.unreadableDeposit': 'إضافة غير مقروءة',
   'kernel.deposit.unreadable.remove': 'إزالة الإضافات غير المقروءة',

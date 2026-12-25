@@ -65,7 +65,6 @@ const itKernel = {
   'kernel.viewer.noPreview': 'Anteprima non disponibile per questo tipo di file',
   'kernel.settings.codeOnAdd': 'Chiedi il codice a ogni aggiunta',
   'kernel.settings.codeOnAdd.footer': 'Disattivato: aggiungere non chiede il codice. Vedere, inviare e rimuovere sempre.',
-  'kernel.keep.codeOnce': 'Una volta su questo dispositivo, poi non più per aggiungere.',
   'kernel.item.addedWithoutCode': 'Aggiunto senza codice',
   'kernel.item.unreadableDeposit': 'Aggiunta illeggibile',
   'kernel.deposit.unreadable.remove': 'Rimuovi le aggiunte illeggibili',

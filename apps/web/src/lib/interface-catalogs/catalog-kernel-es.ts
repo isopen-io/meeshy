@@ -65,7 +65,6 @@ const esKernel = {
   'kernel.viewer.noPreview': 'Vista previa no disponible para este tipo de archivo',
   'kernel.settings.codeOnAdd': 'Pedir el código al añadir',
   'kernel.settings.codeOnAdd.footer': 'Desactivado: añadir no pide el código. Ver, enviar y quitar siempre lo piden.',
-  'kernel.keep.codeOnce': 'Una vez en este dispositivo; después, ya no para añadir.',
   'kernel.item.addedWithoutCode': 'Añadido sin código',
   'kernel.item.unreadableDeposit': 'Adición ilegible',
   'kernel.deposit.unreadable.remove': 'Quitar las adiciones ilegibles',

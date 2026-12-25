@@ -6,7 +6,7 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelDepositRing } from '@/lib/kernel/kernel-deposit-ring';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
+import type { KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { LinkAlert } from '@/routes/link-page-parts';
 
 import { CARD, FOCUS, INK, INK_2, problemText, TextButton, useKernelText } from './kernel-parts';
@@ -15,20 +15,6 @@ import { CARD, FOCUS, INK, INK_2, problemText, TextButton, useKernelText } from 
 const useOffer = (vault: KernelVault): boolean => useStore(vault.store, ({ status }) => vault.deposits !== null && status?.deposit?.available === true);
 
 const useAsksCode = (vault: KernelVault): boolean => useStore(vault.store, () => vault.asksCodeOnAdd());
-
-/** Le seul code que ce navigateur demandera pour ajouter : l'ouverture lui donne ses clés. */
-export function KernelCodeOnce({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCategory }) {
-  const text = useKernelText();
-  const isOffered = useOffer(vault);
-  const isShut = useStore(vault.store, ({ phase }) => phase.kind === 'locked');
-  const asksCode = useAsksCode(vault);
-  if (!isOffered || !isShut || asksCode || vault.deposits?.lacksKey(category) !== true) return null;
-  return (
-    <p className="text-center text-caption" style={INK_2} data-kernel-code-once>
-      {text.say('kernel.keep.codeOnce')}
-    </p>
-  );
-}
 
 /** « Demander le code à chaque ajout » : l'interrupteur, pour un coffre ouvert que la passerelle laisse remplir sans code. */
 export function KernelCodeOnAdd({ vault }: { readonly vault: KernelVault }) {

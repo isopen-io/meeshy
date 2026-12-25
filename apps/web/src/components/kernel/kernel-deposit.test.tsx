@@ -7,6 +7,7 @@ import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import type { KernelResponse } from '@/lib/kernel/kernel-transport';
 import { createKernelLeftover } from '@/lib/kernel/kernel-leftover';
+import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelCategory, KernelItemRow } from '@/lib/kernel/kernel-wire';
 import { idleFetch } from '@/lib/media/idle-fetch';
@@ -16,8 +17,9 @@ import { CODE, secretFile, settle, until } from '@/test-support/kernel-bench';
 import { kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-bench';
 
 import { chooseWhatToKeep, keepWithoutCode, type KernelDepositLot } from './kernel-deposit-door';
-import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelCodeOnce, KernelUnreadableDeposits } from './kernel-deposit-parts';
+import { KernelAddedWithoutCode, KernelCodeOnAdd, KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { keepEndPill, readMedia } from './kernel-keep-door';
+import { KernelKeepSheet } from './kernel-keep-sheet';
 import { KernelTextProvider } from './kernel-parts';
 
 const mounter = createActMounter();
@@ -307,19 +309,14 @@ describe('ce qui se montre', () => {
     expect(host.textContent).toBe('');
   });
 
-  test('« une fois sur cet appareil » : au seuil d’un navigateur sans clé, et là seulement', async () => {
+  test('le code se demande en une phrase, même au navigateur qui n’a pas encore de clé (#26179)', async () => {
     const d = await door();
-    const known = await show(<KernelCodeOnce vault={d.vault} category="IMAGE" />);
-    expect(known.textContent).toBe('');
-    const fresh = d.bench.browser().open();
-    await fresh.refresh();
-    const host = await show(<KernelCodeOnce vault={fresh} category="IMAGE" />);
-    expect(host.textContent).toContain('Une fois sur cet appareil');
-    d.bench.gateway.deposits.setting.requiresCode = true;
-    await act(async () => {
-      await fresh.refresh();
-    });
-    expect(host.textContent).toBe('');
+    const session = createKernelSession({ createVault: () => d.bench.browser().open(), identity: () => LEA, watchIdentity: () => () => undefined, watchState: () => () => undefined, document, window });
+    const host = await mounter.mount(<KernelKeepSheet session={session} owner={LEA} items={[itemOf(async () => photo())]} text={kernelTextOf('fr')} names={[]} sendPasswordLink={async () => true} onClose={() => undefined} onOpenKernel={() => undefined} onEnd={() => undefined} />);
+    await waits('le code', () => host.querySelector('[data-kernel-code-form]') !== null && host.textContent?.includes('Se range dans') === true);
+    const pad = host.querySelector('[data-kernel-code-form]')!;
+    const above = [...host.querySelectorAll('h2:not([data-sheet-title]), p')].filter((node) => (node.compareDocumentPosition(pad) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    expect(above.map((node) => node.textContent).filter((words) => words !== '')).toEqual(['plage.jpg', 'Se range dans Images.', 'Saisis ton code Kernel']);
   });
 
   test('un élément ajouté sans code le dit, un autre non', async () => {

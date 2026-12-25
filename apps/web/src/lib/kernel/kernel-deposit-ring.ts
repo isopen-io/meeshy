@@ -57,8 +57,6 @@ export type KernelDepositRing = {
   itemKey(row: KernelItemRow, folderKey: Bytes): Promise<Bytes>;
   /** Cet appareil peut-il dire d'un ajout de ce dossier qu'il est illisible ? */
   canJudge(folder: KernelCategory): boolean;
-  /** Ce navigateur n'a pas de clé pour ce dossier : l'ouverture qui vient lui en donnera une. */
-  lacksKey(folder: KernelCategory): boolean;
   discard(rows: readonly KernelItemRow[], session: string): Promise<void>;
   requireCode(required: boolean, above: KernelDepositStatus | null, origin: string): Promise<void>;
 };
@@ -223,7 +221,6 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
     store,
     asksCode: () => store.getState().requiresCode || pins.pin(account)?.setting?.requiresCode === true,
     canJudge: (folder) => keys.has(folder) || refused.has(folder),
-    lacksKey: (folder) => pins.pin(account)?.keys[folder] === undefined,
     opened(grant, opens) {
       if (opens === 'vault') this.forget();
       isOpen = true;
