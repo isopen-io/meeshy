@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -246,7 +247,7 @@ private fun PinDots(filledCount: Int, waves: Boolean, isWorking: Boolean) {
         }
     }
     val count = maxOf(KernelPinEntry.PIN_LENGTH, filledCount)
-    val described = stringResource(R.string.kernel_pin_count, filledCount)
+    val described = pluralStringResource(R.plurals.kernel_pin_count, filledCount, filledCount)
     val working = stringResource(R.string.kernel_pin_working)
     Row(
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.mdPlus),

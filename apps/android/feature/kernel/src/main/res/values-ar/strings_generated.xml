@@ -63,7 +63,14 @@
     <string name="kernel_pause_notMe">لم يكن أنا: حذف الكل</string>
     <string name="kernel_pause_title">الـ Kernel الخاص بك متوقف مؤقتًا</string>
     <string name="kernel_pause_until">المحاولة التالية ممكنة</string>
-    <string name="kernel_pin_count">أُدخلت %1$d أرقام</string>
+    <plurals name="kernel_pin_count">
+        <item quantity="zero">لم يُدخَل أي رقم</item>
+        <item quantity="one">أُدخل رقم واحد</item>
+        <item quantity="two">أُدخل رقمان</item>
+        <item quantity="few">أُدخلت %1$d أرقام</item>
+        <item quantity="many">أُدخل %1$d رقمًا</item>
+        <item quantity="other">أُدخل %1$d رقم</item>
+    </plurals>
     <string name="kernel_pin_delete">حذف</string>
     <string name="kernel_pin_placeholder">الرمز</string>
     <string name="kernel_pin_submit">تأكيد</string>

@@ -63,7 +63,11 @@
     <string name="kernel_pause_notMe">Ce n\'était pas moi : tout supprimer</string>
     <string name="kernel_pause_title">Ton Kernel est en pause</string>
     <string name="kernel_pause_until">Prochain essai possible</string>
-    <string name="kernel_pin_count">%1$d chiffres saisis</string>
+    <plurals name="kernel_pin_count">
+        <item quantity="one">%1$d chiffre saisi</item>
+        <item quantity="many">%1$d chiffres saisis</item>
+        <item quantity="other">%1$d chiffres saisis</item>
+    </plurals>
     <string name="kernel_pin_delete">Effacer</string>
     <string name="kernel_pin_placeholder">Code</string>
     <string name="kernel_pin_submit">Valider</string>

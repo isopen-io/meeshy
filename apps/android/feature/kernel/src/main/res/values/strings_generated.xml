@@ -63,7 +63,10 @@
     <string name="kernel_pause_notMe">That wasn\'t me: delete everything</string>
     <string name="kernel_pause_title">Your Kernel is paused</string>
     <string name="kernel_pause_until">Next attempt possible</string>
-    <string name="kernel_pin_count">%1$d digits entered</string>
+    <plurals name="kernel_pin_count">
+        <item quantity="one">%1$d digit entered</item>
+        <item quantity="other">%1$d digits entered</item>
+    </plurals>
     <string name="kernel_pin_delete">Delete</string>
     <string name="kernel_pin_placeholder">Code</string>
     <string name="kernel_pin_submit">Confirm</string>

@@ -140,8 +140,12 @@ struct KernelPinPad: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel(String(localized: "kernel.pin.count", defaultValue: "\(filledCount) chiffres saisis"))
+        .accessibilityLabel(Self.countLabel(filledCount))
         .accessibilityValue(isWorking ? String(localized: "kernel.pin.working", defaultValue: "Vérification du code") : "")
+    }
+
+    static func countLabel(_ count: Int, bundle: Bundle = .main, locale: Locale = .current) -> String {
+        String(localized: "kernel.pin.count", defaultValue: "\(count) chiffres saisis", bundle: bundle, locale: locale)
     }
 
     private var alphanumericField: some View {

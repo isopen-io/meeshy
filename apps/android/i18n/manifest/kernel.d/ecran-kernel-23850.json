@@ -236,7 +236,9 @@
         {
           "catalog": "app",
           "iosKey": "kernel.pin.count",
-          "status": "adopted"
+          "status": "adopted",
+          "kind": "plurals",
+          "fillMissingQuantities": true
         },
         {
           "catalog": "app",
