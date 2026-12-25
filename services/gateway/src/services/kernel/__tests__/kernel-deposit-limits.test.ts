@@ -50,6 +50,23 @@ describe('les jetons', () => {
     }
   });
 
+  it('une demande refusée par l’heure ne coûte rien au jour', async () => {
+    const now = jest.spyOn(Date, 'now');
+    try {
+      const { spendToken } = kernelDepositBudget({ redis: null } as never);
+      const start = new Date('2026-12-24T00:00:00Z').getTime();
+      now.mockReturnValue(start);
+      const waits: number[] = [];
+      for (let n = 0; n < KERNEL_DEPOSIT_LIMITS.tokensPerDay + 1; n += 1) waits.push(await spendToken('compte-insistant'));
+      expect(waits.filter((wait) => wait === 0)).toHaveLength(KERNEL_DEPOSIT_LIMITS.tokensPerHour);
+      expect(Math.max(...waits)).toBeLessThanOrEqual(3600);
+      now.mockReturnValue(start + 3_600_001);
+      expect(await spendToken('compte-insistant')).toBe(0);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('un élément déjà gardé n’en prend pas', async () => {
     const w = await kernelWorld();
     await w.deposit('garde');
