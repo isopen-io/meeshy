@@ -1033,7 +1033,7 @@ export class MeeshySocketIOManager {
     // La file et les compteurs D'ABORD, détachés : l'instantané est cosmétique et peut durer des
     // secondes sur un gros carnet. Les deux identités (inscrit, invité de lien) y ont droit.
     this.replayTurns
-      .take(userId, (giveUp) => this._drainPendingMessages(userId, isAnonymous, { socket, giveUp }))
+      .take(userId, (turn) => this._drainPendingMessages(userId, isAnonymous, { socket, ...turn }))
       .catch(err => logger.warn('Failed to drain pending messages on connect', { userId, error: err }));
     this._emitUnreadCountsSnapshot(socket, userId, isAnonymous)
       .catch(err => logger.warn('Failed to emit unread counts snapshot on reconnect', { userId, isAnonymous, error: err }));

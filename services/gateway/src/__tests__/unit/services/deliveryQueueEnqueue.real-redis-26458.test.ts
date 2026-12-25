@@ -51,6 +51,9 @@ describeWithRedisServer('la mise en file, sur un vrai Redis (#26458)', () => {
   let queue: RedisDeliveryQueue;
 
   const stored = async () => (await server.redis.lrange(KEY, 0, -1)).map((raw) => JSON.parse(raw) as QueuedMessagePayload);
+  /** L'index nomme les entrées présentes et rien d'autre : une identité oubliée là grossirait sans fin. */
+  const indexed = async () => (await server.redis.hkeys(IDENTITIES)).filter(Boolean).sort();
+  const identitiesIn = (entries: readonly QueuedMessagePayload[]) => entries.map((queued) => identityOf(queued).replace(' ', '\n')).sort();
   const prefill = (count: number) =>
     server.redis.rpush(KEY, ...Array.from({ length: count }, (_, index) => JSON.stringify(entry(`ancien-${index}`))));
 
@@ -107,6 +110,7 @@ describeWithRedisServer('la mise en file, sur un vrai Redis (#26458)', () => {
         expected = [];
       }
       expect(await stored()).toEqual(expected);
+      expect(await indexed()).toEqual(identitiesIn(expected));
     }
   }, 30_000);
 
@@ -119,6 +123,7 @@ describeWithRedisServer('la mise en file, sur un vrai Redis (#26458)', () => {
     const ids = (await stored()).map(({ messageId }) => messageId);
     expect(ids).toHaveLength(DELIVERY_QUEUE_MAX_PER_USER);
     expect([ids[0], ...ids.slice(-2)]).toEqual(['ancien-2', 'neuf-1', 'neuf-2']);
+    expect(await indexed()).toEqual(identitiesIn(await stored()));
 
     await queue.enqueue(READER, entry('ancien-0'));
     await queue.enqueue(READER, entry('ancien-5'));

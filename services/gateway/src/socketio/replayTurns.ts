@@ -1,10 +1,18 @@
 import { guardedTimeout } from '../utils/guarded-timer.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { RecentReplays } from './recentReplays';
 
 const logger = enhancedLogger.child({ module: 'ReplayTurns' });
 
 /** Le temps laissé à un rejeu sans réponse quand une autre connexion du même compte attend. */
 export const REPLAY_TAKEOVER_MS = 3_000;
+
+/** Ce qu'un tour remet à son rejeu : quand céder la main, et ce que le compte a reçu juste avant. */
+export type ReplayTurn = {
+  readonly giveUp: AbortSignal;
+  readonly arrivedAt: number;
+  readonly recent: RecentReplays;
+};
 
 type Turn = {
   readonly started: Promise<void>;
@@ -26,12 +34,14 @@ type Turn = {
  */
 export class ReplayTurns {
   private readonly lastTurn = new Map<string, Turn>();
+  private readonly recent = new RecentReplays();
 
-  async take(readerKey: string, replay: (giveUp: AbortSignal) => Promise<void>): Promise<void> {
+  async take(readerKey: string, replay: (turn: ReplayTurn) => Promise<void>): Promise<void> {
+    const arrivedAt = performance.now();
     const previous = this.lastTurn.get(readerKey);
     const giveUp = new AbortController();
     const started = previous ? endOf(previous) : Promise.resolve();
-    const done = started.then(() => replay(giveUp.signal));
+    const done = started.then(() => replay({ giveUp: giveUp.signal, arrivedAt, recent: this.recent }));
     const turn: Turn = { started, done, giveUp };
     this.lastTurn.set(readerKey, turn);
     try {

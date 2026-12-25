@@ -228,6 +228,73 @@ describe('rejeu hors ligne — la file attend que l\'appareil ait reçu', () => 
     expect(await queue.size(READER)).toBe(0);
   });
 
+  /**
+   * L'app iOS ouvre DEUX sockets, et celle du fil social n'écoute pas les
+   * messages. Admise la première, elle reçoit la file et en prouve la réception.
+   */
+  describe('la seconde socket du même appareil', () => {
+    const toldToReread = (device: ReturnType<typeof phone>) => (device.socket.emit.mock.calls as any[])
+      .filter(([event]) => event === SERVER_EVENTS.PENDING_MESSAGES_DELIVERED)
+      .map(([, payload]) => payload);
+    const REREAD = { count: 0, conversationIds: [CONV] };
+
+    it('admise après la livraison, elle apprend quels fils relire, sans recevoir la file une seconde fois', async () => {
+      const [feed, messages] = [phone('socket-1'), phone('socket-2')];
+      await enqueue(FIRST);
+      await connect(feed);
+      feed.answers(2);
+      await settle();
+
+      await connect(messages);
+
+      expect(toldToReread(messages)).toEqual([REREAD]);
+      expect(toldToReread(feed)).toEqual([]);
+      expect(received()).toEqual([FIRST]);
+    });
+
+    it('admise entre l\'émission et la preuve, elle l\'apprend une fois la preuve arrivée', async () => {
+      const [feed, messages] = [phone('socket-1'), phone('socket-2')];
+      await enqueue(FIRST);
+      await connect(feed);
+      await connect(messages);
+      expect(toldToReread(messages)).toEqual([]);
+
+      feed.answers(2);
+      await settle();
+
+      expect(toldToReread(messages)).toEqual([REREAD]);
+      expect(received()).toEqual([FIRST]);
+    });
+
+    it('déjà dans le salon au moment de l\'émission, elle a tout reçu : rien à relire', async () => {
+      const [feed, messages] = [phone('socket-1'), phone('socket-2')];
+      await enqueue(FIRST);
+
+      await Promise.all([connect(feed), connect(messages)]);
+      feed.answers(2);
+      await settle();
+
+      expect(toldToReread(messages)).toEqual([]);
+    });
+
+    it.each([
+      ['la file était vide', async () => undefined, 0],
+      ['la livraison date de plus de 30 s', () => enqueue(FIRST), 30_001],
+    ])('%s : la connexion ne coûte aucune relecture', async (_cas, fill, elapsed) => {
+      jest.useFakeTimers();
+      const [feed, messages] = [phone('socket-1'), phone('socket-2')];
+      await fill();
+      await connect(feed);
+      feed.answers(2);
+      await settle();
+      jest.advanceTimersByTime(elapsed);
+
+      await connect(messages);
+
+      expect(toldToReread(messages)).toEqual([]);
+    });
+  });
+
   it('un message détruit pendant le vol ne revient pas en file', async () => {
     const device = phone();
     await enqueue(FIRST);

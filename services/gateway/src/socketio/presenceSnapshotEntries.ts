@@ -23,7 +23,6 @@ export type PresenceSnapshotDeps = {
 
 const ACCOUNT = { id: true, username: true, lastActiveAt: true } as const;
 const GUEST = { id: true, displayName: true, lastActiveAt: true } as const;
-const LIVING_GUEST = { type: 'anonymous', isActive: true } as const;
 
 /**
  * Les CANDIDATS de `presence:snapshot`, à l'état brut : l'appelant fait juger chacun par la loi de
@@ -54,8 +53,8 @@ export async function presenceSnapshotEntries(
   const [accounts, recentAccounts, guests, recentGuests] = await Promise.all([
     readByIds(accountIds, (ids) => prisma.user.findMany({ where: { id: { in: ids } }, select: ACCOUNT })),
     seesEveryone ? prisma.user.findMany({ where: { lastActiveAt }, select: ACCOUNT }) : [],
-    readByIds(idsOf(true), (ids) => prisma.participant.findMany({ where: { id: { in: ids }, ...LIVING_GUEST }, select: GUEST })),
-    seesEveryone ? prisma.participant.findMany({ where: { ...LIVING_GUEST, lastActiveAt }, select: GUEST }) : [],
+    readByIds(idsOf(true), (ids) => prisma.participant.findMany({ where: { id: { in: ids }, type: 'anonymous', isActive: true }, select: GUEST })),
+    seesEveryone ? prisma.participant.findMany({ where: { type: 'anonymous', isActive: true, lastActiveAt }, select: GUEST }) : [],
   ]);
 
   const people = [
