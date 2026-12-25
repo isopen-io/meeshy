@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="content_kind_mood">Stimmung</string>
+    <string name="content_kind_post">Beitrag</string>
+    <string name="content_kind_reel">Reel</string>
+    <string name="content_kind_story">Story</string>
     <string name="kernel_add_name_audio">Audio</string>
     <string name="kernel_add_name_document">Dokument</string>
     <string name="kernel_add_name_photo">Foto</string>
@@ -8,6 +12,24 @@
     <string name="kernel_attempt_failed">Fehlgeschlagen</string>
     <string name="kernel_attempt_interrupted">Öffnen unterbrochen</string>
     <string name="kernel_attempt_succeeded">Erfolgreich</string>
+    <string name="kernel_bookmark_community_delete_question">Diesen Link aus dem Kernel entfernen? Die Community selbst bleibt unverändert.</string>
+    <string name="kernel_bookmark_community_empty">„Zum Kernel hinzufügen“ bei einer Community bewahrt den Link hier auf</string>
+    <string name="kernel_bookmark_community_notKept">Link nicht aufbewahrt. Versuche es von der Community aus erneut.</string>
+    <string name="kernel_bookmark_community_unavailable">Community nicht verfügbar</string>
+    <string name="kernel_bookmark_delete_question">Diesen Link aus dem Kernel entfernen? Der Beitrag selbst bleibt unverändert.</string>
+    <string name="kernel_bookmark_deleted">Beitrag gelöscht</string>
+    <string name="kernel_bookmark_done">Link im Kernel aufbewahrt</string>
+    <string name="kernel_bookmark_empty">„Zum Kernel hinzufügen“ bei einem Beitrag oder einer Story bewahrt den Link hier auf</string>
+    <string name="kernel_bookmark_folder">Beiträge</string>
+    <string name="kernel_bookmark_inProgress">Dieser Link wird gerade aufbewahrt.</string>
+    <string name="kernel_bookmark_linkOnly">Ein privater Link, keine Kopie.</string>
+    <string name="kernel_bookmark_maybeKept">Dieser Link ist vielleicht schon aufbewahrt. Versuche es erneut: Er wird nicht doppelt aufbewahrt.</string>
+    <string name="kernel_bookmark_notKept">Link nicht aufbewahrt. Versuche es vom Beitrag aus erneut.</string>
+    <string name="kernel_bookmark_open">Öffnen</string>
+    <string name="kernel_bookmark_signedOut">Melde dich erneut an, um ihn zu sehen</string>
+    <string name="kernel_bookmark_unavailable">Beitrag nicht verfügbar</string>
+    <string name="kernel_bookmark_unconfirmed">Es ließ sich nicht prüfen, ob der Link aufbewahrt ist. Sieh in deinem Kernel nach.</string>
+    <string name="kernel_bookmark_unreachable">Laden nicht möglich</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Dokumente</string>
     <string name="kernel_category_empty">Hier ist noch nichts</string>
@@ -89,6 +111,7 @@
     <string name="kernel_keep_tooLarge">Diese Datei ist zu groß für den Kernel.</string>
     <string name="kernel_keep_unconfirmed">Es ließ sich nicht prüfen, ob das Medium aufbewahrt ist. Sieh in deinem Kernel nach.</string>
     <string name="kernel_keep_unreadable">Datei nicht gefunden</string>
+    <string name="kernel_kept_already">Schon in deinem Kernel</string>
     <string name="kernel_loading">Kernel wird geöffnet</string>
     <string name="kernel_pause_body">%1$d fehlgeschlagene Versuche in Folge. Dir wurde eine E-Mail mit Uhrzeit, Ort und Gerät gesendet.</string>
     <string name="kernel_pause_notMe">Das war nicht ich: alles löschen</string>
@@ -215,4 +238,6 @@
     <string name="kernel_viewer_error">Diese Datei kann nicht geöffnet werden</string>
     <string name="kernel_viewer_noPreview">Vorschau für diesen Dateityp nicht verfügbar</string>
     <string name="kernel_viewer_seek">Vor- oder zurückspringen</string>
+    <string name="route_title_communities">Communities</string>
+    <string name="route_title_community">Community</string>
 </resources>

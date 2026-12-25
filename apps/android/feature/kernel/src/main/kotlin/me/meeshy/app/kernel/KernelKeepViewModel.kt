@@ -21,6 +21,7 @@ import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.sdk.model.KernelLinkMark
 
 /**
  * La feuille G6 « Ajouter au Kernel » (#24445, miroir de `KernelKeepSheet` d'iOS) : le coffre vit le temps de la feuille,
@@ -37,6 +38,7 @@ class KernelKeepViewModel @Inject constructor(
     private val coordinator: KernelKeepCoordinator,
     private val background: KernelBackgroundKeep,
     private val retries: KernelKeepRetries,
+    private val links: KernelKeptKeep,
     @KernelAppScope private val appScope: CoroutineScope,
     private val clock: KernelClock,
     private val pins: KernelDepositPins,
@@ -54,6 +56,12 @@ class KernelKeepViewModel @Inject constructor(
 
     /** Ce que la feuille montre et gardera, pris UNE fois : une route restaurée sans lot se referme d'elle-même. */
     val items: StateFlow<List<KernelIncoming>> = mutableItems.asStateFlow()
+
+    private val parcel = batch?.parcel
+    private val mutableLink = MutableStateFlow(parcel?.mark)
+
+    /** Le lien que la feuille gardera, à la place de médias (#26059). */
+    val link: StateFlow<KernelLinkMark?> = mutableLink.asStateFlow()
 
     /** La feuille se ferme : un code qui finit de se vérifier n'y garde plus rien. */
     private var isLeaving = false
@@ -83,8 +91,10 @@ class KernelKeepViewModel @Inject constructor(
         isLeaving = true
         vault?.leave()
         KernelKeepRun.discard(items.value)
+        parcel?.draft?.discard()
         coordinator.sheetHandedOff()
         mutableItems.value = emptyList()
+        mutableLink.value = null
     }
 
     private suspend fun start() {
@@ -128,7 +138,9 @@ class KernelKeepViewModel @Inject constructor(
         if (isHandedOff || isLeaving || !isMine) return false
         isHandedOff = true
         coordinator.sheetHandedOff()
-        background.keep(items.value, from = 0, vault = vault, owner = batch?.owner, retry = coordinator.resumerFor(batch?.owner))
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return true.also { links.keepOpened(parcel, vault, owner, coordinator::present) }
+        background.keep(items.value, from = 0, vault = vault, owner = owner, retry = coordinator.resumerFor(owner))
         return true
     }
 
@@ -170,8 +182,14 @@ class KernelKeepViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.takeUnless(background::holds)?.leave()
-        if (!isHandedOff) retries.giveBack(items.value, batch?.owner, coordinator.resumerFor(batch?.owner))
+        if (!isHandedOff) giveBack()
         coordinator.sheetClosed()
         super.onCleared()
+    }
+
+    private fun giveBack() {
+        val owner = batch?.owner
+        if (parcel != null && owner != null) return links.giveBack(parcel, owner, coordinator::present)
+        retries.giveBack(items.value, owner, coordinator.resumerFor(owner))
     }
 }

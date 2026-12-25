@@ -33,6 +33,7 @@ import me.meeshy.core.kernel.service.KernelSetupProposal
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.security.InMemorySecureStore
 
 internal const val KEEP_CODE = "246813"
@@ -90,6 +91,49 @@ internal class RecordingAnnouncer : KernelKeepAnnouncing {
     }
 
     val anything: Boolean get() = kept.isNotEmpty() || stops.isNotEmpty() || doubts.isNotEmpty() || unconfirmed.get() > 0 || refusals.isNotEmpty()
+}
+
+/** Ce que la garde d'un lien dit à sa fin (#26059). */
+internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
+    class Again(val problem: KernelProblem?, val forget: () -> Unit, val retry: () -> Unit)
+
+    val said = CopyOnWriteArrayList<String>()
+    val stops = CopyOnWriteArrayList<Again>()
+    val doubts = CopyOnWriteArrayList<Again>()
+
+    override fun kept() {
+        said += "kept"
+    }
+
+    override fun alreadyKept() {
+        said += "alreadyKept"
+    }
+
+    override fun inProgress() {
+        said += "inProgress"
+    }
+
+    override fun notKept(subject: KernelLinkMark.Subject) {
+        said += "notKept:$subject"
+    }
+
+    override fun stopped(problem: KernelProblem?, forget: () -> Unit, retry: () -> Unit) {
+        said += "stopped"
+        stops += Again(problem, forget, retry)
+    }
+
+    override fun maybeKept(forget: () -> Unit, retry: () -> Unit) {
+        said += "maybeKept"
+        doubts += Again(null, forget, retry)
+    }
+
+    override fun unconfirmed() {
+        said += "unconfirmed"
+    }
+
+    override fun retryWithdrawn() {
+        said += "withdrawn"
+    }
 }
 
 internal object PlainLabels : KernelKeepLabels {
@@ -247,15 +291,17 @@ internal class KeepParts(
     thumbnails: KernelKeepThumbnails = KernelKeepThumbnails { _, _ -> null },
 ) {
     val announcer = RecordingAnnouncer()
+    val keptAnnouncer = RecordingKeptAnnouncer()
     val navigator = KernelKeepNavigator()
     val router = KernelDepositRouter(gateway, pins, stateEvents, clock, appScope)
     private val depositor = KernelDepositor(gateway as? KernelDepositingServiceProviding ?: NoDeposits, clock::now)
     val retries = KernelKeepRetries(depositor, pins, account, announcer, appScope)
     val deposits = KernelBackgroundDeposit(depositor, pins, account, announcer, retries, appScope)
-    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, retries, navigator, clock, stateEvents, appScope)
     val background = KernelBackgroundKeep(account, announcer, retries, SilentStateEvents, StillForeground, appScope)
+    val links = KernelKeptKeep(router, depositor, pins, background, account, keptAnnouncer, clock, appScope)
+    val coordinator = KernelKeepCoordinator(router, deposits, clients, account, fetcher, PlainLabels, thumbnails, announcer, retries, links, navigator, clock, stateEvents, appScope)
 
     fun viewModel() = KernelKeepViewModel(
-        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, retries, appScope, clock, pins, account,
+        gateway, clients, SilentStateEvents, StillForeground, coordinator, background, retries, links, appScope, clock, pins, account,
     )
 }

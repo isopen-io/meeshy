@@ -18,7 +18,6 @@ import me.meeshy.sdk.model.scene.export.StoryExportMode
 import me.meeshy.ui.component.video.MeeshyVideoViewer
 import me.meeshy.ui.component.viewer.ImageViewerExit
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
-import me.meeshy.ui.component.viewer.WatchOnlyViewerActions
 import me.meeshy.ui.component.viewer.isAlreadyInPhone
 
 /** Lance l'export d'une scène par le moteur des stories (#13896) : la scène, et la sortie voulue. */
@@ -105,7 +104,6 @@ private fun CommentMediaViewer(opening: CommentMediaOpening, export: SceneItemEx
                 mediaUrl = url,
                 onDismiss = onDismiss,
                 exits = if (export == null) emptyList() else VIDEO_EXITS,
-                actions = remember(piece) { WatchOnlyViewerActions { FeedGalleryKernelKeep.request(piece) } },
                 onExit = { exit ->
                     onDismiss()
                     export?.invoke(CommentMediaViewing.exportItem(piece), CommentMediaViewing.mode(exit))
@@ -130,7 +128,6 @@ private fun CommentImagesViewer(opening: CommentMediaOpening.Images, onDismiss: 
         initialIndex = opening.startIndex,
         onDismiss = onDismiss,
         thumbnailUrls = pieces.map { it.thumbnailUrl },
-        actions = remember(pieces) { WatchOnlyViewerActions { page -> pieces.getOrNull(page)?.let { FeedGalleryKernelKeep.request(it) } } },
         onImageSaved = { result ->
             if (!result.isAlreadyInPhone) Toast.makeText(context, if (result.isSuccess) savedMessage else saveFailedMessage, Toast.LENGTH_SHORT).show()
         },

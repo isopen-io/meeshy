@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="content_kind_mood">حالة مزاجية</string>
+    <string name="content_kind_post">منشور</string>
+    <string name="content_kind_reel">مقطع</string>
+    <string name="content_kind_story">قصة</string>
     <string name="kernel_add_name_audio">صوت</string>
     <string name="kernel_add_name_document">مستند</string>
     <string name="kernel_add_name_photo">صورة</string>
@@ -8,6 +12,24 @@
     <string name="kernel_attempt_failed">فاشلة</string>
     <string name="kernel_attempt_interrupted">فتح متقطع</string>
     <string name="kernel_attempt_succeeded">ناجحة</string>
+    <string name="kernel_bookmark_community_delete_question">هل تريد إزالة هذا الرابط من Kernel؟ المجتمع نفسه لا يتغير.</string>
+    <string name="kernel_bookmark_community_empty">«إضافة إلى Kernel» في مجتمع يحفظ رابطه هنا</string>
+    <string name="kernel_bookmark_community_notKept">لم يُحفظ الرابط. أعد المحاولة من المجتمع.</string>
+    <string name="kernel_bookmark_community_unavailable">المجتمع غير متاح</string>
+    <string name="kernel_bookmark_delete_question">هل تريد إزالة هذا الرابط من Kernel؟ المنشور نفسه لا يتغير.</string>
+    <string name="kernel_bookmark_deleted">منشور محذوف</string>
+    <string name="kernel_bookmark_done">حُفظ الرابط في Kernel</string>
+    <string name="kernel_bookmark_empty">«إضافة إلى Kernel» في منشور أو قصة يحفظ رابطها هنا</string>
+    <string name="kernel_bookmark_folder">المنشورات</string>
+    <string name="kernel_bookmark_inProgress">يجري حفظ هذا الرابط.</string>
+    <string name="kernel_bookmark_linkOnly">رابط خاص، وليس نسخة.</string>
+    <string name="kernel_bookmark_maybeKept">ربما حُفظ هذا الرابط بالفعل. أعد المحاولة: لن يُحفظ مرتين.</string>
+    <string name="kernel_bookmark_notKept">لم يُحفظ الرابط. أعد المحاولة من المنشور.</string>
+    <string name="kernel_bookmark_open">فتح</string>
+    <string name="kernel_bookmark_signedOut">سجّل الدخول من جديد لرؤيته</string>
+    <string name="kernel_bookmark_unavailable">المنشور غير متاح</string>
+    <string name="kernel_bookmark_unconfirmed">تعذّر التحقق من حفظ الرابط. تحقّق في Kernel.</string>
+    <string name="kernel_bookmark_unreachable">تعذّر التحميل</string>
     <string name="kernel_category_audio">الصوتيات</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
@@ -89,6 +111,7 @@
     <string name="kernel_keep_tooLarge">هذا الملف كبير جدًا على الـ Kernel.</string>
     <string name="kernel_keep_unconfirmed">تعذّر التحقق من حفظ الوسيط. تحقّق في Kernel.</string>
     <string name="kernel_keep_unreadable">الملف غير موجود</string>
+    <string name="kernel_kept_already">موجود بالفعل في Kernel</string>
     <string name="kernel_loading">جارٍ فتح Kernel</string>
     <string name="kernel_pause_body">%1$d محاولات فاشلة متتالية. أُرسلت إليك رسالة بريد إلكتروني بالوقت والمكان والجهاز.</string>
     <string name="kernel_pause_notMe">لم يكن أنا: حذف الكل</string>
@@ -227,4 +250,6 @@
     <string name="kernel_viewer_error">تعذّر فتح هذا الملف</string>
     <string name="kernel_viewer_noPreview">المعاينة غير متاحة لهذا النوع من الملفات</string>
     <string name="kernel_viewer_seek">التقدّم أو الرجوع</string>
+    <string name="route_title_communities">المجتمعات</string>
+    <string name="route_title_community">المجتمع</string>
 </resources>

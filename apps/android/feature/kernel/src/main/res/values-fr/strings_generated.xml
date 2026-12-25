@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="content_kind_mood">Humeur</string>
+    <string name="content_kind_post">Publication</string>
+    <string name="content_kind_reel">Réel</string>
+    <string name="content_kind_story">Story</string>
     <string name="kernel_add_name_audio">Audio</string>
     <string name="kernel_add_name_document">Document</string>
     <string name="kernel_add_name_photo">Photo</string>
@@ -8,6 +12,24 @@
     <string name="kernel_attempt_failed">Échouée</string>
     <string name="kernel_attempt_interrupted">Ouverture interrompue</string>
     <string name="kernel_attempt_succeeded">Réussie</string>
+    <string name="kernel_bookmark_community_delete_question">Retirer ce lien du Kernel ? La communauté, elle, ne change pas.</string>
+    <string name="kernel_bookmark_community_empty">« Ajouter au Kernel » sur une communauté garde son lien ici</string>
+    <string name="kernel_bookmark_community_notKept">Lien non gardé. Recommence depuis la communauté.</string>
+    <string name="kernel_bookmark_community_unavailable">Communauté indisponible</string>
+    <string name="kernel_bookmark_delete_question">Retirer ce lien du Kernel ? La publication, elle, ne change pas.</string>
+    <string name="kernel_bookmark_deleted">Publication supprimée</string>
+    <string name="kernel_bookmark_done">Lien gardé dans le Kernel</string>
+    <string name="kernel_bookmark_empty">« Ajouter au Kernel » sur une publication ou une story garde son lien ici</string>
+    <string name="kernel_bookmark_folder">Publications</string>
+    <string name="kernel_bookmark_inProgress">Ce lien est en train d\'être gardé.</string>
+    <string name="kernel_bookmark_linkOnly">Un lien privé, pas une copie.</string>
+    <string name="kernel_bookmark_maybeKept">Ce lien est peut-être déjà gardé. Réessaie : il ne sera pas gardé deux fois.</string>
+    <string name="kernel_bookmark_notKept">Lien non gardé. Recommence depuis la publication.</string>
+    <string name="kernel_bookmark_open">Ouvrir</string>
+    <string name="kernel_bookmark_signedOut">Reconnecte-toi pour la voir</string>
+    <string name="kernel_bookmark_unavailable">Publication indisponible</string>
+    <string name="kernel_bookmark_unconfirmed">Impossible de vérifier si le lien est gardé. Regarde dans ton Kernel.</string>
+    <string name="kernel_bookmark_unreachable">Impossible de charger</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documents</string>
     <string name="kernel_category_empty">Rien ici pour l\'instant</string>
@@ -89,6 +111,7 @@
     <string name="kernel_keep_tooLarge">Ce fichier est trop volumineux pour le Kernel.</string>
     <string name="kernel_keep_unconfirmed">Impossible de vérifier si le média est gardé. Regarde dans ton Kernel.</string>
     <string name="kernel_keep_unreadable">Fichier introuvable</string>
+    <string name="kernel_kept_already">Déjà dans ton Kernel</string>
     <string name="kernel_loading">Ouverture du Kernel</string>
     <string name="kernel_pause_body">%1$d essais ratés de suite. Un courriel t\'a été envoyé avec l\'heure, le lieu et l\'appareil.</string>
     <string name="kernel_pause_notMe">Ce n\'était pas moi : tout supprimer</string>
@@ -218,4 +241,6 @@
     <string name="kernel_viewer_error">Impossible d\'ouvrir ce fichier</string>
     <string name="kernel_viewer_noPreview">Aperçu indisponible pour ce type de fichier</string>
     <string name="kernel_viewer_seek">Avancer ou reculer</string>
+    <string name="route_title_communities">Communautés</string>
+    <string name="route_title_community">Communauté</string>
 </resources>

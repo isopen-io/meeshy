@@ -22,7 +22,9 @@ import me.meeshy.core.kernel.KernelCryptoException
 import me.meeshy.core.kernel.deposit.KernelProvenance
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptDraft
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptMessage
+import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptPiece
 import me.meeshy.core.kernel.kept.KernelKeptReading
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
@@ -151,6 +153,20 @@ public class KernelKeptShelf internal constructor(
                 }
             }
         }
+
+    /** Garde le lien de [parcel], sauf si un signet désigne déjà la même publication ou communauté. */
+    public suspend fun keep(parcel: KernelKeptParcel, account: String): KernelKeepOutcome {
+        if (!parcel.draft.mayBeKept && find(parcel.target) != null) {
+            parcel.draft.discard()
+            return KernelKeepOutcome.AlreadyKept
+        }
+        return keep(parcel.draft, account) { null }
+    }
+
+    /** L'appelant reprend [draft], échoué : quitter le Kernel ne l'oublie plus. */
+    public fun release(draft: KernelKeptDraft) {
+        waiting -= draft
+    }
 
     /** Un brouillon échoué attend une reprise SI le Kernel est resté ouvert ; sinon il quitte la mémoire. */
     private fun hold(draft: KernelKeptDraft, startedAt: Int) {
@@ -321,6 +337,18 @@ public class KernelKeptShelf internal constructor(
 
     /** La page suivante, au défilement. Aucun plafond : seule la fin du dossier arrête. */
     public suspend fun loadMore(): Unit = page(languages, fromStart = false)
+
+    /** Le signet qui désigne déjà [target], cherché dans tout le dossier ; `null` aussi quand la liste ne se lit pas. */
+    internal suspend fun find(target: KernelKeptLink.Target): KernelKeptEntry? {
+        val startedAt = vault.epoch
+        reload()
+        while (vault.epoch == startedAt) {
+            state.value.entries.firstOrNull { (it.summary as? KernelKeptSummary.Link)?.link?.target?.isSameAs(target) == true }?.let { return it }
+            if (state.value.isComplete || state.value.problem != null) return null
+            loadMore()
+        }
+        return null
+    }
 
     @Volatile
     private var languages: List<String> = emptyList()

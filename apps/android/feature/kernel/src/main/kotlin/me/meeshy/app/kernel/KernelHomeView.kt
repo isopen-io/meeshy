@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
@@ -36,6 +37,7 @@ import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
+import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelSelection
@@ -67,7 +69,12 @@ internal data class KernelHomeFacts(
     /** Les dossiers dont des ajouts illisibles peuvent se retirer (#25158). */
     val discardable: Set<KernelCategory> = emptySet(),
     val door: KernelDoorState = KernelDoorState(),
+    /** Les liens gardés (#26059) ; `null` : la passerelle n'en garde pas, leurs puces n'existent pas. */
+    val links: KernelHomeLinks? = null,
 )
+
+/** Les lignes du dossier gardé, et ce que le serveur en sert maintenant. */
+internal data class KernelHomeLinks(val state: KernelKeptState, val live: KernelLiveBookmarks)
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
 internal class KernelHomeActions(
@@ -81,6 +88,9 @@ internal class KernelHomeActions(
     val exit: () -> Unit,
     val discardUnreadable: (KernelCategory) -> Unit = {},
     val codePadShown: suspend () -> Unit = {},
+    val kept: KernelKeptActions = KernelKeptActions(),
+    /** Ouvre la publication ou la communauté là où elle vit, le Kernel refermé d'abord. */
+    val openLink: (KernelKeptLink.Target) -> Unit = {},
 )
 
 /**
@@ -94,7 +104,7 @@ private class DeleteAsk(val entries: List<KernelEntry>, val endsSelection: Boole
 
 /**
  * K2 / N7, miroir de `KernelHomeView` d'iOS (#23820, #23821, #23824) : des puces qui FILTRENT un seul contenu —
- * « Récents », toutes les photos et vidéos des dossiers ouverts par le code du Kernel, servies sans fin, puis un type —,
+ * « Récents », toutes les photos et vidéos des dossiers ouverts par le code du Kernel, servies sans fin, les liens gardés, puis un type —,
  * « Réglages » épinglée au bout de la rangée (N12), et « Sortir ». Tout ce que le code ouvre se déchiffre d'un coup : passer d'une puce à l'autre ne relit rien. Un appui
  * long ouvre la sélection multiple, dans Récents comme dans chaque dossier ; une coche survit au changement de puce.
  */
@@ -132,6 +142,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
             HomeChips(
                 shown.takeUnless { search?.isEverywhere == true },
+                servesKept = facts.links != null,
                 onShow = {
                     panelSearch?.onEverywhere?.invoke(false)
                     shown = it
@@ -140,7 +151,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
             )
             Box(modifier = Modifier.weight(1f)) {
                 val onBack = { shown = KernelHomeChip.HOME }
-                HomeContent(shown, facts, selection, thumbnails, actions, search, touch, hold, onSweep = { asked = DeleteAsk(listOf(it), endsSelection = false) }, onBack = onBack)
+                HomeContent(shown, facts, selection, thumbnails, actions, search, touch, hold, onSweep = { asked = DeleteAsk(listOf(it), endsSelection = false) }, onBack = onBack, picks = pick != null)
             }
             HomeFoot(
                 selection = selection,
@@ -185,13 +196,17 @@ private fun HomeContent(
     onHold: (KernelEntry) -> Unit,
     onSweep: (KernelEntry) -> Unit,
     onBack: () -> Unit,
+    picks: Boolean,
 ) {
     val folder = shown.folder
+    val links = facts.links
     when {
         search?.isEverywhere == true -> {
             val found = search.found()
             if (found.isEmpty()) search.Nothing() else KernelEntryList(found, selection, onTouch, onHold, onDelete = onSweep)
         }
+        shown.showsLinks && links != null ->
+            KernelBookmarkList(shown, links.state, links.live, actions.kept, onOpen = actions.openLink.takeUnless { picks })
         folder == null -> RecentsFeed(facts, selection, thumbnails, search, onTouch, onHold)
         else -> CategoryContent(folder, facts, selection, thumbnails, actions, search, onTouch, onHold, onSweep, onBack)
     }
@@ -244,8 +259,8 @@ private fun DeleteQuestion(count: Int, onDelete: () -> Unit, onDismiss: () -> Un
 
 /** Les puces qui filtrent défilent ; « Réglages », épinglée au bout, ouvre les réglages (miroir de `KernelHomeChipsBar`). */
 @Composable
-private fun HomeChips(shown: KernelHomeChip?, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
-    val chips = KernelHomeChip.scrolling.map { MeeshyChip(id = it, title = chipTitle(it)) }
+private fun HomeChips(shown: KernelHomeChip?, servesKept: Boolean, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
+    val chips = KernelHomeChip.scrolling(servesKept).map { MeeshyChip(id = it, title = chipTitle(it)) }
     val pinned = KernelHomeChip.pinned.map { MeeshyChip(id = it, title = chipTitle(it)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -277,7 +292,14 @@ private fun HomeChips(shown: KernelHomeChip?, onShow: (KernelHomeChip) -> Unit, 
 
 @Composable
 private fun chipTitle(chip: KernelHomeChip): String = when (val folder = chip.folder) {
-    null -> stringResource(if (chip == KernelHomeChip.SETTINGS) R.string.kernel_home_settings else R.string.kernel_home_recents)
+    null -> stringResource(
+        when (chip) {
+            KernelHomeChip.SETTINGS -> R.string.kernel_home_settings
+            KernelHomeChip.PUBLICATIONS -> R.string.kernel_bookmark_folder
+            KernelHomeChip.COMMUNITIES -> R.string.route_title_communities
+            else -> R.string.kernel_home_recents
+        },
+    )
     else -> categoryTitle(folder)
 }
 

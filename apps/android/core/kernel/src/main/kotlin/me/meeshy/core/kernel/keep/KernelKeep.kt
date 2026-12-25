@@ -10,6 +10,7 @@ import me.meeshy.core.kernel.screen.KernelServed
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.sdk.model.KeepProvenance
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.MimeTypeResolver
 
 /**
@@ -123,6 +124,12 @@ public interface KernelKeeping {
      */
     public fun gesture(): (List<KernelKeepRequest>) -> Unit = { keep(it) }
 
+    /** Cette passerelle sert-elle le dossier gardé (#26059) ? Inconnu ou non : l'entrée n'existe ni sur une publication ni sur une communauté. */
+    public val servesKept: StateFlow<Boolean> get() = NOT_SERVED
+
+    /** Garde le lien d'une publication ou d'une communauté, jamais une copie. */
+    public fun keep(mark: KernelLinkMark) {}
+
     /** Relit la porte quand elle n'a rien su (hors ligne au premier essai) ; un verdict connu ne se relit pas. */
     public fun refresh() {}
 
@@ -134,6 +141,8 @@ public interface KernelKeeping {
         }
     }
 }
+
+private val NOT_SERVED: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
 /** Quand « Ajouter au Kernel » existe : un compte INSCRIT (un invité n'a pas de Kernel), un client OPAQUE, un `/me/kernel` servi. */
 public object KernelKeepOffer {

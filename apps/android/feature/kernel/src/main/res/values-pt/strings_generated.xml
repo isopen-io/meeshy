@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="content_kind_mood">Humor</string>
+    <string name="content_kind_post">Publicação</string>
+    <string name="content_kind_reel">Reel</string>
+    <string name="content_kind_story">Story</string>
     <string name="kernel_add_name_audio">Áudio</string>
     <string name="kernel_add_name_document">Documento</string>
     <string name="kernel_add_name_photo">Foto</string>
@@ -8,6 +12,24 @@
     <string name="kernel_attempt_failed">Malsucedida</string>
     <string name="kernel_attempt_interrupted">Abertura interrompida</string>
     <string name="kernel_attempt_succeeded">Bem-sucedida</string>
+    <string name="kernel_bookmark_community_delete_question">Remover este link do Kernel? A comunidade não muda.</string>
+    <string name="kernel_bookmark_community_empty">“Adicionar ao Kernel” em uma comunidade guarda o link aqui</string>
+    <string name="kernel_bookmark_community_notKept">Link não guardado. Tente de novo pela comunidade.</string>
+    <string name="kernel_bookmark_community_unavailable">Comunidade indisponível</string>
+    <string name="kernel_bookmark_delete_question">Remover este link do Kernel? A publicação não muda.</string>
+    <string name="kernel_bookmark_deleted">Publicação excluída</string>
+    <string name="kernel_bookmark_done">Link guardado no Kernel</string>
+    <string name="kernel_bookmark_empty">“Adicionar ao Kernel” em uma publicação ou um story guarda o link aqui</string>
+    <string name="kernel_bookmark_folder">Publicações</string>
+    <string name="kernel_bookmark_inProgress">Este link está sendo guardado.</string>
+    <string name="kernel_bookmark_linkOnly">Um link privado, não uma cópia.</string>
+    <string name="kernel_bookmark_maybeKept">Este link talvez já esteja guardado. Tente novamente: ele não será guardado duas vezes.</string>
+    <string name="kernel_bookmark_notKept">Link não guardado. Tente de novo pela publicação.</string>
+    <string name="kernel_bookmark_open">Abrir</string>
+    <string name="kernel_bookmark_signedOut">Entre novamente para vê-la</string>
+    <string name="kernel_bookmark_unavailable">Publicação indisponível</string>
+    <string name="kernel_bookmark_unconfirmed">Não foi possível verificar se o link está guardado. Veja no seu Kernel.</string>
+    <string name="kernel_bookmark_unreachable">Não foi possível carregar</string>
     <string name="kernel_category_audio">Áudio</string>
     <string name="kernel_category_document">Documentos</string>
     <string name="kernel_category_empty">Nada aqui ainda</string>
@@ -89,6 +111,7 @@
     <string name="kernel_keep_tooLarge">Este arquivo é grande demais para o Kernel.</string>
     <string name="kernel_keep_unconfirmed">Não foi possível verificar se a mídia está guardada. Veja no seu Kernel.</string>
     <string name="kernel_keep_unreadable">Arquivo não encontrado</string>
+    <string name="kernel_kept_already">Já está no seu Kernel</string>
     <string name="kernel_loading">Abrindo o Kernel</string>
     <string name="kernel_pause_body">%1$d tentativas falhas seguidas. Um e-mail foi enviado a você com a hora, o local e o aparelho.</string>
     <string name="kernel_pause_notMe">Não fui eu: excluir tudo</string>
@@ -218,4 +241,6 @@
     <string name="kernel_viewer_error">Não foi possível abrir este arquivo</string>
     <string name="kernel_viewer_noPreview">Visualização não disponível para este tipo de arquivo</string>
     <string name="kernel_viewer_seek">Avançar ou voltar</string>
+    <string name="route_title_communities">Comunidades</string>
+    <string name="route_title_community">Comunidade</string>
 </resources>

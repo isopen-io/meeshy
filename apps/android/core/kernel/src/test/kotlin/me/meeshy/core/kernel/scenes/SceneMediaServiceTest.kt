@@ -44,11 +44,11 @@ class SceneMediaServiceTest {
     }
 
     @Test
-    fun `la copie d'une story d'un autre se dit, et n'est jamais offerte au Kernel`() = runTest {
+    fun `la copie d'une story d'un autre se dit`() = runTest {
         val page = KernelService(FakeTransport { ok(onePage) }).sceneMedia(SceneKind.STORY, cursor = null, query = null)
 
-        assertThat(page.items.first().copiesAnotherOnesWork).isFalse()
-        assertThat(page.items.last().copiesAnotherOnesWork).isTrue()
+        assertThat(page.items.first().origin.copiesEphemeralSource).isNotEqualTo(true)
+        assertThat(page.items.last().origin.copiesEphemeralSource).isTrue()
     }
 
     @Test

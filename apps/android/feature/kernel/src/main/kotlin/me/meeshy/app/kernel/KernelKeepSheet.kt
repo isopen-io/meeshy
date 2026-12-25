@@ -40,6 +40,7 @@ import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
@@ -56,7 +57,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel: KernelKeepViewModel = hiltViewModel()) {
     KernelSecureWindow()
     val items by viewModel.items.collectAsStateWithLifecycle()
-    if (items.isEmpty()) {
+    val link by viewModel.link.collectAsStateWithLifecycle()
+    if (items.isEmpty() && link == null) {
         LaunchedEffect(Unit) { onClose() }
         return
     }
@@ -78,6 +80,7 @@ fun KernelKeepSheet(onClose: () -> Unit, onCreatePassword: () -> Unit, viewModel
             KernelKeepTopBar(onClose = close)
             KernelKeepLayout(
                 items = items,
+                link = link,
                 onPreview = {
                     focus.clearFocus()
                     previewed = it
@@ -109,13 +112,19 @@ private fun Modifier.hiddenBehind(preview: Boolean): Modifier = if (preview) cle
 
 /** Le code d'abord, à la hauteur qu'il lui faut ; la liste juste dessous, avec le reste et jamais moins que [keepListFloor]. */
 @Composable
-private fun KernelKeepLayout(items: List<KernelIncoming>, onPreview: (KernelIncoming) -> Unit, onRemove: (KernelIncoming) -> Unit, code: @Composable () -> Unit) {
+private fun KernelKeepLayout(
+    items: List<KernelIncoming>,
+    link: KernelLinkMark?,
+    onPreview: (KernelIncoming) -> Unit,
+    onRemove: (KernelIncoming) -> Unit,
+    code: @Composable () -> Unit,
+) {
     val floor = keepListFloor(items.size)
     BoxWithConstraints(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         val codeHeight = maxOf(maxHeight - floor, maxHeight / 2)
         Column {
             Box(modifier = Modifier.heightIn(max = codeHeight)) { code() }
-            KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
+            if (link != null) KernelKeepLink(link) else KernelKeepList(items, onPreview, onRemove, modifier = Modifier.weight(1f))
         }
     }
 }

@@ -59,8 +59,7 @@ import me.meeshy.sdk.model.composer.ShareableFile
 import me.meeshy.sdk.model.media.DecodeBudget
 import me.meeshy.sdk.util.resolveMediaUrl
 import me.meeshy.ui.component.LocalMediaBaseUrl
-import me.meeshy.ui.component.kernel.PublicationKernelKeeper
-import me.meeshy.ui.component.kernel.rememberPublicationKernelKeeper
+import me.meeshy.ui.component.kernel.rememberKernelLinkKeep
 import me.meeshy.ui.component.kit.MeeshyAddPanelMark
 import me.meeshy.ui.component.kit.MeeshyAddPanelMarks
 import me.meeshy.ui.component.kit.MeeshyAddPanelScroller
@@ -75,8 +74,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 /**
  * Mes scènes dans l'onglet Meeshy (#24446, iOS `SceneSourceView`, écran P4) : une rangée de médias par publication, la plus
- * récente d'abord. Un toucher joint le média, un second le retire ; un appui long offre « Ajouter au Kernel », la
- * publication entière ou ce média. Le cache se montre tout de suite, la relecture passe à côté.
+ * récente d'abord. Un toucher joint le média, un second le retire ; un appui long offre « Ajouter au Kernel », qui
+ * garde le lien de la publication (#26059). Le cache se montre tout de suite, la relecture passe à côté.
  */
 @Composable
 internal fun ComposerScenesPage(
@@ -121,7 +120,6 @@ private fun SceneSectionsList(
     val zone = ZoneId.systemDefault()
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val keeper = rememberPublicationKernelKeeper()
     val marks = remember(sections, zone) { sections.distinctBy { it.month(zone) } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -131,7 +129,7 @@ private fun SceneSectionsList(
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         ) {
             items(sections, key = { it.postId }) { section ->
-                SceneSectionRow(section, sceneTitle(section, zone), state.preparing, accent, keeper, rank, onToggle)
+                SceneSectionRow(section, sceneTitle(section, zone), state.preparing, accent, rank, onToggle)
             }
             if (scenes.hasMore && (scenes.concluded || scenes.query.isEmpty())) {
                 item(key = NEXT_PAGE) { LaunchedEffect(sections.size, scenes) { scope.launch { scenes.loadMore() } } }
@@ -162,7 +160,6 @@ private fun SceneSectionRow(
     title: String,
     preparing: String?,
     accent: Color,
-    keeper: PublicationKernelKeeper,
     rank: (ShareableFile) -> Int?,
     onToggle: (ShareableFile) -> Unit,
 ) {
@@ -177,7 +174,7 @@ private fun SceneSectionRow(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
             items(section.items, key = { it.id }) { media ->
                 val file = remember(media) { media.asShareableFile() }
-                SceneTile(section, media, title, preparing == media.id, accent, keeper, rank(file)) { onToggle(file) }
+                SceneTile(section, media, title, preparing == media.id, accent, rank(file)) { onToggle(file) }
             }
         }
     }
@@ -191,13 +188,12 @@ private fun SceneTile(
     title: String,
     preparing: Boolean,
     accent: Color,
-    keeper: PublicationKernelKeeper,
     rank: Int?,
     onClick: () -> Unit,
 ) {
     val base = LocalMediaBaseUrl.current
     val haptics = rememberMeeshyHaptics()
-    val keep = remember(section, media, base) { section.keep(media) { resolveMediaUrl(it, base) } }?.takeIf(keeper::offers)
+    val keep = rememberKernelLinkKeep(remember(section) { section.mark() })
     var menuOpen by remember { mutableStateOf(false) }
     val keepLabel = stringResource(me.meeshy.ui.R.string.viewer_keep_in_kernel)
     val label = if (section.items.size > 1) "$title, ${stringResource(R.string.composer_scenes_position, section.items.indexOf(media) + 1, section.items.size)}" else title
@@ -248,7 +244,7 @@ private fun SceneTile(
                 leadingIcon = { Icon(MeeshyIcons.Lock, null) },
                 onClick = {
                     menuOpen = false
-                    keep?.let(keeper::tap)
+                    keep?.invoke()
                 },
             )
         }

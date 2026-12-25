@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="content_kind_mood">Mood</string>
+    <string name="content_kind_post">Post</string>
+    <string name="content_kind_reel">Reel</string>
+    <string name="content_kind_story">Story</string>
     <string name="kernel_add_name_audio">Audio</string>
     <string name="kernel_add_name_document">Document</string>
     <string name="kernel_add_name_photo">Photo</string>
@@ -8,6 +12,24 @@
     <string name="kernel_attempt_failed">Failed</string>
     <string name="kernel_attempt_interrupted">Interrupted opening</string>
     <string name="kernel_attempt_succeeded">Succeeded</string>
+    <string name="kernel_bookmark_community_delete_question">Remove this link from the Kernel? The community itself does not change.</string>
+    <string name="kernel_bookmark_community_empty">“Add to Kernel” on a community keeps its link here</string>
+    <string name="kernel_bookmark_community_notKept">Link not kept. Try again from the community.</string>
+    <string name="kernel_bookmark_community_unavailable">Community unavailable</string>
+    <string name="kernel_bookmark_delete_question">Remove this link from the Kernel? The post itself does not change.</string>
+    <string name="kernel_bookmark_deleted">Post deleted</string>
+    <string name="kernel_bookmark_done">Link kept in the Kernel</string>
+    <string name="kernel_bookmark_empty">“Add to Kernel” on a post or a story keeps its link here</string>
+    <string name="kernel_bookmark_folder">Posts</string>
+    <string name="kernel_bookmark_inProgress">This link is being kept.</string>
+    <string name="kernel_bookmark_linkOnly">A private link, not a copy.</string>
+    <string name="kernel_bookmark_maybeKept">This link may already be kept. Try again: it won\'t be kept twice.</string>
+    <string name="kernel_bookmark_notKept">Link not kept. Try again from the post.</string>
+    <string name="kernel_bookmark_open">Open</string>
+    <string name="kernel_bookmark_signedOut">Sign in again to see it</string>
+    <string name="kernel_bookmark_unavailable">Post unavailable</string>
+    <string name="kernel_bookmark_unconfirmed">Couldn\'t check whether the link was kept. Look in your Kernel.</string>
+    <string name="kernel_bookmark_unreachable">Couldn\'t load</string>
     <string name="kernel_category_audio">Audio</string>
     <string name="kernel_category_document">Documents</string>
     <string name="kernel_category_empty">Nothing here yet</string>
@@ -89,6 +111,7 @@
     <string name="kernel_keep_tooLarge">This file is too large for the Kernel.</string>
     <string name="kernel_keep_unconfirmed">Couldn\'t check whether the item was kept. Look in your Kernel.</string>
     <string name="kernel_keep_unreadable">File not found</string>
+    <string name="kernel_kept_already">Already in your Kernel</string>
     <string name="kernel_loading">Opening the Kernel</string>
     <string name="kernel_pause_body">%1$d failed attempts in a row. An email has been sent to you with the time, place and device.</string>
     <string name="kernel_pause_notMe">That wasn\'t me: delete everything</string>
@@ -215,4 +238,6 @@
     <string name="kernel_viewer_error">Can\'t open this file</string>
     <string name="kernel_viewer_noPreview">Preview unavailable for this file type</string>
     <string name="kernel_viewer_seek">Skip forward or back</string>
+    <string name="route_title_communities">Communities</string>
+    <string name="route_title_community">Community</string>
 </resources>

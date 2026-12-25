@@ -1,15 +1,19 @@
 package me.meeshy.core.kernel.screen
 
 import java.util.Locale
+import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelKeptSummary
 import me.meeshy.core.kernel.vault.KernelPhase
 
 /**
  * K2 (#22450, refait par #23820) : les puces du Kernel ouvert FILTRENT un seul contenu — « Récents » (photos et
- * vidéos), puis un type par dossier —, et « Réglages », épinglée hors du défilement, ouvre les réglages.
+ * vidéos), les liens gardés (#26059), puis un type par dossier —, et « Réglages », épinglée hors du défilement, ouvre les réglages.
  */
 public enum class KernelHomeChip(public val folder: KernelCategory?) {
     RECENTS(null),
+    PUBLICATIONS(null),
+    COMMUNITIES(null),
     IMAGES(KernelCategory.IMAGE),
     VIDEOS(KernelCategory.VIDEO),
     DOCUMENTS(KernelCategory.DOCUMENT),
@@ -22,8 +26,21 @@ public enum class KernelHomeChip(public val folder: KernelCategory?) {
     /** Photos et vidéos en grille ; documents et musique en liste. */
     public val showsGrid: Boolean get() = this == RECENTS || this == IMAGES || this == VIDEOS
 
+    /** Des cartes relues en direct, pas des fichiers. */
+    public val showsLinks: Boolean get() = this == PUBLICATIONS || this == COMMUNITIES
+
     public companion object {
-        public val scrolling: List<KernelHomeChip> = listOf(RECENTS, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
+        public val scrolling: List<KernelHomeChip> = listOf(RECENTS, PUBLICATIONS, COMMUNITIES, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
+
+        /** Une passerelle qui ne garde pas de lien n'a pas leurs puces. */
+        public fun scrolling(servesKept: Boolean): List<KernelHomeChip> = scrolling.filter { servesKept || !it.showsLinks }
+
+        /** La puce où une ligne du dossier gardé se range ; `null` : aucune ne la montre encore. */
+        public fun holding(summary: KernelKeptSummary): KernelHomeChip? = when ((summary as? KernelKeptSummary.Link)?.link?.target) {
+            is KernelKeptLink.Post -> PUBLICATIONS
+            is KernelKeptLink.Community -> COMMUNITIES
+            null -> null
+        }
 
         /** Hors du défilement, au bout de la rangée : ce qui ouvre une feuille plutôt qu'un contenu. */
         public val pinned: List<KernelHomeChip> = listOf(SETTINGS)
@@ -76,7 +93,7 @@ public enum class KernelBack {
         ): KernelBack = when {
             confirmingDestroy -> CANCEL_DESTROY
             selecting -> END_SELECTION
-            shown.folder != null -> LEAVE_FOLDER
+            shown != KernelHomeChip.HOME -> LEAVE_FOLDER
             recreating -> LEAVE_ASSISTANT
             else -> CLOSE
         }

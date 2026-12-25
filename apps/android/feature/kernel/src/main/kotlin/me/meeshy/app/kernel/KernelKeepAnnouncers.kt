@@ -27,6 +27,7 @@ import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.feedback.FeedbackToastEnd
+import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 
 /** Les mots d'une garde finie : ce qui a échoué, par son nom, le message, puis le geste qu'un toucher rend (« Gardé dans Images · Ouvrir »). */
@@ -61,48 +62,13 @@ internal object KernelKeepCopy {
     fun failure(reason: String, partial: String?): String = partial?.let { "$reason\n$it" } ?: reason
 }
 
-/**
- * Les toasts de la garde (miroir de `KernelKeepToasts`, iOS) : le succès est VERT et ouvre le Kernel, l'échec rouge
- * rouvre la feuille sur ce qui reste, un refus d'avant le Kernel se dit sans geste.
- */
-@Singleton
-class KernelKeepToasts @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val toasts: FeedbackToastCenter,
-    private val navigator: KernelKeepNavigator,
-    @KernelAppScope private val appScope: CoroutineScope,
-) : KernelKeepAnnouncing {
-
-    /** Un nouvel essai proposé : [forget] dit que personne ne le demandera plus. */
+/** Un nouvel essai proposé par un toast, un seul à la fois : touché, il repart ; parti sans l'être, il s'oublie. */
+internal class KernelRetryToast(private val toasts: FeedbackToastCenter, private val appScope: CoroutineScope) {
     private class Offer(val message: String, val forget: () -> Unit, val retry: () -> Unit)
 
     private val offered = AtomicReference<Offer?>(null)
 
-    override fun kept(items: List<KernelIncoming>) {
-        val message = items.singleOrNull()
-            ?.let { context.getString(R.string.kernel_keep_done, context.getString(categoryTitleRes(it.category))) }
-            ?: context.getString(R.string.kernel_keep_done_many, items.size)
-        toasts.show(
-            KernelKeepCopy.withAction(message, context.getString(R.string.kernel_keep_open)),
-            FeedbackToastKind.SUCCESS,
-            onTap = navigator::kernel,
-        )
-    }
-
-    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
-        val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
-        val said = KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial(kept, total)), context.getString(R.string.kernel_retry))
-        offer(Offer(KernelKeepCopy.named(failed, said), forget, retry))
-    }
-
-    override fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit, retry: () -> Unit) {
-        val said = KernelKeepCopy.failure(context.getString(R.string.kernel_keep_maybeKept), partial(kept, total))
-        offer(Offer(KernelKeepCopy.named(doubtful, said), forget, retry))
-    }
-
-    override fun unconfirmed() = toasts.show(context.getString(R.string.kernel_keep_unconfirmed), FeedbackToastKind.ERROR)
-
-    private fun partial(kept: Int, total: Int): String? = context.getString(R.string.kernel_keep_partial, kept, total).takeIf { kept > 0 }
+    fun offer(message: String, forget: () -> Unit, retry: () -> Unit) = offer(Offer(message, forget, retry))
 
     private fun offer(made: Offer) {
         offered.set(made)
@@ -123,11 +89,54 @@ class KernelKeepToasts @Inject constructor(
     }
 
     /** Seulement le sien : un autre toast montré depuis reste. */
-    override fun retryWithdrawn() {
+    fun withdraw() {
         val waiting = offered.getAndSet(null) ?: return
         toasts.current.value?.takeIf { it.message == waiting.message }?.let { toasts.dismiss(it.id) }
         waiting.forget()
     }
+}
+
+/**
+ * Les toasts de la garde (miroir de `KernelKeepToasts`, iOS) : le succès est VERT et ouvre le Kernel, l'échec rouge
+ * rouvre la feuille sur ce qui reste, un refus d'avant le Kernel se dit sans geste.
+ */
+@Singleton
+class KernelKeepToasts @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val toasts: FeedbackToastCenter,
+    private val navigator: KernelKeepNavigator,
+    @KernelAppScope appScope: CoroutineScope,
+) : KernelKeepAnnouncing {
+
+    private val offered = KernelRetryToast(toasts, appScope)
+
+    override fun kept(items: List<KernelIncoming>) {
+        val message = items.singleOrNull()
+            ?.let { context.getString(R.string.kernel_keep_done, context.getString(categoryTitleRes(it.category))) }
+            ?: context.getString(R.string.kernel_keep_done_many, items.size)
+        toasts.show(
+            KernelKeepCopy.withAction(message, context.getString(R.string.kernel_keep_open)),
+            FeedbackToastKind.SUCCESS,
+            onTap = navigator::kernel,
+        )
+    }
+
+    override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
+        val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
+        val said = KernelKeepCopy.withAction(KernelKeepCopy.failure(reason, partial(kept, total)), context.getString(R.string.kernel_retry))
+        offered.offer(KernelKeepCopy.named(failed, said), forget, retry)
+    }
+
+    override fun maybeKept(kept: Int, total: Int, doubtful: List<String>, forget: () -> Unit, retry: () -> Unit) {
+        val said = KernelKeepCopy.failure(context.getString(R.string.kernel_keep_maybeKept), partial(kept, total))
+        offered.offer(KernelKeepCopy.named(doubtful, said), forget, retry)
+    }
+
+    override fun unconfirmed() = toasts.show(context.getString(R.string.kernel_keep_unconfirmed), FeedbackToastKind.ERROR)
+
+    private fun partial(kept: Int, total: Int): String? = context.getString(R.string.kernel_keep_partial, kept, total).takeIf { kept > 0 }
+
+    override fun retryWithdrawn() = offered.withdraw()
 
     /**
      * Trop lourd (pour le Kernel, ou pour la mémoire libre de ce téléphone) ou introuvable se disent sans geste ; une
@@ -150,6 +159,47 @@ class KernelKeepToasts @Inject constructor(
         toasts.show(said(context.getString(why)), FeedbackToastKind.ERROR)
         forget()
     }
+}
+
+/** Les toasts d'un lien gardé (#26059), mêmes gestes que ceux d'un média. */
+@Singleton
+class KernelKeptToasts @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val toasts: FeedbackToastCenter,
+    private val navigator: KernelKeepNavigator,
+    @KernelAppScope appScope: CoroutineScope,
+) : KernelKeptAnnouncing {
+
+    private val offered = KernelRetryToast(toasts, appScope)
+
+    override fun kept() = inKernel(R.string.kernel_bookmark_done)
+
+    override fun alreadyKept() = inKernel(R.string.kernel_kept_already)
+
+    private fun inKernel(message: Int) = toasts.show(
+        KernelKeepCopy.withAction(context.getString(message), context.getString(R.string.kernel_keep_open)),
+        FeedbackToastKind.SUCCESS,
+        onTap = navigator::kernel,
+    )
+
+    override fun inProgress() = refuse(R.string.kernel_bookmark_inProgress)
+
+    override fun notKept(subject: KernelLinkMark.Subject) = refuse(
+        if (subject == KernelLinkMark.Subject.COMMUNITY) R.string.kernel_bookmark_community_notKept else R.string.kernel_bookmark_notKept,
+    )
+
+    override fun unconfirmed() = refuse(R.string.kernel_bookmark_unconfirmed)
+
+    private fun refuse(message: Int) = toasts.show(context.getString(message), FeedbackToastKind.ERROR)
+
+    override fun stopped(problem: KernelProblem?, forget: () -> Unit, retry: () -> Unit) {
+        val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
+        offered.offer(KernelKeepCopy.withAction(reason, context.getString(R.string.kernel_retry)), forget, retry)
+    }
+
+    override fun maybeKept(forget: () -> Unit, retry: () -> Unit) = offered.offer(context.getString(R.string.kernel_bookmark_maybeKept), forget, retry)
+
+    override fun retryWithdrawn() = offered.withdraw()
 }
 
 /** Le nom d'un média sans nom, comme une pièce rangée depuis l'appareil : « Photo 2026-12-18 09.41.07 ». */
@@ -192,6 +242,9 @@ internal interface KernelKeepModule {
 
     @Binds
     fun bindAnnouncing(impl: KernelKeepToasts): KernelKeepAnnouncing
+
+    @Binds
+    fun bindKeptAnnouncing(impl: KernelKeptToasts): KernelKeptAnnouncing
 
     @Binds
     fun bindLabels(impl: ContextKernelKeepLabels): KernelKeepLabels
