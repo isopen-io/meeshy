@@ -100,7 +100,7 @@ export function useComposerBand({
       const opening = !emojiRailOpen || occupant === 'translationOffer';
       setEmojiRailOpen(opening);
       if (!opening) return;
-      if (occupant === 'translationOffer') offer.port?.close();
+      if (occupant === 'translationOffer') offer.port?.tell('closed');
       wand.close();
       setPanelOpen(false);
     },

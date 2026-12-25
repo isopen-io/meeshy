@@ -54,12 +54,12 @@ export function translationSheetWords(language: InterfaceLanguage): MeeshyTransl
   };
 }
 
-/** Les phrases de la traduction sont-elles là ? Demandées dès que `isNeeded`. */
-export function useTranslationSheetCatalog(language: InterfaceLanguage, isNeeded = true): boolean {
+/** Les phrases de la traduction sont-elles là ? Demandées au montage. */
+export function useTranslationSheetCatalog(language: InterfaceLanguage): boolean {
   const [, setLoadedLanguage] = useState<InterfaceLanguage | null>(null);
   const isLoaded = isTranslationSheetCatalogLoaded(language);
   useEffect(() => {
-    if (isLoaded || !isNeeded) return undefined;
+    if (isLoaded) return undefined;
     let isCurrent = true;
     loadTranslationSheetCatalog(language).then(
       () => {
@@ -70,7 +70,7 @@ export function useTranslationSheetCatalog(language: InterfaceLanguage, isNeeded
     return () => {
       isCurrent = false;
     };
-  }, [isLoaded, isNeeded, language]);
+  }, [isLoaded, language]);
   return isLoaded;
 }
 

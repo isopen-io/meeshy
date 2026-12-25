@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, type MouseEvent } from 'reac
 
 import { translateTranslationSheet } from '@/lib/i18n-translation-sheet-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useTranslationSheetCatalog } from '@/lib/view/translation-sheet-words';
 import type { ComposerTranslationOffer as Offer } from '@/lib/view/use-composer-translation-offer';
 
 import { Glyph } from './glyph';
@@ -12,18 +13,35 @@ const ignoreRepeatedPress = (event: MouseEvent): void => {
   if (event.detail > 1) event.stopPropagation();
 };
 
+type Props = {
+  readonly offer: Offer;
+  readonly language: InterfaceLanguage;
+  readonly returnFocusTo: () => HTMLElement | null;
+  /** La phrase à dire au lecteur d'écran, dans une région née avant la bande ; vide quand la bande s'en va. */
+  readonly onSay: (sentence: string) => void;
+};
+
 /**
  * « TOUJOURS TRADUIRE CETTE CONVERSATION · ACTIVER » (#26427) — dans la bande au-dessus du champ, puis « Cette
  * conversation est traduite · Annuler ». Un appui ne retire jamais le focus du champ ; au clavier, il y revient quand
- * la bande s'en va sous lui.
+ * la bande s'en va sous lui. Rien ne paraît avant ses phrases.
  */
-export function ComposerTranslationOffer({ offer, language, returnFocusTo }: { readonly offer: Offer; readonly language: InterfaceLanguage; readonly returnFocusTo: () => HTMLElement | null }) {
+export function ComposerTranslationOffer(props: Props) {
+  return useTranslationSheetCatalog(props.language) ? <OfferBand {...props} /> : null;
+}
+
+function OfferBand({ offer, language, returnFocusTo, onSay }: Props) {
   const sentenceId = useId();
   const root = useRef<HTMLDivElement>(null);
   const back = useRef(returnFocusTo);
   back.current = returnFocusTo;
-  const { kind, sentence, port } = offer;
+  const { kind, port } = offer;
   const isOffer = kind === 'offer';
+  const sentence = translateTranslationSheet(language, isOffer ? 'translation_sheet.setting.conversation' : 'translation_sheet.offer.active');
+  useEffect(() => {
+    onSay(sentence);
+    return () => onSay('');
+  }, [sentence, onSay]);
 
   const isOnKeyboard = (): boolean => root.current?.querySelector(':focus-visible') != null;
 
@@ -31,7 +49,7 @@ export function ComposerTranslationOffer({ offer, language, returnFocusTo }: { r
   const followsToUndo = useRef(false);
   const activate = (): void => {
     followsToUndo.current = isOnKeyboard();
-    port?.activate();
+    port?.tell('activate');
   };
   useEffect(() => {
     if (kind !== 'confirmation' || !followsToUndo.current) return;
@@ -70,7 +88,7 @@ export function ComposerTranslationOffer({ offer, language, returnFocusTo }: { r
             onPress={activate}
             data={{ 'data-translation-offer-activate': '' }}
           />
-          <button type="button" className="btn-icon" data-translation-offer-close="" aria-label={translateTranslationSheet(language, 'translation_sheet.close')} aria-describedby={sentenceId} onClick={port?.close}>
+          <button type="button" className="btn-icon" data-translation-offer-close="" aria-label={translateTranslationSheet(language, 'translation_sheet.close')} aria-describedby={sentenceId} onClick={() => port?.tell('closed')}>
             <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
           </button>
         </>
@@ -81,7 +99,7 @@ export function ComposerTranslationOffer({ offer, language, returnFocusTo }: { r
             accessibilityLabel={`${translateTranslationSheet(language, 'translation_sheet.offer.undo')}, ${sentence}`}
             kind="text"
             size={44}
-            onPress={port?.undo}
+            onPress={() => port?.tell('undo')}
             data={{ 'data-translation-offer-undo': '' }}
           />
         </span>

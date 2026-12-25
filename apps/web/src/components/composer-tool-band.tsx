@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { browserIdle } from '@/lib/view/screen-preload';
@@ -45,6 +45,7 @@ export function ComposerToolBand({ band, wand, wandMenuId, shield, offer, langua
     [],
   );
   const { occupant } = band;
+  const [voice, setVoice] = useState('');
   return (
     <>
       <ComposerBand>
@@ -63,7 +64,7 @@ export function ComposerToolBand({ band, wand, wandMenuId, shield, offer, langua
                 ephemeral={wand.optionsBar ? { seconds: shield.shown.ephemeralSeconds, onSelect: wand.setEphemeralSeconds } : null}
               />
             ) : occupant === 'translationOffer' ? (
-              <ComposerTranslationOffer offer={offer} language={language} returnFocusTo={field} />
+              <ComposerTranslationOffer offer={offer} language={language} returnFocusTo={field} onSay={setVoice} />
             ) : (
               <ComposerEmojiRail language={language} onPick={onEmoji} onMore={onMoreEmojis} />
             )}
@@ -72,7 +73,7 @@ export function ComposerToolBand({ band, wand, wandMenuId, shield, offer, langua
       </ComposerBand>
       {offer.port === undefined ? null : (
         <p role="status" className="sr-only" data-translation-offer-voice="">
-          {offer.sentence}
+          {voice}
         </p>
       )}
     </>

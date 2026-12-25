@@ -35,7 +35,7 @@ const VIEWER = 'u-offre';
 beforeAll(async () => {
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
-  await Promise.all([loadTranslationSheetCatalog('fr'), import('./composer-translation-offer'), import('./composer-emoji-rail')]);
+  await Promise.all([loadTranslationSheetCatalog('fr'), import('./composer-translation-offer'), import('./composer-emoji-rail'), import('@/lib/translation/conversation-offer-live')]);
 });
 const conversation = (over: Record<string, unknown> = {}): Conversation => ({ id: 'c-o', type: 'group', encryptionMode: null, userPreferences: [], ...over }) as unknown as Conversation;
 beforeEach(() => {
@@ -74,7 +74,11 @@ async function openThread({ viewerId = `${VIEWER}-${crypto.randomUUID()}`, hasAc
     const { data } = useQuery<Conversation>({ queryKey: conversationQueryKey('c-o'), queryFn: skipToken });
     const languages = useThreadDisplayLanguages(data);
     const { host, conversationOffer } = useThreadTranslation({ conversationId: 'c-o', conversation: data, messages: MESSAGES, viewerId, hasAccount, probe });
-    shown.translate = (id, language = 'fr') => act(async () => host.show(find(id), language));
+    shown.translate = (id, language = 'fr') =>
+      act(async () => {
+        host.show(find(id), language);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      });
     return (
       <>
         <p data-behind>{languages.includes('fr') ? 'français' : 'original'}</p>

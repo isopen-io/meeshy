@@ -64,7 +64,7 @@ import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useComposerBand } from '@/lib/view/use-composer-band';
 import { useComposerTranslationOffer } from '@/lib/view/use-composer-translation-offer';
-import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-visit';
+import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-port';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
 import { primaryPointerIsCoarse, useVirtualKeyboard } from '@/lib/view/use-virtual-keyboard';
 import { useComposerVoice } from '@/lib/view/use-composer-voice';
@@ -240,7 +240,7 @@ export const Composer = memo(function Composer({
   scope?: string;
 }) {
   const onSend: typeof sendToThread = (payload) => {
-    translationOffer?.sent();
+    translationOffer?.tell('sent');
     sendToThread(payload);
   };
   const [text, setText] = useState(() => draft?.text ?? '');
@@ -317,7 +317,7 @@ export const Composer = memo(function Composer({
   useDraftPieces({ port: draftPieces, pending, setPending, protection: effective, onNotKept: () => setFileRefusal(translate(uiLanguage, 'composer.draftPieces.notKept')) });
   const wand = useComposerWand({ protection: shield, scope });
   /* La bande n'a qu'un occupant, et un menu ouvert depuis le champ garde la ligne au focus (#24424, #24546). */
-  const offer = useComposerTranslationOffer({ port: translationOffer, text, isFolded: useComposerIsFolded(), language: uiLanguage });
+  const offer = useComposerTranslationOffer({ port: translationOffer, text, isFolded: useComposerIsFolded() });
   const band = useComposerBand({ wand, panelOpen, setPanelOpen, recording: isRecording, offer, mentionsOpen: mention.suggestions.open, languageAsked: gate.question !== null, field, root: rootRef });
   const wandMenuId = useId();
 

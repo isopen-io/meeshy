@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 
-import { CONVERSATION_TRANSLATION_OFFER_CONFIRMATION_MS } from '@meeshy/shared/utils/conversation-translation-offer';
+import { createStore } from 'zustand/vanilla';
+
+import { CONVERSATION_TRANSLATION_OFFER_CONFIRMATION_MS, type ConversationTranslationOfferState } from '@meeshy/shared/utils/conversation-translation-offer';
 import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
 import type { TranslationEngineDecision } from '@meeshy/shared/utils/translation-engine';
 
+import type { ConversationOfferGesture } from './conversation-offer-port';
 import { openConversationOfferVisit } from './conversation-offer-visit';
 
 /**
@@ -13,8 +16,11 @@ import { openConversationOfferVisit } from './conversation-offer-visit';
 const MEESHY: TranslationEngineDecision = { use: 'meeshy' };
 
 function visitOf(over: { readonly wasShown?: boolean; readonly accepts?: boolean } = {}) {
-  const world = { at: 1_000, shown: over.wasShown ?? false, writes: [] as ConversationTranslationDisplay[], timers: [] as { run: () => void; due: number }[] };
+  const world = { at: 1_000, hasBand: true, shown: over.wasShown ?? false, writes: [] as ConversationTranslationDisplay[], timers: [] as { run: () => void; due: number }[] };
+  const state = createStore<ConversationTranslationOfferState>(() => ({ kind: 'none' }));
   const visit = openConversationOfferVisit({
+    state,
+    hasBand: () => world.hasBand,
     wasShown: () => world.shown,
     remember: () => void (world.shown = true),
     write: async (display) => {
@@ -28,7 +34,6 @@ function visitOf(over: { readonly wasShown?: boolean; readonly accepts?: boolean
       return () => void world.timers.splice(world.timers.indexOf(timer), 1);
     },
   });
-  const detach = visit.port.attach();
   const elapse = (ms: number) => {
     world.at += ms;
     for (const timer of world.timers.filter(({ due }) => due <= world.at)) {
@@ -38,7 +43,7 @@ function visitOf(over: { readonly wasShown?: boolean; readonly accepts?: boolean
   };
   const translate = (suite: readonly string[], engine = MEESHY, settings: { readonly conversationDisplay?: unknown; readonly accountDisplay?: unknown } = {}) =>
     visit.translated({ suite, engine, ...settings });
-  return { visit, world, detach, elapse, translate, kind: () => visit.port.state.getState().kind };
+  return { visit, world, elapse, translate, kind: () => state.getState().kind };
 }
 const offered = (over: Parameters<typeof visitOf>[0] = {}) => {
   const bench = visitOf(over);
@@ -76,12 +81,12 @@ describe('le compte des suites traduites d’un geste', () => {
   });
 
   test('sans bande à l’écran pour la montrer, l’occasion passe sans être consommée', () => {
-    const { translate, kind, world, detach, visit } = visitOf();
-    detach();
+    const { translate, kind, world } = visitOf();
+    world.hasBand = false;
     translate(['m-1']);
     translate(['m-3']);
     expect([kind(), world.shown]).toEqual(['none', false]);
-    visit.port.attach();
+    world.hasBand = true;
     translate(['m-5']);
     expect(kind()).toBe('offer');
   });
@@ -90,7 +95,6 @@ describe('le compte des suites traduites d’un geste', () => {
     const { visit, translate, kind } = visitOf();
     translate(['m-1']);
     visit.leave();
-    visit.port.attach();
     translate(['m-3']);
     expect(kind()).toBe('none');
     expect(offered({ wasShown: true }).kind()).toBe('none');
@@ -100,7 +104,7 @@ describe('le compte des suites traduites d’un geste', () => {
 describe('Activer, Annuler, et l’échéance', () => {
   test('Activer écrit le réglage de la conversation et confirme ; à l’échéance, la confirmation part et le réglage reste', () => {
     const { visit, world, kind, elapse } = offered();
-    visit.port.activate();
+    visit.tell('activate');
     expect([kind(), world.writes]).toEqual(['confirmation', ['translated']]);
     elapse(CONVERSATION_TRANSLATION_OFFER_CONFIRMATION_MS - 1);
     expect(kind()).toBe('confirmation');
@@ -110,14 +114,14 @@ describe('Activer, Annuler, et l’échéance', () => {
 
   test('Annuler remet « Comme le réglage général », et plus rien n’attend', () => {
     const { visit, world, kind } = offered();
-    visit.port.activate();
-    visit.port.undo();
+    visit.tell('activate');
+    visit.tell('undo');
     expect([kind(), world.writes, world.timers.length]).toEqual(['none', ['translated', 'inherit'], 0]);
   });
 
   test('l’écriture refusée : la confirmation, devenue fausse, s’en va', async () => {
     const { visit, kind } = offered({ accepts: false });
-    visit.port.activate();
+    visit.tell('activate');
     expect(kind()).toBe('confirmation');
     await Promise.resolve();
     await Promise.resolve();
@@ -129,24 +133,24 @@ describe('Activer, Annuler, et l’échéance', () => {
     elsewhere.visit.settingsChanged({ conversationDisplay: 'original' });
     expect(elsewhere.kind()).toBe('none');
     const here = offered();
-    here.visit.port.activate();
+    here.visit.tell('activate');
     here.visit.settingsChanged({ conversationDisplay: 'translated' });
     expect(here.kind()).toBe('confirmation');
   });
 });
 
 describe('une fois, sans insister', () => {
-  for (const gesture of ['typed', 'sent', 'close'] as const)
+  for (const gesture of ['typed', 'sent', 'closed'] satisfies readonly ConversationOfferGesture[])
     test(`« ${gesture} » la retire, et un nouveau geste ne la ramène pas`, () => {
       const { visit, kind, translate, world } = offered();
-      visit.port[gesture]();
+      visit.tell(gesture);
       translate(['m-7']);
       expect([kind(), world.writes]).toEqual(['none', []]);
     });
 
   test('quitter le fil la retire et arrête l’horloge', () => {
     const { visit, kind, world } = offered();
-    visit.port.activate();
+    visit.tell('activate');
     visit.leave();
     expect([kind(), world.timers.length]).toEqual(['none', 0]);
   });

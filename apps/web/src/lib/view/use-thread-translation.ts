@@ -13,7 +13,7 @@ import { useOnline } from '@/lib/net/online';
 import { endToEndSealed } from './end-to-end-sealed';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { chooseContentLanguage, translationChoiceStore } from '@/lib/translation/choices';
-import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-visit';
+import type { ConversationOfferPort } from '@/lib/translation/conversation-offer-port';
 import { noteReading } from '@/lib/translation/quality';
 import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 
@@ -67,7 +67,7 @@ export function useThreadTranslation(params: {
     },
     [conversation, serverReads, hasAccount, capability, settings.interfaceLanguage, viewerId, encryptionMode],
   );
-  const { port: conversationOffer, noteTranslated, setConversationDisplay } = useConversationTranslationOffer({
+  const { port: conversationOffer, noteTranslated } = useConversationTranslationOffer({
     conversationId,
     viewerId,
     hasAccount,
@@ -106,8 +106,8 @@ export function useThreadTranslation(params: {
     [messages, settings, canRequest, conversationId, viewerId, encryptionMode, serverReads, capability, noteTranslated],
   );
   const host = useMemo<MessageTranslationHost>(
-    () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount, setConversationDisplay }),
-    [settings, canRequest, isOnline, show, hasAccount, setConversationDisplay],
+    () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount }),
+    [settings, canRequest, isOnline, show, hasAccount],
   );
   const offers = useCallback(
     (message: Message): boolean => offersMessageTranslation({ message, settings, chosen: chosen.get(message.id), canRequest: canRequest(message) }),

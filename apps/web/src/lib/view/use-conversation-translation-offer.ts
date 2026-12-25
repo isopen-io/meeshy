@@ -1,72 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
-import type { ConversationTranslationDisplay } from '@meeshy/shared/utils/translation-display';
-import { resolveTranslationEngine, type TranslationEngineDecision } from '@meeshy/shared/utils/translation-engine';
+import type { ConversationOfferReader } from '@/lib/translation/conversation-offer-live';
+import { lazyConversationOffer, type ConversationOfferPort } from '@/lib/translation/conversation-offer-port';
 
-import { readingModeScopeOf } from '@/lib/reading-mode/scope';
-import { deviceConversationOfferMemory } from '@/lib/translation/conversation-offer-memory';
-import { openConversationOfferVisit, type ConversationOfferPort } from '@/lib/translation/conversation-offer-visit';
-import { writeConversationTranslationDisplay } from '@/lib/translation/conversation-setting';
-
-type ConversationReader = {
-  readonly conversationId: string;
-  readonly viewerId: string;
-  readonly hasAccount: boolean;
-  readonly conversationDisplay?: unknown;
-  readonly accountDisplay?: unknown;
-  readonly encryptionMode: string | null;
-  readonly deviceTranslates: boolean;
-  readonly isOnline: boolean;
-};
-
-/** Qui traduirait un message ordinaire de cette conversation : Meeshy quand le serveur la lit, sinon l'appareil s'il sait. */
-function conversationEngine({ encryptionMode, deviceTranslates, isOnline }: ConversationReader): TranslationEngineDecision {
-  const serverReads = sharedTranslationServerReadsMessage({ conversationEncryptionMode: encryptionMode, messageIsEncrypted: false, messageEncryptionMode: null });
-  return resolveTranslationEngine({
-    available: false,
-    automatic: true,
-    encryptionMode: serverReads ? null : 'e2ee',
-    isProtected: false,
-    isDeleted: false,
-    device: !serverReads && deviceTranslates ? 'ready' : 'unsupported',
-    isOnline,
-  });
-}
+type ThreadReader = ConversationOfferReader & { readonly conversationId: string; readonly viewerId: string; readonly hasAccount: boolean };
 
 /**
- * « TOUJOURS TRADUIRE CETTE CONVERSATION », DANS UN FIL OUVERT (#26427, #26428) — l'écriture du réglage, la même pour
- * la feuille et pour l'offre, et l'offre elle-même : une visite par conversation et par compte.
+ * L'OFFRE DE TOUT TRADUIRE, DANS UN FIL OUVERT (#26427) — une visite par conversation et par compte ; un invité, qui
+ * n'a pas de compte pour tenir le réglage, n'en a pas.
  */
-export function useConversationTranslationOffer(reader: ConversationReader): {
-  readonly port: ConversationOfferPort | undefined;
-  readonly noteTranslated: (suite: readonly string[]) => void;
-  readonly setConversationDisplay: (display: ConversationTranslationDisplay) => void;
-} {
+export function useConversationTranslationOffer(reader: ThreadReader): { readonly port: ConversationOfferPort | undefined; readonly noteTranslated: (suite: readonly string[]) => void } {
   const { conversationId, viewerId, hasAccount, conversationDisplay, accountDisplay } = reader;
-  const visit = useMemo(() => {
-    const scope = readingModeScopeOf({ id: viewerId });
-    const memory = deviceConversationOfferMemory();
-    return openConversationOfferVisit({
-      wasShown: () => memory.wasShown(scope, conversationId),
-      remember: () => memory.remember(scope, conversationId),
-      write: (display) => writeConversationTranslationDisplay(conversationId, display),
-    });
-  }, [conversationId, viewerId]);
-
   const latest = useRef(reader);
   latest.current = reader;
-  useEffect(() => visit.leave, [visit]);
-  useEffect(() => visit.settingsChanged({ conversationDisplay, accountDisplay }), [visit, conversationDisplay, accountDisplay]);
-
-  const noteTranslated = useCallback(
-    (suite: readonly string[]): void => {
-      const current = latest.current;
-      if (!current.hasAccount) return;
-      visit.translated({ suite, engine: conversationEngine(current), conversationDisplay: current.conversationDisplay, accountDisplay: current.accountDisplay });
-    },
-    [visit],
+  const offer = useMemo(
+    () =>
+      lazyConversationOffer<readonly string[]>(async (stage) =>
+        (await import('@/lib/translation/conversation-offer-live')).openDeviceConversationOffer({ stage, conversationId, viewerId, reader: () => latest.current }),
+      ),
+    [conversationId, viewerId],
   );
-  const setConversationDisplay = useCallback((display: ConversationTranslationDisplay): void => void writeConversationTranslationDisplay(conversationId, display), [conversationId]);
-  return { port: hasAccount ? visit.port : undefined, noteTranslated, setConversationDisplay };
+  useEffect(() => offer.leave, [offer]);
+  useEffect(() => offer.settingsChanged({ conversationDisplay, accountDisplay }), [offer, conversationDisplay, accountDisplay]);
+  const noteTranslated = useCallback((suite: readonly string[]): void => (latest.current.hasAccount ? offer.noteTranslated(suite) : undefined), [offer]);
+  return { port: hasAccount ? offer.port : undefined, noteTranslated };
 }

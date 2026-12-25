@@ -2,7 +2,7 @@ import { createContext } from 'react';
 
 import type { TranslationRequest } from '@meeshy/shared/types/translation-request';
 import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
-import { translationAction, type ConversationTranslationDisplay, type RequestedTranslation, type TranslatableContentKind, type TranslationAction, type TranslationDefaultRule } from '@meeshy/shared/utils/translation-display';
+import { translationAction, type RequestedTranslation, type TranslatableContentKind, type TranslationAction, type TranslationDefaultRule } from '@meeshy/shared/utils/translation-display';
 
 import type { Message } from '@/lib/api/types';
 import type { TranslationEntry, TranslationRequests } from '@/lib/translation/request-store';
@@ -33,8 +33,6 @@ export type MessageTranslationHost = TranslationSettings & {
   readonly explore: (messageId: string) => void;
   /** Un compte tient les réglages ; un invité n'en a pas. */
   readonly hasAccount: boolean;
-  /** Écrit « Toujours traduire cette conversation », avec retour immédiat (#26428). */
-  readonly setConversationDisplay: (display: ConversationTranslationDisplay) => void;
 };
 
 export const MessageTranslationContext = createContext<MessageTranslationHost | null>(null);

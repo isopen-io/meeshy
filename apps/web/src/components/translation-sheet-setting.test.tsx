@@ -110,7 +110,7 @@ function Thread({ hasAccount }: { readonly hasAccount: boolean }) {
   return (
     <>
       <p data-behind>{languages.includes('fr') ? 'Bonjour' : 'Hello'}</p>
-      <MessageTranslationSheet message={letter} host={host} encryptionMode={conversation?.encryptionMode ?? null} onTranscribe={() => {}} />
+      <MessageTranslationSheet message={letter} conversationId="c-a" host={host} encryptionMode={conversation?.encryptionMode ?? null} onTranscribe={() => {}} />
     </>
   );
 }

@@ -13,6 +13,7 @@ import { interfaceLanguageOf } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { isOpenToTranslation } from '@/lib/device-translation/may-travel';
 import { translationChoiceStore } from '@/lib/translation/choices';
+import { writeConversationTranslationDisplay } from '@/lib/translation/conversation-setting';
 import { translationRequestStore } from '@/lib/translation/request-store';
 import { reportIncorrectTranslation } from '@/lib/translation/quality';
 import { closeTranslationSheet } from '@/lib/translation/sheet-opener';
@@ -41,11 +42,13 @@ const transcriptOf = (message: Message): TranslationTranscriptState => (!message
  */
 export function MessageTranslationSheet({
   message,
+  conversationId,
   host,
   encryptionMode,
   onTranscribe,
 }: {
   readonly message: Message;
+  readonly conversationId: string;
   readonly host: MessageTranslationHost;
   readonly encryptionMode: string | null;
   readonly onTranscribe: () => void;
@@ -112,7 +115,7 @@ export function MessageTranslationSheet({
         closeTranslationSheet();
       }}
       onRequest={pick}
-      onSettingChange={setting?.scope === 'conversation' ? () => host.setConversationDisplay(setting.writes) : undefined}
+      onSettingChange={setting?.scope === 'conversation' ? () => void writeConversationTranslationDisplay(conversationId, setting.writes) : undefined}
       onTranscribe={onTranscribe}
       onReport={
         reported === null
