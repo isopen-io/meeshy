@@ -7,7 +7,7 @@ import {
   type PersonalHistoryHiding,
 } from './personalHistoryFilter';
 import {
-  FLOORED_FOLD_PAGE,
+  FOLD_PAGE,
   mergeFoldedStats,
   type FoldedMessageStats,
   countCharacters,
@@ -21,10 +21,14 @@ import {
 } from './conversations/messageStatsAggregate';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
 
+type ServedStats = Record<string, unknown>;
+
 interface CacheEntry {
-  data: Record<string, unknown>;
+  data: ServedStats;
   expiresAt: number;
 }
+
+const settled = (): void => undefined;
 
 // Maps an attachment token (derived from a message's MIME types) to its
 // conversation-level counter. Location is NOT here: it is a `messageType`,
@@ -91,6 +95,9 @@ export class ConversationMessageStatsService {
   private readonly ttlMs = 5 * 60 * 1000;
   /** Fenêtres distinctes gardées par conversation — cf. `getStatsUnderFloor`. */
   private readonly maxFlooredWindows = 32;
+  /** Le recalcul en cours d'une conversation, et celui qui le suivra. */
+  private readonly running = new Map<string, Promise<ServedStats>>();
+  private readonly queued = new Map<string, Promise<ServedStats>>();
 
   private constructor() {}
 
@@ -362,8 +369,7 @@ export class ConversationMessageStatsService {
     });
 
     if (!row) {
-      const recomputed = await this.recompute(prisma, conversationId);
-      return this.shapeResponse(recomputed);
+      return this.repairing(prisma, conversationId, () => this.joinOrStart(prisma, conversationId));
     }
 
     const shaped = this.shapeResponse(row);
@@ -445,10 +451,6 @@ export class ConversationMessageStatsService {
    *    qu'elle est le chemin AUTORITATIF ; ici un orphelin retombe sur
    *    `senderId` — un `Participant.id` que l'enrichissement nominal de la route
    *    ne trouvera pas — exactement comme une réparation qui échoue.
-   *
-   * La pagination est par `id` croissant plutôt que par `createdAt` : deux
-   * messages peuvent partager une date à la milliseconde, et un curseur sur une
-   * valeur non unique saute ou répète une ligne à chaque frontière de page.
    */
   private async foldFlooredWindow(
     prisma: PrismaClient,
@@ -461,28 +463,44 @@ export class ConversationMessageStatsService {
       hiding,
     );
 
-    const pages: FoldedMessageStats[] = [];
-    let cursor: string | null = null;
+    return shapeMessageStats({
+      conversationId,
+      ...(await this.foldByPages(prisma, where, FOLDABLE_MESSAGE_SELECT)),
+      updatedAt: new Date(),
+    });
+  }
+
+  /**
+   * Le pli d'une fenêtre, page par page. Le tri suit l'index `(conversationId, deletedAt, createdAt)` ; trier par `id`
+   * ferait relire à chaque page tout le reste de la conversation. Deux messages peuvent partager une date : la page
+   * suivante reprend à la dernière date lue et écarte ceux déjà comptés.
+   */
+  private async foldByPages(
+    prisma: PrismaClient,
+    window: Prisma.MessageWhereInput,
+    select: Prisma.MessageSelect,
+  ): Promise<FoldedMessageStats> {
+    let folded: FoldedMessageStats = mergeFoldedStats([]);
+    let where = window;
+    let lastRead: readonly { readonly id: string; readonly createdAt: Date }[] = [];
 
     for (;;) {
       const page = await prisma.message.findMany({
         where,
-        select: { id: true, ...FOLDABLE_MESSAGE_SELECT },
-        orderBy: { id: 'asc' },
-        take: FLOORED_FOLD_PAGE,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        select: { ...select, id: true, createdAt: true },
+        orderBy: { createdAt: 'asc' },
+        take: FOLD_PAGE,
       });
-      if (page.length === 0) break;
-      pages.push(foldMessageStats(page as unknown as readonly FoldableMessage[]));
-      if (page.length < FLOORED_FOLD_PAGE) break;
-      cursor = (page[page.length - 1] as { id: string }).id;
-    }
+      folded = mergeFoldedStats([
+        folded,
+        foldMessageStats(page.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]),
+      ]);
+      if (page.length < FOLD_PAGE) return folded;
 
-    return shapeMessageStats({
-      conversationId,
-      ...mergeFoldedStats(pages),
-      updatedAt: new Date(),
-    });
+      const resumeAt = page[page.length - 1].createdAt;
+      lastRead = [...lastRead, ...page].filter((line) => line.createdAt.getTime() === resumeAt.getTime());
+      where = { AND: [window, { createdAt: { gte: resumeAt }, id: { notIn: lastRead.map((line) => line.id) } }] };
+    }
   }
 
   /**
@@ -509,16 +527,51 @@ export class ConversationMessageStatsService {
     await this.recompute(prisma, conversationId);
   }
 
-  async recompute(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
-    const messages = await withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, () => prisma.message.findMany({
-      where: { conversationId, deletedAt: null },
-      select: { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
-    }));
+  /**
+   * Le recalcul demandé par une ÉCRITURE. Celui qui court a peut-être déjà lu sa dernière page : le rejoindre perdrait
+   * le message qui motive cet appel. On relit donc après lui, une seule fois pour tous ceux qui attendent.
+   */
+  async recompute(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
+    return this.repairing(prisma, conversationId, () => {
+      const running = this.running.get(conversationId);
+      if (!running) return this.joinOrStart(prisma, conversationId);
+      const queued = this.queued.get(conversationId);
+      if (queued) return queued;
+      const next = running.then(settled, settled).then(() => {
+        this.queued.delete(conversationId);
+        return this.joinOrStart(prisma, conversationId);
+      });
+      this.queued.set(conversationId, next);
+      return next;
+    });
+  }
 
+  /**
+   * La réparation reste HORS du recalcul partagé : elle recompte elle-même la conversation qu'elle répare, et
+   * attendrait sinon un recalcul qui l'attend.
+   */
+  private repairing(prisma: PrismaClient, conversationId: string, read: () => Promise<ServedStats>): Promise<ServedStats> {
+    return withOrphanedSenderRepair({ prisma, conversationIds: [conversationId] }, read);
+  }
+
+  /** Une LECTURE rejoint le recalcul en cours : dix lecteurs simultanés ne relisent la conversation qu'une fois. */
+  private joinOrStart(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
+    const running = this.running.get(conversationId);
+    if (running) return running;
+    const started = this.scan(prisma, conversationId).finally(() => { this.running.delete(conversationId); });
+    this.running.set(conversationId, started);
+    return started;
+  }
+
+  private async scan(prisma: PrismaClient, conversationId: string): Promise<ServedStats> {
     // Le PLI est partagé avec la fenêtre planchéisée (#17076) : c'est lui qui
     // définit ce que chaque compteur veut dire, et la fenêtre de 90 jours de
     // `dailyActivity` en fait partie. Ce chemin-ci est le seul qui ÉCRIT.
-    const folded = foldMessageStats(messages.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]);
+    const folded = await this.foldByPages(
+      prisma,
+      { conversationId, deletedAt: null },
+      { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
+    );
 
     const columns = {
       totalMessages: folded.totalMessages,

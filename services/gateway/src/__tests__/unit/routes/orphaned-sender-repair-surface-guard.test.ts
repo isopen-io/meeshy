@@ -241,7 +241,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'battery/batteryContext.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'bring/bringPhrasesDeps.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'ConversationBridgeService.ts': { kind: 'applies', reads: 2, applications: 2 },
-  // #17076 — DEUX lectures, UNE réparation, et l'écart est une DÉCISION.
+  // #17076 — UNE lecture paginée (#26457) pour DEUX fenêtres, dont une seule répare, et l'écart est une DÉCISION.
   // `recompute()` est le chemin AUTORITATIF : il répare. `foldFlooredWindow`
   // sert la fenêtre d'UN lecteur et n'écrit RIEN — or réparer est une écriture,
   // et le moindre `upsert` depuis une fenêtre partielle remplacerait la ligne
@@ -249,7 +249,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // conséquence est acceptée : un orphelin y retombe sur `senderId`, un
   // `Participant.id` que l'enrichissement nominal de la route ne trouvera pas,
   // exactement comme sous une réparation qui échoue.
-  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 2, applications: 1 },
+  'ConversationMessageStatsService.ts': { kind: 'applies', reads: 1, applications: 1 },
   'messaging/copyAttachments.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #6910 — la relecture de dédoublonnage a QUITTÉ `MessageProcessor.ts` pour
   // `messageDedupProjection.ts` : elle y sert désormais les DEUX gardes (la clé
