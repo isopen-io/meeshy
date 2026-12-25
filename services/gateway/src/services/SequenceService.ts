@@ -2,30 +2,31 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 /**
  * SyncEngine unifié (spec §5, A1) — allocation atomique d'un numéro de séquence
- * monotone PAR utilisateur.
+ * monotone PAR utilisateur, consommée par `emitWithSeq`.
  *
- * `nextSeq(userId)` fait un upsert `increment` sur `UserEventSeq` : sur un
- * document existant il incrémente `lastSeq` de 1 et retourne la nouvelle valeur,
- * sinon il crée la ligne à `lastSeq = 1`. L'upsert MongoDB (findOneAndUpdate
- * avec `upsert`) est atomique au niveau document — deux appels concurrents pour
- * le même user renvoient donc deux valeurs distinctes et strictement
- * croissantes, jamais un doublon.
+ * UNE commande `findAndModify` avec `$inc` et `upsert`, atomique au niveau du
+ * document : deux appels simultanés pour le même compte rendent deux valeurs
+ * distinctes et croissantes. L'`upsert` de Prisma donnait la même garantie par
+ * une TRANSACTION et trois opérations (lire, écrire, relire) ; mesuré sur
+ * MongoDB 8.0.40, 50 demandes simultanées pour un compte passent de 2 410 ms à
+ * 57 ms (#26453). C'est payé à chaque notification émise, par destinataire.
  *
- * Retourne un `number` (les `_seq` restent très en deçà de `Number.MAX_SAFE_INTEGER`
- * en pratique ; le stockage est `BigInt` côté Prisma pour la marge). Dead-but-ready
- * en A1 : câblé par `emitWithSeq` en A2.
+ * Rend un `number` : les `_seq` restent très en deçà de `Number.MAX_SAFE_INTEGER`.
  */
 export class SequenceService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async nextSeq(userId: string): Promise<number> {
-    const row = await this.prisma.userEventSeq.upsert({
-      where: { userId },
-      create: { userId, lastSeq: BigInt(1) },
-      update: { lastSeq: { increment: BigInt(1) } },
-      select: { lastSeq: true },
-    });
-    return Number(row.lastSeq);
+    const reply = (await this.prisma.$runCommandRaw({
+      findAndModify: 'user_event_seq',
+      query: { _id: { $oid: userId } },
+      update: { $inc: { lastSeq: { $numberLong: '1' } } },
+      upsert: true,
+      new: true,
+    })) as { readonly value?: { readonly lastSeq?: unknown } | null };
+    const seq = Number(reply.value?.lastSeq);
+    if (!Number.isSafeInteger(seq)) throw new Error('user_event_seq : aucun numéro rendu');
+    return seq;
   }
 
   /**
