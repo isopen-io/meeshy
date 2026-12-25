@@ -35,25 +35,42 @@ final class AnchoredSheetNamingGuardTests: XCTestCase {
         return result
     }
 
-    private func unnamedCallSites() throws -> [String] {
-        try swiftSources().flatMap { url -> [String] in
+    /// Les arguments de chaque `.meeshyAnchoredSheet(…)`, par fichier. `.meeshyAnchoredSheetCover(…)` n'en est pas une :
+    /// elle ne prend pas de nom, la feuille qu'elle lève est celle que son bloc ancre.
+    private func anchoredSheetCalls() throws -> [(file: String, arguments: String)] {
+        try swiftSources().flatMap { url -> [(file: String, arguments: String)] in
             let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
-            var sites: [String] = []
+            var calls: [(file: String, arguments: String)] = []
             var cursor = code.startIndex
             while let anchor = code.range(of: ".meeshyAnchoredSheet", range: cursor..<code.endIndex) {
-                let args = arguments(after: anchor, in: code)
-                if !args.contains("title:") && !args.contains("accessibilityLabel:") {
-                    sites.append(url.lastPathComponent)
-                }
                 cursor = anchor.upperBound
+                guard code[cursor...].first == "(" else { continue }
+                calls.append((url.lastPathComponent, arguments(after: anchor, in: code)))
             }
-            return sites
+            return calls
         }
+    }
+
+    private func unnamedCallSites() throws -> [String] {
+        try anchoredSheetCalls()
+            .filter { !$0.arguments.contains("title:") && !$0.arguments.contains("accessibilityLabel:") }
+            .map(\.file)
     }
 
     func test_everyAnchoredSheet_isNamed_byATitleOrAnAccessibilityLabel() throws {
         XCTAssertFalse(swiftSources().isEmpty, "Aucune source lue : la garde ne mesurerait rien.")
         XCTAssertEqual(try unnamedCallSites(), [], "Une feuille ancrée sans titre ni accessibilityLabel plante en Debug et reste muette pour VoiceOver.")
+    }
+
+    /// Un titre lu par une chaîne optionnelle (`words?.title`) vaut `nil` dès que la chaîne casse, feuille encore levée.
+    func test_noAnchoredSheet_isNamedOnlyByATitleThatMayBeAbsent() throws {
+        let calls = try anchoredSheetCalls()
+        XCTAssertFalse(calls.isEmpty, "Aucune feuille ancrée lue : la garde ne mesurerait rien.")
+        let fragile = calls
+            .filter { !$0.arguments.contains("accessibilityLabel:") }
+            .filter { $0.arguments.range(of: #"title:\s*[A-Za-z_][A-Za-z0-9_.]*\?\."#, options: .regularExpression) != nil }
+            .map(\.file)
+        XCTAssertEqual(fragile, [], "Un titre qui peut manquer ne nomme pas la feuille : l'assertion du kit plante en Debug.")
     }
 
     func test_theThreeCircleMapScreens_openANamedSheet() throws {
