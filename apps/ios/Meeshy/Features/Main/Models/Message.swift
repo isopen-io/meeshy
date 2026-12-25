@@ -111,9 +111,12 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
 
     /// Les pièces qu'une visionneuse peut laisser sortir, parmi ces messages :
     /// seules celles d'un message qui offre l'enregistrement. Une pièce absente
-    /// de la liste ne sort pas.
+    /// de la liste ne sort pas, et une pièce que DEUX copies d'un message portent
+    /// ne sort que si aucune ne la refuse (#26446).
     static func mediaExitGate(for messages: [Message]) -> ContentExitGate {
-        .only(Set(messages.filter { $0.exitOffer.offers(.save) }.flatMap { $0.attachments.map(\.id) }))
+        let offered = messages.map { (saves: $0.exitOffer.offers(.save), pieces: $0.attachments.map(\.id)) }
+        let refused = Set(offered.filter { !$0.saves }.flatMap(\.pieces))
+        return .only(Set(offered.filter(\.saves).flatMap(\.pieces)).subtracting(refused))
     }
 
     /// Les pièces qu'une visionneuse rend dans la couche sécurisée (#9574,

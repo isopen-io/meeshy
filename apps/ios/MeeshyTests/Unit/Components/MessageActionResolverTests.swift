@@ -918,6 +918,17 @@ final class MessageExitOfferTests: XCTestCase {
 
     // MARK: - Visionneuses
 
+    /// La galerie reçoit la ligne du fil ET sa copie indexée : une seule qui refuse suffit, quel que soit l'ordre.
+    func test_viewerGate_aPieceCarriedTwice_staysInWhenOneCopyRefuses() {
+        let open = message(of: .ordinary, id: "a", attachments: [photo("jumelle"), photo("propre")])
+        let refusing = message(of: .viewOnce, id: "a", attachments: [photo("jumelle")])
+        for carriers in [[open, refusing], [refusing, open]] {
+            let gate = MessageExitOffer.mediaExitGate(for: carriers)
+            XCTAssertFalse(gate.mayLeave("jumelle"))
+            XCTAssertTrue(gate.mayLeave("propre"))
+        }
+    }
+
     func test_viewerGate_letsOutOnlyThePiecesOfAMessageThatSaves() {
         let gate = MessageExitOffer.mediaExitGate(for: [
             message(of: .ordinary, id: "a", attachments: [photo("ordinaire")]),
