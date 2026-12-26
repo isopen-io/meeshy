@@ -497,6 +497,16 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
       return written;
     }) as typeof $transaction;
   }
+  /** La n-ième lecture de cette table manque ; les autres répondent. */
+  function refuseRead({ prisma }: Harness, table: 'kernelVault' | 'kernelAttemptLedger', nth = 1) {
+    const { findUnique } = prisma[table];
+    let reads = 0;
+    prisma[table].findUnique = async (args: unknown) => {
+      reads += 1;
+      if (reads === nth) throw new Error('connection refused');
+      return findUnique(args);
+    };
+  }
   /** La prochaine transaction n'écrit rien. */
   function refuseNextWrite({ prisma }: Harness) {
     const { $transaction } = prisma;
@@ -566,7 +576,7 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(h.ledger()).toMatchObject({ pendingLoginId: null });
   });
 
-  it('ni inscrite, ni la place rendue : le délai est l’échéance de l’essai, sans pause, car rien ne s’en comptera', async () => {
+  it('jamais écrite, ni la place rendue : le délai est l’échéance de l’essai, sans pause, car rien ne s’en comptera', async () => {
     let fail: (() => void) | null = null;
     const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); fail?.(); return started; } }));
     const base = outage(h);
@@ -581,7 +591,7 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     expect(h.ledger().interruptedOpenings).toBe(2);
   });
 
-  it('inscrite sans que la base ait répondu, ni la place rendue : le délai est l’échéance, et l’ouverture suivante dit la pause qui s’y ajoute', async () => {
+  it('écrite sans que la base l’ait confirmé, ni la place rendue : le délai est l’échéance, et l’ouverture suivante dit la pause qui s’y ajoute', async () => {
     let cut: (() => void) | null = null;
     const h = await openedVault((server) => ({ ...server, startLogin: async (...args) => { const started = await server.startLogin(...args); cut?.(); return started; } }));
     const base = outage(h);
@@ -640,11 +650,23 @@ describe('le client n’a rien reçu : rien n’est compté', () => {
     };
     const FORGED = Buffer.alloc(64, 7).toString('base64url');
 
-    it.each([1, 2, 3])('une panne passagère (%i) ne se voit pas : le code juste ouvre', async (refusals) => {
-      const { h, base, finish } = await proving();
-      base.refusing(refusals);
+    it.each(['kernelVault', 'kernelAttemptLedger'] as const)('une lecture de %s manque : cela ne se voit pas, le code juste ouvre', async (table) => {
+      const { h, finish } = await proving();
+      refuseRead(h, table);
       expect(await finish()).toMatchObject({ ok: true });
       expect(h.ledger().interruptedOpenings ?? 0).toBe(0);
+    });
+
+    it('trois lectures de suite manquent : le code juste ouvre encore', async () => {
+      const { base, finish } = await proving();
+      base.refusing(3);
+      expect(await finish()).toMatchObject({ ok: true });
+    });
+
+    it('l’époque manque au moment de compter un code faux : il se compte quand même', async () => {
+      const { h, finish } = await proving();
+      refuseRead(h, 'kernelVault', 2);
+      expect(await finish(FORGED)).toMatchObject({ ok: false, failure: { consecutiveFailures: 1 } });
     });
 
     it('une panne qui dure : l’essai reste en place, et la même demande, refaite, ouvre', async () => {
