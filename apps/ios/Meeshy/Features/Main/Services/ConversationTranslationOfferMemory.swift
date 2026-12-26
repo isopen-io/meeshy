@@ -8,7 +8,6 @@ protocol ConversationTranslationOfferMemoryProviding {
 }
 
 final class ConversationTranslationOfferMemory: ConversationTranslationOfferMemoryProviding {
-    static let shared = ConversationTranslationOfferMemory()
     static let capacity = 1_000
 
     private let defaults: UserDefaults

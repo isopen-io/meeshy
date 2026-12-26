@@ -43,7 +43,7 @@ struct ConversationDependencies {
     /// La langue de l'interface, telle que l'app la publie : le fil la lit ici, jamais sur le poste (#26454).
     var interfaceLanguages: any InterfaceLanguageProviding & Sendable = AppGroupInterfaceLanguageStore()
     /// L'offre de tout traduire : où elle a déjà paru, et par où son réglage s'écrit (#26427, #26428).
-    var translationOfferMemory: any ConversationTranslationOfferMemoryProviding = ConversationTranslationOfferMemory.shared
+    var translationOfferMemory: any ConversationTranslationOfferMemoryProviding = ConversationTranslationOfferMemory()
     var translationSettings = TranslationSettingWriter()
 
     @MainActor
