@@ -12,9 +12,9 @@
  * À JOUER SUR LE STAGING D'ABORD ; en production, avec le feu vert du porteur (#9223), sauvegarde vérifiée d'abord.
  * Retour arrière : `dropIndex` des noms créés.
  *
- * Exécution sur l'hôte, par un FICHIER et avec l'accès de la base (`$U`, jamais affiché). DRY_RUN=1 pour simuler :
- *   docker exec -i -e U -e DRY_RUN=1 meeshy-database-staging sh -c \
- *     'cat > /tmp/m.js; mongosh "$U" --quiet /tmp/m.js; echo "sortie $?"; rm -f /tmp/m.js' < 2026-12-26-creator-indexes.mongodb.js
+ * Exécution (DRY_RUN=1 pour simuler) :
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-creator-indexes.mongodb.js DRY_RUN=1
+ *   infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-26-creator-indexes.mongodb.js
  * Relecture : `node scripts/ci/index-du-schema.mjs --releve | … | node scripts/ci/index-du-schema.mjs --comparer`.
  */
 
