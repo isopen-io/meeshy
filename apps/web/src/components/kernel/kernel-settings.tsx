@@ -12,6 +12,7 @@ import type { KernelAttemptsRead, KernelVault } from '@/lib/kernel/kernel-vault'
 import { KERNEL_FOLDER_ORDER, type KernelAttemptRow, type KernelCategory, type KernelCodeKind } from '@/lib/kernel/kernel-wire';
 import { ActionButton, LinkAlert } from '@/routes/link-page-parts';
 
+import { KernelAlertPosition } from './kernel-alert-position';
 import { CodeEntry, CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
 import { KernelCodeOnAdd } from './kernel-deposit-parts';
 import { KernelIntro } from './kernel-intro';
@@ -56,6 +57,7 @@ function SettingsHome({ vault, onPage }: { readonly vault: KernelVault; readonly
         <Row data="intro" label={text.say('kernel.intro.replay')} onClick={() => onPage({ kind: 'intro' })} />
       </Card>
       <KernelCodeOnAdd vault={vault} />
+      <KernelAlertPosition vault={vault} />
       <section className="grid gap-2" aria-label={text.say('kernel.settings.ownCodes')}>
         <h2 className="px-4 text-caption font-semibold" style={INK_2}>
           {text.say('kernel.settings.ownCodes')}
@@ -182,6 +184,46 @@ function Journal({ vault }: { readonly vault: KernelVault }) {
   );
 }
 
+/** Un compte sans mot de passe le dit dès l'ouverture, et de nouveau au retour du courriel qui en crée un. `null` : inconnu, la passerelle tranche. */
+function useHasPassword(vault: KernelVault) {
+  const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  useEffect(() => {
+    let isHere = true;
+    const read = (): void => void vault.accountHasPassword().then((known) => (isHere ? setHasPassword(known) : undefined));
+    const shown = (): void => (document.visibilityState === 'visible' ? read() : undefined);
+    read();
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      isHere = false;
+      document.removeEventListener('visibilitychange', shown);
+    };
+  }, [vault]);
+  return { hasPassword, setHasPassword };
+}
+
+function PasswordToCreate({ sendPasswordLink }: { readonly sendPasswordLink: () => Promise<boolean> }) {
+  const text = useKernelText();
+  const [linkSent, setLinkSent] = useState<boolean | null>(null);
+  return (
+    <section className="mx-auto grid w-full max-w-md gap-4" data-kernel-destroy>
+      <h2 className="text-thread font-semibold" style={INK}>
+        {text.say('kernel.destroy.title')}
+      </h2>
+      <p className="text-body" style={INK_2}>
+        {text.say('kernel.destroy.needsPassword')}
+      </p>
+      <ActionButton disabled={linkSent === true} onClick={() => void sendPasswordLink().then(setLinkSent)}>
+        {text.say('kernel.destroy.createPassword')}
+      </ActionButton>
+      {linkSent === null ? null : (
+        <p role="status" className="text-caption" style={INK_2}>
+          {text.say(linkSent ? 'kernel.web.passwordLink' : 'kernel.error.generic')}
+        </p>
+      )}
+    </section>
+  );
+}
+
 /** Effacer pour toujours : le mot tapé en entier et le mot de passe du compte, jamais le code du Kernel. */
 export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonly vault: KernelVault; readonly sendPasswordLink: () => Promise<boolean>; readonly onDone: () => void }) {
   const text = useKernelText();
@@ -192,7 +234,7 @@ export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonl
   const [password, setPassword] = useState('');
   useForgetWhenHidden(() => setPassword(''));
   const [problem, setProblem] = useState<KernelProblem | null>(null);
-  const [linkSent, setLinkSent] = useState<boolean | null>(null);
+  const { hasPassword, setHasPassword } = useHasPassword(vault);
   const expected = text.say('kernel.destroy.word');
   const complete = mayDestroy(word, expected, password);
   const submit = async (event: FormEvent): Promise<void> => {
@@ -201,8 +243,10 @@ export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonl
     const failure = await vault.destroy(password);
     setPassword('');
     if (failure === null) return onDone();
+    if (failure === 'password-not-set') return setHasPassword(false);
     setProblem(failure);
   };
+  if (hasPassword === false) return <PasswordToCreate sendPasswordLink={sendPasswordLink} />;
   const field = { minHeight: 52, ...INK, ...CARD, border: '1px solid color-mix(in srgb, var(--color-ios-ink-3) 60%, transparent)', outlineColor: 'var(--color-ios-brand)' } as const;
   const fieldClass = 'w-full rounded-field px-4 text-body focus-visible:outline-2';
   return (
@@ -222,12 +266,6 @@ export function KernelDestroyForm({ vault, sendPasswordLink, onDone }: { readonl
       </label>
       <PasswordInput id={passwordId} autoComplete="current-password" value={password} onValue={setPassword} className={fieldClass} style={field} />
       {problem === null ? null : <LinkAlert>{problemText(text, problem)}</LinkAlert>}
-      {problem === 'password-not-set' ? <TextButton disabled={linkSent === true} onClick={() => void sendPasswordLink().then(setLinkSent)}>{text.say('kernel.destroy.createPassword')}</TextButton> : null}
-      {linkSent === null ? null : (
-        <p role="status" className="text-caption" style={INK_2}>
-          {text.say(linkSent ? 'kernel.web.passwordLink' : 'kernel.error.generic')}
-        </p>
-      )}
       <ActionButton type="submit" tone="danger" busy={isWorking} disabled={!complete || isWorking}>
         {text.say('kernel.destroy.confirm')}
       </ActionButton>

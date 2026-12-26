@@ -100,8 +100,10 @@ export const unwrapItemKey = (wrapped: string, categoryKey: Bytes, clientItemId:
 
 export const sealManifest = (manifest: KernelManifest, dek: Bytes): Promise<string> => sealText(utf8(encodeManifest(manifest)), dek, 'manifest:v1');
 
+export const openManifestText = async (sealed: string, dek: Bytes): Promise<string> => new TextDecoder().decode(await openText(sealed, dek, 'manifest:v1'));
+
 export async function openManifest(sealed: string, dek: Bytes): Promise<KernelManifest> {
-  const manifest = decodeManifest(new TextDecoder().decode(await openText(sealed, dek, 'manifest:v1')));
+  const manifest = decodeManifest(await openManifestText(sealed, dek));
   if (manifest === null) throw malformed();
   return manifest;
 }

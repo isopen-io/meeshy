@@ -61,7 +61,7 @@ describe('créer et ouvrir', () => {
     other.tick();
     expect(phase(other)).toBe('locked');
     gateway.setFailures(9);
-    expect(await other.unlock('faux-code-2')).toEqual({ kind: 'destroyed' });
+    expect(await other.unlock('faux-code-2', null, { lastTryAccepted: true })).toEqual({ kind: 'destroyed' });
     expect(other.store.getState().phase).toMatchObject({ kind: 'destroyed', byFailures: true });
   });
 

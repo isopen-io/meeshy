@@ -9,11 +9,11 @@ import { depositObstacleOf, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending } from './kernel-deposit-service';
 import { manifestOf, type KernelIncoming } from './kernel-incoming';
 import { KernelTooLarge } from './kernel-laws';
-import type { KernelCategory, KernelStatus } from './kernel-wire';
+import type { KernelFolder, KernelStatus } from './kernel-wire';
 
 export type KernelDepositor = {
   /** Ce lot peut-il se passer du code ? L'épingle d'abord : sans clé d'ici, la passerelle n'est même pas interrogée. */
-  decide(folders: readonly KernelCategory[], started?: readonly KernelDepositProvenance[]): Promise<KernelDepositDecision>;
+  decide(folders: readonly KernelFolder[], started?: readonly KernelDepositProvenance[]): Promise<KernelDepositDecision>;
   /** Range UN élément sans code. Lève ce qui l'arrête ; `depositObstacleOf` dit la suite. */
   deposit(incoming: KernelIncoming, pin: KernelDepositPin, signal: AbortSignal): Promise<void>;
 };
