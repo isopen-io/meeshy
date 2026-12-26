@@ -1,6 +1,21 @@
-import type { FocusEventHandler, ReactNode } from 'react';
+import { lazy, Suspense, useState, type FocusEventHandler, type ReactNode } from 'react';
 
+import type { SuggestedRepliesSource } from './suggested-replies-row';
 import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fold';
+
+type SuggestedRepliesProps = { readonly source: SuggestedRepliesSource; readonly composerEmpty: boolean };
+
+/**
+ * Le coordinateur, la loi partagée et les moteurs arrivent dans leur propre chunk (#22910) :
+ * ouvrir une conversation ne les paie pas avant la première peinture. Hors ligne, le chunk
+ * ne se charge pas, et la rangée n'est qu'absente.
+ */
+const SuggestedReplies = lazy(() =>
+  import('./suggested-replies-row').then(
+    (module): { readonly default: (props: SuggestedRepliesProps) => ReactNode } => ({ default: module.SuggestedReplies }),
+    () => ({ default: () => null }),
+  ),
+);
 
 /**
  * LA BANDE BASSE DU FIL — le composeur, ou le bandeau qui le remplace
@@ -29,23 +44,35 @@ import { ThreadComposerFold, type ComposerFoldSpec } from './thread-composer-fol
  * `fold` rend la barre REPLIABLE et en retient l'état par conversation
  * (#16341, `thread-composer-fold.tsx`) ; le bandeau qui remplace la barre
  * (`ThreadWriteLock`) ne le passe pas : il n'a rien à replier.
+ *
+ * `suggestions` pose les RÉPONSES SUGGÉRÉES au-dessus de la barre (#22910), jamais dans
+ * `Composer` : elles ne paraissent que sur une barre repliable, et « vide » se lit sur ce
+ * que la barre retient (`onPending`), fermé tant qu'elle ne l'a pas dit.
  */
 export function ThreadComposerChrome({
   children,
   onFocus,
   onBlur,
   fold,
+  suggestions,
 }: {
   readonly children: ReactNode;
   readonly fold?: ComposerFoldSpec;
   readonly onFocus?: FocusEventHandler<HTMLDivElement>;
   readonly onBlur?: FocusEventHandler<HTMLDivElement>;
+  readonly suggestions?: SuggestedRepliesSource;
 }) {
+  const [pending, setPending] = useState(true);
   return (
     <div className="thread-composer-chrome thread-column" onFocus={onFocus} onBlur={onBlur}>
+      {suggestions === undefined || fold === undefined ? null : (
+        <Suspense fallback={null}>
+          <SuggestedReplies source={suggestions} composerEmpty={!pending} />
+        </Suspense>
+      )}
       <div className="thread-composer-dock" {...(fold === undefined ? { 'data-plate': 'always' } : {})}>
         <div className="thread-composer-plate glass-prominent" aria-hidden />
-        {fold === undefined ? children : <ThreadComposerFold spec={fold}>{children}</ThreadComposerFold>}
+        {fold === undefined ? children : <ThreadComposerFold spec={fold} onPending={setPending}>{children}</ThreadComposerFold>}
       </div>
     </div>
   );

@@ -934,7 +934,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
         /* La barre est transparente ; sa plaque de verre ne paraît que sous une bande ou un panneau (#25712,
            `ThreadComposerChrome`). Jamais un dégradé de masquage (#6537). */
         <ThreadWriteLock conversationId={conversationId} conversation={conversation} messages={threadData.messages} viewerId={viewer.id ?? ''} title={title}>
-        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }}>
+        <ThreadComposerChrome onFocus={chrome.onComposerFocus} onBlur={chrome.onComposerBlur} fold={{ conversationId }} suggestions={{ conversation, messages, viewer, readerLanguage: readerLanguages[0], displayLanguages, chosenOf: messageMenu.displayLanguageOf, anchorShown: chrome.nearBottom, encryptionMode: conversationEncryptionMode }}>
           <MessageEditDock edit={compose.edit}>
           <Composer
             onSend={sendAndReplayFlame}
