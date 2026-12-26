@@ -9,8 +9,9 @@ import { conversationQueryKey, findCachedConversation, type ConversationsDeps } 
 import { outcomeOf } from './outcome';
 import type { ConversationPreferencePatch } from './preferences';
 import { pushConversationFlags, pushRead, pushUnread } from './preference-ports';
-import { beginRowGesture, confirmPreferences, confirmRead, confirmUnread, replayRowGestures, type RowGesture, type RowGestureQueue } from './row-gestures';
+import { beginRowGesture, confirmPreferences, confirmRead, confirmUnread, replayRowGestures, rowGestureKeyOf, type RowGesture, type RowGestureQueue } from './row-gestures';
 import type { Conversation } from './types';
+import { takeWriteTurn } from './write-turns';
 
 /**
  * LES MUTATIONS DE RANGÉE (#5650, F4) — miroir `ConversationStore.apply`
@@ -168,40 +169,51 @@ function replayParked(deps: ConversationActionDeps): Promise<void> {
   return gestures == null ? Promise.resolve() : replayRowGestures({ ...deps, gestures });
 }
 
+/** `held` : la passerelle n'a pas répondu, le choix reste sur l'appareil et repartira. `superseded` : un geste plus récent a pris la suite. */
+export type PreferenceActionOutcome = 'applied' | 'held' | 'refused' | 'superseded';
+
 /**
  * `performPreferenceAction` (#10593) — favori, catégorie, nom personnel, par
  * la MÊME loi que les drapeaux : correction optimiste dans le store, PUT
  * PARTIEL (`PUT /user-preferences/conversations/:id`, le seul champ touché),
  * puis la valeur SERVIE gagne (2xx, liste ET fiche du fil), le refus défait
- * (4xx), la panne garde la correction (réseau, 5xx).
+ * (4xx), la panne garde la correction (réseau, 5xx). L'issue est rendue à
+ * l'appelant qui a quelque chose à en dire (#26428).
  */
 export async function performPreferenceAction(params: {
   readonly conversationId: string;
   readonly patch: ConversationPreferencePatch;
   readonly deps: ConversationActionDeps;
-}): Promise<void> {
+}): Promise<PreferenceActionOutcome> {
   const { conversationId, patch, deps } = params;
   const keys = Object.keys(patch) as PreferenceKey[];
   deps.store.getState().setPreference(conversationId, patch);
-  if (deps.source !== 'gateway') return;
+  if (deps.source !== 'gateway') return 'applied';
 
   const gestures: readonly RowGesture[] = keys.map((field) => ({ kind: 'preference', conversationId, field, value: patch[field] ?? null }));
   const parks = gestures.map((gesture) => beginRowGesture(deps.gestures, gesture));
-  const park = (): void => parks.forEach((parkOne) => parkOne());
-  let result: unknown;
-  try {
-    result = await pushConversationFlags(deps.transport, conversationId, patch);
-  } catch {
-    park();
-    return;
+  const turn = takeWriteTurn(deps.store, keys.map((key) => rowGestureKeyOf(conversationId, key)));
+  if (turn.before !== null) await turn.before;
+  const mine = (): readonly PreferenceKey[] => keys.filter((key) => turn.stillMine().includes(rowGestureKeyOf(conversationId, key)));
+  if (mine().length === 0) {
+    turn.end({});
+    return 'superseded';
   }
 
-  const outcome = outcomeOf(result);
+  const result = await pushConversationFlags(deps.transport, conversationId, patch).catch(() => null);
+  const outcome = result === null ? 'transient' : outcomeOf(result);
+  const settled = mine();
+  turn.end({});
   if (outcome === 'transient') {
-    park();
-    return;
+    parks.forEach((park) => park());
+    return 'held';
   }
+  /* Un geste plus récent tient encore l'écran : cette réponse n'écrit que sous lui. */
   if (outcome === 'success') confirmPreferences(deps.queryClient, conversationId, { ...patch, ...successDataOf(result) });
-  deps.store.getState().clearOverride(conversationId, keys);
-  if (outcome === 'success') await replayParked(deps);
+  deps.store.getState().clearOverride(conversationId, settled);
+  if (outcome === 'success') {
+    await replayParked(deps);
+    return 'applied';
+  }
+  return settled.length === 0 ? 'superseded' : 'refused';
 }

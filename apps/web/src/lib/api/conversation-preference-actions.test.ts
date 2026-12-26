@@ -119,3 +119,70 @@ describe('performPreferenceAction', () => {
     expect(after === undefined ? undefined : reactionOf(after)).toBe('✨');
   });
 });
+
+/** Une passerelle dont chaque réponse se donne à la main, dans l'ordre voulu. */
+function heldTransport() {
+  const sent: { readonly body: unknown; readonly answer: (status: number, body?: unknown) => void }[] = [];
+  const fetchImpl = ((_: RequestInfo | URL, init?: RequestInit) =>
+    new Promise<Response>((resolve) => {
+      sent.push({
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+        answer: (status, body) => resolve(new Response(JSON.stringify(body ?? { success: status < 400 }), { status })),
+      });
+    })) as typeof fetch;
+  return { sent, transport: createHttpTransport({ base: '', fetchImpl }) };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+describe('le même réglage basculé deux fois vite (#26428)', () => {
+  const bench = () => {
+    const { sent, transport } = heldTransport();
+    const store = createConversationStore();
+    const queryClient = seededClient([conversation({ userPreferences: [{ translationDisplay: 'inherit' }] } as never)]);
+    const write = (translationDisplay: 'translated' | 'original' | 'inherit') => performPreferenceAction({ conversationId: 'c1', patch: { translationDisplay }, deps: { source: 'gateway', transport, store, queryClient } });
+    const shown = () => (effective(queryClient, store.getState().overrides)?.userPreferences as readonly { readonly translationDisplay?: string }[])[0]?.translationDisplay;
+    const served = (translationDisplay: string) => ({ success: true, data: { translationDisplay } });
+    return { sent, write, shown, served };
+  };
+
+  test('la réponse du premier geste ne remontre pas l’état que le second vient de quitter', async () => {
+    const { sent, write, shown, served } = bench();
+    const first = write('translated');
+    const second = write('inherit');
+    expect(shown()).toBe('inherit');
+    await settle();
+    sent[0]?.answer(200, served('translated'));
+    await first;
+    expect(shown()).toBe('inherit');
+    await settle();
+    sent[1]?.answer(200, served('inherit'));
+    expect(await second).toBe('applied');
+    expect(shown()).toBe('inherit');
+  });
+
+  test('le second ne part qu’une fois le premier répondu : la passerelle finit sur le dernier choix', async () => {
+    const { sent, write, served } = bench();
+    void write('translated');
+    void write('original');
+    const last = write('inherit');
+    await settle();
+    expect(sent.map(({ body }) => body)).toEqual([{ translationDisplay: 'translated' }]);
+    sent[0]?.answer(200, served('translated'));
+    await settle();
+    expect(sent.map(({ body }) => body)).toEqual([{ translationDisplay: 'translated' }, { translationDisplay: 'inherit' }]);
+    sent[1]?.answer(200, served('inherit'));
+    expect(await last).toBe('applied');
+  });
+
+  test('le second refusé : ce que la passerelle a gardé du premier se remontre', async () => {
+    const { sent, write, shown, served } = bench();
+    void write('translated');
+    const second = write('original');
+    await settle();
+    sent[0]?.answer(200, served('translated'));
+    await settle();
+    sent[1]?.answer(403);
+    expect(await second).toBe('refused');
+    expect(shown()).toBe('translated');
+  });
+});

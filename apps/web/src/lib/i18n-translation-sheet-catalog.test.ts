@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { TRANSLATION_FAILURE_CODES, TRANSLATION_STAGE_KINDS } from '@meeshy/shared/types/translation-request';
 
 import { loadTranslationSheetCatalog, type TranslationSheetCatalog } from './i18n-translation-sheet-catalog';
+import { loadDeviceTranslationCatalog, translateDeviceTranslation } from './i18n-device-translation-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from './inline-interface-language-bootstrap.js';
 import { translationSheetWords } from './view/translation-sheet-words';
 
@@ -34,6 +35,13 @@ describe('les phrases de la feuille de traduction', () => {
       for (const stage of TRANSLATION_STAGE_KINDS) expect(words.stage[stage].length).toBeGreaterThan(3);
       expect(words.translateInto('XYZ')).toContain('XYZ');
       expect(words.progress(42)).not.toContain('{');
+    }
+  });
+
+  test('la rangée du compte dit la même phrase que l’écran des réglages, dans chaque langue (#26428)', async () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      await Promise.all([loadTranslationSheetCatalog(language), loadDeviceTranslationCatalog(language)]);
+      expect(translationSheetWords(language).translateAutomaticallyInto('XYZ')).toBe(translateDeviceTranslation(language, 'settings.auto_translation').replace('{language}', 'XYZ'));
     }
   });
 
