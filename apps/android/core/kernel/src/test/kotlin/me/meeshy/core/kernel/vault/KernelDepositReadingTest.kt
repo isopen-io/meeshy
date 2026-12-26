@@ -213,6 +213,112 @@ class KernelDepositReadingTest {
         assertThat(vault.kept.state.value.entries.single().summary).isInstanceOf(KernelKeptSummary.Message::class.java)
     }
 
+    /** Une passerelle où [vaultId] nomme le Kernel pour lequel un message y a été gardé sans code. */
+    private suspend fun TestScope.keptWithoutCode(vaultId: String = KernelWireGateway.VAULT_ID): KernelWireGateway {
+        val gateway = ready()
+        KernelDepositDevice(this, gateway).opened().also { it.kept.prepare(); advanceUntilIdle() }.leave().join()
+        val body = (KernelKeptDraft.compose(keptMessage(), emptyList(), "me", NOW) as KernelKeptComposition.Ready).draft.body!!
+        gateway.deposit(KernelKept.FOLDER, body.content.read(0, body.content.size.toInt()), manifestJson = body.manifestJson, vaultId = vaultId)
+        return gateway
+    }
+
+    /** Une étagère montrée illisible, dont la clé est arrivée depuis sans que la relecture n'aboutisse. */
+    private suspend fun TestScope.shelfOlderThanItsKey(gateway: KernelWireGateway): KernelVault {
+        val late = LateKey(gateway, KernelKept.FOLDER)
+        val vault = KernelDepositDevice(this, gateway).vault().also { it.refresh(); it.unlock(KernelDepositDevice.CODE) }
+        vault.kept.reload(listOf("fr"))
+        val wait = gateway.beforeAnswer
+        gateway.beforeAnswer = { if (it.path == "me/kernel/items") throw IOException("coupure") else wait(it) }
+        late.arrives()
+        advanceUntilIdle()
+        gateway.beforeAnswer = {}
+        assertThat(vault.kept.state.value.entries.single().summary).isEqualTo(KernelKeptSummary.Unreadable)
+        return vault
+    }
+
+    private fun KernelVault.firstKept() = kept.state.value.entries.first()
+
+    @Test
+    fun `un message montre illisible que sa cle ouvre desormais ne s'efface pas, et se relit`() = runTest {
+        val gateway = keptWithoutCode()
+        val vault = shelfOlderThanItsKey(gateway)
+
+        assertThat(vault.kept.delete(vault.firstKept())).isFalse()
+
+        assertThat(gateway.items).hasSize(1)
+        assertThat(vault.firstKept().summary).isInstanceOf(KernelKeptSummary.Message::class.java)
+    }
+
+    @Test
+    fun `un message illisible que rien ne permet de juger ne s'efface pas`() = runTest {
+        val gateway = keptWithoutCode()
+        gateway.deposits!!.pairs.remove(KernelKept.FOLDER)
+        gateway.refusals["me/kernel/deposit-keys"] = 503 to "KERNEL_DEPOSIT_UNAVAILABLE"
+        val vault = KernelDepositDevice(this, gateway).opened()
+        vault.kept.reload(listOf("fr"))
+
+        assertThat(vault.kept.state.value.canDelete(vault.firstKept())).isFalse()
+        assertThat(vault.kept.delete(vault.firstKept())).isFalse()
+
+        assertThat(gateway.items).hasSize(1)
+        assertThat(vault.kept.state.value.entries).hasSize(1)
+    }
+
+    @Test
+    fun `un message illisible dont la relecture echoue ne s'efface pas`() = runTest {
+        val gateway = keptWithoutCode()
+        val vault = shelfOlderThanItsKey(gateway)
+        gateway.beforeAnswer = { if (it.path.startsWith("me/kernel/items/") && it.method == "GET") throw IOException("coupure") }
+
+        assertThat(vault.kept.delete(vault.firstKept())).isFalse()
+
+        assertThat(gateway.items).hasSize(1)
+    }
+
+    @Test
+    fun `un message que sa cle n'ouvre vraiment pas s'efface encore, absent de la passerelle compris`() = runTest {
+        for (isGone in listOf(false, true)) {
+            val gateway = keptWithoutCode(vaultId = "f".repeat(24))
+            val vault = KernelDepositDevice(this, gateway).opened()
+            vault.kept.reload(listOf("fr"))
+            val entry = vault.firstKept()
+            if (isGone) gateway.items.clear()
+
+            assertThat(vault.kept.state.value.canDelete(entry)).isTrue()
+            assertThat(vault.kept.delete(entry)).isTrue()
+
+            assertThat(gateway.items).isEmpty()
+            assertThat(vault.kept.state.value.entries).isEmpty()
+        }
+    }
+
+    @Test
+    fun `une ligne supprimee pendant qu'une page se lit ne revient pas avec elle`() = runTest {
+        val gateway = keptWithoutCode(vaultId = "f".repeat(24))
+        val vault = KernelDepositDevice(this, gateway).opened()
+        vault.kept.reload(listOf("fr"))
+        val entry = vault.firstKept()
+        gateway.whileListing = {
+            gateway.whileListing = {}
+            assertThat(vault.kept.delete(entry)).isTrue()
+        }
+
+        vault.kept.reload(listOf("fr"))
+
+        assertThat(vault.kept.state.value.entries).isEmpty()
+    }
+
+    @Test
+    fun `la suite d'une liste lue avant sa cle la relit du debut`() = runTest {
+        val gateway = keptWithoutCode()
+        val vault = shelfOlderThanItsKey(gateway)
+        assertThat(vault.kept.state.value.canDelete(vault.firstKept())).isFalse()
+
+        vault.kept.loadMore()
+
+        assertThat(vault.firstKept().summary).isInstanceOf(KernelKeptSummary.Message::class.java)
+    }
+
     @Test
     fun `une liste lue sans la cle ne fait jamais retirer un ajout lisible`() = runTest {
         val gateway = ready()

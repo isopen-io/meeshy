@@ -15,7 +15,9 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import me.meeshy.core.kernel.deposit.KernelDepositPin
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
+import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
@@ -125,6 +127,53 @@ class KernelKeepAccountSwitchTest {
         delay(100)
         assertThat(fetcher.urls).hasSize(1)
         assertThat(reading.navigator.navigation.value).isNull()
+    }
+
+    /** Le client OPAQUE se charge à la première ouverture : il répond quand le témoin complète [answer]. */
+    private class SlowClients : KernelClientProviding {
+        val answer = CompletableDeferred<KernelOpaqueClient>()
+        val asked = CompletableDeferred<Unit>()
+
+        override suspend fun client(): KernelOpaqueClient {
+            asked.complete(Unit)
+            return answer.await()
+        }
+    }
+
+    private fun slowSheet(clients: SlowClients, served: DepositKeepGateway): Pair<KernelKeepViewModel, KeepParts> {
+        val held = KeepParts(served, CoroutineScope(SupervisorJob() + StandardTestDispatcher()), clients = clients)
+        held.pins.of("me").update { pinOfMe }
+        held.coordinator.present(KernelKeepBatch(listOf(item), "me"))
+        return held.viewModel() to held
+    }
+
+    private val pinOfMe = KernelDepositPin("f".repeat(24), 1, mapOf("IMAGE" to "cle-de-me"))
+
+    @Test
+    fun `le client rendu apres le changement de compte n'ouvre aucun coffre, et l'epingle du premier reste`() = runBlocking<Unit> {
+        val clients = SlowClients()
+        gateway.inner.hasVault = true
+        val (sheet, held) = slowSheet(clients, DepositKeepGateway(gateway))
+        clients.asked.await()
+
+        held.account.state.value = "elle"
+        clients.answer.complete(HostOpaque())
+        delay(100)
+
+        assertThat(sheet.host.value).isEqualTo(KernelHost.Probing)
+        assertThat(held.pins.of("me").read()).isEqualTo(pinOfMe)
+    }
+
+    @Test
+    fun `le client rendu au meme compte ouvre le coffre`() = runBlocking<Unit> {
+        val clients = SlowClients()
+        gateway.inner.hasVault = true
+        val (sheet, _) = slowSheet(clients, DepositKeepGateway(gateway))
+        clients.asked.await()
+
+        clients.answer.complete(HostOpaque())
+
+        until { vaultOf(sheet)?.state?.value?.phase is KernelPhase.Locked }
     }
 
     @Test
