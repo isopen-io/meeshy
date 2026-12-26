@@ -631,6 +631,7 @@ export class AuthHandler {
     if (guestJoinFailed.length > 0) socketUser.unreachableConversations = new Set(guestJoinFailed);
     const isFirstSocket = this._registerUser(participant.id, socketUser, socket);
     this.guestLinkWatch.schedule(socket, participant, linkExpiresAt);
+    this.statusService.markConnected(participant.id, true);
 
     // Même garde 0→1 que la porte inscrite — voir `_authenticateJWTUser`.
     if (isFirstSocket) {
