@@ -13,7 +13,7 @@ import {
   isPreviewWithheld,
   resolveLastMessageNature,
   resolvePreviewProtection,
-} from '../../routes/conversations/utils/last-message-nature';
+} from '../../services/conversations/last-message-nature';
 import {
   toIsoOrNull,
   resolveLastMessagePreviewPrism,

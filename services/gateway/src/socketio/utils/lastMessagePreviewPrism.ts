@@ -6,7 +6,7 @@ import {
   buildLastMessagePreviewTranslations,
   truncateMessagePreview,
 } from '../../routes/conversations/utils/last-message-preview';
-import { isPreviewWithheld } from '../../routes/conversations/utils/last-message-nature';
+import { isPreviewWithheld } from '../../services/conversations/last-message-nature';
 import {
   previewAltOf,
   previewAttachmentProtection,

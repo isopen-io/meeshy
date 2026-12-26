@@ -12,7 +12,7 @@ import {
 } from '@meeshy/shared/utils/arrivals-notice';
 import { postSystemNotice } from './conversationNotice';
 import { buildMessageEditedCore } from '../../socketio/messageEditedPayload';
-import { systemEventFromMessage } from '../../routes/conversations/utils/last-message-nature';
+import { systemEventFromMessage } from './last-message-nature';
 import type { ConversationRoomEmitter } from '../../socketio/emitToConversationParticipants';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
