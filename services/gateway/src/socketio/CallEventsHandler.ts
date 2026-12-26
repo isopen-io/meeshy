@@ -48,6 +48,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { registerCallCaptionsEvents } from './call-captions-events';
 import { registerCallLivenessEvents } from './call-liveness-events';
 import type { CallEventDeps, CallSocketContext } from './call-event-deps';
 import { PeerReconnectionAnnouncer } from './call-peer-reconnection';
@@ -70,9 +71,6 @@ import {
   resolveEverCallParticipantId,
 } from './call-participants';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
-import { relayTranscriptionSegment } from './call-transcription-segment';
-import { admitCallCaptions } from './call-captions-admission';
-import type { AckOf } from '@meeshy/shared/types/socketio-events';
 import {
   registerCallClientReportEvents,
   type CallClientReportDeps,
@@ -98,8 +96,6 @@ import {
   socketSignalSchema,
   socketEndCallSchema,
   socketForceLeaveSchema,
-  socketTranscriptionSegmentSchema,
-  socketTranscriptionActiveSchema,
   socketRequestIceServersSchema,
 } from '../validation/call-schemas';
 import { getSocketRateLimiter, checkSocketRateLimit, emitSocketRateLimitRefusal, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
@@ -123,8 +119,6 @@ import type {
   // CallEndReason imported as value from @meeshy/shared/prisma/client above
   // (the Prisma generated enum is both a value AND a type, so we don't
   // need the type-only re-export from video-call.ts which duplicates it).
-  CallTranscriptionSegmentEvent,
-  CallTranscriptionActiveEvent,
   CallIceServersRefreshedEvent,
 } from '@meeshy/shared/types/video-call';
 import { guardedInterval, guardedTimeout } from '../utils/guarded-timer';
@@ -1558,12 +1552,14 @@ export class CallEventsHandler {
   /** Ce que les modules d'événements empruntent à l'instance, construit une fois (`call-event-deps.ts`). */
   private eventDependencies(): CallEventDeps {
     return {
+      prisma: this.prisma,
       callService: this.callService,
       rateLimiter: this.rateLimiter,
       callHolders: this.callHolders,
       peerReconnection: this.peerReconnection,
       qualityDegradedStreaks: this.qualityDegradedStreaks,
       participantResolverDependencies: () => this.participantResolverDependencies(),
+      transcriptionRelayDependencies: () => this.transcriptionRelayDependencies(),
       resolveActiveCallParticipantId: (userId, callId) => this.resolveActiveCallParticipantId(userId, callId),
       refreshLateCallSummary: this.refreshLateCallSummary,
     };
@@ -3416,83 +3412,7 @@ export class CallEventsHandler {
 
     registerCallLivenessEvents(this.eventDeps, socket, context);
 
-    /**
-     * call:transcription-active — signal de présence : un participant a
-     * activé (ou fermé) son panneau de transcription. Relayé estampillé à la
-     * room (émetteur exclu) pour afficher l'indicateur d'invitation sur
-     * l'icône de transcription des autres. Silent-drop intégral (pas de
-     * CALL_ERROR) : signal cosmétique, jamais bloquant pour l'appel — même
-     * posture que call:backgrounded/foregrounded.
-     */
-    socket.on(CALL_EVENTS.TRANSCRIPTION_ACTIVE, async (data: CallTranscriptionActiveEvent, ack?: AckOf<typeof CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE>) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-
-        // Rate limiting — the last call:* lifecycle signal left unthrottled
-        // (every sibling — BACKGROUNDED/FOREGROUNDED/CHECK_ACTIVE — already
-        // checks). Each event triggers a nested Prisma call-session lookup
-        // plus a second unconditional status read, so a flooding client
-        // could still amplify DB load even though authorization is enforced
-        // below. Same fix as BACKGROUNDED/FOREGROUNDED.
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket, userId, SOCKET_RATE_LIMITS.CALL_TRANSCRIPTION_ACTIVE, this.rateLimiter, CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketTranscriptionActiveSchema, data);
-        if (!validation.success) return;
-
-        const participantId = await this.resolveActiveCallParticipantId(userId, data.callId);
-        if (!participantId) return;
-
-        // #13720 — appel terminé : silence ; conversation e2ee ou régime illisible : refus.
-        if (!(await admitCallCaptions(this.prisma, { callId: data.callId, userId, event: CALL_EVENTS.TRANSCRIPTION_ACTIVE, ack }))) return;
-
-        socket.to(ROOMS.call(data.callId)).emit(CALL_EVENTS.TRANSCRIPTION_ACTIVE, {
-          callId: data.callId,
-          speakerId: userId,
-          active: data.active
-        });
-      } catch (error) {
-        logger.error('Error handling transcription-active signal', { error });
-      }
-    });
-
-    /**
-     * call:transcription-segment - Real-time transcription segment from participant
-     * Validates, checks participation, and relays to other call participants
-     * If translation is enabled on the call, forwards to ZMQ translator
-     */
-    socket.on(CALL_EVENTS.TRANSCRIPTION_SEGMENT, async (data: CallTranscriptionSegmentEvent, ack?: AckOf<typeof CLIENT_EVENTS.CALL_TRANSCRIPTION_SEGMENT>) => {
-      try {
-        const userId = getUserId(socket.id);
-        if (!userId) return;
-
-        // Rate limiting — SOCKET_RATE_LIMITS.CALL_TRANSCRIPTION_SEGMENT was
-        // defined but never enforced, leaving this handler unthrottled: every
-        // final segment triggers a DB read (and potentially a ZMQ translation
-        // request), so a flooding client could amplify load onto the DB and
-        // the translator service.
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket, userId, SOCKET_RATE_LIMITS.CALL_TRANSCRIPTION_SEGMENT, this.rateLimiter, CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
-
-        const validation = validateSocketEvent(socketTranscriptionSegmentSchema, data);
-        if (!validation.success) return;
-
-        // #16575 — locuteur, admission e2ee et auditeurs lus EN PARALLÈLE,
-        // décidés dans l'ordre : voir call-transcription-segment.ts.
-        await relayTranscriptionSegment(
-          { ...this.transcriptionRelayDependencies(), callService: this.callService },
-          socket,
-          { userId, data, ack }
-        );
-      } catch (error) {
-        logger.error('Error handling transcription segment', { error });
-      }
-    });
+    registerCallCaptionsEvents(this.eventDeps, socket, context);
 
     /**
      * call:request-ice-servers — refresh TURN credentials before TTL expiry.
