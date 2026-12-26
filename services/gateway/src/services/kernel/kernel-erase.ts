@@ -94,7 +94,7 @@ export async function resetKernelLedger(prisma: KernelPrisma, vaultId: string, a
       ],
     },
     data: {
-      consecutiveFailures: 0, lockedUntil: null, ...NO_PENDING_ATTEMPT,
+      consecutiveFailures: 0, lastFailureAt: null, lockedUntil: null, ...NO_PENDING_ATTEMPT,
       interruptedOpenings: 0, interruptedAt: null, interruptedWindowAt: null, interruptedInWindow: 0,
     },
   }));

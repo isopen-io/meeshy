@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -10,12 +10,14 @@ import * as exportJobs from '@/lib/export/scene/scene-export-jobs';
 import { createDraftStore } from '@/lib/send/draft-store';
 import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
 import { loadSceneExportCatalog } from '@/lib/i18n-scene-export-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedPostCard } from './feed-post-card';
-import type { PostMenuHost } from './feed-post-menu';
+import { ModelPostMenu, type PostMenuHost } from './feed-post-menu';
 
 /**
  * LE « ⋯ » EN HAUT À DROITE DES CARTES DU FIL (#7533, directive porteur du
@@ -122,6 +124,33 @@ describe('FeedPostCard — le menu « ⋯ »', () => {
       champ.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };
+
+  test('« Ajouter au Kernel » (#26059) : sous Enregistrer, devant une passerelle qui garde les liens ; absent sinon', async () => {
+    const { prepare, keepsLinks } = kernelOffer;
+    await loadMessagePiecesCatalog('fr');
+    try {
+      const seen: (string | null)[] = [];
+      for (const keeps of [true, false]) {
+        Object.assign(kernelOffer, { prepare: async () => undefined, keepsLinks: () => keeps });
+        monte(post(), host('u-me').menu);
+        seen.push((await ouvre()).find((e) => e.dataset.feedPostAction === 'keep')?.textContent?.trim() ?? null);
+        act(() => root.unmount());
+        container.remove();
+      }
+      expect(seen).toEqual(['Ajouter au Kernel', null]);
+    } finally {
+      Object.assign(kernelOffer, { prepare, keepsLinks });
+    }
+  });
+
+  test('le lien gardé dit le genre servi : une humeur ou une story enregistrée ne devient pas un post (#26059)', () => {
+    const { menu } = host('u-me');
+    const kindOf = (type: string): string | undefined => {
+      const model = resolveFeedCardModel(post({ type }), { preferredLanguages: ['fr'], now: new Date('2026-09-13T12:00:00.000Z') });
+      return (ModelPostMenu({ model, isDetail: true, tone: 'card', menu }) as ReactElement<{ readonly postType?: string }>).props.postType;
+    };
+    expect(['POST', 'REEL', 'STATUS', 'STORY'].map(kindOf)).toEqual(['POST', 'REEL', 'STATUS', 'STORY']);
+  });
 
   test('« Retirer » (#11150) : la modération demande le motif, puis remet la publication et le motif nettoyé', async () => {
     const { menu, journal } = host('u-me');

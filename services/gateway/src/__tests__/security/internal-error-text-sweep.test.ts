@@ -109,15 +109,6 @@ const TEXTES_NON_LITTERAUX: ReadonlyArray<{ readonly cle: string; readonly raiso
       '`readonly … : string` et alimenté par un littéral chez chacun de ses appelants.',
   },
   {
-    cle:
-      'routes/translation.ts|message|`Translation service test failed - no result available ' +
-      '(messageId: ${handleResult.messageId})`',
-    raison:
-      "Un gabarit INTERPOLÉ, donc rapporté : le balayage ne juge pas ce qu'une interpolation " +
-      "transporte. Ici elle transporte l'identifiant du message que l'appelant vient lui-même " +
-      "de faire créer par sa requête — aucune exception n'y entre.",
-  },
-  {
     cle: 'routes/voice/analysis.ts|error|error.code',
     raison:
       "La branche `error instanceof AudioTranslateError` d'`errorResponse` : une erreur TYPÉE " +

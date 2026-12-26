@@ -86,8 +86,11 @@ struct RecentMediaCell: View {
                                 .font(.caption2)
                             Text(MediaFormat.duration(asset.duration))
                                 .font(.caption2.weight(.semibold))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
                             Spacer()
                         }
+                        .modifier(DiscGlyphScale())
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, MeeshySpacing.xs)
                         .padding(.vertical, MeeshySpacing.xxs)
@@ -268,7 +271,11 @@ struct ComposerSelectionBadge: View {
             if let number {
                 Text("\(number)")
                     .font(.caption2.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .foregroundStyle(Color.white)
+                    .frame(maxWidth: 18)
+                    .modifier(DiscGlyphScale())
             }
         }
         .accessibilityHidden(true)

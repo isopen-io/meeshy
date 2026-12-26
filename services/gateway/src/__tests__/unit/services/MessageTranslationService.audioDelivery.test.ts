@@ -49,14 +49,25 @@ const all = (languages: readonly string[]) =>
     taskId: 'task', ...target, transcription: { text: 'bonjour', language: 'fr', confidence: 1, source: 'whisper' },
     translatedAudios: languages.map((language) => sound(language)), voiceModelUserId: 'speaker', voiceModelQuality: 1, processingTimeMs: 1,
   });
-const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
+let writing = 0;
+/** Une écriture en cours se compte : `settle` attend sa fin réelle, pas une durée. */
+const slowWrite = async () => {
+  writing += 1;
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  writing -= 1;
+};
+const settle = async () => {
+  for (let quietTurns = 0; quietTurns < 20; quietTurns = writing === 0 ? quietTurns + 1 : 0) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+};
 const written = () => writeTranslatedTrack.mock.calls.map(([, track]) => track.language).sort();
 
 describe('les pistes traduites d un vocal', () => {
   beforeEach(() => {
     zmq.removeAllListeners();
     // Plus lente que le résultat final, qui suit la dernière langue de quelques millisecondes.
-    writeTranslatedTrack.mockReset().mockImplementation(() => new Promise((resolve) => { setTimeout(resolve, 10); }));
+    writeTranslatedTrack.mockReset().mockImplementation(slowWrite);
   });
 
   it('s écrivent une seule fois chacune, même quand le résultat final arrive pendant l écriture', async () => {

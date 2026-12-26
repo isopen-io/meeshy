@@ -1,4 +1,7 @@
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
+
+import type { SharedLocationFix } from '../shared-locations/shared-location-sending';
 
 import type { Bytes } from './bytes';
 import { createKernelAvailability, type KernelAvailability } from './kernel-availability';
@@ -8,17 +11,18 @@ import type { KernelRequest, KernelResponse, KernelTransport } from './kernel-tr
 import {
   decodeAttempts,
   decodeGrant,
+  decodeHasPassword,
   decodeItems,
   decodeStatus,
   decodeTrial,
   fieldsOf,
   textOf,
   type KernelAttemptRow,
-  type KernelCategory,
   type KernelCategoryMode,
   type KernelCodeKind,
   type KernelCodeProof,
   type KernelCodeTrial,
+  type KernelFolder,
   type KernelGrant,
   type KernelItemRow,
   type KernelSetupProposal,
@@ -36,24 +40,29 @@ export type KernelService = {
   setupTrial(proposal: KernelSetupProposal, startLoginRequest: string): Promise<KernelCodeTrial | null>;
   setupFinish(proposal: KernelSetupProposal, origin: string, proof: KernelCodeProof | null): Promise<KernelGrant>;
   unlockStart(target: KernelTarget, startLoginRequest: string, session: string | null): Promise<{ readonly loginId: string; readonly loginResponse: string }>;
-  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null): Promise<KernelGrant>;
+  /** `position` : celle que l'appareil connaît déjà ; `null`, la passerelle n'en reçoit pas. */
+  unlockFinish(loginId: string, finishLoginRequest: string, session: string | null, position?: SharedLocationFix | null): Promise<KernelGrant>;
   /** Le code est faux, vu ici : l'échec est compté tout de suite. Rend toujours un refus. */
-  unlockAbort(loginId: string): Promise<KernelRefusal>;
+  unlockAbort(loginId: string, position?: SharedLocationFix | null): Promise<KernelRefusal>;
   lock(session: string): Promise<void>;
   codeStart(target: KernelTarget, registrationRequest: string, session: string): Promise<string>;
   codeTrial(change: KernelCodeChange, startLoginRequest: string, session: string): Promise<KernelCodeTrial | null>;
   codeFinish(change: KernelCodeChange, options: { readonly session: string; readonly origin: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }): Promise<void>;
+  /** Pose la clé du dossier des éléments gardés si elle manque ; rend TOUJOURS celle qui est en place. */
+  ensureKeptFolder(wrappedKey: string, session: string): Promise<string>;
   createItem(
-    item: { readonly clientItemId: string; readonly category: KernelCategory; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
+    item: { readonly clientItemId: string; readonly category: KernelFolder; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
     session: string,
   ): Promise<{ readonly id: string; readonly kept: boolean }>;
   uploadPart(itemId: string, index: number, bytes: Bytes, session: string, signal?: AbortSignal): Promise<void>;
   commitItem(itemId: string, session: string): Promise<void>;
-  items(category: KernelCategory, cursor: string | null, session: string): Promise<{ readonly rows: readonly KernelItemRow[]; readonly nextCursor: string | null }>;
+  items(category: KernelFolder, cursor: string | null, session: string): Promise<{ readonly rows: readonly KernelItemRow[]; readonly nextCursor: string | null }>;
   downloadPart(itemId: string, index: number, session: string, signal?: AbortSignal): Promise<Uint8Array>;
   deleteItem(itemId: string, session: string): Promise<void>;
   attempts(session: string): Promise<readonly KernelAttemptRow[]>;
   destroy(accountPassword: string): Promise<void>;
+  accountHasPassword(): Promise<boolean | null>;
+  setAlertPosition(enabled: boolean, session: string): Promise<void>;
 };
 
 const PAGE_SIZE = 60;
@@ -107,6 +116,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     return isOk(response) ? decodeTrial(dataOf(response)) : refuse(response, request);
   };
 
+  const withPosition = (position: SharedLocationFix | null) => (position === null ? {} : { position });
   const withFirst = (first: boolean) => (first ? { firstSinceLaunch: true } : {});
   const wireProposal = ({ epoch, ...proposal }: KernelSetupProposal) => ({ ...proposal, ...(epoch === null ? {} : { epoch }) });
 
@@ -133,14 +143,14 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       const data = fieldsOf(await post(meEndpoints.kernelUnlockStart, { target, startLoginRequest }, session, { answersLate: true }));
       return { loginId: textOf(data.loginId), loginResponse: textOf(data.loginResponse) };
     },
-    unlockFinish: (loginId, finishLoginRequest, session) => {
-      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first) }, session, CONCLUDES));
+    unlockFinish: (loginId, finishLoginRequest, session, position = null) => {
+      const finish = async (first: boolean): Promise<KernelGrant> => decodeGrant(await post(meEndpoints.kernelUnlockFinish, { loginId, finishLoginRequest, ...withFirst(first), ...withPosition(position) }, session, CONCLUDES));
       // Un dossier s'ouvre sous une session déjà tenue : seule l'ouverture du coffre en pose une.
       return session === null ? openings.opening(account, finish) : finish(false);
     },
-    async unlockAbort(loginId) {
+    async unlockAbort(loginId, position = null) {
       try {
-        await post(meEndpoints.kernelUnlockAbort, { loginId }, undefined, CONCLUDES);
+        await post(meEndpoints.kernelUnlockAbort, { loginId, ...withPosition(position) }, undefined, CONCLUDES);
         return { kind: 'server', status: 200 };
       } catch (error) {
         return error instanceof KernelRefused ? error.refusal : { kind: 'server', status: 0 };
@@ -156,6 +166,7 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     async codeFinish(change, { session, origin, proof, codeKind }) {
       await post(meEndpoints.kernelCodeFinish, { ...change, origin, ...(proof === null ? {} : { proof }), ...(codeKind === null ? {} : { codeKind }) }, session);
     },
+    ensureKeptFolder: async (wrappedKey, session) => textOf(fieldsOf(await post(meEndpoints.kernelFolders, { folder: KERNEL_KEPT_FOLDER, wrappedKey }, session)).wrappedKey),
     async createItem(item, session) {
       const data = fieldsOf(await post(meEndpoints.kernelItems, item, session));
       return { id: textOf(data.id), kept: KEPT_STATES.has(data.state) };
@@ -185,6 +196,12 @@ export function createKernelService(params: { readonly transport: KernelTranspor
     },
     async destroy(accountPassword) {
       await post(meEndpoints.kernelDestroy, { password: accountPassword });
+    },
+    async accountHasPassword() {
+      return decodeHasPassword(dataOf(await send({ method: 'GET', path: `${meEndpoints.root}?fields=id&expand=security` })));
+    },
+    async setAlertPosition(enabled, session) {
+      await send({ method: 'PUT', path: meEndpoints.kernelAlertPosition, json: { enabled }, session });
     },
   };
 }

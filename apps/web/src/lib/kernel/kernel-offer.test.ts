@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { createKernelOffer } from './kernel-offer';
 
-function offer(answers: readonly { readonly ok: boolean; readonly status?: number }[]) {
+function offer(answers: readonly { readonly ok: boolean; readonly status?: number; readonly keepsLinks?: boolean }[]) {
   let asked = 0;
   let who: string | null = 'u:1';
   let clock = 0;
@@ -50,5 +50,17 @@ describe('« Ajouter au Kernel » ne s’offre que devant une passerelle CONNUE 
     expect(kernel.isOffered()).toBe(false);
     await kernel.prepare();
     expect(asked()).toBe(1);
+  });
+
+  test('le lien d’une publication ne s’offre que si la passerelle sait le garder (#26059)', async () => {
+    const older = offer([{ ok: true, status: 200 }]);
+    await older.kernel.prepare();
+    expect([older.kernel.isOffered(), older.kernel.keepsLinks()]).toEqual([true, false]);
+    const { kernel, become } = offer([{ ok: true, status: 200, keepsLinks: true }]);
+    expect(kernel.keepsLinks()).toBe(false);
+    await kernel.prepare();
+    expect(kernel.keepsLinks()).toBe(true);
+    become(null);
+    expect(kernel.keepsLinks()).toBe(false);
   });
 });

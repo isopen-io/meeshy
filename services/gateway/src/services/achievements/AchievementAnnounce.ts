@@ -35,11 +35,14 @@
  * sa rareté du moment (`GloryService.creditAchievement`) : la Gloire n'est pas
  * un point, c'est un registre en ajout seul qui ne se dépense jamais. Et il n'échoue jamais vers l'appelant : la ligne
  * `EngagementMilestone` est ce qui fait foi, la bannière n'en est que l'écho.
- * Une bannière perdue laisse un succès ACQUIS, que l'écran restituera ;
- * l'inverse — un geste métier qui échoue parce qu'une notification n'est pas
- * partie — serait un très mauvais échange.
+ * Une bannière qui n'a pas pu partir laisse un succès ACQUIS et attend dans
+ * `announceBacklog` : `announceDueAchievements` la redit (#26558), et son
+ * identifiant, dérivé du compte et du succès, fait refuser une seconde ligne
+ * par la base. L'inverse — un geste métier qui échoue parce qu'une
+ * notification n'est pas partie — serait un très mauvais échange.
  */
 
+import { createHash } from 'node:crypto';
 import { GloryService } from '../game/GloryService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import {
@@ -47,12 +50,16 @@ import {
   tiersOf,
   type AchievementFamily,
 } from '@meeshy/shared/types/achievement-catalog';
+import { ACHIEVEMENT_FAMILIES, familyId } from '@meeshy/shared/types/achievement-families';
+import { NOTIFICATION_PREFERENCE_DEFAULTS } from '@meeshy/shared/types/preferences';
 import { tierReachedNotification } from '@meeshy/shared/utils/tier-reached-notification';
 import { NotificationService } from '../notifications/NotificationService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
+import { isNotificationTypeEnabledByPreference } from '../notifications/type-preference';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { ENGAGEMENT_ROUTE } from '../engagement/EngagementService';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { announceBacklog, type DueAnnouncement } from './announceBacklog';
 
 const log = enhancedLogger.child({ module: 'AchievementAnnounce' });
 
@@ -100,24 +107,26 @@ export async function graveEtAnnonce(params: {
   const dejaGraves = params.dejaGraves ?? (await clesGravees(prisma, userId, franchis.map((palier) => achievementKey(family, palier))));
 
   let plusHautNeuf: number | null = null;
-  for (const palier of franchis) {
-    const milestoneKey = achievementKey(family, palier);
-    if (dejaGraves.has(milestoneKey)) continue;
-    // La Gloire d'abord : si elle échoue, rien n'est gravé et le prochain passage rejoue les deux.
-    if (!(await creditAchievementGlory(prisma, userId, milestoneKey))) continue;
-    try {
-      await prisma.engagementMilestone.create({ data: { userId, milestoneType: 'achievement', milestoneKey } });
-      plusHautNeuf = palier;
-    } catch (err) {
-      // P2002 : déjà gravé — l'anti-rejeu a joué, et ce palier n'est PAS neuf,
-      // donc il ne concourt pas à l'annonce.
-      if (isP2002(err)) continue;
-      throw err;
+  try {
+    for (const palier of franchis) {
+      const milestoneKey = achievementKey(family, palier);
+      if (dejaGraves.has(milestoneKey)) continue;
+      // La Gloire d'abord : si elle échoue, rien n'est gravé et le prochain passage rejoue les deux.
+      if (!(await creditAchievementGlory(prisma, userId, milestoneKey))) continue;
+      try {
+        await prisma.engagementMilestone.create({ data: { userId, milestoneType: 'achievement', milestoneKey } });
+        plusHautNeuf = palier;
+      } catch (err) {
+        // P2002 : déjà gravé — l'anti-rejeu a joué, et ce palier n'est PAS neuf,
+        // donc il ne concourt pas à l'annonce.
+        if (isP2002(err)) continue;
+        throw err;
+      }
     }
+  } finally {
+    // Même si le palier suivant n'a pas pu s'écrire : celui-ci est gravé, aucun passage ne le retrouvera neuf.
+    if (origin === 'geste' && plusHautNeuf !== null) await annonceOuRetient({ prisma, userId, family, tier: plusHautNeuf });
   }
-
-  if (origin !== 'geste' || plusHautNeuf === null) return;
-  await annonce({ prisma, userId, family, tier: plusHautNeuf });
 }
 
 /** Un succès gravé avant que la Gloire existe (#9390) n'est pas payé après coup : il ne repasse pas par le crédit. */
@@ -129,8 +138,26 @@ async function clesGravees(prisma: PrismaClient, userId: string, milestoneKeys: 
   return new Set(rows.map((row) => row.milestoneKey));
 }
 
+type Annonce = {
+  readonly prisma: PrismaClient;
+  readonly userId: string;
+  readonly family: AchievementFamily;
+  readonly tier: number;
+};
+
+const NOTIFICATION_TYPE = 'achievement_unlocked';
+
+/** Un succès, une notification : la base refuse la seconde. */
+const notificationId = (userId: string, key: string): string =>
+  createHash('sha256').update(`achievement-unlocked:${userId}:${key}`).digest('hex').slice(0, 24);
+
+async function annonceOuRetient(annonce: Annonce): Promise<void> {
+  if (await annonceTranchee(annonce)) return;
+  await announceBacklog().record({ userId: annonce.userId, family: familyId(annonce.family), tier: annonce.tier, since: Date.now() });
+}
+
 /**
- * La bannière d'un succès, dans la langue du LECTEUR.
+ * La bannière d'un succès, dans la langue du LECTEUR. `false` : une panne l'a retenue, elle reste à dire.
  *
  * Le libellé passe par `tierReachedNotification` (et `achievementLabel`), qui rend `null` pour une famille
  * sans gabarit : dans ce cas on n'annonce RIEN plutôt que d'afficher la clé.
@@ -142,24 +169,22 @@ async function clesGravees(prisma: PrismaClient, userId: string, milestoneKeys: 
  * que la vue de révélation lit pour montrer le bon succès plutôt que d'ouvrir
  * une grille où il faut le retrouver soi-même.
  */
-async function annonce(params: {
-  readonly prisma: PrismaClient;
-  readonly userId: string;
-  readonly family: AchievementFamily;
-  readonly tier: number;
-}): Promise<void> {
-  const { prisma, userId, family, tier } = params;
+async function annonceTranchee({ prisma, userId, family, tier }: Annonce): Promise<boolean> {
+  const key = achievementKey(family, tier);
+  const id = notificationId(userId, key);
   try {
     const user = await prisma.user.findUnique({ where: { id: userId }, select: RECIPIENT_LANG_SELECT });
+    if (user === null) return true;
     const lang = recipientLanguage(user, 'fr');
     // #10298 — le PALIER en titre, l'EXPLOIT chiffré et le palier en corps.
     const banner = tierReachedNotification(lang, { kind: 'achievement', family, tier });
-    if (banner === null) return;
+    if (banner === null) return true;
 
     const notificationService = getSharedNotificationService() ?? new NotificationService(prisma);
-    await notificationService.createNotification({
+    const created = await notificationService.createNotification({
+      id,
       userId,
-      type: 'achievement_unlocked',
+      type: NOTIFICATION_TYPE,
       priority: 'normal',
       title: banner.title,
       content: banner.body,
@@ -167,19 +192,48 @@ async function annonce(params: {
       metadata: {
         action: 'view_details',
         route: ENGAGEMENT_ROUTE,
-        achievementKey: achievementKey(family, tier),
+        achievementKey: key,
         tierRank: banner.rank,
         value: banner.value,
       },
     });
+    return created !== null || (await rienADire(prisma, userId, id));
   } catch (err) {
-    log.warn("annonce de succès échouée — le palier reste ACQUIS", {
+    log.warn("annonce de succès échouée — le palier reste ACQUIS, l'annonce sera redite", {
       userId,
-      achievementKey: achievementKey(family, tier),
+      achievementKey: key,
       error: err instanceof Error ? err.message : String(err),
     });
+    return false;
   }
 }
+
+/** `createNotification` rend `null` d'un refus comme d'une panne : déjà annoncé, ou coupé par le compte, il n'y a rien à redire. */
+async function rienADire(prisma: PrismaClient, userId: string, id: string): Promise<boolean> {
+  const written = await prisma.notification.findUnique({ where: { id }, select: { id: true } });
+  if (written !== null) return true;
+  const row = await prisma.userPreferences.findUnique({ where: { userId }, select: { notification: true } });
+  const preferences = { ...NOTIFICATION_PREFERENCE_DEFAULTS, ...((row?.notification ?? {}) as Record<string, unknown>) };
+  return !isNotificationTypeEnabledByPreference(preferences, NOTIFICATION_TYPE);
+}
+
+/** Une célébration plus vieille ne célèbre plus rien. */
+const DUE_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Redit les annonces qu'une panne a retenues. D'une même famille, seul le plus haut palier s'annonce (règle 3). */
+export async function announceDueAchievements(prisma: PrismaClient, now: number = Date.now()): Promise<void> {
+  const backlog = announceBacklog();
+  const pending = await backlog.pending();
+  const highest = new Map<string, number>();
+  for (const due of pending) highest.set(ownerOf(due), Math.max(due.tier, highest.get(ownerOf(due)) ?? 0));
+  for (const due of pending) {
+    const family = ACHIEVEMENT_FAMILIES.find((candidate) => familyId(candidate) === due.family);
+    const stale = family === undefined || due.tier < (highest.get(ownerOf(due)) ?? 0) || now - due.since > DUE_FOR_MS;
+    if (stale || (await annonceTranchee({ prisma, userId: due.userId, family, tier: due.tier }))) await backlog.settle(due);
+  }
+}
+
+const ownerOf = ({ userId, family }: DueAnnouncement): string => `${userId}:${family}`;
 
 /**
  * La Gloire du succès (#9390) — `false` si elle n'a pas pu s'écrire. La clé du

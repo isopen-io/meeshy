@@ -28,7 +28,8 @@ export function kernelDepositBudget({ redis }: Pick<FastifyInstance, 'redis'>): 
   const hour = bucket(redis, { max: tokensPerHour, windowMs: HOUR_MS, keyPrefix: 'kernel:deposit:tokens:h' });
   const day = bucket(redis, { max: tokensPerDay, windowMs: 24 * HOUR_MS, keyPrefix: 'kernel:deposit:tokens:d' });
   return {
-    spendToken: async (userId) => Math.max(...(await Promise.all([hour(userId), day(userId)]))),
+    // Le jour ne se débite que si l'heure accepte : une demande refusée ne lui coûte rien.
+    spendToken: async (userId) => (await hour(userId)) || day(userId),
     spendKeyWrite: bucket(redis, { max: keyWritesPerHour, windowMs: HOUR_MS, keyPrefix: 'kernel:deposit:keys:h' }),
   };
 }

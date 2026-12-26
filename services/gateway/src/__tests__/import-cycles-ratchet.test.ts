@@ -8,11 +8,8 @@
 import { describe, it, expect } from '@jest/globals';
 import { runtimeImportGraph } from './helpers/runtime-imports';
 
-/** Un représentant par boucle encore ouverte, et ce qui la ferme. */
-const OPEN_LOOPS: Readonly<Record<string, string>> = {
-  'services/ConversationMessageStatsService.ts': 'relire les compteurs répare un expéditeur disparu, et la réparation relit les compteurs',
-  'routes/users/profile-bio.ts': 'servir une bio demande sa traduction, dont l’arrivée sert de nouveau la bio',
-};
+/** Un représentant par boucle encore ouverte, et ce qui la ferme : les cinq d'origine sont défaites (#26482, #26558). */
+const OPEN_LOOPS: Readonly<Record<string, string>> = {};
 
 export const loopsOf = (graph: ReadonlyMap<string, readonly string[]>): readonly (readonly string[])[] => {
   const order = new Map<string, number>();

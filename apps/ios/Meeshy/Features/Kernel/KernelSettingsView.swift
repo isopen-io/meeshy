@@ -23,6 +23,8 @@ struct KernelSettingsView: View {
     var accountHasPassword: @MainActor () async -> Bool? = { try? await AuthService.shared.hasPassword() }
     @State private var changingCode = false
     @State private var ownCodeFor: KernelCategory?
+    @State private var removal = KernelOwnCodeRequest()
+    @State private var refusal: String?
     @State private var destroying = false
     @State private var replaying = false
     @Environment(\.dismiss) private var dismiss
@@ -52,8 +54,11 @@ struct KernelSettingsView: View {
             } header: {
                 Text(String(localized: "kernel.settings.ownCodes", defaultValue: "Code propre par catégorie"))
             } footer: {
-                Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
-                if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                // Un pied de section ne pose que sa première vue.
+                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                    Text(String(localized: "kernel.settings.ownCodesFooter", defaultValue: "Un second code, même identique. Les échecs comptent pour tout le Kernel."))
+                    if model.servesMessages { Text(KernelKeptCopy.opensWithKernelCode) }
+                }
             }
             Section {
                 NavigationLink(String(localized: "kernel.settings.journal", defaultValue: "Journal des tentatives")) { KernelAttemptsView(model: model) }
@@ -71,6 +76,16 @@ struct KernelSettingsView: View {
                 await model.setOwnCode(code, for: category)
             }
         }
+        .sheet(item: $removal.asked, onDismiss: removeReopened) { category in
+            NavigationStack {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: { removal.asked = nil }, onOpened: {
+                    if !removal.opened(category) { model.categoryLeft(category) }
+                })
+                .environment(\.kernelUnlockIsAbandoned) { removal.asked != category }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(KernelHomeCopy.cancel) { removal.asked = nil } } }
+            }
+        }
+        .modifier(KernelRefusalAlert(message: $refusal))
         .sheet(isPresented: $replaying) {
             KernelIntroReplaySheet(alertsByMail: KernelAlertAddress.masked(AuthManager.shared.currentUser?.email) != nil)
         }
@@ -81,9 +96,50 @@ struct KernelSettingsView: View {
         Binding(
             get: { model.mode(of: category) == .ownCode },
             set: { enabled in
-                if enabled { ownCodeFor = category } else { Task { _ = await model.removeOwnCode(for: category) } }
+                if enabled { ownCodeFor = category } else { turnOffOwnCode(of: category) }
             })
     }
+
+    private func turnOffOwnCode(of category: KernelCategory) {
+        Task {
+            switch await model.turnOffOwnCode(of: category) {
+            case .removed: break
+            case .needsItsCode: removal.asked = category
+            case .refused(let reason): refusal = reason
+            }
+        }
+    }
+
+    private func removeReopened() {
+        if let category = removal.takeReopened() { turnOffOwnCode(of: category) }
+    }
+}
+
+/// Le dossier refermé dont on retire le code : ce code se demande d'abord. « Annuler » pendant qu'il se vérifie renonce au
+/// retrait, même si le code était bon.
+nonisolated struct KernelOwnCodeRequest: Equatable {
+    var asked: KernelCategory?
+    private(set) var reopened: KernelCategory?
+
+    /// `false` : plus personne ne l'attend.
+    mutating func opened(_ category: KernelCategory) -> Bool {
+        guard asked == category else { return false }
+        (asked, reopened) = (nil, category)
+        return true
+    }
+
+    mutating func takeReopened() -> KernelCategory? {
+        defer { reopened = nil }
+        return reopened
+    }
+}
+
+/// Ce que « couper le code propre » d'un dossier a donné.
+nonisolated enum KernelOwnCodeRemoval: Equatable {
+    case removed
+    /// Le dossier est refermé : seul son code le rouvre, et sans lui rien ne se retire.
+    case needsItsCode
+    case refused(String)
 }
 
 /// Saisie et confirmation d'un nouveau code (changement, code de catégorie) ; « Annuler » la quitte sans rien changer (#22845).

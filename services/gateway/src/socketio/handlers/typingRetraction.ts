@@ -1,4 +1,5 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
+import { widerTypingReach, type TypingReach } from '../typingBloodAudience';
 
 /**
  * Ceux à qui les débuts d'une rafale de frappe ont été montrés : `keys`, tous les occupants servis ;
@@ -16,6 +17,34 @@ export const alsoShown = (before: ShownAudience | undefined, now: ShownAudience)
   keys: new Set([...(before?.keys ?? []), ...now.keys]),
   judged: new Set([...(before?.judged ?? []), ...now.judged]),
 });
+
+/** `shown` : l'audience des débuts émis de cette rafale ; absente, la fin se juge sur toute la room. */
+export type ActiveTyper = { conversationId: string; userId: string; username: string; displayName: string; reach: TypingReach; shown?: ShownAudience };
+type ActiveTypers = Map<string, ActiveTyper[]>;
+
+/** Un début retenu n'est montré qu'aux Sangs, par leur room personnelle. */
+export const shownToBlood = (admittedUserIds: readonly string[], rooms: readonly string[]): ShownAudience => {
+  const readers = new Set(admittedUserIds.filter((id) => rooms.includes(ROOMS.user(id))));
+  return { keys: readers, judged: readers };
+};
+
+/**
+ * La pastille est PAR COMPTE (#26558) : la dernière fin l'éteint chez tous ceux qui l'ont vue s'allumer, par
+ * l'un ou l'autre appareil. Chaque appareil qui frappe porte donc la même mémoire, celle des débuts de tous,
+ * et la même portée. Une portée ne se reprend qu'avec sa mémoire : seule, elle rejugerait toute la room.
+ */
+export const burstOfAnotherDevice = (typers: ActiveTypers, deviceIds: ReadonlySet<string> | undefined, conversationId: string): ActiveTyper | undefined =>
+  [...(deviceIds ?? [])].flatMap((id) => typers.get(id) ?? []).find((typer) => typer.conversationId === conversationId && typer.shown !== undefined);
+
+/** L'audience d'un début d'invité de lien n'est pas connue : elle efface la mémoire, qui ne décrirait plus tous ceux qui l'ont vu. */
+export function rememberShown(typers: ActiveTypers, deviceIds: readonly string[], conversationId: string, reach: TypingReach, shown: ShownAudience | undefined): void {
+  const noted = (typer: ActiveTyper): ActiveTyper =>
+    shown === undefined ? { ...typer, shown } : { ...typer, reach: widerTypingReach(typer.reach, reach), shown: alsoShown(typer.shown, shown) };
+  new Set(deviceIds).forEach((id) => {
+    const tracked = typers.get(id);
+    if (tracked) typers.set(id, tracked.map((typer) => (typer.conversationId === conversationId ? noted(typer) : typer)));
+  });
+}
 
 /**
  * Les rooms que la fin d'une frappe n'atteint pas (#26459). Elle ne montre rien de neuf, elle retire une

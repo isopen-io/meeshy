@@ -305,7 +305,7 @@ describe('CallService.listHistory', () => {
     });
 
     it('passes cursor to prisma query when cursor is provided', async () => {
-      const world = callJournalWorld([]);
+      const world = callJournalWorld([makeRow()]);
       const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, cursor: 'call-cursor-id', filter: 'all', viewer: null });
       const callToFindMany = lastSessionQuery(world);
@@ -326,7 +326,7 @@ describe('CallService.listHistory', () => {
 
   describe('missed call filter', () => {
     it('excludes current user as initiator and keeps the base terminal-status window when filter=missed', async () => {
-      const world = callJournalWorld([]);
+      const world = callJournalWorld([makeRow()]);
       const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'missed', viewer: null });
       const { where } = lastSessionQuery(world);
@@ -340,7 +340,7 @@ describe('CallService.listHistory', () => {
     });
 
     it('matches a call-wide missed status (nobody answered) via the OR clause', async () => {
-      const world = callJournalWorld([]);
+      const world = callJournalWorld([makeRow()]);
       const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'missed', viewer: null });
       const { where } = lastSessionQuery(world);
@@ -348,7 +348,7 @@ describe('CallService.listHistory', () => {
     });
 
     it('does not apply missed filter when filter=all', async () => {
-      const world = callJournalWorld([]);
+      const world = callJournalWorld([makeRow()]);
       const svc = new CallService(world.prisma);
       await svc.listHistory(USER_ID, { limit: 10, filter: 'all', viewer: null });
       const { where } = lastSessionQuery(world);

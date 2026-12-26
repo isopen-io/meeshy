@@ -22,6 +22,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { useParams, useSearch } from '@/lib/router';
+import { useKernelLinkDoor } from '@/lib/view/use-kernel-link-door';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import {
@@ -88,7 +89,8 @@ import { href, navigate } from '@/routes/route-table';
  *
  * **« Plus »** (#21975), en haut à droite sur la bannière, mène à « Signaler
  * la communauté » pour tout lecteur sauf le créateur (`canReportCommunity`,
- * la règle de #21973) — feuilles chargées à la demande (`community-report.tsx`).
+ * la règle de #21973), et à « Ajouter au Kernel » (#26059), qui en garde le
+ * lien — feuilles chargées à la demande (`community-report.tsx`).
  *
  * 403 et 404 rendent le MÊME refus (D-6) : un identifiant ne dit pas si une
  * communauté privée existe.
@@ -115,6 +117,8 @@ export default function CommunityScreen() {
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
   const announcer = useLiveAnnouncer();
   const { announce } = announcer;
+  const kernel = useKernelLinkDoor();
+  useEffect(() => (signedIn ? kernel.prepare() : undefined), [signedIn, communityId]);
   useEffect(() => subscribeInviteStatus(communityId, (status) => announce(status)), [communityId, announce]);
   const [search] = useSearch();
   const throughLink = arrivesThroughLink(search);
@@ -169,6 +173,7 @@ export default function CommunityScreen() {
     setMembershipFailure(outcome.status === 'offline' ? 'offline' : 'leave');
   };
 
+  const canReport = community !== undefined && canReportCommunity(community, viewerId);
   const membershipAction = community === undefined ? 'none' : membershipActionOf(community, viewerId);
   const addConversation = community !== undefined && canAddConversationsTo(community, viewerId) ? () => setAddingConversation(true) : null;
   const refused = detail.error instanceof ApiError && (detail.error.status === 403 || detail.error.status === 404);
@@ -266,14 +271,15 @@ export default function CommunityScreen() {
           <CommunityMoreSheet
             community={community}
             language={language}
-            report={(reason) => reportCommunity({ communityId: community.id, reason, deps: apiDeps })}
+            report={canReport ? (reason) => reportCommunity({ communityId: community.id, reason, deps: apiDeps }) : null}
+            keep={kernel.door === null ? null : { label: kernel.door.label, run: () => kernel.door?.keep({ kind: 'community', id: community.id }, community.name) }}
             onClose={() => setMoreOpen(false)}
             onSettled={(text, tone) => announce(text, tone)}
           />
         </Suspense>
       ) : null}
       <LiveAnnouncement text={announcer.text} tone={announcer.tone} marker="communityDetail" />
-      {community !== undefined && canReportCommunity(community, viewerId) ? (
+      {canReport || (community !== undefined && kernel.door !== null) ? (
         <div className="absolute end-0 top-0 px-2 pt-safe">
           <div className="pt-2.5">
             <CommunityMoreButton language={language} onOpen={() => setMoreOpen(true)} />

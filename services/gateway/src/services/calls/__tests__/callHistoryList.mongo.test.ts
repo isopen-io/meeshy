@@ -20,7 +20,7 @@ jest.mock('../../PresenceVisibilityService', () => ({
 }));
 
 import { callJournalWorld } from '../../../__tests__/helpers/call-journal-world';
-import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
+import { describeWithMongod, examinedBy, realPrisma, startReplicaSet, type ReplicaSet } from '../../../__tests__/helpers/mongod-suite';
 import type { MongoDocument } from '../../../__tests__/helpers/mongo-where';
 import { CALL_HISTORY_WINDOW_MS, clearCallHistory, hideCallFromHistory, listCallHistory } from '../callHistoryList';
 
@@ -28,7 +28,9 @@ jest.setTimeout(120_000);
 
 const hex = (prefix: string, n: number): string => `${prefix}${String(n).padStart(24 - prefix.length, '0')}`;
 const [HOST, READER, THIRD, GUEST, INVITED, GONE, STRANGER] = [1, 2, 3, 4, 5, 6, 7].map((n) => hex('a', n)) as string[];
-const [TEAM, DUO, ELSEWHERE] = [1, 2, 3].map((n) => hex('c', n)) as string[];
+const [TEAM, DUO, ELSEWHERE, QUIET] = [1, 2, 3, 4].map((n) => hex('c', n)) as string[];
+/** Membre d'une conversation, jamais invité ni entré dans un appel. */
+const NEWCOMER = hex('a', 8);
 const READERS = { HOST, READER, THIRD, GUEST, INVITED, GONE, STRANGER };
 
 const HOUR = 3_600_000;
@@ -55,6 +57,7 @@ const CONVERSATIONS: Readonly<Record<string, MongoDocument>> = {
   [TEAM]: { type: 'group', title: 'Équipe', avatar: null, participants: [...[HOST, READER, THIRD].map(member(TEAM)), person(TEAM, GONE, false)] },
   [DUO]: { type: 'direct', title: null, avatar: null, participants: [HOST, READER].map(member(DUO)) },
   [ELSEWHERE]: { type: 'group', title: 'Ailleurs', avatar: null, participants: [HOST, THIRD].map(member(ELSEWHERE)) },
+  [QUIET]: { type: 'group', title: 'Calme', avatar: null, participants: [HOST, NEWCOMER].map(member(QUIET)) },
 };
 
 type Lines = Readonly<Record<string, MongoDocument>>;
@@ -124,6 +127,15 @@ const read = async (prisma: PrismaClient, userId: string, filter: 'all' | 'misse
   (await listCallHistory(prisma, userId, { limit: 30, filter, viewer: { userId, role: 'USER' } })).items;
 const numbers = (items: ReadonlyArray<{ readonly callId: string }>) => items.map((item) => Number(item.callId.slice(1)));
 
+/** Trois index du schéma, que la base jetable n'a pas. */
+const indexed = (prisma: PrismaClient) => {
+  const keys = [{ conversationId: 1 }, { startedAt: 1 }, { invitedUserIds: 1 }];
+  return prisma.$runCommandRaw({ createIndexes: 'CallSession', indexes: keys.map((key) => ({ key, name: Object.keys(key).join() })) });
+};
+/** Soixante appels où aucun lecteur nommé n'a de place, sauf HOST et THIRD, membres d'« Ailleurs ». */
+const strangers = (): readonly MongoDocument[] =>
+  Array.from({ length: 60 }, (_, n) => call(20 + n, ELSEWHERE, { [HOST]: launched(20 + n) }, { withoutLists: n % 2 === 0 }));
+
 describeWithMongod('le journal des appels, sur un MongoDB réel', () => {
   let mongo: ReplicaSet;
   const clients: PrismaClient[] = [];
@@ -170,6 +182,35 @@ describeWithMongod('le journal des appels, sur un MongoDB réel', () => {
     for (const userId of Object.values(READERS)) {
       expect(await read(callJournalWorld(calls).prisma, userId, filter)).toEqual(await read(prisma, userId, filter));
     }
+  });
+
+  it('les invitations d’une personne se cherchent par leur index, et la réponse ne dépend pas de lui', async () => {
+    const beyondWindow = call(90, ELSEWHERE, { [HOST]: launched(90) }, { startedAt: ago(90 + CALL_HISTORY_WINDOW_MS / HOUR), invitedUserIds: [INVITED] });
+    const prisma = await base([...journal(), ...strangers(), beyondWindow]);
+    const everyone = () => Promise.all(Object.values(READERS).map((userId) => read(prisma, userId, 'all')));
+    const without = await everyone();
+    expect(numbers(await read(prisma, INVITED, 'all'))).toEqual([9]);
+
+    await indexed(prisma);
+
+    expect(await everyone()).toEqual(without);
+    expect((await examinedBy(prisma, () => read(prisma, READER, 'all'))).CallSession).toBeLessThan(strangers().length);
+  });
+
+  it.each([
+    ['qui n’a jamais pris part à un appel', NEWCOMER, [100]],
+    ['sans conversation, invitée une fois', INVITED, [9]],
+    ['sans conversation ni appel', STRANGER, []],
+  ] as const)('ouvrir et vider le journal d’une personne %s ne relit pas les appels des autres', async (_who, userId, expected) => {
+    const prisma = await base([...journal(), ...strangers(), call(100, QUIET, { [HOST]: launched(100) })]);
+    await indexed(prisma);
+    for (const filter of ['all', 'missed'] as const) {
+      const examined = await examinedBy(prisma, async () => expect(numbers(await read(prisma, userId, filter))).toEqual(expected));
+      expect(examined.CallSession ?? 0).toBeLessThan(strangers().length);
+    }
+    const examined = await examinedBy(prisma, async () => expect(await clearCallHistory(prisma, userId)).toBe(expected.length));
+    expect(examined.CallSession ?? 0).toBeLessThan(strangers().length);
+    expect(await read(prisma, userId, 'all')).toEqual([]);
   });
 
   it('un appel d’avant les deux listes s’efface, puis « tout effacer » vide le reste, pour soi seul', async () => {

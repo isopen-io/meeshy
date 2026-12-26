@@ -57,6 +57,14 @@ nonisolated enum KernelVideoPoster {
         return withExtendedLifetime(loader) { duration.flatMap(milliseconds) }
     }
 
+    /// Ce qui manque à ce manifeste, pris du contenu : l'affiche et la durée d'une vidéo, la durée d'un son.
+    @concurrent static func missing(of manifest: KernelManifest, in data: Data) async -> Reading? {
+        guard manifest.mimeType.hasPrefix("audio/") else {
+            return await read(from: data, mimeType: manifest.mimeType, withPoster: manifest.thumbnail == nil)
+        }
+        return await soundDurationMs(from: data, mimeType: manifest.mimeType).map { Reading(durationMs: $0) }
+    }
+
     private static func firstImage(of asset: AVURLAsset) async -> Data? {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
@@ -86,39 +94,104 @@ nonisolated enum KernelVideoPoster {
     }
 }
 
-extension KernelVaultModel {
-    /// L'affiche (#23136) ou la durée (#23820) qui manque à une vidéo gardée avant qu'on sache les lire : prises du contenu
-    /// qu'on vient d'ouvrir. En mémoire seulement : ni la passerelle ni le disque ne les reçoivent, elles s'effacent avec les clés.
-    func drawMissingPoster(of entry: KernelEntry, from data: Data) async {
-        let known = entry.manifest
-        guard known.thumbnail == nil || known.durationMs == nil else { return }
-        let startedAt = epoch
-        guard let reading = await KernelVideoPoster.read(from: data, mimeType: known.mimeType, withPoster: known.thumbnail == nil),
-              reading.poster != nil || reading.durationMs != nil,
-              epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
-        if let image = reading.poster.flatMap(UIImage.init(data:)) { thumbnails.store(image, for: entry.id) }
-        let drawn = KernelEntry(id: entry.id, row: entry.row, manifest: known.drawn(with: reading))
-        setEntries(listed.map { $0.id == entry.id ? drawn : $0 }, for: entry.row.category)
+/// **La durée et l'affiche qui manquent à un élément gardé sans elles** (#23136, #23820, #22774), lues quand sa vignette
+/// paraît, sans qu'on l'ouvre. En MÉMOIRE seulement : ni la passerelle ni le disque ne les reçoivent, elles s'effacent avec
+/// les clés. Une pièce à la fois, et jamais une longue vidéo entière : son en-tête et son index sont à ses bouts.
+nonisolated struct KernelShownReading {
+    /// Au-delà, la durée attend qu'on ouvre la vidéo.
+    static let largest = 512 * 1_048_576
+    /// Hors du Wi-Fi, seulement de petites pièces.
+    static let sparingLimit = 1_048_576
+
+    private var known: [String: KernelVideoPoster.Reading] = [:]
+    /// Déjà lues d'ici, avec ou sans succès : elles ne se retéléchargent pas à chaque passage.
+    private(set) var tried: Set<String> = []
+    var turn: Task<Void, Never>?
+
+    /// Les parts à lire ; `nil` : rien ne manque, ou cela ne se lit pas d'ici.
+    static func parts(of manifest: KernelManifest, sparing: Bool) -> [Int]? {
+        guard manifest.lacksItsReading, manifest.plainSize <= (sparing ? sparingLimit : largest) else { return nil }
+        let count = KernelCrypto.partCount(plainSize: manifest.plainSize)
+        guard count > 2 else { return Array(0..<count) }
+        guard manifest.mimeType.hasPrefix("video/") else { return nil }
+        let lastPart = manifest.plainSize - (count - 1) * KernelCrypto.segmentsPerPart * KernelCrypto.segmentSize
+        return lastPart < KernelCrypto.segmentSize ? [0, count - 2, count - 1] : [0, count - 1]
     }
 
-    /// La durée d'un son gardé avant qu'on sache la lire (#22774) : même règle, en mémoire seulement.
-    func readMissingDuration(of entry: KernelEntry, from data: Data) async {
-        guard entry.manifest.durationMs == nil else { return }
+    mutating func learn(_ reading: KernelVideoPoster.Reading, of id: String) {
+        var merged = known[id] ?? KernelVideoPoster.Reading()
+        merged.poster = merged.poster ?? reading.poster
+        merged.durationMs = merged.durationMs ?? reading.durationMs
+        merged.width = merged.width ?? reading.width
+        merged.height = merged.height ?? reading.height
+        known[id] = merged
+    }
+
+    mutating func note(_ id: String) { tried.insert(id) }
+
+    mutating func forget(_ ids: some Sequence<String>) {
+        for id in ids {
+            known[id] = nil
+            tried.remove(id)
+        }
+    }
+
+    func completing(_ list: [KernelEntry]) -> [KernelEntry] {
+        guard !known.isEmpty else { return list }
+        return list.map { entry in
+            guard let reading = known[entry.id] else { return entry }
+            return KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.completed(with: reading))
+        }
+    }
+}
+
+extension KernelVaultModel {
+    /// Ce qui manque à cet élément, pris du contenu qu'on vient d'ouvrir.
+    func readMissing(of entry: KernelEntry, from data: Data) async {
+        let known = entries[entry.row.category]?.first { $0.id == entry.id }?.manifest ?? entry.manifest
+        guard known.lacksItsReading else { return }
         let startedAt = epoch
-        guard let duration = await KernelVideoPoster.soundDurationMs(from: data, mimeType: entry.manifest.mimeType),
+        guard let reading = await KernelVideoPoster.missing(of: known, in: data), reading.poster != nil || reading.durationMs != nil,
               epoch == startedAt, let listed = entries[entry.row.category], listed.contains(where: { $0.id == entry.id }) else { return }
-        let timed = KernelEntry(id: entry.id, row: entry.row, manifest: entry.manifest.lasting(duration))
-        setEntries(listed.map { $0.id == entry.id ? timed : $0 }, for: entry.row.category)
+        if let image = reading.poster.flatMap(UIImage.init(data:)) { thumbnails.store(image, for: entry.id) }
+        shownReading.learn(reading, of: entry.id)
+        setEntries(listed, for: entry.row.category)
+    }
+
+    /// Une vignette paraît : ce qui lui manque se lit à son tour, et s'arrête si elle s'en va. Un échec ne se dit pas, rien
+    /// n'a été demandé.
+    func readShown(_ entry: KernelEntry, sparing: Bool = NetworkConditionMonitor.shared.condition != .wifi) async {
+        guard !shownReading.tried.contains(entry.id), let parts = KernelShownReading.parts(of: entry.manifest, sparing: sparing) else { return }
+        let before = shownReading.turn
+        let turn = Task { [weak self] in
+            await before?.value
+            guard !Task.isCancelled else { return }
+            await self?.readShown(entry, parts: parts)
+        }
+        shownReading.turn = turn
+        await withTaskCancellationHandler { await turn.value } onCancel: { turn.cancel() }
+    }
+
+    private func readShown(_ entry: KernelEntry, parts: [Int]) async {
+        let startedAt = epoch
+        guard let listed = entries[entry.row.category]?.first(where: { $0.id == entry.id }), listed.manifest.lacksItsReading,
+              let token = try? session(), let folderKey = try? key(for: entry.row.category),
+              let dek = try? KernelCrypto.itemKey(of: entry.row, folderKey: folderKey, depositKey: deposits.keys[entry.row.category.rawValue]) else { return }
+        let transfer = KernelItemTransfer(itemId: entry.id, partCount: entry.row.partCount, dek: dek, service: service, session: token)
+        guard let data = try? await transfer.read(parts, plainSize: entry.manifest.plainSize), epoch == startedAt, !Task.isCancelled else { return }
+        await readMissing(of: entry, from: data)
+        guard epoch == startedAt else { return }
+        shownReading.note(entry.id)
     }
 }
 
 private extension KernelManifest {
-    func lasting(_ milliseconds: Int) -> KernelManifest {
-        KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width, height: height, durationMs: milliseconds,
-                       thumbnail: thumbnail, addedAt: addedAt, source: source)
+    nonisolated var lacksItsReading: Bool {
+        if mimeType.hasPrefix("video/") { return thumbnail == nil || durationMs == nil }
+        return mimeType.hasPrefix("audio/") && durationMs == nil
     }
 
-    func drawn(with reading: KernelVideoPoster.Reading) -> KernelManifest {
+    nonisolated func completed(with reading: KernelVideoPoster.Reading) -> KernelManifest {
         KernelManifest(name: name, mimeType: mimeType, plainSize: plainSize, width: width ?? reading.width, height: height ?? reading.height,
                        durationMs: durationMs ?? reading.durationMs, thumbnail: thumbnail ?? reading.poster, addedAt: addedAt, source: source)
     }

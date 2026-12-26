@@ -1,13 +1,12 @@
 /**
  * Le quota d'un coffre (#21490). Les octets comptés sont les PALIERS des lignes
  * de l'époque, validées ou non : rien à débiter ni à rendre, une ligne effacée
- * cesse de compter. Un compte de lignes par palier, plutôt qu'une somme : elle
- * dépasserait un entier de 32 bits.
- *
- * Deux ajouts simultanés peuvent passer ensemble au dernier élément : c'est une
- * borne de place, pas une garde d'accès.
+ * cesse de compter. `kernel-room.ts` le tient sous des ajouts simultanés.
  */
-import type { KernelPrisma } from './kernel-writes';
+import type { Prisma } from '@meeshy/shared/prisma/client';
+import { KernelServiceError } from './kernel-errors';
+import type { KernelRoom } from './kernel-room';
+import { unset } from './kernel-writes';
 
 export const KERNEL_VAULT_QUOTA = { items: 10_000, bytes: 20 * 1024 ** 3 } as const;
 
@@ -20,20 +19,22 @@ export function kernelSizeBucket(bytes: number): number {
   return bucket;
 }
 
-/** `replacedBytes` : le palier de la ligne que celle-ci remplace ; un coffre plein la laisse passer à taille égale. */
-export async function kernelQuotaAllows(
-  prisma: KernelPrisma,
-  vault: { readonly vaultId: string; readonly epoch: number },
-  addedBytes: number,
-  replacedBytes?: number,
-): Promise<boolean> {
-  const buckets = await prisma.kernelItem.groupBy({
-    by: ['cipherSize'],
-    where: { vaultId: vault.vaultId, epoch: vault.epoch },
-    _count: { _all: true },
-  });
-  const items = buckets.reduce((total, bucket) => total + bucket._count._all, 0);
-  const bytes = buckets.reduce((total, bucket) => total + bucket.cipherSize * bucket._count._all, 0);
-  const added = replacedBytes === undefined ? { items: 1, bytes: addedBytes } : { items: 0, bytes: addedBytes - replacedBytes };
-  return items + added.items <= KERNEL_VAULT_QUOTA.items && bytes + added.bytes <= KERNEL_VAULT_QUOTA.bytes;
-}
+const quotaRoom = (where: Prisma.KernelItemWhereInput): KernelRoom => ({
+  where,
+  limit: KERNEL_VAULT_QUOTA,
+  full: async () => new KernelServiceError('QUOTA_EXCEEDED', KERNEL_VAULT_QUOTA),
+});
+
+type VaultEpoch = { readonly vaultId: string; readonly epoch: number };
+
+/** Pour un dépôt : toutes les lignes du coffre. */
+export const depositQuota = ({ vaultId, epoch }: VaultEpoch): KernelRoom => quotaRoom({ vaultId, epoch });
+
+/**
+ * Pour un ajout avec code : tout sauf les dépôts en cours, que le propriétaire ne
+ * voit nulle part et ne peut donc pas retirer. Gardés ensuite, ils peuvent porter
+ * le coffre au-delà du quota, au plus de ce qu'admet leur boîte.
+ */
+export const sessionQuota = ({ vaultId, epoch }: VaultEpoch): KernelRoom => quotaRoom({
+  vaultId, epoch, OR: [{ state: { in: ['COMMITTED', 'DEPOSITED'] } }, unset('depositKeyId')],
+});

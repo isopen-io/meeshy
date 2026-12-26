@@ -1,10 +1,11 @@
 import type { KernelDepositSettingReply, KernelDepositSettingValue, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
+import { KERNEL_FOLDERS } from '@meeshy/shared/types/kernel-kept';
 
 import type { SafeStorage } from '../storage';
 
 import type { Bytes } from './bytes';
 import { openDepositSetting, type KernelDepositVault } from './kernel-deposit-crypto';
-import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelStatus } from './kernel-wire';
+import type { KernelFolder, KernelStatus } from './kernel-wire';
 
 /** La mémoire du réglage. `seal` : le dernier sceau vérifié ; `null` si aucun ne l'a été. */
 export type KernelDepositMemory = { readonly seal: string | null; readonly requiresCode: boolean; readonly version: number };
@@ -16,7 +17,7 @@ export type KernelDepositMemory = { readonly seal: string | null; readonly requi
  */
 export type KernelDepositPin = {
   readonly vault: KernelDepositVault | null;
-  readonly keys: Readonly<Partial<Record<KernelCategory, string>>>;
+  readonly keys: Readonly<Partial<Record<KernelFolder, string>>>;
   readonly setting: KernelDepositMemory | null;
 };
 
@@ -30,12 +31,12 @@ export const forgettingKeys = (pin: KernelDepositPin): KernelDepositPin => ({ ..
 export const entering = (pin: KernelDepositPin, vault: KernelDepositVault): KernelDepositPin => (isSameVault(pin.vault, vault) ? pin : forgettingKeys(pin));
 
 /** `publicKey` : prouvée ici, jamais telle que servie. Une clé d'un autre coffre efface d'abord toutes les anciennes. */
-export function pinning(pin: KernelDepositPin, { vault, folder, publicKey }: { readonly vault: KernelDepositVault; readonly folder: KernelCategory; readonly publicKey: string }): KernelDepositPin {
+export function pinning(pin: KernelDepositPin, { vault, folder, publicKey }: { readonly vault: KernelDepositVault; readonly folder: KernelFolder; readonly publicKey: string }): KernelDepositPin {
   const { keys, setting } = entering(pin, vault);
   return { vault: { vaultId: vault.vaultId, epoch: vault.epoch }, keys: { ...keys, [folder]: publicKey }, setting };
 }
 
-export const forgettingFolder = (pin: KernelDepositPin, folder: KernelCategory): KernelDepositPin => {
+export const forgettingFolder = (pin: KernelDepositPin, folder: KernelFolder): KernelDepositPin => {
   const { [folder]: _, ...keys } = pin.keys;
   return { ...pin, keys };
 };
@@ -110,7 +111,7 @@ function decoded(text: string | null): KernelDepositPin | null {
     const value: unknown = JSON.parse(text);
     if (!isObject(value) || !isObject(value.keys)) return null;
     const { keys } = value;
-    const known = KERNEL_FOLDER_ORDER.flatMap((folder) => (typeof keys[folder] === 'string' ? [[folder, keys[folder]] as const] : []));
+    const known = KERNEL_FOLDERS.flatMap((folder) => (typeof keys[folder] === 'string' ? [[folder, keys[folder]] as const] : []));
     return { vault: vaultOf(value.vault), keys: Object.fromEntries(known), setting: memoryOf(value.setting) };
   } catch {
     return null;

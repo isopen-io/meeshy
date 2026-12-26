@@ -89,6 +89,7 @@ import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-af
 import { useViewOnceQueue } from '@/lib/view/use-view-once-queue';
 import { useEngagementRevalidation } from '@/lib/view/use-conversation-engagement';
 import { selfSenderOf, viewerParticipationOf } from '@/lib/view/self-sender';
+import { hasNothingToSummarize } from '@/lib/summary/window';
 import { resumeThreadTarget, useUnreadBoundary } from '@/lib/view/unread-boundary';
 import { useThreadOpenScroll } from '@/lib/view/use-thread-open-scroll';
 import { threadAnchorOf } from '@/lib/view/thread-anchor';
@@ -350,6 +351,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     scope,
     conversation,
     isAnonymous: viewer.isAnonymous,
+    nothingToSummarize: useMemo(() => hasNothingToSummarize(messages), [messages]),
   });
 
   /**

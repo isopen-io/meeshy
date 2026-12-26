@@ -2,14 +2,17 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act, useState } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
+import { kernelLink } from '@/lib/kernel/kernel-incoming';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import type { PendingMark } from '@/lib/send/attachments';
 import { installHapticsDriver } from '@/lib/view/haptics';
 import { openModalLayer } from '@/lib/view/modal-layers';
 import { createActMounter } from '@/test-support/act-mount';
+import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { stubGlobal } from '@/test-support/global-patch';
-import { CODE, FOLDER_CODE, kernelBench, secretFile, settle } from '@/test-support/kernel-bench';
+import { CODE, FOLDER_CODE, kernelBench, secretFile, settle, type KernelBench } from '@/test-support/kernel-bench';
+import { keepMessage } from '@/test-support/kernel-kept-bench';
 
 import KernelPage from './composer-kernel-page';
 import { CodeEntry } from './kernel/kernel-code-entry';
@@ -24,13 +27,14 @@ beforeAll(async () => {
 afterEach(() => mounter.unmountAll());
 afterAll(() => releaseHappyDomIfRegistered());
 
-async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null) {
+async function page(attached: readonly string[] = [], folderCode?: string, zone: HTMLElement | null = null, keep: ((bench: Pick<KernelBench, 'gateway' | 'vault'>) => Promise<unknown>) | null = null) {
   const bench = await kernelBench();
   const maker = bench.another();
   await maker.create(CODE, 'alphanumeric');
   await maker.library.add(secretFile({ name: 'plage.jpg', mimeType: 'image/jpeg', text: 'sable' }));
   await maker.library.add(secretFile({ name: 'mer.jpg', mimeType: 'image/jpeg', text: 'vague' }));
   await maker.library.add(secretFile({ name: 'page.html', mimeType: 'text/html', text: '<script>' }));
+  await keep?.({ gateway: bench.gateway, vault: maker });
   if (folderCode !== undefined) await maker.setOwnCode(folderCode, 'DOCUMENT');
   await maker.leave();
   let heard = (): void => undefined;
@@ -46,6 +50,7 @@ async function page(attached: readonly string[] = [], folderCode?: string, zone:
         sendPasswordLink={async () => true}
         attached={attached}
         zone={zone}
+        linkReader={{ card: async () => ({ state: 'shown', title: 'Léa Martin', excerpt: 'Au port', picture: null, ends: null }), picture: async () => null }}
         onJoin={(files, markOf) => void Promise.all(files.map(async (file) => ({ name: file.name, type: file.type, text: await file.text(), mark: markOf(file) }))).then((list) => joined.push(...list))}
         onLeave={(key) => void seen.left.push(key)}
         onExit={() => void (seen.exits += 1)}
@@ -80,6 +85,16 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     expect(s.host.textContent).not.toMatch(/plage|mer\.jpg|\b[23]\b/);
   });
 
+  test('le coffre, fermé au-dessus du code, s’ouvre sur ce qu’on choisit sans rien retenir (#26437)', async () => {
+    const s = await page();
+    const door = (): string | undefined => s.host.querySelector<HTMLElement>('[data-kernel-vault]')?.dataset.kernelVault;
+    await s.until('le coffre fermé', () => door() === 'closed');
+    await s.open();
+    await s.until('une pièce', () => s.host.querySelector(tile('plage.jpg')) !== null);
+    expect(door()).toBe('opening');
+    await s.until('la porte s’est effacée', () => door() === undefined);
+  });
+
   test('on choisit, l’avertissement précède « Joindre », et chaque pièce porte sa source et son interdit de disque', async () => {
     const s = await page();
     await s.open();
@@ -106,6 +121,42 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
       ['mer.jpg', 'image/jpeg', 'vague', true, true],
     ]);
     expect(s.host.querySelector('[data-kernel-export]')).toBeNull();
+  });
+
+  test('un lien gardé se lit ici : il ne s’ouvre pas, ne se joint pas, ne se retire pas (#26059)', async () => {
+    const { FakeIntersectionObserver, emitAll } = createFakeIntersectionObservers();
+    const restore = stubGlobal(globalThis, 'IntersectionObserver', FakeIntersectionObserver);
+    try {
+      const s = await page([], undefined, null, ({ vault }) => vault.library.add(kernelLink({ kind: 'post', id: 'p1', type: 'POST' }, 'titre gardé')));
+      await s.open();
+      await s.press('[data-kernel-tab="PUBLICATIONS"]');
+      await s.until('sa carte', () => s.host.querySelector('[data-kernel-link]') !== null);
+      await act(async () => emitAll(1));
+      await s.until('sa carte, lue', () => s.host.querySelector('[data-kernel-link="shown"]') !== null);
+      const card = s.host.querySelector('[data-kernel-link="shown"]');
+      expect([card?.tagName, card?.textContent?.includes('Léa Martin')]).toEqual(['DIV', true]);
+      await s.press('[data-kernel-link="shown"]');
+      expect(s.host.querySelector('[data-kernel-export]')).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  test('un message gardé se lit ici sans se joindre ni se supprimer, et on revient au choix en cours (#26081)', async () => {
+    const s = await page([], undefined, null, async (kernel) => {
+      await keepMessage(kernel, { text: { content: 'Hello', language: 'en', translations: [] } });
+      await keepMessage(kernel, {}, [], 9);
+    });
+    await s.open();
+    await s.press('[data-kernel-tab="CONVERSATIONS"]');
+    await s.until('les deux lignes', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    expect([...s.host.querySelectorAll('[data-kernel-entry]')].map(({ tagName }) => tagName)).toEqual(['BUTTON', 'DIV']);
+    await s.press('[data-kernel-entry]');
+    await s.until('le message', () => s.host.querySelector('[data-kernel-kept-text]')?.textContent === 'Hello');
+    expect(s.host.querySelector('[data-kernel-action="delete-shown"], [data-kernel-export]')).toBeNull();
+    await s.press('[data-kernel-action="close-viewer"]');
+    await s.until('la liste', () => s.host.querySelectorAll('[data-kernel-entry]').length === 2);
+    expect(document.activeElement).toBe(s.host.querySelector('[data-kernel-pick]'));
   });
 
   test('le pavé ne compte que ses propres frappes, et prend le focus en paraissant', async () => {
@@ -255,7 +306,7 @@ describe('l’onglet My Kernel du panneau d’ajout (#24421)', () => {
     await s.until('les vignettes', () => s.host.querySelector(tile('plage.jpg')) !== null);
     await act(async () => s.session.leftover.put([{ id: 'm2', name: 'mer.mp4', category: 'IMAGE', read: async () => 'offline' }]));
     const notice = s.host.querySelector('[data-kernel-leftover]');
-    expect(notice?.textContent).toContain('1 média n’a pas été gardé');
+    expect(notice?.textContent).toContain('1 élément n’a pas été gardé');
     expect(notice?.querySelector('span')?.className).toContain('basis-full');
   });
 

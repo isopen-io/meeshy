@@ -7,7 +7,7 @@
 }
 
 .kernel-keys {
-  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - 236px) / 4.6), 88px);
+  --key: clamp(44px, min((100cqi - 48px) / 3.6, (var(--kernel-room, 100dvh) - var(--kernel-chrome, 236px) - var(--kernel-vault, 0px)) / 4.6), 88px);
   display: grid;
   grid-template-columns: repeat(3, var(--key));
   gap: calc(var(--key) * 0.2) calc(var(--key) * 0.3);
@@ -54,6 +54,72 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Le coffre (#26437) prend ce que des touches confortables lui laissent, entre 44 et 120 px ; en dessous il disparaît, jamais
+   le pavé. `--kernel-chrome` : tout ce qui n'est ni touche ni coffre ; il grandit avec le texte. */
+.kernel-gate {
+  --spare: calc(var(--kernel-room, 100dvh) - var(--kernel-chrome, max(236px, 14.75rem)) - var(--kernel-key-kept, 60px) * 4.6);
+  --kernel-vault: max(0px, min(120px, var(--spare), (var(--spare) - 44px) * 999));
+  padding-block: var(--kernel-gate-air, 1.5rem);
+}
+
+/* Une surface étroite : moins d'air, et des touches qui descendent à leur cible tactile avant que le coffre ne disparaisse. */
+.kernel-keep .kernel-gate,
+[data-kernel-page] .kernel-gate {
+  --kernel-chrome: 10.25rem;
+  --kernel-key-kept: 44px;
+  --kernel-gate-air: 0.25rem 0.5rem;
+}
+
+/* « Ajouter au Kernel » (#26100) : le code d'abord, ce qu'on ajoute dessous. La liste cède sa place la première et défile
+   seule ; sa dernière ligne, coupée, dit qu'il en reste. */
+.kernel-keep {
+  --line: 3rem;
+  --shown: 1.6;
+  --list: calc(min(var(--lines), var(--shown)) * var(--line) + 1.25rem);
+  --kernel-room: calc(min(90dvh, 100dvh - 2rem) - 4.75rem - var(--list));
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.kernel-keep-stage {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* L'anneau d'une touche s'échappe sous la dernière rangée : sa place, sinon la scène défilerait pour lui seul. */
+.kernel-keep .kernel-keys {
+  margin-bottom: calc(var(--key) * 0.21 - 0.5rem);
+}
+
+.kernel-keep-list {
+  display: flex;
+  flex: 0 1000 auto;
+  flex-direction: column;
+  min-height: calc(min(var(--lines), 1.1) * var(--line) + 1.25rem);
+}
+
+.kernel-keep-lines {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.kernel-keep-line {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--line);
+}
+
+@media (max-height: 40em) {
+  .kernel-keep {
+    --shown: 1.2;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

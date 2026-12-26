@@ -16,6 +16,8 @@ struct KernelEntryGrid: View {
     let selection: KernelSelection
     let onTouch: (KernelEntry) -> Void
     let onHold: (KernelEntry) -> Void
+    /// Une tuile paraît : ce qui manque à une vidéo ancienne se lit alors.
+    var onShown: @MainActor (KernelEntry) async -> Void = { _ in }
     var onReachEnd: () -> Void = {}
 
     var body: some View {
@@ -23,11 +25,11 @@ struct KernelEntryGrid: View {
             ForEach(entries) { entry in
                 KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
                     .contentShape(Rectangle())
-                    .modifier(OpensCard { onTouch(entry) })
-                    .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+                    .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
                     .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
+                    .task { await onShown(entry) }
             }
         }
         .padding(.horizontal, KernelTileGrid.margin)
@@ -50,9 +52,11 @@ struct KernelEntryList: View {
             HStack(spacing: MeeshySpacing.sm) {
                 line(entry)
                 if !selection.isActive, entry.manifest.mimeType.hasPrefix("audio/") {
-                    KernelSoundButton { try await sound(of: entry, progress: $0) }
+                    KernelSoundButton(mimeType: entry.manifest.mimeType) { try await sound(of: entry, progress: $0) }
                 }
             }
+            .listRowBackground(Color.clear)
+            .task { await model.readShown(entry) }
             .swipeActions(allowsFullSwipe: false) {
                 Button(role: .destructive) { pendingDelete = entry } label: {
                     Label(KernelHomeCopy.delete, systemImage: "trash")
@@ -60,6 +64,7 @@ struct KernelEntryList: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
         .alert(KernelHomeCopy.deleteQuestion(1),
                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button(KernelHomeCopy.delete, role: .destructive) {
@@ -84,8 +89,7 @@ struct KernelEntryList: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .modifier(OpensCard { onTouch(entry) })
-        .onLongPressGesture(minimumDuration: 0.35) { onHold(entry) }
+        .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
@@ -96,7 +100,7 @@ struct KernelEntryList: View {
     private func sound(of entry: KernelEntry, progress: @escaping @MainActor (Double) -> Void) async throws -> Data {
         do {
             let content = try await model.content(of: entry, progress: progress)
-            await model.readMissingDuration(of: entry, from: content)
+            await model.readMissing(of: entry, from: content)
             return content
         } catch {
             if !Task.isCancelled { model.handle(error) }
@@ -220,7 +224,17 @@ struct KernelSelectionBar: View {
             MeeshyButton(KernelHomeCopy.cancel, kind: .text, action: onCancel)
             Spacer(minLength: 0)
             if !sends {
-                Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                // Sans la place de la phrase, elle se dit plus petite, puis le nombre seul : elle se coupait sur trois lignes.
+                ViewThatFits(in: .horizontal) {
+                    Text(KernelHomeCopy.selected(count)).font(.subheadline.weight(.semibold))
+                    Text(KernelHomeCopy.selected(count)).font(.caption.weight(.semibold))
+                    Text(LocalizedNumber.exact(count)).font(.subheadline.weight(.semibold))
+                }
+                .layoutPriority(1)
+                .lineLimit(1)
+                .monospacedDigit()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(KernelHomeCopy.selected(count))
                 Spacer(minLength: 0)
             }
             if sends {
@@ -232,8 +246,8 @@ struct KernelSelectionBar: View {
                     MeeshyGlassButton(systemImage: "square.and.arrow.up", label: KernelExportCopy.export, size: .s44, tone: .theme, action: onExport)
                         .disabled(count == 0)
                 }
-                MeeshyButton(KernelHomeCopy.delete, kind: .danger, disabledReason: count == 0 ? KernelHomeCopy.selectFirst : nil,
-                             action: { confirmsDelete = true })
+                // Deux disques : à côté d'un bouton écrit, « n sélectionnés » ne tenait sur aucun iPhone.
+                MeeshyGlassButton(systemImage: "trash", label: KernelHomeCopy.delete, kind: .destructive, size: .s44, action: { confirmsDelete = true })
                     .disabled(count == 0)
             }
         }

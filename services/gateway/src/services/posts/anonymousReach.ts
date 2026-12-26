@@ -1,9 +1,10 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { incrementPostCounters, writePostCounters } from './postCounters';
-import { readServableToAnonymous, type AnonymousPostBatchPrisma } from '../../routes/posts/anonymousPostGate';
+import { readServableToAnonymous, type AnonymousPostBatchPrisma } from './anonymousPostGate';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { errorIdentity } from '../../utils/error-identity';
 import { isExitOfCountedOpen, noteCountedOpen, sharedViewOpenLedger, type ViewOpenLedger } from './viewOpenLedger';
+import { readerViewId } from './readerView';
 import { viewBreakdowns, viewProvenanceRow, type ViewContext } from './viewProvenance';
 import { creditOpens } from './contentOpens';
 
@@ -99,6 +100,7 @@ async function openOnce(
   try {
     await prisma.anonymousPostOpen.create({
       data: {
+        id: readerViewId('AnonymousPostOpen', postId, readerKey),
         postId,
         sessionKey: readerKey,
         ...(durationMs !== undefined ? { durationMs } : {}),

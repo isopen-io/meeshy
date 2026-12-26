@@ -14,7 +14,7 @@ import { bytesOf, decodeBase64Url, encodeBase64Url, sameBytes, utf8, type Bytes 
 import { withKey } from './kernel-code-door';
 import { KernelCryptoError, openKey, openText, sealKey, sealText } from './kernel-crypto';
 import type { KernelDepositBox } from './kernel-deposit-box';
-import type { KernelCategory } from './kernel-wire';
+import type { KernelFolder } from './kernel-wire';
 
 /**
  * Les octets de l'ajout sans code (#25160), miroir de `KernelCrypto+Deposit` d'iOS. Les AAD sont celles de
@@ -25,7 +25,7 @@ export type KernelDepositVault = { readonly vaultId: string; readonly epoch: num
 /** Une clé de dépôt PROUVÉE : seul qui connaît le code a pu sceller sa clé privée sous la clé du dossier. */
 export type KernelProvenDepositKey = {
   readonly vault: KernelDepositVault;
-  readonly folder: KernelCategory;
+  readonly folder: KernelFolder;
   readonly keyId: string;
   /** Recalculée ici, jamais telle que servie. */
   readonly publicKey: string;
@@ -33,9 +33,9 @@ export type KernelProvenDepositKey = {
 };
 
 /** Une DEK scellée pour la clé publique d'un dossier, et le coffre pour qui elle l'est. */
-export type KernelDepositSeal = KernelDepositVault & { readonly folder: KernelCategory; readonly keyId: string; readonly value: string };
+export type KernelDepositSeal = KernelDepositVault & { readonly folder: KernelFolder; readonly keyId: string; readonly value: string };
 
-export type KernelFolderPair = KernelDepositPair & { readonly folder: KernelCategory };
+export type KernelFolderPair = KernelDepositPair & { readonly folder: KernelFolder };
 
 const INFO = utf8(KERNEL_DEPOSIT_INFO);
 const VAULT_ID = /^[a-f0-9]{24}$/;
@@ -66,7 +66,7 @@ export async function proveDepositPair(box: KernelDepositBox, pair: KernelFolder
 }
 
 /** Une paire neuve, qui a déjà passé la preuve : une paire qui la raterait ne part jamais. */
-export async function generateDepositPair(box: KernelDepositBox, folder: KernelCategory, vault: KernelDepositVault, folderKey: Bytes): Promise<{ readonly pair: KernelFolderPair; readonly key: KernelProvenDepositKey }> {
+export async function generateDepositPair(box: KernelDepositBox, folder: KernelFolder, vault: KernelDepositVault, folderKey: Bytes): Promise<{ readonly pair: KernelFolderPair; readonly key: KernelProvenDepositKey }> {
   const fresh = box.generateKeyPair();
   const keyId = await depositKeyIdOf(fresh.publicKey);
   const pair = {
@@ -82,7 +82,7 @@ export async function generateDepositPair(box: KernelDepositBox, folder: KernelC
 export async function sealDek(
   box: KernelDepositBox,
   dek: Bytes,
-  { vault, folder, publicKey, clientItemId }: { readonly vault: KernelDepositVault; readonly folder: KernelCategory; readonly publicKey: string; readonly clientItemId: string },
+  { vault, folder, publicKey, clientItemId }: { readonly vault: KernelDepositVault; readonly folder: KernelFolder; readonly publicKey: string; readonly clientItemId: string },
 ): Promise<KernelDepositSeal> {
   const key = decoded(publicKey);
   const keyId = await depositKeyIdOf(key);
