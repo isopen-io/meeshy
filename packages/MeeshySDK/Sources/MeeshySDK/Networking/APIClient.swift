@@ -399,6 +399,7 @@ public final class APIClient: APIClientProviding, @unchecked Sendable {
             throw MeeshyError.server(statusCode: 0, message: "Aucune donnee recue")
         }
         guard (200...299).contains(statusCode) else {
+            if APIGatewayAbsence.isAnswered(statusCode: statusCode, data: data) { throw MeeshyError.network(.serverUnreachable) }
             let errBody = try? decoder.decode(APIErrorBody.self, from: data)
             let message = errBody?.message ?? errBody?.error
             switch statusCode {

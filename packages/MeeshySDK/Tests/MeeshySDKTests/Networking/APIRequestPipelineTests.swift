@@ -164,15 +164,14 @@ final class APIRequestPipelineTests: XCTestCase {
     func test_classify_structuredRejection_saysWhetherTheGatewayEnvelopeServedIt() {
         let served = #"{"success":false,"error":"Introuvable","code":"CONVERSATION_NOT_FOUND"}"#
         let foreign = #"{"error":"Introuvable","code":"CONVERSATION_NOT_FOUND"}"#
-        let html = "<html>404 page not found</html>"
 
-        let verdicts = [served, foreign, html].map { body -> Bool? in
+        let verdicts = [served, foreign].map { body -> Bool? in
             guard case MeeshyError.rejected(let rejection)? = thrown(classify(status: 404, body: body, rejection: .structured))
             else { return nil }
             return rejection.isGatewayEnvelope
         }
 
-        XCTAssertEqual(verdicts, [true, false, false])
+        XCTAssertEqual(verdicts, [true, false])
     }
 
     func test_gatewayRefusal_requiresTheEnvelopeAndACode() {
@@ -351,6 +350,8 @@ final class APIRequestPipelineTests: XCTestCase {
         let bare = APIRefreshedVerdict.classify(statusCode: 500, data: Data(), decoder: decoder)
         guard case .thrown(let second) = bare else { return XCTFail("attendu .thrown") }
         XCTAssertEqual(serverParts(second)?.message, "Erreur après rafraichissement")
+        let absent = APIRefreshedVerdict.classify(statusCode: 404, data: Data("404 page not found".utf8), decoder: decoder)
+        guard case .thrown(.network(.serverUnreachable)) = absent else { return XCTFail("attendu .serverUnreachable") }
     }
 
     // MARK: - APIFailureMapping
@@ -397,12 +398,28 @@ final class APIRequestPipelineTests: XCTestCase {
         XCTAssertEqual(typed.rejectionPolicy, .structured)
     }
 
-    func test_classify_structured404_fromAnIntermediary_carriesNoCode() {
-        guard case MeeshyError.rejected(let rejection)? = thrown(classify(status: 404, body: "404 page not found", rejection: .structured)) else {
-            return XCTFail("attendu .rejected")
+    /// #26629 — la passerelle signe tous ses refus en JSON. Un 404 ou un 503 en
+    /// texte vient du proxy qui ne la trouve plus, le temps d'un redémarrage.
+    func test_classify_anAnswerTheGatewayDidNotSign_saysTheServerIsUnreachable() {
+        for policy in [MeeshyEndpointRejectionPolicy.opaque, .structured] {
+            for (status, body) in [(404, "404 page not found"), (404, ""), (404, "<html>404</html>"), (503, "no available server")] {
+                guard case MeeshyError.network(.serverUnreachable)? = thrown(classify(status: status, body: body, rejection: policy)) else {
+                    XCTFail("attendu .serverUnreachable pour \(status) « \(body) » (\(policy))")
+                    continue
+                }
+            }
         }
-        XCTAssertEqual(rejection.statusCode, 404)
-        XCTAssertNil(rejection.code, "un 404 de Traefik ne porte aucun code de la passerelle")
+    }
+
+    /// Une route inconnue de la passerelle reste son verdict : elle est signée.
+    func test_classify_theGatewaysOwnUnknownRoute_staysA404() {
+        let body = #"{"message":"Route GET:/x not found","error":"Not Found","statusCode":404}"#
+        XCTAssertEqual(serverParts(thrown(classify(status: 404, body: body)))?.status, 404)
+    }
+
+    /// Un proxy qui juge un corps trop lourd le rejugera : ce refus reste définitif.
+    func test_classify_anotherUnsignedRefusal_keepsItsStatus() {
+        XCTAssertEqual(serverParts(thrown(classify(status: 413, body: "Request Entity Too Large")))?.status, 413)
     }
 
     func test_classify_structured404_fromTheGateway_carriesItsCode() {

@@ -520,6 +520,10 @@ public actor TusUploadManager {
                 await store.delete(checkpointKey: checkpointKey)
                 throw TusResumeRetriableError()
 
+            case 503 where APIGatewayAbsence.isAnswered(statusCode: 503, data: responseData):
+                // Le point de reprise reste : la passerelle revenue garde sa session.
+                throw MeeshyError.network(.serverUnreachable)
+
             default:
                 if let refusal = TusFinalRefusal(statusCode: patchHttp.statusCode, body: responseData) {
                     await store.delete(checkpointKey: checkpointKey)
@@ -612,6 +616,12 @@ public actor TusUploadManager {
         if let http = createResponse as? HTTPURLResponse,
            let refusal = GuestAttachmentRefusal(statusCode: http.statusCode, body: createBody) {
             throw refusal
+        }
+        // #26629 — ouvrir une session ne cherche rien : un 404 ou un 503 en texte
+        // dit que la passerelle est absente, et ne compte aucun essai.
+        if let http = createResponse as? HTTPURLResponse,
+           APIGatewayAbsence.isAnswered(statusCode: http.statusCode, data: createBody) {
+            throw MeeshyError.network(.serverUnreachable)
         }
         guard let httpResponse = createResponse as? HTTPURLResponse,
               httpResponse.statusCode == 201,
