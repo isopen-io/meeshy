@@ -186,6 +186,18 @@ struct RiverContactCards: Equatable {
     }
 }
 
+extension RiverBubbleContent {
+    /// CE QUE LE LECTEUR D'ÉCRAN DIT DU MESSAGE — jamais plus que ce que la bulle montre : un message voilé se nomme par sa
+    /// protection et ne se dit pas, comme dans le Fil et le Focal.
+    var spokenBody: String {
+        if let viewOnceChip { return ViewOnceChip.accessibilityLabel(for: viewOnceChip) }
+        if protection.requiresVeil {
+            return MessageProtectionChrome.accessibilityLabels(for: protection).joined(separator: ", ")
+        }
+        return text
+    }
+}
+
 /// Ce qu'une tête de groupe montre de sa voix, au-delà du nom (R-5) : la
 /// pastille devient un vrai avatar (présence, cercle de story), et le nom
 /// devient ACTIVABLE — profil pour un compte, fiche d'information pour un
