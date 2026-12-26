@@ -24,7 +24,8 @@ export type AssistantFailure = 'budget-reached' | 'declined' | 'llm-unavailable'
 
 export type AssistantReply =
   | { readonly ok: true; readonly text: string; readonly model: string }
-  | { readonly ok: false; readonly reason: AssistantFailure };
+  /** `cause` nomme l'erreur pour le journal : jamais son texte, qui peut citer l'échange. */
+  | { readonly ok: false; readonly reason: AssistantFailure; readonly cause: string };
 
 const TONES: Record<AgentTone, string> = {
   friendly: 'warm and friendly',
@@ -82,16 +83,22 @@ const failureOf = (error: unknown): AssistantFailure => {
   return 'llm-unavailable';
 };
 
-export async function answerPrivately(llm: LlmProvider, request: AssistantRequest): Promise<AssistantReply> {
+const causeOf = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unknown';
+  return 'status' in error && typeof error.status === 'number' ? `${error.name} ${error.status}` : error.name;
+};
+
+export async function answerPrivately(llm: LlmProvider, request: AssistantRequest, signal?: AbortSignal): Promise<AssistantReply> {
   try {
     const response = await llm.chat({
       systemPrompt: assistantSystemPrompt(request),
       messages: request.turns.map((turn) => ({ role: turn.role, content: turn.text })),
       maxTokens: LENGTHS[request.settings.length].maxTokens,
+      ...(signal ? { signal } : {}),
     });
     const text = response.content.trim();
-    return text ? { ok: true, text, model: response.model } : { ok: false, reason: 'llm-unavailable' };
+    return text ? { ok: true, text, model: response.model } : { ok: false, reason: 'llm-unavailable', cause: 'empty' };
   } catch (error) {
-    return { ok: false, reason: failureOf(error) };
+    return { ok: false, reason: failureOf(error), cause: causeOf(error) };
   }
 }

@@ -11,9 +11,10 @@ import { slidingWindowLimiter } from './internal-auth';
  * (`installInternalGuard`, posée sur l'instance racine).
  *
  * UN fournisseur, jamais de secours : basculer sur l'autre enverrait le texte à un second
- * sous-traitant, que la personne n'a pas accepté.
+ * sous-traitant, que la personne n'a pas accepté. La passerelle nomme celui de l'accord, et un
+ * autre ne reçoit rien. Quand elle raccroche, l'appel au modèle s'arrête.
  *
- * 200 `{ text, model }` ; 400 échange invalide ; 422 `declined` ; 429 `rate-limited` ;
+ * 200 `{ text, model }` ; 400 échange invalide ; 409 `provider-changed` ; 422 `declined` ; 429 `rate-limited` ;
  * 503 `not-configured` | `budget-reached` | `llm-unavailable`. Le texte n'est jamais journalisé.
  */
 export const ASSISTANT_RATE_LIMIT = { max: 300, windowMs: 60_000 } as const;
@@ -35,6 +36,7 @@ const bodySchema = z.strictObject({
   settings: AgentSettingsSchema,
   language: z.string().min(2).max(16),
   minor: z.boolean(),
+  provider: z.enum(['openai', 'anthropic']),
 });
 
 const STATUS: Record<AssistantFailure, number> = {
@@ -63,10 +65,17 @@ export async function assistantRoutes(
     const parsed = bodySchema.safeParse(req.body);
     if (!parsed.success) return reply.status(400).send({ success: false, message: 'invalid-payload' });
 
+    const { provider, ...exchange } = parsed.data;
+    if (provider !== assistant.provider) return reply.status(409).send({ success: false, message: 'provider-changed' });
+
+    const abandoned = new AbortController();
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) abandoned.abort();
+    });
     const startedAt = Date.now();
-    const result = await answerPrivately(assistant.llm, { ...parsed.data, today: new Date().toISOString().slice(0, 10) });
+    const result = await answerPrivately(assistant.llm, { ...exchange, today: new Date().toISOString().slice(0, 10) }, abandoned.signal);
     req.log.info(
-      { provider: assistant.provider, model: assistant.model, durationMs: Date.now() - startedAt, outcome: result.ok ? 'answered' : result.reason },
+      { provider: assistant.provider, model: assistant.model, durationMs: Date.now() - startedAt, outcome: result.ok ? 'answered' : result.reason, ...(result.ok ? {} : { cause: result.cause }) },
       '[Assistant] reply',
     );
 

@@ -46,10 +46,12 @@ export function createOpenAiProvider(config: LlmProviderConfig): LlmProvider {
   const client = new OpenAI({
     apiKey: config.apiKey,
     baseURL: config.baseUrl,
+    maxRetries: 0,
   });
 
   return {
     name: 'openai',
+    model: config.model,
 
     async chat(params: LlmChatParams): Promise<LlmChatResponse> {
       const startTime = Date.now();
@@ -78,7 +80,7 @@ export function createOpenAiProvider(config: LlmProviderConfig): LlmProvider {
           tools,
           temperature,
           max_output_tokens: maxTokens,
-        });
+        }, { signal: params.signal });
 
         const content = extractResponsesContent(response.output ?? []);
         const citations = extractCitations(response.output ?? []);
@@ -108,7 +110,7 @@ export function createOpenAiProvider(config: LlmProviderConfig): LlmProvider {
         messages,
         temperature,
         max_tokens: maxTokens,
-      });
+      }, { signal: params.signal });
 
       const choice = response.choices[0];
 

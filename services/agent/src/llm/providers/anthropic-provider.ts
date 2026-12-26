@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { LlmRefusalError, type LlmProvider, type LlmChatParams, type LlmChatResponse, type LlmCitation, type LlmProviderConfig, type LlmTool } from '../types';
+import { LlmBilledError, LlmRefusalError, type LlmProvider, type LlmChatParams, type LlmChatResponse, type LlmCitation, type LlmProviderConfig, type LlmTool } from '../types';
 
 const WEB_SEARCH_TOOL_TYPE = 'web_search_20250305';
 const WEB_SEARCH_MAX_USES: Record<NonNullable<LlmTool['search_context_size']>, number> = {
@@ -69,9 +69,10 @@ function extractCitations(blocks: readonly ContentBlock[]): LlmCitation[] {
 export function createAnthropicProvider(config: LlmProviderConfig): LlmProvider {
   return {
     name: 'anthropic',
+    model: config.model,
 
     async chat(params: LlmChatParams): Promise<LlmChatResponse> {
-      const client = new Anthropic({ apiKey: config.apiKey });
+      const client = new Anthropic({ apiKey: config.apiKey, maxRetries: 0 });
       const startTime = Date.now();
 
       const messages = params.messages
@@ -93,26 +94,24 @@ export function createAnthropicProvider(config: LlmProviderConfig): LlmProvider 
         ...(params.systemPrompt ? { system: params.systemPrompt } : {}),
         ...(effort ? { output_config: { effort: 'low' as const } } : {}),
         ...(tools ? { tools } : {}),
-      });
+      }, { signal: params.signal });
 
-      if (response.stop_reason === 'refusal') throw new LlmRefusalError();
+      const usage = { inputTokens: response.usage?.input_tokens ?? 0, outputTokens: response.usage?.output_tokens ?? 0 };
+      const billed = { usage, model: response.model ?? config.model };
+      if (response.stop_reason === 'refusal') throw new LlmRefusalError(undefined, billed);
       if (response.stop_reason === 'pause_turn') {
-        throw new Error('Anthropic web search paused (pause_turn): no final answer to serve');
+        throw new LlmBilledError('Anthropic web search paused (pause_turn): no final answer to serve', billed);
       }
 
       const content: readonly ContentBlock[] = response.content ?? [];
       const blocks = tools ? answerBlocks(content) : content.filter((block) => block.type === 'text');
       const text = answerText(blocks);
-      if (!text) throw new Error(`Anthropic returned no text (stop_reason: ${response.stop_reason ?? 'unknown'})`);
+      if (!text) throw new LlmBilledError(`Anthropic returned no text (stop_reason: ${response.stop_reason ?? 'unknown'})`, billed);
       const citations = tools ? extractCitations(blocks) : [];
 
       return {
         content: text,
-        usage: {
-          inputTokens: response.usage?.input_tokens ?? 0,
-          outputTokens: response.usage?.output_tokens ?? 0,
-        },
-        model: response.model ?? config.model,
+        ...billed,
         latencyMs: Date.now() - startTime,
         ...(citations.length > 0 ? { citations } : {}),
       };

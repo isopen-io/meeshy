@@ -11,6 +11,7 @@ const body = {
   settings: AGENT_SETTINGS_DEFAULTS,
   language: 'fr',
   minor: false,
+  provider: 'anthropic',
 };
 
 function assistantWith(chat: (params: LlmChatParams) => Promise<unknown>, provider: 'openai' | 'anthropic' = 'anthropic') {
@@ -111,5 +112,49 @@ describe('GET /api/agent/assistant/status', () => {
     };
     expect(await read(assistantWith(answers).current)).toEqual({ ready: true, provider: 'anthropic' });
     expect(await read(null)).toEqual({ ready: false, provider: null });
+  });
+
+  it('un autre fournisseur que celui que la personne a accepté : rien ne part', async () => {
+    const { current, spy } = assistantWith(answers, 'openai');
+    const response = await post(current);
+    expect([response.statusCode, response.json().message]).toEqual([409, 'provider-changed']);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('la passerelle n’attend plus : l’appel au modèle s’arrête', async () => {
+    let stopped: () => void = () => undefined;
+    const wasStopped = new Promise<void>((resolve) => { stopped = resolve; });
+    let started: () => void = () => undefined;
+    const hasStarted = new Promise<void>((resolve) => { started = resolve; });
+    const { current } = assistantWith(({ signal }) => new Promise((_resolve, reject) => {
+      started();
+      signal!.addEventListener('abort', () => { stopped(); reject(new Error('aborted')); });
+    }));
+    const app = Fastify();
+    await app.register((instance) => assistantRoutes(instance, () => current));
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    const caller = new AbortController();
+    const asked = fetch(`${address}${URL}`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: caller.signal,
+    }).catch(() => null);
+    await hasStarted;
+    caller.abort();
+    await wasStopped;
+    await asked;
+    await app.close();
+  });
+
+  it('une panne se journalise par son nom et son code, jamais par son texte', async () => {
+    const lines: string[] = [];
+    const app = Fastify({ logger: { level: 'info', stream: { write: (line: string) => { lines.push(line); } } } });
+    const failure = Object.assign(new Error('400 le texte secret de la personne'), { name: 'BadRequestError', status: 400 });
+    const { current } = assistantWith(async () => { throw failure; });
+    await app.register((instance) => assistantRoutes(instance, () => current));
+    await app.inject({ method: 'POST', url: URL, payload: body });
+    await app.close();
+    const logged = lines.join('');
+    expect(logged).toContain('BadRequestError 400');
+    expect(logged).not.toContain('secret');
+    expect(logged).not.toContain('jambo');
   });
 });
