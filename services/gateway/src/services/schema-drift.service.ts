@@ -448,11 +448,19 @@ const MARQUE = 'schema-drift:last-run';
 
 export type SondeDeTypage = { arreter(): void };
 
+/** Le délai dépassé est celui de `maxTimeMS` : la collection est trop grosse, la relire tout de suite le dépasserait encore. */
+const DELAI_DEPASSE = 'MaxTimeMSExpired';
+
+const collectionsAReprendre = ({ collectionsNonSondees }: RapportDeTypage): ReadonlySet<string> =>
+  new Set(collectionsNonSondees.filter(({ raison }) => !raison.includes(DELAI_DEPASSE)).map(({ collection }) => collection));
+
 /**
  * Démarre la sonde : une passe toutes les 12 h, la première cinq minutes après
  * le démarrage si aucune n'a eu lieu dans les 12 h (#26468). Elle lit toutes les
  * collections : la rejouer à chaque déploiement relisait la base entière au
- * moment où tous les clients se reconnectent.
+ * moment où tous les clients se reconnectent. La période ne court que depuis une
+ * passe allée au bout : ce qu'une panne a empêché de lire, et cela seul, est
+ * repris au regard suivant (#26558).
  *
  * Elle n'est PAS derrière une garde de premier boot. Le dépôt a déjà payé ce
  * piège avec `ensurePostGeoIndex`, restée sous `shouldInitialize()` et donc
@@ -468,17 +476,22 @@ export function demarrerSondeDeTypage(
   options: OptionsDeSonde & { readonly cache: PeriodMarkStore },
 ): SondeDeTypage {
   const journal = options.journal ?? journalParDefaut;
+  const tous = options.modeles ?? datamodelDuClient();
+  const aLire = { modeles: tous };
   const passe = async (): Promise<void> => {
     try {
-      await runOncePerPeriod({
+      const sondee = await runOncePerPeriod({
         store: options.cache,
         key: MARQUE,
         periodSeconds: PERIODE_SECONDES,
         run: async () => {
-          await sonderLeTypage(prisma, options);
-          return true;
+          const rapport = await sonderLeTypage(prisma, { ...options, modeles: aLire.modeles });
+          const aReprendre = collectionsAReprendre(rapport);
+          aLire.modeles = aReprendre.size === 0 ? tous : tous.filter((modele) => aReprendre.has(modele.dbName ?? modele.name));
+          return aReprendre.size === 0;
         },
       });
+      if (!sondee) aLire.modeles = tous;
     } catch (erreur) {
       journal.error('[SchemaDrift] la sonde de typage a ÉCHOUÉ — la base n\'est plus surveillée', erreur);
     }
