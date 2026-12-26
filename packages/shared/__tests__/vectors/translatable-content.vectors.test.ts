@@ -1,0 +1,24 @@
+import type { RequestedTranslation } from '../../utils/translation-display.js';
+import { displayedContentLanguage, isContentVersionMissing, isProtectedFromTranslation, readableVersions } from '../../utils/translatable-content.js';
+import { standingTranslationChoice } from '../../utils/translation-offer.js';
+import { runVectors } from './harness.js';
+
+type ContentVector = {
+  readonly originalLanguage: string | null;
+  readonly translations: Readonly<Record<string, string>>;
+  readonly effectFlags: number;
+  readonly chosen: string | null;
+  readonly requests: readonly RequestedTranslation[];
+  readonly automatic: readonly string[];
+  readonly asked: string;
+};
+
+runVectors('translatable-content', ({ originalLanguage, translations, effectFlags, chosen, requests, automatic, asked }: ContentVector) => {
+  const languages = isProtectedFromTranslation(effectFlags) ? [] : readableVersions(translations);
+  const content = { originalLanguage, languages };
+  return {
+    languages: [...languages].sort(),
+    displayed: displayedContentLanguage({ content, choice: standingTranslationChoice({ content, chosen, requests }), automatic }),
+    missing: isContentVersionMissing(content, asked),
+  };
+});
