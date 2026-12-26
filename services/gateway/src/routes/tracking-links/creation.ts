@@ -33,6 +33,7 @@ import { buildPaginationMeta, validatePagination } from '../../utils/pagination'
 import { SecuritySanitizer } from '../../utils/sanitize';
 import { permissionsService } from '../../services/admin/permissions.service';
 import { resolveLinkSharer } from './link-sharer';
+import { myLinksReachOf } from './my-links-reach';
 import { registerCheckTokenRoute } from './check-token';
 import { registerUpdateRoute } from './update-route';
 import { refuserCibleSecrete } from './secret-target-refusal';
@@ -74,6 +75,16 @@ const REFUS_DE_RATTACHEMENT: MessagesDeRefusDAcces = {
 
 /** Un client qui ne demande pas de page reçoit les mille liens les plus récents d'une conversation, et `hasMore` (#26461). */
 const CONVERSATION_LINKS_PAGE = 1_000;
+
+/** Le schéma partagé, étendu des seuls agrégats de « Mes liens » (#19497) — les autres routes gardent `trackingLinkSchema` tel quel. */
+const myTrackingLinkSchema = {
+  ...trackingLinkSchema,
+  properties: {
+    ...trackingLinkSchema.properties,
+    dailyClicks: { type: 'array', items: { type: 'integer' }, minItems: 7, maxItems: 7, description: 'Clicks per UTC calendar day, oldest first, last 7 days' },
+    countryCount: { type: 'integer', minimum: 0, description: 'Distinct non-empty countries that clicked, all clicks' },
+  },
+} as const;
 
 const linksPaginationSchema = {
   type: 'object',
@@ -593,7 +604,7 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
               properties: {
                 trackingLinks: {
                   type: 'array',
-                  items: trackingLinkSchema
+                  items: myTrackingLinkSchema
                 }
               }
             },
@@ -633,8 +644,15 @@ export async function registerCreationRoutes(fastify: FastifyInstance) {
         })
       ]);
 
+      const reach = await myLinksReachOf(fastify.prisma, links.map((link) => link.id));
+      const trackingLinks = links.map((link) => ({
+        ...link,
+        dailyClicks: reach.get(link.id)?.dailyClicks ?? [0, 0, 0, 0, 0, 0, 0],
+        countryCount: reach.get(link.id)?.countryCount ?? 0,
+      }));
+
       return sendPaginatedSuccess(reply, {
-        trackingLinks: links
+        trackingLinks
       }, {
         limit,
         offset,
