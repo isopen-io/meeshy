@@ -48,7 +48,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     private var wrappedKeptKey: String?
     private var pairs: [String: KernelDepositPair] = [:]
     private var exports = [KernelGatewayDouble.code: Data((0..<64).map { UInt8($0) }), KernelGatewayDouble.ownCode: Data(repeating: 9, count: 64)]
-    private let ownCodes: Set<KernelCategory>
+    private var ownCodes: Set<KernelCategory>
     private var setting: (requiresCode: Bool, seal: String?, version: Int) = (false, nil, 0)
     private var available = true
     private var alertPosition: Bool?
@@ -181,6 +181,9 @@ final class KernelGatewayDouble: @unchecked Sendable {
         case ("GET", nil, _): return Self.ok(status)
         case ("POST", "setup", _) where steps[3] == "trial": return Self.trial(json["wrappedMasterKey"], folders: json["categories"])
         case ("POST", "code", _) where steps[3] == "trial": return Self.trial(json["wrappedKey"])
+        case ("POST", "code", _) where steps[3] == "finish":
+            if json["mode"] as? String == "INHERITED", let folder = (json["target"] as? String).flatMap(KernelCategory.init(rawValue:)) { ownCodes.remove(folder) }
+            return Self.ok(status)
         case ("POST", "setup", _): return try setUp(steps[3], json)
         case ("POST", "unlock", _): return try unlock(steps[3], json)
         case ("PUT", "alert-position", _):

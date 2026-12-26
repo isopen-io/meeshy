@@ -210,12 +210,12 @@ struct KernelRecentsFeed: View {
             if found.isEmpty {
                 search.nothing(0)
             } else {
-                ScrollView { KernelEntryGrid(entries: found, selection: selection, onTouch: onTouch, onHold: onHold) }
+                ScrollView { KernelEntryGrid(entries: found, selection: selection, onTouch: onTouch, onHold: onHold, onShown: { await model.readShown($0) }) }
             }
         } else {
             ScrollView {
                 KernelEntryGrid(entries: Array(entries.prefix(window)), selection: selection,
-                                onTouch: onTouch, onHold: onHold,
+                                onTouch: onTouch, onHold: onHold, onShown: { await model.readShown($0) },
                                 onReachEnd: { window = KernelFeed.extended(window, total: entries.count) })
             }
         }
@@ -258,7 +258,7 @@ struct KernelCategoryView: View {
                 search.nothing(0)
             } else if category == .image || category == .video {
                 ScrollView {
-                    KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+                    KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold, onShown: { await model.readShown($0) })
                 }
             } else {
                 KernelEntryList(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
