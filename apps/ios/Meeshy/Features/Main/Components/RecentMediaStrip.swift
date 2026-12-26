@@ -381,8 +381,8 @@ struct RecentMediaStrip: View {
                 rankFrames.set(rank, frame: nil)
                 track(asset, shown: false)
             }
-            .accessibilityAction(named: Text(RecentMediaGridBand.moreImagesLabel)) { session.showMoreImages() }
-            .accessibilityAction(named: Text(RecentMediaGridBand.fewerImagesLabel)) { session.showFewerImages() }
+            .accessibilityAction(named: Text(RecentMediaDensityControl.moreImagesLabel)) { session.showMoreImages() }
+            .accessibilityAction(named: Text(RecentMediaDensityControl.fewerImagesLabel)) { session.showFewerImages() }
     }
 
     private static let gridSpace = "recentMedia.grid"
@@ -644,6 +644,7 @@ struct RecentMediaStrip: View {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
                 }
+                .modifier(DiscGlyphScale())
                 .foregroundColor(Color(hex: accentColor))
             }
             .frame(width: size, height: size)
