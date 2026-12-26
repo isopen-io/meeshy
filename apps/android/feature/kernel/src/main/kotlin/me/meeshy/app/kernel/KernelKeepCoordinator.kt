@@ -281,19 +281,30 @@ class KernelKeepCoordinator @Inject constructor(
      * compris sur le nouvel essai déjà offert pour ce message.
      */
     override fun keep(source: KernelKeptSource) {
-        val owner = account.current() ?: return
-        if (!servesKept.value || !preparing.compareAndSet(expect = false, update = true)) return
+        account.current()?.let { start(source, it) }
+    }
+
+    /** `false` : une autre garde lit ses fichiers. */
+    private fun start(source: KernelKeptSource, owner: String): Boolean {
+        if (!servesKept.value) return true
+        if (!preparing.compareAndSet(expect = false, update = true)) return false
         if (links.takesUp(source.message.id, owner, ::present)) {
             preparing.value = false
-            return
+            return true
         }
         val job = appScope.launch {
             val prepared = messages.prepare(source, owner)
-            if (account.current() == owner) links.settle(prepared, owner, ::present) else prepared.discard()
+            if (account.current() == owner) links.settle(prepared, source, owner, { again(source, owner) }, ::present) else prepared.discard()
         }
         preparation = job
         if (account.current() != owner) job.cancel()
         job.invokeOnCompletion { preparing.value = false }
+        return true
+    }
+
+    /** Un message arrêté par une coupure se refige en entier, son portillon relu, quand vient son tour. */
+    private fun again(source: KernelKeptSource, owner: String) {
+        appScope.launch(start = CoroutineStart.UNDISPATCHED) { atItsTurn(owner) { start(source, owner) } }
     }
 
     override fun gesture(): (List<KernelKeepRequest>) -> Unit {
@@ -318,14 +329,18 @@ class KernelKeepCoordinator @Inject constructor(
         if (account.current() != owner && settle(lot)) release(requests)
     }
 
-    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti ou le Kernel fermé, il s'oublie. */
     private suspend fun resume(requests: List<KernelKeepRequest>, owner: String?, fetch: suspend (KernelKeepRequest) -> KernelKeepFetch) {
+        if (!atItsTurn(owner) { prepare(requests, fetch) }) release(requests)
+    }
+
+    /** Un nouvel essai demandé pendant qu'une autre garde lit ses médias attend son tour ; le compte sorti ou le Kernel fermé, il s'oublie. */
+    private suspend fun atItsTurn(owner: String?, start: () -> Boolean): Boolean {
         val asked = closings.value
         while (account.current() == owner && isAvailable.value && closings.value == asked) {
-            if (prepare(requests, fetch)) return
+            if (start()) return true
             combine(preparing, closings) { busy, closed -> !busy || closed != asked }.first { it }
         }
-        release(requests)
+        return false
     }
 
     private fun settle(lot: RefusedLot): Boolean = synchronized(lock) { refusedLots.remove(lot) }

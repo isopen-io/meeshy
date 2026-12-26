@@ -206,14 +206,16 @@ class KernelKeptToasts @Inject constructor(
         },
     )
 
-    override fun unread(reason: KernelKeepRefusal) = refuse(
-        when (reason) {
+    /** Une coupure se réessaie d'un toucher ; le reste se dit sans geste. */
+    override fun unread(reason: KernelKeepRefusal, forget: () -> Unit, retry: (() -> Unit)?) {
+        val message = when (reason) {
             KernelKeepRefusal.TOO_LARGE -> R.string.kernel_kept_tooLarge
             KernelKeepRefusal.DEVICE_MEMORY -> R.string.kernel_keep_device_memory
             KernelKeepRefusal.UNREADABLE -> R.string.kernel_keep_unreadable
             KernelKeepRefusal.UNREACHABLE -> R.string.kernel_keep_offline
-        },
-    )
+        }
+        if (retry == null) refuse(message) else offered.offer(again(context.getString(message)), forget, retry)
+    }
 
     override fun tooLarge() = refuse(R.string.kernel_kept_tooLarge)
 
@@ -223,8 +225,10 @@ class KernelKeptToasts @Inject constructor(
 
     override fun stopped(problem: KernelProblem?, forget: () -> Unit, retry: () -> Unit) {
         val reason = context.getString(problem?.let(::problemRes) ?: R.string.kernel_keep_interrupted)
-        offered.offer(KernelKeepCopy.withAction(reason, context.getString(R.string.kernel_retry)), forget, retry)
+        offered.offer(again(reason), forget, retry)
     }
+
+    private fun again(reason: String): String = KernelKeepCopy.withAction(reason, context.getString(R.string.kernel_retry))
 
     override fun maybeKept(thing: KernelKeptThing, forget: () -> Unit, retry: () -> Unit) =
         offered.offer(context.getString(thing.said(R.string.kernel_kept_maybeKept, R.string.kernel_bookmark_maybeKept)), forget, retry)

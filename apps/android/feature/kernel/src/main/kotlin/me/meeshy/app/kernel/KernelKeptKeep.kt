@@ -15,6 +15,7 @@ import me.meeshy.core.kernel.deposit.KernelDepositPins
 import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.kept.KernelKeptParcel
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
+import me.meeshy.core.kernel.kept.KernelKeptSource
 import me.meeshy.core.kernel.kept.KernelKeptSubject
 import me.meeshy.core.kernel.vault.KernelDepositor
 import me.meeshy.core.kernel.vault.KernelKeepOutcome
@@ -51,8 +52,8 @@ interface KernelKeptAnnouncing {
     /** Un message ne se garde pas : ce que le portillon en dit. */
     fun refused(refusal: KernelKeptRefusal)
 
-    /** Un message dont un fichier ne se lit pas ; rien n'est gardé. */
-    fun unread(reason: KernelKeepRefusal)
+    /** Un message dont un fichier ne se lit pas ; rien n'est gardé. [retry] `null` : le relire échouerait encore. */
+    fun unread(reason: KernelKeepRefusal, forget: () -> Unit = {}, retry: (() -> Unit)? = null)
 
     fun tooLarge()
 
@@ -88,7 +89,8 @@ class KernelKeptKeep @Inject constructor(
         var silenced = false
     }
 
-    private class Waiting(val rank: Long, val owner: String, val parcel: KernelKeptParcel, val askCode: (KernelKeptParcel, String) -> Unit)
+    /** Ce qu'un nouvel essai relancerait. [parcel] `null` : un message qu'une coupure a arrêté avant son brouillon, [again] le refige. */
+    private class Waiting(val rank: Long, val owner: String, val subject: KernelKeptSubject, val parcel: KernelKeptParcel?, val again: () -> Unit)
 
     private val lock = Any()
     private var runs: List<Run> = emptyList()
@@ -107,13 +109,21 @@ class KernelKeptKeep @Inject constructor(
         if (isTakenUp) fresh.draft.discard() else deposit(fresh, owner, askCode)
     }
 
-    /** Un message figé, ses fichiers lus, part ; sinon ce qui l'arrête se dit. */
-    fun settle(prepared: KernelKeptPrepared, owner: String, askCode: (KernelKeptParcel, String) -> Unit) = when (prepared) {
-        is KernelKeptPrepared.Ready -> deposit(prepared.parcel, owner, askCode)
-        is KernelKeptPrepared.Refused -> announcer.refused(prepared.refusal)
-        is KernelKeptPrepared.Unread -> announcer.unread(prepared.reason)
-        KernelKeptPrepared.TooLarge -> announcer.tooLarge()
-        KernelKeptPrepared.Invalid -> announcer.notKept(KernelKeptThing.MESSAGE)
+    /** [source] figé, ses fichiers lus, part ; sinon ce qui l'arrête se dit. [again] refige tout, après une coupure. */
+    fun settle(prepared: KernelKeptPrepared, source: KernelKeptSource, owner: String, again: () -> Unit, askCode: (KernelKeptParcel, String) -> Unit) =
+        when (prepared) {
+            is KernelKeptPrepared.Ready -> deposit(prepared.parcel, owner, askCode)
+            is KernelKeptPrepared.Refused -> announcer.refused(prepared.refusal)
+            is KernelKeptPrepared.Unread -> unread(prepared.reason, source, owner, again)
+            KernelKeptPrepared.TooLarge -> announcer.tooLarge()
+            KernelKeptPrepared.Invalid -> announcer.notKept(KernelKeptThing.MESSAGE)
+        }
+
+    private fun unread(reason: KernelKeepRefusal, source: KernelKeptSource, owner: String, again: () -> Unit) {
+        if (reason != KernelKeepRefusal.UNREACHABLE) return announcer.unread(reason)
+        val message = source.message
+        val subject = KernelKeptSubject.Message(message.id, source.authorName, excerpt = null, message.messageType, categories = emptyList(), thumbnail = null)
+        announcer.unread(reason, wait(owner, subject, parcel = null, again), ::resume)
     }
 
     /** Ce message est-il déjà entre les mains de la garde ? Un échec sans doute, lui, se refige à neuf : le message a pu changer. */
@@ -125,8 +135,9 @@ class KernelKeptKeep @Inject constructor(
             announcer.inProgress(thing)
             return true
         }
-        val held = remove { isIt(it.parcel.subject) }.firstOrNull()?.parcel ?: return false
+        val waited = remove { isIt(it.subject) }.firstOrNull() ?: return false
         if (synchronized(lock) { waiting.isEmpty() }) announcer.retryWithdrawn()
+        val held = waited.parcel ?: return false
         if (held.subject is KernelKeptSubject.Message && !held.draft.mayBeKept) {
             discard(held, owner)
             return false
@@ -208,20 +219,25 @@ class KernelKeptKeep @Inject constructor(
         val thing = KernelKeptThing.of(parcel.subject)
         if (isDoubtful && parcel.draft.isSpent) return announcer.unconfirmed(thing)
         val again = (if (parcel.draft.isSpent) recomposed(parcel.subject, owner) else parcel) ?: return announcer.notKept(thing)
+        val giveUp = wait(owner, again.subject, again) { deposit(again, owner, askCode) }
+        if (isDoubtful) announcer.maybeKept(thing, giveUp, ::resume) else announcer.stopped(problem, giveUp, ::resume)
+    }
+
+    /** Garde ce qu'un nouvel essai relancera, et rend de quoi y renoncer, avec tout ce qui attendait déjà. */
+    private fun wait(owner: String, subject: KernelKeptSubject, parcel: KernelKeptParcel?, again: () -> Unit): () -> Unit {
         val rank = synchronized(lock) {
-            waiting = waiting + Waiting(++ranks, owner, again, askCode)
+            waiting = waiting + Waiting(++ranks, owner, subject, parcel, again)
             ranks
         }
-        val giveUp = { forget(remove { it.rank <= rank }) }
-        if (isDoubtful) announcer.maybeKept(thing, giveUp, ::resume) else announcer.stopped(problem, giveUp, ::resume)
+        return { forget(remove { it.rank <= rank }) }
     }
 
     private fun recomposed(subject: KernelKeptSubject, owner: String): KernelKeptParcel? =
         (subject as? KernelKeptSubject.Link)?.let { KernelKeptParcel.of(it.mark, owner, clock.now()) }
 
-    private fun resume() = remove { true }.forEach { if (account.current() == it.owner) deposit(it.parcel, it.owner, it.askCode) else it.parcel.draft.discard() }
+    private fun resume() = remove { true }.forEach { if (account.current() == it.owner) it.again() else it.parcel?.draft?.discard() }
 
-    private fun forget(lots: List<Waiting>) = lots.forEach { discard(it.parcel, it.owner) }
+    private fun forget(lots: List<Waiting>) = lots.forEach { lot -> lot.parcel?.let { discard(it, lot.owner) } }
 
     /** Ce qui était parti sans code se retire, sauf si le code est exigé : rien ne part alors sans lui. Seul un doute se dit. */
     private fun discard(parcel: KernelKeptParcel, owner: String) {
@@ -240,7 +256,7 @@ class KernelKeptKeep @Inject constructor(
     }
 
     private fun accountChanged(owner: String?) {
-        remove { it.owner != owner }.forEach { it.parcel.draft.discard() }
+        remove { it.owner != owner }.forEach { it.parcel?.draft?.discard() }
         val others = synchronized(lock) { runs.filter { it.owner != owner }.onEach { it.silenced = true } }
         others.forEach {
             it.parcel.draft.discard()

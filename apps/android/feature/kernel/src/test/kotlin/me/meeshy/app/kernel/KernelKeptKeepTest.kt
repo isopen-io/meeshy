@@ -19,6 +19,7 @@ import me.meeshy.core.kernel.deposit.KernelDepositBox
 import me.meeshy.core.kernel.deposit.KernelDepositKeyScope
 import me.meeshy.core.kernel.deposit.KernelDepositPin
 import me.meeshy.core.kernel.deposit.KernelDepositPins
+import me.meeshy.core.kernel.keep.KernelKeepRefusal
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.kept.KernelKeptRefusal
@@ -344,6 +345,59 @@ class KernelKeptKeepTest {
         parts.coordinator.keep(source(message("a.pdf", "b.pdf")))
 
         parts.says("unread:UNREADABLE")
+        assertThat(gateway.started).isEmpty()
+    }
+
+    private val cut = KernelKeepFetch.Refused(KernelKeepRefusal.UNREACHABLE)
+
+    @Test
+    fun `a message a cut stopped offers a retry, which reads its gate and its files again`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val fetcher = SequenceFetcher(listOf(cut, cut, KernelKeepFetch.Read(ByteArray(24))))
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+        var gates = 0
+        parts.coordinator.keep(source(message("a.pdf")) { null.also { gates++ } })
+        parts.says("unread:UNREACHABLE")
+        assertThat(gates).isEqualTo(1)
+
+        parts.keptAnnouncer.unreads.last().retry()
+        parts.says("unread:UNREACHABLE", "unread:UNREACHABLE")
+        parts.keptAnnouncer.unreads.last().retry()
+
+        parts.says("unread:UNREACHABLE", "unread:UNREACHABLE", "kept")
+        assertThat(gates).isAtLeast(3)
+        assertThat(gateway.committed).hasSize(1)
+    }
+
+    @Test
+    fun `the retry of a cut waits for its turn, and leaves once even when the message is asked again`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val fetcher = SequenceFetcher(listOf(cut, KernelKeepFetch.Read(ByteArray(24))))
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+        parts.coordinator.keep(source(message("a.pdf")))
+        parts.says("unread:UNREACHABLE")
+
+        parts.coordinator.keep(source(message("a.pdf")))
+        parts.says("unread:UNREACHABLE", "withdrawn", "kept")
+        parts.keptAnnouncer.unreads.single().retry()
+        delay(50)
+
+        assertThat(gateway.committed).hasSize(1)
+    }
+
+    @Test
+    fun `the account that changes takes the retry of a cut with it`() = runBlocking<Unit> {
+        val gateway = Gateway()
+        val fetcher = SequenceFetcher(listOf(cut, KernelKeepFetch.Read(ByteArray(24))))
+        val parts = KeepParts(gateway, appScope, pins = pinned(), fetcher = fetcher).ready()
+        parts.coordinator.keep(source(message("a.pdf")))
+        parts.says("unread:UNREACHABLE")
+
+        parts.account.state.value = "other"
+        parts.keptAnnouncer.unreads.single().retry()
+        delay(50)
+
+        assertThat(fetcher.urls).hasSize(1)
         assertThat(gateway.started).isEmpty()
     }
 

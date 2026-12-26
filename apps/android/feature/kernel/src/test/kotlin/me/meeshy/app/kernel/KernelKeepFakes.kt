@@ -102,6 +102,9 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
     val stops = CopyOnWriteArrayList<Again>()
     val doubts = CopyOnWriteArrayList<Again>()
 
+    /** Les messages qu'une coupure a arrêtés, et leur nouvel essai. */
+    val unreads = CopyOnWriteArrayList<Again>()
+
     val things = CopyOnWriteArrayList<KernelKeptThing>()
 
     override fun kept(thing: KernelKeptThing) {
@@ -125,7 +128,8 @@ internal class RecordingKeptAnnouncer : KernelKeptAnnouncing {
         said += "refused:$refusal"
     }
 
-    override fun unread(reason: KernelKeepRefusal) {
+    override fun unread(reason: KernelKeepRefusal, forget: () -> Unit, retry: (() -> Unit)?) {
+        retry?.let { unreads += Again(null, forget, it) }
         said += "unread:$reason"
     }
 
