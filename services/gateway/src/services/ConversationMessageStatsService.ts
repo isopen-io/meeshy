@@ -19,8 +19,13 @@ import {
 } from './conversations/messageStatsAggregate';
 import { writeMessageStatsChange } from './conversations/messageStatsChange';
 import { BORN_MASKED_SELECT, isBornMasked } from '../socketio/maskedReaders';
+import { enhancedLogger } from '../utils/logger-enhanced';
+import { errorIdentity } from '../utils/error-identity';
+
+const log = enhancedLogger.child({ module: 'ConversationMessageStats' });
 
 type ServedStats = Record<string, unknown>;
+type ReadLine = { readonly id: string; readonly createdAt: Date };
 
 interface CacheEntry {
   data: ServedStats;
@@ -28,6 +33,9 @@ interface CacheEntry {
 }
 
 const settled = (): void => undefined;
+
+/** Un message se compte dans la seconde qui suit son écriture : au-delà d'une minute, aucun recalcul ne le croise plus. */
+const JUST_SENT_MS = 60_000;
 
 /** Pose l'entrée, et laisse partir la plus ancienne au-delà de `most` : une `Map` garde l'ordre d'arrivée. */
 function keepRecent<Value>(entries: Map<string, Value>, key: string, value: Value, most: number): void {
@@ -125,6 +133,8 @@ export class ConversationMessageStatsService {
   /** Le recalcul en cours d'une conversation, et celui qui le suivra. */
   private readonly running = new Map<string, Promise<ServedStats>>();
   private readonly queued = new Map<string, Promise<ServedStats>>();
+  /** Les messages tout juste envoyés que le dernier recalcul a comptés : leur arrivée, dite après lui, n'ajoute rien. */
+  private readonly alreadyCounted = new Map<string, ReadonlySet<string>>();
 
   private constructor() {}
 
@@ -153,6 +163,8 @@ export class ConversationMessageStatsService {
    * commande jugée par la base : deux envois simultanés comptent tous les deux ({@link writeMessageStatsChange}).
    *
    * Les totaux ne sont pas ramenés à zéro, les compteurs d'un membre le sont : c'est la règle d'avant, gardée.
+   *
+   * Un recalcul en cours écraserait l'ajout : on l'attend, et `messageId` dit s'il a compté ce message (#26558).
    */
   async onNewMessage(
     prisma: PrismaClient,
@@ -162,7 +174,10 @@ export class ConversationMessageStatsService {
     attachmentTypes: string[],
     originalLanguage: string | null,
     messageType: string = 'text',
+    messageId?: string,
   ): Promise<void> {
+    await this.afterRunningRecompute(conversationId);
+    if (messageId !== undefined && this.alreadyCounted.get(conversationId)?.has(messageId)) return;
     const { totals, counters } = weightOf(1, content, attachmentTypes, messageType);
     const written = await writeMessageStatsChange(prisma, {
       conversationId,
@@ -197,6 +212,7 @@ export class ConversationMessageStatsService {
     oldContent: string,
     newContent: string,
   ): Promise<void> {
+    if (this.recomputeAgainIfRunning(prisma, conversationId)) return;
     const words = countWords(newContent) - countWords(oldContent);
     const characters = countCharacters(newContent) - countCharacters(oldContent);
     await writeMessageStatsChange(prisma, {
@@ -215,9 +231,27 @@ export class ConversationMessageStatsService {
     attachmentTypes: string[],
     messageType: string = 'text',
   ): Promise<void> {
+    if (this.recomputeAgainIfRunning(prisma, conversationId)) return;
     const { totals, counters } = weightOf(-1, content, attachmentTypes, messageType);
     await writeMessageStatsChange(prisma, { conversationId, totals, author: { key: senderId, counters } });
     this.invalidate(conversationId);
+  }
+
+  private async afterRunningRecompute(conversationId: string): Promise<void> {
+    for (let running = this.running.get(conversationId); running; running = this.running.get(conversationId)) {
+      await running.then(settled, settled);
+    }
+  }
+
+  /**
+   * Un message modifié ou supprimé pendant un recalcul : rien ne dit laquelle des deux versions il a lue. On recompte
+   * donc après lui, sans faire attendre l'accusé de réception du client (#26558).
+   */
+  private recomputeAgainIfRunning(prisma: PrismaClient, conversationId: string): boolean {
+    if (!this.running.has(conversationId)) return false;
+    this.recompute(prisma, conversationId).catch((error: unknown) =>
+      log.warn('statistiques non recomptées après une correction', { conversationId, error: errorIdentity(error) }));
+    return true;
   }
 
   async getStats(prisma: PrismaClient, conversationId: string): Promise<Record<string, unknown>> {
@@ -336,10 +370,11 @@ export class ConversationMessageStatsService {
     prisma: PrismaClient,
     window: Prisma.MessageWhereInput,
     select: Prisma.MessageSelect,
+    onPage: (page: readonly ReadLine[]) => void = settled,
   ): Promise<FoldedMessageStats> {
     let folded: FoldedMessageStats = mergeFoldedStats([]);
     let where = window;
-    let lastRead: readonly { readonly id: string; readonly createdAt: Date }[] = [];
+    let lastRead: readonly ReadLine[] = [];
 
     for (;;) {
       const page = await prisma.message.findMany({
@@ -352,6 +387,7 @@ export class ConversationMessageStatsService {
         folded,
         foldMessageStats(page.filter((line) => !isBornMasked(line)) as unknown as readonly FoldableMessage[]),
       ]);
+      onPage(page);
       if (page.length < FOLD_PAGE) return folded;
 
       const resumeAt = page[page.length - 1].createdAt;
@@ -424,10 +460,13 @@ export class ConversationMessageStatsService {
     // Le PLI est partagé avec la fenêtre planchéisée (#17076) : c'est lui qui
     // définit ce que chaque compteur veut dire, et la fenêtre de 90 jours de
     // `dailyActivity` en fait partie. Ce chemin-ci est le seul qui ÉCRIT.
+    const justSentFrom = Date.now() - JUST_SENT_MS;
+    const justSent = new Set<string>();
     const folded = await this.foldByPages(
       prisma,
       { conversationId, deletedAt: null },
       { ...FOLDABLE_MESSAGE_SELECT, ...BORN_MASKED_SELECT },
+      (page) => page.forEach((line) => { if (line.createdAt.getTime() >= justSentFrom) justSent.add(line.id); }),
     );
 
     const columns = {
@@ -451,6 +490,7 @@ export class ConversationMessageStatsService {
       create: { conversationId, ...columns },
       update: columns,
     });
+    keepRecent(this.alreadyCounted, conversationId, justSent, this.maxConversations);
 
     const shaped = this.shapeResponse(row);
     this.setCache(conversationId, shaped);

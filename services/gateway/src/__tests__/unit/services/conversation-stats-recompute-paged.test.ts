@@ -125,7 +125,7 @@ describe('recalcul des statistiques d’une conversation', () => {
     expect(stored()?.totalMessages).toBe(701);
   });
 
-  it('une rafale pendant un recalcul n’en ajoute qu’un, commun à toute la rafale', async () => {
+  it('une rafale pendant un recalcul compte entière, et n’en relance aucun', async () => {
     const burst: Promise<void>[] = [];
     const { prisma, reads, stored } = world(lines(700), (nth, add) => {
       if (nth !== 2) return;
@@ -138,7 +138,7 @@ describe('recalcul des statistiques d’une conversation', () => {
     await service.getStats(prisma, CONVERSATION);
     await Promise.all(burst);
 
-    expect(reads).toHaveLength(4);
+    expect(reads).toHaveLength(2);
     expect(stored()?.totalMessages).toBe(720);
   });
 
