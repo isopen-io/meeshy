@@ -110,6 +110,17 @@ describe('la lecture en direct d’un lien gardé', () => {
     expect([r.cardOf()?.picture === image, r.asked]).toEqual([true, ['p1', 'm1', 'p1', 'm1', 'p1']]);
   });
 
+  test('l’image d’une communauté change sans changer d’identifiant : la carte montre la nouvelle', async () => {
+    const [before, after] = [new Blob(['avant']), new Blob(['après'])];
+    const r = reading([shown({ picture: PICTURE }), shown({ picture: { ...PICTURE, fileUrl: '/m2.jpg' } })], [before, after]);
+    r.links.see(POST);
+    await settle();
+    r.advance(60_000);
+    r.links.see(POST);
+    await settle();
+    expect(r.cardOf()?.picture).toBe(after);
+  });
+
   test('une échéance se juge à son instant, sans relire', () => {
     const card = shown({ ends: { atMs: NOW + 1, then: 'opensElsewhere' } });
     expect([cardStateAt(card, NOW), cardStateAt(card, NOW + 1)]).toEqual(['shown', 'opensElsewhere']);

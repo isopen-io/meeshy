@@ -53,7 +53,8 @@ const REST_MS = 60_000;
 
 export const liveKeyOf = ({ kind, id }: KernelLinkTarget): string => `${kind}:${id}`;
 
-const pictureIdOf = (card: KernelLinkCard | null | undefined): string | null => (card?.state === 'shown' ? card.picture?.id ?? null : null);
+/** L'image se reconnaît à son adresse : celle d'une communauté change sans changer d'identifiant. */
+const pictureUrlOf = (card: KernelLinkCard | null | undefined): string | null => (card?.state === 'shown' ? card.picture?.fileUrl ?? null : null);
 
 /** Les liens gardés, relus en direct quand leur carte paraît. EN MÉMOIRE seulement : le Kernel se referme, tout s'oublie. */
 export function createKernelLiveLinks({ now, card: readCard, picture: readPicture }: KernelLiveLinksDeps) {
@@ -76,7 +77,7 @@ export function createKernelLiveLinks({ now, card: readCard, picture: readPictur
     // « Réessayer » a pu effacer la carte pendant la lecture : c'est celle de l'écran qui compte.
     if (card.state === 'unreachable') return store.getState()[key]?.card == null ? put(key, { card, picture: null }) : undefined;
     readAt.set(key, now());
-    const isSamePicture = before?.picture != null && pictureIdOf(before.card) === pictureIdOf(card);
+    const isSamePicture = before?.picture != null && pictureUrlOf(before.card) === pictureUrlOf(card);
     put(key, { card, picture: isSamePicture ? before.picture : null });
     if (isSamePicture || card.state !== 'shown' || card.picture === null) return;
     const picture = await readPicture(card.picture, signal).catch(() => null);
