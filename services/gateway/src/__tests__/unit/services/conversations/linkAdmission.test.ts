@@ -8,7 +8,18 @@
  * @jest-environment node
  */
 
-import { describe, it, expect, jest } from '@jest/globals';
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+
+// #19503 — la loi lit le pays de l'IP dans la base locale : le double rend le
+// pays posé par chaque témoin (ou `null` quand la base est absente), et compte
+// les lectures pour prouver qu'une liste vide n'ouvre pas la base.
+jest.mock('../../../../services/GeoIPService', () => ({
+  GeoIPService: jest.fn().mockImplementation(() => ({
+    lookup: (ip: string) => geoLookup(ip),
+  })),
+  lookupGeoIp: jest.fn((ip: string) => geoLookup(ip)),
+}));
+
 import {
   admitLinkEntry,
   type LinkAdmissionShareLink,
@@ -21,6 +32,17 @@ import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-wh
 const CONV_ID = '507f1f77bcf86cd799439011';
 const USER_ID = '507f1f77bcf86cd799439022';
 const LINK_ID = '507f1f77bcf86cd799439099';
+
+const geoState = { country: 'FR' as string | null, calls: [] as string[] };
+const geoLookup = async (ip: string) => {
+  geoState.calls.push(ip);
+  if (geoState.country === null) return null;
+  return { ip, country: geoState.country, countryName: null, city: null, region: null, timezone: null, location: null };
+};
+beforeEach(() => {
+  geoState.country = 'FR';
+  geoState.calls = [];
+});
 
 const OPEN_CONVERSATION = { isActive: true, closedAt: null };
 const GUEST: LinkAdmissionIdentity = { kind: 'guest' };
@@ -179,20 +201,64 @@ describe.each([
   });
 });
 
-// `LinkAdmissionShareLink` ne déclare pas `allowedCountries` — le type ne
-// permet même pas de le lire (preuve au compilateur, pas au runtime) : c'est
-// la décision du 2026-08-29, critère 5 de #4167 (voir le doc-tête du module).
-// Un lien qui porte des `allowedCountries` en base continue de les IGNORER.
-describe('admitLinkEntry — un lien restreint par pays est admis quand même (allowedCountries non appliqué)', () => {
-  it('admet sans jamais regarder un éventuel `allowedCountries` du lien', async () => {
+const restrictedLink = (allowedCountries: readonly string[]): LinkAdmissionShareLink =>
+  ({ ...openLink(), allowedCountries }) as LinkAdmissionShareLink;
+
+describe.each([
+  ['invité', GUEST],
+  ['inscrit', REGISTERED],
+])('admitLinkEntry — allowedCountries (#19503) — %s', (_label, identity) => {
+  it('admet quand le pays lu dans la base locale est dans la liste', async () => {
+    geoState.country = 'FR';
     const verdict = await admitLinkEntry({
       prisma: readerOf([]),
-      link: openLink(), // le type n'a pas de champ `allowedCountries` à surcharger
+      link: restrictedLink(['FR', 'US']),
       conversation: OPEN_CONVERSATION,
-      identity: GUEST,
+      identity,
       request: HERE,
     });
     expect(verdict.granted).toBe(true);
+    expect(geoState.calls).toEqual([HERE.ip]);
+  });
+
+  it('refuse 403 COUNTRY_NOT_ALLOWED quand le pays lu est hors liste', async () => {
+    geoState.country = 'DE';
+    const verdict = await admitLinkEntry({
+      prisma: readerOf([]),
+      link: restrictedLink(['FR', 'US']),
+      conversation: OPEN_CONVERSATION,
+      identity,
+      request: HERE,
+    });
+    expect(verdict).toEqual({
+      granted: false, status: 403, code: 'COUNTRY_NOT_ALLOWED', message: expect.any(String),
+    });
+  });
+
+  it('refuse 403 COUNTRY_NOT_ALLOWED quand la base ne rend aucun pays (fail-closed)', async () => {
+    geoState.country = null;
+    const verdict = await admitLinkEntry({
+      prisma: readerOf([]),
+      link: restrictedLink(['FR', 'US']),
+      conversation: OPEN_CONVERSATION,
+      identity,
+      request: HERE,
+    });
+    expect(verdict).toEqual({
+      granted: false, status: 403, code: 'COUNTRY_NOT_ALLOWED', message: expect.any(String),
+    });
+  });
+
+  it('admet une liste vide sans lire la base GeoIP', async () => {
+    const verdict = await admitLinkEntry({
+      prisma: readerOf([]),
+      link: restrictedLink([]),
+      conversation: OPEN_CONVERSATION,
+      identity,
+      request: HERE,
+    });
+    expect(verdict.granted).toBe(true);
+    expect(geoState.calls).toEqual([]);
   });
 });
 

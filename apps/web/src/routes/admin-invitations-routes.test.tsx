@@ -43,7 +43,7 @@ describe('les routes des demandes de contact', () => {
 
   for (const url of [`/admin/invitations/${INVITATION}`, `/adm/invitations/${INVITATION}`]) {
     test(`${url} monte la fiche, pas l’écran d’attente`, async () => {
-      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-invitation-loading], [data-admin-invitation-fiche], [data-admin-error], [data-admin-empty]');
+      const host = await mountAdminAt(mounter, url, BIGBOSS, '[data-admin-invitation-loading], [data-admin-invitation-fiche], [data-admin-error], [data-admin-empty], [data-admin-denied-inline]');
 
       expect(host.querySelector('[data-admin-stub]')).toBeNull();
       expect(host.textContent).not.toContain('Cette section arrive');

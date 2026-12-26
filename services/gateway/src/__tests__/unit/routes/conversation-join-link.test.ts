@@ -399,10 +399,14 @@ describe('POST /conversations/join/:linkId — requireAccount et allowedIpRanges
     expect(res.json().error).toBe('REGION_NOT_ALLOWED');
   });
 
-  it("n'est jamais bloqué par `allowedCountries` — critère 5 de #4167, retiré de la loi", async () => {
+  it("403 COUNTRY_NOT_ALLOWED quand aucun pays ne peut être lu pour l'IP — fail-closed (#19503)", async () => {
+    // #4167 avait retiré le champ de la loi (critère 5) ; #19503 le réapplique
+    // sur la base GeoIP locale. L'IP de `inject` (boucle locale) ne rend aucun
+    // pays : une restriction demandée refuse, jamais d'admission silencieuse.
     (app as any).prisma.conversationShareLink.findFirst.mockResolvedValueOnce({ ...mockShareLink, allowedCountries: ['US'] });
     const res = await postJoin(app);
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe('COUNTRY_NOT_ALLOWED');
   });
 });
 

@@ -37,6 +37,7 @@ export interface TrackingLink {
   readonly targetId?: string | null; // L'élément visé, nul pour une adresse externe
   readonly addressId?: string | null; // L'adresse de fiche qu'il suit (#18863)
   readonly countUnique?: boolean | null; // Compter les visiteurs uniques — absent/null = vrai (#19418)
+  readonly countsUniqueVisitors?: boolean; // Miroir servi d'entrée/sortie de `countUnique` (#19503) — jamais une seconde colonne
 }
 
 /**
