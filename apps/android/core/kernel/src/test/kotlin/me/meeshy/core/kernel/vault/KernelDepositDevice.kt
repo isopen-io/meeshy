@@ -9,14 +9,18 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import me.meeshy.core.kernel.KernelPlainSource
+import me.meeshy.core.kernel.deposit.KernelDepositPinStore
 import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelService
 
 /** Un appareil du compte : son épingle lui survit, son coffre non. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class KernelDepositDevice(private val test: TestScope, private val gateway: KernelWireGateway) {
-    val pins = KernelVolatileDepositPins()
+internal class KernelDepositDevice(
+    private val test: TestScope,
+    private val gateway: KernelWireGateway,
+    val pins: KernelDepositPinStore = KernelVolatileDepositPins(),
+) {
     val pinned: Set<String> get() = pins.read().keys.keys
 
     fun vault(isPanel: Boolean = true): KernelVault = KernelVault(

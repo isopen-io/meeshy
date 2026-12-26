@@ -21,6 +21,7 @@ import me.meeshy.core.kernel.KernelCrypto
 import me.meeshy.core.kernel.deposit.KernelDepositOpening
 import me.meeshy.core.kernel.deposit.KernelDepositPinStore
 import me.meeshy.core.kernel.deposit.KernelVolatileDepositPins
+import me.meeshy.core.kernel.deposit.following
 import me.meeshy.core.kernel.kept.KernelKept
 import me.meeshy.core.kernel.opaque.KernelOpaqueClient
 import me.meeshy.core.kernel.screen.KernelCodeKind
@@ -67,7 +68,7 @@ public class KernelVault(
     private val crypto: CoroutineDispatcher = Dispatchers.Default,
     keptService: KernelKeptServiceProviding? = service as? KernelKeptServiceProviding,
     depositService: KernelDepositServiceProviding? = service as? KernelDepositServiceProviding,
-    depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
+    private val depositPins: KernelDepositPinStore = KernelVolatileDepositPins(),
     /** L'écran du Kernel ; faux pour la feuille « Ajouter au Kernel ». */
     private val isPanel: Boolean = true,
     private val openVaults: KernelOpenVaults = KernelOpenVaults.process,
@@ -139,8 +140,7 @@ public class KernelVault(
             return false
         }
         try {
-            val status = service.status()
-            deposits.statusRead(status)
+            val status = depositPins.following(service::status)
             mutable.update {
                 it.copy(status = status, statusReads = it.statusReads + 1, phase = KernelPhases.phase(status, ring.isOpen(), clock()))
             }

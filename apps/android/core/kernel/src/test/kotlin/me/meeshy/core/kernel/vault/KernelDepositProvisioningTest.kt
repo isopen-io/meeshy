@@ -212,6 +212,36 @@ class KernelDepositProvisioningTest {
     }
 
     @Test
+    fun `un accord incoherent retire les cles deja epinglees et garde le reglage, une passerelle ancienne n'y touche pas`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway)
+        device.opened().leave().join()
+        val served = gateway.served()
+        gateway.deposits = null
+        device.opened().leave().join()
+        assertThat(device.pinned).isEqualTo(FOLDERS)
+
+        gateway.deposits = served.apply { epoch = 2 }
+        val remembered = device.pins.read().setting
+        device.opened().leave().join()
+        assertThat(device.pinned).isEmpty()
+        assertThat(device.pins.read().setting).isEqualTo(remembered)
+    }
+
+    @Test
+    fun `un etat lu pour l'ancien coffre ne retire pas l'epingle posee pendant sa lecture`() = runTest {
+        val gateway = founded(this)
+        val device = KernelDepositDevice(this, gateway)
+        device.opened().leave().join()
+        val fresh = device.pins.read().copy(vaultId = "a".repeat(24))
+        gateway.beforeAnswer = { if (it.path == "me/kernel") device.pins.update { fresh } }
+
+        device.vault().refresh()
+
+        assertThat(device.pins.read()).isEqualTo(fresh)
+    }
+
+    @Test
     fun `la cle de depot s'efface partout ou celle du dossier s'efface`() = runTest {
         val gateway = founded(this, ownCode = KernelCategory.AUDIO)
         val vault = KernelDepositDevice(this, gateway).opened()
