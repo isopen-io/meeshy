@@ -29,6 +29,8 @@ const ACCORDS = {
   activitySharingConsentedAt: new Date('2026-12-01T00:00:00.000Z'),
   activitySharingConsentVersion: ACTIVITY_CONSENT_VERSION,
 };
+/** Au-delà de la durée de vie des trois états. */
+const PERIME = T0 + 48 * 3_600_000;
 const RETRAIT = { sleepSharingConsentedAt: null, activitySharingConsentedAt: null, motionSharingDisabledAt: new Date(T0) };
 
 type Emission = { readonly room: string; readonly event: string; readonly data: Record<string, unknown> };
@@ -80,6 +82,8 @@ type Life = {
   readonly updated: string;
   readonly cleared: string;
   readonly stateFields: readonly string[];
+  /** Au rejeu d'un état périmé : effacé chez tous ceux qui l'avaient, ou laissé s'éteindre à l'heure qu'ils connaissent. */
+  readonly unservable: 'efface' | 'se tait';
   readonly report: (deps: Deps) => Promise<unknown>;
   readonly refresh: (deps: Deps, pair: Pair) => Promise<void>;
   readonly snapshot: (deps: Deps, readerId: string) => Promise<{ readonly items: readonly unknown[] }>;
@@ -92,6 +96,7 @@ const LIVES: Readonly<Record<string, Life>> = {
     updated: SERVER_EVENTS.SLEEP_UPDATED,
     cleared: SERVER_EVENTS.SLEEP_CLEARED,
     stateFields: ['expiresAt', 'since', 'source', 'state', 'userId'],
+    unservable: 'efface',
     report: (deps) => reportSleep(deps, { userId: PERSONNE, sessionId: 's1', report: { state: 'asleep', since: SINCE, source: 'inferred' } }),
     refresh: refreshSleepBetween,
     snapshot: sleepSnapshotFor,
@@ -102,6 +107,7 @@ const LIVES: Readonly<Record<string, Life>> = {
     updated: SERVER_EVENTS.MOTION_UPDATED,
     cleared: SERVER_EVENTS.MOTION_CLEARED,
     stateFields: ['expiresAt', 'mode', 'since', 'userId'],
+    unservable: 'efface',
     report: (deps) => reportMotion(deps, { userId: PERSONNE, sessionId: 's1', report: { mode: 'walking', since: SINCE } }),
     refresh: refreshMotionBetween,
     snapshot: motionSnapshotFor,
@@ -112,6 +118,7 @@ const LIVES: Readonly<Record<string, Life>> = {
     updated: SERVER_EVENTS.ACTIVITY_UPDATED,
     cleared: SERVER_EVENTS.ACTIVITY_CLEARED,
     stateFields: ['day', 'distanceMeters', 'expiresAt', 'steps', 'updatedAt', 'userId'],
+    unservable: 'se tait',
     report: (deps) => reportActivity(deps, { userId: PERSONNE, report: { day: '2026-12-04', steps: 6_437, distanceMeters: 4_249, timezone: 'Europe/Paris' } }),
     refresh: refreshActivityBetween,
     snapshot: activitySnapshotFor,
@@ -162,11 +169,34 @@ describe.each(Object.entries(LIVES))('la vie de l’état « %s »', (_name, lif
     expect(await life.snapshot(pris, ANNA)).toEqual({ items: [] });
   });
 
+  it('un lien fermé pendant la reconnexion ne sert rien et n’inscrit pas le lecteur', async () => {
+    const m = monde();
+    await m.lien(ANNA, 'FRIEND');
+    await life.report(m.deps);
+    await m.lien(ANNA, 'BLOOD');
+    const verrou = async (key: string, value: string, ttl?: number) => {
+      await m.lien(ANNA, 'FRIEND');
+      return m.deps.cache.setnx(key, value, ttl);
+    };
+    expect(await life.snapshot({ ...m.deps, cache: { ...m.deps.cache, setnx: verrou } }, ANNA)).toEqual({ items: [] });
+    expect(await m.depuis(() => life.withdraw(m.deps, m.retirer))).toEqual([efface(BRUNO)]);
+  });
+
   it('un canal en panne ne perd pas l’état rangé', async () => {
     const m = monde();
     const muet = { ...m.deps, io: { to: () => { throw new Error('canal'); } } as never };
     await expect(life.report(muet)).resolves.toBeDefined();
     expect((await life.snapshot(m.deps, ANNA)).items).toHaveLength(1);
+  });
+
+  it(`périmé, un état rejoué ${life.unservable === 'efface' ? 's’efface chez tous ceux qui l’avaient, une seule fois' : 'se tait'}`, async () => {
+    const m = monde();
+    await life.report(m.deps);
+    const plusTard = { ...m.deps, now: () => PERIME };
+    const attendu = life.unservable === 'efface' ? [efface(ANNA), efface(BRUNO)] : [];
+    expect(await m.depuis(() => life.refresh(plusTard, avecAnna))).toEqual(attendu);
+    expect(await m.depuis(() => life.refresh(plusTard, avecAnna))).toEqual([]);
+    expect(await life.snapshot(plusTard, ANNA)).toEqual({ items: [] });
   });
 
   it('le départ de l’émetteur l’efface chez tous ses lecteurs', async () => {
