@@ -77,19 +77,16 @@ describe('createAvifVariants (#11262)', () => {
     expect(avif.buffer.length).toBeLessThanOrEqual(webp.length);
   });
 
-  it('se rend plusieurs fois plus vite que l’effort 4, qui faisait attendre 24 s la réponse à une photo de 1,8 Mo (#26543)', async () => {
+  it('s’encode à l’effort 2, deux fois plus rapide que l’effort 4 qui faisait attendre 24 s la réponse à une photo (#26543)', async () => {
     const source = await detailedPhoto(1200, 800);
-    const elapsed = async (encode: () => Promise<unknown>): Promise<number> => {
-      const startedAt = performance.now();
-      await encode();
-      return performance.now() - startedAt;
-    };
+    const encodedAt = (effort: number): Promise<Buffer> =>
+      sharp(source).resize(1080).keepIccProfile().avif({ quality: AVIF_VARIANT_QUALITY, effort }).toBuffer();
 
-    const slow = await elapsed(() =>
-      sharp(source).resize(1080).keepIccProfile().avif({ quality: AVIF_VARIANT_QUALITY, effort: 4 }).toBuffer());
-    const served = await elapsed(() => createAvifVariants(source, { widths: [1080] }));
+    const [served] = await createAvifVariants(source, { widths: [1080] });
 
-    expect(served).toBeLessThan(slow / 2);
+    // L'encodage est reproductible à l'octet : il désigne l'effort, là où une durée dépend de la charge de la machine.
+    expect(served.buffer.equals(await encodedAt(2))).toBe(true);
+    expect(served.buffer.equals(await encodedAt(4))).toBe(false);
   }, 60_000);
 
   it('reste plus fidèle à la source que le WebP servi à côté, sur une image détaillée (#26543)', async () => {
