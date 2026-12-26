@@ -432,15 +432,15 @@ type MenuId = MessageMenuItem['id'];
 
 const SELECT_AFTER: readonly MenuId[] = ['edit', 'viewResults', 'saveContact', 'copyAddress', 'openInMaps', 'copyLink', 'openLink', 'reply', 'retry'];
 const EXPORT_AFTER: readonly MenuId[] = ['copy', 'translate', 'select'];
-const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'forward', 'exportQuick', 'export', 'copy', 'translate', 'select'];
-const STICKER_AFTER: readonly MenuId[] = ['keep', 'save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
+/** « Ajouter au Kernel », et les stickers derrière lui. */
+const KEEP_AFTER: readonly MenuId[] = ['save', 'transcribe', 'translate', 'forward', 'export', 'exportQuick'];
 const OVERFLOW_ORDER: readonly MenuId[] = ['exportQuick', 'export', 'copy', 'translate', 'edit'];
 
 type Insertion = { readonly after: readonly MenuId[]; readonly otherwise: 'start' | 'end'; readonly added: readonly MessageMenuItem[] };
 
 function insertAfter(items: readonly MessageMenuItem[], { after, otherwise, added }: Insertion): readonly MessageMenuItem[] {
   if (added.length === 0) return items;
-  const anchor = after.find((id) => items.some((item) => item.id === id));
+  const anchor = after.find((id) => holds(items, id));
   const fallback = otherwise === 'start' ? 0 : items.length;
   const at = anchor === undefined ? fallback : items.findIndex((item) => item.id === anchor) + 1;
   return [...items.slice(0, at), ...added, ...items.slice(at)];
@@ -451,10 +451,9 @@ function primaryCandidates(ctx: MessageMenuContext): readonly MessageMenuItem[] 
   const exports = imageableOf(ctx) ? [entry('export', 'primary'), ...(ctx.hasDefaultExportFormat === true ? [entry('exportQuick', 'primary')] : [])] : [];
   const withSelect = insertAfter(policyCandidates(ctx), { after: SELECT_AFTER, otherwise: 'start', added: [entry('select', 'primary')] });
   const withExport = insertAfter(withSelect, { after: EXPORT_AFTER, otherwise: 'end', added: exports });
-  const withKeep = insertAfter(withExport, { after: KEEP_AFTER, otherwise: 'end', added: keeps(ctx, withExport) ? [entry('keep', 'primary')] : [] });
-  const withSticker = insertAfter(withKeep, { after: STICKER_AFTER, otherwise: 'end', added: sticker ? [entry('addSticker', 'primary')] : [] });
   const builds = ctx.buildsSticker === true && exportsOut(ctx);
-  return insertAfter(withSticker, { after: ['addSticker', ...STICKER_AFTER], otherwise: 'end', added: builds ? [entry('buildSticker', 'primary')] : [] });
+  const added = ([['keep', keeps(ctx, withExport)], ['addSticker', sticker], ['buildSticker', builds]] as const).flatMap(([id, isOffered]) => (isOffered ? [entry(id, 'primary')] : []));
+  return insertAfter(withExport, { after: KEEP_AFTER, otherwise: 'end', added });
 }
 
 /** Garder un message entier cède sa place avant tout geste quotidien, comme sur iOS (#26055) : « Plus… » le garde à portée. */

@@ -4,10 +4,15 @@ import type { QueryClient } from '@tanstack/react-query';
 import { conversationQueryKey, findCachedConversation } from '@/lib/api/conversations';
 import { findCachedThreadMessage } from '@/lib/api/messages';
 import { pollQueryKey } from '@/lib/api/polls';
+import { prismFor } from '@/lib/api/prism';
 import type { Conversation, Message } from '@/lib/api/types';
 import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { keptFactsOf, keptRefusalOf, offersWholeMessage, type KernelKeptRefusal } from '@/lib/kernel/kernel-kept-gate';
 import type { KernelKeptSource } from '@/lib/kernel/kernel-kept-source';
+import { kernelOffer } from '@/lib/kernel/kernel-offer';
+import { translationChoiceStore } from '@/lib/translation/choices';
+import { isMessagePiecesCatalogLoaded } from '@/lib/i18n-message-pieces-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 import { titleOf } from './conversation';
 import { menuRegimeKnown, menuViewerOf, type ActionScope } from './message-action-scope';
@@ -20,8 +25,8 @@ export type KeepThread = {
   /** Le message tel que le fil le montre maintenant. */
   readonly messageOf: (messageId: string) => Message | undefined;
   readonly failedOf: (messageId: string) => boolean;
-  /** Les langues de cette bulle, choix du lecteur compris. */
-  readonly languagesOf: (messageId: string) => readonly string[];
+  /** Les langues que ce fil montre ; celle que le lecteur a choisie sur une bulle passe devant. */
+  readonly readerLanguages: readonly string[];
 };
 
 const cachedConversationOf = ({ client, conversationId }: KeepThread): Conversation | undefined =>
@@ -41,6 +46,13 @@ const refusalOf = (thread: KeepThread, message: Message | undefined, hasAccess: 
 export const keepsWhole = (thread: KeepThread, messageId: string): boolean =>
   menuRegimeKnown(thread.scope.conversation) && offersWholeMessage(refusalOf(thread, thread.messageOf(messageId), thread.scope.viewer.isActiveMember));
 
+/** « Ajouter au Kernel » sur ce message ; `null` : il ne se garde pas. */
+export function messageKeepOf(thread: KeepThread, announce: (message: string) => void, messageId: string): (() => void) | null {
+  const message = thread.messageOf(messageId);
+  if (message === undefined || !isMessagePiecesCatalogLoaded(currentInterfaceLanguage()) || !keepsWhole(thread, messageId)) return null;
+  return () => kernelOffer.keep({ message: keptSourceOf(thread, message, Date.now()) }, announce);
+}
+
 /** Tout ce que l'écran sait du message, figé au geste ; le portillon, lui, relira le cache, même le fil quitté. */
 export function keptSourceOf(thread: KeepThread, message: Message, keptAtMs: number): KernelKeptSource {
   const { client, conversationId, scope } = thread;
@@ -54,7 +66,7 @@ export function keptSourceOf(thread: KeepThread, message: Message, keptAtMs: num
     conversationTitle: conversation === undefined ? '' : titleOf(conversation, scope.viewer.id),
     conversationType: conversation?.type,
     wasE2EE: isEndToEndMode(scope.conversation.encryptionMode),
-    languages: thread.languagesOf(message.id),
+    languages: prismFor({ readerLanguages: thread.readerLanguages, displayLanguage: translationChoiceStore.getState().byContent.get(message.id) }),
     keptAtMs,
     recheck: () => refusalOf(thread, findCachedThreadMessage(client, conversationId, message.id), stillReads(thread)),
   };

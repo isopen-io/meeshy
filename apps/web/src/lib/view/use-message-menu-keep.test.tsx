@@ -13,11 +13,12 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
 
+import * as messageKeep from './message-keep';
 import { useMessageMenu } from './use-message-menu';
 
-const { prepare, isOffered, keepsLinks } = kernelOffer;
+const served = { ...kernelOffer };
 /** Ce que la passerelle sert : rien, le Kernel d'un média, ou celui d'un message entier. */
-const serve = (kernel: 'absent' | 'media' | 'whole'): void => void Object.assign(kernelOffer, { prepare: async () => undefined, isOffered: () => kernel !== 'absent', keepsLinks: () => kernel === 'whole' });
+const serve = (kernel: 'absent' | 'media' | 'whole'): void => void Object.assign(kernelOffer, { prepareMessages: async () => undefined, isOffered: () => kernel !== 'absent', keepsLinks: () => kernel === 'whole', keepsPieceOnly: () => kernel === 'media', messages: () => (kernel === 'whole' ? messageKeep : null) });
 
 const mounter = createActMounter();
 beforeAll(async () => {
@@ -27,7 +28,7 @@ beforeAll(async () => {
 });
 afterEach(() => mounter.unmountAll());
 afterAll(async () => {
-  Object.assign(kernelOffer, { prepare, isOffered, keepsLinks });
+  Object.assign(kernelOffer, served);
   await releaseHappyDomIfRegistered();
 });
 
@@ -43,6 +44,7 @@ async function menuOn(one: Message) {
   queryClient.setQueryData(messagesQueryKey('c-a'), { pages: [{ messages: [one], hasOlder: false, nextCursor: null }], pageParams: [undefined] });
   queryClient.setQueryData(conversationQueryKey('c-a'), { id: 'c-a', type: 'group', title: 'Famille', isMember: true, encryptionMode: null });
   const asked: KernelKeepRequest[] = [];
+  kernelOffer.keep = (request) => void asked.push(request);
   let latest: ReturnType<typeof useMessageMenu> | undefined;
   function Harness() {
     latest = useMessageMenu({
@@ -56,7 +58,6 @@ async function menuOn(one: Message) {
       announce: () => {},
       queryClient,
       transport: { request: async () => ({ ok: true, data: null as never }) },
-      keepInKernel: async (request) => void asked.push(request),
     });
     return <div data-row={one.id} tabIndex={0} {...latest.longPress} />;
   }

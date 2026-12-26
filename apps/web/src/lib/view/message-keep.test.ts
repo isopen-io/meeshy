@@ -6,6 +6,7 @@ import { message as fixture, minutesAgo } from '@/lib/api/fixtures-base';
 import { messagesQueryKey, patchThreadMessages } from '@/lib/api/messages';
 import { pollQueryKey } from '@/lib/api/polls';
 import type { Conversation, Message } from '@/lib/api/types';
+import { chooseContentLanguage, clearTranslationChoices } from '@/lib/translation/choices';
 import { menuScope } from '@/test-support/menu-viewer';
 
 import type { ActionScope } from './message-action-scope';
@@ -21,7 +22,7 @@ function thread(messages: readonly Message[], { scope = menuScope(), failed = []
   const client = new QueryClient();
   client.setQueryData(conversationQueryKey('c-a'), conversation());
   client.setQueryData(messagesQueryKey('c-a'), { pages: [{ messages, hasOlder: false, nextCursor: null }], pageParams: [undefined] });
-  return { client, conversationId: 'c-a', scope, messageOf: (id) => messages.find((one) => one.id === id), failedOf: (id) => failed.includes(id), languagesOf: () => ['fr'] };
+  return { client, conversationId: 'c-a', scope, messageOf: (id) => messages.find((one) => one.id === id), failedOf: (id) => failed.includes(id), readerLanguages: ['fr', 'es'] };
 }
 
 describe('garder un message entier : l’entrée du menu (#26055)', () => {
@@ -65,10 +66,18 @@ describe('ce que le fil fige au geste (#26055)', () => {
       conversationTitle: 'Famille',
       conversationType: 'group',
       wasE2EE: false,
-      languages: ['fr'],
+      languages: ['fr', 'es'],
       keptAtMs: NOW,
     });
     expect(recheck()).toBeNull();
+  });
+
+  test('la langue choisie sur la bulle passe devant celles du fil', () => {
+    const one = message('m-1');
+    chooseContentLanguage('m-1', 'en');
+    const { languages } = keptSourceOf(thread([one]), one, NOW);
+    clearTranslationChoices();
+    expect([languages, keptSourceOf(thread([one]), one, NOW).languages]).toEqual([['en'], ['fr', 'es']]);
   });
 
   test('une conversation de bout en bout se dit telle', () => {
