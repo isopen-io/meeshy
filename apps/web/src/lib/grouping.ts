@@ -1,3 +1,4 @@
+import { continuesWithinDay, type GroupingTurn } from '@meeshy/shared/utils/message-grouping';
 import type { Message } from './api/types';
 import { currentInterfaceLanguage } from './interface-language';
 import { protectionOf } from './reading-mode/protection';
@@ -8,19 +9,22 @@ import type { StickerFusionView } from './stickers/sticker-duos';
 
 /**
  * LE REGROUPEMENT DES MESSAGES — la meme loi que iOS
- * (`Bubble/MessageDayGrouping.swift`), le web (`utils/message-grouping.ts`) et
- * Android (`MessageGrouping.kt`).
+ * (`Bubble/MessageDayGrouping.swift`), Android (`MessageGrouping.kt`) et la
+ * Riviere : `@meeshy/shared/utils/message-grouping` en est le site UNIQUE
+ * (#25144, decision porteur 2026-12-20).
  *
- * TROIS criteres (#5936, MessageDayGrouping.swift:97) : MEME AUTEUR, MEME
- * JOUR LOCAL, et AUCUN des deux n'est un message SYSTEME — « un message
- * systeme n'est pas une prise de parole : il n'entre dans aucune suite, ni
- * comme predecesseur ni comme successeur ».
+ * QUATRE criteres : MEME AUTEUR, MEME JOUR LOCAL, AUCUN des deux n'est un
+ * message SYSTEME (#5936 — « un message systeme n'est pas une prise de
+ * parole : il n'entre dans aucune suite, ni comme predecesseur ni comme
+ * successeur »), et MOINS DE TROIS MINUTES depuis le message PRECEDENT : un
+ * silence de trois minutes rompt la suite. La fenetre se mesure de voisin a
+ * voisin — une suite de messages espaces de deux minutes reste UNE suite.
  *
- * Il n'y a PAS de fenetre temporelle, contrairement a iMessage : deux messages
- * du meme auteur separes de six heures dans la meme journee restent groupes.
- * L'ecrire avec un « et moins de N minutes » produirait un fil visuellement
- * different d'iOS sur exactement les conversations lentes — celles d'une zone
- * ou le reseau coupe, c'est-a-dire la cible.
+ * L'ancienne loi n'avait « PAS de fenetre temporelle » : deux messages separes
+ * de six heures dans la meme journee restaient groupes, et la suite portait
+ * un seul nom, un seul avatar, pour une conversation reprise le soir. C'est
+ * ce que la decision du 2026-12-20 retourne, sur les trois plateformes a la
+ * fois.
  */
 /**
  * Une horloge de message voyage en `Date` depuis la passerelle et en chaîne
@@ -29,11 +33,17 @@ import type { StickerFusionView } from './stickers/sticker-duos';
  */
 type Clock = Date | string;
 
-export function continues(previous: Message | undefined, next: Message | undefined): boolean {
+const turnOf = (message: Message): GroupingTurn => ({
+  senderId: message.senderId,
+  isSystem: isSystemMessage(message),
+  atMs: new Date(message.createdAt).getTime(),
+});
+
+/** `next` prolonge-t-il la suite de `previous` ? (`timeZone` : le calendrier du lecteur, le systeme si omis.) */
+export function continues(previous: Message | undefined, next: Message | undefined, timeZone?: string): boolean {
   if (!previous || !next) return false;
-  if (isSystemMessage(previous) || isSystemMessage(next)) return false;
-  if (previous.senderId === '' || previous.senderId !== next.senderId) return false;
-  return sameLocalDay(previous.createdAt, next.createdAt);
+  if (!sameLocalDay(previous.createdAt, next.createdAt, timeZone)) return false;
+  return continuesWithinDay(turnOf(previous), turnOf(next));
 }
 
 /** Les parties calendaires (année/mois/jour) d'une date, dans un fuseau donné (le système si omis). */
@@ -152,8 +162,8 @@ export function place(messages: readonly Message[], options: PlaceOptions): read
     const next = messages[i + 1];
     return {
       message,
-      head: !continues(previous, message),
-      tail: !continues(message, next),
+      head: !continues(previous, message, options.timeZone),
+      tail: !continues(message, next, options.timeZone),
       opensDay:
         previous && sameLocalDay(previous.createdAt, message.createdAt, options.timeZone)
           ? null

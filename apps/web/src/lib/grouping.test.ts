@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
 import type { Message } from './api/types';
+import { loadSharedVectors, sharedVectorTestName } from '@/test-support/shared-vectors';
 import { continues, dayLabel, mergeTimeline, place } from './grouping';
 
 /**
@@ -30,12 +31,52 @@ const msg = (id: string, senderId: string, createdAt: string): Message => ({
   timestamp: new Date(createdAt),
 });
 
-test('deux messages du meme auteur le meme jour se groupent, meme a six heures d ecart', () => {
-  // Le temoin qui compte : une fenetre temporelle (absente de la loi) les
-  // separerait. C'est le cas NOMINAL d'un reseau qui coupe.
-  const a = msg('a', 'u1', '2026-09-06T02:00:00');
-  const b = msg('b', 'u1', '2026-09-06T08:00:00');
+test('deux messages du meme auteur a deux minutes d ecart se groupent', () => {
+  const a = msg('a', 'u1', '2026-09-06T08:00:00');
+  const b = msg('b', 'u1', '2026-09-06T08:02:00');
   expect(continues(a, b)).toBe(true);
+});
+
+/**
+ * #25144 — UN SILENCE DE TROIS MINUTES ROMPT LE REGROUPEMENT. Le temoin qui
+ * compte est la BORNE : 180 000 ms pile rompent, 179 999 tiennent. L'ancienne
+ * loi n'avait pas de fenetre et groupait deux messages separes de six heures.
+ */
+test('un silence de trois minutes rompt le groupe, deux minutes cinquante-neuf le gardent', () => {
+  const a = msg('a', 'u1', '2026-09-06T08:00:00.000');
+  expect(continues(a, msg('b', 'u1', '2026-09-06T08:02:59.999'))).toBe(true);
+  expect(continues(a, msg('b', 'u1', '2026-09-06T08:03:00.000'))).toBe(false);
+});
+
+test('six heures de silence le meme jour ne sont plus une suite', () => {
+  expect(continues(msg('a', 'u1', '2026-09-06T02:00:00'), msg('b', 'u1', '2026-09-06T08:00:00'))).toBe(false);
+});
+
+test('la fenetre se mesure de voisin a voisin : une suite espacee de deux minutes reste UNE suite', () => {
+  const placed = place(
+    [
+      msg('a', 'u1', '2026-09-06T08:00:00'),
+      msg('b', 'u1', '2026-09-06T08:02:00'),
+      msg('c', 'u1', '2026-09-06T08:04:00'),
+      msg('d', 'u1', '2026-09-06T08:06:00'),
+    ],
+    { locale: 'fr' },
+  );
+  expect(placed.map((p) => p.head)).toEqual([true, false, false, false]);
+  expect(placed.map((p) => p.tail)).toEqual([false, false, false, true]);
+});
+
+test('un silence au milieu ouvre une nouvelle suite : la queue de la premiere porte l identite', () => {
+  const placed = place(
+    [
+      msg('a', 'u1', '2026-09-06T08:00:00'),
+      msg('b', 'u1', '2026-09-06T08:01:00'),
+      msg('c', 'u1', '2026-09-06T08:30:00'),
+    ],
+    { locale: 'fr' },
+  );
+  expect(placed.map((p) => p.head)).toEqual([true, false, true]);
+  expect(placed.map((p) => p.tail)).toEqual([false, true, true]);
 });
 
 test('le passage de minuit rompt le groupe', () => {
@@ -202,4 +243,35 @@ test('l’ordre est IDENTIQUE que la source vienne du cache ou de l’outbox —
   ];
   expect(mergeTimeline(all, []).map((m) => m.id)).toEqual(['m1', 'm3', 'm2']);
   expect(mergeTimeline([], all).map((m) => m.id)).toEqual(['m1', 'm3', 'm2']);
+});
+
+type GroupingVectorInput = {
+  readonly dayOffsetMinutes?: number;
+  readonly turns: readonly { readonly senderId: string; readonly isSystem?: boolean; readonly atMs: number }[];
+};
+type GroupingVectorExpected = { readonly heads: readonly boolean[]; readonly tails: readonly boolean[] };
+
+/** Un decalage UTC en heures pleines -> le fuseau IANA fixe correspondant (`Etc/GMT-2` est UTC+2 : le signe est inverse). */
+const zoneOfOffset = (minutes: number): string | undefined =>
+  minutes === 0 ? undefined : `Etc/GMT${minutes > 0 ? '-' : '+'}${Math.abs(minutes) / 60}`;
+
+describe('vecteurs partages message-grouping (#25144) — rejoues a travers continues()', () => {
+  const vectors = loadSharedVectors<GroupingVectorInput, GroupingVectorExpected>('message-grouping');
+
+  test('au moins 17 cas sont charges (lecon 257 : jamais de vert silencieux)', () => {
+    expect(vectors.length).toBeGreaterThanOrEqual(17);
+  });
+
+  vectors.forEach((vector, index) => {
+    test(sharedVectorTestName(index, vector), () => {
+      const zone = zoneOfOffset(vector.input.dayOffsetMinutes ?? 0);
+      const messages = vector.input.turns.map((turn, i) => ({
+        ...msg(`m${i}`, turn.senderId, new Date(turn.atMs).toISOString()),
+        ...(turn.isSystem === true ? { messageType: 'system' as const, messageSource: 'system' as const } : {}),
+      }));
+      const heads = messages.map((message, i) => !continues(messages[i - 1], message, zone));
+      const tails = messages.map((message, i) => !continues(message, messages[i + 1], zone));
+      expect({ heads, tails }).toEqual(vector.expected);
+    });
+  });
 });
