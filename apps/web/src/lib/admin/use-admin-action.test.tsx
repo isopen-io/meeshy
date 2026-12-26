@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import type { ApiResult } from '@/lib/api/http';
@@ -174,5 +174,94 @@ describe('useAdminAction — instantané, optimiste, réseau, retour arrière', 
     await reset();
     expect(phase()).toEqual({ phase: 'idle' });
     await mounter.settle();
+  });
+});
+
+/**
+ * #22338 — `run()` distribue une fermeture qui, après `await gesture.call()`,
+ * pose `setState` (lignes 88 et 98) et annonce. Sans drapeau de montage, une
+ * réponse tardive programme un rendu sur un écran parti : la trace de la CI
+ * (`delete globalThis.window`). Le cas monté sous StrictMode prouve que le
+ * drapeau, quand il sera posé, se réarme.
+ */
+describe('useAdminAction — réponse tardive après démontage (#22338)', () => {
+  async function ouvrirDiffere(strict = false) {
+    const annonces: { message: string; tone: string | undefined }[] = [];
+    const handle: { current: Probe | null } = { current: null };
+    function Harness() {
+      const action = useAdminAction<{ readonly id: string }>({ language: 'fr', onAnnounce: (message, tone) => annonces.push({ message, tone }) });
+      handle.current = { run: action.run, state: () => JSON.stringify(action.state), reset: action.reset };
+      return <p data-state>{JSON.stringify(action.state)}</p>;
+    }
+    const host = await mount(strict ? <StrictMode>{<Harness />}</StrictMode> : <Harness />);
+    const probe = (): Probe => {
+      if (handle.current === null) throw new Error('harnais non monté');
+      return handle.current;
+    };
+    return { host, annonces, probe };
+  }
+
+  function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  test('sous StrictMode, un succès différé passe à « done » et annonce', async () => {
+    const { host, annonces, probe } = await ouvrirDiffere(true);
+    const gate = deferred<ApiResult<{ readonly id: string }>>();
+    let pending: Promise<{ readonly id: string } | null> | null = null;
+    act(() => {
+      pending = probe().run({ call: () => gate.promise, success: 'admin.kit.copied' });
+    });
+    expect(JSON.parse(host.querySelector('[data-state]')?.textContent ?? '{}')).toEqual({ phase: 'running' });
+    gate.resolve(ok('x'));
+    await act(async () => {
+      await pending;
+    });
+    expect(JSON.parse(host.querySelector('[data-state]')?.textContent ?? '{}')).toEqual({ phase: 'done', message: 'Identifiant copié' });
+    expect(annonces).toEqual([{ message: 'Identifiant copié', tone: 'neutral' }]);
+  });
+
+  test('un succès résolu après le démontage ne programme AUCUN rendu, même sans window', async () => {
+    const { annonces, probe } = await ouvrirDiffere();
+    const gate = deferred<ApiResult<{ readonly id: string }>>();
+    act(() => {
+      void probe().run({ call: () => gate.promise, success: 'admin.kit.copied' });
+    });
+    mounter.unmountAll();
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      gate.resolve(ok('x'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+    expect(annonces).toHaveLength(0);
+  });
+
+  test('un refus résolu après le démontage ne programme AUCUN rendu, même sans window', async () => {
+    const { annonces, probe } = await ouvrirDiffere();
+    const gate = deferred<ApiResult<{ readonly id: string }>>();
+    act(() => {
+      void probe().run({ call: () => gate.promise, success: 'admin.kit.copied' });
+    });
+    mounter.unmountAll();
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      gate.resolve(fail(403));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+    expect(annonces).toHaveLength(0);
   });
 });

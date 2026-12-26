@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { useRef } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
@@ -396,6 +396,56 @@ describe('usePullToRefresh', () => {
     expect(new Set(removed)).toEqual(new Set(['touchstart', 'touchmove', 'touchend', 'touchcancel']));
   });
 
+  test('sous StrictMode, un rafraîchissement différé passe par completing puis idle (#22338)', async () => {
+    const gate: { release?: () => void } = {};
+    onRefreshImpl = () =>
+      new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+    const c = document.createElement('div');
+    document.body.appendChild(c);
+    const r = createRoot(c);
+    container = c;
+    root = r;
+    Object.defineProperty(HTMLDivElement.prototype, 'scrollTop', {
+      configurable: true,
+      get() {
+        return scrollTopValue;
+      },
+      set(value: number) {
+        scrollTopValue = value;
+      },
+    });
+    act(() => {
+      r.render(
+        <StrictMode>
+          <Host threshold={90} />
+        </StrictMode>,
+      );
+    });
+    act(() => {
+      handlers.touchstart?.(touch(0));
+    });
+    act(() => {
+      handlers.touchmove?.(touch(90));
+    });
+    act(() => {
+      handlers.touchend?.({});
+    });
+    expect(captured.phase.kind).toBe('refreshing');
+    gate.release?.();
+    for (let i = 0; i < 10 && captured.phase.kind !== 'completing'; i += 1) {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    }
+    expect(captured.phase).toEqual({ kind: 'completing', outcome: 'ok' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+    expect(captured.phase).toEqual({ kind: 'idle' });
+  });
+
   test('le seuil franchi vibre UNE fois, la réussite confirme, l’échec ne confirme rien (#21704)', async () => {
     const cues: HapticCue[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
@@ -450,5 +500,63 @@ describe('usePullToRefresh', () => {
       installHapticsDriver(null);
       onRefreshImpl = () => Promise.resolve();
     }
+  });
+});
+
+/**
+ * #22338 — `onTouchEnd` distribue une promesse `.then/.catch/.finally` qui
+ * pose `setPhase` et arme un minuteur dans `.finally`. Retirer les écouteurs
+ * au démontage ne stoppe pas une promesse déjà partie : sans garde locale,
+ * la résolution tardive programme un rendu et un minuteur sans propriétaire.
+ */
+describe('usePullToRefresh — rafraîchissement résolu après démontage (#22338)', () => {
+  test('un rafraîchissement résolu après le démontage n’arme AUCUN minuteur et ne programme AUCUN rendu, même sans window', async () => {
+    const gate: { release?: () => void } = {};
+    onRefreshImpl = () =>
+      new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+    mount({ threshold: 90 });
+    act(() => {
+      handlers.touchstart?.(touch(0));
+    });
+    act(() => {
+      handlers.touchmove?.(touch(90));
+    });
+    act(() => {
+      handlers.touchend?.({});
+    });
+    expect(captured.phase.kind).toBe('refreshing');
+
+    const pending = new Map<number, () => void>();
+    let nextId = 0;
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    globalThis.setTimeout = ((cb: () => void) => {
+      nextId += 1;
+      pending.set(nextId, cb);
+      return nextId;
+    }) as unknown as typeof setTimeout;
+    globalThis.clearTimeout = ((id?: number) => {
+      if (id !== undefined) pending.delete(id);
+    }) as unknown as typeof clearTimeout;
+
+    act(() => {
+      root.unmount();
+    });
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      gate.release?.();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+    }
+    expect(pending.size).toBe(0);
+    expect(captured.phase.kind).toBe('refreshing');
   });
 });

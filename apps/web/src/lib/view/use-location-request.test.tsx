@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { StrictMode, act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -157,5 +157,78 @@ describe('useLocationRequest (#7280)', () => {
       settle?.({ ok: false, reason: 'denied' });
     });
     expect(harness.current().state.status).toBe('denied');
+  });
+});
+
+/**
+ * #22338 — `request()` distribue une fermeture `.then` qui pose `setPlace` /
+ * `setState` après l'`await` du moteur. Aucun nettoyage ne peut annuler une
+ * promesse déjà partie : sans drapeau de montage, une résolution tardive
+ * programme un rendu sur un écran parti (la trace de la CI, `delete window`).
+ */
+describe('useLocationRequest — résolution tardive après démontage (#22338)', () => {
+  function mountStrict(engine: LocationEngine): Harness {
+    let latest: ReturnType<typeof useLocationRequest> | null = null;
+    function Probe() {
+      latest = useLocationRequest({ engine });
+      return null;
+    }
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <StrictMode>
+          <Probe />
+        </StrictMode>,
+      );
+    });
+    return {
+      current: () => {
+        if (latest === null) throw new Error('sonde non montée');
+        return latest;
+      },
+    };
+  }
+
+  test('sous StrictMode, une position obtenue devient le lieu attaché', async () => {
+    const harness = mountStrict(engineThat({ ok: true, place: { latitude: 48.8566, longitude: 2.3522 } }));
+    await act(async () => {
+      harness.current().request();
+    });
+    expect(harness.current().place).toEqual({ latitude: 48.8566, longitude: 2.3522 });
+    expect(harness.current().state.status).toBe('idle');
+  });
+
+  test('une position résolue après le démontage ne programme AUCUN rendu, même sans window', async () => {
+    const gate: { settle?: (outcome: { ok: true; place: { latitude: number; longitude: number } }) => void } = {};
+    const engine: LocationEngine = {
+      locate: () =>
+        new Promise((resolve) => {
+          gate.settle = resolve as (outcome: { ok: true; place: { latitude: number; longitude: number } }) => void;
+        }),
+    };
+    const harness = mount(engine);
+    act(() => {
+      harness.current().request();
+    });
+    expect(harness.current().state.status).toBe('locating');
+    act(() => {
+      root.unmount();
+    });
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      /* Hors `act()` : le jet de `setState` tardif devient un rejet non géré
+         que bun compte, sans emporter la file d'`act` du témoin suivant. */
+      gate.settle?.({ ok: true, place: { latitude: 1, longitude: 2 } });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+    expect(harness.current().state.status).toBe('locating');
+    expect(harness.current().place).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { StrictMode, act } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { createActMounter } from '@/test-support/act-mount';
@@ -118,5 +119,95 @@ describe('useDeviceTranslationSetting — l’accord de l’appareil, lu et pos�
     unmountAll();
     release();
     await settle();
+  });
+});
+
+/**
+ * #22338 — `onToggle` distribue une fermeture `.then/.catch(load())` qui pose
+ * `setGranted` après l'import différé. L'effet de lecture est gardé, pas
+ * `onToggle` : sans drapeau, un chargement résolu ou rejeté après le
+ * démontage programme un rendu sur un écran parti (`delete window`).
+ */
+describe('useDeviceTranslationSetting — bascule résolue après démontage (#22338)', () => {
+  function deferred<T>(): {
+    readonly promise: Promise<T>;
+    readonly resolve: (value: T) => void;
+    readonly reject: (reason: unknown) => void;
+  } {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  /** Le premier `load` (lecture) répond aussitôt ; le second (`onToggle`) attend la porte. */
+  function loadGatedByToggle(held: ReturnType<typeof consentHeldBy>, gate: { readonly promise: Promise<unknown> }): () => Promise<DeviceTranslationConsent> {
+    let calls = 0;
+    return async () => {
+      calls += 1;
+      if (calls > 1) await gate.promise;
+      return held.load();
+    };
+  }
+
+  function Capture({ load }: { readonly load: Parameters<typeof useDeviceTranslationSetting>[0] }) {
+    const view = useDeviceTranslationSetting(load);
+    return <button type="button" data-enabled={String(view.enabled)} onClick={() => view.onToggle(!view.enabled)} />;
+  }
+
+  test('sous StrictMode, la bascule allume l’accord', async () => {
+    const held = consentHeldBy(false);
+    const host = await mount(
+      <StrictMode>
+        <Capture load={held.load} />
+      </StrictMode>,
+    );
+    await click(host.querySelector('button'));
+    expect(host.querySelector('button')?.getAttribute('data-enabled')).toBe('true');
+    expect(held.calls).toEqual(['grant']);
+  });
+
+  test('une bascule résolue après le démontage ne pose pas l’accord à nouveau', async () => {
+    const held = consentHeldBy(false);
+    const gate = deferred<unknown>();
+    const host = await mount(<Capture load={loadGatedByToggle(held, gate)} />);
+    await act(async () => {
+      host.querySelector('button')?.click();
+    });
+    /* Optimiste : la bascule a déjà tourné, le chargement est en vol. */
+    expect(host.querySelector('button')?.getAttribute('data-enabled')).toBe('true');
+    unmountAll();
+    gate.resolve(undefined);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    /* La garde doit fermer la continuation AVANT le consentement : rien
+       n'est posé sur l'appareil pour un écran déjà parti. */
+    expect(held.calls).toEqual([]);
+  });
+
+  test('un chargement rejeté après le démontage ne programme AUCUN rendu, même sans window', async () => {
+    const held = consentHeldBy(false);
+    const gate = deferred<unknown>();
+    const host = await mount(<Capture load={loadGatedByToggle(held, gate)} />);
+    await act(async () => {
+      host.querySelector('button')?.click();
+    });
+    unmountAll();
+    const realWindow = globalThis.window;
+    delete (globalThis as { window?: unknown }).window;
+    try {
+      gate.reject(new Error('chunk introuvable'));
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    } finally {
+      (globalThis as { window?: unknown }).window = realWindow;
+    }
+    expect(held.calls).toEqual([]);
   });
 });
