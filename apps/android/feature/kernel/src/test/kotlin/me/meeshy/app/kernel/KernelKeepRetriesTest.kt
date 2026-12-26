@@ -78,6 +78,8 @@ class KernelKeepRetriesTest {
     private class ToastAnnouncer(private val center: FeedbackToastCenter) : KernelKeepAnnouncing {
         private var offered: Long? = null
 
+        override fun adding() = Unit
+
         override fun kept(items: List<KernelIncoming>) = Unit
 
         override fun stopped(problem: KernelProblem?, kept: Int, total: Int, failed: List<String>, forget: () -> Unit, retry: () -> Unit) {
@@ -101,7 +103,9 @@ class KernelKeepRetriesTest {
     private inner class Rig(announcer: KernelKeepAnnouncing) {
         private val depositor = KernelDepositor(gateway)
         val retries = KernelKeepRetries(depositor, pins, account, announcer, appScope)
-        val deposits = KernelBackgroundDeposit(depositor, pins, account, announcer, retries, appScope)
+        val deposits = KernelBackgroundDeposit(
+            depositor, pins, account, announcer, retries, KernelBackgroundKeep(account, announcer, retries, SilentStateEvents, StillForeground, appScope), appScope,
+        )
         val retried = CopyOnWriteArrayList<String>()
 
         fun deposit(vararg items: KernelIncoming) =
