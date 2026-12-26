@@ -5,7 +5,7 @@
  * retenues, délais de grâce, minuteurs) reste au gestionnaire : une fonction le relit à chaque appel.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { CallEndedEvent } from '@meeshy/shared/types/video-call';
+import type { CallEndedEvent, CallSignalEvent } from '@meeshy/shared/types/video-call';
 import type { CallAlreadyEndedError, CallService } from '../services/CallService';
 import type { PushNotificationService } from '../services/PushNotificationService';
 import type { SocketRateLimiter } from '../utils/socket-rate-limiter';
@@ -14,6 +14,7 @@ import type { CallDeviceHolders } from './call-device-holders';
 import type { CallInvitationLifecycle } from './call-invite-lifecycle';
 import type { CallParticipantResolverDeps, resolveActiveCallParticipantDetailed } from './call-participants';
 import type { PeerReconnectionAnnouncer } from './call-peer-reconnection';
+import type { CallSignalReplay } from './call-signal-replay';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import type { MeeshyIOServer as SocketIOServer, MeeshySocket as Socket } from './typed-socket';
 
@@ -50,6 +51,8 @@ export type CallEventDeps = {
   readonly callHolders: CallDeviceHolders;
   readonly callInvitations: CallInvitationLifecycle;
   readonly peerReconnection: PeerReconnectionAnnouncer;
+  readonly signalReplay: CallSignalReplay;
+  readonly bufferedOffers: ReadonlyMap<string, { readonly signal: CallSignalEvent; readonly bufferedAt: number }>;
   /** Partagée avec le gestionnaire, qui la vide à la fin de l'appel. */
   readonly qualityDegradedStreaks: Map<string, { streak: number; lastAt: number }>;
   /** Posé après la construction : relu à chaque usage. */
@@ -60,7 +63,10 @@ export type CallEventDeps = {
   readonly resolveActiveCallParticipantId: (userId: string, callId: string) => Promise<string | null>;
   readonly resolveActiveCallParticipantDetailed: (userId: string, callId: string) => ReturnType<typeof resolveActiveCallParticipantDetailed>;
   readonly resolvePreJoinDeclineParticipantId: (userId: string, callId: string) => Promise<string | null>;
+  readonly getSignalSession: (callId: string) => ReturnType<CallService['getCallSession']>;
+  readonly refreshSignalSession: (callId: string) => ReturnType<CallService['getCallSession']>;
   readonly invalidateSignalSession: (callId: string) => void;
+  readonly bufferOffer: (callId: string, signal: CallSignalEvent) => void;
   /** Vide TOUTES les places de l'appel ; pour un seul départ, `clearBufferedOfferFor`. */
   readonly clearBufferedOffer: (callId: string) => void;
   readonly clearBufferedOfferFor: (callId: string, ...participantIdentities: readonly (string | null | undefined)[]) => void;
