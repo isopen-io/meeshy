@@ -6,7 +6,8 @@ import org.junit.Test
 
 class MessageGroupingTest {
 
-    private val hour = 60 * 60 * 1000L
+    private val minute = 60 * 1000L
+    private val hour = 60 * minute
 
     private fun msg(
         id: String,
@@ -56,10 +57,11 @@ class MessageGroupingTest {
     }
 
     @Test
-    fun same_sender_across_midnight_starts_a_new_group() {
+    fun same_sender_across_midnight_starts_a_new_group_even_a_minute_apart() {
+        // 60 s d'écart : la fenêtre de silence ne rompt rien, seul minuit peut séparer ces deux messages.
         val positions = positionsFor(
-            msg("m1", senderId = "u1", at = 23 * hour),
-            msg("m2", senderId = "u1", at = 25 * hour),
+            msg("m1", senderId = "u1", at = 24 * hour - 30_000L),
+            msg("m2", senderId = "u1", at = 24 * hour + 30_000L),
         )
 
         assertThat(positions.getValue("m1").isStandalone).isTrue()
@@ -67,15 +69,92 @@ class MessageGroupingTest {
     }
 
     @Test
-    fun same_sender_hours_apart_on_the_same_day_still_groups() {
-        // iOS n'a pas de fenêtre de 5 min : seul le jour calendaire coupe une suite.
+    fun same_sender_hours_apart_on_the_same_day_starts_a_new_group() {
+        // #25144 : un silence de trois minutes rompt la suite, le même jour comme un autre.
         val positions = positionsFor(
             msg("m1", senderId = "u1", at = 1 * hour),
             msg("m2", senderId = "u1", at = 20 * hour),
         )
 
+        assertThat(positions.getValue("m1").isStandalone).isTrue()
+        assertThat(positions.getValue("m2").isStandalone).isTrue()
+    }
+
+    @Test
+    fun just_under_three_minutes_of_silence_keeps_the_group() {
+        val positions = positionsFor(
+            msg("m1", senderId = "u1", at = 0L),
+            msg("m2", senderId = "u1", at = 3 * minute - 1),
+        )
+
         assertThat(positions.getValue("m1").isLastInGroup).isFalse()
         assertThat(positions.getValue("m2").isFirstInGroup).isFalse()
+    }
+
+    @Test
+    fun exactly_three_minutes_of_silence_breaks_the_group() {
+        val positions = positionsFor(
+            msg("m1", senderId = "u1", at = 0L),
+            msg("m2", senderId = "u1", at = 3 * minute),
+        )
+
+        assertThat(positions.getValue("m1").isStandalone).isTrue()
+        assertThat(positions.getValue("m2").isStandalone).isTrue()
+    }
+
+    @Test
+    fun the_window_is_measured_from_the_previous_message_not_from_the_head() {
+        // 150 s entre voisins : la suite dure 7 min 30, et reste UNE suite.
+        val positions = positionsFor(
+            msg("m1", senderId = "u1", at = 0L),
+            msg("m2", senderId = "u1", at = 150_000L),
+            msg("m3", senderId = "u1", at = 300_000L),
+            msg("m4", senderId = "u1", at = 450_000L),
+        )
+
+        assertThat(positions.getValue("m1")).isEqualTo(MessageGroupPosition(isFirstInGroup = true, isLastInGroup = false))
+        assertThat(positions.getValue("m2")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = false))
+        assertThat(positions.getValue("m3")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = false))
+        assertThat(positions.getValue("m4")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = true))
+    }
+
+    @Test
+    fun a_silence_in_the_middle_of_a_run_opens_a_new_group() {
+        val positions = positionsFor(
+            msg("m1", senderId = "u1", at = 0L),
+            msg("m2", senderId = "u1", at = 1 * minute),
+            msg("m3", senderId = "u1", at = 2 * minute),
+            msg("m4", senderId = "u1", at = 2 * minute + 280_000L),
+            msg("m5", senderId = "u1", at = 2 * minute + 310_000L),
+        )
+
+        assertThat(positions.getValue("m3")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = true))
+        assertThat(positions.getValue("m4")).isEqualTo(MessageGroupPosition(isFirstInGroup = true, isLastInGroup = false))
+        assertThat(positions.getValue("m5")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = true))
+    }
+
+    @Test
+    fun my_own_messages_share_one_identity_whatever_sender_id_the_server_stamped() {
+        val positions = positionsFor(
+            msg("m1", senderId = "me", isOutgoing = true, at = 0L),
+            msg("m2", senderId = "temp-17", isOutgoing = true, at = 1_000L),
+            msg("m3", senderId = null, isOutgoing = true, at = 2_000L),
+        )
+
+        assertThat(positions.getValue("m1")).isEqualTo(MessageGroupPosition(isFirstInGroup = true, isLastInGroup = false))
+        assertThat(positions.getValue("m2")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = false))
+        assertThat(positions.getValue("m3")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = true))
+    }
+
+    @Test
+    fun an_incoming_message_with_an_empty_sender_id_never_groups() {
+        val positions = positionsFor(
+            msg("m1", senderId = "", at = 0L),
+            msg("m2", senderId = "", at = 1_000L),
+        )
+
+        assertThat(positions.getValue("m1").isStandalone).isTrue()
+        assertThat(positions.getValue("m2").isStandalone).isTrue()
     }
 
     @Test
@@ -136,6 +215,19 @@ class MessageGroupingTest {
     }
 
     @Test
+    fun a_message_without_a_date_rides_with_its_neighbours_whatever_the_silence_around_it() {
+        val positions = positionsFor(
+            msg("m1", senderId = "u1", at = 0L),
+            msg("m2", senderId = "u1", at = null),
+            msg("m3", senderId = "u1", at = 2 * hour),
+        )
+
+        assertThat(positions.getValue("m1")).isEqualTo(MessageGroupPosition(isFirstInGroup = true, isLastInGroup = false))
+        assertThat(positions.getValue("m2")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = false))
+        assertThat(positions.getValue("m3")).isEqualTo(MessageGroupPosition(isFirstInGroup = false, isLastInGroup = true))
+    }
+
+    @Test
     fun the_middle_of_a_three_message_run_is_neither_first_nor_last() {
         val positions = positionsFor(
             msg("m1", senderId = "u1", at = 0L),
@@ -169,17 +261,19 @@ class MessageGroupingTest {
 
     @Test
     fun the_day_boundary_follows_the_given_zone() {
-        // 23 h et 01 h UTC tombent le même jour à UTC-3 (20 h et 22 h).
-        val positions = MessageGrouping.positions(
-            listOf(
-                msg("m1", senderId = "u1", at = 23 * hour),
-                msg("m2", senderId = "u1", at = 25 * hour),
-            ),
-            ZoneOffset.ofHours(-3),
+        // 23 h 59 et 00 h 01 UTC, à une minute d'écart : deux jours en UTC, le même jour à UTC-3 (20 h 59 et 21 h 01).
+        val messages = listOf(
+            msg("m1", senderId = "u1", at = 24 * hour - minute),
+            msg("m2", senderId = "u1", at = 24 * hour + minute),
         )
 
-        assertThat(positions.getValue("m1").isLastInGroup).isFalse()
-        assertThat(positions.getValue("m2").isFirstInGroup).isFalse()
+        val west = MessageGrouping.positions(messages, ZoneOffset.ofHours(-3))
+        assertThat(west.getValue("m1").isLastInGroup).isFalse()
+        assertThat(west.getValue("m2").isFirstInGroup).isFalse()
+
+        val utc = MessageGrouping.positions(messages, ZoneOffset.UTC)
+        assertThat(utc.getValue("m1").isStandalone).isTrue()
+        assertThat(utc.getValue("m2").isStandalone).isTrue()
     }
 
     @Test

@@ -1612,3 +1612,4 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 ## Une décision, un fichier (#7711)
 
 - [« Ajouter au Kernel » lit un média de l'appareil par plages ; un média du réseau, du cache ou d'une autre app reste borné par la mémoire (2026-12-25, #24620)](decisions/2026-12-25-un-media-du-reseau-se-garde-borne-par-la-memoire-celui-de-l-appareil-par-plages-24620.md)
+- [La rangée plate d'Android applique #25144 : une loi de suite, un rythme par densité, un liseré, des grilles aux ratios (2026-12-26, #26600)](decisions/2026-12-26-la-rangee-plate-d-android-suit-25144-une-loi-de-suite-un-rythme-par-densite-un-lisere-des-grilles-aux-ratios-26600.md)

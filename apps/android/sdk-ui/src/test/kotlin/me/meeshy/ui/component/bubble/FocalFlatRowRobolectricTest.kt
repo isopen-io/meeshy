@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.reading.focal.FocalRowDensity
 import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -124,7 +125,7 @@ class FocalFlatRowRobolectricTest {
         val row = compose.onNodeWithTag("row").getUnclippedBoundsInRoot()
         val text = compose.onNodeWithText("Bonsoir à tous", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val gapUnderText = row.bottom - text.bottom
-        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowMetrics.paddingVertical.value)
+        assertThat(gapUnderText.value).isWithin(0.5f).of(FlatRowRhythm.of(FocalRowDensity.SCRIPT).paddingVertical.value)
     }
 
     @Test

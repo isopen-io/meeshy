@@ -1,7 +1,8 @@
 package me.meeshy.app.chat
 
-import java.time.Instant
 import java.time.ZoneId
+import me.meeshy.sdk.model.reading.grouping.GroupingTurn
+import me.meeshy.sdk.model.reading.grouping.MessageGroupingLaw
 
 /**
  * The minimal projection of a message needed to decide consecutive-sender
@@ -38,10 +39,10 @@ data class MessageGroupPosition(
 }
 
 /**
- * Pure SSOT that clusters an ascending message list into consecutive-sender runs.
- * Web (`apps/web/utils/message-grouping.ts`) and iOS
- * (`apps/ios/Meeshy/Features/Main/Views/Bubble/MessageDayGrouping.swift`) compute
- * the identical rule; any change here must be mirrored on both.
+ * Clusters an ascending message list into consecutive-sender runs. La loi est UNE, et elle vit dans
+ * [MessageGroupingLaw] (miroir de `packages/shared/utils/message-grouping.ts`, vecteurs communs
+ * `message-grouping.vectors.json` rejoués par le web, iOS, la Rivière et Android) ; cet objet ne fait que
+ * dire à la loi QUI parle (l'identité du lecteur) et dans quel fuseau tombe minuit.
  *
  * Two adjacent messages belong to the same run when ALL hold:
  *  - **Neither is a system message.** A system message (e.g. a join/leave
@@ -51,15 +52,18 @@ data class MessageGroupPosition(
  *    author — grouping on sender id alone would fold the newcomer's first real
  *    bubble into their own join notice's run, and the bubble would lose avatar,
  *    name, and timestamp all at once.
- *  - **Same author.** Two outgoing messages share the single "self" identity; two
- *    incoming messages match only on equal, non-null [MessageGroupInput.senderId].
- *    An incoming message with a null sender id never groups (it can't be proven to
- *    share an author), and an outgoing/incoming pair never groups.
+ *  - **Same author.** Two outgoing messages share the single "self" identity
+ *    ([GroupingTurn.VIEWER_AUTHOR]) ; two incoming messages match only on equal, non-empty
+ *    [MessageGroupInput.senderId]. An incoming message with a null or empty sender id never groups
+ *    (it can't be proven to share an author), and an outgoing/incoming pair never groups.
  *  - **Same calendar day.** Comme iOS (`MessageDayGrouping.continues`), une
- *    suite ne traverse jamais minuit dans le fuseau [zone] — sans fenêtre de
- *    temps : deux messages du même auteur le même jour forment une seule suite,
- *    même à une heure d'écart. Quand l'une des dates manque, le test est sauté :
- *    le message suit la suite précédente au lieu d'en ouvrir une fausse.
+ *    suite ne traverse jamais minuit dans le fuseau [zone].
+ *  - **Moins de trois minutes** depuis le message PRÉCÉDENT (#25144, décision porteur 2026-12-20) : un
+ *    silence de 3 minutes rompt la suite, à 180 000 ms pile aussi (borne exclue). La fenêtre se mesure de
+ *    voisin à voisin, jamais depuis la tête ; un écart négatif (horloge du téléphone en avance) ne rompt pas.
+ *
+ * Quand l'une des dates manque, les tests du jour et de la fenêtre sont sautés : le message suit la
+ * suite précédente au lieu d'en ouvrir une fausse.
  *
  * Le consommateur pose l'identité de l'auteur (avatar, nom, @pseudo) dans le pied de la
  * DERNIÈRE bulle ([MessageGroupPosition.isLastInGroup], iOS `showIdentityBar`) et
@@ -72,33 +76,19 @@ object MessageGrouping {
         zone: ZoneId = ZoneId.systemDefault(),
     ): Map<String, MessageGroupPosition> {
         if (messages.isEmpty()) return emptyMap()
+        val boundaries = MessageGroupingLaw.groupBoundaries(messages.map(::turnOf), zone)
         return messages.mapIndexed { index, message ->
-            val previous = messages.getOrNull(index - 1)
-            val next = messages.getOrNull(index + 1)
             message.id to MessageGroupPosition(
-                isFirstInGroup = !continuous(previous, message, zone),
-                isLastInGroup = !continuous(message, next, zone),
+                isFirstInGroup = boundaries.heads[index],
+                isLastInGroup = boundaries.tails[index],
             )
         }.toMap()
     }
 
-    private fun continuous(earlier: MessageGroupInput?, later: MessageGroupInput?, zone: ZoneId): Boolean {
-        if (earlier == null || later == null) return false
-        if (earlier.isSystem || later.isSystem) return false
-        return sameAuthor(earlier, later) && sameLocalDay(earlier, later, zone)
-    }
-
-    private fun sameAuthor(a: MessageGroupInput, b: MessageGroupInput): Boolean {
-        if (a.isOutgoing != b.isOutgoing) return false
-        if (a.isOutgoing) return true
-        val senderId = a.senderId ?: return false
-        return senderId == b.senderId
-    }
-
-    private fun sameLocalDay(a: MessageGroupInput, b: MessageGroupInput, zone: ZoneId): Boolean {
-        val aMillis = a.createdAtMillis ?: return true
-        val bMillis = b.createdAtMillis ?: return true
-        return Instant.ofEpochMilli(aMillis).atZone(zone).toLocalDate() ==
-            Instant.ofEpochMilli(bMillis).atZone(zone).toLocalDate()
-    }
+    private fun turnOf(message: MessageGroupInput): GroupingTurn = GroupingTurn.of(
+        senderId = message.senderId,
+        isOutgoing = message.isOutgoing,
+        isSystem = message.isSystem,
+        atMillis = message.createdAtMillis,
+    )
 }

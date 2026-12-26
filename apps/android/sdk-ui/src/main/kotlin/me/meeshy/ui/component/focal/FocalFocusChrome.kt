@@ -15,12 +15,13 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.max
 import kotlin.math.roundToInt
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
+import me.meeshy.sdk.model.reading.focal.FocalRowRhythm
 import me.meeshy.sdk.model.reading.focal.FocalScrollPerspective
 import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyMotionToken
 
-/** Les cotes de l'élu (iOS `FocalMetrics.FocusStrip`, `FocalScrollPerspective`), en dp. */
+/** Les cotes de l'élu (iOS `FocalMetrics.FocusStrip`, `FocalScrollPerspective`), en dp — celles de Focal : le rythme aéré (#25144). */
 internal object ElectedMetrics {
     val cardMargin = FocalScrollPerspective.ELECTED_CARD_MARGIN.toFloat().dp
     val cardRadius = FocalScrollPerspective.FOCUS_CARD_CORNER_RADIUS.toFloat().dp
@@ -30,7 +31,7 @@ internal object ElectedMetrics {
     val identityHeight = FocalMetrics.FocusStrip.IDENTITY_CHIP_HEIGHT.toFloat().dp
     val identityAvatar = FocalMetrics.FocusStrip.IDENTITY_AVATAR_SIZE.toFloat().dp
     val identityNameSp = FocalMetrics.FocusStrip.IDENTITY_NAME_SIZE.toFloat().sp
-    val stripGap = (FocalMetrics.FocusStrip.STRIP_GAP + FocalScrollPerspective.ELECTED_CONTENT_BREATHING).toFloat().dp
+    val stripGap = (FocalRowRhythm.focal.paddingVertical + FocalScrollPerspective.ELECTED_CONTENT_BREATHING).toFloat().dp
 
     /** Ce dont la rangée élue descend en rendu (`electedContentLift`). */
     fun lift(isFirstInGroup: Boolean): Dp = FocalScrollPerspective.electedContentLift(isFirstInGroup).toFloat().dp

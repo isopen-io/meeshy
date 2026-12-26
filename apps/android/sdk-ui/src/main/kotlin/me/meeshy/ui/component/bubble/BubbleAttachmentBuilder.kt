@@ -38,7 +38,12 @@ internal object BubbleAttachmentBuilder {
     private const val SOLO_IMAGE_WIDTH_DP = 252
     private const val MAX_TILE_EMOJIS = 3
 
-    /** Largeur (dp) d'une case de la grille de 2 à 4 images — celle de `BubbleImageGrid`. */
+    /**
+     * Largeur (dp) NOMINALE d'une case de la grille de 2 à 4 images : celle de deux pièces de même rapport dans
+     * `BubbleImageGrid` ((252 − 4) ÷ 2). Depuis #25144 chaque case suit le rapport de sa pièce (la loi `MediaGridLayout`) :
+     * une case peut être plus large (jusqu'à 186 dp pour une paire déséquilibrée) ou plus étroite. Le nominal reste la
+     * cible d'élection de la vignette — viser la plus large alourdirait toutes les grilles pour le seul cas extrême.
+     */
     private const val GRID_IMAGE_CELL_WIDTH_DP = 124
 
     fun build(
