@@ -2,7 +2,8 @@ import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversati
 import type { PollViewerResults } from '@meeshy/shared/types/poll';
 import type { QueryClient } from '@tanstack/react-query';
 
-import { conversationQueryKey, findCachedConversation, type ConversationsDeps } from '@/lib/api/conversations';
+import { conversationQueryKey, findCachedConversation } from '@/lib/api/conversations';
+import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { findCachedThreadMessage } from '@/lib/api/messages';
 import { decodePollResults, pollQueryKey } from '@/lib/api/polls';
 import { prismFor } from '@/lib/api/prism';
@@ -22,7 +23,7 @@ import { menuRegimeKnown, menuViewerOf, type ActionScope } from './message-actio
 /** Ce que le fil remet pour garder l'un de ses messages entier (#26055). */
 export type KeepThread = {
   readonly client: QueryClient;
-  readonly transport: ConversationsDeps['transport'];
+  readonly transport: { readonly request: <T>(request: HttpRequest) => Promise<ApiResult<T>> };
   readonly conversationId: string;
   readonly scope: ActionScope;
   /** Le message tel que le fil le montre maintenant. */

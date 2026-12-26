@@ -80,7 +80,7 @@ describe('ce que le fil fige au geste (#26055)', () => {
     const asked: string[] = [];
     const results = { pollId: 'p-1', messageId: 'm-1', conversationId: 'c-a', question: 'Où ?', multipleChoice: false, anonymous: false, closesAt: null, closedAt: null, totalVoters: 0, options: [{ id: 'o1', text: 'Ici', votes: 0 }], myOptionIds: [] };
     const answers: readonly ApiResult<unknown>[] = [{ ok: true, data: results }, silent, { ok: false, status: 404, error: 'absent' }, { ok: true, data: null }];
-    const one = message('m-1', { messageType: 'poll' });
+    const one = message('m-1', { messageType: 'poll' as never });
     const { poll, readPoll } = keptSourceOf(thread([one], { answer: async ({ path }) => answers[asked.push(path) - 1] ?? silent }), one, NOW);
     const read = () => readPoll?.(new AbortController().signal);
     expect(poll).toBeUndefined();
