@@ -2,7 +2,7 @@
  * Ce qui PEND à un message, et qu'aucune cascade n'emporte.
  *
  * Sur MongoDB, Prisma n'a de cascade que pour les relations DÉCLARÉES — et
- * neuf de ces dix tables ne déclarent qu'un `messageId String @db.ObjectId`
+ * la plupart de ces onze tables ne déclarent qu'un `messageId String @db.ObjectId`
  * nu, sans `@relation`. Supprimer une ligne `Message` ne les touche donc pas :
  * elles s'effacent à la main, avant elle.
  *
@@ -22,6 +22,9 @@
  * soient liées. Supprimer la ligne sans elles laisse des enveloppes orphelines
  * que `GET /e2ee/envelopes` continue de servir jusqu'à l'accusé ou la rétention,
  * et le rejeu en produit un second jeu pour le même clair.
+ *
+ * **`Poll` porte sa question et ses options EN CLAIR** (#24284) : la laisser derrière un message
+ * effacé garde ce que la personne a voulu oublier. Ses votes partent avec elle (cascade déclarée).
  */
 
 export const MESSAGE_SCOPED_MODELS = [
@@ -35,6 +38,7 @@ export const MESSAGE_SCOPED_MODELS = [
   'sharedTranslation',
   'messageEnvelope',
   'notification',
+  'poll',
 ] as const;
 
 export type MessageScopedModel = (typeof MESSAGE_SCOPED_MODELS)[number];
@@ -45,13 +49,13 @@ export type MessageScopedDelegate = {
 
 export type MessageScopedPrisma = { readonly [K in MessageScopedModel]: MessageScopedDelegate };
 
-/** Les délégués des dix tables, dans l'ordre de la liste. */
+/** Les délégués des onze tables, dans l'ordre de la liste. */
 export const messageScopedDelegates = (prisma: MessageScopedPrisma): readonly MessageScopedDelegate[] =>
   MESSAGE_SCOPED_MODELS.map((model) => prisma[model]);
 
 /**
  * Efface ce qui pend à UN message. Chaque suppression est isolée : une table
- * qui résiste ne doit pas retenir les neuf autres — notamment pas
+ * qui résiste ne doit pas retenir les autres — notamment pas
  * `messageEnvelope`, la seule dont une orpheline est SERVIE.
  */
 export async function deleteMessageScopedRows(
