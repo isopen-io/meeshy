@@ -85,12 +85,12 @@ struct SuggestedRepliesChips: View {
 
 nonisolated enum SuggestedRepliesCopy {
     static var label: String {
-        String(localized: "conversation.suggestedReplies.label", defaultValue: "Suggested replies", bundle: .main)
+        String(localized: "conversation.suggestedReplies.a11y.label", defaultValue: "Suggested replies", bundle: .main)
     }
 
     static var hint: String {
         String(
-            localized: "conversation.suggestedReplies.hint",
+            localized: "conversation.suggestedReplies.a11y.hint",
             defaultValue: "Inserts the reply into your message without sending it",
             bundle: .main
         )

@@ -145307,7 +145307,7 @@
         }
       }
     },
-    "conversation.suggestedReplies.hint": {
+    "conversation.suggestedReplies.a11y.hint": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -145354,7 +145354,7 @@
         }
       }
     },
-    "conversation.suggestedReplies.label": {
+    "conversation.suggestedReplies.a11y.label": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
