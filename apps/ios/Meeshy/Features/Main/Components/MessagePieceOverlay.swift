@@ -40,6 +40,8 @@ struct MessagePieceOverlay: View {
     var onAction: ((PrimaryAction, MessageAttachment) -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Les marges de la fenêtre (#25187) : ce corps vit sous `.ignoresSafeArea()`, son lecteur rend zéro.
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
     @State private var selection: String
     @State private var isVisible = false
     @State private var topEmojis: [String]
@@ -107,7 +109,7 @@ struct MessagePieceOverlay: View {
     }
 
     private var offersReaction: Bool {
-        guard let current, onReact != nil else { return false }
+        guard let current, onReact != nil, MessagePieceTarget.isTile(current) else { return false }
         return AttachmentReactionOffer.offersReaction(surface: .fullscreen, attachment: current, hasHandler: true)
             && MessagePieceMenu.offersReaction(menuContext(for: current))
     }
@@ -170,10 +172,16 @@ struct MessagePieceOverlay: View {
         let chrome = (offersReaction ? Self.emojiBarHeight + Self.stackSpacing : 0)
             + Self.positionChipHeight + Self.stackSpacing
             + menuHeight + Self.stackSpacing
+        let safe = MessageOverlayMenu.safeInsets(reader: geometry.safeAreaInsets, window: WindowInsets(published: sceneSafeAreaInsets))
         let available = geometry.size.height
-            - geometry.safeAreaInsets.top - geometry.safeAreaInsets.bottom
-            - chrome - 2 * MeeshySpacing.lg
+            - chrome - Self.clearance(of: safe)
         return CGSize(width: max(0, width), height: max(160, min(width * 1.3, available)))
+    }
+
+    /// Ce que la pile laisse libre : elle est CENTRÉE, donc la plus grande marge vaut des deux côtés. Sous
+    /// `ignoresSafeArea` le lecteur de géométrie rend des marges nulles, et la bande d'émojis passait sous l'encoche.
+    static func clearance(of safe: EdgeInsets) -> CGFloat {
+        2 * (max(safe.top, safe.bottom) + MeeshySpacing.sm)
     }
 
     private func pager(stage: CGSize) -> some View {
@@ -283,7 +291,7 @@ struct MessagePieceOverlay: View {
 
     private func spokenPosition(of piece: MessageAttachment) -> String {
         guard let index = MessagePieceTarget.index(of: piece.id, in: message) else { return "" }
-        let position = MediaPieceSpeech.position(isVideo: piece.type == .video, index: index, count: pieces.count)
+        let position = MediaPieceSpeech.position(kind: MediaKindLabel.kind(for: piece.type), index: index, count: pieces.count)
         return isProtected(piece) ? "\(position), \(ProtectedVeilAffordance.hiddenLabel)" : position
     }
 }
@@ -311,6 +319,8 @@ private struct MessagePiecePage: View {
     private var content: some View {
         if isProtected {
             MaskedMediaTile()
+        } else if !MessagePieceTarget.isTile(piece) {
+            AttachmentCard(facts: AttachmentCardFacts(piece), accentColor: accentHex)
         } else if piece.type == .video, isShown {
             VideoAvailabilityResolver(attachment: piece) { availability, onDownload in
                 MeeshyVideoPlayer(

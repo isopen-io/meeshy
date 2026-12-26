@@ -1,5 +1,7 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// **Chaque pièce d'un message se vise seule** (milestone 165).
@@ -70,6 +72,89 @@ final class MessagePieceTargetTests: XCTestCase {
     func test_pieces_areTheTilesOfTheMessage_inOrder_withoutPlaces() {
         let mixed = message([photo("p1"), place("l1"), video("v2"), photo("p3")])
         XCTAssertEqual(MessagePieceTarget.pieces(of: mixed).map(\.id), ["p1", "v2", "p3"])
+    }
+
+    // MARK: - Un message qui mêle photo et document
+
+    private func document(_ id: String, name: String = "Billet.pdf", mimeType: String = "application/pdf") -> MessageAttachment {
+        MessageAttachment(id: id, messageId: "m1", fileName: name, originalName: name, mimeType: mimeType, fileSize: 180_000,
+                          fileUrl: "https://staging.meeshy.me/\(id)")
+    }
+
+    func test_pieces_includeDocumentsAndSounds_butNeitherAPlaceNorAContactCard() {
+        let mixed = message([photo("p1"), document("d2"), place("l1"),
+                             document("c3", name: "Awa.vcf", mimeType: "text/vcard"),
+                             document("a4", name: "note.m4a", mimeType: "audio/mp4")])
+        XCTAssertEqual(MessagePieceTarget.pieces(of: mixed).map(\.id), ["p1", "d2", "a4"])
+        XCTAssertEqual(MessagePieceTarget.piece("d2", in: mixed)?.id, "d2", "le document visé ouvre SON menu, Kernel compris")
+        XCTAssertNil(MessagePieceTarget.piece("c3", in: mixed))
+    }
+
+    /// La photo seule de sa grille n'est pas seule dans le message quand un document l'accompagne.
+    func test_longPress_opensThePiece_onlyWhenTheMessageCarriesSeveral() {
+        XCTAssertTrue(MessagePieceTarget.hasSeveralPieces(message([photo("p1"), document("d2")])))
+        XCTAssertTrue(MessagePieceTarget.hasSeveralPieces(lotOfFive))
+        XCTAssertFalse(MessagePieceTarget.hasSeveralPieces(message([photo("p1")])))
+        XCTAssertFalse(MessagePieceTarget.hasSeveralPieces(message([document("d1")])))
+        XCTAssertFalse(MessagePieceTarget.hasSeveralPieces(message([photo("p1"), place("l1")])))
+    }
+
+    /// Un document et un son n'ont pas de pastille de réaction dans la bulle : la réaction y serait invisible.
+    func test_reaction_isOfferedOnlyOnTiles() {
+        XCTAssertTrue(MessagePieceTarget.isTile(photo("p1")))
+        XCTAssertTrue(MessagePieceTarget.isTile(video("v1")))
+        XCTAssertFalse(MessagePieceTarget.isTile(document("d1")))
+    }
+
+    func test_document_longPress_opensItsPiece_inBubbleAndFocal() throws {
+        let card = try source("Meeshy/Features/Main/Views/Bubble/BubbleAttachmentView.swift")
+        XCTAssertTrue(card.contains("MessagePieceLongPress(attachmentId: attachment.id, enabled: !ComposableAttachment.isProtected(attachment), alone: true)"))
+        let rows = try source("Meeshy/Features/Main/Views/MessageListViewController.swift")
+        XCTAssertTrue(rows.contains(".environment(\\.messageHasSeveralPieces, MessagePieceTarget.hasSeveralPieces(message))"))
+    }
+
+    func test_speech_namesTheKindOfEachPiece() {
+        let said = [MediaKindLabel.Kind.photo, .video, .file, .audio].map { MediaPieceSpeech.position(kind: $0, index: 1, count: 3) }
+        XCTAssertEqual(Set(said).count, 4, "\(said)")
+        for sentence in said { XCTAssertTrue(sentence.contains("2") && sentence.contains("3"), sentence) }
+        XCTAssertEqual(said[0], MediaPieceSpeech.position(isVideo: false, index: 1, count: 3))
+    }
+
+    // MARK: - La carte d'une pièce sans image
+
+    func test_card_ofADocument_saysItsNameAndItsSize() {
+        let facts = AttachmentCardFacts(document("d1"))
+        XCTAssertEqual(facts.title, "Billet.pdf")
+        XCTAssertEqual(facts.symbol, DocumentMediaType.pdf.icon)
+        XCTAssertTrue(facts.detail.contains("PDF") && facts.detail.contains("180"), facts.detail)
+    }
+
+    func test_card_isNeverEmpty_whateverThePiece() {
+        let archive = AttachmentCardFacts(document("z1", name: "photos.zip", mimeType: "application/zip"))
+        XCTAssertEqual(archive.title, "photos.zip")
+        let nameless = AttachmentCardFacts(document("n1", name: "", mimeType: "application/zip"))
+        XCTAssertEqual(nameless.title, MediaKindLabel.name(.file))
+        let sound = AttachmentCardFacts(document("a1", name: "note.m4a", mimeType: "audio/mp4"))
+        XCTAssertEqual(sound.symbol, "waveform")
+        XCTAssertFalse(sound.title.isEmpty)
+        let place = AttachmentCardFacts(place("l1"))
+        XCTAssertEqual(place.title, MediaKindLabel.name(.location))
+    }
+
+    /// La pile de l'aperçu est centrée : la marge du haut vaut aussi en bas, sinon la bande d'émojis passe sous l'encoche.
+    func test_overlay_clearsTheSensorHousing_onBothSides() {
+        let safe = EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0)
+        XCTAssertGreaterThanOrEqual(MessagePieceOverlay.clearance(of: safe) / 2, 62)
+        XCTAssertGreaterThan(MessagePieceOverlay.clearance(of: EdgeInsets()), 0)
+    }
+
+    /// L'appui long d'une pièce en attente montrait une carte blanche pour un son ou une archive.
+    func test_stagedTiles_previewEveryKind() throws {
+        for path in ["Meeshy/Features/Main/Views/ConversationPendingAttachmentTile.swift", "Meeshy/Features/Main/Views/CommentMediaView.swift"] {
+            let tile = try source(path)
+            XCTAssertTrue(tile.contains("PendingAttachmentPreview("), path)
+            XCTAssertFalse(tile.contains("AttachmentQuickLookPreview("), "\(path) : le choix de l'aperçu vit en un seul site")
+        }
     }
 
     func test_piece_targetedTileOfTheMessage_isFound() {

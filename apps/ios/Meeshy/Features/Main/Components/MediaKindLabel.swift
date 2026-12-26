@@ -265,9 +265,18 @@ nonisolated enum MediaPieceSpeech {
 
     /// « Photo 2 sur 4 », « Vidéo 1 sur 2 » : le rang d'une pièce dans son lot.
     static func position(isVideo: Bool, index: Int, count: Int) -> String {
-        let format = isVideo
-            ? String(localized: "message.piece.a11y.video", defaultValue: "Vidéo %1$lld sur %2$lld", bundle: .main)
-            : String(localized: "message.piece.a11y.photo", defaultValue: "Photo %1$lld sur %2$lld", bundle: .main)
+        position(kind: isVideo ? .video : .photo, index: index, count: count)
+    }
+
+    /// « Fichier 2 sur 3 », « Audio 3 sur 3 » : le même rang pour toute nature de pièce.
+    static func position(kind: MediaKindLabel.Kind, index: Int, count: Int) -> String {
+        let format: String
+        switch kind {
+        case .video: format = String(localized: "message.piece.a11y.video", defaultValue: "Vidéo %1$lld sur %2$lld", bundle: .main)
+        case .photo: format = String(localized: "message.piece.a11y.photo", defaultValue: "Photo %1$lld sur %2$lld", bundle: .main)
+        case .audio: format = String(localized: "message.piece.a11y.audio", defaultValue: "Audio %1$lld sur %2$lld", bundle: .main)
+        case .file, .location: format = String(localized: "message.piece.a11y.file", defaultValue: "Fichier %1$lld sur %2$lld", bundle: .main)
+        }
         return String(format: format, index + 1, count)
     }
 

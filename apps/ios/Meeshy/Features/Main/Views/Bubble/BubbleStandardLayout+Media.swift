@@ -398,7 +398,7 @@ fileprivate struct BubbleGridCell: View {
         // #9907 — l'appui long n'ouvre plus le sélecteur : il ouvre l'aperçu
         // de CETTE pièce, dont le menu porte la réaction. Le double tap
         // ci-dessus reste le chemin court vers le sélecteur.
-        .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
+        .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: !ComposableAttachment.isProtected(attachment), alone: solo))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
         .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: zoomRadius))
         .overlay {
@@ -488,7 +488,7 @@ fileprivate struct BubbleGridCell: View {
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage, piece: offersPiecePreview ? attachment.id : nil) {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
-        .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
+        .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: !ComposableAttachment.isProtected(attachment), alone: solo))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
         .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: zoomRadius))
         .overlay {

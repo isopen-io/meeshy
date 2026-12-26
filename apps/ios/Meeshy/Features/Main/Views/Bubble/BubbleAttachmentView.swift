@@ -100,8 +100,7 @@ struct BubbleAttachmentView: View {
             // Une vCard n'est pas un document : c'est une carte de visite
             // (#8101). Testée AVANT la détection de code, qui lirait le
             // `text/vcard` comme du texte brut.
-            fileCard.modifier(PieceUploadOverlay(attachment: attachment, accentColor: accentHex, deliveryStatus: messageDeliveryStatus))
-                .modifier(PieceDownloadOverlay(attachment: attachment, accentColor: accentHex, enabled: isDocumentCard))
+            filePiece
 
         case .location:
             // Rendu unique (Task 14): `SharedPlace` reste le
@@ -127,6 +126,13 @@ struct BubbleAttachmentView: View {
         }
     }
 
+    /// La carte, l'avancée de son transfert, et l'appui long qui la vise quand le message porte d'autres pièces.
+    private var filePiece: some View {
+        fileCard.modifier(PieceUploadOverlay(attachment: attachment, accentColor: accentHex, deliveryStatus: messageDeliveryStatus))
+            .modifier(PieceDownloadOverlay(attachment: attachment, accentColor: accentHex, enabled: isDocumentCard))
+            .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: !ComposableAttachment.isProtected(attachment), alone: true))
+    }
+
     private var isDocumentCard: Bool {
         !attachment.isContactCard
             && CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) == nil
@@ -138,20 +144,24 @@ struct BubbleAttachmentView: View {
             ContactCardView(attachment: attachment, isMe: isMe, accentHex: accentHex, scope: contactCardScope)
                 .equatable()
         } else if let lang = CodeLanguage.detect(fileName: attachment.originalName, mimeType: attachment.mimeType) {
-            CodeViewerView(
-                attachment: attachment,
-                language: lang,
-                context: .messageBubble,
-                accentColor: accentHex
-            )
+            CardButtonGateReader { openGate in
+                CodeViewerView(
+                    attachment: attachment,
+                    language: lang,
+                    context: .messageBubble,
+                    accentColor: accentHex,
+                    openGate: openGate
+                )
+            }
+            .modifier(ElasticPress())
         } else {
-            CardBounceReader { bounce in
+            CardButtonGateReader { openGate in
                 DocumentViewerView(
                     attachment: attachment,
                     context: .messageBubble,
                     accentColor: accentHex,
                     isMe: isMe,
-                    openGate: { CardBounceAction.perform($0, through: bounce) },
+                    openGate: openGate,
                     fullSheet: { KernelKeepableDocument(sheet: $0, provenance: provenance) }
                 )
             }

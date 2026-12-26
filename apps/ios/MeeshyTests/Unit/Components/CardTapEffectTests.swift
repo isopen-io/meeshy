@@ -41,6 +41,24 @@ final class CardTapEffectTests: XCTestCase {
         }
     }
 
+    /// Un BOUTON agit au lever même après une longue pression, et parfois avant que le lever soit vu : là où le lever
+    /// s'observe, une pression tenue ne périme jamais. Le document s'ouvrait par-dessus le menu du message.
+    func test_gate_whereTheLiftIsSeen_aLongHoldNeverOpens_whateverItsLength() {
+        for held in [0.1, 1.9, 2.1, 9] {
+            var gate = CardTapGate()
+            gate.held(at: Self.now)
+            XCTAssertFalse(gate.tapOpens(at: Self.now.addingTimeInterval(held), seesLift: true), "\(held)")
+            XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(held + 1), seesLift: true), "la pression est consommée")
+        }
+    }
+
+    func test_gate_whereTheLiftIsSeen_theNextTapStillOpens() {
+        var gate = CardTapGate()
+        gate.held(at: Self.now)
+        gate.lifted(at: Self.now.addingTimeInterval(1))
+        XCTAssertTrue(gate.tapOpens(at: Self.now.addingTimeInterval(1.5), seesLift: true))
+    }
+
     func test_gate_aNewHold_forgetsTheLiftOfTheLast() {
         var gate = CardTapGate()
         gate.held(at: Self.now)
@@ -258,7 +276,9 @@ final class ThumbnailBounceTests: XCTestCase {
             ("Meeshy/Features/Main/Views/Bubble/BubbleStoryCitationCard.swift",
              ["OpensCard(onOpen: action)"]),
             ("Meeshy/Features/Main/Views/Bubble/BubbleAttachmentView.swift",
-             ["openGate: { CardBounceAction.perform($0, through: bounce) }", ".modifier(ElasticPress())"]),
+             ["CardButtonGateReader { openGate in", "openGate: openGate", ".modifier(ElasticPress())"]),
+            ("Meeshy/Features/Main/Components/ContactCardView.swift",
+             ["CardButtonGateReader { openGate in"]),
             ("Meeshy/Features/Main/Components/MediaHub/ConversationMediaHubView.swift",
              ["CardBounceButton(action: { open(item) })", "openGate: { CardBounceAction.perform($0, through: bounce) }",
               ".modifier(ElasticPress())"]),

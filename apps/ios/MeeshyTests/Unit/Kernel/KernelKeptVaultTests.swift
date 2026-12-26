@@ -697,6 +697,12 @@ final class KernelKeptVaultTests: XCTestCase {
         XCTAssertEqual(availability.verdict(origin: "a"), .absent)
     }
 
+    /// Les tests jouent dans l'app installée : ce qu'ils apprennent d'un double ne doit pas rester dans ses réglages.
+    func test_availability_underTests_neverWritesTheAppsOwnMemory() {
+        XCTAssertFalse(KernelKeptAvailability.sharedDefaults(environment: ["XCTestConfigurationFilePath": "/x"]) === UserDefaults.standard)
+        XCTAssertTrue(KernelKeptAvailability.sharedDefaults(environment: ["HOME": "/x"]) === UserDefaults.standard)
+    }
+
     func test_availability_anAbsenceExpires() throws {
         let clock = Clock()
         let availability = Self.availability(now: { clock.now })

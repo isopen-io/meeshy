@@ -333,7 +333,7 @@ struct FocalGridCell: View {
         .overlay(alignment: .bottomLeading) { reactionsBadge }
         .modifier(ElasticPress())
         .modifier(MessagePieceLongPress(attachmentId: attachment.id,
-                                        enabled: !isSolo && !ComposableAttachment.isProtected(attachment)))
+                                        enabled: !ComposableAttachment.isProtected(attachment), alone: isSolo))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: accentHex))
         .modifier(MediaZoomAnchor(id: MediaZoomLaw.id(.conversation, attachment.id), cornerRadius: FocalMetrics.Media.radius))
         .overlay {

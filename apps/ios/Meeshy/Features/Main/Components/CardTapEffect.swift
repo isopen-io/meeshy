@@ -44,6 +44,12 @@ nonisolated struct CardTapGate: Equatable {
     /// Le toucher du relâché lui-même arrive avec le lever ; passé ce temps, c'est un AUTRE toucher.
     static let releaseGrace: TimeInterval = 0.12
 
+    /// Le lever s'observe-t-il ici (`ElasticPressObservation`) ?
+    static var seesLift: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+
     private(set) var heldAt: Date?
     private(set) var liftedAt: Date?
 
@@ -59,11 +65,12 @@ nonisolated struct CardTapGate: Equatable {
     }
 
     /// Le toucher relâché ouvre-t-il la carte ? La pression tenue est consommée dans tous les cas.
-    mutating func tapOpens(at now: Date) -> Bool {
+    /// `seesLift` : le lever s'observe ; tant qu'il n'est pas venu, c'est la MÊME pression, si longue soit-elle.
+    mutating func tapOpens(at now: Date, seesLift: Bool = false) -> Bool {
         defer { (heldAt, liftedAt) = (nil, nil) }
         guard let heldAt else { return true }
         if let liftedAt { return now.timeIntervalSince(liftedAt) > Self.releaseGrace }
-        return now.timeIntervalSince(heldAt) > Self.staleAfter
+        return !seesLift && now.timeIntervalSince(heldAt) > Self.staleAfter
     }
 }
 
@@ -197,5 +204,27 @@ struct CardBounceReader<Content: View>: View {
 
     var body: some View {
         content(bounce)
+    }
+}
+
+/// **La porte d'un composant qui porte son propre BOUTON** (carte de document, de code, de visite). Un bouton agit au
+/// lever même après une pression tenue : le document s'ouvrait par-dessus le menu que l'appui long venait de montrer.
+/// `openGate` reçoit l'ouverture et ne la laisse passer qu'au toucher franc, après le rebond de la carte.
+struct CardButtonGateReader<Content: View>: View {
+    @ViewBuilder let content: (_ openGate: @escaping (@escaping () -> Void) -> Void) -> Content
+    @State private var gate = CardTapGate()
+    @Environment(\.cardBounce) private var bounce
+
+    var body: some View {
+        content { open in
+            guard gate.tapOpens(at: Date(), seesLift: CardTapGate.seesLift) else { return }
+            CardBounceAction.perform(open, through: bounce)
+        }
+        .simultaneousGesture(LongPressGesture(minimumDuration: CardTapGate.holdDuration).onEnded { _ in
+            gate.held(at: Date())
+        })
+        .modifier(ElasticPressObservation(isEnabled: true) { isPressed in
+            if !isPressed, gate.heldAt != nil { gate.lifted(at: Date()) }
+        })
     }
 }

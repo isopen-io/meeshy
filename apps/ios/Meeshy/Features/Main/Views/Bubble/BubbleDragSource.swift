@@ -26,7 +26,7 @@ nonisolated enum BubbleDragPolicy {
 
     static func source(for message: Message, servedText: String?) -> BubbleDragSource? {
         guard message.messageSource == .user, !message.isDeleted, mayLeave(message.exitOffer) else { return nil }
-        if let piece = MessagePieceTarget.pieces(of: message).first {
+        if let piece = message.attachments.first(where: MessagePieceTarget.isTile) {
             return mediaSource(piece)
         }
         let served = servedText.flatMap { $0.isEmpty ? nil : $0 } ?? message.content

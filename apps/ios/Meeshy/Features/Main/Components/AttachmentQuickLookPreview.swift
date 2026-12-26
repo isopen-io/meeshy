@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import MeeshySDK
 import MeeshyUI
 
 /// Full-screen long-press preview for a STAGED (not-yet-sent) image or video
@@ -10,7 +11,26 @@ import MeeshyUI
 /// `RecentMediaStrip.swift`, which resolves a `PHAsset`), this needs no async
 /// PhotoKit round-trip — it renders straight from the local file.
 struct AttachmentQuickLookPreview: View {
-    enum Kind { case image, video }
+    enum Kind {
+        case image, video
+
+        /// `nil` : la pièce n'a pas d'image à montrer.
+        init?(_ type: MessageAttachment.AttachmentType) {
+            switch type {
+            case .image: self = .image
+            case .video: self = .video
+            case .audio, .file, .location: return nil
+            }
+        }
+
+        init?(_ type: ComposerAttachmentType) {
+            switch type {
+            case .image: self = .image
+            case .video: self = .video
+            case .voice, .file, .location: return nil
+            }
+        }
+    }
 
     let kind: Kind
     /// The staged file's local URL. For `.video` this is the actual source to
@@ -106,5 +126,89 @@ private struct AttachmentQuickLookVideoSurface: UIViewRepresentable {
             }
             return layer
         }
+    }
+}
+
+// MARK: - L'aperçu d'une pièce en attente, quelle que soit sa nature
+
+/// L'appui long d'une pièce en attente : l'image ou la vidéo, sinon la carte qui la nomme. Sans elle, un son ou une
+/// archive montrait une carte blanche.
+struct PendingAttachmentPreview: View {
+    let kind: AttachmentQuickLookPreview.Kind?
+    let fileURL: URL?
+    let thumbnail: UIImage?
+    let facts: AttachmentCardFacts
+    let accentColor: String
+
+    var body: some View {
+        if let kind {
+            AttachmentQuickLookPreview(kind: kind, fileURL: fileURL, thumbnail: thumbnail)
+        } else {
+            AttachmentCard(facts: facts, accentColor: accentColor)
+        }
+    }
+}
+
+// MARK: - La carte d'une pièce sans image
+
+/// Ce que dit la carte d'une pièce sans image : sa nature, son nom, son format et son poids.
+struct AttachmentCardFacts: Equatable {
+    let symbol: String
+    let title: String
+    let detail: String
+
+    init(_ attachment: MessageAttachment) {
+        let document = attachment.type == .file && !attachment.isContactCard ? DocumentMediaType.detect(from: attachment) : nil
+        let kind = MediaKindLabel.name(MediaKindLabel.kind(for: attachment.type))
+        symbol = document?.icon ?? attachment.type.composerGlyph
+        title = attachment.type == .audio || attachment.originalName.isEmpty ? kind : attachment.originalName
+        detail = Self.line([document?.label, attachment.durationFormatted, attachment.fileSize > 0 ? attachment.fileSizeFormatted : nil])
+    }
+
+    init(_ attachment: ComposerAttachment) {
+        symbol = attachment.type.glyph
+        title = attachment.name
+        detail = Self.line([attachment.size.flatMap { $0 > 0 ? MediaFormat.bytes(Int64($0)) : nil }])
+    }
+
+    private static func line(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+struct AttachmentCard: View {
+    let facts: AttachmentCardFacts
+    let accentColor: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let width: CGFloat = 280
+    private static let badge: CGFloat = 72
+    private var isDark: Bool { colorScheme == .dark }
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            Image(systemName: facts.symbol)
+                .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: Self.badge, height: Self.badge)
+                .background(Color(hex: accentColor), in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(spacing: MeeshySpacing.xs) {
+                Text(facts.title)
+                    .font(.headline)
+                    .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
+                    .lineLimit(3)
+                if !facts.detail.isEmpty {
+                    Text(facts.detail)
+                        .font(.subheadline)
+                        .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
+                }
+            }
+            .multilineTextAlignment(.center)
+        }
+        .padding(MeeshySpacing.xl)
+        .frame(width: Self.width)
+        .background(MeeshyColors.backgroundPrimary(isDark: isDark), in: RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }

@@ -66,11 +66,20 @@ struct ContactCardView: View, Equatable {
         }
     }
 
+    /// L'appui long va au menu du message : la porte retient l'ouverture au lever.
     private var header: some View {
-        Button {
-            guard model.card != nil else { return }
-            withoutCoverAnimation { isShowingDetail = true }
-        } label: {
+        CardButtonGateReader { openGate in
+            headerButton { openGate(showDetail) }
+        }
+    }
+
+    private func showDetail() {
+        guard model.card != nil else { return }
+        withoutCoverAnimation { isShowingDetail = true }
+    }
+
+    private func headerButton(open: @escaping () -> Void) -> some View {
+        Button(action: open) {
             HStack(spacing: MeeshySpacing.smPlus) {
                 leadingAvatar
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {

@@ -32,13 +32,26 @@ nonisolated enum MessagePieceTarget {
 
     // MARK: - L'aperçu d'UNE pièce (#9907)
 
-    /// Les pièces que l'aperçu fait défiler : les TUILES du message — photos et
-    /// vidéos —, dans l'ordre où le message les porte.
+    /// Les pièces que l'aperçu fait défiler, dans l'ordre où le message les
+    /// porte : photos, vidéos, documents et sons. Un lieu et une carte de visite
+    /// n'en sont pas : ils ne s'enregistrent pas.
     static func pieces(of message: Message) -> [MessageAttachment] {
-        message.attachments.filter { $0.type == .image || $0.type == .video }
+        message.attachments.filter { $0.type != .location && !$0.isContactCard }
     }
 
-    /// La pièce visée, si elle est bien une tuile de CE message. `nil` ⇒ l'appui
+    /// Une photo ou une vidéo, dessinée en tuile dans la bulle : elle seule y
+    /// porte une pastille de réaction.
+    static func isTile(_ piece: MessageAttachment) -> Bool {
+        piece.type == .image || piece.type == .video
+    }
+
+    /// Le message porte plusieurs pièces : l'appui long en vise une. Seule, elle
+    /// laisse la pression au message entier.
+    static func hasSeveralPieces(_ message: Message) -> Bool {
+        pieces(of: message).count > 1
+    }
+
+    /// La pièce visée, si elle appartient bien à CE message. `nil` ⇒ l'appui
     /// long vise le message entier, et l'aperçu reste celui du message.
     ///
     /// **Fail-closed sur le MESSAGE** : un message protégé n'ouvre jamais
@@ -62,7 +75,7 @@ nonisolated enum MessagePieceTarget {
             || !message.exitOffer.offers(.save)
     }
 
-    /// Le rang (à partir de 0) de la pièce parmi les tuiles du message.
+    /// Le rang (à partir de 0) de la pièce parmi celles du message.
     static func index(of attachmentId: String, in message: Message) -> Int? {
         pieces(of: message).firstIndex { $0.id == attachmentId }
     }
@@ -102,7 +115,7 @@ nonisolated enum MessagePieceTarget {
         return QuotedAttachmentSend(attachmentId: pieceId)
     }
 
-    /// La pièce suivante (`step = 1`) ou précédente (`-1`), bornée aux tuiles du
+    /// La pièce suivante (`step = 1`) ou précédente (`-1`), bornée à celles du
     /// message — le geste d'accessibilité « balayer vers le haut / le bas ».
     static func neighbour(of attachmentId: String, step: Int, in message: Message) -> String? {
         let all = pieces(of: message)
