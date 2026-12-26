@@ -19,7 +19,8 @@ jest.mock('../../../../services/profile-discoverability', () => ({
 
 import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { FriendSuggestionService } from '../../../../services/friendSuggestions/FriendSuggestionService';
-import { FriendSuggestionsResponseSchema } from '@meeshy/shared/types/friend-suggestions';
+import { dailyOffset } from '../../../../services/friendSuggestions/dailySelection';
+import { friendSuggestionDay, FriendSuggestionsResponseSchema } from '@meeshy/shared/types/friend-suggestions';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -363,6 +364,16 @@ describe('FriendSuggestionService.today — la taille de la plateforme et le has
     const beyondTheFirstWindow = [...drawn].filter((id) => !firstWindow.has(id));
     expect(drawn.size).toBeGreaterThan(60);
     expect(beyondTheFirstWindow.length).toBeGreaterThan(drawn.size / 3);
+  });
+
+  it('au bout de l’annuaire, la fenêtre du jour reprend au début : le tirage reste complet', async () => {
+    const w = world({ randomPicks: 2 });
+    const directory = [VIEWER, ...Array.from({ length: 300 }, (_, index) => w.user(1000 + index))];
+    const startsOnTheLastAccount = (day: number) =>
+      dailyOffset(VIEWER, friendSuggestionDay(daysLater(day)), directory.length) === directory.length - 1;
+    const day = Array.from({ length: 5_000 }, (_, index) => index).find(startsOnTheLastAccount)!;
+
+    expect(await proposedAlone(w, day)).toHaveLength(2);
   });
 
   it('le même jour, le tirage est le même', async () => {

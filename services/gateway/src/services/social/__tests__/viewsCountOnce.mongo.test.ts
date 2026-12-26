@@ -103,4 +103,14 @@ describeWithMongod('une vue dont l’écriture échoue se renvoie, et ne compte 
     expect(await reachOf(postId)).toEqual({ viewCount: 1, uniqueViewCount: 1 });
     expect(await rowsOf(postId)).toBe(1);
   }, 30_000);
+
+  it('un post au compteur illisible ne prive pas les autres posts du lot de leurs impressions', async () => {
+    const [damaged, healthy] = [await publish(), await publish()];
+    await prisma.$runCommandRaw({ update: 'Post', updates: [{ q: { _id: { $oid: damaged } }, u: { $set: { impressionCount: 'abîmé' } } }] });
+    const shown = (postId: string): SocialEvent => ({ type: 'impression', postId, source: 'feed' });
+
+    expect(await send(prisma, READER, [shown(damaged), shown(healthy), shown(healthy)])).toBe('enregistré');
+
+    expect(await prisma.post.findUniqueOrThrow({ where: { id: healthy }, select: { impressionCount: true } })).toEqual({ impressionCount: 2 });
+  }, 30_000);
 });

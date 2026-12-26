@@ -78,6 +78,25 @@ describe('ensureReferralCode', () => {
     expect(await prisma.user.findUnique({ where: { id: 'u1' } })).toEqual({ id: 'u1', referralCode: phone });
   });
 
+  it('une première lecture restée en route n’écrase pas le code déjà rendu', async () => {
+    const prisma = makePrisma({ user: { id: 'u1', referralCode: null } });
+    const read = prisma.user.findUnique.getMockImplementation()!;
+    let resume = () => {};
+    const heldBack = new Promise<void>((resolve) => { resume = resolve; });
+    prisma.user.findUnique.mockImplementationOnce(async (args) => {
+      const withoutCode = await read(args);
+      await heldBack;
+      return withoutCode;
+    });
+
+    const tablet = ensureReferralCode(prisma, 'u1');
+    const phone = await ensureReferralCode(prisma, 'u1');
+    resume();
+
+    expect(await tablet).toBe(phone);
+    expect(await prisma.user.findUnique({ where: { id: 'u1' } })).toEqual({ id: 'u1', referralCode: phone });
+  });
+
   it('réessaie sous collision jusqu’à trouver un code libre', async () => {
     const prisma = makePrisma({
       user: { id: 'u1', referralCode: null },
