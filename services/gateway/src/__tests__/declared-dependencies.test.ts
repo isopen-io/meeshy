@@ -1,26 +1,13 @@
 /**
  * Une dépendance de production déclarée est importée quelque part (#26462).
  *
- * Un paquet que rien n'importe s'installe, se surveille et se met à jour pour du code jamais exécuté. La liste ne
- * peut que rétrécir : un paquet retiré de package.json, ou enfin importé, s'en retire.
+ * Un paquet que rien n'importe s'installe, se surveille et se met à jour pour du code jamais exécuté.
  */
 import { describe, it, expect } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const GATEWAY = path.resolve(__dirname, '../..');
-
-/** Sans aucun import : leur retrait attend une réécriture des deux lockfiles par le bun et le pnpm épinglés. */
-const AWAITING_REMOVAL: readonly string[] = [
-  '@fastify/static',
-  '@fastify/websocket',
-  '@grpc/grpc-js',
-  '@grpc/proto-loader',
-  'dompurify',
-  'nice-grpc',
-  'pino-pretty',
-  'protobufjs',
-];
 
 const sources = (directory: string): readonly string[] =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -52,10 +39,6 @@ describe('les dépendances déclarées servent', () => {
   });
 
   it('chacune est importée par src ou scripts', () => {
-    expect(declared.filter((name) => !imported.has(name) && !AWAITING_REMOVAL.includes(name))).toEqual([]);
-  });
-
-  it('une dépendance retirée, ou enfin importée, quitte la liste d’attente', () => {
-    expect(AWAITING_REMOVAL.filter((name) => !declared.includes(name) || imported.has(name))).toEqual([]);
+    expect(declared.filter((name) => !imported.has(name))).toEqual([]);
   });
 });
