@@ -372,3 +372,69 @@ private final class KernelMovieFragments: NSObject, AVAssetWriterDelegate, @unch
         lock.withLock { written.append(segmentData) }
     }
 }
+
+/// SONDE (branche ci/ seulement) : ce qu'iOS lit d'une vidéo servie par le chargeur du Kernel, selon la fenêtre et l'option.
+@MainActor
+final class KernelFragmentedProbeTests: XCTestCase {
+    func test_dixSecondes_fragmentee() async throws {
+        try await probe("10 s fragmentee", seconds: 10, movie: KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000, fragmented: true))
+    }
+
+    func test_quatreSecondes_fragmentee_sousQuatorzeMo() async throws {
+        try await probe("4 s fragmentee", seconds: 4, movie: KernelNoiseMovie.make(side: 256, frames: 120, bitRate: 24_000_000, fragmented: true))
+    }
+
+    func test_dixSecondes_fragmentee_legere() async throws {
+        try await probe("10 s fragmentee legere", seconds: 10, movie: KernelNoiseMovie.make(side: 64, frames: 300, bitRate: 1_000_000, fragmented: true))
+    }
+
+    func test_dixSecondes_ordinaire() async throws {
+        try await probe("10 s ordinaire", seconds: 10, movie: KernelNoiseMovie.make(side: 256, frames: 300, bitRate: 24_000_000))
+    }
+
+    private func probe(_ name: String, seconds: Double, movie: Data) async throws {
+        var lines = ["\(name), \(movie.count) octets"]
+        for window in [KernelMemoryResourceLoader.window, Int.max / 2] {
+            for precise in [false, true] {
+                let loader = KernelMemoryResourceLoader(data: movie, mimeType: "video/mp4", openWindow: window)
+                let asset = try XCTUnwrap(loader.asset(scheme: "kernel-memory", precise: precise))
+                let duration = try? await asset.load(.duration).seconds
+                lines.append("fenetre \(window == KernelMemoryResourceLoader.window ? "4Mo" : "aucune"), precise \(precise) : duree \(duration ?? -1), servis \(loader.servedBytes)")
+            }
+            let loader = KernelMemoryResourceLoader(data: movie, mimeType: "video/mp4", openWindow: window)
+            let asset = try XCTUnwrap(loader.asset(scheme: "kernel-memory"))
+            lines.append("  LECTURE : " + (await played(asset, seconds: seconds)) + ", servis \(loader.servedBytes)")
+        }
+        XCTFail("SONDE " + lines.joined(separator: " | "))
+    }
+
+    /// Comme `KernelMemoryPlayer` : l'élément est donné au lecteur sans que rien ne soit chargé avant.
+    private func played(_ asset: AVURLAsset, seconds: Double) async -> String {
+        let item = AVPlayerItem(asset: asset)
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        var ended = false
+        let watch = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { _ in
+            MainActor.assumeIsolated { ended = true }
+        }
+        defer { NotificationCenter.default.removeObserver(watch) }
+        player.play()
+        var (clock, lastFrame, frames) = (0.0, -1.0, 0)
+        let limit = Date().addingTimeInterval(seconds + 8)
+        while Date() < limit, !ended {
+            try? await Task.sleep(for: .milliseconds(15))
+            clock = max(clock, player.currentTime().seconds)
+            let time = item.currentTime()
+            var shown = CMTime.invalid
+            if output.hasNewPixelBuffer(forItemTime: time), output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: &shown) != nil {
+                frames += 1
+                lastFrame = max(lastFrame, shown.seconds)
+            }
+        }
+        player.pause()
+        return "fin annoncee \(ended), horloge \(clock), derniere image \(lastFrame), images \(frames), duree \(item.duration.seconds), "
+            + "statut \(item.status.rawValue), erreur \(item.error?.localizedDescription ?? "aucune")"
+    }
+}

@@ -15,18 +15,20 @@ nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoa
     static let window = 4 * chunk
 
     /// Où s'arrête ce qu'on sert d'une demande : la plage demandée, ou la fenêtre pour une demande « jusqu'à la fin ».
-    static func servedEnd(start: Int, requestedLength: Int, toEnd: Bool, count: Int) -> Int {
+    static func servedEnd(start: Int, requestedLength: Int, toEnd: Bool, count: Int, window: Int = window) -> Int {
         toEnd ? min(count, start + window) : min(count, start + max(0, requestedLength))
     }
 
     let queue: DispatchQueue
     private let data: Data
     private let contentType: String
+    private let openWindow: Int
     /// Les demandes en cours, par numéro : seul le numéro traverse la file, la demande reste ici, sous le verrou.
     private let state = OSAllocatedUnfairLock(uncheckedState: LoaderState())
 
-    init(data: Data, mimeType: String, label: String = "me.meeshy.kernel.memory-loader") {
+    init(data: Data, mimeType: String, label: String = "me.meeshy.kernel.memory-loader", openWindow: Int = window) {
         self.data = data
+        self.openWindow = openWindow
         self.contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.data.identifier
         self.queue = DispatchQueue(label: label, qos: .userInitiated)
     }
@@ -35,9 +37,9 @@ nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoa
     var servedBytes: Int { state.withLockUnchecked { $0.served } }
 
     /// Un actif dont ce chargeur sert les octets ; l'appelant garde le chargeur en vie aussi longtemps que l'actif.
-    func asset(scheme: String) -> AVURLAsset? {
+    func asset(scheme: String, precise: Bool = false) -> AVURLAsset? {
         guard let url = URL(string: scheme + "://item") else { return nil }
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset(url: url, options: precise ? [AVURLAssetPreferPreciseDurationAndTimingKey: true] : nil)
         asset.resourceLoader.setDelegate(self, queue: queue)
         return asset
     }
@@ -55,7 +57,7 @@ nonisolated final class KernelMemoryResourceLoader: NSObject, AVAssetResourceLoa
         }
         let start = Int(wanted.requestedOffset)
         let end = Self.servedEnd(start: start, requestedLength: wanted.requestedLength,
-                                 toEnd: wanted.requestsAllDataToEndOfResource, count: data.count)
+                                 toEnd: wanted.requestsAllDataToEndOfResource, count: data.count, window: openWindow)
         let id = state.withLockUnchecked { $0.admit(loadingRequest) }
         pump(id, end: end)
         return true
